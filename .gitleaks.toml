@@ -1,0 +1,47 @@
+title = "NWS Mission Control Alerts Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "cloudflare-api-token-cfat"
+description = "Cloudflare API Token (cfat_ prefix)"
+regex = '''\bcfat_[A-Za-z0-9_-]{16,}\b'''
+keywords = ["cfat_"]
+
+[[rules]]
+id = "cloudflare-wrangler-kv-id"
+description = "Non-placeholder Cloudflare KV namespace ID in tracked Wrangler config"
+path = '''(^|/)wrangler(\.[^/]+)?\.toml$'''
+regex = '''\bid\s*=\s*"([a-fA-F0-9]{32})"'''
+keywords = ["kv_namespaces", "id"]
+
+[allowlist]
+description = "Allow documented placeholders, example templates, and synthetic test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^server/wrangler\.example\.toml$''',
+]
+regexes = [
+  '''HAZARD_KV_ID_PLACEHOLDER''',
+  '''alerts@yourdomain\.com''',
+  '''admin@yourdomain\.com''',
+  '''AKIAIOSFODNN7EXAMPLE''',
+  '''AIzaSy\.\.\.your_web_api_key_from_firebase_console''',
+  '''AIzaSyD-testKey123''',
+  '''-----BEGIN\s+PRIVATE\s+KEY-----\\n\$\{base64\}''',
+  '''eyJhbGciOiJSUzI1NiJ9\.test\.sig''',
+  '''eyJhbGciOiJSUzI1NiJ9\.eyJzdWIiOiJ1c2VyMSJ9\.signaturepart12345''',
+  '''sk_live_1234567890abcdef''',
+  '''sk_live_1234567890''',
+  '''re_secret_key_abcdef12345''',
+  '''re_live_123456''',
+  '''SG\.test_key_456''',
+  '''tok_existing_123456''',
+]
+stopwords = [
+  "HAZARD_KV_ID_PLACEHOLDER",
+  "alerts@yourdomain.com",
+  "admin@yourdomain.com",
+  "AKIAIOSFODNN7EXAMPLE",
+]

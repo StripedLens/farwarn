@@ -1,0 +1,177 @@
+# Region Alerts Mission Control — Cross-Platform Client (Flutter)
+
+A resilient, offline-first emergency operations client for multi-hazard facility monitoring, tiered alerting, and incident coordination.
+
+---
+
+## 🌟 Implemented Features
+
+- **Interactive Command Map (`flutter_map` + ArcGIS)**: Renders dark gray ArcGIS tile layers (`World_Dark_Gray_Base` and `World_Dark_Gray_Reference`) with GeoJSON `Polygon` / `MultiPolygon` hazard overlays, automatic camera framing of synced facilities, and dynamically color-coded facility markers (Red = Active Threat, Green = Nominal live sync, Amber = Unverified/stale sync).
+- **Offline SQLite Synchronization**: Caches the enterprise facility catalog, organizational groups, and recent hazard alerts into local SQLite (`sqflite` on Android/iOS, `sqflite_common_ffi` on Windows) via `/api/sync/catalog` and `/api/alerts`.
+- **First-Run Onboarding & Google OAuth (PKCE S256) Auth Gate**: Dedicated `OnboardingScreen` and `AuthService` implementing Google/Gmail OAuth through the backend `/auth/mobile` bridge with PKCE (`S256`), state verification, HTTPS App Link / `regionalerts://auth-callback` return handling, automatic Firebase ID token refresh, and fallback Admin API Key or JWT entry.
+- **Granular 4-Level Alert Profiles**: Customizable `critical`, `urgent`, `standard`, and `subtle` alert levels (plus `off`) (`AlertTiersScreen`, `AlertProfileService`) synced with `/api/mobile/alert-profile`. Each level configures delivery mode (`Notification` vs `Alarm`), vibration pattern (`none`, `once`, `constant`), silent-mode/volume override, Do Not Disturb (DND) bypass, sound source (bundled WAV, Android system ringtone, or custom audio file), and live **Test Tier** preview.
+- **Per-Category & Per-Event Hazard Routing**: `EventRoutingScreen` maps hazard categories and individual NWS/multi-hazard event types to specific alert tiers with search, tier filters, and category-default inheritance.
+- **Full-Screen Emergency Alarm Overlay**: High-contrast `AlarmOverlayScreen` for Alarm-mode tiers featuring instant silence/dismiss controls (`_silenceAndClose`) and one-tap silence-and-handoff to full Alert Details (`_silenceAndOpenDetails`) and SitRep copy.
+- **Native Android Alarm & DND Override / iOS Critical Alerts Bridge**: `NativeAlarmBridge` (`com.regionalerts.missioncontrol/alarm` MethodChannel) provides Android `STREAM_ALARM` audio, WakeLock, vibration, NotificationChannel `setBypassDnd(true)`, and native system ringtone picker, plus iOS Critical Alerts and `AVAudioSession` mute-switch override in `ios/Runner/AppDelegate.swift`.
+- **Eight Bundled Offline WAV Tones & Custom Sound Pickers**: Ships 8 offline `.wav` alert tones in `assets/audio/` (with matching iOS copies in `ios/Runner/Sounds/`), plus Android native ringtone picking and cross-platform custom audio file picking (`file_picker`). See [`assets/audio/README.md`](assets/audio/README.md).
+- **End-to-End FCM v1 Push Registration & Test Diagnostics**: Background isolate push wakeup and compact payload rehydration (`aid`, `ev`, `facs`, `exp`) via `PushService`, automatic device token registration (`POST /api/devices/register`), and Settings controls to trigger High and Extreme Alarm end-to-end test pushes (`POST /api/devices/test`).
+- **Facility Roster with Live Status, Search & Filtering**: Dedicated `FacilityListScreen` showing all synced facilities with real-time threat/nominal/unverified indicators, search, and tap-to-inspect active hazard details.
+- **Typed Sync Status & Offline/Stale Fallback Indicators**: `AlertFetchResult` and `AlertSyncStatusBanner` distinguish live telemetry, cached offline fallback (with last-synced timestamp), authentication errors, and server/network failures, with inline Retry and Settings actions.
+- **In-App OTA APK Self-Updater (Android-only)**: `UpdateService` polls `GET /api/mobile/version`, streams APK downloads with progress reporting, and invokes the Android `FileProvider` package installer.
+- **Copy Situation Report (SitRep)**: One-tap clipboard formatting of active hazard summaries and impacted facilities in `AlertDetailScreen`, ready for Slack, Microsoft Teams, or SMS dispatch.
+
+---
+
+## 📱 Platform Support Matrix
+
+| Platform | Tier | Runtime / Storage | Push & Alarm Capabilities | Explicit Limitations |
+| --- | --- | --- | --- | --- |
+| **Android** (API 21+) | **Primary** | Native Android, `sqflite` persistent SQLite | Full FCM v1 background push, native `STREAM_ALARM`, DND bypass channels, system ringtone picker, full-screen alarm overlay, OTA APK self-updater | Requires local `google-services.json` (gitignored; copy from `google-services.example.json` or inject via `ANDROID_GOOGLE_SERVICES_JSON_BASE64` in CI) for FCM and `release.keystore` for release signing (see below). |
+| **iOS** (iOS 13+, Xcode deployment target 15.0) | **Secondary** | Native iOS (`ios/Runner.xcodeproj`), `sqflite` persistent SQLite | FCM v1 push, iOS Critical Alerts & `AVAudioSession` mute-switch override (`ios/Runner/AppDelegate.swift`), bundled WAV sounds (`ios/Runner/Sounds/`) | **No OTA APK install**, **no Android DND channels or Android system ringtone picker**. Requires macOS + Xcode, Apple Developer signing, Apple Critical Alerts entitlement, and `ios/Runner/GoogleService-Info.plist`. |
+| **Windows** (Windows 10/11 x64) | **Secondary** | Win32 CMake runner (`windows/runner/`), `sqflite_common_ffi` persistent SQLite | Local API polling, `flutter_map` ArcGIS basemap, foreground `audioplayers` WAV/custom audio playback, SitRep copy | **No FCM push** (degrades gracefully to local polling via `PushService`), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
+| **Web** (Chrome, Edge, Safari, Firefox) | **Secondary** | Flutter Web (`web/index.html`, `web/manifest.json`), **ephemeral in-memory session cache** | Local API polling, `flutter_map` ArcGIS basemap, browser `audioplayers` playback, SitRep copy | **No persistent offline SQLite** (`sqflite` and `sqflite_common_ffi` target mobile/desktop runtimes; Web falls back to ephemeral in-memory storage cleared on reload). **No FCM push** (degrades to local polling), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
+
+> **Note:** `macos/` and `linux/` platform runners are **not** included or maintained in this repository.
+
+---
+
+## 🗺️ Directory Layout (`client/lib/`)
+
+```text
+client/lib/
+├── design_tokens.g.dart  # Generated cross-platform design tokens (do not edit; generated by scripts/generate-tokens.mjs)
+├── main.dart             # App entrypoint (bootstrapApp, shouldShowOnboardingOnStartup, MainNavigationShell, deep-link routing)
+├── theme.dart            # Shared dark Mission Control Material 3 color palette and typography tokens
+├── models/               # Immutable domain models (alert, alert_fetch_result, alert_tier, catalog, facility, feed_status, group, notification_history, unified_settings)
+├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
+├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, update_service.dart)
+├── utils/                # Shared helper utilities (alert_navigation.dart, iana_timezones.dart, notification_formatter.dart, triage_helpers.dart)
+└── widgets/              # Reusable UI components (dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
+```
+
+---
+
+## 🚀 Getting Started
+
+### 1. Prerequisites
+Ensure you have the Flutter SDK (`>=3.16.0`, Dart `>=3.2.0`) installed:
+```bash
+flutter --version
+```
+
+### 2. Install Dependencies
+```bash
+cd client
+flutter pub get
+```
+
+### 3. Run Locally
+- **Android Device / Emulator (Primary)**:
+  ```bash
+  flutter run -d android
+  ```
+- **Windows Desktop (Secondary)**:
+  ```bash
+  flutter run -d windows
+  ```
+- **Chrome / Web (Secondary)**:
+  ```bash
+  flutter run -d chrome
+  ```
+- **iOS Simulator / Device (Secondary — macOS + Xcode required)**:
+  ```bash
+  flutter run -d ios
+  ```
+
+### 4. Build Production Artifacts
+- **Android Release APK**:
+  ```bash
+  flutter build apk --release \
+    --build-name="2.0.101" \
+    --build-number="101" \
+    --dart-define="APP_VERSION=2.0.101" \
+    --dart-define="APP_BUILD=101"
+  ```
+  > **Release Metadata:** Pass `--build-name`, `--build-number`, `--dart-define=APP_VERSION`, and `--dart-define=APP_BUILD` together so Android package metadata matches the in-app OTA updater. `UpdateService` reads `APP_VERSION` and `APP_BUILD` via `fromEnvironment` (defaulting to `2.0.2` and `3` in `client/lib/services/update_service.dart`), matching `.github/workflows/release-android-apk.yml`.
+- **Windows Executable**:
+  ```bash
+  flutter build windows --release
+  ```
+- **Web Bundle**:
+  ```bash
+  flutter build web --release
+  ```
+- **iOS Archive (macOS + Xcode required)**:
+  ```bash
+  flutter build ipa --release
+  ```
+
+---
+
+## 🧪 Testing
+
+Run the full Flutter unit and widget test suite from the `client/` directory:
+```bash
+cd client
+flutter test
+```
+
+`client/test/` currently contains **18 test files**:
+- `alarm_overlay_test.dart`: Full-screen alarm overlay briefing card, small-viewport overflow checks, silence/dismiss, and detail handoff.
+- `alert_store_and_deep_links_test.dart`: Central alert store freshness, telemetry unification, and deep-link navigation.
+- `alert_tier_test.dart`: 4-level alert profile models (`critical`/`urgent`/`standard`/`subtle`/`off`), per-event routing defaults, scoped resets, and slider/filter sync.
+- `api_service_transport_test.dart`: Consolidated `ApiService` HTTP transport, client lifecycle non-disposal, facility-write status/error mapping, and timeout/network exception handling.
+- `location_management_test.dart`: Mobile location management sheet, CRUD flows, and empty-state CTA.
+- `map_screen_polygons_test.dart`: GeoJSON `Polygon` / `MultiPolygon` rendering and command map framing.
+- `alert_telemetry_parity_test.dart`: Unified alert telemetry parsing, SQLite v4 -> v5 migration, timezone formatting, tornado verification badges, stale-feed caveats, and collapsible Recent All-Clear Resolutions.
+- `mobile_triage_upgrade_test.dart`: Mobile alert triage workflows, severity sorting, and quick actions.
+- `notification_formatter_test.dart`: Per-hazard monochrome icon resolution, sentence-case normalization, multi-zone consolidation, and expanded `BigText` formatting.
+- `notification_history_test.dart`: Persistent 7-day notification delivery history models, `ApiService.fetchNotificationHistory` query/auth handling, and `ActiveAlertsListScreen` Delivery History toggle rendering.
+- `onboarding_and_auth_gate_test.dart`: First-run onboarding flow, PKCE OAuth state handling, and auth gate transitions.
+- `onboarding_recovery_and_settings_validation_test.dart`: Onboarding recovery paths and connection/settings input validation.
+- `performance_caching_culling_test.dart`: `AlertStore.dataRevision` equality tracking, derived alert/facility search index memoization, `MapScreen` polygon caching and viewport marker culling, and `MainNavigationShell` hidden-tab rebuild gating.
+- `quiet_hours_timezone_test.dart`: Explicit IANA timezone selector, auto-detect, and Quiet Hours timezone persistence.
+- `startup_performance_test.dart`: Parallel local startup ordering, post-frame push/permission deferral, `PushService` concurrency/timeout hardening, and non-blocking cold-launch OAuth handling.
+- `sync_status_test.dart`: Live vs. cached offline fallback banners, feed health propagation, and retry states.
+- `theme_and_settings_tokens_test.dart`: Design token parity with generated `AppThemeTokens`, dark `TextTheme` completeness, and `SettingsScreen` typography rendering.
+- `unified_4screen_settings_test.dart`: Unified 4-Screen Settings models (`QuietHoursConfig`, `AllClearConfig`, `UserContactsSettings`, `SecretStatus`, 12-feed `AlertingFeedSpec`).
+
+---
+
+## 🔐 Firebase & Platform Signing Setup
+
+### Firebase Configuration
+- **Android**: `client/android/app/build.gradle.kts` applies the `com.google.gms.google-services` Gradle plugin and requires `client/android/app/google-services.json` (matching `applicationId = "com.regionalerts.missioncontrol"`). Live credentials are **gitignored** and not committed to the repository:
+  - **Local development**: Copy the sanitized template `client/android/app/google-services.example.json` to `client/android/app/google-services.json` and populate it with your Firebase project values (or download `google-services.json` directly from Firebase Console into `client/android/app/google-services.json`).
+  - **CI / GitHub Actions**: `.github/workflows/release-android-apk.yml` base64-decodes the `ANDROID_GOOGLE_SERVICES_JSON_BASE64` repository secret into `client/android/app/google-services.json` and verifies valid JSON before running `flutter build apk --release`.
+- **iOS**: Download `GoogleService-Info.plist` for bundle identifier `com.regionalerts.missioncontrol` from Firebase Console and add it to `client/ios/Runner/` in Xcode (`client/ios/Runner.xcodeproj`). Enable **Push Notifications**, **Background Modes** (`Background fetch`, `Remote notifications`), and the **Critical Alerts** entitlement in Apple Developer Portal / Xcode Signing & Capabilities.
+- **Windows & Web**: Do not require native Firebase config files; `PushService` automatically detects desktop/Web targets (`kIsWeb || (!Platform.isAndroid && !Platform.isIOS)`) and degrades gracefully to local polling.
+
+### Android Release Signing (`release.keystore`)
+`client/android/app/build.gradle.kts` strictly enforces release signing and **does not** fall back to default credentials or debug signing:
+- **Required for release builds (`flutter build apk --release`, `assembleRelease`, `bundleRelease`)**: Release builds fail unless `client/android/release.keystore` exists (and is non-empty) **and** all three environment variables are set:
+  - `ANDROID_KEYSTORE_PASSWORD`
+  - `ANDROID_KEY_ALIAS`
+  - `ANDROID_KEY_PASSWORD`
+- **Required GitHub Actions secrets (`.github/workflows/release-android-apk.yml`)**: Configure all five repository secrets under **Settings > Secrets and variables > Actions**:
+  1. `ANDROID_KEYSTORE_BASE64` — Base64-encoded contents of `client/android/release.keystore` (for example: `base64 -w0 release.keystore` on Linux or `base64 -i release.keystore | tr -d '\n'` on macOS).
+  2. `ANDROID_KEYSTORE_PASSWORD` — Keystore password matching `ANDROID_KEYSTORE_BASE64`.
+  3. `ANDROID_KEY_ALIAS` — Signing key alias inside the keystore.
+  4. `ANDROID_KEY_PASSWORD` — Signing key password for `ANDROID_KEY_ALIAS`.
+  5. `ANDROID_GOOGLE_SERVICES_JSON_BASE64` — Base64-encoded contents of `client/android/app/google-services.json` (for example: `base64 -w0 client/android/app/google-services.json` on Linux or `base64 -i client/android/app/google-services.json | tr -d '\n'` on macOS).
+  The release workflow checks that all five secrets are populated in its first step, verifies the decoded `client/android/app/google-services.json` is valid non-empty JSON, and verifies the decoded keystore with `keytool -list` before building the release APK.
+- **Keystore rotation / lost credentials**: If the credentials for an existing `ANDROID_KEYSTORE_BASE64` are lost, generate a new release keystore and update all four GitHub Actions secrets together. Note that devices with an existing APK signed by the previous key will require a fresh install.
+- **Local unsigned / debug testing**: For local development without `release.keystore`, use `flutter run -d android` or `flutter build apk --debug`.
+
+---
+
+## ⚙️ Configuration & First-Time Setup
+
+- **Default Backend URL**: `ApiService.defaultApiUrl` defaults to **`https://alerts.example.org`** (configurable at build time via `--dart-define=DEFAULT_API_URL=https://your-host` and Android App Links via `-PAPP_LINK_HOST=your-host` / `APP_LINK_HOST`) until overridden in Onboarding or Settings.
+- **First-Run Onboarding**:
+  1. Launch the app; on first run (when no cached facilities exist in local SQLite, checked by `shouldShowOnboardingOnStartup()`), `OnboardingScreen` opens automatically.
+  2. Sign in with **Google** (PKCE S256 OAuth flow via `/auth/mobile`), or expand **Advanced / Custom Server** to point to your own backend URL:
+     - Cloudflare Worker: `https://your-worker.workers.dev`
+     - Local Dev Server: `http://10.0.2.2:8787` (Android emulator) or `http://localhost:8787` (Windows/Web)
+  3. Optionally enter a Master Admin API Key (`X-Admin-Key`) or Firebase JWT (`Authorization: Bearer ...`).
+  4. Tap **Save Connection Settings** and **Sync Mission Catalog Now** in **Settings** to populate the local facility catalog, sync your 4-level alert profile, and register your mobile FCM token.

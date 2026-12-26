@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Region Alerts Mission Control crimson two-tone shield + white tornado mark -->
+    <group
+        android:scaleX="0.62"
+        android:scaleY="0.62"
+        android:translateX="20.5"
+        android:translateY="20.5">
+        <!-- Left shield half (bright crimson) -->
+        <path
+            android:fillColor="#C4122E"
+            android:pathData="M54,8 C36,8 22,14 14,19 L14,50 C14,74 33,91 54,100 L54,8 Z" />
+        <!-- Right shield half (deep crimson) -->
+        <path
+            android:fillColor="#9E0B22"
+            android:pathData="M54,8 L54,100 C75,91 94,74 94,50 L94,19 C86,14 72,8 54,8 Z" />
+        <!-- Tornado vortex top rim -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M24,33 C24,25 38,21 56,21 C74,21 86,26 84,33 C82,39 68,42 52,41 C37,40 24,37 24,33 Z M34,32 C35,34 45,36 55,36 C65,36 74,34 74,32 C74,29 65,27 54,27 C43,27 34,29 34,32 Z" />
+        <!-- Upper sweep ribbon -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M26,41 C37,46 61,47 78,42 C75,51 64,55 48,55 C35,55 27,51 22,47 C27,50 34,51 42,50 C34,49 28,45 26,41 Z" />
+        <!-- Middle sweep ribbon -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M36,56 C48,60 62,59 71,55 C67,63 59,68 47,68 C40,68 34,66 30,63 C35,64 41,65 46,64 C41,62 37,59 36,56 Z" />
+        <!-- Lower tail tapering to bottom-center -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M41,70 C49,72 57,72 64,69 C57,78 48,84 44,95 C41,87 42,78 41,70 Z" />
+    </group>
+</vector>

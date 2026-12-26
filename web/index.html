@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Region Alerts Mission Control</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 72'%3E%3Cpath d='M32 4C18 4 8 9 8 13v20c0 18 14 29 24 35V4z' fill='%23C8102E'/%3E%3Cpath d='M32 4c14 0 24 5 24 9v20c0 18-14 29-24 35V4z' fill='%239E0B22'/%3E%3Cpath d='M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z' fill='%23FFFFFF'/%3E%3C/svg%3E">
+  <!-- Leaflet CDN -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" ></script>
+  <!-- Custom Styling -->
+  <link rel="stylesheet" href="style.css?v=2.125">
+</head>
+<body>
+
+  <!-- Top Navigation Header -->
+  <header>
+    <div class="brand">
+      <button type="button" id="btn-toggle-layer-dock" class="btn-header-sidebar-toggle" data-click-action="toggleLayerDockMode" title="Toggle Map Layers Sidebar" aria-label="Toggle Map Layers Sidebar">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <span class="brand-lockup" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;letter-spacing:0.06em;">
+        <svg width="24" height="26" viewBox="0 0 64 72" aria-hidden="true">
+          <path d="M32 4C18 4 8 9 8 13v20c0 18 14 29 24 35V4z" fill="#C8102E"/>
+          <path d="M32 4c14 0 24 5 24 9v20c0 18-14 29-24 35V4z" fill="#9E0B22"/>
+          <path d="M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z" fill="#FFFFFF"/>
+        </svg>
+        <span>REGION ALERTS</span>
+      </span>
+    </div>
+
+    <nav>
+      <button class="nav-tab active" data-view="view-map">🗺️ Map</button>
+      <button class="nav-tab" data-view="view-groups">📍 Locations</button>
+      <button class="nav-tab" data-view="view-users">👥 Users</button>
+      <button class="nav-tab" data-view="view-history">📜 History</button>
+      <button class="nav-tab" data-view="view-settings">⚙️ Settings</button>
+    </nav>
+
+    <div class="user-menu" id="user-menu">
+      <span style="color: var(--text-dim);">Connecting...</span>
+    </div>
+  </header>
+
+  <!-- Main Viewports -->
+  <main>
+    <div id="view-map" class="view-panel active">
+      <!-- Single-Row Mobile Map Toolbar (Desktop uses display: contents so search remains map-anchored) -->
+      <div id="mobile-map-toolbar" class="mobile-map-toolbar">
+        <!-- Mobile Segmented View Switcher: Map vs Active Hazard Feed -->
+        <div class="mobile-map-view-switcher" id="mobile-map-switcher">
+          <button type="button" class="mobile-view-pill active" id="btn-mobile-show-map" data-click-action="switchMobileMapView" data-action-arg="map">🗺️ Map</button>
+          <button type="button" class="mobile-view-pill" id="btn-mobile-show-feed" data-click-action="switchMobileMapView" data-action-arg="feed">📋 Hazard Feed (<span id="mobile-alert-count">0</span>)</button>
+        </div>
+
+        <!-- Top Map Search Bar (Facilities + Addresses) -->
+        <div id="map-top-search-wrapper" class="map-top-search-wrapper">
+          <div class="map-top-search-box">
+            <button
+              type="button"
+              id="map-top-search-toggle"
+              class="map-top-search-icon"
+              data-click-action="expandMapTopSearch"
+              title="Search facilities or addresses"
+              aria-label="Search facilities or addresses"
+            >🔍</button>
+            <input
+              type="text"
+              id="map-top-search-input"
+              class="map-top-search-input"
+              placeholder="Search facilities or addresses..."
+              autocomplete="off"
+              data-input-action="handleMapTopSearchInput"
+              data-keydown-action="handleMapTopSearchKeydown"
+              data-focus-action="handleMapTopSearchFocus"
+            />
+            <span id="map-top-search-spinner" class="map-top-search-spinner" style="display: none;">⏳</span>
+            <button
+              type="button"
+              id="map-top-search-clear"
+              class="map-top-search-clear"
+              style="display: none;"
+              data-click-action="clearMapTopSearch"
+              title="Clear search and remove searched location pin"
+            >✕</button>
+          </div>
+          <div id="map-top-search-results" class="map-top-search-results" style="display: none;"></div>
+        </div>
+      </div>
+
+      <div id="map-container">
+        <!-- Coordinated Overlay Slot Grid (Search spacer + Resilience bar + Flight Radar panel) -->
+        <div id="map-overlay-top-bar" class="map-overlay-top-bar">
+          <div class="map-search-slot-spacer" aria-hidden="true"></div>
+
+          <!-- Map Resilience Status Bar (Hidden when all layers are healthy) -->
+          <div id="map-resilience-bar" class="map-resilience-bar" style="display: none;" role="region" aria-label="Map layer status"></div>
+
+          <!-- Live ADS-B Flight Tracking & Filter Panel (Shown when Flights layer is active) -->
+          <div id="flight-radar-panel" class="flight-radar-panel" style="display: none;"></div>
+        </div>
+
+        <!-- Modern Left-Side Interactive Layer Dock & Drawer Controller -->
+        <div id="map-layer-dock"></div>
+      </div>
+      <div id="map-sidebar">
+        <div class="sidebar-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+          <div class="sidebar-header-title-wrap">
+            <h2>Active Hazard Feed</h2>
+            <div id="feed-status-bar" style="font-size: 11px; color: var(--text-dim); margin-top: 3px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics">Syncing feeds...</div>
+          </div>
+          <div class="sitrep-split-wrap" id="sitrep-split-wrap">
+            <div class="sitrep-split-group" role="group" aria-label="Situation Report actions">
+              <button
+                type="button"
+                id="btn-copy-sitrep"
+                class="sitrep-split-primary"
+                data-click-action="copySitRep"
+                title="Copy formatted Situation Report to clipboard"
+              >Copy SitRep</button>
+              <button
+                type="button"
+                id="btn-sitrep-menu"
+                class="sitrep-split-toggle"
+                data-click-action="toggleSitRepMenu"
+                aria-label="More Situation Report actions"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="sitrep-action-menu"
+                title="More Situation Report actions"
+              ><span class="sitrep-split-caret" aria-hidden="true">▾</span></button>
+            </div>
+            <div
+              id="sitrep-action-menu"
+              class="sitrep-action-menu"
+              role="menu"
+              aria-label="Situation Report options"
+              hidden
+            >
+              <button
+                type="button"
+                id="btn-email-sitrep"
+                class="sitrep-menu-item"
+                role="menuitem"
+                data-click-action="emailSitRep"
+              >
+                <span class="sitrep-menu-item-icon" aria-hidden="true">✉️</span>
+                <span class="sitrep-menu-item-label">Email SitRep</span>
+                <span class="sitrep-menu-item-badge" id="sitrep-email-admin-badge">Admin</span>
+              </button>
+              <div id="sitrep-email-admin-hint" class="sitrep-menu-hint" hidden>
+                Administrator role required for email dispatch. Use <strong>Copy SitRep</strong> to share.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Divided Hazard Threat Categories: Inland vs Marine/Tropical -->
+        <div class="alert-scope-filter-bar">
+          <button class="scope-filter-pill active" id="pill-scope-all" data-click-action="filterAlertScope" data-action-arg="all">All Threats (<span id="count-all-threats">0</span>)</button>
+          <button class="scope-filter-pill" id="pill-scope-inland" data-click-action="filterAlertScope" data-action-arg="inland">🏔️ Inland (<span id="count-inland-threats">0</span>)</button>
+          <button class="scope-filter-pill" id="pill-scope-marine" data-click-action="filterAlertScope" data-action-arg="marine">🌊 Marine & Tropical (<span id="count-marine-threats">0</span>)</button>
+        </div>
+
+        <!-- Sidebar Triage Controls: Search, Severity Chips & Tracked Facility Filter -->
+        <div class="sidebar-triage-controls" id="sidebar-triage-controls">
+          <div class="sidebar-search-box">
+            <svg class="sidebar-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input
+              type="text"
+              id="alert-search-input"
+              class="sidebar-search-input"
+              placeholder="Search alerts, areas, or facilities..."
+              aria-label="Search active alerts"
+              autocomplete="off"
+              data-input-action="setAlertSearchQuery"
+            />
+            <button
+              type="button"
+              id="alert-search-clear"
+              class="sidebar-search-clear"
+              style="display: none;"
+              aria-label="Clear alert search"
+              title="Clear search"
+              data-click-action="clearAlertSearch"
+            >&times;</button>
+          </div>
+
+          <div class="alert-severity-filter-row" id="alert-severity-filter-row" role="group" aria-label="Filter alerts by severity">
+            <button type="button" class="severity-chip active" data-severity="all" aria-pressed="true" data-click-action="setAlertSeverityFilter" data-action-arg="all">All</button>
+            <button type="button" class="severity-chip is-extreme" data-severity="extreme" aria-pressed="false" data-click-action="setAlertSeverityFilter" data-action-arg="extreme">Extreme</button>
+            <button type="button" class="severity-chip is-severe" data-severity="severe" aria-pressed="false" data-click-action="setAlertSeverityFilter" data-action-arg="severe">Severe</button>
+            <button type="button" class="severity-chip is-moderate" data-severity="moderate" aria-pressed="false" data-click-action="setAlertSeverityFilter" data-action-arg="moderate">Moderate</button>
+            <button type="button" class="severity-chip is-minor" data-severity="minor" aria-pressed="false" data-click-action="setAlertSeverityFilter" data-action-arg="minor">Minor</button>
+          </div>
+
+          <div class="sidebar-facility-filter-row">
+            <select id="alert-facility-filter" class="sidebar-facility-select" aria-label="Filter alerts by tracked facility" data-change-action="setAlertFacilityFilter">
+              <option value="all">All Tracked Facilities</option>
+            </select>
+            <span id="alert-filter-summary" class="sidebar-filter-summary" style="display: none;"></span>
+          </div>
+        </div>
+
+        <div class="alert-list" id="alert-list">
+          <div style="color: var(--text-dim); text-align: center; padding: 24px;">Loading active alerts...</div>
+        </div>
+        <div id="recent-resolutions-section" class="recent-resolutions-section" style="display: none;"></div>
+      </div>
+    </div>
+
+    <!-- View 2: Locations (Hierarchical Alert Groups & Registered Facility Directory) -->
+    <div id="view-groups" class="view-panel">
+      <div class="console-container">
+        <!-- Section 1: Hierarchical Alert Groups Manager (Batch Edit & Drag-Drop) -->
+        <div class="card" id="groups-management-card">
+          <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <span>Hierarchical Alert Groups</span>
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <label class="compact-toggle-label" style="font-size: 11.5px; font-weight: 600; color: var(--text-main); display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <input type="checkbox" id="chk-show-group-facilities" data-change-action="toggleShowGroupFacilities">
+                <span>Show Facilities in Groups</span>
+              </label>
+              <button type="button" id="btn-group-edit-mode" class="btn-secondary" style="font-size: 11px; padding: 4px 10px;" data-click-action="toggleGroupEditMode">✏️ Edit Hierarchy</button>
+              <div id="group-edit-actions" style="display: none; gap: 6px;">
+                <button type="button" class="btn-primary" style="font-size: 11px; padding: 4px 10px; background: #f59e0b; border-color: #d97706; color: #000; font-weight: 700;" data-click-action="saveStagedGroups">💾 Save Changes</button>
+                <button type="button" class="btn-secondary" style="font-size: 11px; padding: 4px 10px;" data-click-action="cancelGroupEditMode">Cancel</button>
+              </div>
+            </div>
+          </div>
+          
+          <div id="groups-edit-banner" class="groups-edit-banner" style="display: none;">
+            <span>✏️ <strong>Hierarchy Edit Mode Active:</strong> Drag up, down, left, or right to reorder folders or move up/down hierarchy levels, then click <strong>Save Changes</strong>.</span>
+          </div>
+
+          <div style="margin-bottom: 14px; display: flex; gap: 8px; align-items: center;">
+            <button type="button" class="btn-primary" data-click-action="openAddGroupModal" data-action-arg="null" style="font-weight: 700; padding: 6px 14px; font-size: 12px;">➕ Add Group</button>
+          </div>
+
+          <div id="groups-tree-container" style="background: var(--bg-surface-elevated); padding: 14px; border-radius: 8px; border: 1px solid var(--bg-border); position: relative;">
+            Loading hierarchy tree...
+          </div>
+        </div>
+
+        <!-- Section 2: Registered Facility Directory Table -->
+        <div class="card">
+          <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <span>Registered Facility Directory <span id="zone-resolution-pill" style="display: none; font-size: 11px; font-weight: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9999px; background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);"></span></span>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <button type="button" class="btn-primary" data-click-action="openAddFacilityModal" style="font-weight: 700; padding: 6px 14px; font-size: 12px;">➕ Add Facility</button>
+              <button type="button" id="btn-toggle-facility-grid" class="btn-secondary" data-click-action="toggleFacilityGridEditMode" style="padding: 6px 12px; font-size: 12px;">✏️ Edit Grid</button>
+              <button type="button" id="btn-cancel-facility-grid" class="btn-secondary" data-click-action="cancelFacilityGridEditMode" style="display: none; padding: 6px 12px; font-size: 12px;">✕ Cancel</button>
+              <button type="button" id="btn-delete-selected-facilities" class="btn-danger" data-click-action="deleteSelectedFacilities" style="display: none; padding: 6px 12px; font-size: 12px;" title="Delete all selected facilities">🗑️ Delete Selected (<span id="selected-facilities-count">0</span>)</button>
+              <button type="button" class="btn-secondary" data-click-action="enrichAllFacilitiesNow" style="padding: 6px 12px; font-size: 12px; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" title="Resolve missing NWS Alert Zones & County codes for all facilities">⚡ Resolve &amp; Enrich Codes</button>
+              <input type="file" id="csv-file-input" accept=".csv" style="display: none;" data-change-action="importCsv">
+              <button type="button" class="btn-secondary" data-click-action="downloadCsvTemplate" style="padding: 6px 10px; font-size: 12px;" title="Download sample CSV import template">📄 CSV Template</button>
+              <button type="button" data-click-action="triggerCsvImport" style="padding: 6px 10px; font-size: 12px;">📥 Import CSV</button>
+              <button type="button" data-click-action="exportCsv" style="padding: 6px 10px; font-size: 12px;">📤 Export CSV</button>
+            </div>
+          </div>
+          <table class="facilities-table responsive-card-table" id="admin-facilities-table">
+            <thead>
+              <tr id="facilities-table-header-row">
+                <th id="th-facility-select" style="display: none; width: 38px; text-align: center;"><input type="checkbox" id="select-all-facilities-cb" data-change-action="toggleSelectAllFacilities" title="Select all facilities" /></th>
+                <th style="width: 75px;">ID</th>
+                <th>Facility Name</th>
+                <th>Assigned Group</th>
+                <th>Address</th>
+                <th>County</th>
+                <th>Coordinates (Lat, Lon)</th>
+                <th>Alert &amp; Zone Codes</th>
+                <th id="th-facility-actions" style="text-align: right; width: 132px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="facilities-table-body">
+              <tr><td colspan="8" style="text-align: center; color: var(--text-dim); padding: 16px;">Loading facilities...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- View 3: Users & Access Management -->
+    <div id="view-users" class="view-panel">
+      <div class="console-container">
+        <!-- Section 1: User Registration & Access Gate Policy -->
+        <div class="card admin-only">
+          <div class="card-title">
+            <span>User Registration &amp; Access Gate Policy</span>
+          </div>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+            Configure how new team members and field operators register and access Region Alerts.
+          </p>
+          <div style="display: flex; flex-direction: column; gap: 12px;">
+            <label style="font-size: 13px; color: var(--text-muted);">
+              Sign-In Policy:
+              <select id="cfg-auth-policy" data-change-action="toggleDomainFieldVisibility" style="width: 100%; margin-top: 4px;">
+                <option value="invite_only">Invite-Only (Default - Secure: Only pre-approved emails can sign in, blocks registration spam)</option>
+                <option value="domain_whitelist">Domain Allowlist (Restricted to specific organization email domains)</option>
+                <option value="open">Open Registration (Anyone can sign up into pending approval queue)</option>
+              </select>
+            </label>
+            <div id="cfg-auth-domains-wrapper" style="display: none;">
+              <label style="font-size: 13px; color: var(--text-muted);">
+                Allowed Email Domains (comma-separated, e.g. noaa.gov, weather.gov, company.com):
+                <input type="text" id="cfg-auth-domains" placeholder="noaa.gov, weather.gov" style="width: 100%; margin-top: 4px;">
+              </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end;">
+              <button type="button" class="btn-primary" data-click-action="saveAuthPolicyFromDirectory">💾 Update Access Policy</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: Pre-Approved Email Invites -->
+        <div class="card admin-only">
+          <div class="card-title">
+            <span>Pre-Approved Email Invites (Allowlist)</span>
+          </div>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+            Pre-register authorized email addresses. When an invited user signs in via Google,
+            they will be granted immediate access with their designated role without waiting in the pending queue.
+          </p>
+          <form data-submit-action="createAdminInvite" class="invite-form">
+            <div class="invite-form-input-col">
+              <input
+                type="text"
+                inputmode="email"
+                autocomplete="off"
+                id="invite-email-input"
+                placeholder="user@agency.gov, ops@company.com"
+                required
+                aria-describedby="invite-email-helper"
+              >
+              <p id="invite-email-helper" class="invite-form-helper">
+                Separate multiple emails with commas, semicolons, or new lines.
+              </p>
+            </div>
+            <select id="invite-role-select" class="invite-form-role">
+              <option value="user">User (Standard)</option>
+              <option value="admin">Administrator</option>
+            </select>
+            <button type="submit" id="invite-submit-btn" class="btn-primary invite-form-submit">+ Add Pre-Approved Emails</button>
+          </form>
+          <div id="invite-form-feedback" class="invite-form-feedback" role="status" aria-live="polite" style="display: none;"></div>
+          <table class="responsive-card-table" id="admin-invites-table">
+            <thead>
+              <tr>
+                <th>Invited Email</th>
+                <th>Pre-Assigned Role</th>
+                <th>Invited By</th>
+                <th>Date Added</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="invites-table-body">
+              <tr><td colspan="5" style="text-align: center; color: var(--text-dim);">Loading pre-approved invites...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Section 3: User Directory & Active Accounts -->
+        <div class="card">
+          <div class="card-title">User Directory &amp; Active Accounts</div>
+          <table class="responsive-card-table" id="admin-users-table">
+            <thead>
+              <tr>
+                <th>User / Identity</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th class="admin-only">Access Action</th>
+              </tr>
+            </thead>
+            <tbody id="users-table-body">
+              <tr><td colspan="4" style="text-align: center; color: var(--text-dim);">Loading user directory...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- View 4: Notification Delivery History -->
+    <div id="view-history" class="view-panel">
+      <div class="console-container history-console">
+        <div class="history-header">
+          <h1 class="history-title">Notification Delivery History</h1>
+          <p class="history-subtitle">Last 7 days of per-channel dispatches and resolved alerts</p>
+        </div>
+
+        <section class="history-toolbar" aria-label="Notification delivery history filters">
+          <div class="history-toolbar-filters">
+            <select id="history-filter-status" class="history-select" aria-label="Status filter" data-change-action="onHistoryFilterChange">
+              <option value="all">Status: All</option>
+              <option value="sent">Status: All Sent</option>
+              <option value="failed">Status: Failed</option>
+              <option value="partial">Status: Partial Failure</option>
+              <option value="suppressed">Status: Suppressed</option>
+              <option value="resolved">Status: Resolved</option>
+            </select>
+            <select id="history-filter-channel" class="history-select" aria-label="Channel filter" data-change-action="onHistoryFilterChange">
+              <option value="all">Channel: All</option>
+              <option value="push">Channel: Push (FCM)</option>
+              <option value="email">Channel: Email</option>
+              <option value="telegram">Channel: Telegram</option>
+              <option value="signal">Channel: Signal</option>
+              <option value="whatsapp">Channel: WhatsApp</option>
+            </select>
+            <select id="history-filter-location" class="history-select" aria-label="Location filter" data-change-action="onHistoryFilterChange">
+              <option value="all">Location: All Locations</option>
+            </select>
+            <select id="history-filter-type" class="history-select" aria-label="Record type filter" data-change-action="onHistoryFilterChange">
+              <option value="all">Type: All Records</option>
+              <option value="dispatch">Type: Dispatches</option>
+              <option value="resolution">Type: Resolved Alerts</option>
+            </select>
+          </div>
+          <div class="history-toolbar-actions">
+            <select id="history-filter-range" class="history-select" aria-label="Date range" data-change-action="onHistoryFilterChange">
+              <option value="7d" selected>7 Days</option>
+              <option value="48h">48 Hours</option>
+              <option value="24h">24 Hours</option>
+            </select>
+            <button type="button" id="btn-history-refresh" class="btn-secondary history-refresh-btn" data-click-action="refreshNotificationHistory">↻ Refresh</button>
+          </div>
+        </section>
+
+        <section class="history-table-card">
+          <div class="history-table-scroll">
+            <table class="history-table" id="history-delivery-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="history-th-time">Timestamp</th>
+                  <th scope="col">Alert Event</th>
+                  <th scope="col">Location</th>
+                  <th scope="col">Channels</th>
+                  <th scope="col" class="history-th-outcome">Outcome</th>
+                </tr>
+              </thead>
+              <tbody id="history-table-body">
+                <tr>
+                  <td colspan="5" class="history-empty-cell">Select the History tab to load delivery records.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="history-pagination-bar">
+            <span id="history-pagination-summary" class="history-pagination-summary">Showing 0 of 0 records (7-day retention)</span>
+            <div class="history-pagination-controls">
+              <button type="button" id="btn-history-prev" class="btn-secondary history-page-btn" data-click-action="historyPrevPage" disabled>Previous</button>
+              <button type="button" id="btn-history-next" class="btn-secondary history-page-btn" data-click-action="historyNextPage" disabled>Next</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- View 5: Unified 4-Screen Settings (Alerts, Dispatch, Feed Endpoints, Dispatchers) -->
+    <div id="view-settings" class="view-panel">
+      <div id="settings-4screen-root" class="console-container"></div>
+    </div>
+  </main>
+
+  <!-- Application Footer with Live UTC Clock, Version Badge, and Diagnostics Trigger -->
+  <footer id="app-footer" class="app-footer">
+    <div class="footer-left">
+      <span class="footer-brand">🌐 Region Alerts Mission Control</span>
+      <span class="footer-version-tag" id="footer-version-badge">v2.125</span>
+      <span id="footer-server-time" style="color: var(--text-dim); margin-left: 8px; font-size: 11px; font-family: var(--font-mono);"></span>
+    </div>
+    <div class="footer-right">
+      <a href="/pipeline" target="_blank" rel="noopener" class="btn-footer-link" title="Open Interactive Alert Pipeline & Ingestion Explorer">
+        <span>Pipelines</span>
+      </a>
+      <button type="button" class="btn-footer-diag" data-click-action="openDiagnosticsModal" title="View System Activity & Diagnostic Logs">
+        <span id="diag-quota-dot" class="diag-quota-dot" style="display: none;" aria-hidden="true"></span>
+        <span>Logs</span>
+        <span id="diag-error-counter" class="diag-counter" style="display: none;">0</span>
+      </button>
+    </div>
+  </footer>
+
+
+  <!-- Login Screen Modal -->
+  <div id="login-screen">
+    <div class="login-box">
+      <div style="text-align: center; margin-bottom: 20px;">
+        <svg width="52" height="58" viewBox="0 0 64 72" style="display:block;margin:0 auto 10px;" aria-hidden="true">
+          <path d="M32 4C18 4 8 9 8 13v20c0 18 14 29 24 35V4z" fill="#C8102E"/>
+          <path d="M32 4c14 0 24 5 24 9v20c0 18-14 29-24 35V4z" fill="#9E0B22"/>
+          <path d="M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z" fill="#FFFFFF"/>
+        </svg>
+        <h2 style="font-size: 18px; margin: 0 0 4px 0; letter-spacing: 0.04em;">REGION ALERTS</h2>
+        <p style="font-size: 11px; color: var(--text-dim); margin: 0; letter-spacing: 0.14em; text-transform: uppercase;">Mission Control</p>
+      </div>
+
+      <!-- Auth Tabs -->
+      <div style="display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--bg-border); padding-bottom: 8px;">
+        <button type="button" class="auth-tab-btn active" id="tab-btn-team" data-click-action="switchLoginTab" data-action-arg="team">Team Sign-In</button>
+        <button type="button" class="auth-tab-btn" id="tab-btn-admin" data-click-action="switchLoginTab" data-action-arg="admin">Admin API Key</button>
+      </div>
+
+      <!-- Inline Connection-Recovery Banner -->
+      <div id="login-recovery-banner" class="login-recovery-banner" role="alert" style="display: none;">
+        <div class="login-recovery-header">
+          <svg class="login-recovery-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <div class="login-recovery-copy">
+            <div id="login-recovery-title" class="login-recovery-title">Unable to reach Mission Control</div>
+            <p id="login-recovery-message" class="login-recovery-message">Your saved session is still intact. Check your connection and try again.</p>
+          </div>
+        </div>
+        <button type="button" id="btn-login-retry" class="login-recovery-retry-btn" data-click-action="retryAuthConnection">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+          <span>Retry Connection</span>
+        </button>
+      </div>
+
+      <!-- Tab 1: Team Sign-In (Google OAuth) -->
+      <div id="tab-content-team">
+        <p style="font-size: 11.5px; color: var(--text-muted); margin: 0 0 12px 0; text-align: center;">
+          Sign in with Google to verify your email address.
+        </p>
+
+        <button type="button" id="btn-oauth-google" class="btn-primary" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 12px; margin-bottom: 14px; font-weight: 600;" data-click-action="handleOAuthSignIn" data-action-arg="google">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.3 9 5 12 5z"/><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z"/><path fill="#FBBC05" d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.8s.2-2.1.4-2.8L1.9 6.3C.7 8.7 0 10.8 0 12s.7 3.3 1.9 5.7l3.7-2.9z"/><path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.3-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"/></svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <details style="font-size: 11px; color: var(--text-dim); cursor: pointer; margin-top: 10px;">
+          <summary style="margin-bottom: 6px;">Developer / CLI Bearer Token</summary>
+          <form id="team-token-form" data-submit-action="submitAuthToken">
+            <textarea id="input-auth-token" rows="2" placeholder="Paste existing Firebase ID Token (JWT)..." style="width: 100%; font-family: var(--font-mono); font-size: 11px; resize: none;"></textarea>
+            <button type="submit" id="btn-submit-auth-token" class="btn-secondary" style="width: 100%; margin-top: 4px; padding: 4px 8px; font-size: 11px;">Connect with Token</button>
+          </form>
+        </details>
+      </div>
+
+      <!-- Tab 2: Admin API Key -->
+      <div id="tab-content-admin" style="display: none;">
+        <form id="admin-key-form" data-submit-action="submitAdminKey">
+          <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 6px;">
+            Master Admin API Key:
+            <input type="password" id="input-admin-key" placeholder="Enter X-Admin-Key..." style="width: 100%; margin-top: 4px; font-family: var(--font-mono); font-size: 13px;">
+          </label>
+          <p style="font-size: 11px; color: var(--text-dim); line-height: 1.4; margin-top: 6px;">
+            Bypasses user gate for system operators & automation CLI. Enforces rate limits against brute force.
+          </p>
+          <button type="submit" id="btn-submit-admin-key" class="btn-primary" style="width: 100%; margin-top: 10px;">Authorize as Administrator</button>
+        </form>
+      </div>
+
+      <div id="login-error-msg" style="display: none; margin-top: 14px; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: #fca5a5; background: rgba(239, 68, 68, 0.15); border: 1px solid var(--accent-red);"></div>
+    </div>
+  </div>
+
+  <!-- Lockout Screen (Pending Approval) -->
+  <div id="lockout-screen">
+    <div class="lockout-box">
+      <div class="lockout-icon" id="lockout-icon">🛡️</div>
+      <h2 id="lockout-title" style="font-size: 20px;">Access Pending Administrator Authorization</h2>
+      <p id="lockout-message" style="font-size: 13px; color: var(--text-muted); line-height: 1.6;">
+        Your account has been registered with safety operations. For physical security reasons, access to active hazard telemetry and facility locations requires verification by a safety administrator.
+      </p>
+      <div style="display: flex; gap: 8px; margin-top: 8px;">
+        <button class="btn-primary" data-click-action="reloadPage">Check Status (Refresh)</button>
+        <button data-click-action="signOut">Sign Out / Switch Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Facility Modal -->
+  <div id="modal-facility" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="fac-modal-title">
+    <div class="modal-box" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 id="fac-modal-title">🏢 Add Monitored Facility</h3>
+        <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeFacilityModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-facility" data-submit-action="addFacility" class="modern-facility-form">
+          <!-- Facility Core Identity -->
+          <div class="form-row-grid three-cols" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+            <div class="form-field-group">
+              <label for="fac-id" class="form-label">Facility ID <span class="req-star" style="color: #ef4444;">*</span></label>
+              <input type="text" id="fac-id" placeholder="e.g. FAC-101" required autocomplete="off" style="width: 100%;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-name" class="form-label">Facility Name <span class="req-star" style="color: #ef4444;">*</span></label>
+              <input type="text" id="fac-name" placeholder="e.g. Distribution Center Alpha" required autocomplete="off" style="width: 100%;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-group" class="form-label">Operational Group <span class="req-star" style="color: #ef4444;">*</span></label>
+              <select id="fac-group" required style="width: 100%;">
+                <option value="" disabled>Select group...</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Address & Location Section -->
+          <div class="form-section-divider" style="margin: 14px 0 10px 0; border-bottom: 1px solid var(--bg-border); padding-bottom: 4px;">
+            <span class="form-section-title" style="font-size: 12px; font-weight: 700; color: #60a5fa;">📍 Physical Location &amp; Geocoding</span>
+          </div>
+
+          <!-- Line 1: Street Address, City, State inline -->
+          <div class="form-row-grid three-cols" style="display: grid; grid-template-columns: 2fr 1fr 80px; gap: 10px; margin-bottom: 10px;">
+            <div class="form-field-group address-autofill-wrapper" style="position: relative;">
+              <label for="fac-address" class="form-label">Street Address <span class="helper-hint" style="font-size: 10.5px; color: var(--text-dim);">(auto-suggests)</span></label>
+              <div class="address-input-container" style="position: relative; display: flex; align-items: center;">
+                <input type="text" id="fac-address" placeholder="e.g. 100 Main St" autocomplete="off" class="address-typeahead-input" style="width: 100%;">
+                <span id="fac-address-spinner" class="address-spinner" style="display: none; position: absolute; right: 8px;">⏳</span>
+                <button type="button" id="fac-address-clear-btn" class="address-clear-btn" style="display: none; position: absolute; right: 8px;" data-click-action="clearFacilityAddressInput" title="Clear address">✕</button>
+              </div>
+              <div id="address-suggestions-list" class="address-suggestions-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; background: var(--bg-surface-elevated); border: 1px solid var(--bg-border); border-radius: 6px; max-height: 200px; overflow-y: auto;"></div>
+            </div>
+            <div class="form-field-group">
+              <label for="fac-city" class="form-label">City</label>
+              <input type="text" id="fac-city" placeholder="City" style="width: 100%;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-state" class="form-label">State</label>
+              <input type="text" id="fac-state" placeholder="ST" maxlength="2" style="width: 100%;">
+            </div>
+          </div>
+
+          <!-- Line 2: Zip Code, County, Latitude, Longitude -->
+          <div class="form-row-grid four-cols" style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+            <div class="form-field-group">
+              <label for="fac-zip" class="form-label">Zip Code</label>
+              <input type="text" id="fac-zip" placeholder="Zip Code" style="width: 100%;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-county" class="form-label">County</label>
+              <input type="text" id="fac-county" placeholder="County" style="width: 100%;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-lat" class="form-label">Latitude <span class="helper-hint" style="font-size: 10px; color: var(--text-dim);">(auto)</span></label>
+              <input type="number" step="any" id="fac-lat" placeholder="Auto or enter" style="width: 100%;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-lon" class="form-label">Longitude <span class="helper-hint" style="font-size: 10px; color: var(--text-dim);">(auto)</span></label>
+              <input type="number" step="any" id="fac-lon" placeholder="Auto or enter" style="width: 100%;">
+            </div>
+          </div>
+
+          <!-- Line 3: NWS Alert Zones & Operational Codes (Auto-Resolved) -->
+          <div class="form-section-divider" style="margin: 12px 0 8px 0; border-bottom: 1px dashed var(--bg-border); padding-bottom: 4px;">
+            <span class="form-section-title" style="font-size: 11.5px; font-weight: 700; color: #a78bfa;">📡 NWS Alert Zones &amp; Operational Codes <span id="fac-nws-status" style="font-weight: 400; font-size: 10px; color: var(--text-dim);">(auto-resolves from coordinates)</span></span>
+          </div>
+          <div class="form-row-grid five-cols" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px;">
+            <div class="form-field-group">
+              <label for="fac-wfo" class="form-label" style="font-size: 10.5px;">WFO Office</label>
+              <input type="text" id="fac-wfo" placeholder="e.g. CAE" maxlength="4" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-county-fips" class="form-label" style="font-size: 10.5px;">County FIPS</label>
+              <input type="text" id="fac-county-fips" placeholder="SCC041" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-zone-ugc" class="form-label" style="font-size: 10.5px;">Forecast Zone</label>
+              <input type="text" id="fac-zone-ugc" placeholder="SCZ031" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-fire-zone" class="form-label" style="font-size: 10.5px;">Fire Zone</label>
+              <input type="text" id="fac-fire-zone" placeholder="SCZ031" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+            </div>
+            <div class="form-field-group">
+              <label for="fac-radar" class="form-label" style="font-size: 10.5px;">Doppler Radar</label>
+              <input type="text" id="fac-radar" placeholder="KCAE" maxlength="4" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+            </div>
+          </div>
+
+          <!-- Privacy Notice: Location & NWS Zone Data Only -->
+          <div id="fac-privacy-notice" class="fac-privacy-notice" role="note">
+            <span class="fac-privacy-notice-icon" aria-hidden="true">🔒</span>
+            <span>Facility records store physical location and NWS alert zone data only. Personal contact names and phone numbers are not stored.</span>
+          </div>
+        </form>
+      </div>
+      <!-- Action Buttons -->
+      <div class="modal-footer form-actions-row">
+        <button type="button" class="btn-secondary" data-click-action="closeFacilityModal">Cancel</button>
+        <button type="submit" form="form-facility" id="fac-submit-btn" class="btn-primary btn-save-facility">💾 Save Facility</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alert Detail Modal -->
+  <div id="modal-alert-detail" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="alert-detail-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="alert-detail-title">Hazard Alert Details</h3>
+        <button type="button" class="modal-close-btn" aria-label="Close dialog" data-click-action="closeAlertDetailModal">&times;</button>
+      </div>
+      <div id="alert-detail-content" class="modal-body">Loading alert information...</div>
+    </div>
+  </div>
+
+  <!-- Situation Report (SitRep) Modal -->
+  <div id="modal-sitrep" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="sitrep-modal-title">
+    <div class="modal-box" style="max-width: 600px;">
+      <div class="modal-header">
+        <h3 id="sitrep-modal-title">📋 Dispatch Situation Report (SitRep)</h3>
+        <button type="button" class="modal-close-btn" aria-label="Close dialog" data-click-action="closeSitRepModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+          Send an executive hazard briefing of all active alerts and affected facilities via the configured Email Gateway.
+        </p>
+        <div style="margin-bottom: 12px;">
+          <label for="sitrep-recipient-input" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Recipient Email Addresses (comma-separated):</label>
+          <input type="text" id="sitrep-recipient-input" placeholder="incident-commander@agency.gov, ops@company.com" style="width: 100%; font-size: 13px;">
+        </div>
+        <div style="margin-bottom: 14px;">
+          <label for="sitrep-notes-input" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Operational Commander Notes (Optional):</label>
+          <textarea id="sitrep-notes-input" rows="3" placeholder="e.g. Facility 102 generators active; shifts dismissed early at 15:00..." style="width: 100%; font-size: 12px; resize: vertical;"></textarea>
+        </div>
+        <div id="sitrep-preview-summary" style="font-size: 12px; color: var(--text-dim); background: var(--bg-surface-elevated); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--bg-border);">
+          Active Threats: 0 | Monitored Facilities: 0
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-click-action="closeSitRepModal">Cancel</button>
+        <button type="button" id="btn-submit-sitrep" class="btn-primary" data-click-action="submitSitRepEmail">✉️ Dispatch SitRep Email</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Group / Subgroup Modal -->
+  <div id="modal-add-group" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="add-group-modal-title">
+    <div class="modal-box" style="max-width: 480px; width: 92vw;">
+      <div class="modal-header">
+        <h3 id="add-group-modal-title" style="margin: 0; font-size: 16px;">➕ Add Group</h3>
+        <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeAddGroupModal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px;">
+        <form id="form-add-group" data-submit-action="submitAddGroupModal" style="display: flex; flex-direction: column; gap: 14px;">
+          <input type="hidden" id="add-group-parent-id" value="">
+          <div id="add-group-parent-banner" style="display: none; font-size: 12px; color: #38bdf8; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 8px 12px;">
+            Subgroup parent: <strong id="add-group-parent-name"></strong>
+          </div>
+          <div>
+            <label style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;">Group Name:</label>
+            <input type="text" id="add-group-name-input" placeholder="e.g. Upstate Region, Coastal Ops, Charleston Hub" required style="width: 100%; font-size: 13px; padding: 8px 12px;">
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-click-action="closeAddGroupModal">Cancel</button>
+        <button type="submit" form="form-add-group" class="btn-primary" style="font-weight: 700;">Save Group</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- System Diagnostics & Activity Log Modal -->
+  <div id="modal-diagnostics" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="diag-modal-title">
+    <div class="modal-box" style="max-width: 850px; width: 95vw; height: 80vh; max-height: 800px; display: flex; flex-direction: column;">
+      <div class="modal-header" style="flex-shrink: 0;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <h3 id="diag-modal-title" style="margin: 0;">🛠️ System Activity & Diagnostics Log</h3>
+          <span class="footer-version-tag" id="diag-version-badge">v2.125</span>
+        </div>
+        <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeDiagnosticsModal">&times;</button>
+      </div>
+      <div class="modal-body" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 12px 16px;">
+        <!-- Admin-only Cloudflare KV & Worker CPU Telemetry Summary Bar -->
+        <div id="diagnostics-telemetry-bar" class="diag-telemetry-bar" style="display: none;">
+          <span id="diag-kv-writes" class="diag-telemetry-card" title="Cloudflare KV Writes today (1,000/day free limit)">📝 Writes: 0/1,000 (0%)</span>
+          <span id="diag-kv-deletes" class="diag-telemetry-card" title="Cloudflare KV Deletes / TTL prunes today (1,000/day free limit)">🗑️ Deletes: 0/1,000 (0%)</span>
+          <span id="diag-kv-reads" class="diag-telemetry-card" title="Cloudflare KV Reads today (100,000/day free limit)">📖 Reads: 0/100,000 (0%)</span>
+          <span id="diag-worker-runtime" class="diag-telemetry-card" title="Cloudflare Worker CPU compute time per request (10ms free plan limit). External I/O subrequests pause the CPU timer.">⚡ CPU Time: ~0ms / 10ms</span>
+        </div>
+        <!-- Filter bar -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 6px;">
+            <button class="scope-filter-pill active" id="diag-filter-all" data-click-action="filterDiagLogs" data-action-arg="all">All (<span id="diag-count-all">0</span>)</button>
+            <button class="scope-filter-pill" id="diag-filter-error" data-click-action="filterDiagLogs" data-action-arg="error">❌ Errors (<span id="diag-count-error">0</span>)</button>
+            <button class="scope-filter-pill" id="diag-filter-api" data-click-action="filterDiagLogs" data-action-arg="api">🌐 Network/API (<span id="diag-count-api">0</span>)</button>
+            <button class="scope-filter-pill" id="diag-filter-info" data-click-action="filterDiagLogs" data-action-arg="info">ℹ️ Info (<span id="diag-count-info">0</span>)</button>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn-secondary" style="font-size: 11px; padding: 4px 10px;" data-click-action="copyDiagnosticsLogs">📋 Copy Logs</button>
+            <button type="button" class="btn-secondary" style="font-size: 11px; padding: 4px 10px;" data-click-action="clearDiagnosticsLogs">🗑️ Clear</button>
+          </div>
+        </div>
+        <!-- Log viewer terminal -->
+        <div id="diagnostics-log-terminal" style="flex: 1; background: #090d16; border: 1px solid var(--bg-border); border-radius: 6px; padding: 10px; font-family: var(--font-mono); font-size: 11px; overflow-y: auto; color: #94a3b8; display: flex; flex-direction: column; gap: 4px;">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Accessible Confirmation, Prompt & Copy Dialog Modal -->
+  <div id="modal-shared-dialog" class="modal-overlay shared-dialog-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="shared-dialog-title" aria-describedby="shared-dialog-message">
+    <div class="modal-box shared-dialog-box">
+      <div class="modal-header">
+        <h3 id="shared-dialog-title" style="margin: 0; font-size: 15px;">Confirm Action</h3>
+        <button type="button" id="shared-dialog-close-btn" class="modal-close-btn" aria-label="Close dialog">&times;</button>
+      </div>
+      <form id="shared-dialog-form" class="modal-body shared-dialog-body" novalidate>
+        <p id="shared-dialog-message" class="shared-dialog-message"></p>
+        <div id="shared-dialog-input-wrap" style="display: none;">
+          <input type="text" id="shared-dialog-input" class="shared-dialog-input" autocomplete="off">
+        </div>
+        <div id="shared-dialog-textarea-wrap" style="display: none;">
+          <textarea id="shared-dialog-textarea" class="shared-dialog-textarea" rows="8" readonly></textarea>
+        </div>
+        <div id="shared-dialog-error" class="shared-dialog-error" role="alert" style="display: none;"></div>
+        <div class="shared-dialog-actions">
+          <button type="button" id="shared-dialog-cancel-btn" class="btn-secondary">Cancel</button>
+          <button type="submit" id="shared-dialog-confirm-btn" class="btn-primary">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CSV Import Preview & Validation Modal -->
+  <div id="modal-csv-import-preview" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="csv-import-preview-title">
+    <div class="modal-box csv-preview-modal-box">
+      <div class="modal-header csv-preview-header">
+        <div class="csv-preview-header-top">
+          <h3 id="csv-import-preview-title">CSV Import Preview &amp; Validation</h3>
+          <button type="button" class="modal-close-btn" aria-label="Close modal" data-click-action="closeCsvImportPreviewModal">&times;</button>
+        </div>
+        <div class="csv-preview-header-meta">
+          <p id="csv-import-preview-file-meta" class="csv-preview-file-meta">No file selected</p>
+          <button type="button" class="csv-preview-template-btn" data-click-action="downloadCsvTemplate">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download CSV Template</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="csv-preview-summary-bar">
+        <div class="csv-preview-counters">
+          <span class="csv-preview-counter csv-preview-counter--ready">
+            <span class="csv-preview-dot csv-preview-dot--ready" aria-hidden="true"></span>
+            <span id="csv-preview-count-ready">0 Ready</span>
+          </span>
+          <span class="csv-preview-counter csv-preview-counter--warning">
+            <span class="csv-preview-dot csv-preview-dot--warning" aria-hidden="true"></span>
+            <span id="csv-preview-count-warning">0 Warnings</span>
+          </span>
+          <span class="csv-preview-counter csv-preview-counter--skipped">
+            <span class="csv-preview-dot csv-preview-dot--skipped" aria-hidden="true"></span>
+            <span id="csv-preview-count-skipped">0 Skipped</span>
+          </span>
+        </div>
+        <p id="csv-preview-summary-hint" class="csv-preview-summary-hint">Skipped rows will not be imported. Rows with warnings will be enriched during import.</p>
+      </div>
+
+      <div class="modal-body csv-preview-body">
+        <div id="csv-import-preview-empty" class="csv-preview-empty" role="status" style="display: none;"></div>
+        <div id="csv-import-preview-table-wrap" class="csv-preview-table-wrap">
+          <table class="csv-preview-table" aria-describedby="csv-import-preview-file-meta">
+            <thead>
+              <tr>
+                <th>Row</th>
+                <th>ID</th>
+                <th>Facility Name</th>
+                <th>Location</th>
+                <th>Coordinates</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="csv-import-preview-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer modal-footer-split csv-preview-footer">
+        <p id="csv-import-preview-footer-summary" class="csv-preview-footer-summary">0 of 0 rows will be imported</p>
+        <div class="csv-preview-footer-actions">
+          <button type="button" class="btn-secondary" data-click-action="closeCsvImportPreviewModal">Cancel</button>
+          <button type="button" id="btn-csv-import-confirm" class="btn-primary csv-preview-confirm-btn" data-click-action="confirmCsvImport" disabled>Import Valid Rows (0)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import & Verification Progress Modal -->
+  <div id="modal-import-progress" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="import-progress-title">
+    <div class="modal-box" style="max-width: 640px; width: 92vw; max-height: 90vh; display: flex; flex-direction: column;">
+      <div class="modal-header" style="flex-shrink: 0;">
+        <h3 id="import-progress-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
+          <span>🚀 Processing &amp; Importing Facilities</span>
+        </h3>
+        <span class="badge" id="import-progress-badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa;">0%</span>
+      </div>
+      <div class="modal-body import-progress-container" style="padding: 16px 20px; overflow-y: auto;">
+        <!-- Overall Progress Track -->
+        <div class="import-progress-step-text" id="import-progress-step-text" style="font-size: 13px; font-weight: 600; color: var(--text-main); margin-bottom: 4px;">Initializing import...</div>
+        <div class="import-progress-subtext" id="import-progress-subtext" style="font-size: 11.5px; color: var(--text-dim); margin-bottom: 8px;"></div>
+        <div class="import-progress-track" style="height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; margin-bottom: 16px;">
+          <div class="import-progress-fill" id="import-progress-bar-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); transition: width 0.3s ease;"></div>
+        </div>
+
+        <!-- Step-by-Step Itemized Checklist -->
+        <div class="import-steps-checklist" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; font-size: 12px;">
+          <div class="import-step-item" id="step-row-upload">
+            <span class="step-icon" id="step-icon-upload">⏳</span>
+            <span class="step-label">1. Uploading &amp; Reading File</span>
+            <span class="step-status" id="step-status-upload" style="margin-left: auto; color: var(--text-dim);">In Progress</span>
+          </div>
+          <div class="import-step-item" id="step-row-validate">
+            <span class="step-icon" id="step-icon-validate">○</span>
+            <span class="step-label">2. Parsing Headers &amp; Validating Records</span>
+            <span class="step-status" id="step-status-validate" style="margin-left: auto; color: var(--text-dim);">Pending</span>
+          </div>
+          <div class="import-step-item" id="step-row-enrich">
+            <span class="step-icon" id="step-icon-enrich">○</span>
+            <span class="step-label">3. Resolving County &amp; NWS Alert Zone Codes</span>
+            <span class="step-status" id="step-status-enrich" style="margin-left: auto; color: var(--text-dim);">Pending</span>
+          </div>
+          <div class="import-step-item" id="step-row-commit">
+            <span class="step-icon" id="step-icon-commit">○</span>
+            <span class="step-label">4. Committing Facilities to Mission Control Database</span>
+            <span class="step-status" id="step-status-commit" style="margin-left: auto; color: var(--text-dim);">Pending</span>
+          </div>
+        </div>
+
+        <div id="import-complete-summary" style="display: none; background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 6px; padding: 12px; font-size: 12.5px; color: #86efac;">
+          ✓ Import complete! All locations successfully registered and mapped.
+        </div>
+
+        <div id="import-outcome-report" class="import-outcome-report" style="display: none;"></div>
+      </div>
+      <div class="modal-footer" style="flex-shrink: 0; justify-content: space-between; align-items: center;">
+        <button type="button" id="btn-import-download-failed" class="btn-secondary" data-click-action="downloadFailedImportRowsCsv" style="display: none; padding: 7px 14px; font-weight: 600;">⬇️ Download Failed Rows CSV</button>
+        <button type="button" id="btn-import-progress-close" class="btn-primary" data-click-action="closeImportProgressModal" style="display: none; margin-left: auto; padding: 7px 20px; font-weight: 700;">✓ Done / Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feed Diagnostics Modal -->
+  <div id="modal-feed-diagnostics" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="feed-diag-title">
+    <div class="modal-box" style="max-width: 680px; width: 92vw; max-height: 80vh; display: flex; flex-direction: column;">
+      <div class="modal-header">
+        <h3 id="feed-diag-title" style="margin: 0;">📡 Operational Hazard Feed Telemetry</h3>
+        <button type="button" class="modal-close-btn" aria-label="Close dialog" data-click-action="closeFeedDiagnosticsModal">&times;</button>
+      </div>
+      <div id="feed-diagnostics-content" class="modal-body" style="flex: 1; overflow-y: auto; padding: 14px 18px;">
+        Loading feed telemetry...
+      </div>
+      <div class="modal-footer modal-footer-split">
+        <span class="modal-esc-hint">Press Esc to close</span>
+        <button type="button" class="btn-secondary" data-click-action="closeFeedDiagnosticsModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Zone Code Tooltip (Hover) -->
+  <div id="zone-code-tooltip" class="zone-code-tooltip" style="display: none;"></div>
+
+  <!-- Interactive Zone Code Detail Modal (Click) -->
+  <div id="modal-zone-detail" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="zone-detail-title">
+    <div class="modal-box" style="max-width: 580px; width: 92vw; max-height: 85vh; overflow-y: auto;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: flex-start;">
+        <div>
+          <div id="zone-detail-category" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 700; color: var(--text-dim); margin-bottom: 2px;">Zone Telemetry Code</div>
+          <h3 id="zone-detail-title" style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px;">
+            <span id="zone-detail-icon">📡</span> <span id="zone-detail-name">Zone Code Details</span>
+          </h3>
+        </div>
+        <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeZoneDetailModal">&times;</button>
+      </div>
+      <div id="zone-detail-body" class="modal-body" style="padding: 16px 20px;">
+        <!-- Dynamic content injected by app.js -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Settings & System Replication Modal -->
+  <div id="modal-export-settings" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="export-settings-modal-title">
+    <div class="modal-box" style="max-width: 640px; width: 92vw;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
+        <h3 id="export-settings-modal-title" style="margin: 0; font-size: 16px; color: #60a5fa; display: flex; align-items: center; gap: 8px;">
+          <span>📦 System Backup, Export &amp; Replication</span>
+        </h3>
+        <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeExportSettingsModal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px;">
+        <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px; line-height: 1.5;">
+          Export all system configuration, monitored groups, registered facilities, dispatch credentials, and alert thresholds to easily replicate or migrate this instance. No cached alerts or real-time event feeds are included.
+        </p>
+        
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; background: rgba(59, 130, 246, 0.05); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 6px; padding: 12px;">
+          <button type="button" class="btn-primary" data-click-action="exportAllSystemData" style="padding: 8px 18px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+            📥 Export All Settings &amp; Data (.json)
+          </button>
+          <span id="export-status-label" style="font-size: 11px; color: var(--text-dim); flex: 1;">Instant JSON download containing all environment variables, group hierarchies, and facility registries.</span>
+        </div>
+
+        <!-- Automated Email Backup Placeholder (Disabled UI) -->
+        <div style="border-top: 1px solid var(--bg-border); padding-top: 14px; opacity: 0.85;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <label class="switch-toggle" style="pointer-events: none; opacity: 0.5;">
+                <input type="checkbox" id="cfg-auto-email-backup" disabled>
+                <span class="switch-slider"></span>
+              </label>
+              <strong style="font-size: 12.5px; color: var(--text-muted);">📧 Automated Scheduled Backups via Email</strong>
+            </div>
+            <span class="badge" style="font-size: 10px; background: rgba(148, 163, 184, 0.15); color: #94a3b8; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.25);">🔒 Coming Soon (Roadmap v2.2)</span>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px;">
+            <div>
+              <label style="font-size: 11px; color: var(--text-dim); display: block; margin-bottom: 3px;">Backup Frequency:</label>
+              <select disabled style="width: 100%; font-size: 11.5px; opacity: 0.6; cursor: not-allowed; background: rgba(0,0,0,0.2);">
+                <option>Weekly (Sundays at 00:00 UTC)</option>
+                <option>Daily (00:00 UTC)</option>
+                <option>Monthly (1st of each month)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size: 11px; color: var(--text-dim); display: block; margin-bottom: 3px;">Destination Backup Email Address:</label>
+              <input type="email" disabled placeholder="sysadmin-backups@company.com" style="width: 100%; font-size: 11.5px; opacity: 0.6; cursor: not-allowed; background: rgba(0,0,0,0.2);">
+            </div>
+          </div>
+          <span style="font-size: 10.5px; color: var(--text-dim); margin-top: 6px; display: block;">
+            Automated encrypted JSON backups delivered directly to your emergency response inbox. Scheduled for upcoming release.
+          </span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-click-action="closeExportSettingsModal" style="padding: 6px 16px;">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="app.js?v=2.125"></script>
+</body>
+</html>

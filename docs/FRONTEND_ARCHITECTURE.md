@@ -1,0 +1,273 @@
+# Web Frontend Architecture Guide
+
+> **Audience:** Contributors working on the Region Alerts Mission Control Web Command Center (`web/`).  
+> **Golden Rule:** Author all client JavaScript in [`web/src/`](../web/src/) and rebuild with `npm run build:ui`. **Never edit generated [`web/app.js`](../web/app.js), [`web/assets/`](../web/assets/), or [`server/src/ui.js`](../server/src/ui.js) directly.**
+
+---
+
+## 1. Build & Inline Pipeline
+
+The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 12 lazy JavaScript chunks with zero external asset hops.
+
+```text
+web/src/main.js (+ 38 ES modules)
+        │
+        ▼  scripts/build-ui.mjs  (esbuild: format: "esm", splitting: true,
+        │                         chunkNames: "assets/[name]-[hash]", ES2022,
+        │                         minify: true, banner.js; sourcemaps opt-in via
+        │                         DEBUG_SOURCEMAPS=1|true|yes, deletes stale
+        │                         web/app.js.map & web/assets/*.js.map when disabled)
+   web/app.js  +  12 lazy chunks in web/assets/*.js
+        │
+        ▼  scripts/sync-ui.mjs   (minifies web/style.css via esbuild.transform; inlines
+        │                         web/index.html, minified CSS, web/app.js,
+        │                         12 web/assets/*.js chunks into UI_JS_CHUNKS, and
+        │                         docs/pipeline_explorer.html + computes SHA-256 ETags)
+ server/src/ui.js  (9 exports: HTML_PAGE, CSS_PAGE, JS_PAGE, UI_JS_CHUNKS,
+                    PIPELINE_EXPLORER_PAGE, HTML_PAGE_ETAG, CSS_PAGE_ETAG,
+                    JS_PAGE_ETAG, PIPELINE_EXPLORER_PAGE_ETAG)
+```
+
+### Build & Verification Commands
+
+| Command | Script | What It Does |
+| :--- | :--- | :--- |
+| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 12 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, `web/style.css`, `web/app.js`, the 12 `web/assets/` chunks, and [`docs/pipeline_explorer.html`](pipeline_explorer.html) (served at `/pipeline`) into [`server/src/ui.js`](../server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`). |
+| `npm test` | `node --test ...` | Runs all 40 Node.js test suites: 13 server/doc-sync/audit-script suites in `server/tests/` and all 27 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
+| `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Atomic check: `sync-ui.mjs` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → `node --test` suite → optional local `graft/` graph rebuild on demand (gitignored, not checked into git). |
+| `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
+
+> **Generated-file guards:** Both [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) (`banner.js` on `web/app.js` and `web/assets/*.js`) and [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) (header on `server/src/ui.js`) emit plain JavaScript do-not-edit warning banners so sourcemaps and JSON-stringified inlining remain valid. Whenever you edit files in `web/` or `docs/pipeline_explorer.html`, run `npm run build:ui` and commit the regenerated `web/app.js`, `web/assets/`, and `server/src/ui.js` alongside your source changes.
+
+---
+
+## 2. Module Layout (`web/src/`, 39 ES Modules)
+
+All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
+
+### Entry Point & Shared Constants (2 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
+| [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`, `ALL_FEED_PROVIDERS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
+
+### Core Primitives & Infrastructure (`web/src/core/`, 14 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/core/state.js`](../web/src/core/state.js) | Central plain-object reactive `state` store (auth token/user, facilities, groups, alerts, map instance, layer groups, flight/radar state, dock mode) and `getDefaultLayerDockMode()`. |
+| [`web/src/core/api.js`](../web/src/core/api.js) | Centralized HTTP client: `ApiError`, `parseErrorResponse`, `formatApiError`, and `apiRequest`. |
+| [`web/src/core/delegation.js`](../web/src/core/delegation.js) | Document-level DOM event delegation (`initDomEventDelegation`) dispatching `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, and `data-keydown-action` attributes with zero inline HTML event handlers. |
+| [`web/src/core/errorBanner.js`](../web/src/core/errorBanner.js) | Reusable dark-theme inline error UI (`renderInlineError`, `clearInlineError`) with `block`, `tableRow`, and `compact` variants, Retry wiring, and automatic 401 Sign-In action. |
+| [`web/src/core/dialogs.js`](../web/src/core/dialogs.js) | Accessible Promise-based shared dialogs (`showConfirmDialog`, `showPromptDialog`, `showCopyTextDialog`) backed by `#modal-shared-dialog`. |
+| [`web/src/core/lazy.js`](../web/src/core/lazy.js) | Lazy ESM chunk loader with in-flight promise deduplication, recoverable error toasts, and dynamic import hooks for secondary tabs (`groups`, `facilities`, `users`, `history`, `settings_unified`) and optional map overlays (`flights`, `tropical`). |
+| [`web/src/core/modal.js`](../web/src/core/modal.js) | Unified modal lifecycle controller (`openStack`, z-index stacking, focus trapping, opener focus restoration, scroll lock, Escape/backdrop dismissal) and `#modal-import-progress` multi-step progress state machine. |
+| [`web/src/core/nav.js`](../web/src/core/nav.js) | Tab activation (`activateTab`), URL deep-linking (`restoreUrlTab`), mobile map/alerts view switcher (`switchMobileMapView`), footer clock, Cloudflare quota telemetry polling, and global `window.fetch` auth/timing interceptor wiring. |
+| [`web/src/core/polling.js`](../web/src/core/polling.js) | Shared visibility-aware interval controller (`createManagedInterval`) using a single `visibilitychange` listener, per-controller single-flight async guards, and stale catch-up on tab resume. |
+| [`web/src/core/diagnostics.js`](../web/src/core/diagnostics.js) | In-app diagnostics terminal (`DIAGNOSTIC_LOGS`, `logDiagnostic`, filtering, copy/clear, global `error`/`unhandledrejection` listeners). |
+| [`web/src/core/geocoder.js`](../web/src/core/geocoder.js) | Shared frontend geocoding client with parallel US Census + Photon lookups, rate-limited Nominatim fallback queue, `AbortSignal` cancellation, in-flight deduplication, and bounded LRU cache. |
+| [`web/src/core/geocoding.js`](../web/src/core/geocoding.js) | DOM-free US address geocoding cascade (`searchUsAddressCandidates`) and `normalizeAddressCandidate` helper. |
+| [`web/src/core/tropical_format.js`](../web/src/core/tropical_format.js) | Pure leaf formatting helpers (`getTropicalPctColor`, `parseTropicalDisturbanceProbabilities`) for NHC tropical disturbance probabilities and badges. |
+| [`web/src/core/utils.js`](../web/src/core/utils.js) | HTML escaping (`escapeHtml`), toasts (`showToast`), dialog re-exports, Haversine distance, GeoJSON longitude wrapping/smoothing, time-window formatters, and group select helpers. |
+
+### Authentication (`web/src/auth/`, 2 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/auth/auth.js`](../web/src/auth/auth.js) | Login modal, multi-provider Firebase OAuth, admin key / bearer token login, approval-gate lockout screen, `refreshFirebaseTokenIfPossible`, `handleAuthSessionExpired`, and startup `checkAuthAndLoad()`. |
+| [`web/src/auth/interceptor.js`](../web/src/auth/interceptor.js) | Global same-origin `/api/*` HTTP 401 interceptor (`createAuthFetchWrapper`) with single-flight token refresh, at-most-once retry, localhost dev-key startup fallback handling, and response observer hook. |
+
+### Alerts & Feed Diagnostics (`web/src/alerts/`, 3 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/alerts/alerts.js`](../web/src/alerts/alerts.js) | ETag-aware active alert polling (`loadActiveAlerts`), payload fingerprinting (`computeAlertsFingerprint`, `computeTropicalFingerprint`), keyed sidebar DOM reconciliation (`reconcileSidebarNodes`), feed status bar, raw feed inspector modal, alert detail modal, and SitRep copy/email workflows. |
+| [`web/src/alerts/history.js`](../web/src/alerts/history.js) | Persistent 7-day Notification Delivery History view controller (`GET /api/notifications/history`), filter controls, expandable per-channel error details, and cursor pagination. |
+| [`web/src/alerts/telemetry.js`](../web/src/alerts/telemetry.js) | Human-readable alert telemetry formatter (`INTERNAL_TELEMETRY_KEYS`, `TELEMETRY_LABELS`) for NWS, WPC, GDELT, and Tsunami payload metadata. |
+
+### Map & Spatial Layers (`web/src/map/`, 5 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/map/map.js`](../web/src/map/map.js) | Leaflet initialization, basemap switching, collapsible layer dock & split-action icon rail, mobile bottom-sheet dock (`#mobile-layer-sheet`), dock filter flyouts, spotlight mask, and `localStorage`-persisted map settings. |
+| [`web/src/map/facilities.js`](../web/src/map/facilities.js) | Facility loading, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), signature-based incremental marker diffing (`facilityMarkerRegistry`, `renderFacilityMarkers`), cluster popups, and map top search bar. |
+| [`web/src/map/on-demand-layers.js`](../web/src/map/on-demand-layers.js) | On-demand, map-only environmental overlay renderers for Ocean Buoys (`GET /api/map/buoys`), River Height Gauges (`GET /api/map/rivers`), and NASA FIRMS / VIIRS Thermal Hotspots (`GET /api/map/thermal-hotspots`). |
+| [`web/src/map/polygons.js`](../web/src/map/polygons.js) | Hazard polygon rendering and diffing (`hazardPolygonRegistry`), multi-alert click intersection popups (`handleMapPointClick`, `findIntersectingMapItems`), past tornado history overlay, and viewport-wide alert inspection. |
+| [`web/src/map/resilience.js`](../web/src/map/resilience.js) | Map Resilience Status Bar, debounced tile error tracker (`createTileErrorTracker`), per-layer offline/retry reporting, and Leaflet CDN fallback banner (`reloadLeafletMapEngine`). |
+
+### Radar, Tropical & Airspace Overlays (`web/src/radar/`, 3 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/radar/radar.js`](../web/src/radar/radar.js) | RainViewer animated Doppler radar playback, timeline scrubbing, opacity controls, IEM fallback radar (`initIemFallbackRadar`), and tile retry countdowns. |
+| [`web/src/radar/tropical.js`](../web/src/radar/tropical.js) | Merged tropical cyclone tracks, forecast cones, NHC disturbance polygons (`tropicalLayerRegistry`), category styling, and ATCF spaghetti model ensembles. |
+| [`web/src/radar/flights.js`](../web/src/radar/flights.js) | Live ADS-B flight tracking layer, memoized multi-chip/wildcard filter engine, emergency/military/altitude filters, canvas/marker rendering, and flight list panel. |
+
+### Administration Consoles (`web/src/admin/`, 10 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/admin/facilities.js`](../web/src/admin/facilities.js) | Facility CRUD, inline grid edit mode, address autofill, batch NWS zone enrichment (`#modal-import-progress`), zone detail modal, and CSV template/import/export. |
+| [`web/src/admin/groups.js`](../web/src/admin/groups.js) | 20-level organizational group tree, drag-and-drop & touch reordering, cycle prevention, staged batch save, and group silence controls. |
+| [`web/src/admin/settings.js`](../web/src/admin/settings.js) | System config fetch (`fetchSystemConfig`), auth access policy (`loadAuthPolicyConfig`, `saveAuthPolicyFromDirectory`, `toggleDomainFieldVisibility`), backup export modal (`#modal-export-settings`), and live emergency drills (`triggerEmergencyDrill`). |
+| [`web/src/admin/settings_alerts.js`](../web/src/admin/settings_alerts.js) | Unified Settings Screen 1 (Alerts — User): posture presets, 4-level profiles with Web Audio tone previews, 12-feed collapsible hazard cards, Quiet Hours timeline, snooze, and All-Clear configuration. |
+| [`web/src/admin/settings_contacts.js`](../web/src/admin/settings_contacts.js) | Unified Settings Screen 2 (Dispatch — User): Connected App & local OS channels, registered devices table, Monitored Places rollup, and optional Email/Telegram/WhatsApp/Signal targets. |
+| [`web/src/admin/settings_diagnostics.js`](../web/src/admin/settings_diagnostics.js) | Shared inline Passed / Failed / Testing diagnostic status strip and timestamp helpers (`formatCheckedAgo`, `renderTestDiagnosticStrip`) for 4-Screen Settings cards. |
+| [`web/src/admin/settings_dispatchers.js`](../web/src/admin/settings_dispatchers.js) | Unified Settings Screen 4 (Dispatchers — Admin-only): FCM v1 core status, optional Email/Telegram/WhatsApp/Signal gateway credentials with write-only secret badges, and simulated alert drills. |
+| [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 12 cron-ingested alerting feeds with live endpoint health tests (excluding map-only layers). |
+| [`web/src/admin/settings_unified.js`](../web/src/admin/settings_unified.js) | Unified 4-Screen Settings orchestrator coordinating Alerts (`/api/me/alerts`), Dispatch (`/api/me/contacts`), Feed Endpoints (`/api/admin/feeds`), and Dispatchers (`/api/admin/dispatchers`). |
+| [`web/src/admin/users.js`](../web/src/admin/users.js) | Admin user directory, pending user approval/role updates, disable/delete actions, and invite code creation/revocation. |
+
+---
+
+## 3. Application Bootstrap & Event Delegation
+
+### Startup Flow (`bootstrapApp()`)
+
+In [`web/src/main.js`](../web/src/main.js) (`L292-L298`):
+
+1. `initDiagnostics()` runs immediately at module evaluation to capture early runtime errors and console diagnostics.
+2. `bootstrapApp()` executes on `DOMContentLoaded` (or immediately if `document.readyState !== "loading"`):
+   - `initDomEventDelegation()` — attaches document-level delegated listeners (`click`, `change`, `input`, `submit`, `focusin`, `keydown`) in [`web/src/core/delegation.js`](../web/src/core/delegation.js) for all `data-*-action` UI controls.
+   - `initNav()` — binds top-bar tab navigation, mobile view toggles, and modal controller initialization.
+   - `initMap()` — mounts Leaflet (or renders the resilience fallback banner if Leaflet CDN failed), initializes base layers, and renders the layer dock / mobile layer sheet.
+   - `await checkAuthAndLoad()` — resolves `/api/auth/config` and `/api/me` (with localhost dev-key fallback), loads facilities/config/alerts, and starts visibility-aware polling.
+   - `restoreUrlTab()` — applies URL query/hash tab deep links (`?tab=...`).
+3. A `createManagedInterval(updateFooterClock, 1000, { runImmediatelyOnResume: true })` controller drives the live footer UTC/local clock and automatically pauses when the browser tab is hidden.
+
+### Delegated Event Wiring (`initDomEventDelegation()`)
+
+[`web/index.html`](../web/index.html) and dynamically rendered HTML fragments (such as dock popovers, map popups, and table action buttons) contain zero inline HTML event attributes; instead, interactive elements declare declarative `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, or `data-keydown-action` attributes (plus optional `data-action-arg` / `data-action-arg2` / `data-stop-propagation="true"`). `initDomEventDelegation()` in [`web/src/core/delegation.js`](../web/src/core/delegation.js) (invoked first inside `bootstrapApp()` at [`web/src/main.js`](../web/src/main.js) `L292-L298`) dispatches these actions to registered `window.*` functions or lazy-loaded tab modules via [`web/src/core/lazy.js`](../web/src/core/lazy.js).
+
+When adding or removing a delegated UI action in HTML or template strings:
+1. Export the handler function from its domain module under `web/src/`.
+2. Bind `window.<fnName> = <fnName>;` in [`web/src/main.js`](../web/src/main.js) (for eagerly loaded actions) or register it in the lazy chunk loader ([`web/src/core/lazy.js`](../web/src/core/lazy.js)) when the action belongs to a code-split tab/overlay, and remove obsolete `window.*` assignments when an action is retired.
+3. Run `npm run verify` — [`scripts/audit-handlers.mjs`](../scripts/audit-handlers.mjs) validates both missing delegated action handlers (in `web/src/` and `web/app.js`) and dead bridges via `unusedInMain` (failing verification if `web/src/main.js` contains unreferenced `window.*` assignments), while [`scripts/audit-dom-ids.mjs`](../scripts/audit-dom-ids.mjs) verifies DOM element IDs stay wired with zero broken references.
+
+---
+
+## 4. Shared Primitives & Auth Contracts
+
+Contributors adding new API calls, panels, modals, or admin actions should reuse these shared primitives rather than calling raw `fetch()`, `window.confirm()`, or ad-hoc DOM manipulation.
+
+### 4.1 Centralized HTTP Client (`web/src/core/api.js`)
+
+- **`apiRequest(path, options)`**:
+  - Prepends `API_BASE` for relative paths and attaches `Authorization: Bearer ${state.authToken}` when `auth: true` (default).
+  - Auto-serializes plain object `body` payloads to JSON and sets `Content-Type: application/json` (leaving `FormData`, `Blob`, and `URLSearchParams` untouched).
+  - Supports `responseType: "json" | "text" | "raw"` and handles `204 No Content` / empty bodies cleanly.
+  - Supports `acceptedStatuses` (an array of HTTP status codes, e.g. `[304]`) so callers can inspect expected non-2xx responses without throwing `ApiError` or logging diagnostic errors.
+  - Logs network and unaccepted non-2xx failures to `logDiagnostic("error", "API", ...)` unless `logErrors: false`, and throws a typed `ApiError`.
+- **`ApiError`**: Structured error class exposing `status`, `code`, `endpoint`, `method`, `isNetworkError`, `isAuthError` (`status === 401`), `isPermissionError` (`status === 403`), and `details`.
+- **`parseErrorResponse(res)`**: Extracts human-readable error messages and codes from JSON (`message`, `detail`, `error`) or plain-text/HTML bodies (stripping tags and capping length at 220 chars).
+- **`formatApiError(err, fallback)`**: Produces operator-facing guidance for offline/network errors, expired sessions (`401`), permission denials (`403`), and generic HTTP status errors.
+
+### 4.2 Inline Error Banners (`web/src/core/errorBanner.js`)
+
+- **`renderInlineError(target, options)`**: Renders a sanitized dark-theme inline error with `role="alert"`, an optional disabled-while-running Retry button (`onRetry`), and an automatic **🔑 Sign In** button (`window.showLoginModal`) whenever `error.isAuthError || error.status === 401`.
+  - `variant: "block"` — full error card for panels (`#alert-list`, `#groups-tree-container`, `#view-settings`).
+  - `variant: "tableRow"` — `<tr class="api-inline-error-row"><td colspan="N">...` for admin tables.
+  - `variant: "compact"` — inline single-line alert for status bars (`#feed-status-bar`).
+- **`clearInlineError(containerOrId)`**: Removes a dedicated inline error node once data loads successfully.
+
+### 4.3 Accessible Dialogs (`web/src/core/dialogs.js`)
+
+Promise-based replacements for blocking browser `confirm()` / `prompt()` dialogs, all backed by the single `#modal-shared-dialog` overlay and managed through `openModal(..., { alwaysOnTop: true })` for focus trapping and Escape/backdrop dismissal:
+
+- **`showConfirmDialog({ title, message, confirmLabel, cancelLabel, danger })`** → resolves to `true` (confirmed) or `false` (canceled/dismissed).
+- **`showPromptDialog({ title, message, defaultValue, placeholder, confirmLabel, cancelLabel, validate })`** → runs optional inline `validate(rawVal)` before resolving to the entered string, or `null` on cancel/dismiss.
+- **`showCopyTextDialog({ title, message, text, confirmLabel, cancelLabel })`** → read-only selectable textarea fallback when Clipboard API access is blocked, trying `navigator.clipboard.writeText` then `document.execCommand("copy")`.
+
+### 4.4 Modal Lifecycle & Progress State Machine (`web/src/core/modal.js`)
+
+- **Unified Stack Controller**:
+  - Tracks active overlays in `openStack` (`getOpenModalStack()`), computes deterministic layered `z-index` values (`BASE_MODAL_Z_INDEX = 9990`, step `10`; `alwaysOnTop` / `#modal-shared-dialog` at `>= 10050`), and locks `document.body` scroll while any modal is open.
+  - `openModal(idOrEl, { closeOnEscape, closeOnBackdrop, onClose, alwaysOnTop, initialFocus, autoFocus })` records the triggering opener element, sets `aria-hidden="false"`, and moves focus into the modal.
+  - `closeModal(idOrEl, { invokeOnClose, restoreFocus })` hides the overlay, restores focus to the opener (or next topmost open modal), and invokes `onClose`.
+  - `initModalController()` binds single global `click` (backdrop) and `keydown` (`Escape` dismissal + `Tab`/`Shift+Tab` focus trap) listeners scoped strictly to the topmost visible modal.
+- **Shared Progress Modal (`#modal-import-progress`)**:
+  - Used by both CSV import (`importCsv`) and batch zone enrichment (`enrichAllFacilitiesNow`) across four step keys (`upload`, `validate`, `enrich`, `commit`).
+  - Lifecycle API: `openProgressModal()` (locks Escape/backdrop while running unless `dismissible: true`) → `setProgressStep(stepName, "pending" | "active" | "done" | "error", statusText, labelText)` & `updateProgressModal({ title, percent, stepText, subtext })` → `completeProgressModal()` or `failProgressModal()` (re-enables Escape/backdrop dismissal via `updateModalOptions`) → `closeProgressModal()`.
+
+### 4.5 Global 401 Auth & Timing Interceptor (`web/src/auth/interceptor.js`)
+
+Wired onto `window.fetch` at module load in [`web/src/core/nav.js`](../web/src/core/nav.js) (`L421-L439`) via `createAuthFetchWrapper(window.fetch, { ... })`:
+
+- **Eligibility (`shouldInterceptAuthRequest`)**: Intercepts only **same-origin `/api/*`** requests carrying an `Authorization` header, excluding `/api/auth/config` and already-retried requests (`__authRetried`).
+- **Single-Flight Refresh & At-Most-Once Retry**: On HTTP `401`, if another concurrent request already rotated `state.authToken`, reuses that fresh token immediately; otherwise calls `refreshFirebaseTokenIfPossible()` once, clones/rebuilds the request headers with the new bearer token, and retries at most once.
+- **Session Expiry & Localhost Dev-Key Fallback**: If refresh fails or the retry still returns `401`, marks the response with `__authRefreshAttempted = true` and invokes `handleAuthSessionExpired(...)`—except for localhost `/api/me` requests without `DEV_LOCAL_KEY`, allowing `checkAuthAndLoad()` to fall back cleanly to the local dev key without flashing the login modal.
+- **Server-Timing Observer**: The `onResponse` hook parses `Server-Timing: ... dur=<ms>` headers on responses and updates footer runtime telemetry via `updateFooterTelemetry({ runtimeMs })`.
+
+---
+
+## 5. Shipped Rendering, Map Clustering & Mobile Dock Architecture
+
+### 5.1 Spatial Hash Grid Clustering & Incremental Marker Diffing (`web/src/map/facilities.js`)
+
+Facility pins scale smoothly without external clustering plugins:
+
+- **Single-Pass Alert Indexing (`buildFacilityAlertsIndex`)**: Maps `facilityId -> activeAlerts[]` in `O(A)` once per render, skipping map-disabled alerts.
+- **`O(F)` Pixel-Space Spatial Hash Grid (`clusterFacilityItems`)**: Projects each facility to Leaflet layer pixels (`latLngToLayerPoint`), hashes into grid cells of size `clusterPx` (`0` at zoom `>= 13`, otherwise `Math.max(24, state.facilityDotRadius * 3.2)`), and checks only the current cell plus its **8 neighboring cells** (9 cells total). Clusters maintain running average coordinates, re-bucket when their centroid crosses cell boundaries, and bubble up worst-case severity (`extreme` > `severe` > `moderate` > `degraded`/`clear`).
+- **Signature-Based Layer Diffing (`facilityMarkerRegistry`, `renderFacilityMarkers`)**: Computes a stable key (`fac:<id>` or `cluster:<sortedIds>`) and visual signature per desired marker (including antimeridian `[-360, 0, 360]` world copies). Unchanged markers are left untouched in Leaflet; only added, removed, or visually changed markers are created/replaced/removed.
+
+### 5.2 Payload Fingerprinting & Keyed Sidebar Reconciliation (`web/src/alerts/alerts.js`)
+
+To avoid tearing down DOM nodes, losing scroll position, or causing flicker during 30–60s background polls:
+
+- **ETag + Payload Fingerprinting**: `loadActiveAlerts()` sends `If-None-Match` (handling `304 Not Modified`) and compares `computeAlertsFingerprint(alerts)` and `computeTropicalFingerprint(storms)` against the previous render. Identical payloads short-circuit expensive map polygon and sidebar redraws.
+- **Keyed DOM Reconciliation (`reconcileSidebarNodes`)**: Each sidebar card/header carries `data-card-key` and `data-card-sig`. On update, untracked and removed keys are detached, unchanged keys keep their exact DOM element reference (reordered in place via `insertBefore` only if position changed), and modified keys swap in a freshly rendered node via `replaceChild`.
+
+### 5.3 Collapsible Layer Dock, Mobile Bottom-Sheet & Filter Flyouts (`web/src/map/map.js`)
+
+- **Desktop Modes**: Supports an expanded panel dock and a compact **split-action icon rail** (`setLayerDockMode`, `toggleLayerDockMode`, persisted in `localStorage`).
+- **Mobile Bottom-Sheet Dock (`#mobile-layer-sheet`)**: On mobile viewports (`isMobileViewport()`), the dock collapses behind `#btn-mobile-layer-launcher` and expands into an accessible bottom sheet (`role="region" aria-label="Map Layers"`) controlled by `toggleMobileLayerSheet(forceState)` with a drag-handle bar and close button.
+- **Dock Filter Flyouts (`toggleDockFlyout`, `openAlertFiltersForProvider`, `hideFlyouts`)**:
+  - 9 dedicated `.dock-flyout-popover` panels rendered by `renderLayerDock()`: `flyout-alert-filters`, `flyout-radar`, `flyout-tropical`, `flyout-facilities`, `flyout-thermalHotspots`, `flyout-rivers`, `flyout-tides`, `flyout-earthquakes`, and `flyout-pastTornadoes`.
+  - Provider-scoped filter controls (`openAlertFiltersForProvider`) jump directly to and highlight provider sections inside `#flyout-alert-filters`, covering all active hazard feeds with search, master toggles, and settings-synced defaults.
+
+---
+
+## 6. Node-Native Frontend Testing (`web/tests/`)
+
+Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/strict`)** with zero browser driver or third-party test-runner overhead. Tests import ES modules directly from `web/src/` using minimal in-memory DOM and Leaflet mocks.
+
+| Test Suite | Coverage |
+| :--- | :--- |
+| [`web/tests/admin_groups_tree.test.js`](../web/tests/admin_groups_tree.test.js) | Pre-indexed admin group tree rendering, staged facility save diffing, group/user collapse toggles, and scaling regression checks in `web/src/admin/groups.js`. |
+| [`web/tests/admin_users.test.js`](../web/tests/admin_users.test.js) | Multi-email invite parsing and inline feedback, inline role selectors, signed-in admin self-session lockouts, and in-flight busy states in `web/src/admin/users.js`. |
+| [`web/tests/api_request.test.js`](../web/tests/api_request.test.js) | Centralized `apiRequest` client: `acceptedStatuses` (`304`, `401`, `403`), default `ApiError` throwing and diagnostic logging, `auth`/`logErrors` flags, and custom headers in `web/src/core/api.js`. |
+| [`web/tests/batch_zone_enrichment.test.js`](../web/tests/batch_zone_enrichment.test.js) | Batched `POST /api/zones/resolve` and atomic `POST /api/facilities` commits across `enrichAllFacilitiesNow`, `importCsv`, and `queueResolveFacilityZones` in `web/src/admin/facilities.js`. |
+| [`web/tests/design_tokens.test.js`](../web/tests/design_tokens.test.js) | Cross-platform design token codegen parity (`shared/design-tokens.json` -> `web/style.css` & `client/lib/design_tokens.g.dart`), WCAG AA contrast checks, and `#view-settings` semantic CSS hygiene. |
+| [`web/tests/incremental_render.test.js`](../web/tests/incremental_render.test.js) | Incremental Leaflet marker/polygon diffing, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), payload fingerprinting (`computeAlertsFingerprint`), keyed sidebar reconciliation (`reconcileSidebarNodes`), and scaling benchmarks. |
+| [`web/tests/layer_dock.test.js`](../web/tests/layer_dock.test.js) | Split-action icon rail, flyout master switches, provider filter jumps, map filter persistence, and mobile map click/sheet behavior. |
+| [`web/tests/modal_controller.test.js`](../web/tests/modal_controller.test.js) | Unified `modal.js` stacking, z-index ordering, focus trapping, scroll lock, and markup invariants across all web modals. |
+| [`web/tests/map_click_unified_popup.test.js`](../web/tests/map_click_unified_popup.test.js) | Centralized map click hit-testing across overlapping facilities, hazards, and flights, muted alert filtering, deduplication, unified tabbed popups, and `focusAlert` popup opening. |
+| [`web/tests/map_pin_facility_modal.test.js`](../web/tests/map_pin_facility_modal.test.js) | Searched address pin and right-click map pin shortcuts into `#modal-facility`, coordinate/address prefill, NWS zone auto-resolution, and pin cleanup on save. |
+| [`web/tests/map_resilience.test.js`](../web/tests/map_resilience.test.js) | Map Resilience Status Bar, debounced tile error tracker, radar fallback controls, inline errors, and Leaflet CDN fallback banner. |
+| [`web/tests/polling.test.js`](../web/tests/polling.test.js) | Visibility-aware `createManagedInterval` controller, single-flight async guards, resume catch-up, and hidden-tab timer audits. |
+| [`web/tests/geocoder.test.js`](../web/tests/geocoder.test.js) | Shared `core/geocoder.js` concurrency, cancellation, LRU cache, Nominatim rate-limiting, and admin/map search integrations. |
+| [`web/tests/geocoding.test.js`](../web/tests/geocoding.test.js) | US address geocoding cascade (`Census -> Photon -> Nominatim`) and candidate normalization. |
+| [`web/tests/flights_filter_cache.test.js`](../web/tests/flights_filter_cache.test.js) | Flight filtering memoization, precompiled wildcard matchers, and sorting in `web/src/radar/flights.js`. |
+| [`web/tests/notification_history.test.js`](../web/tests/notification_history.test.js) | Notification Delivery History tab filter queries, status/channel/resolution rendering, expandable per-channel error details, pagination, and zero-acknowledgment guardrails in `web/src/alerts/history.js`. |
+| [`web/tests/alert_telemetry_parity.test.js`](../web/tests/alert_telemetry_parity.test.js) | Unified alert telemetry parity: timezone-aware formatters, human-readable telemetry labels, collapsible Recent All-Clear Resolutions, modal verification/stale banners, SitRep exports, and compact map popups. |
+| [`web/tests/settings_4screen.test.js`](../web/tests/settings_4screen.test.js) | Unified 4-Screen Settings rendering helpers (`buildSummaryLines`, 12-feed catalog, `Disabled by admin` cards, write-only secret badges). |
+| [`web/tests/delegated_handlers_xss.test.js`](../web/tests/delegated_handlers_xss.test.js) | Delegated event handlers and XSS regression tests for popup/sidebar/tree/layer-dock renderers. |
+| [`web/tests/facilities_api.test.js`](../web/tests/facilities_api.test.js) | Admin facilities API migration tests (`apiRequest`). |
+| [`web/tests/legacy_settings_payload.test.js`](../web/tests/legacy_settings_payload.test.js) | Regression guards ensuring removed legacy settings markup/comments never return to `server/src/ui.js`, HTML minification preserves whitespace-sensitive tags, and active `web/src/admin/settings.js` helpers remain functional. |
+| [`web/tests/on_demand_map_layers.test.js`](../web/tests/on_demand_map_layers.test.js) | On-demand map layer renderers (`buoys`, `rivers`, `thermalHotspots`), viewport `bbox` formatting, `zoomRequired` guidance, resilience errors, debounced refresh, request deduplication, and provider filter key parity. |
+| [`web/tests/sitrep.test.js`](../web/tests/sitrep.test.js) | Compact SitRep split action dropdown (`aria-expanded`, outside-click/Escape dismissal, admin-only guidance), shared plaintext formatter parity, clipboard fallback dialog, and `#modal-sitrep` email dispatch. |
+| [`web/tests/alert_overlap_fast_reject.test.js`](../web/tests/alert_overlap_fast_reject.test.js) | Precomputed alert bounding-box fast-reject and slider frame coalescing tests. |
+| [`web/tests/sidebar_triage_modal_telemetry.test.js`](../web/tests/sidebar_triage_modal_telemetry.test.js) | Sidebar triage controls and modal telemetry formatting tests. |
+| [`web/tests/spotlight_canvas.test.js`](../web/tests/spotlight_canvas.test.js) | Persistent spotlight canvas layer rendering and culling tests. |
+| [`web/tests/tropical_format.test.js`](../web/tests/tropical_format.test.js) | Tropical disturbance probability and badge formatting tests. |
+
+Run a single suite directly with `node --test web/tests/incremental_render.test.js`, or run the entire repository suite with `npm test` / `npm run verify`.
+
+---
+
+## Related Documentation
+
+- [`web/README.md`](../web/README.md) — Quick edit-and-build cheat sheet for `web/`
+- [`docs/SYSTEM_SPECIFICATION.md`](SYSTEM_SPECIFICATION.md) — Full platform specification, schemas, and Command Map overview
+- [`docs/ALERT_PIPELINE_REFERENCE.md`](ALERT_PIPELINE_REFERENCE.md) — Backend 8-stage alert ingestion, classification, and dispatch pipeline

@@ -1,0 +1,7 @@
+# Enforce LF line endings across all platforms to match biome.json and CI
+* text=auto eol=lf
+
+# Binary media assets
+*.png binary
+*.wav binary
+*.ico binary

@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Region Alerts Mission Control — Interactive Alert Pipeline Explorer</title>
+  <style>
+    :root {
+      --bg-dark: #0a0e17;
+      --bg-card: #111827;
+      --bg-card-hover: #1e293b;
+      --border: rgba(255, 255, 255, 0.12);
+      --accent-blue: #3b82f6;
+      --accent-cyan: #06b6d4;
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-amber-glow: rgba(245, 158, 11, 0.45);
+      --accent-red: #ef4444;
+      --accent-purple: #8b5cf6;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: rgba(17, 24, 39, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 10;
+      gap: 16px;
+    }
+
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-live {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--accent-green);
+      border: 1px solid var(--accent-green);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.05em;
+    }
+
+    .badge-user-control {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      letter-spacing: 0.05em;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .search-input {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      width: 220px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .btn-control {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-control:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--accent-blue);
+    }
+
+    .btn-control.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: var(--accent-blue);
+      color: #60a5fa;
+    }
+
+    .btn-control.active-amber {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: var(--accent-amber);
+      color: #fbbf24;
+    }
+
+    #viewport-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      background: radial-gradient(circle at 50% 50%, #111a2e 0%, #070a12 100%);
+    }
+
+    #viewport-container:active {
+      cursor: grabbing;
+    }
+
+    svg#canvas {
+      width: 100%;
+      height: 100%;
+      user-select: none;
+    }
+
+    /* Node Styles */
+    .node-group {
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    .node-group:hover rect.node-rect {
+      stroke-width: 2.2px;
+      filter: drop-shadow(0 0 10px rgba(59, 130, 246, 0.5));
+    }
+
+    .node-rect {
+      rx: 8px;
+      ry: 8px;
+      stroke-width: 1.5px;
+      transition: all 0.2s ease;
+    }
+
+    .edge-path {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.25);
+      stroke-width: 2px;
+      transition: stroke 0.3s ease, stroke-width 0.3s ease;
+    }
+
+    .edge-path.highlighted {
+      stroke: var(--accent-cyan);
+      stroke-width: 3.5px;
+      stroke-dasharray: 6 3;
+      animation: dash 1s linear infinite;
+    }
+
+    @keyframes dash {
+      to {
+        stroke-dashoffset: -18;
+      }
+    }
+
+    /* Side Detail Drawer */
+    #detail-drawer {
+      position: absolute;
+      top: 0;
+      right: -440px;
+      width: 420px;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.98);
+      backdrop-filter: blur(16px);
+      border-left: 1px solid var(--border);
+      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.6);
+      transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      overflow-y: auto;
+    }
+
+    #detail-drawer.open {
+      right: 0;
+    }
+
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 20px;
+      cursor: pointer;
+    }
+
+    .drawer-close:hover {
+      color: var(--text-main);
+    }
+
+    .drawer-section {
+      margin-bottom: 18px;
+    }
+
+    .drawer-section h4 {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 6px;
+    }
+
+    .drawer-field {
+      font-size: 13px;
+      color: var(--text-main);
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+
+    .user-control-banner {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .user-control-banner-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fbbf24;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .user-control-banner-text {
+      font-size: 11.5px;
+      color: #fef3c7;
+      line-height: 1.4;
+    }
+
+    .tag-pill {
+      display: inline-block;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: rgba(59, 130, 246, 0.15);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      margin-right: 4px;
+      margin-bottom: 4px;
+    }
+
+    .tag-pill-amber {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    /* Floating Legend */
+    .legend-card {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      background: rgba(17, 24, 39, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 18px;
+      font-size: 11px;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend-color {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+
+    .legend-color-dashed {
+      border: 2px dashed #f59e0b;
+      background: rgba(245, 158, 11, 0.3);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-title">
+      <span style="font-size: 20px;">⚡</span>
+      <div>
+        <h2 style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">Alert Pipeline & Ingestion Explorer</h2>
+        <div style="font-size: 11px; color: var(--text-dim);">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
+      </div>
+      <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
+      <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
+    </div>
+
+    <div class="controls-bar">
+      <a href="/" class="btn-control" style="text-decoration: none; color: var(--text-main);" title="Return to Region Alerts Mission Control">← Mission Control</a>
+      <input type="text" id="search-box" class="search-input" placeholder="Search endpoint, hazard, trigger...">
+      <button class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
+      <button class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
+      <button class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
+    </div>
+  </header>
+
+  <div id="viewport-container">
+    <svg id="canvas">
+      <g id="transform-group">
+        <g id="edges-layer"></g>
+        <g id="nodes-layer"></g>
+      </g>
+    </svg>
+
+    <div class="legend-card">
+      <div style="font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">VISUAL STAGE & CONTROL LEGEND</div>
+      <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
+      <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
+      <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
+      <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
+      <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
+      <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+    </div>
+  </div>
+
+  <div id="detail-drawer">
+    <div class="drawer-header">
+      <div>
+        <span id="drawer-category" class="tag-pill">ENDPOINT</span>
+        <span id="drawer-user-badge" class="tag-pill tag-pill-amber" style="display: none;">⚙️ USER CONTROLLED</span>
+        <h3 id="drawer-title" style="font-size: 16px; margin-top: 4px;">Node Title</h3>
+      </div>
+      <button class="drawer-close" id="btn-drawer-close">✕</button>
+    </div>
+
+    <!-- Prominent User Control Box -->
+    <div id="drawer-user-banner" class="user-control-banner" style="display: none;">
+      <div class="user-control-banner-title">⚙️ User-Controlled Step</div>
+      <div id="drawer-user-explanation" class="user-control-banner-text">...</div>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Description & Role</h4>
+      <div id="drawer-desc" class="drawer-field">...</div>
+    </div>
+
+    <div class="drawer-section" id="section-source">
+      <h4>Upstream Endpoint & Protocol</h4>
+      <div id="drawer-source" class="drawer-field">...</div>
+    </div>
+
+    <div class="drawer-section" id="section-spatial">
+      <h4>Spatial / Proximity Rules</h4>
+      <div id="drawer-spatial" class="drawer-field">...</div>
+    </div>
+
+    <div class="drawer-section" id="section-rules">
+      <h4>Toggles, Filters & Thresholds</h4>
+      <div id="drawer-rules" class="drawer-field">...</div>
+    </div>
+
+    <div class="drawer-section" id="section-dispatch">
+      <h4>Dispatched Notification Envelope</h4>
+      <div id="drawer-dispatch" class="drawer-field" style="font-family: monospace; font-size: 11.5px; white-space: pre-wrap;">...</div>
+    </div>
+  </div>
+
+  <script>
+    // --- PIPELINE GRAPH TOPOLOGY DATA ---
+    const NODES = [
+      // 1. INGESTION ENDPOINTS (X = 60)
+      { id: "e_nws", col: 0, row: 0, type: "endpoint", isUserControlled: true, label: "NOAA NWS Alerts", sub: "api.weather.gov/alerts", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.nws.enabled), Polling Interval (intervalMinutes: 5), Polygon Buffer (nws.bufferMiles: 2.0 mi), Contact Email (nws.contactEmail), and Sub-Type Blacklist (disabledAlertTypes.nws covering 111 official NWS event types across 13 collapsible hazard families + 10 SPS sub-events).",
+        source: "https://api.weather.gov/alerts/active?status=actual (GeoJSON CAP 1.2)",
+        spatial: "Pills: 🎯 GeoJSON Polygon Ray-Casting | 📏 Polygon Buffer (+2mi) | 🏛️ County FIPS / SAME (UGC: C) | 🗺️ Forecast Zone (UGC: Z) | ⚓ Marine/Coastal Zone (UGC) | 🔥 Fire Weather Zone (UGC) | 📋 County/Area Name Match",
+        rules: "feeds.nws.enabled, nws.bufferMiles (2.0), disabledAlertTypes.nws (111 official event types + 10 SPS sub-events across 13 collapsible hazard groups with hover/tap spatial tooltips)",
+        dispatch: "🚨 HAZARD ALERT: Tornado, Flash Flood, Blizzard, Severe Thunderstorm",
+        desc: "Nationwide weather bulletins, polygon radar warnings, VTEC phenomena codes, and Special Weather Statements across all 111 official NWS hazard types." },
+
+      { id: "e_usgs", col: 0, row: 1, type: "endpoint", isUserControlled: true, label: "USGS Earthquakes & Global", sub: "earthquake.usgs.gov", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.usgs.enabled), Regional Minimum Magnitude (earthquakes.minMagnitude: 2.8), Felt Radius Cap (earthquakes.maxRadiusMiles: 300mi), and Global Earthquake Surveillance Group (earthquakes.global.enabled, earthquakes.global.minMagnitude: M6.0-M8.0+ enterprise-wide broadcast).",
+        source: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
+        spatial: "Regional GMPE Felt Radius: 10^(0.43*M - 0.003*d - 0.75) mi | Global: Enterprise-Wide Broadcast (Worldwide)",
+        rules: "earthquakes.minMagnitude (2.8), earthquakes.maxRadiusMiles (300), earthquakes.global.enabled, earthquakes.global.minMagnitude (6.5), feeds.usgs.enabled",
+        dispatch: "🌍 [GLOBAL SEISMIC ALERT]: M7.2 Major Earthquake | 🚨 HAZARD ALERT: M4.5 Regional Earthquake",
+        desc: "Real-time global seismic sensors, logarithmic Ground-Motion Prediction Equations (GMPE), and Global Significant Earthquake surveillance across all worldwide epicenters." },
+
+      { id: "e_nhc", col: 0, row: 2, type: "endpoint", isUserControlled: true, label: "NHC Tropical & Disturbances", sub: "nhc.noaa.gov/CurrentStorms", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.nhc.enabled), Basin Selectors (nhc.trackAtlantic, trackEasternPacific, trackCentralPacific), Threat Filter (filterThreatOnly), Spatial Buffer (nhc.bufferMiles: 25.0mi), Oceanic Disturbance Engine (nhc.disturbances.enabled, basins, 48h/7d minProbability dropdowns, deltaThreshold ['Notify if % changes by:'], respectQuietHours), and Sub-Type Blacklist (disabledAlertTypes.nhc).",
+        source: "https://www.nhc.noaa.gov/CurrentStorms.json + KMZ cones/tracks/wind radii & GTWO KMZ (fetchWithTimeout & bounded concurrency)",
+        spatial: "Flat 500-mile Haversine proximity radius (all-facilities fallback); Wind Radii 64kt/34kt & Forecast Cone (buffer: 25mi); Disturbance Polygon (Enterprise-Wide)",
+        rules: "feeds.nhc.enabled, trackAtlantic, trackEasternPacific, trackCentralPacific, disturbances.horizon48h, disturbances.horizon7d, disturbances.deltaThreshold, processFeedResult health guard",
+        dispatch: "🌊 [OCEAN DISTURBANCE]: Formation Area AL92 (48h: 30% | 7d: 70%) • 📈 [CYCLOGENESIS RISK INCREASE]",
+        desc: "Active hurricanes, tropical storms, wind radii swaths, forecast cones, and enterprise-wide oceanic disturbances routed through the unified processFeedResult health guard." },
+
+      { id: "e_rivers", col: 0, row: 3, type: "endpoint", isUserControlled: false, label: "USGS River Gauges (Map Only)", sub: "/api/map/rivers (Zoom 7+)", color: "#64748b",
+        userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches user alerts. Queries USGS NWIS IV gauges in viewport at Zoom 7+ (≤24 deg²).",
+        source: "https://waterservices.usgs.gov/nwis/iv/ (parameterCd=00065, viewport bBox query, 3m in-memory cache)",
+        spatial: "On-demand Leaflet viewport bBox (/api/map/rivers, Zoom 7+, max 300 gauges)",
+        rules: "Map-Only Layer (no cron polling, no alert dispatch)",
+        dispatch: "🗺️ MAP LAYER: Live USGS River Height Gauges (ft)",
+        desc: "On-demand browsable USGS stream gauge height markers with direct hydrograph links. Strictly map-only." },
+
+      { id: "e_tides", col: 0, row: 4, type: "endpoint", isUserControlled: true, label: "CO-OPS Coastal Tides", sub: "tidesandcurrents.noaa.gov", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.tides.enabled), Minimum Tide Stage (tides.minStage: 'minor' | 'moderate' | 'major'), Storm Surge Threshold (tides.surgeThresholdFt: 6.5ft), and Search Radius (tides.maxRadiusMiles: 20mi).",
+        source: "NOAA CO-OPS water levels API (nearest 8 stations, bounded concurrency 4, fetchWithTimeout)",
+        spatial: "Coastal maritime radius around up to 8 nearest reporting tide stations (maxRadiusMiles: 20mi)",
+        rules: "tides.minStage ('minor'), tides.surgeThresholdFt (6.5), tides.maxRadiusMiles (20)",
+        dispatch: "🚨 HAZARD ALERT: Coastal Flood / Surge (MLLW +2.4 ft)",
+        desc: "Ocean tide gauges, storm surge anomaly residuals, and astronomical high tide inundation." },
+
+      { id: "e_spc", col: 0, row: 5, type: "endpoint", isUserControlled: true, label: "SPC Convective", sub: "spc.noaa.gov/products", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.spc.enabled), Minimum Convective Risk Threshold (spc.minRiskLevel: 1=Marginal, 2=Slight, 3=Enhanced, 4=Moderate, 5=High), and Spatial Buffer (spc.bufferMiles: 5.0mi).",
+        source: "NOAA SPC Day 1 Convective Outlook GeoJSON (day1otlk_cat.lyr.geojson)",
+        spatial: "Categorical risk polygons ray-casting (+5mi buffer)",
+        rules: "spc.minRiskLevel (default 2), spc.bufferMiles (5.0), feeds.spc.enabled",
+        dispatch: "🚨 HAZARD ALERT: Severe Weather Outlook: Slight Risk (Level 2/5)",
+        desc: "Day 1 severe thunderstorm, hail, and tornado convective probability outlooks." },
+
+      { id: "e_wpc", col: 0, row: 6, type: "endpoint", isUserControlled: true, label: "WPC Excessive Rain", sub: "mapservices.weather.noaa.gov", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.wpc.enabled), Minimum Rainfall Risk Threshold (wpc.minRiskLevel: 1=Marginal, 2=Slight, 3=Moderate, 4=High), and Spatial Buffer (wpc.bufferMiles: 5.0mi).",
+        source: "NOAA WPC Day 1 Excessive Rainfall Outlook (ERO) GeoJSON (wpc_precip_hazards MapServer)",
+        spatial: "Flash flood risk polygons ray-casting (+5mi buffer)",
+        rules: "wpc.minRiskLevel (default 2), wpc.bufferMiles (5.0), feeds.wpc.enabled",
+        dispatch: "🚨 HAZARD ALERT: WPC Moderate Risk (Flash Flooding Likely)",
+        desc: "Day 1 flash flood probability outlooks based on rainfall exceeding soil absorption capacity." },
+
+      { id: "e_airnow", col: 0, row: 7, type: "endpoint", isUserControlled: true, label: "EPA AirNow AQI", sub: "airnowapi.org", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.airnow.enabled), API Key (config.feeds.airnow.apiKey, fallback env.AIRNOW_API_KEY), Minimum AQI Level (airnow.minAqi: 151), Observation Radius (airnow.maxRadiusMiles: 25mi), and Pollutant Blacklist (disabledAlertTypes.airnow: Ozone, PM2.5, PM10).",
+        source: "EPA AirNow Lat/Long Current Observation API (0.1-degree coordinate clustering, max 10 clusters/run, bounded concurrency + fetchWithTimeout)",
+        spatial: "0.1-degree coordinate cluster queries (queryDistanceMiles: 25mi, max 10 clusters per run)",
+        rules: "config.feeds.airnow.apiKey, airnow.minAqi (151), airnow.maxRadiusMiles (25), 0.1-deg clustering (max 10 clusters/run), disabledAlertTypes.airnow",
+        dispatch: "🚨 HAZARD ALERT: High AQI (Ozone 154 - Unhealthy)",
+        desc: "Ground-level ozone, PM2.5, and PM10 fine particulate air pollution monitoring." },
+
+      { id: "e_ipaws", col: 0, row: 8, type: "endpoint", isUserControlled: true, label: "FEMA IPAWS Alerts", sub: "Custom CAP-XML + OpenFEMA", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.ipaws.enabled), Custom CAP-XML URL (ipaws.feedUrl / env.IPAWS_OPEN_URL), OpenFEMA Disaster Declarations (ipaws.includeOpenFema), and 12 Individual Civil Hazard Toggles (disabledAlertTypes.ipaws: CEM, CDW, LEW, SPW, EVI, HMW, CAE, BLU, TOE, LAE, EAN, Disaster Declaration).",
+        source: "Optional SSRF-validated custom CAP-XML feed (env.IPAWS_OPEN_URL / config.ipaws.feedUrl) + OpenFEMA DisasterDeclarationsSummaries API (fetchWithTimeout)",
+        spatial: "Custom CAP-XML: case-insensitive areaDesc substring match (facility state, county, or name; all-facilities fallback) | OpenFEMA: state & designatedArea county/parish match",
+        rules: "feeds.ipaws.enabled, ipaws.feedUrl, ipaws.includeOpenFema, disabledAlertTypes.ipaws (12 individual civil emergency hazard codes), validateOutboundUrl SSRF guard",
+        dispatch: "🚨 CIVIL EMERGENCY: Evacuation Immediate / Shelter in Place",
+        desc: "Official civilian emergency broadcasts from configured custom CAP-XML feeds and OpenFEMA Disaster Declarations across 12 distinct hazard categories." },
+
+      { id: "e_ndbc", col: 0, row: 9, type: "endpoint", isUserControlled: false, label: "NDBC Ocean Buoys (Map Only)", sub: "/api/map/buoys (On-Demand)", color: "#64748b",
+        userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches user alerts.",
+        source: "https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt (single-file global observations, 5m in-memory cache)",
+        spatial: "On-demand Leaflet viewport bBox (/api/map/buoys, max 300 buoys)",
+        rules: "Map-Only Layer (no cron polling, no alert dispatch)",
+        dispatch: "🗺️ MAP LAYER: Live NDBC Offshore Buoy Telemetry",
+        desc: "On-demand browsable offshore buoy markers showing wave height, wind gusts, pressure, and water temperature. Strictly map-only." },
+
+      { id: "e_nifc", col: 0, row: 10, type: "endpoint", isUserControlled: true, label: "NIFC Wildfires", sub: "services3.arcgis.com", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.nifc.enabled), Standard Incident Buffer (wildfires.standardBufferMiles: 5.0mi), and Escalated Perimeter Buffer (wildfires.escalatedBufferMiles: 15.0mi).",
+        source: "National Interagency Fire Center WFIGS FeatureServer (outFields: UniqueFireIdentifier, IncidentName, DailyAcres, FireDiscoveryDateTime; overlapped fetchNifcWildfireFeatures + post-NWS matchNifcWildfires)",
+        spatial: "pointNearGeometry against WFIGS perimeter geometry (standardBufferMiles: 5.0mi; expands to escalatedBufferMiles: 15.0mi under NWS Red Flag Warning / Fire Weather Watch)",
+        rules: "feeds.nifc.enabled, wildfires.standardBufferMiles, wildfires.escalatedBufferMiles, processFeedResult health guard",
+        dispatch: "🚨 HAZARD ALERT: Wildfire: <IncidentName> (Severe; Extreme if >500 DailyAcres)",
+        desc: "Active wildfire perimeters querying UniqueFireIdentifier, IncidentName, DailyAcres, and FireDiscoveryDateTime concurrently with NWS and matched post-NWS for Red Flag buffer expansion." },
+
+      { id: "e_tsunami", col: 0, row: 11, type: "endpoint", isUserControlled: true, label: "Tsunami Centers", sub: "tsunami.gov", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.tsunami.enabled) and Coastal Threat Buffer (tsunami.bufferMiles: 50.0mi).",
+        source: "NOAA NTWC (PAAQAtom.xml) & PTWC (PHEBAtom.xml) CAP Atom XML feeds",
+        spatial: "CAP polygon containment/buffer (+50.0mi tsunami.bufferMiles), epicenter point proximity (300 + buffer mi), or areaDesc state/coastal text match",
+        rules: "feeds.tsunami.enabled, tsunami.bufferMiles (50.0), actionable warning/watch/advisory filter",
+        dispatch: "🚨 HAZARD ALERT: Tsunami Warning / Watch / Advisory",
+        desc: "Oceanic tsunami bulletins fetched in parallel from NTWC (PAAQAtom.xml) and PTWC (PHEBAtom.xml) with 50-mile default coastal buffer." },
+
+      { id: "e_space", col: 0, row: 12, type: "endpoint", isUserControlled: true, label: "Space Weather", sub: "services.swpc.noaa.gov/alerts", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.space.enabled). Matches high-impact G3-G5, R3-R5, and S3-S5 alerts within 4h max age.",
+        source: "https://services.swpc.noaa.gov/products/alerts.json (SWPC Alerts JSON)",
+        spatial: "Enterprise-wide / Global",
+        rules: "feeds.space.enabled, scales: G3-G5 / R3-R5 / S3-S5, maxAlertAgeHours: 4",
+        dispatch: "🚨 HAZARD ALERT: Space Weather Storm (G4 Severe Geomagnetic)",
+        desc: "Solar geomagnetic storms (G3-G5), radiation storms (S3-S5), and high-frequency radio blackouts (R3-R5)." },
+
+      { id: "e_gdelt", col: 0, row: 13, type: "endpoint", isUserControlled: true, label: "GDELT & Local Utility News", sub: "api.gdeltproject.org + RSS", color: "#3b82f6",
+        userHelp: "User Settings: Master Toggle (feeds.gdelt.enabled), Polling Cadence (gdelt.intervalMinutes: 30m), Facility Radius (gdelt.maxRadiusMiles: 10mi), Infrastructure Utilities Pack (gdelt.utilityKeywordsEnabled: true for boil water/water outage/water main/power outage/gas leak), State-Batched Local News RSS (gdelt.localNewsRssEnabled: true), City/County Title Match (gdelt.cityCountyMatchEnabled: true), and Keywords Whitelist (gdelt.keywords).",
+        source: "GDELT Project GEO API v2 + State-Batched Google News RSS",
+        spatial: "Facility radial distance (10mi) OR Facility City/County word-boundary title match with state validation",
+        rules: "gdelt.intervalMinutes (30), gdelt.utilityKeywordsEnabled (true), gdelt.localNewsRssEnabled (true), gdelt.cityCountyMatchEnabled (true), gdelt.maxRadiusMiles (10), gdelt.rssMaxAgeMinutes (180)",
+        dispatch: "💧 WATER / UTILITY DISRUPTION: Boil Water Advisory / Water Main Break | 🚨 CIVIL INCIDENT: Industrial Explosion / Hazmat",
+        desc: "Unified local security and utility infrastructure monitor combining GDELT GEO proximity with state-batched Google News RSS and multi-outlet coalescing." },
+
+      { id: "e_iem", col: 0, row: 14, type: "endpoint", isUserControlled: false, label: "IEM Spaghetti (Map Only)", sub: "/api/storms/spaghetti", color: "#64748b",
+        userHelp: "Map Layer Dock: Map-only overlay (feeds.iem.enabled = false). Locally synthesizes 9 tropical track projections (GFS, ECMWF, HAFS-A, HAFS-B, HWRF, UKMET, CMC, ICON, TVCA) with windMph from active NHC storm waypoints with no external IEM or ATCF API calls.",
+        source: "Local synthetic track generator (/api/storms/spaghetti) from active NHC storm waypoints in HAZARD_TELEMETRY (no external IEM or ATCF API calls)",
+        spatial: "9 locally synthesized tropical cyclone tracks (GFS, ECMWF, HAFS-A, HAFS-B, HWRF, UKMET, CMC, ICON, TVCA) with windMph",
+        rules: "feeds.iem.enabled = false (Map Guidance Only; local synthetic tracks, alerts muted)",
+        dispatch: "🗺️ MAP LAYER: 9 Locally Synthesized Tropical Spaghetti Tracks",
+        desc: "Locally synthesized 9-model tropical track ensemble (including CMC) with windMph projected from active NHC storm waypoints; no external IEM or ATCF API queries." },
+
+      { id: "e_thermal", col: 0, row: 15, type: "endpoint", isUserControlled: false, label: "VIIRS Thermal Hotspots (Map Only)", sub: "/api/map/thermal-hotspots", color: "#64748b",
+        userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches alerts (NIFC alerting uses WFIGS wildfire perimeters only).",
+        source: "Esri / NASA FIRMS VIIRS 375m FeatureServer (24h / 48h / 7d window, 5m in-memory cache, zero API key)",
+        spatial: "On-demand Leaflet viewport bBox (/api/map/thermal-hotspots, top 500 by FRP)",
+        rules: "Map-Only Layer (no cron polling, no alert dispatch)",
+        dispatch: "🗺️ MAP LAYER: VIIRS 375m Satellite Thermal Anomalies",
+        desc: "On-demand browsable satellite thermal hotspot detections colored by Fire Radiative Power (MW). Strictly map-only." },
+
+      // 2. PARSING & CLASSIFICATION (X = 380)
+      { id: "p_poly", col: 1, row: 0, type: "parse", isUserControlled: false, label: "Polygon Ray-Casting", sub: "Buffered BBox fast-reject", color: "#06b6d4",
+        desc: "Applies latitude-aware, antimeridian-safe buffered bounding-box fast-reject (expandBoundingBox) before ray-casting GeoJSON polygons with user buffer miles and unioning multi-segment geometries." },
+      { id: "p_vtec", col: 1, row: 1, type: "parse", isUserControlled: false, label: "VTEC & PRODUCT_ID Dedup", sub: "VTEC, WMO/AWIPS & Telemetry", color: "#06b6d4",
+        desc: "Deduplicates VTEC warnings/watches across offices, constructs canonical IEM/NWS PRODUCT_ID (YYYYMMDDHHmm-CCCC-TTAAii-AFOSPIL) and seriesKey for non-VTEC bulletins (stripping CCA/CCB typo suffixes), extracts hail/wind telemetry, and classifies Tornado Warning (Verified vs Radar)." },
+      { id: "p_sps", col: 1, row: 2, type: "parse", isUserControlled: false, label: "SPS 10-Class Engine", sub: "IEM IBW Sub-types + Series Dedup", color: "#06b6d4",
+        desc: "Classifies Special Weather Statements into 10 explicit sub-events (Rotation, Lightning, Snow Squalls, etc.) and deduplicates multi-segment/typo-corrected statements via PRODUCT_ID & seriesKey." },
+      { id: "p_radial", col: 1, row: 5, type: "parse", isUserControlled: false, label: "Dynamic Radial Physics", sub: "Magnitude & Stage Radius", color: "#06b6d4",
+        desc: "Calculates distance via Haversine and applies physical shockwave/stage buffers." },
+      { id: "p_grid", col: 1, row: 8, type: "parse", isUserControlled: false, label: "Zone & SAME Matching", sub: "County FIPS & UGC Codes", color: "#06b6d4",
+        desc: "Matches facilities against target emergency zones, FIPS codes, and EAS SAME broadcast codes." },
+
+      // 3. FILTERING & GATES (X = 680) — USER-CONFIGURABLE GATES
+      { id: "f_master", col: 2, row: 1, type: "filter", isUserControlled: true, label: "Per-User Feed Toggle", sub: "syncFeedToggles + user.prefs", color: "#06b6d4",
+        userHelp: "Personal User Settings: Each Admin or standard User independently enables/disables notification feeds via /api/me/preferences (normalized via syncFeedToggles). Union ingestion polls any feed needed by at least one user once per cron without affecting other users.",
+        rules: "syncFeedToggles(), buildUserEffectiveConfig(sysCfg, user).feeds",
+        desc: "Per-user feed mute gate evaluated after shared union ingestion, without affecting other users." },
+
+      { id: "f_types", col: 2, row: 3, type: "filter", isUserControlled: true, label: "Alert Type Blacklist", sub: "disabledAlertTypes", color: "#06b6d4",
+        userHelp: "User Settings: Checkboxes in Settings for every hazard sub-type: official NWS event types organized into 13 collapsible hazard groups + 12 individual FEMA IPAWS civil codes + AirNow + NHC. Clicking any alert name opens its full hazard definition and protective action guide. Collision-safe exact matching prevents cross-suppression.",
+        rules: "config.disabledAlertTypes.<provider>",
+        desc: "Collision-safe exact matching (Wind Advisory vs Lake Wind; Flood vs Flash Flood; High Surf Advisory vs Warning; exact SPS keys; 12 IPAWS codes)." },
+
+      { id: "f_thresh", col: 2, row: 6, type: "filter", isUserControlled: true, label: "Threshold & Severity", sub: "minRisk, minStage, minAqi", color: "#06b6d4",
+        userHelp: "User Settings: Dropdowns and sliders defining the minimum threshold required to trigger an alert (spc.minRiskLevel, tides.minStage, airnow.minAqi, usgs.minMagnitude, and feedStaleThresholdMinutes: 20 min default upstream outage alert threshold).",
+        rules: "spc.minRiskLevel, tides.minStage, airnow.minAqi, usgs.minMagnitude, feedStaleThresholdMinutes (20m)",
+        desc: "Enforces per-user minimum severity thresholds after union ingestion." },
+
+      { id: "f_silence", col: 2, row: 8, type: "filter", isUserControlled: true, label: "Ownership & Tree Silence", sub: "silencedGroupIds (per user)", color: "#06b6d4",
+        userHelp: "Locations Tree: Standard Users see/edit own facilities; Admins see all users' root:<uid> master trees. Clicking Silence on any group hides its pins and mutes its alerts ONLY for that user via /api/me/groups/:id/silence.",
+        rules: "isGroupEffectivelySilenced(groupId, allGroups, user.prefs.silencedGroupIds)",
+        desc: "Filters visible facilities by role ownership and independent per-user silencedGroupIds tree cascade." },
+
+      // 4. LIFECYCLE ENGINE (X = 980) — LIFECYCLE QUEUES & RULES
+      { id: "l_new", col: 3, row: 0, type: "lifecycle", isUserControlled: false, label: "Brand New Hazard", sub: "USER_DISPATCH_STATE:<uid> + DISPATCH_QUEUE", color: "#8b5cf6",
+        desc: "Initial detection of an active threat impacting user's un-silenced facilities, tracked per user in isolated USER_DISPATCH_STATE:<uid> records (split from ETag-cached client HAZARD_TELEMETRY). When optional Cloudflare Queue binding DISPATCH_QUEUE (region-alerts-dispatch / region-alerts-dispatch-dlq) is configured, scheduled() writes a 1-hour (3600s) DISPATCH_SNAPSHOT:<snapshotId> and calls enqueueUserDispatchJobs() for isolated queue() consumer processing; when unbound, it falls back automatically to inline dispatch bounded by DISPATCH_USER_CONCURRENCY." },
+
+      { id: "l_escalate", col: 3, row: 1, type: "lifecycle", isUserControlled: false, label: "Tornado Escalation", sub: "Radar -> Verified", color: "#8b5cf6",
+        desc: "Escalation trigger when Doppler rotation confirms a spotted tornado on the ground." },
+
+      { id: "l_extend", col: 3, row: 2, type: "lifecycle", isUserControlled: true, label: "Time Extension Trigger", sub: "notificationRules.extended", color: "#8b5cf6",
+        userHelp: "User Settings: Toggles whether 15+ minute official weather extensions dispatch an alert (config.notificationRules[alert].extended). Warnings default true, statements default false.",
+        rules: "config.notificationRules[alert].extended",
+        desc: "Official bulletin duration extended by 15+ minutes beyond previous expiration." },
+
+      { id: "l_expand", col: 3, row: 3, type: "lifecycle", isUserControlled: false, label: "Geographic Expansion", sub: "New facilities added", color: "#8b5cf6",
+        desc: "Polygon expands geographically, adding new facilities to the impacted roster." },
+
+      { id: "l_quiet", col: 3, row: 5, type: "lifecycle", isUserControlled: true, label: "Quiet Hours & Bypass Gate", sub: "quietHours.bypassLevels", color: "#8b5cf6",
+        userHelp: "User Settings: Quiet Hours window (config.quietHours: startTime '20:00', endTime '08:00') and per-level bypass checkboxes (default: critical only). Periodic reminders are removed.",
+        rules: "quietHours (enabled, startTime, endTime, bypassLevels)",
+        desc: "Gates non-bypassed alert levels during Quiet Hours (steps down to Subtle silent shade when configured)." },
+
+      { id: "l_ended", col: 3, row: 7, type: "lifecycle", isUserControlled: true, label: "All-Clear Resolution Trigger", sub: "allClear.mode / defaultLevel", color: "#8b5cf6",
+        userHelp: "User Settings: Global master toggle (config.notifyOnAlertEnded), uniform or per-level All-Clear routing (config.allClear: default 'subtle'), and per-alert rules (notificationRules[alert].ended).",
+        rules: "config.notifyOnAlertEnded, config.allClear, notificationRules[alert].ended",
+        desc: "Hazard subsided or cancelled. Suppresses false All-Clears via VTEC eventKey, canonical productId, non-VTEC seriesKey, and concurrent active hazard guards." },
+
+      // 5. NOTIFICATION TYPES (X = 1280)
+      { id: "n_alert", col: 4, row: 0, type: "notify", isUserControlled: true, label: "🚨 HAZARD ALERT", sub: "Consolidated + 4 Levels", color: "#ef4444",
+        userHelp: "User Settings: Unified 4-Screen Settings store rules in isolated KV slices (USER_ALERTS, USER_CONTACTS, SYSTEM_FEEDS, SYSTEM_DISPATCHERS). Mobile Alert Profile v2 maps hazards to Off / Subtle / Standard / Urgent / Critical with consolidated FCM hazard_<slug> tags, per-hazard monochrome icons, and expanded facNames.",
+        rules: "config.mobileAlertProfile (resolveEffectiveNotificationDecision -> FCM collapse_key/tag/icon/color/facNames; APNs apns-collapse-id; validateOutboundUrl/Host)",
+        desc: "Consolidated emergency notice with deterministic hazard_<slug> replacement, level-tinted icon, time window, facility roster, SSRF-hardened transports, and per-level routing." },
+      { id: "n_extend", col: 4, row: 2, type: "notify", isUserControlled: false, label: "⏳ [EXTENDED] NOTICE", sub: "Updated Hazard Window", color: "#f59e0b",
+        desc: "Notification informing Incident Command that meteorological hazard duration has extended." },
+      { id: "n_expand", col: 4, row: 3, type: "notify", isUserControlled: false, label: "⚠️ [EXPANDED AREA]", sub: "New Facilities Alerted", color: "#f97316",
+        desc: "Targeted alert sent to newly added facilities as the storm warning area enlarges (uses full configured mobile level)." },
+      { id: "n_subtle", col: 4, row: 5, type: "notify", label: "Subtle Notification", isUserControlled: false, sub: "Silent shade-only channel", color: "#64748b",
+        desc: "Low-importance silent shade notification (Importance.low) used for subtle hazards, quiet-hours step-downs, and default All-Clears." },
+      { id: "n_clear", col: 4, row: 7, type: "notify", isUserControlled: false, label: "🟢 [ALL-CLEAR]", sub: "🟢 [CANCELLED EARLY] • allClear level", color: "#10b981",
+        desc: "Confirmation that the hazard has ended (🟢 [ALL-CLEAR]) or was cancelled early (🟢 [CANCELLED EARLY]) and facility grounds are clear (uses uniform or per-level allClear setting)." }
+    ];
+
+    const EDGES = [
+      // 1. Endpoints to Spatial & Parsing Engines
+      { from: "e_nws", to: "p_poly" },
+      { from: "e_nws", to: "p_vtec" },
+      { from: "e_nws", to: "p_sps" },
+      { from: "e_nhc", to: "p_poly" },
+      { from: "e_spc", to: "p_poly" },
+      { from: "e_wpc", to: "p_poly" },
+      { from: "e_nifc", to: "p_poly" },
+      { from: "e_usgs", to: "p_radial" },
+      { from: "e_usgs", to: "p_grid" },
+      { from: "e_tides", to: "p_radial" },
+      { from: "e_gdelt", to: "p_radial" },
+      { from: "e_airnow", to: "p_radial" },
+      { from: "e_ipaws", to: "p_grid" },
+      { from: "e_tsunami", to: "p_grid" },
+      { from: "e_space", to: "p_grid" },
+
+      // 2. Parsing to Master Feed Toggle (All hazards pass through Gate 1)
+      { from: "p_poly", to: "f_master" },
+      { from: "p_vtec", to: "f_master" },
+      { from: "p_sps", to: "f_master" },
+      { from: "p_radial", to: "f_master" },
+      { from: "p_grid", to: "f_master" },
+
+      // 3. Sequential Filtering Stages (Gate 1 -> Gate 2 -> Gate 3 -> Gate 4 Ownership & Silence)
+      { from: "f_master", to: "f_types" },
+      { from: "f_types", to: "f_thresh" },
+      { from: "f_thresh", to: "f_silence" },
+
+      // 4. Filtered Alerts to Multi-Dimensional Lifecycle Engine
+      { from: "f_silence", to: "l_new" },
+      { from: "f_silence", to: "l_escalate" },
+      { from: "f_silence", to: "l_extend" },
+      { from: "f_silence", to: "l_expand" },
+      { from: "f_silence", to: "l_quiet" },
+      { from: "f_silence", to: "l_ended" },
+
+      // 5. Lifecycle Triggers to Dispatched Notification Types
+      { from: "l_new", to: "n_alert" },
+      { from: "l_escalate", to: "n_alert" },
+      { from: "l_extend", to: "n_extend" },
+      { from: "l_expand", to: "n_expand" },
+      { from: "l_quiet", to: "n_subtle" },
+      { from: "l_ended", to: "n_clear" }
+    ];
+
+    // --- CANVAS RENDERING & PAN/ZOOM ENGINE ---
+    const COL_X = [60, 390, 700, 1010, 1320];
+    const ROW_HEIGHT = 68;
+    const NODE_WIDTH = 240;
+    const NODE_HEIGHT = 52;
+
+    let scale = 0.85;
+    let panX = 40;
+    let panY = 20;
+    let isPanning = false;
+    let startX, startY;
+    let userControlsOnlyFilter = false;
+
+    const svg = document.getElementById("canvas");
+    const transformGroup = document.getElementById("transform-group");
+    const nodesLayer = document.getElementById("nodes-layer");
+    const edgesLayer = document.getElementById("edges-layer");
+
+    function renderGraph() {
+      nodesLayer.innerHTML = "";
+      edgesLayer.innerHTML = "";
+
+      // 1. Draw Edges
+      EDGES.forEach((edge, i) => {
+        const fromNode = NODES.find(n => n.id === edge.from);
+        const toNode = NODES.find(n => n.id === edge.to);
+        if (!fromNode || !toNode) return;
+
+        const x1 = COL_X[fromNode.col] + NODE_WIDTH;
+        const y1 = fromNode.row * ROW_HEIGHT + (NODE_HEIGHT / 2);
+        const x2 = COL_X[toNode.col];
+        const y2 = toNode.row * ROW_HEIGHT + (NODE_HEIGHT / 2);
+
+        const dx = (x2 - x1) * 0.5;
+        const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        path.setAttribute("class", "edge-path");
+        path.setAttribute("id", `edge-${edge.from}-${edge.to}`);
+        edgesLayer.appendChild(path);
+      });
+
+      // 2. Draw Nodes
+      NODES.forEach((n) => {
+        const x = COL_X[n.col];
+        const y = n.row * ROW_HEIGHT;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", `node-group${n.isUserControlled ? " is-user-controlled" : ""}`);
+        g.setAttribute("id", `node-${n.id}`);
+        g.setAttribute("transform", `translate(${x}, ${y})`);
+        g.onclick = () => selectNode(n.id);
+
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("class", "node-rect");
+        rect.setAttribute("width", NODE_WIDTH);
+        rect.setAttribute("height", NODE_HEIGHT);
+        rect.setAttribute("fill", "#111827");
+        rect.setAttribute("stroke", n.color);
+        rect.setAttribute("stroke-width", "1.5px");
+
+        const title = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        title.setAttribute("x", 14);
+        title.setAttribute("y", 22);
+        title.setAttribute("fill", "#f8fafc");
+        title.setAttribute("font-size", "12px");
+        title.setAttribute("font-weight", "600");
+        title.textContent = n.label;
+
+        const sub = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        sub.setAttribute("x", 14);
+        sub.setAttribute("y", 39);
+        sub.setAttribute("fill", "#94a3b8");
+        sub.setAttribute("font-size", "10px");
+        sub.textContent = n.sub;
+
+        g.appendChild(rect);
+        g.appendChild(title);
+        g.appendChild(sub);
+
+        // Clear, bright, elegant User-Controlled indicator icon badge (👤 USER)
+        if (n.isUserControlled) {
+          const badgeG = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          badgeG.setAttribute("transform", `translate(${NODE_WIDTH - 58}, 8)`);
+
+          const bRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          bRect.setAttribute("width", 50);
+          bRect.setAttribute("height", 16);
+          bRect.setAttribute("rx", 4);
+          bRect.setAttribute("fill", "rgba(56, 189, 248, 0.15)");
+          bRect.setAttribute("stroke", "#38bdf8");
+          bRect.setAttribute("stroke-width", "1");
+
+          const bText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          bText.setAttribute("x", 25);
+          bText.setAttribute("y", 11.5);
+          bText.setAttribute("text-anchor", "middle");
+          bText.setAttribute("fill", "#38bdf8");
+          bText.setAttribute("font-size", "9px");
+          bText.setAttribute("font-weight", "700");
+          bText.textContent = "👤 USER";
+
+          badgeG.appendChild(bRect);
+          badgeG.appendChild(bText);
+          g.appendChild(badgeG);
+        }
+
+        nodesLayer.appendChild(g);
+      });
+
+      updateTransform();
+    }
+
+    function updateTransform() {
+      transformGroup.setAttribute("transform", `translate(${panX}, ${panY}) scale(${scale})`);
+    }
+
+    // Pan & Zoom Events
+    const container = document.getElementById("viewport-container");
+    container.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".node-group")) return;
+      isPanning = true;
+      startX = e.clientX - panX;
+      startY = e.clientY - panY;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isPanning) return;
+      panX = e.clientX - startX;
+      panY = e.clientY - startY;
+      updateTransform();
+    });
+
+    window.addEventListener("mouseup", () => isPanning = false);
+
+    container.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+      const newScale = Math.max(0.3, Math.min(2.5, scale * zoomFactor));
+
+      const rect = container.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      panX = mouseX - (mouseX - panX) * (newScale / scale);
+      panY = mouseY - (mouseY - panY) * (newScale / scale);
+      scale = newScale;
+      updateTransform();
+    }, { passive: false });
+
+    function resetZoom() {
+      scale = 0.85;
+      panX = 40;
+      panY = 20;
+      updateTransform();
+    }
+
+    function toggleUserControlledOnly(btn) {
+      userControlsOnlyFilter = !userControlsOnlyFilter;
+      btn.classList.toggle("active-amber", userControlsOnlyFilter);
+
+      NODES.forEach(n => {
+        const el = document.getElementById(`node-${n.id}`);
+        if (!el) return;
+        if (!userControlsOnlyFilter) {
+          el.style.opacity = "1";
+        } else {
+          el.style.opacity = n.isUserControlled ? "1" : "0.15";
+        }
+      });
+    }
+
+    // --- INTERACTIVE PATH TRACING ---
+    function selectNode(id) {
+      clearHighlights();
+
+      const reachableEdges = new Set();
+      const reachableNodes = new Set([id]);
+      const queue = [id];
+
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        EDGES.forEach(e => {
+          if (e.from === curr) {
+            reachableEdges.add(`edge-${e.from}-${e.to}`);
+            if (!reachableNodes.has(e.to)) {
+              reachableNodes.add(e.to);
+              queue.push(e.to);
+            }
+          }
+        });
+      }
+
+      EDGES.forEach(e => {
+        if (e.to === id) {
+          reachableEdges.add(`edge-${e.from}-${e.to}`);
+          reachableNodes.add(e.from);
+        }
+      });
+
+      reachableEdges.forEach(edgeId => {
+        const el = document.getElementById(edgeId);
+        if (el) el.classList.add("highlighted");
+      });
+
+      NODES.forEach(n => {
+        const el = document.getElementById(`node-${n.id}`);
+        if (!el) return;
+        if (reachableNodes.has(n.id)) {
+          el.style.opacity = "1";
+          el.querySelector("rect.node-rect").setAttribute("stroke-width", "2.8px");
+        } else {
+          el.style.opacity = "0.2";
+        }
+      });
+
+      openDrawer(id);
+    }
+
+    function clearHighlights() {
+      document.querySelectorAll(".edge-path").forEach(p => p.classList.remove("highlighted"));
+      document.querySelectorAll(".node-group").forEach(n => {
+        n.style.opacity = "1";
+        n.querySelector("rect.node-rect").setAttribute("stroke-width", n.classList.contains("is-user-controlled") ? "2px" : "1.5px");
+      });
+      if (userControlsOnlyFilter) {
+        const btn = document.getElementById("btn-user-filter");
+        toggleUserControlledOnly(btn);
+      }
+    }
+
+    function openDrawer(id) {
+      const n = NODES.find(item => item.id === id);
+      if (!n) return;
+
+      document.getElementById("drawer-category").innerText = n.type.toUpperCase();
+      document.getElementById("drawer-title").innerText = n.label;
+      document.getElementById("drawer-desc").innerText = n.desc || n.sub;
+
+      const userBadge = document.getElementById("drawer-user-badge");
+      const userBanner = document.getElementById("drawer-user-banner");
+      const userExp = document.getElementById("drawer-user-explanation");
+
+      if (n.isUserControlled) {
+        userBadge.style.display = "inline-block";
+        userBanner.style.display = "flex";
+        userExp.innerText = n.userHelp || "This step is directly configurable by administrators via System Settings toggles, thresholds, or notification rules.";
+      } else {
+        userBadge.style.display = "none";
+        userBanner.style.display = "none";
+      }
+
+      const secSource = document.getElementById("section-source");
+      if (n.source) {
+        document.getElementById("drawer-source").innerText = n.source;
+        secSource.style.display = "block";
+      } else secSource.style.display = "none";
+
+      const secSpatial = document.getElementById("section-spatial");
+      if (n.spatial) {
+        document.getElementById("drawer-spatial").innerText = n.spatial;
+        secSpatial.style.display = "block";
+      } else secSpatial.style.display = "none";
+
+      const secRules = document.getElementById("section-rules");
+      if (n.rules) {
+        document.getElementById("drawer-rules").innerText = n.rules;
+        secRules.style.display = "block";
+      } else secRules.style.display = "none";
+
+      const secDispatch = document.getElementById("section-dispatch");
+      if (n.dispatch) {
+        document.getElementById("drawer-dispatch").innerText = n.dispatch;
+        secDispatch.style.display = "block";
+      } else secDispatch.style.display = "none";
+
+      document.getElementById("detail-drawer").classList.add("open");
+    }
+
+    function closeDrawer() {
+      document.getElementById("detail-drawer").classList.remove("open");
+    }
+
+    function handleSearch(q) {
+      const term = q.trim().toLowerCase();
+      if (!term) {
+        clearHighlights();
+        return;
+      }
+      NODES.forEach(n => {
+        const text = `${n.label} ${n.sub} ${n.desc || ""} ${n.source || ""} ${n.rules || ""} ${n.dispatch || ""} ${n.userHelp || ""}`.toLowerCase();
+        const el = document.getElementById(`node-${n.id}`);
+        if (!el) return;
+        if (text.includes(term)) {
+          el.style.opacity = "1";
+          el.querySelector("rect.node-rect").setAttribute("stroke", "#38bdf8");
+          el.querySelector("rect.node-rect").setAttribute("stroke-width", "3px");
+        } else {
+          el.style.opacity = "0.15";
+          el.querySelector("rect.node-rect").setAttribute("stroke", n.isUserControlled ? "#f59e0b" : n.color);
+          el.querySelector("rect.node-rect").setAttribute("stroke-width", n.isUserControlled ? "2px" : "1.5px");
+        }
+      });
+    }
+
+    // Bind UI controls via addEventListener (strict CSP compatible)
+    document.getElementById("search-box")?.addEventListener("input", (e) => handleSearch(e.target.value));
+    document.getElementById("btn-user-filter")?.addEventListener("click", (e) => toggleUserControlledOnly(e.currentTarget));
+    document.getElementById("btn-reset-zoom")?.addEventListener("click", () => resetZoom());
+    document.getElementById("btn-clear-highlights")?.addEventListener("click", () => clearHighlights());
+    document.getElementById("btn-drawer-close")?.addEventListener("click", () => closeDrawer());
+
+    // Initial Render
+    renderGraph();
+  </script>
+</body>
+</html>

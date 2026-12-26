@@ -1,0 +1,3913 @@
+// server/tests/doc-sync.test.js
+// Offline, deterministic doc-sync verification suite using Node.js built-ins only.
+// Ensures structured documentation tables, KV schemas, banned stale strings, and
+// markdown links stay strictly aligned with server/src/pipeline-metadata.js.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import {
+  GMPE_CONSTANTS,
+  USGS_SEVERITY_TIERS,
+  FEED_ENDPOINTS,
+  FEED_DEFAULTS,
+  ACTIVE_KV_SCHEMA_KEYS,
+  AUTH_POLICY,
+  SCHEDULED_FEED_CADENCES,
+  MAP_ONLY_PROVIDERS,
+  SPAGHETTI_TRACK_METADATA,
+  ALL_CLEAR_PREFIXES,
+  NIFC_QUERY_FIELDS,
+  BANNED_DOC_STRINGS
+} from "../src/pipeline-metadata.js";
+import { DEFAULT_CONFIG } from "../src/config.js";
+import { getMarkdownFilesToScan, scanDocHygiene } from "../../scripts/audit-api-docs.mjs";
+import { parseSystemSpecEnvKeys } from "../../scripts/check-config.mjs";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export function listWebSrcFiles(repoRoot = REPO_ROOT) {
+  const webSrcDir = path.join(repoRoot, "web", "src");
+  const results = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith(".js")) {
+        results.push(path.relative(webSrcDir, fullPath).replace(/\\/g, "/"));
+      }
+    }
+  }
+  walk(webSrcDir);
+  return results.sort();
+}
+
+export function listClientLibEntries(repoRoot = REPO_ROOT) {
+  const clientLibDir = path.join(repoRoot, "client", "lib");
+  return fs
+    .readdirSync(clientLibDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() || (entry.isFile() && entry.name.endsWith(".dart")))
+    .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+    .sort();
+}
+
+export function extractChangelogUnreleasedSection(changelogContent) {
+  const text = String(changelogContent || "");
+  const startMatch = text.match(/^##\s+\[Unreleased\]\s*$/m);
+  if (!startMatch || startMatch.index === undefined) {
+    return "";
+  }
+  const afterHeader = text.slice(startMatch.index + startMatch[0].length);
+  const nextReleaseMatch = afterHeader.match(/^##\s+\[[^\]]+\]/m);
+  return nextReleaseMatch && nextReleaseMatch.index !== undefined
+    ? afterHeader.slice(0, nextReleaseMatch.index)
+    : afterHeader;
+}
+
+export function validateDocInventories({
+  docs,
+  serverTestFiles,
+  webTestFiles,
+  clientTestFiles,
+  scriptFiles,
+  webSrcFiles
+}) {
+  const errors = [];
+  const serverCount = serverTestFiles.length;
+  const webCount = webTestFiles.length;
+  const totalNodeCount = serverCount + webCount;
+  const clientCount = clientTestFiles.length;
+  const scriptCount = scriptFiles.filter((f) => f.endsWith(".mjs")).length;
+
+  const readme = docs["README.md"] || "";
+  const opsDoc = docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] || "";
+  const frontendDoc = docs["docs/FRONTEND_ARCHITECTURE.md"] || "";
+  const webReadme = docs["web/README.md"] || "";
+  const changelog = docs["CHANGELOG.md"] || "";
+
+  // 1. README.md counts
+  if (!new RegExp(`all\\s+(?:\\*\\*)?${totalNodeCount}(?:\\*\\*)?\\s+Node\\.js\\s+test\\s+suites`).test(readme)) {
+    errors.push(`README.md: expected total Node.js test suite count of ${totalNodeCount}`);
+  }
+  if (!new RegExp(`Native node:test suites \\(${serverCount} files:`).test(readme)) {
+    errors.push(`README.md: expected server/tests/ suite count of ${serverCount}`);
+  }
+  if (!new RegExp(`\\b${webCount}\\s+Node-native frontend test suites\\b`).test(readme)) {
+    errors.push(`README.md: expected web/tests/ suite count of ${webCount}`);
+  }
+  if (!new RegExp(`Automation Utilities \\(\`scripts/\`,\\s*${scriptCount}\\s+files\\)`).test(readme)) {
+    errors.push(`README.md: expected scripts/ utility count of ${scriptCount}`);
+  }
+  if (!new RegExp(`\\b${clientCount}\\s+test files in client/test/`).test(readme)) {
+    errors.push(`README.md: expected client/test/ file count of ${clientCount}`);
+  }
+
+  // 2. docs/OPERATIONS_AND_DEPLOYMENT.md counts and server/tests/ file listings
+  if (!new RegExp(`Run all\\s+\\*\\*${totalNodeCount}\\*\\*\\s+native Node\\.js test suites`).test(opsDoc)) {
+    errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected total Node.js test suite count of ${totalNodeCount}`);
+  }
+  if (!new RegExp(`Executes the exact same\\s+\\*\\*${totalNodeCount}\\*\\*\\s+Node\\.js test files`).test(opsDoc)) {
+    errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected verify pipeline Node.js test count of ${totalNodeCount}`);
+  }
+  if (!new RegExp(`Server & Tooling Suites \\(\`server/tests/\`,\\s*${serverCount}\\s+files\\)`).test(opsDoc)) {
+    errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected server/tests/ count of ${serverCount}`);
+  }
+  for (const testFile of serverTestFiles) {
+    if (!opsDoc.includes(`server/tests/${testFile}`)) {
+      errors.push(
+        `docs/OPERATIONS_AND_DEPLOYMENT.md: missing server/tests/${testFile} (expected all ${serverCount} suites)`
+      );
+    }
+  }
+  if (!new RegExp(`Web Command Center Suites \\(\`web/tests/\`,\\s*${webCount}\\s+files\\)`).test(opsDoc)) {
+    errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected web/tests/ count of ${webCount}`);
+  }
+  if (!new RegExp(`Flutter Client Suite \\(\`client/test/\`,\\s*${clientCount}\\s+files\\)`).test(opsDoc)) {
+    errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected client/test/ file count of ${clientCount}`);
+  }
+
+  // 3. docs/FRONTEND_ARCHITECTURE.md and web/README.md web/tests/ counts and listings
+  if (!new RegExp(`all\\s+${webCount}\\s+Node-native frontend test suites`).test(frontendDoc)) {
+    errors.push(`docs/FRONTEND_ARCHITECTURE.md: expected web/tests/ suite count of ${webCount}`);
+  }
+  for (const testFile of webTestFiles) {
+    if (!frontendDoc.includes(`web/tests/${testFile}`)) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: missing web/tests/${testFile} (expected all ${webCount} suites)`);
+    }
+  }
+  if (!new RegExp(`all\\s+${webCount}\\s+Node-native\\s+web/tests/\\s+suites`).test(webReadme)) {
+    errors.push(`web/README.md: expected web/tests/ suite count of ${webCount}`);
+  }
+
+  // 4. web/src/ ES module counts in README.md, docs/FRONTEND_ARCHITECTURE.md, and web/README.md
+  if (Array.isArray(webSrcFiles)) {
+    const webSrcCount = webSrcFiles.length;
+    if (!new RegExp(`\\*\\*${webSrcCount}\\s+modular ES modules\\*\\*`).test(readme)) {
+      errors.push(`README.md: expected web/src/ ES module count of ${webSrcCount}`);
+    }
+    if (!new RegExp(`#\\s*${webSrcCount}\\s+client ES modules\\b`).test(readme)) {
+      errors.push(`README.md: expected directory map web/src/ ES module count of ${webSrcCount}`);
+    }
+    if (!new RegExp(`Module Layout \\(\`web/src/\`,\\s*${webSrcCount}\\s+ES Modules\\)`).test(frontendDoc)) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: expected web/src/ ES module count of ${webSrcCount}`);
+    }
+    if (webReadme && !new RegExp(`\\*\\*${webSrcCount}\\s+native ES modules\\*\\*`).test(webReadme)) {
+      errors.push(`web/README.md: expected web/src/ ES module count of ${webSrcCount}`);
+    }
+  }
+
+  // 5. CHANGELOG.md [Unreleased] inventory counts (scoped strictly to [Unreleased] so historical releases stay immutable)
+  if (changelog) {
+    const unreleased = extractChangelogUnreleasedSection(changelog);
+    if (!unreleased) {
+      errors.push("CHANGELOG.md: missing [Unreleased] section");
+    } else {
+      if (!new RegExp(`\\b${scriptCount}\\s+\`scripts/\\*\\.mjs\`\\s+utilities\\b`).test(unreleased)) {
+        errors.push(`CHANGELOG.md [Unreleased]: expected scripts/*.mjs utility count of ${scriptCount}`);
+      }
+      if (!new RegExp(`\\b${totalNodeCount}\\s+Node\\.js\\s+test\\s+suites\\b`).test(unreleased)) {
+        errors.push(`CHANGELOG.md [Unreleased]: expected total Node.js test suite count of ${totalNodeCount}`);
+      }
+      if (!new RegExp(`\\b${clientCount}\\s+Flutter\\s+test\\s+files\\b`).test(unreleased)) {
+        errors.push(`CHANGELOG.md [Unreleased]: expected Flutter test file count of ${clientCount}`);
+      }
+    }
+  }
+
+  // 6. Reject stale hardcoded 2.44.0 MCP version string across docs
+  for (const [relPath, content] of Object.entries(docs)) {
+    if (/\b2\.44\.0\b/.test(content)) {
+      errors.push(`Stale hardcoded MCP version "2.44.0" found in ${relPath}`);
+    }
+  }
+
+  return errors;
+}
+
+export function listTrackedGraftFiles(repoRoot = REPO_ROOT) {
+  const output = execFileSync("git", ["ls-files", "--", "graft"], {
+    cwd: repoRoot,
+    encoding: "utf8"
+  });
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Validates that no files under graft/ are tracked in git.
+ */
+export function validateNoTrackedGraftFiles(trackedFiles) {
+  const errors = [];
+  for (const filePath of trackedFiles) {
+    const normalized = String(filePath).replace(/\\/g, "/");
+    if (normalized === "graft" || normalized.startsWith("graft/")) {
+      errors.push(
+        `Tracked file "${normalized}" under graft/ is forbidden; graft/ is generated locally on demand and must remain gitignored.`
+      );
+    }
+  }
+  return errors;
+}
+
+export const ANDROID_GOOGLE_SERVICES_PATH = "client/android/app/google-services.json";
+export const ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH = "client/android/app/google-services.example.json";
+
+export function listTrackedGoogleServicesFiles(repoRoot = REPO_ROOT) {
+  const output = execFileSync("git", ["ls-files", "--", ANDROID_GOOGLE_SERVICES_PATH], {
+    cwd: repoRoot,
+    encoding: "utf8"
+  });
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function listTrackedPrAssetsFiles(repoRoot = REPO_ROOT) {
+  const output = execFileSync("git", ["ls-files", "--", "pr-assets"], {
+    cwd: repoRoot,
+    encoding: "utf8"
+  });
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function isPathGitIgnored(relPath, repoRoot = REPO_ROOT) {
+  try {
+    execFileSync("git", ["check-ignore", "--no-index", "-q", relPath], {
+      cwd: repoRoot,
+      stdio: "ignore"
+    });
+    return true;
+  } catch (err) {
+    if (err && err.status === 1) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+export function validateGoogleServicesHygiene({ trackedFiles, isIgnored, exampleJsonContent }) {
+  const errors = [];
+  for (const filePath of trackedFiles || []) {
+    const normalized = String(filePath).replace(/\\/g, "/");
+    if (normalized === ANDROID_GOOGLE_SERVICES_PATH) {
+      errors.push(
+        `Tracked file "${ANDROID_GOOGLE_SERVICES_PATH}" is forbidden; live Firebase credentials must remain untracked and gitignored.`
+      );
+    }
+  }
+
+  if (!isIgnored) {
+    errors.push(
+      `"${ANDROID_GOOGLE_SERVICES_PATH}" must be excluded by .gitignore so live Firebase credentials cannot be committed accidentally.`
+    );
+  }
+
+  if (typeof exampleJsonContent !== "string" || !exampleJsonContent.trim()) {
+    errors.push(`Missing or empty "${ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH}" template file.`);
+    return errors;
+  }
+
+  if (/AIzaSy[0-9A-Za-z_-]*/.test(exampleJsonContent)) {
+    errors.push(`"${ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH}" must not contain live Google API keys matching "AIzaSy".`);
+  }
+
+  try {
+    const parsed = JSON.parse(exampleJsonContent);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      errors.push(`"${ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH}" must be a JSON object.`);
+    } else {
+      if (!parsed.project_info || typeof parsed.project_info !== "object") {
+        errors.push(`"${ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH}" is missing required "project_info" object.`);
+      }
+      if (!Array.isArray(parsed.client) || parsed.client.length === 0) {
+        errors.push(`"${ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH}" is missing required non-empty "client" array.`);
+      }
+    }
+  } catch (err) {
+    errors.push(`"${ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH}" is not valid JSON: ${err.message}`);
+  }
+  return errors;
+}
+
+/**
+ * Validates that no files under pr-assets/ are tracked in git.
+ */
+export function validateNoTrackedPrAssetsFiles(trackedFiles) {
+  const errors = [];
+  for (const filePath of trackedFiles) {
+    const normalized = String(filePath).replace(/\\/g, "/");
+    if (normalized === "pr-assets" || normalized.startsWith("pr-assets/")) {
+      errors.push(
+        `Tracked file "${normalized}" under pr-assets/ is forbidden; PR verification media must be uploaded as ephemeral GitHub Actions artifacts (<= 14 days retention).`
+      );
+    }
+  }
+  return errors;
+}
+
+export function listTrackedClientBinaryAssets(repoRoot = REPO_ROOT) {
+  const output = execFileSync("git", ["ls-files", "--", "client"], {
+    cwd: repoRoot,
+    encoding: "utf8"
+  });
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /\.(png|jpg|jpeg|webp|ico|wav|mp3|ogg|mp4|gif|svg|ttf|otf)$/i.test(line));
+}
+
+export function validatePrMediaWorkflowAndRulesets(repoRoot = REPO_ROOT) {
+  const errors = [];
+
+  const gitignorePath = path.join(repoRoot, ".gitignore");
+  const gitignore = fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, "utf8") : "";
+  if (!/^\s*pr-assets\/\s*$/m.test(gitignore)) {
+    errors.push('.gitignore must ignore "pr-assets/" to prevent accidental commits of PR media.');
+  }
+
+  const workflowPath = path.join(repoRoot, ".github", "workflows", "pr-verification.yml");
+  if (!fs.existsSync(workflowPath)) {
+    errors.push("Missing .github/workflows/pr-verification.yml for ephemeral PR verification media.");
+  } else {
+    const workflow = fs.readFileSync(workflowPath, "utf8");
+    if (!/uses:\s*actions\/upload-artifact@(?:v\d+|[0-9a-f]{40})/.test(workflow)) {
+      errors.push(".github/workflows/pr-verification.yml must use actions/upload-artifact.");
+    }
+    const retentionMatch = workflow.match(/retention-days:\s*(\d+)/);
+    if (!retentionMatch) {
+      errors.push(".github/workflows/pr-verification.yml must set retention-days on uploaded PR media artifacts.");
+    } else {
+      const days = Number(retentionMatch[1]);
+      if (!Number.isInteger(days) || days < 1 || days > 14) {
+        errors.push(`.github/workflows/pr-verification.yml retention-days must be between 1 and 14 (found ${days}).`);
+      }
+    }
+    if (!/MAX_CAPTURE_BYTES/.test(workflow)) {
+      errors.push(".github/workflows/pr-verification.yml must enforce a per-capture size cap (MAX_CAPTURE_BYTES).");
+    }
+    if (!/stitch\/pr-assets/.test(workflow)) {
+      errors.push(".github/workflows/pr-verification.yml must reject pushes/PRs on stitch/pr-assets.");
+    }
+    if (!/createComment/.test(workflow)) {
+      errors.push(
+        ".github/workflows/pr-verification.yml must post a PR comment linking to the ephemeral artifact summary."
+      );
+    }
+  }
+
+  const cleanupWorkflowPath = path.join(repoRoot, ".github", "workflows", "cleanup-pr-assets-branch.yml");
+  if (!fs.existsSync(cleanupWorkflowPath)) {
+    errors.push("Missing .github/workflows/cleanup-pr-assets-branch.yml for safe deletion of origin/stitch/pr-assets.");
+  } else {
+    const cleanup = fs.readFileSync(cleanupWorkflowPath, "utf8");
+    if (!/^\s*push:\s*$/m.test(cleanup) || !/stitch\/pr-assets/.test(cleanup) || !/\*\*\/pr-assets\*/.test(cleanup)) {
+      errors.push(
+        ".github/workflows/cleanup-pr-assets-branch.yml must define a push trigger targeting stitch/pr-assets and **/pr-assets*."
+      );
+    }
+    if (!/^\s*schedule:\s*$/m.test(cleanup) || !/^\s*-\s*cron:\s*["'][^"']+["']/m.test(cleanup)) {
+      errors.push(".github/workflows/cleanup-pr-assets-branch.yml must define a daily schedule cron trigger.");
+    }
+    if (!/^\s*workflow_dispatch:\s*$/m.test(cleanup) || !/\bdry_run\b/.test(cleanup)) {
+      errors.push(
+        ".github/workflows/cleanup-pr-assets-branch.yml must preserve manual workflow_dispatch with dry_run."
+      );
+    }
+    if (!/contents:\s*write/.test(cleanup)) {
+      errors.push(".github/workflows/cleanup-pr-assets-branch.yml must request contents: write permission.");
+    }
+    if (!/git tag --contains/.test(cleanup) || !/merge-base --is-ancestor/.test(cleanup)) {
+      errors.push(
+        ".github/workflows/cleanup-pr-assets-branch.yml must verify main and tag reachability before deleting stitch/pr-assets."
+      );
+    }
+    if (!/git push origin --delete/.test(cleanup) || !/git ls-remote/.test(cleanup)) {
+      errors.push(
+        ".github/workflows/cleanup-pr-assets-branch.yml must delete verified remote refs and confirm removal with git ls-remote."
+      );
+    }
+    if (!/GITHUB_STEP_SUMMARY/.test(cleanup) || !/\.github\/workflows\/pr-verification\.yml/.test(cleanup)) {
+      errors.push(
+        ".github/workflows/cleanup-pr-assets-branch.yml must write a GITHUB_STEP_SUMMARY referencing .github/workflows/pr-verification.yml."
+      );
+    }
+  }
+
+  const branchRulesetPath = path.join(repoRoot, ".github", "rulesets", "block-pr-assets.json");
+  if (!fs.existsSync(branchRulesetPath)) {
+    errors.push("Missing .github/rulesets/block-pr-assets.json ruleset definition.");
+  } else {
+    const ruleset = JSON.parse(fs.readFileSync(branchRulesetPath, "utf8"));
+    const includes = ruleset?.conditions?.ref_name?.include || [];
+    const ruleTypes = (ruleset?.rules || []).map((r) => r.type);
+    if (ruleset.enforcement !== "active") {
+      errors.push('.github/rulesets/block-pr-assets.json must set enforcement to "active".');
+    }
+    if (!includes.includes("refs/heads/stitch/pr-assets")) {
+      errors.push(".github/rulesets/block-pr-assets.json must target refs/heads/stitch/pr-assets.");
+    }
+    if (!ruleTypes.includes("creation") || !ruleTypes.includes("update")) {
+      errors.push(".github/rulesets/block-pr-assets.json must include both creation and update rules.");
+    }
+  }
+
+  const pathRulesetPath = path.join(repoRoot, ".github", "rulesets", "block-pr-assets-paths.json");
+  if (!fs.existsSync(pathRulesetPath)) {
+    errors.push("Missing .github/rulesets/block-pr-assets-paths.json ruleset definition.");
+  } else {
+    const ruleset = JSON.parse(fs.readFileSync(pathRulesetPath, "utf8"));
+    const pathRule = (ruleset?.rules || []).find((r) => r.type === "file_path_restriction");
+    const restricted = pathRule?.parameters?.restricted_file_paths || [];
+    if (ruleset.enforcement !== "active") {
+      errors.push('.github/rulesets/block-pr-assets-paths.json must set enforcement to "active".');
+    }
+    if (!restricted.some((p) => p === "pr-assets" || p === "pr-assets/*")) {
+      errors.push(".github/rulesets/block-pr-assets-paths.json must restrict pr-assets paths.");
+    }
+  }
+
+  return errors;
+}
+const REPO_ROOT = path.resolve(__dirname, "../..");
+
+/**
+ * Extracts a delimited markdown block between
+ * <!-- DOC_SYNC:<name>:START --> and <!-- DOC_SYNC:<name>:END -->.
+ */
+function extractDelimitedBlock(content, blockName, fileLabel) {
+  const startMarker = `<!-- DOC_SYNC:${blockName}:START -->`;
+  const endMarker = `<!-- DOC_SYNC:${blockName}:END -->`;
+  const startIdx = content.indexOf(startMarker);
+  const endIdx = content.indexOf(endMarker);
+
+  if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+    throw new Error(`Missing or malformed DOC_SYNC:${blockName} delimiters in ${fileLabel}`);
+  }
+
+  return content.slice(startIdx + startMarker.length, endIdx).trim();
+}
+
+/**
+ * Parses a markdown table inside a delimited block into an array of row cell arrays.
+ * Strips surrounding backticks and whitespace from each cell.
+ */
+function parseMarkdownTableRows(block) {
+  const lines = block
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("|") && line.endsWith("|"));
+
+  if (lines.length < 3) {
+    return [];
+  }
+
+  const stripCell = (cell) =>
+    cell
+      .trim()
+      .replace(/^`(.*)`$/, "$1")
+      .trim();
+
+  // Skip header row (index 0) and alignment separator row (index 1)
+  return lines.slice(2).map((line) => line.slice(1, -1).split("|").map(stripCell));
+}
+
+/**
+ * Builds the canonical expected key -> string value map for DOC_SYNC:FEED_DEFAULTS.
+ */
+function buildExpectedFeedDefaultsMap(endpoints, defaults) {
+  return {
+    "endpoints.usgs": String(endpoints.usgs),
+    "endpoints.nhc": String(endpoints.nhc),
+    "endpoints.spc": String(endpoints.spc),
+    "endpoints.wpc": String(endpoints.wpc),
+    "endpoints.rivers": String(endpoints.rivers),
+    "endpoints.ndbcLatestObs": String(endpoints.ndbcLatestObs),
+    "endpoints.thermalHotspots": String(endpoints.thermalHotspots),
+    "endpoints.tidesStations": String(endpoints.tidesStations),
+    "endpoints.tidesData": String(endpoints.tidesData),
+    "endpoints.airnow": String(endpoints.airnow),
+    "endpoints.space": String(endpoints.space),
+    "usgs.minMagnitude": String(defaults.usgs.minMagnitude),
+    "usgs.maxAgeMinutes": String(defaults.usgs.maxAgeMinutes),
+    "usgs.configMaxRadiusMiles": String(defaults.usgs.configMaxRadiusMiles),
+    "usgs.globalMinMagnitude": String(defaults.usgs.globalMinMagnitude),
+    "nhc.proximityRadiusMiles": String(defaults.nhc.proximityRadiusMiles),
+    "nhc.bufferMiles": String(defaults.nhc.bufferMiles),
+    "rivers.maxBboxAreaDeg2": String(defaults.rivers.maxBboxAreaDeg2),
+    "rivers.minZoom": String(defaults.rivers.minZoom),
+    "rivers.maxFeatures": String(defaults.rivers.maxFeatures),
+    "ndbc.maxFeatures": String(defaults.ndbc.maxFeatures),
+    "thermalHotspots.defaultHours": String(defaults.thermalHotspots.defaultHours),
+    "thermalHotspots.maxHours": String(defaults.thermalHotspots.maxHours),
+    "thermalHotspots.maxFeatures": String(defaults.thermalHotspots.maxFeatures),
+    "airnow.minAqi": String(defaults.airnow.minAqi),
+    "airnow.queryDistanceMiles": String(defaults.airnow.queryDistanceMiles),
+    "tides.maxFeatures": String(defaults.tides.maxFeatures),
+    "tides.datum": String(defaults.tides.datum),
+    "spc.minRiskLevel": String(defaults.spc.minRiskLevel),
+    "spc.bufferMiles": String(defaults.spc.bufferMiles),
+    "spc.outlookDays": String(defaults.spc.outlookDays),
+    "wpc.minRiskLevel": String(defaults.wpc.minRiskLevel),
+    "wpc.bufferMiles": String(defaults.wpc.bufferMiles),
+    "wpc.outlookDays": String(defaults.wpc.outlookDays),
+    "space.maxAlertAgeHours": String(defaults.space.maxAlertAgeHours),
+    "space.scales": String(defaults.space.scales),
+    "quietHours.enabled": String(defaults.quietHours.enabled),
+    "quietHours.startTime": String(defaults.quietHours.startTime),
+    "quietHours.endTime": String(defaults.quietHours.endTime),
+    "quietHours.bypassLevels": defaults.quietHours.bypassLevels.join(", "),
+    "sqlite.journalMode": String(defaults.sqlite.journalMode),
+    "sqlite.busyTimeoutMs": String(defaults.sqlite.busyTimeoutMs)
+  };
+}
+
+/**
+ * Builds the canonical expected key -> string value map for DOC_SYNC:AUTH_POLICY.
+ */
+function buildExpectedAuthPolicyMap(authPolicy) {
+  return {
+    supportedRoles: authPolicy.supportedRoles.join(", "),
+    defaultRegistrationPolicy: String(authPolicy.defaultRegistrationPolicy),
+    registrationPolicies: authPolicy.registrationPolicies.join(", "),
+    lockoutThresholdAttempts: String(authPolicy.lockoutThresholdAttempts),
+    lockoutDurationSeconds: String(authPolicy.lockoutDurationSeconds),
+    disabledSignInProvider: String(authPolicy.disabledSignInProvider),
+    disabledSignInErrorCode: String(authPolicy.disabledSignInErrorCode)
+  };
+}
+
+/**
+ * Builds the canonical expected feedId -> intervalMinutes map for enabled scheduled feeds.
+ */
+function buildExpectedScheduledFeedMap(defaultFeedConfigs) {
+  const expected = {};
+  for (const [feedId, cfg] of Object.entries(defaultFeedConfigs || {})) {
+    if (cfg && cfg.enabled !== false) {
+      expected[feedId] = String(cfg.intervalMinutes);
+    }
+  }
+  return expected;
+}
+
+/**
+ * Validates structured metadata tables in docs/ALERT_PIPELINE_REFERENCE.md and
+ * docs/SYSTEM_SPECIFICATION.md against canonical metadata exports.
+ * Returns an array of human-readable mismatch strings (empty means valid).
+ */
+export function validateStructuredDocs({
+  alertPipelineDoc,
+  systemSpecDoc,
+  gmpeConstants = GMPE_CONSTANTS,
+  usgsSeverityTiers = USGS_SEVERITY_TIERS,
+  feedEndpoints = FEED_ENDPOINTS,
+  feedDefaults = FEED_DEFAULTS,
+  activeKvKeys = ACTIVE_KV_SCHEMA_KEYS,
+  authPolicy = AUTH_POLICY,
+  defaultFeedConfigs = DEFAULT_CONFIG.feeds,
+  mapOnlyProviders = MAP_ONLY_PROVIDERS
+}) {
+  const errors = [];
+  const pipelineFile = "docs/ALERT_PIPELINE_REFERENCE.md";
+  const specFile = "docs/SYSTEM_SPECIFICATION.md";
+
+  // 1. Verify GMPE parameters table
+  const gmpeRows = parseMarkdownTableRows(extractDelimitedBlock(alertPipelineDoc, "GMPE_PARAMS", pipelineFile));
+  const gmpeDocMap = Object.fromEntries(gmpeRows.map(([k, v]) => [k, v]));
+  for (const [key, expectedVal] of Object.entries(gmpeConstants)) {
+    const actualVal = gmpeDocMap[key];
+    if (actualVal !== String(expectedVal)) {
+      errors.push(
+        `Mismatch in ${pipelineFile} (DOC_SYNC:GMPE_PARAMS) for key "${key}": expected "${expectedVal}", found "${actualVal ?? "<missing>"}"`
+      );
+    }
+  }
+
+  // 2. Verify USGS severity tiers table
+  const severityRows = parseMarkdownTableRows(extractDelimitedBlock(alertPipelineDoc, "USGS_SEVERITY", pipelineFile));
+  const severityDocMap = Object.fromEntries(severityRows.map(([k, , minMag]) => [k, minMag]));
+  for (const [key, expectedVal] of Object.entries(usgsSeverityTiers)) {
+    const actualVal = severityDocMap[key];
+    if (Number(actualVal) !== Number(expectedVal) || actualVal === undefined) {
+      errors.push(
+        `Mismatch in ${pipelineFile} (DOC_SYNC:USGS_SEVERITY) for key "${key}": expected "${expectedVal}", found "${actualVal ?? "<missing>"}"`
+      );
+    }
+  }
+
+  // 3. Verify feed endpoints and defaults table
+  const feedRows = parseMarkdownTableRows(extractDelimitedBlock(alertPipelineDoc, "FEED_DEFAULTS", pipelineFile));
+  const feedDocMap = Object.fromEntries(feedRows.map(([k, v]) => [k, v]));
+  const expectedFeeds = buildExpectedFeedDefaultsMap(feedEndpoints, feedDefaults);
+  for (const [key, expectedVal] of Object.entries(expectedFeeds)) {
+    const actualVal = feedDocMap[key];
+    if (actualVal !== expectedVal) {
+      errors.push(
+        `Mismatch in ${pipelineFile} (DOC_SYNC:FEED_DEFAULTS) for key "${key}": expected "${expectedVal}", found "${actualVal ?? "<missing>"}"`
+      );
+    }
+  }
+
+  // 4. Verify active KV schema keys in SYSTEM_SPECIFICATION.md (exact set match)
+  const kvRows = parseMarkdownTableRows(extractDelimitedBlock(systemSpecDoc, "KV_SCHEMA", specFile));
+  const docKvKeys = kvRows.map(([keyName]) => keyName);
+  const docKvSet = new Set(docKvKeys);
+  const expectedKvSet = new Set(activeKvKeys);
+
+  for (const key of expectedKvSet) {
+    if (!docKvSet.has(key)) {
+      errors.push(`Missing active KV key "${key}" in ${specFile} (DOC_SYNC:KV_SCHEMA)`);
+    }
+  }
+  for (const key of docKvSet) {
+    if (!expectedKvSet.has(key)) {
+      errors.push(`Unexpected/phantom KV key "${key}" in ${specFile} (DOC_SYNC:KV_SCHEMA)`);
+    }
+  }
+
+  // 5. Verify auth and RBAC policy table in SYSTEM_SPECIFICATION.md
+  const authRows = parseMarkdownTableRows(extractDelimitedBlock(systemSpecDoc, "AUTH_POLICY", specFile));
+  const authDocMap = Object.fromEntries(authRows.map(([k, v]) => [k, v]));
+  const expectedAuthPolicy = buildExpectedAuthPolicyMap(authPolicy);
+  for (const [key, expectedVal] of Object.entries(expectedAuthPolicy)) {
+    const actualVal = authDocMap[key];
+    if (actualVal !== expectedVal) {
+      errors.push(
+        `Mismatch in ${specFile} (DOC_SYNC:AUTH_POLICY) for key "${key}": expected "${expectedVal}", found "${actualVal ?? "<missing>"}"`
+      );
+    }
+  }
+
+  // 6. Verify scheduled cron feed cadence table in SYSTEM_SPECIFICATION.md
+  const feedScheduleRows = parseMarkdownTableRows(extractDelimitedBlock(systemSpecDoc, "FEED_SCHEDULE", specFile));
+  const feedScheduleDocMap = Object.fromEntries(
+    feedScheduleRows.map(([, feedId, , , , intervalMins]) => [feedId, intervalMins])
+  );
+  const expectedScheduledFeeds = buildExpectedScheduledFeedMap(defaultFeedConfigs);
+  const mapOnlySet = new Set(mapOnlyProviders);
+
+  for (const [feedId, expectedInterval] of Object.entries(expectedScheduledFeeds)) {
+    const actualInterval = feedScheduleDocMap[feedId];
+    if (actualInterval !== expectedInterval) {
+      errors.push(
+        `Mismatch in ${specFile} (DOC_SYNC:FEED_SCHEDULE) for feed "${feedId}": expected interval "${expectedInterval}", found "${actualInterval ?? "<missing>"}"`
+      );
+    }
+  }
+  for (const feedId of Object.keys(feedScheduleDocMap)) {
+    if (mapOnlySet.has(feedId)) {
+      errors.push(
+        `Map-only provider "${feedId}" must not appear as a scheduled cron alert feed in ${specFile} (DOC_SYNC:FEED_SCHEDULE)`
+      );
+    } else if (!(feedId in expectedScheduledFeeds)) {
+      errors.push(`Unexpected scheduled feed "${feedId}" in ${specFile} (DOC_SYNC:FEED_SCHEDULE)`);
+    }
+  }
+
+  // 7. Verify map-only layers table in SYSTEM_SPECIFICATION.md
+  const mapOnlyRows = parseMarkdownTableRows(extractDelimitedBlock(systemSpecDoc, "MAP_ONLY_LAYERS", specFile));
+  const docMapOnlySet = new Set(mapOnlyRows.map(([providerId]) => providerId));
+  for (const providerId of mapOnlySet) {
+    if (!docMapOnlySet.has(providerId)) {
+      errors.push(`Missing map-only provider "${providerId}" in ${specFile} (DOC_SYNC:MAP_ONLY_LAYERS)`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Strips "Future Candidate Backlog" sections from markdown documents so historical/planned
+ * backlog references (such as future IEM LSR/WFO Chat mirrors) are not flagged when banning
+ * stale claims about currently shipped features.
+ */
+function stripFutureBacklogSections(content) {
+  const lines = String(content || "").split(/\r?\n/);
+  const kept = [];
+  let skipLevel = 0;
+
+  for (const line of lines) {
+    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const title = headingMatch[2];
+      if (skipLevel > 0 && level <= skipLevel) {
+        skipLevel = 0;
+      }
+      if (skipLevel === 0 && /Future Candidate Backlog/i.test(title)) {
+        skipLevel = level;
+        continue;
+      }
+    }
+    if (skipLevel === 0) {
+      kept.push(line);
+    }
+  }
+  return kept.join("\n");
+}
+
+/**
+ * Checks a map of { relativePath: content } for banned stale strings.
+ */
+const DEFAULT_BANNED_DOC_STRINGS = Object.freeze([
+  ...BANNED_DOC_STRINGS,
+  "5-tier alert profile",
+  "`Off`–`Extreme`",
+  "`Low`/`Medium`/`High`/`Extreme`"
+]);
+
+export function validateBannedStrings(docContentsByPath, bannedStrings = DEFAULT_BANNED_DOC_STRINGS) {
+  const errors = [];
+  for (const [filePath, content] of Object.entries(docContentsByPath)) {
+    const nonBacklogContent = filePath.endsWith(".md") ? stripFutureBacklogSections(content) : content;
+    for (const banned of bannedStrings) {
+      const targetContent = banned === "mesonet.agron.iastate.edu" ? nonBacklogContent : content;
+      // Match whole word for identifier-like tokens (e.g. quietHours vs respectQuietHours)
+      const isPlainIdentifier = /^[A-Za-z0-9_]+$/.test(banned);
+      const pattern = isPlainIdentifier
+        ? new RegExp(`\\b${banned}\\b`, "g")
+        : new RegExp(banned.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      if (pattern.test(targetContent)) {
+        errors.push(`Banned stale string "${banned}" found in ${filePath}`);
+      }
+    }
+  }
+  return errors;
+}
+
+/**
+ * Checks markdown documents for file:// URLs and broken relative links.
+ */
+export function githubHeadingSlug(headingText) {
+  let text = String(headingText || "").trim();
+  // Remove trailing ATX closing hashes
+  text = text.replace(/\s+#+\s*$/, "");
+  // Unwrap markdown links [label](url) -> label
+  text = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  // Remove inline code backticks and HTML tags
+  text = text.replace(/`([^`]*)`/g, "$1").replace(/<[^>]+>/g, "");
+  // Strip emphasis markers
+  text = text.replace(/[*_~]/g, "");
+  // Lowercase, strip characters other than Unicode letters/numbers/whitespace/hyphens,
+  // and convert each space to a hyphen without collapsing consecutive hyphens
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/ /g, "-");
+}
+
+/**
+ * Extracts the set of valid GitHub heading anchor slugs from a markdown document,
+ * ignoring headings inside fenced code blocks and handling duplicate slugs (-1, -2, ...).
+ */
+export function extractMarkdownHeadingAnchors(content) {
+  const anchors = new Set();
+  const seenCounts = new Map();
+  let inFence = false;
+  let fenceChar = "";
+
+  for (const line of String(content || "").split(/\r?\n/)) {
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+      } else if (marker === fenceChar) {
+        inFence = false;
+        fenceChar = "";
+      }
+      continue;
+    }
+    if (inFence) continue;
+
+    const headingMatch = line.match(/^#{1,6}\s+(.+)$/);
+    if (!headingMatch) continue;
+
+    const baseSlug = githubHeadingSlug(headingMatch[1]);
+    if (!baseSlug) continue;
+
+    const count = seenCounts.get(baseSlug) || 0;
+    const slug = count === 0 ? baseSlug : `${baseSlug}-${count}`;
+    seenCounts.set(baseSlug, count + 1);
+    anchors.add(slug);
+  }
+
+  return anchors;
+}
+
+/**
+ * Checks markdown documents for file:// URLs, broken same-file #anchor links,
+ * and broken relative links.
+ */
+export function validateDocLinks(docContentsByPath, repoRoot = REPO_ROOT) {
+  const errors = [];
+  const linkRegex = /\[[^\]]*\]\(([^)]+)\)/g;
+
+  for (const [relPath, content] of Object.entries(docContentsByPath)) {
+    if (/file:\/\//i.test(content)) {
+      const match = content.match(/file:\/\/[^\s)"'>]+/i);
+      errors.push(`Forbidden file:// URL "${match ? match[0] : "file://"}" found in ${relPath}`);
+    }
+
+    let headingAnchors = null;
+    let match;
+    while ((match = linkRegex.exec(content)) !== null) {
+      const rawTarget = match[1].trim();
+      if (
+        rawTarget.startsWith("http://") ||
+        rawTarget.startsWith("https://") ||
+        rawTarget.startsWith("mailto:") ||
+        rawTarget.startsWith("file://")
+      ) {
+        continue;
+      }
+
+      if (rawTarget.startsWith("#")) {
+        if (!headingAnchors) {
+          headingAnchors = extractMarkdownHeadingAnchors(content);
+        }
+        let anchor = rawTarget.slice(1);
+        try {
+          anchor = decodeURIComponent(anchor);
+        } catch {
+          // Keep raw anchor if percent-decoding fails
+        }
+        if (!headingAnchors.has(anchor.toLowerCase())) {
+          errors.push(`Broken anchor link "${rawTarget}" in ${relPath}`);
+        }
+        continue;
+      }
+
+      const cleanTarget = rawTarget.split("#")[0].split("?")[0];
+      if (!cleanTarget) continue;
+
+      const resolved = path.resolve(repoRoot, path.dirname(relPath), cleanTarget);
+      if (!fs.existsSync(resolved)) {
+        errors.push(`Broken relative link "${rawTarget}" in ${relPath}`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+export const BANNED_CLIENT_SIGNING_PATTERNS = Object.freeze([
+  { label: "defaulting to regionalerts", regex: /default(?:s|ing)?\s+to\s+[`'"]?regionalerts[`'"]?/i },
+  { label: "silently falls back", regex: /silently\s+falls?\s+back/i },
+  {
+    label: "falls back to debug signing",
+    regex: /falls?\s+back\s+to\s+(?:the\s+)?(?:android\s+)?(?:\*\*)?debug(?:\*\*)?(?:\s+signing)?/i
+  },
+  { label: "debug signing fallback", regex: /debug[- ]signing\s+fallback/i }
+]);
+
+/**
+ * Validates that README.md lists every script in package.json and every .mjs file in scripts/.
+ */
+const BANNED_FRONTEND_DOC_PATTERNS = Object.freeze([
+  {
+    label: "stale 275 symbol count",
+    regex: /(?:\*\*)?~?\b275\b\s+(?:exported\s+)?symbols(?:\*\*)?/i
+  },
+  {
+    label: "out-of-bounds main.js line range (315-633)",
+    regex: /\blines?\s+315\s*[–-]\s*633\b/i
+  },
+  {
+    label: "hardcoded window.* bridge line range",
+    regex: /window\.\*[^\r\n]*\blines?\s+\d+\s*[–-]\s*\d+\b/i
+  },
+  {
+    label: "unconditional sourcemap claim (IIFE, ES2022, sourcemap)",
+    regex: /IIFE,\s*ES2022,\s*sourcemap\b/i
+  }
+]);
+
+export function extractUiExports(syncUiContent) {
+  const matches = [...String(syncUiContent || "").matchAll(/export\s+const\s+([A-Z0-9_]+)\s*=/g)];
+  return [...new Set(matches.map((m) => m[1]))].sort();
+}
+
+/**
+ * Validates frontend documentation across docs/FRONTEND_ARCHITECTURE.md, web/README.md,
+ * and README.md against live web/tests/ files, scripts/sync-ui.mjs exports, build flags,
+ * and banned stale patterns.
+ */
+export function validateFrontendDocs({
+  frontendArchDoc,
+  webReadmeDoc,
+  readmeDoc,
+  webTestFiles,
+  uiExports,
+  requireDebugSourcemaps = true,
+  bannedPatterns = BANNED_FRONTEND_DOC_PATTERNS
+}) {
+  const errors = [];
+  const archFile = "docs/FRONTEND_ARCHITECTURE.md";
+  const webReadmeFile = "web/README.md";
+  const readmeFile = "README.md";
+
+  const sortedWebTests = [...(webTestFiles || [])]
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+
+  // 1. Every web/tests/*.test.js suite must be documented in docs/FRONTEND_ARCHITECTURE.md
+  for (const testFile of sortedWebTests) {
+    const relTestPath = testFile.startsWith("web/tests/") ? testFile : `web/tests/${testFile}`;
+    if (!frontendArchDoc.includes(relTestPath)) {
+      errors.push(`Missing frontend test suite "${relTestPath}" in ${archFile}`);
+    }
+  }
+
+  // 2. Numeric Node-native frontend test suite counts must match live web/tests/ count
+  const suiteCountRegex = /\b(\d+)\s+Node-native\s+(?:frontend\s+(?:test\s+)?|web\/tests\/\s+)suites\b/gi;
+  for (const [fileLabel, content] of [
+    [archFile, frontendArchDoc],
+    [webReadmeFile, webReadmeDoc],
+    [readmeFile, readmeDoc]
+  ]) {
+    const matches = [...String(content || "").matchAll(suiteCountRegex)];
+    if (matches.length === 0) {
+      errors.push(`Missing Node-native frontend test suite count (expected ${sortedWebTests.length}) in ${fileLabel}`);
+    }
+    for (const match of matches) {
+      const documentedCount = Number(match[1]);
+      if (documentedCount !== sortedWebTests.length) {
+        errors.push(`Stale frontend test suite count "${match[0]}" in ${fileLabel}: expected ${sortedWebTests.length}`);
+      }
+    }
+  }
+
+  // 3. All server/src/ui.js export names must be documented in docs/FRONTEND_ARCHITECTURE.md
+  for (const exportName of uiExports || []) {
+    const escaped = exportName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escaped}\\b`).test(frontendArchDoc)) {
+      errors.push(`Missing server/src/ui.js export "${exportName}" in ${archFile}`);
+    }
+  }
+
+  // 4. Opt-in DEBUG_SOURCEMAPS flag must be documented across frontend docs
+  if (requireDebugSourcemaps) {
+    for (const [fileLabel, content] of [
+      [archFile, frontendArchDoc],
+      [webReadmeFile, webReadmeDoc],
+      [readmeFile, readmeDoc]
+    ]) {
+      if (!/\bDEBUG_SOURCEMAPS\b/.test(content)) {
+        errors.push(`Missing opt-in sourcemap flag "DEBUG_SOURCEMAPS" in ${fileLabel}`);
+      }
+    }
+  }
+
+  // 5. Key frontend contracts: unusedInMain dead-bridge check and apiRequest acceptedStatuses
+  for (const token of ["unusedInMain", "acceptedStatuses"]) {
+    if (!new RegExp(`\\b${token}\\b`).test(frontendArchDoc)) {
+      errors.push(`Missing frontend contract "${token}" in ${archFile}`);
+    }
+  }
+
+  // 6. Reject brittle stale window.* counts, line ranges, and unconditional sourcemap claims
+  for (const [fileLabel, content] of [
+    [archFile, frontendArchDoc],
+    [webReadmeFile, webReadmeDoc],
+    [readmeFile, readmeDoc]
+  ]) {
+    for (const { label, regex } of bannedPatterns) {
+      if (regex.test(content)) {
+        errors.push(`Banned stale frontend doc phrase "${label}" found in ${fileLabel}`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Validates that README.md lists every script in package.json and every .mjs file in scripts/.
+ */
+export function validateReadmeScriptsAndUtilities({ readmeContent, packageJson, scriptFiles }) {
+  const errors = [];
+  const scripts = packageJson?.scripts || {};
+
+  for (const scriptName of Object.keys(scripts)) {
+    const expectedCommand =
+      scriptName === "test" || scriptName === "start" ? `npm ${scriptName}` : `npm run ${scriptName}`;
+    if (!readmeContent.includes(`\`${expectedCommand}\``)) {
+      errors.push(`Missing package.json script "${scriptName}" (expected \`${expectedCommand}\`) in README.md`);
+    }
+  }
+
+  for (const scriptFile of scriptFiles) {
+    if (!scriptFile.endsWith(".mjs")) continue;
+    const escaped = scriptFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escaped}\\b`).test(readmeContent)) {
+      errors.push(`Missing scripts/ utility "${scriptFile}" in README.md`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Extracts Node.js test file paths from a `node --test ...` command string.
+ */
+function extractNodeTestFiles(source, label) {
+  const match = String(source || "").match(/node\s+--test\s+([^"'\r\n]+)/);
+  if (!match) {
+    throw new Error(`Unable to locate "node --test ..." command in ${label}`);
+  }
+  return match[1]
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.endsWith(".test.js") || token.endsWith(".test.mjs"));
+}
+
+/**
+ * Checks whether a script or source file delegates to the shared `scripts/run-tests.mjs` runner.
+ */
+function usesSharedTestRunner(source) {
+  const text = String(source || "");
+  return (
+    /\bscripts\/run-tests\.mjs\b/.test(text) ||
+    /path\.join\([^)]*["']scripts["']\s*,\s*["']run-tests\.mjs["']\)/.test(text)
+  );
+}
+
+/**
+ * Validates that package.json scripts.test and scripts/verify.mjs stay in parity
+ * (either both delegating to scripts/run-tests.mjs or running the exact same Node.js test files).
+ */
+export function validateTestRunnerParity({ packageJson, verifyScriptContent }) {
+  const pkgTestCmd = packageJson?.scripts?.test;
+  const pkgUsesShared = usesSharedTestRunner(pkgTestCmd);
+  const verifyUsesShared = usesSharedTestRunner(verifyScriptContent);
+
+  if (pkgUsesShared && verifyUsesShared) {
+    return [];
+  }
+
+  if (pkgUsesShared !== verifyUsesShared) {
+    const errors = [];
+    if (!pkgUsesShared) {
+      errors.push('package.json scripts.test does not delegate to shared runner "scripts/run-tests.mjs"');
+    }
+    if (!verifyUsesShared) {
+      errors.push('scripts/verify.mjs does not delegate to shared runner "scripts/run-tests.mjs"');
+    }
+    return errors;
+  }
+
+  const errors = [];
+  const pkgTests = extractNodeTestFiles(pkgTestCmd, "package.json");
+  const verifyTests = extractNodeTestFiles(verifyScriptContent, "scripts/verify.mjs");
+
+  const pkgSet = new Set(pkgTests);
+  const verifySet = new Set(verifyTests);
+
+  for (const testFile of pkgSet) {
+    if (!verifySet.has(testFile)) {
+      errors.push(`Test file "${testFile}" is wired in package.json but missing from scripts/verify.mjs`);
+    }
+  }
+  for (const testFile of verifySet) {
+    if (!pkgSet.has(testFile)) {
+      errors.push(`Test file "${testFile}" is wired in scripts/verify.mjs but missing from package.json`);
+    }
+  }
+
+  return errors;
+}
+
+export const REQUIRED_CLIENT_BUILD_FLAGS = Object.freeze(["APP_VERSION", "APP_BUILD"]);
+
+export const BANNED_CLIENT_ALARM_PATTERNS = Object.freeze([
+  { label: "alert acknowledgment claim", regex: /\backnowledg(?:e|ed|es|ing|ment|ement)\b/i }
+]);
+
+/**
+ * Validates that client/README.md contains no banned stale Android signing claims.
+ */
+export function validateClientSigningDocs(clientReadmeContent, bannedPatterns = BANNED_CLIENT_SIGNING_PATTERNS) {
+  const errors = [];
+  for (const { label, regex } of bannedPatterns) {
+    if (regex.test(clientReadmeContent)) {
+      errors.push(`Banned stale signing phrase "${label}" found in client/README.md`);
+    }
+  }
+  return errors;
+}
+
+/**
+ * Extracts and parses the `const NODES = [...]` array from docs/pipeline_explorer.html
+ * using Node's built-in vm module in an isolated empty context.
+ */
+export function parsePipelineExplorerNodes(htmlContent, fileLabel = "docs/pipeline_explorer.html") {
+  const match = String(htmlContent || "").match(/const\s+NODES\s*=\s*(\[[\s\S]*?\]);\s*\n\s*const\s+EDGES\s*=/);
+  if (!match) {
+    throw new Error(`Unable to locate NODES array in ${fileLabel}`);
+  }
+  const nodes = vm.runInNewContext(`(${match[1]})`, Object.create(null), { timeout: 1000 });
+  if (!Array.isArray(nodes)) {
+    throw new Error(`Parsed NODES in ${fileLabel} is not an array`);
+  }
+  return nodes;
+}
+
+/**
+ * Validates key node metadata in docs/pipeline_explorer.html against canonical
+ * exports from server/src/pipeline-metadata.js.
+ */
+export function validatePipelineExplorerHtml(
+  htmlContent,
+  {
+    fileLabel = "docs/pipeline_explorer.html",
+    feedEndpoints = FEED_ENDPOINTS,
+    feedDefaults = FEED_DEFAULTS,
+    spaghettiMetadata = SPAGHETTI_TRACK_METADATA,
+    allClearPrefixes = ALL_CLEAR_PREFIXES,
+    nifcQueryFields = NIFC_QUERY_FIELDS
+  } = {}
+) {
+  const errors = [];
+  let nodes;
+  try {
+    nodes = parsePipelineExplorerNodes(htmlContent, fileLabel);
+  } catch (err) {
+    return [err.message];
+  }
+
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const nodeText = (node) =>
+    [node.label, node.sub, node.userHelp, node.source, node.spatial, node.rules, node.dispatch, node.desc]
+      .filter(Boolean)
+      .join("\n");
+
+  // 1. AirNow node: config.feeds.airnow.apiKey, 0.1-deg clustering, 10-cluster cap, defaults
+  const airnowNode = byId.get("e_airnow");
+  if (!airnowNode) {
+    errors.push(`Missing node "e_airnow" in ${fileLabel}`);
+  } else {
+    const text = nodeText(airnowNode);
+    const apiKeyPath = feedDefaults.airnow.apiKeyConfigPath;
+    if (!text.includes(apiKeyPath)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_airnow): missing canonical API key path "${apiKeyPath}"`);
+    }
+    if (/(?<!feeds\.)\bairnow\.apiKey\b/.test(text)) {
+      errors.push(
+        `Stale bare "airnow.apiKey" key path found in ${fileLabel} (node e_airnow); expected "${apiKeyPath}"`
+      );
+    }
+    if (!/0\.1-deg/i.test(text)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_airnow): missing 0.1-degree coordinate clustering description`);
+    }
+    if (!text.includes(String(feedDefaults.airnow.maxClustersPerRun))) {
+      errors.push(
+        `Mismatch in ${fileLabel} (node e_airnow): missing maxClustersPerRun "${feedDefaults.airnow.maxClustersPerRun}"`
+      );
+    }
+    if (!text.includes(String(feedDefaults.airnow.minAqi))) {
+      errors.push(`Mismatch in ${fileLabel} (node e_airnow): missing minAqi "${feedDefaults.airnow.minAqi}"`);
+    }
+    if (!text.includes(String(feedDefaults.airnow.queryDistanceMiles))) {
+      errors.push(
+        `Mismatch in ${fileLabel} (node e_airnow): missing queryDistanceMiles "${feedDefaults.airnow.queryDistanceMiles}"`
+      );
+    }
+  }
+
+  // 2. Spaghetti / IEM node: local synthetic tracks, all 9 models including CMC, windMph
+  const iemNode = byId.get("e_iem");
+  if (!iemNode) {
+    errors.push(`Missing node "e_iem" in ${fileLabel}`);
+  } else {
+    const text = nodeText(iemNode);
+    if (!text.includes(spaghettiMetadata.route)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_iem): missing route "${spaghettiMetadata.route}"`);
+    }
+    if (!text.includes(spaghettiMetadata.windUnitField)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_iem): missing wind field "${spaghettiMetadata.windUnitField}"`);
+    }
+    if (!/synthe/i.test(text)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_iem): must describe locally synthesized tracks`);
+    }
+    for (const model of spaghettiMetadata.models) {
+      if (!text.includes(model)) {
+        errors.push(`Mismatch in ${fileLabel} (node e_iem): missing spaghetti model "${model}"`);
+      }
+    }
+  }
+
+  // 3. IPAWS node: areaDesc substring match + OpenFEMA, no County FIPS claim
+  const ipawsNode = byId.get("e_ipaws");
+  if (!ipawsNode) {
+    errors.push(`Missing node "e_ipaws" in ${fileLabel}`);
+  } else {
+    const text = nodeText(ipawsNode);
+    if (!text.includes("areaDesc")) {
+      errors.push(`Mismatch in ${fileLabel} (node e_ipaws): missing "areaDesc" substring matching description`);
+    }
+    if (!/OpenFEMA/i.test(text)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_ipaws): missing "OpenFEMA" reference`);
+    }
+    if (/County FIPS/i.test(text)) {
+      errors.push(`Stale "County FIPS" matching claim found in ${fileLabel} (node e_ipaws)`);
+    }
+  }
+
+  // 4. NIFC node: 3 queried outFields, no PercentContained claim
+  const nifcNode = byId.get("e_nifc");
+  if (!nifcNode) {
+    errors.push(`Missing node "e_nifc" in ${fileLabel}`);
+  } else {
+    const text = nodeText(nifcNode);
+    for (const field of nifcQueryFields) {
+      if (!text.includes(field)) {
+        errors.push(`Mismatch in ${fileLabel} (node e_nifc): missing queried NIFC field "${field}"`);
+      }
+    }
+    if (/% Contained|PercentContained/i.test(text)) {
+      errors.push(`Stale containment field claim found in ${fileLabel} (node e_nifc)`);
+    }
+  }
+
+  // 5. Tsunami node: both NTWC PAAQAtom.xml and PTWC PHEBAtom.xml + 50-mile buffer
+  const tsunamiNode = byId.get("e_tsunami");
+  if (!tsunamiNode) {
+    errors.push(`Missing node "e_tsunami" in ${fileLabel}`);
+  } else {
+    const text = nodeText(tsunamiNode);
+    const ntwcFile = path.posix.basename(feedEndpoints.tsunamiNtwc);
+    const ptwcFile = path.posix.basename(feedEndpoints.tsunamiPtwc);
+    if (!text.includes(ntwcFile)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tsunami): missing NTWC feed "${ntwcFile}"`);
+    }
+    if (!text.includes(ptwcFile)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tsunami): missing PTWC feed "${ptwcFile}"`);
+    }
+    if (!text.includes(String(feedDefaults.tsunami.bufferMiles))) {
+      errors.push(
+        `Mismatch in ${fileLabel} (node e_tsunami): missing tsunami bufferMiles "${feedDefaults.tsunami.bufferMiles}"`
+      );
+    }
+  }
+
+  // 6. All-Clear notification node: live green-circle prefixes
+  const clearNode = byId.get("n_clear");
+  if (!clearNode) {
+    errors.push(`Missing node "n_clear" in ${fileLabel}`);
+  } else {
+    const text = nodeText(clearNode);
+    if (!text.includes(allClearPrefixes.natural)) {
+      errors.push(`Mismatch in ${fileLabel} (node n_clear): missing live prefix "${allClearPrefixes.natural}"`);
+    }
+    if (!text.includes(allClearPrefixes.cancelled)) {
+      errors.push(`Mismatch in ${fileLabel} (node n_clear): missing live prefix "${allClearPrefixes.cancelled}"`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Extracts documented top-level client/lib/ entries from the Directory Layout
+ * code fence in client/README.md.
+ */
+export function extractClientLibLayoutEntries(clientReadmeContent) {
+  const blockMatch = String(clientReadmeContent || "").match(/```text\r?\nclient\/lib\/\r?\n([\s\S]*?)```/);
+  if (!blockMatch) {
+    return null;
+  }
+  const entries = [];
+  for (const line of blockMatch[1].split(/\r?\n/)) {
+    const entryMatch = line.match(/^[├└]──\s+([^\s#]+)/);
+    if (entryMatch) {
+      entries.push(entryMatch[1].trim());
+    }
+  }
+  return entries;
+}
+
+/**
+ * Validates that client/README.md lists every *_test.dart file in client/test/,
+ * matches the live client/lib/ tree in its Directory Layout section, documents
+ * required release build flags (APP_VERSION, APP_BUILD), and makes no stale
+ * alert acknowledgment claims.
+ */
+export function validateClientReadmeDocs({
+  clientReadmeContent,
+  clientTestFiles,
+  clientLibEntries,
+  requiredBuildFlags = REQUIRED_CLIENT_BUILD_FLAGS,
+  bannedAlarmPatterns = BANNED_CLIENT_ALARM_PATTERNS
+}) {
+  const errors = [];
+
+  for (const testFile of clientTestFiles) {
+    if (!testFile.endsWith("_test.dart")) continue;
+    const escaped = testFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escaped}\\b`).test(clientReadmeContent)) {
+      errors.push(`Missing Flutter test file "${testFile}" in client/README.md`);
+    }
+  }
+
+  if (Array.isArray(clientLibEntries)) {
+    const documentedEntries = extractClientLibLayoutEntries(clientReadmeContent);
+    if (!documentedEntries) {
+      errors.push('Missing "client/lib/" directory layout block in client/README.md');
+    } else {
+      const docSet = new Set(documentedEntries);
+      const liveSet = new Set(clientLibEntries);
+      for (const liveEntry of clientLibEntries) {
+        if (!docSet.has(liveEntry)) {
+          errors.push(`Missing client/lib/ entry "${liveEntry}" in client/README.md`);
+        }
+      }
+      for (const docEntry of documentedEntries) {
+        if (!liveSet.has(docEntry)) {
+          errors.push(`Stale client/lib/ entry "${docEntry}" in client/README.md does not exist on disk`);
+        }
+      }
+    }
+  }
+
+  for (const flag of requiredBuildFlags) {
+    const escaped = flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escaped}\\b`).test(clientReadmeContent)) {
+      errors.push(`Missing required release build flag "${flag}" in client/README.md`);
+    }
+  }
+
+  for (const { label, regex } of bannedAlarmPatterns) {
+    if (regex.test(clientReadmeContent)) {
+      errors.push(`Banned stale claim "${label}" found in client/README.md`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Splits a Mermaid flowchart line on top-level edge operators (outside quotes
+ * and node shape delimiters) and returns the operand segments if any edge was found.
+ */
+function splitMermaidEdgeLine(line) {
+  const segments = [];
+  let current = "";
+  let inQuote = false;
+  let bracketDepth = 0;
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let foundEdge = false;
+
+  const edgePatterns = [
+    /^--\s+[^-\r\n]+?\s+(?:-->|---)/,
+    /^-\.\s+[^.\r\n]+?\s+\.->/,
+    /^==\s+[^=\r\n]+?\s+==>/,
+    /^<-->/,
+    /^-\.->/,
+    /^-->/,
+    /^==>/,
+    /^---/,
+    /^o--o/,
+    /^x--x/
+  ];
+
+  for (let i = 0; i < line.length; ) {
+    const ch = line[i];
+    if (ch === '"' && line[i - 1] !== "\\") {
+      inQuote = !inQuote;
+      current += ch;
+      i++;
+      continue;
+    }
+    if (!inQuote) {
+      if (ch === "[") bracketDepth++;
+      else if (ch === "]" && bracketDepth > 0) bracketDepth--;
+      else if (ch === "(") parenDepth++;
+      else if (ch === ")" && parenDepth > 0) parenDepth--;
+      else if (ch === "{") braceDepth++;
+      else if (ch === "}" && braceDepth > 0) braceDepth--;
+
+      if (bracketDepth === 0 && parenDepth === 0 && braceDepth === 0) {
+        const rest = line.slice(i);
+        let matchedOp = null;
+        for (const regex of edgePatterns) {
+          const m = rest.match(regex);
+          if (m) {
+            matchedOp = m[0];
+            break;
+          }
+        }
+        if (matchedOp) {
+          foundEdge = true;
+          segments.push(current.trim());
+          current = "";
+          i += matchedOp.length;
+          // Skip optional pipe-delimited edge label like -->|label|
+          const afterOp = line.slice(i);
+          const pipeMatch = afterOp.match(/^\s*\|[^|]*\|/);
+          if (pipeMatch) {
+            i += pipeMatch[0].length;
+          }
+          continue;
+        }
+      }
+    }
+    current += ch;
+    i++;
+  }
+
+  if (!foundEdge) {
+    return null;
+  }
+  segments.push(current.trim());
+  return segments.filter(Boolean);
+}
+
+/**
+ * Splits a Mermaid edge operand on top-level `&` separators (outside quotes/shapes).
+ */
+function splitMermaidAmpersandGroup(segment) {
+  const parts = [];
+  let current = "";
+  let inQuote = false;
+  let bracketDepth = 0;
+  let parenDepth = 0;
+  let braceDepth = 0;
+
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i];
+    if (ch === '"' && segment[i - 1] !== "\\") {
+      inQuote = !inQuote;
+      current += ch;
+      continue;
+    }
+    if (!inQuote) {
+      if (ch === "[") bracketDepth++;
+      else if (ch === "]" && bracketDepth > 0) bracketDepth--;
+      else if (ch === "(") parenDepth++;
+      else if (ch === ")" && parenDepth > 0) parenDepth--;
+      else if (ch === "{") braceDepth++;
+      else if (ch === "}" && braceDepth > 0) braceDepth--;
+      else if (ch === "&" && bracketDepth === 0 && parenDepth === 0 && braceDepth === 0) {
+        if (current.trim()) parts.push(current.trim());
+        current = "";
+        continue;
+      }
+    }
+    current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+/**
+ * Parses a Mermaid node token (e.g. `L_REC{"..."}:::userControl` or `L_REM`)
+ * and returns its node ID and whether it carries an inline shape declaration.
+ */
+function parseMermaidNodeToken(token) {
+  const cleaned = String(token || "")
+    .trim()
+    .replace(/;+$/, "")
+    .replace(/:::[A-Za-z0-9_-]+$/, "")
+    .trim();
+  const match = cleaned.match(/^([A-Za-z_][A-Za-z0-9_-]*)(.*)$/);
+  if (!match) return null;
+  const id = match[1];
+  const remainder = match[2].trim();
+  const hasShapeDeclaration = /^(\[\[|\[\(|\[\|\[|\[|\(\(|\(\[|\(|\{\{|\{|>)/.test(remainder);
+  return { id, hasShapeDeclaration };
+}
+
+/**
+ * Validates all fenced ```mermaid flowchart/graph blocks across markdown docs,
+ * failing when any edge endpoint references an undeclared node ID.
+ */
+export function validateMermaidNodeReferences(docContentsByPath) {
+  const errors = [];
+  const mermaidBlockRegex = /```mermaid\r?\n([\s\S]*?)```/g;
+  const directiveRegex = /^(?:flowchart|graph|classDef|class|style|linkStyle|click|direction|end)\b/i;
+
+  for (const [relPath, content] of Object.entries(docContentsByPath)) {
+    let blockMatch;
+    let diagramIndex = 0;
+    while ((blockMatch = mermaidBlockRegex.exec(String(content || ""))) !== null) {
+      diagramIndex++;
+      const block = blockMatch[1];
+      const lines = block.split(/\r?\n/);
+      const firstCodeLine = lines.map((l) => l.trim()).find((l) => l && !l.startsWith("%%"));
+      if (!firstCodeLine || !/^(?:flowchart|graph)\b/i.test(firstCodeLine)) {
+        continue;
+      }
+
+      const declaredNodes = new Set();
+      const edgeNodeRefs = new Set();
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("%%")) continue;
+
+        const subgraphMatch = line.match(/^subgraph\s+([A-Za-z_][A-Za-z0-9_-]*)\b/);
+        if (subgraphMatch) {
+          declaredNodes.add(subgraphMatch[1]);
+          continue;
+        }
+        if (directiveRegex.test(line)) {
+          continue;
+        }
+
+        const edgeSegments = splitMermaidEdgeLine(line);
+        if (edgeSegments) {
+          for (const segment of edgeSegments) {
+            for (const token of splitMermaidAmpersandGroup(segment)) {
+              const parsed = parseMermaidNodeToken(token);
+              if (!parsed) continue;
+              edgeNodeRefs.add(parsed.id);
+              if (parsed.hasShapeDeclaration) {
+                declaredNodes.add(parsed.id);
+              }
+            }
+          }
+          continue;
+        }
+
+        const standalone = parseMermaidNodeToken(line);
+        if (standalone && standalone.hasShapeDeclaration) {
+          declaredNodes.add(standalone.id);
+        }
+      }
+
+      for (const nodeId of edgeNodeRefs) {
+        if (!declaredNodes.has(nodeId)) {
+          errors.push(`Undeclared Mermaid node "${nodeId}" referenced in ${relPath} (diagram #${diagramIndex})`);
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
+function loadRepoDocs() {
+  const docsDir = path.join(REPO_ROOT, "docs");
+  const docFiles = [
+    "README.md",
+    "CHANGELOG.md",
+    "client/README.md",
+    "web/README.md",
+    ...fs
+      .readdirSync(docsDir)
+      .filter((f) => f.endsWith(".md") || f === "pipeline_explorer.html")
+      .sort()
+      .map((f) => `docs/${f}`)
+  ];
+
+  const contents = {};
+  for (const relPath of docFiles) {
+    contents[relPath] = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+  }
+  return contents;
+}
+
+test("Doc-Sync: structured metadata tables in ALERT_PIPELINE_REFERENCE.md and SYSTEM_SPECIFICATION.md match server/src/pipeline-metadata.js", () => {
+  const docs = loadRepoDocs();
+  const errors = validateStructuredDocs({
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"],
+    systemSpecDoc: docs["docs/SYSTEM_SPECIFICATION.md"]
+  });
+
+  assert.deepEqual(errors, [], `Documentation metadata mismatches found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: banned stale strings do not appear in README.md, docs/*.md, or docs/pipeline_explorer.html", () => {
+  const docs = loadRepoDocs();
+  assert.ok("docs/pipeline_explorer.html" in docs, "Expected loadRepoDocs() to include docs/pipeline_explorer.html");
+  const errors = validateBannedStrings(docs);
+
+  assert.deepEqual(errors, [], `Banned stale strings found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: docs/pipeline_explorer.html node metadata matches server/src/pipeline-metadata.js", () => {
+  const docs = loadRepoDocs();
+  const errors = validatePipelineExplorerHtml(docs["docs/pipeline_explorer.html"]);
+
+  assert.deepEqual(errors, [], `Pipeline Explorer HTML metadata mismatches found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: no file:// URLs or broken relative markdown links exist in docs/ or README.md", () => {
+  const docs = loadRepoDocs();
+  const markdownDocs = Object.fromEntries(Object.entries(docs).filter(([relPath]) => relPath.endsWith(".md")));
+  const errors = validateDocLinks(markdownDocs, REPO_ROOT);
+
+  assert.deepEqual(errors, [], `Invalid or broken documentation links found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): changing a default constant causes clear failure naming file and key", () => {
+  const docs = loadRepoDocs();
+  const mutatedDefaults = {
+    ...FEED_DEFAULTS,
+    usgs: {
+      ...FEED_DEFAULTS.usgs,
+      minMagnitude: 4.5
+    }
+  };
+
+  const errors = validateStructuredDocs({
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"],
+    systemSpecDoc: docs["docs/SYSTEM_SPECIFICATION.md"],
+    feedDefaults: mutatedDefaults
+  });
+
+  assert.ok(errors.length > 0, "Expected doc-sync validation to fail when a default constant changes");
+  assert.ok(
+    errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("usgs.minMagnitude")),
+    `Expected error naming docs/ALERT_PIPELINE_REFERENCE.md and usgs.minMagnitude, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): introducing a file:// link or banned stale string causes clear failure naming file and token", () => {
+  const linkErrors = validateDocLinks(
+    {
+      "docs/ALERT_PIPELINE_REFERENCE.md": "See [explorer](file:///C:/temp/pipeline_explorer.html)"
+    },
+    REPO_ROOT
+  );
+
+  assert.ok(linkErrors.length > 0, "Expected link validation to fail on file:// URL");
+  assert.ok(
+    linkErrors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("file://")),
+    `Expected error naming docs/ALERT_PIPELINE_REFERENCE.md and file://, got: ${linkErrors.join("; ")}`
+  );
+
+  const bannedErrors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md": "| `PUSH_SUBSCRIBERS` | JSON Object | None | Legacy |"
+  });
+
+  assert.ok(bannedErrors.length > 0, "Expected banned string check to fail on phantom KV key");
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("PUSH_SUBSCRIBERS")),
+    `Expected error naming docs/SYSTEM_SPECIFICATION.md and PUSH_SUBSCRIBERS, got: ${bannedErrors.join("; ")}`
+  );
+
+  const deprecatedDrErrors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md": [
+      "docker exec region_alerts_mission_control sqlite3 /app/data/region_alerts.db \"VACUUM INTO '/app/data/backup.db'\"",
+      "npx wrangler kv:key list --binding=HAZARD_KV > kv_keys_backup.json"
+    ].join("\n")
+  });
+
+  assert.ok(
+    deprecatedDrErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("sqlite3 /app/data/")),
+    `Expected error naming sqlite3 /app/data/, got: ${deprecatedDrErrors.join("; ")}`
+  );
+  assert.ok(
+    deprecatedDrErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("wrangler kv:key")),
+    `Expected error naming wrangler kv:key, got: ${deprecatedDrErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): introducing stale claims into OPERATIONS_AND_DEPLOYMENT.md or ROADMAP.md causes clear failure naming file and token", () => {
+  const opsErrors = validateBannedStrings({
+    "docs/OPERATIONS_AND_DEPLOYMENT.md":
+      "* **Ungrouped Facilities (`groupId: null`)**: Supported natively.\n* Toggle 45° forward approach threat corridors."
+  });
+
+  assert.ok(
+    opsErrors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("groupId: null")),
+    `Expected error naming docs/OPERATIONS_AND_DEPLOYMENT.md and groupId: null, got: ${opsErrors.join("; ")}`
+  );
+  assert.ok(
+    opsErrors.some(
+      (e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("45° forward approach threat corridors")
+    ),
+    `Expected error naming docs/OPERATIONS_AND_DEPLOYMENT.md and 45° forward approach threat corridors, got: ${opsErrors.join("; ")}`
+  );
+
+  const roadmapErrors = validateBannedStrings({
+    "docs/ROADMAP.md": "8. SWPC geomagnetic storms ($K \\ge 5$).\n11. Day 1–3 flash flood probability polygons."
+  });
+
+  assert.ok(
+    roadmapErrors.some((e) => e.includes("docs/ROADMAP.md") && e.includes("K \\ge 5")),
+    `Expected error naming docs/ROADMAP.md and K \\ge 5, got: ${roadmapErrors.join("; ")}`
+  );
+  assert.ok(
+    roadmapErrors.some((e) => e.includes("docs/ROADMAP.md") && e.includes("Day 1–3 flash flood")),
+    `Expected error naming docs/ROADMAP.md and Day 1–3 flash flood, got: ${roadmapErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): mutating an auth policy constant fails with clear file and key message", () => {
+  const docs = loadRepoDocs();
+  const mutatedAuthPolicy = {
+    ...AUTH_POLICY,
+    lockoutDurationSeconds: 1800
+  };
+
+  const errors = validateStructuredDocs({
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"],
+    systemSpecDoc: docs["docs/SYSTEM_SPECIFICATION.md"],
+    authPolicy: mutatedAuthPolicy
+  });
+
+  assert.ok(errors.length > 0, "Expected doc-sync validation to fail when an auth policy constant changes");
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("lockoutDurationSeconds")),
+    `Expected error naming docs/SYSTEM_SPECIFICATION.md and lockoutDurationSeconds, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing VIEWER_KEY in OPERATIONS_AND_DEPLOYMENT.md fails with clear file and token message", () => {
+  const bannedErrors = validateBannedStrings({
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": "Public access uses VIEWER_KEY."
+  });
+
+  assert.ok(bannedErrors.length > 0, "Expected banned string check to fail when VIEWER_KEY is reintroduced");
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("VIEWER_KEY")),
+    `Expected error naming docs/OPERATIONS_AND_DEPLOYMENT.md and VIEWER_KEY, got: ${bannedErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: README.md lists every package.json script and every scripts/*.mjs utility", () => {
+  const readmeContent = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  const scriptFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "scripts"))
+    .filter((f) => f.endsWith(".mjs"))
+    .sort();
+
+  const errors = validateReadmeScriptsAndUtilities({ readmeContent, packageJson, scriptFiles });
+  assert.deepEqual(errors, [], `README.md script/utility drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: package.json test script and scripts/verify.mjs both invoke scripts/run-tests.mjs", () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  const verifyScriptContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "verify.mjs"), "utf8");
+
+  const errors = validateTestRunnerParity({ packageJson, verifyScriptContent });
+  assert.deepEqual(errors, [], `Test runner parity mismatch found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: client/README.md contains no banned stale Android signing claims", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const errors = validateClientSigningDocs(clientReadmeContent);
+  assert.deepEqual(errors, [], `Stale Android signing claims found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matches client/lib/ layout, documents APP_VERSION/APP_BUILD, and makes no alert acknowledgment claims", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+  const clientLibEntries = listClientLibEntries(REPO_ROOT);
+
+  const errors = validateClientReadmeDocs({ clientReadmeContent, clientTestFiles, clientLibEntries });
+  assert.deepEqual(errors, [], `Flutter client README drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): adding an undocumented script or utility fails naming README.md and item", () => {
+  const readmeContent = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  const mutatedPkg = {
+    ...packageJson,
+    scripts: {
+      ...packageJson.scripts,
+      "audit:undocumented": "node scripts/undocumented-tool.mjs"
+    }
+  };
+  const scriptFiles = [
+    ...fs.readdirSync(path.join(REPO_ROOT, "scripts")).filter((f) => f.endsWith(".mjs")),
+    "undocumented-tool.mjs"
+  ];
+
+  const errors = validateReadmeScriptsAndUtilities({
+    readmeContent,
+    packageJson: mutatedPkg,
+    scriptFiles
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("audit:undocumented")),
+    `Expected error naming README.md and audit:undocumented, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("undocumented-tool.mjs")),
+    `Expected error naming README.md and undocumented-tool.mjs, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): diverging test runners between package.json and scripts/verify.mjs fails clearly", () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  const verifyScriptContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "verify.mjs"), "utf8");
+
+  const mutatedPkg = {
+    ...packageJson,
+    scripts: {
+      ...packageJson.scripts,
+      test: "node --test server/tests/server.test.js"
+    }
+  };
+  const pkgErrors = validateTestRunnerParity({ packageJson: mutatedPkg, verifyScriptContent });
+  assert.ok(
+    pkgErrors.some((e) => e.includes("package.json") && e.includes("scripts/run-tests.mjs")),
+    `Expected error naming package.json and scripts/run-tests.mjs, got: ${pkgErrors.join("; ")}`
+  );
+
+  const mutatedVerify = verifyScriptContent.replace("run-tests.mjs", "custom-tests.mjs");
+  const verifyErrors = validateTestRunnerParity({ packageJson, verifyScriptContent: mutatedVerify });
+  assert.ok(
+    verifyErrors.some((e) => e.includes("scripts/verify.mjs") && e.includes("scripts/run-tests.mjs")),
+    `Expected error naming scripts/verify.mjs and scripts/run-tests.mjs, got: ${verifyErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing regionalerts defaults or debug-fallback text fails naming client/README.md and phrase", () => {
+  const staleSigningDoc = [
+    "Environment variables are optional (each defaulting to `regionalerts` if unset).",
+    "**Debug signing fallback**: build.gradle.kts silently falls back to the Android debug signing config."
+  ].join("\n");
+
+  const errors = validateClientSigningDocs(staleSigningDoc);
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("defaulting to regionalerts")),
+    `Expected error naming client/README.md and defaulting to regionalerts, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("debug signing fallback")),
+    `Expected error naming client/README.md and debug signing fallback, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: web/README.md is included in loadRepoDocs() link and banned-string coverage", () => {
+  const docs = loadRepoDocs();
+  assert.ok(
+    Object.prototype.hasOwnProperty.call(docs, "web/README.md"),
+    "Expected loadRepoDocs() to include web/README.md"
+  );
+});
+
+test("Doc-Sync: frontend docs match web/tests/ suites, server/src/ui.js exports, DEBUG_SOURCEMAPS, and durable bridge guidance", () => {
+  const docs = loadRepoDocs();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+  const syncUiContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "sync-ui.mjs"), "utf8");
+  const buildUiContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "build-ui.mjs"), "utf8");
+  const uiExports = extractUiExports(syncUiContent);
+
+  assert.equal(
+    uiExports.length,
+    9,
+    `Expected 9 server/src/ui.js exports in scripts/sync-ui.mjs, got ${uiExports.length}`
+  );
+
+  const errors = validateFrontendDocs({
+    frontendArchDoc: docs["docs/FRONTEND_ARCHITECTURE.md"],
+    webReadmeDoc: docs["web/README.md"],
+    readmeDoc: docs["README.md"],
+    webTestFiles,
+    uiExports,
+    requireDebugSourcemaps: /\bDEBUG_SOURCEMAPS\b/.test(buildUiContent)
+  });
+
+  assert.deepEqual(errors, [], `Frontend documentation drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting a web/tests/ suite fails clearly naming file and test suite", () => {
+  const docs = loadRepoDocs();
+  const webTestFiles = [
+    ...fs
+      .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+      .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs")),
+    "undocumented_widget.test.js"
+  ];
+  const uiExports = extractUiExports(fs.readFileSync(path.join(REPO_ROOT, "scripts", "sync-ui.mjs"), "utf8"));
+
+  const errors = validateFrontendDocs({
+    frontendArchDoc: docs["docs/FRONTEND_ARCHITECTURE.md"],
+    webReadmeDoc: docs["web/README.md"],
+    readmeDoc: docs["README.md"],
+    webTestFiles,
+    uiExports
+  });
+
+  assert.ok(
+    errors.some(
+      (e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("web/tests/undocumented_widget.test.js")
+    ),
+    `Expected error naming docs/FRONTEND_ARCHITECTURE.md and web/tests/undocumented_widget.test.js, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md") && e.includes(`expected ${webTestFiles.length}`)),
+    `Expected stale suite count error naming web/README.md, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing stale window.* counts, line ranges, or missing build flags fails clearly", () => {
+  const docs = loadRepoDocs();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"));
+  const uiExports = extractUiExports(fs.readFileSync(path.join(REPO_ROOT, "scripts", "sync-ui.mjs"), "utf8"));
+
+  const mutatedArch =
+    docs["docs/FRONTEND_ARCHITECTURE.md"]
+      .replaceAll("DEBUG_SOURCEMAPS", "REMOVED_FLAG")
+      .replaceAll("JS_PAGE_ETAG", "REMOVED_EXPORT") +
+    "\n`web/src/main.js` explicitly attaches **275 exported symbols** onto `window.*` (lines 315–633).\n";
+
+  const errors = validateFrontendDocs({
+    frontendArchDoc: mutatedArch,
+    webReadmeDoc: docs["web/README.md"],
+    readmeDoc: docs["README.md"],
+    webTestFiles,
+    uiExports
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("stale 275 symbol count")),
+    `Expected error naming docs/FRONTEND_ARCHITECTURE.md and stale 275 symbol count, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("out-of-bounds main.js line range (315-633)")
+    ),
+    `Expected error naming docs/FRONTEND_ARCHITECTURE.md and out-of-bounds line range, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("JS_PAGE_ETAG")),
+    `Expected error naming docs/FRONTEND_ARCHITECTURE.md and JS_PAGE_ETAG, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("DEBUG_SOURCEMAPS")),
+    `Expected error naming docs/FRONTEND_ARCHITECTURE.md and DEBUG_SOURCEMAPS, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: SCHEDULED_FEED_CADENCES and MAP_ONLY_PROVIDERS align with DEFAULT_CONFIG.feeds", () => {
+  const expectedEnabled = buildExpectedScheduledFeedMap(DEFAULT_CONFIG.feeds);
+  const cadenceKeys = Object.keys(SCHEDULED_FEED_CADENCES).sort();
+  const configKeys = Object.keys(expectedEnabled).sort();
+
+  assert.deepEqual(
+    cadenceKeys,
+    configKeys,
+    `SCHEDULED_FEED_CADENCES keys (${cadenceKeys.join(", ")}) must match enabled DEFAULT_CONFIG.feeds (${configKeys.join(", ")})`
+  );
+
+  for (const [feedId, intervalMinutes] of Object.entries(SCHEDULED_FEED_CADENCES)) {
+    assert.equal(
+      String(intervalMinutes),
+      expectedEnabled[feedId],
+      `SCHEDULED_FEED_CADENCES.${feedId} must match DEFAULT_CONFIG.feeds.${feedId}.intervalMinutes`
+    );
+  }
+
+  for (const providerId of MAP_ONLY_PROVIDERS) {
+    assert.ok(
+      !(providerId in expectedEnabled),
+      `Map-only provider "${providerId}" must not be enabled in DEFAULT_CONFIG.feeds`
+    );
+  }
+});
+
+test("Doc-Sync (Negative): changing a DEFAULT_CONFIG.feeds interval fails clearly naming SYSTEM_SPECIFICATION.md and feed key", () => {
+  const docs = loadRepoDocs();
+  const mutatedFeeds = {
+    ...DEFAULT_CONFIG.feeds,
+    nhc: {
+      ...DEFAULT_CONFIG.feeds.nhc,
+      intervalMinutes: 15
+    }
+  };
+
+  const errors = validateStructuredDocs({
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"],
+    systemSpecDoc: docs["docs/SYSTEM_SPECIFICATION.md"],
+    defaultFeedConfigs: mutatedFeeds
+  });
+
+  assert.ok(errors.length > 0, "Expected doc-sync validation to fail when a feed interval changes");
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("nhc")),
+    `Expected error naming docs/SYSTEM_SPECIFICATION.md and nhc, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): listing rivers or ndbc as a cron alert feed fails clearly naming SYSTEM_SPECIFICATION.md and provider", () => {
+  const docs = loadRepoDocs();
+  const mutatedSpec = docs["docs/SYSTEM_SPECIFICATION.md"].replace(
+    "<!-- DOC_SYNC:FEED_SCHEDULE:END -->",
+    [
+      "| **13** | `rivers` | **USGS River Gauges** | `waterservices.usgs.gov` | USGS NWIS | `30` | 🟢 Production |",
+      "| **14** | `ndbc` | **NOAA NDBC Marine Buoys** | `ndbc.noaa.gov` | NOAA NDBC | `30` | 🟢 Production |",
+      "<!-- DOC_SYNC:FEED_SCHEDULE:END -->"
+    ].join("\n")
+  );
+
+  const errors = validateStructuredDocs({
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"],
+    systemSpecDoc: mutatedSpec
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("rivers")),
+    `Expected error naming docs/SYSTEM_SPECIFICATION.md and rivers, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("ndbc")),
+    `Expected error naming docs/SYSTEM_SPECIFICATION.md and ndbc, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing shouldRunFeed, realtime2/{STATION_ID}.txt, or feeds.rivers.intervalMinutes fails clearly", () => {
+  const staleDoc = [
+    "if (await shouldRunFeed(env, 'nhc', 1500000)) {}",
+    "Source: https://www.ndbc.noaa.gov/data/realtime2/{STATION_ID}.txt",
+    "Frequency: Checked every 30 minutes (feeds.rivers.intervalMinutes: 30)"
+  ].join("\n");
+
+  const errors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md": staleDoc
+  });
+
+  for (const token of ["shouldRunFeed", "realtime2/{STATION_ID}.txt", "feeds.rivers.intervalMinutes"]) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes(token)),
+      `Expected error naming docs/SYSTEM_SPECIFICATION.md and ${token}, got: ${errors.join("; ")}`
+    );
+  }
+});
+test("Doc-Sync (Negative): injecting stale tokens into docs/pipeline_explorer.html fails naming file and offending token", () => {
+  const docs = loadRepoDocs();
+  const mutatedHtml = docs["docs/pipeline_explorer.html"]
+    .replace("Custom CAP-XML + OpenFEMA", "tds.fema.gov")
+    .replace("🟢 [ALL-CLEAR]", "✅ [ALL-CLEAR]")
+    .replace(
+      "Local synthetic track generator (/api/storms/spaghetti)",
+      "Iowa Environmental Mesonet (IEM) / NOAA ATCF Guidance REST API"
+    );
+
+  const bannedErrors = validateBannedStrings({
+    "docs/pipeline_explorer.html": mutatedHtml
+  });
+
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/pipeline_explorer.html") && e.includes("tds.fema.gov")),
+    `Expected error naming docs/pipeline_explorer.html and tds.fema.gov, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/pipeline_explorer.html") && e.includes("✅ [ALL-CLEAR")),
+    `Expected error naming docs/pipeline_explorer.html and ✅ [ALL-CLEAR, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/pipeline_explorer.html") && e.includes("ATCF Guidance REST API")),
+    `Expected error naming docs/pipeline_explorer.html and ATCF Guidance REST API, got: ${bannedErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): mutating canonical node metadata in docs/pipeline_explorer.html fails naming file, node, and token", () => {
+  const docs = loadRepoDocs();
+  const mutatedHtml = docs["docs/pipeline_explorer.html"]
+    .replaceAll("config.feeds.airnow.apiKey", "airnow.apiKey")
+    .replaceAll("CMC", "GEM_OMITTED")
+    .replaceAll("🟢 [CANCELLED EARLY]", "[CANCELLED]");
+
+  const metadataErrors = validatePipelineExplorerHtml(mutatedHtml);
+
+  assert.ok(
+    metadataErrors.some(
+      (e) =>
+        e.includes("docs/pipeline_explorer.html") && e.includes("e_airnow") && e.includes("config.feeds.airnow.apiKey")
+    ),
+    `Expected error naming docs/pipeline_explorer.html, e_airnow, and config.feeds.airnow.apiKey, got: ${metadataErrors.join("; ")}`
+  );
+  assert.ok(
+    metadataErrors.some((e) => e.includes("docs/pipeline_explorer.html") && e.includes("e_iem") && e.includes("CMC")),
+    `Expected error naming docs/pipeline_explorer.html, e_iem, and CMC, got: ${metadataErrors.join("; ")}`
+  );
+  assert.ok(
+    metadataErrors.some(
+      (e) => e.includes("docs/pipeline_explorer.html") && e.includes("n_clear") && e.includes("🟢 [CANCELLED EARLY]")
+    ),
+    `Expected error naming docs/pipeline_explorer.html, n_clear, and 🟢 [CANCELLED EARLY], got: ${metadataErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): omitting a Flutter test file, release build flag, or reintroducing alert acknowledgment claims fails naming client/README.md and item", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const clientTestFiles = [
+    ...fs
+      .readdirSync(path.join(REPO_ROOT, "client", "test"))
+      .filter((f) => f.endsWith("_test.dart"))
+      .sort(),
+    "undocumented_feature_test.dart"
+  ];
+
+  const mutatedReadme =
+    clientReadmeContent.replaceAll("APP_VERSION", "OMITTED_VERSION").replaceAll("APP_BUILD", "OMITTED_BUILD") +
+    "\n- Instant silence/acknowledge controls for active alerts.\n";
+
+  const errors = validateClientReadmeDocs({
+    clientReadmeContent: mutatedReadme,
+    clientTestFiles
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("undocumented_feature_test.dart")),
+    `Expected error naming client/README.md and undocumented_feature_test.dart, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("APP_VERSION")),
+    `Expected error naming client/README.md and APP_VERSION, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("APP_BUILD")),
+    `Expected error naming client/README.md and APP_BUILD, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("alert acknowledgment claim")),
+    `Expected error naming client/README.md and alert acknowledgment claim, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: documented test suite, script, web/src/, and Flutter test counts match repository and no stale 2.44.0 MCP version exists", () => {
+  const docs = loadRepoDocs();
+  const serverTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "server", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+  const scriptFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "scripts"))
+    .filter((f) => f.endsWith(".mjs"))
+    .sort();
+  const webSrcFiles = listWebSrcFiles(REPO_ROOT);
+
+  const errors = validateDocInventories({
+    docs,
+    serverTestFiles,
+    webTestFiles,
+    clientTestFiles,
+    scriptFiles,
+    webSrcFiles
+  });
+  assert.deepEqual(errors, [], `Documentation inventory drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: all Mermaid flowchart edges across markdown docs reference declared nodes", () => {
+  const docs = loadRepoDocs();
+  const markdownDocs = Object.fromEntries(Object.entries(docs).filter(([relPath]) => relPath.endsWith(".md")));
+  const errors = validateMermaidNodeReferences(markdownDocs);
+  assert.deepEqual(errors, [], `Broken Mermaid node references found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: audit-api-docs.mjs scans CHANGELOG.md, web/README.md, and client/README.md for hygiene issues", () => {
+  const scannedRelPaths = getMarkdownFilesToScan(REPO_ROOT).map((p) => path.relative(REPO_ROOT, p).replace(/\\/g, "/"));
+  for (const expectedDoc of ["README.md", "CHANGELOG.md", "web/README.md", "client/README.md"]) {
+    assert.ok(
+      scannedRelPaths.includes(expectedDoc),
+      `Expected getMarkdownFilesToScan() to include ${expectedDoc}, got: ${scannedRelPaths.join(", ")}`
+    );
+  }
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nws-audit-hygiene-"));
+  try {
+    fs.mkdirSync(path.join(tmpRoot, "web"), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, "client"), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, "README.md"), "# Clean\n", "utf8");
+    fs.writeFileSync(path.join(tmpRoot, "CHANGELOG.md"), "See [local](file:///C:/tmp/out.md)\n", "utf8");
+    fs.writeFileSync(path.join(tmpRoot, "web", "README.md"), "Calls /api/drills/trigger directly.\n", "utf8");
+    fs.writeFileSync(
+      path.join(tmpRoot, "client", "README.md"),
+      "Path: C:/Temp Working Copies/client/README.md\n",
+      "utf8"
+    );
+
+    const files = getMarkdownFilesToScan(tmpRoot);
+    const issues = scanDocHygiene(files, tmpRoot);
+    assert.ok(
+      issues.some((e) => e.includes("CHANGELOG.md") && e.includes("file:// URI")),
+      `Expected CHANGELOG.md file:// hygiene failure, got: ${issues.join("; ")}`
+    );
+    assert.ok(
+      issues.some((e) => e.replace(/\\/g, "/").includes("web/README.md") && e.includes("/api/drills/trigger")),
+      `Expected web/README.md removed route failure, got: ${issues.join("; ")}`
+    );
+    assert.ok(
+      issues.some(
+        (e) => e.replace(/\\/g, "/").includes("client/README.md") && e.includes("hardcoded local Windows path")
+      ),
+      `Expected client/README.md Windows path failure, got: ${issues.join("; ")}`
+    );
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("Doc-Sync (Negative): drifted web/src/ counts, omitted server/tests/ filenames, and stale CHANGELOG [Unreleased] counts fail while historical release blocks stay immutable", () => {
+  const docs = loadRepoDocs();
+  const serverTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "server", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+  const scriptFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "scripts"))
+    .filter((f) => f.endsWith(".mjs"))
+    .sort();
+  const webSrcFiles = listWebSrcFiles(REPO_ROOT);
+
+  // Historical release section with old counts must NOT trigger a failure
+  const docsWithHistoricalNumbers = {
+    ...docs,
+    "CHANGELOG.md":
+      docs["CHANGELOG.md"] +
+      "\n## [v2.100] - 2026-01-01\n- Shipped 5 `scripts/*.mjs` utilities, 3 Node.js test suites, and 2 Flutter test files.\n"
+  };
+  assert.deepEqual(
+    validateDocInventories({
+      docs: docsWithHistoricalNumbers,
+      serverTestFiles,
+      webTestFiles,
+      clientTestFiles,
+      scriptFiles,
+      webSrcFiles
+    }),
+    [],
+    "Expected historical release blocks in CHANGELOG.md to remain immutable and ignored by [Unreleased] count checks"
+  );
+
+  // Drifted web/src/ count and omitted server/tests/ file
+  const errors = validateDocInventories({
+    docs: {
+      ...docs,
+      "CHANGELOG.md": docs["CHANGELOG.md"].replace(
+        `${scriptFiles.length} \`scripts/*.mjs\` utilities`,
+        "15 `scripts/*.mjs` utilities"
+      )
+    },
+    serverTestFiles: [...serverTestFiles, "undocumented-server-guard.test.js"],
+    webTestFiles,
+    clientTestFiles,
+    scriptFiles,
+    webSrcFiles: [...webSrcFiles, "extra/undocumented_module.js"]
+  });
+
+  const expectedWebSrc = webSrcFiles.length + 1;
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes(String(expectedWebSrc))),
+    `Expected README.md web/src/ count error for ${expectedWebSrc}, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes(String(expectedWebSrc))),
+    `Expected docs/FRONTEND_ARCHITECTURE.md web/src/ count error for ${expectedWebSrc}, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) =>
+        e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("server/tests/undocumented-server-guard.test.js")
+    ),
+    `Expected docs/OPERATIONS_AND_DEPLOYMENT.md missing server test error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("CHANGELOG.md [Unreleased]") && e.includes("scripts/*.mjs")),
+    `Expected CHANGELOG.md [Unreleased] scripts count error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): missing or stale client/lib/ entries in client/README.md fail clearly", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+  const clientLibEntries = [...listClientLibEntries(REPO_ROOT), "unlisted_module.dart"];
+  const mutatedReadme = clientReadmeContent.replace(
+    "└── widgets/",
+    "├── ghost_removed_dir/  # Stale directory\n└── widgets/"
+  );
+
+  const errors = validateClientReadmeDocs({
+    clientReadmeContent: mutatedReadme,
+    clientTestFiles,
+    clientLibEntries
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("unlisted_module.dart")),
+    `Expected missing client/lib/ entry error for unlisted_module.dart, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("ghost_removed_dir/")),
+    `Expected stale client/lib/ entry error for ghost_removed_dir/, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): undeclared Mermaid edge targets fail naming file and node ID", () => {
+  const brokenMermaidDoc = [
+    "# Sample Pipeline",
+    "```mermaid",
+    "flowchart TD",
+    '    L_EXP{"Geographic Expansion?"}',
+    '    NOTIF_EXP["Expanded"]',
+    "    L_EXP -- Yes --> NOTIF_EXP",
+    "    L_EXP -- No --> L_REM",
+    "    L_REM -- Yes --> NOTIF_REM",
+    "```"
+  ].join("\n");
+
+  const errors = validateMermaidNodeReferences({
+    "docs/ALERT_PIPELINE_REFERENCE.md": brokenMermaidDoc
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("L_REM")),
+    `Expected undeclared Mermaid node error for L_REM, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("NOTIF_REM")),
+    `Expected undeclared Mermaid node error for NOTIF_REM, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing legacy v1 5-tier alert profile wording fails naming file and token", () => {
+  const errors = validateBannedStrings({
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": "5-tier alert profiles (`Off`–`Extreme`)",
+    "docs/ALERT_PIPELINE_REFERENCE.md": "4 customizable tiers `Low`/`Medium`/`High`/`Extreme` + `Off`",
+    "client/README.md":
+      "Granular 5-Tier Alert Profiles: Customizable `Off`, `Low`, `Medium`, `High`, and `Extreme` alert tiers"
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("5-tier alert profile")),
+    `Expected banned 5-tier wording error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("`Off`–`Extreme`")),
+    `Expected banned Off-Extreme wording error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("`Low`/`Medium`/`High`/`Extreme`")),
+    `Expected banned Low/Medium/High/Extreme wording error for docs/ALERT_PIPELINE_REFERENCE.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("5-tier alert profile")),
+    `Expected banned 5-tier wording error for client/README.md, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): broken same-file #anchor fails clearly while GitHub punctuation slugs (& -> --) pass", () => {
+  const validDoc = [
+    "1. [UI & Access Control](#3-user-interface--access-control-specification)",
+    "# 3. User Interface & Access Control Specification"
+  ].join("\n");
+  assert.deepEqual(
+    validateDocLinks({ "docs/SAMPLE.md": validDoc }, REPO_ROOT),
+    [],
+    "Expected GitHub-style double-hyphen anchor from '&' to validate cleanly"
+  );
+
+  const brokenDoc = [
+    "1. [UI & Settings](#3-user-interface--settings-specification)",
+    "# 3. User Interface & Access Control Specification"
+  ].join("\n");
+  const errors = validateDocLinks({ "docs/SAMPLE.md": brokenDoc }, REPO_ROOT);
+  assert.ok(
+    errors.some((e) => e.includes("docs/SAMPLE.md") && e.includes("#3-user-interface--settings-specification")),
+    `Expected broken anchor error naming docs/SAMPLE.md and target anchor, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): drifted inventory counts or stale 2.44.0 MCP version fail naming file and expected count", () => {
+  const docs = loadRepoDocs();
+  const serverTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "server", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+  const scriptFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "scripts"))
+    .filter((f) => f.endsWith(".mjs"))
+    .sort();
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/OPERATIONS_AND_DEPLOYMENT.md":
+      docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] + "\n| `mcp/server.mjs` | `2.44.0` |\n"
+  };
+
+  const errors = validateDocInventories({
+    docs: mutatedDocs,
+    serverTestFiles: [...serverTestFiles, "extra.test.js"],
+    webTestFiles: [...webTestFiles, "extra_web.test.js"],
+    clientTestFiles: [...clientTestFiles, "extra_test.dart"],
+    scriptFiles: [...scriptFiles, "extra-script.mjs"]
+  });
+
+  const expectedTotal = serverTestFiles.length + webTestFiles.length + 2;
+  const expectedScripts = scriptFiles.length + 1;
+  const expectedClient = clientTestFiles.length + 1;
+
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes(String(expectedTotal))),
+    `Expected README.md error with total count ${expectedTotal}, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes(String(expectedScripts))),
+    `Expected README.md error with script count ${expectedScripts}, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes(String(expectedClient))),
+    `Expected README.md error with client test count ${expectedClient}, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("2.44.0")),
+    `Expected stale MCP version 2.44.0 error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: no files under graft/ are tracked in git", () => {
+  const trackedGraftFiles = listTrackedGraftFiles(REPO_ROOT);
+  const errors = validateNoTrackedGraftFiles(trackedGraftFiles);
+  assert.deepEqual(errors, [], `Tracked graft/ artifacts found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): tracking a file under graft/ fails with clear file error", () => {
+  const directErrors = validateNoTrackedGraftFiles(["README.md", "graft/INDEX.md", "graft/.cache/ask-index.json"]);
+  assert.equal(directErrors.length, 2, `Expected 2 errors for tracked graft/ files, got: ${directErrors.join("; ")}`);
+  assert.ok(
+    directErrors.some((e) => e.includes("graft/INDEX.md")),
+    `Expected error naming graft/INDEX.md, got: ${directErrors.join("; ")}`
+  );
+  assert.ok(
+    directErrors.some((e) => e.includes("graft/.cache/ask-index.json")),
+    `Expected error naming graft/.cache/ask-index.json, got: ${directErrors.join("; ")}`
+  );
+
+  // End-to-end check against a real temporary git index with a force-added graft/ file
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "nws-doc-sync-graft-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: tmpRepo });
+    fs.mkdirSync(path.join(tmpRepo, "graft"), { recursive: true });
+    fs.writeFileSync(path.join(tmpRepo, "graft", "INDEX.md"), "# stale\n", "utf8");
+    execFileSync("git", ["add", "-f", "graft/INDEX.md"], { cwd: tmpRepo });
+
+    const tracked = listTrackedGraftFiles(tmpRepo);
+    const repoErrors = validateNoTrackedGraftFiles(tracked);
+    assert.ok(
+      repoErrors.some((e) => e.includes("graft/INDEX.md")),
+      `Expected git ls-files check to catch graft/INDEX.md, got: ${repoErrors.join("; ")}`
+    );
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test("Doc-Sync: client/android/app/google-services.json is untracked & gitignored and google-services.example.json has no AIzaSy keys", () => {
+  const trackedFiles = listTrackedGoogleServicesFiles(REPO_ROOT);
+  const isIgnored = isPathGitIgnored(ANDROID_GOOGLE_SERVICES_PATH, REPO_ROOT);
+  const exampleFullPath = path.join(REPO_ROOT, ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH);
+  const exampleJsonContent = fs.existsSync(exampleFullPath) ? fs.readFileSync(exampleFullPath, "utf8") : "";
+
+  const errors = validateGoogleServicesHygiene({
+    trackedFiles,
+    isIgnored,
+    exampleJsonContent
+  });
+  assert.deepEqual(errors, [], `Android Firebase config hygiene violations found:\n${errors.join("\n")}`);
+  assert.equal(
+    isPathGitIgnored(ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH, REPO_ROOT),
+    false,
+    `Expected ${ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH} not to be gitignored`
+  );
+});
+
+test("Doc-Sync (Negative): tracking google-services.json, missing gitignore, or leaking AIzaSy key in example fails clearly", () => {
+  const directErrors = validateGoogleServicesHygiene({
+    trackedFiles: [ANDROID_GOOGLE_SERVICES_PATH],
+    isIgnored: false,
+    exampleJsonContent: JSON.stringify({
+      project_info: { project_id: "demo" },
+      client: [{ api_key: [{ current_key: "AIzaSyFakeLeakedKey1234567890" }] }]
+    })
+  });
+
+  assert.ok(
+    directErrors.some((e) => e.includes(ANDROID_GOOGLE_SERVICES_PATH) && e.includes("Tracked file")),
+    `Expected tracked google-services.json error, got: ${directErrors.join("; ")}`
+  );
+  assert.ok(
+    directErrors.some((e) => e.includes(ANDROID_GOOGLE_SERVICES_PATH) && e.includes(".gitignore")),
+    `Expected missing .gitignore error, got: ${directErrors.join("; ")}`
+  );
+  assert.ok(
+    directErrors.some((e) => e.includes(ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH) && e.includes("AIzaSy")),
+    `Expected AIzaSy key error, got: ${directErrors.join("; ")}`
+  );
+
+  // End-to-end check against a temporary git repo with force-added google-services.json and no .gitignore
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "nws-doc-sync-gs-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: tmpRepo });
+    const appDir = path.join(tmpRepo, "client", "android", "app");
+    fs.mkdirSync(appDir, { recursive: true });
+    fs.writeFileSync(path.join(appDir, "google-services.json"), "{}\n", "utf8");
+    execFileSync("git", ["add", "-f", ANDROID_GOOGLE_SERVICES_PATH], { cwd: tmpRepo });
+
+    const repoErrors = validateGoogleServicesHygiene({
+      trackedFiles: listTrackedGoogleServicesFiles(tmpRepo),
+      isIgnored: isPathGitIgnored(ANDROID_GOOGLE_SERVICES_PATH, tmpRepo),
+      exampleJsonContent: "{ invalid json"
+    });
+    assert.ok(
+      repoErrors.some((e) => e.includes(ANDROID_GOOGLE_SERVICES_PATH) && e.includes("Tracked file")),
+      `Expected git ls-files check to catch tracked google-services.json, got: ${repoErrors.join("; ")}`
+    );
+    assert.ok(
+      repoErrors.some((e) => e.includes(ANDROID_GOOGLE_SERVICES_PATH) && e.includes(".gitignore")),
+      `Expected git check-ignore to catch unignored google-services.json, got: ${repoErrors.join("; ")}`
+    );
+    assert.ok(
+      repoErrors.some((e) => e.includes(ANDROID_GOOGLE_SERVICES_EXAMPLE_PATH) && e.includes("not valid JSON")),
+      `Expected invalid JSON error, got: ${repoErrors.join("; ")}`
+    );
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test("Doc-Sync: no files under pr-assets// are tracked in git and client/ binary assets remain intact", () => {
+  const trackedPrAssets = listTrackedPrAssetsFiles(REPO_ROOT);
+  const prErrors = validateNoTrackedPrAssetsFiles(trackedPrAssets);
+  assert.deepEqual(prErrors, [], `Tracked pr-assets/ media found:\n${prErrors.join("\n")}`);
+
+  const clientBinaries = listTrackedClientBinaryAssets(REPO_ROOT);
+  assert.ok(
+    clientBinaries.length >= 55,
+    `Expected all 55 legitimate binary assets under client/ to remain tracked, found ${clientBinaries.length}`
+  );
+  assert.ok(
+    clientBinaries.some((f) => f.startsWith("client/assets/images/")),
+    "Expected brand images under client/assets/images/ to remain tracked"
+  );
+  assert.ok(
+    clientBinaries.some((f) => f.startsWith("client/android/app/src/main/res/raw/") && f.endsWith(".wav")),
+    "Expected synthesized .wav alert tones under client/android/app/src/main/res/raw/ to remain tracked"
+  );
+
+  const guardrailErrors = validatePrMediaWorkflowAndRulesets(REPO_ROOT);
+  assert.deepEqual(guardrailErrors, [], `PR media workflow / ruleset guardrail errors:\n${guardrailErrors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): tracking a file under pr-assets/ fails with clear file error", () => {
+  const directErrors = validateNoTrackedPrAssetsFiles([
+    "README.md",
+    "pr-assets/run-1/session.mp4",
+    "pr-assets/run-1/walkthrough.webp"
+  ]);
+  assert.equal(
+    directErrors.length,
+    2,
+    `Expected 2 errors for tracked pr-assets/ files, got: ${directErrors.join("; ")}`
+  );
+  assert.ok(
+    directErrors.some((e) => e.includes("pr-assets/run-1/session.mp4")),
+    `Expected error naming pr-assets/run-1/session.mp4, got: ${directErrors.join("; ")}`
+  );
+
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "nws-doc-sync-pr-assets-"));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: tmpRepo });
+    fs.mkdirSync(path.join(tmpRepo, "pr-assets", "run-1"), { recursive: true });
+    fs.writeFileSync(path.join(tmpRepo, "pr-assets", "run-1", "session.mp4"), "fake-mp4", "utf8");
+    execFileSync("git", ["add", "-f", "pr-assets/run-1/session.mp4"], { cwd: tmpRepo });
+
+    const tracked = listTrackedPrAssetsFiles(tmpRepo);
+    const repoErrors = validateNoTrackedPrAssetsFiles(tracked);
+    assert.ok(
+      repoErrors.some((e) => e.includes("pr-assets/run-1/session.mp4")),
+      `Expected git ls-files check to catch pr-assets/run-1/session.mp4, got: ${repoErrors.join("; ")}`
+    );
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test("Doc-Sync (Negative): cleanup-pr-assets-branch.yml missing push/schedule triggers or guards fails validation", () => {
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "nws-doc-sync-cleanup-wf-"));
+  try {
+    fs.writeFileSync(path.join(tmpRepo, ".gitignore"), "pr-assets/\n", "utf8");
+    fs.mkdirSync(path.join(tmpRepo, ".github", "workflows"), { recursive: true });
+    fs.mkdirSync(path.join(tmpRepo, ".github", "rulesets"), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "workflows", "pr-verification.yml"),
+      path.join(tmpRepo, ".github", "workflows", "pr-verification.yml")
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets.json"),
+      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets.json")
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets-paths.json"),
+      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets-paths.json")
+    );
+    fs.writeFileSync(
+      path.join(tmpRepo, ".github", "workflows", "cleanup-pr-assets-branch.yml"),
+      [
+        "name: Manual Only",
+        "on:",
+        "  workflow_dispatch:",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  noop:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - run: echo noop"
+      ].join("\n"),
+      "utf8"
+    );
+
+    const errors = validatePrMediaWorkflowAndRulesets(tmpRepo);
+    assert.ok(
+      errors.some((e) => e.includes("push trigger")),
+      `Expected missing push trigger error, got: ${errors.join("; ")}`
+    );
+    assert.ok(
+      errors.some((e) => e.includes("schedule cron trigger")),
+      `Expected missing schedule trigger error, got: ${errors.join("; ")}`
+    );
+    assert.ok(
+      errors.some((e) => e.includes("main and tag reachability")),
+      `Expected missing reachability guard error, got: ${errors.join("; ")}`
+    );
+    assert.ok(
+      errors.some((e) => e.includes("GITHUB_STEP_SUMMARY")),
+      `Expected missing GITHUB_STEP_SUMMARY error, got: ${errors.join("; ")}`
+    );
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+function isMarkdownTableSeparatorLine(line) {
+  const trimmed = String(line || "").trim();
+  if (!trimmed.startsWith("|")) return false;
+  const cells = trimmed
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function extractFirstMarkdownTableCell(line) {
+  const trimmed = String(line || "").trim();
+  if (!trimmed.startsWith("|")) return "";
+  const cells = trimmed
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split(/(?<!\\)\|/);
+  return (cells[0] || "").trim();
+}
+
+function normalizeTableCommandCell(cell) {
+  return String(cell || "")
+    .trim()
+    .replace(/^`+|`+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractWorkflowRunCommands(workflowText) {
+  const commands = [];
+  for (const line of String(workflowText || "").split(/\r?\n/)) {
+    const match = line.match(/^\s*run:\s*(.+?)\s*$/);
+    if (!match) continue;
+    const cmd = match[1].replace(/^["']|["']$/g, "").trim();
+    if (cmd && cmd !== "|" && cmd !== ">") {
+      commands.push(cmd);
+    }
+  }
+  return commands;
+}
+
+function agentsDocDocumentsCommand(agentsText, command) {
+  const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (new RegExp(`\`${escaped}\``).test(agentsText)) {
+    return true;
+  }
+  return agentsText.split(/\r?\n/).some((line) => line.trim() === command);
+}
+
+/**
+ * Validates that AGENTS.md has a single H1 heading, unique H2 and H3 headings,
+ * valid Markdown tables with no orphaned pipe rows or duplicate command rows
+ * (ignoring fenced code blocks), no `--no-fatal-infos` command, CI parity with
+ * .github/workflows/ci.yml and package.json `verify` (when provided), and that
+ * .github/workflows/release-android-apk.yml enforces strict `flutter analyze`.
+ */
+export function validateAgentsAndFlutterAnalyzeParity({ agentsDoc, releaseAndroidWorkflow, ciWorkflow, packageJson }) {
+  const errors = [];
+  const agentsText = String(agentsDoc || "");
+  const workflowText = String(releaseAndroidWorkflow || "");
+
+  const h1Headings = [];
+  const seenH2 = new Map();
+  const seenH3 = new Map();
+  const seenTableCommands = new Map();
+  let inFence = false;
+  let fenceChar = "";
+  let fenceLength = 0;
+  let inTable = false;
+
+  const lines = agentsText.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    const fenceMatch = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      const trailing = fenceMatch[2].trim();
+      if (!inFence) {
+        inFence = true;
+        inTable = false;
+        fenceChar = marker[0];
+        fenceLength = marker.length;
+        continue;
+      }
+      if (marker[0] === fenceChar && marker.length >= fenceLength && trailing === "") {
+        inFence = false;
+        fenceChar = "";
+        fenceLength = 0;
+        continue;
+      }
+    }
+    if (inFence) continue;
+
+    if (trimmed.startsWith("|")) {
+      if (!inTable) {
+        const nextLine = i + 1 < lines.length ? lines[i + 1] : "";
+        if (isMarkdownTableSeparatorLine(nextLine)) {
+          inTable = true;
+          i += 1; // Skip separator row
+          continue;
+        }
+        errors.push(`AGENTS.md: orphaned pipe row outside a valid Markdown table at line ${i + 1}: "${trimmed}"`);
+        continue;
+      }
+
+      const rawFirstCell = extractFirstMarkdownTableCell(line);
+      const normalizedCmd = normalizeTableCommandCell(rawFirstCell);
+      if (normalizedCmd) {
+        const key = normalizedCmd.toLowerCase();
+        if (seenTableCommands.has(key)) {
+          errors.push(
+            `AGENTS.md: duplicate table command "${normalizedCmd}" at line ${i + 1} (already listed at line ${seenTableCommands.get(key)})`
+          );
+        } else {
+          seenTableCommands.set(key, i + 1);
+        }
+      }
+      continue;
+    }
+
+    inTable = false;
+
+    const h1Match = line.match(/^#\s+(.+?)\s*$/);
+    if (h1Match) {
+      h1Headings.push(h1Match[1]);
+      continue;
+    }
+
+    const h2Match = line.match(/^##\s+(.+?)\s*$/);
+    if (h2Match) {
+      const heading = h2Match[1];
+      const normalized = heading.toLowerCase();
+      if (seenH2.has(normalized)) {
+        errors.push(`AGENTS.md: duplicate H2 (## ) heading "${heading}"`);
+      } else {
+        seenH2.set(normalized, heading);
+      }
+      continue;
+    }
+
+    const h3Match = line.match(/^###\s+(.+?)\s*$/);
+    if (h3Match) {
+      const heading = h3Match[1];
+      const normalized = heading.toLowerCase();
+      if (seenH3.has(normalized)) {
+        errors.push(`AGENTS.md: duplicate H3 (### ) heading "${heading}"`);
+      } else {
+        seenH3.set(normalized, heading);
+      }
+    }
+  }
+
+  if (h1Headings.length !== 1) {
+    errors.push(
+      `AGENTS.md: expected exactly one H1 (# ) heading, found ${h1Headings.length}${
+        h1Headings.length > 0 ? ` (${h1Headings.join(", ")})` : ""
+      }`
+    );
+  }
+
+  if (/--no-fatal-infos\b/.test(agentsText)) {
+    errors.push('AGENTS.md: must not instruct "--no-fatal-infos"; require strict "flutter analyze" for CI parity.');
+  }
+
+  if (/--no-fatal-infos\b/.test(workflowText)) {
+    errors.push(
+      '.github/workflows/release-android-apk.yml: must not use "--no-fatal-infos"; run strict "flutter analyze" to match ci.yml.'
+    );
+  }
+
+  if (!/^\s*run:\s*flutter analyze\s*$/m.test(workflowText)) {
+    errors.push(
+      '.github/workflows/release-android-apk.yml: must run strict "flutter analyze" to match .github/workflows/ci.yml.'
+    );
+  }
+
+  if (typeof ciWorkflow === "string") {
+    const ciCommands = extractWorkflowRunCommands(ciWorkflow);
+    for (const cmd of ciCommands) {
+      if (!agentsDocDocumentsCommand(agentsText, cmd)) {
+        errors.push(`AGENTS.md: missing CI parity command "${cmd}" executed by .github/workflows/ci.yml`);
+      }
+    }
+  }
+
+  if (packageJson != null) {
+    const pkg = typeof packageJson === "string" ? JSON.parse(packageJson) : packageJson;
+    if (pkg?.scripts?.verify && !agentsDocDocumentsCommand(agentsText, "npm run verify")) {
+      errors.push('AGENTS.md: missing local verification command "npm run verify" defined in package.json');
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: AGENTS.md has single H1, unique H2/H3s, valid deduplicated tables, CI parity, no --no-fatal-infos, and release-android-apk.yml runs strict flutter analyze", () => {
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const releaseAndroidWorkflow = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
+    "utf8"
+  );
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+
+  const errors = validateAgentsAndFlutterAnalyzeParity({
+    agentsDoc,
+    releaseAndroidWorkflow,
+    ciWorkflow,
+    packageJson
+  });
+  assert.deepEqual(errors, [], `AGENTS.md / Flutter analyze parity errors:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): duplicate headings in AGENTS.md or --no-fatal-infos drift fail while fenced # comments pass", () => {
+  const validWithFencedComments = [
+    "# AGENTS.md",
+    "",
+    "## Prerequisites",
+    "",
+    "```bash",
+    "# This bash comment is inside a fenced code block",
+    "## Another comment inside a fenced code block",
+    "### H3 comment inside a fenced code block",
+    "| pipe inside fenced block | should be ignored |",
+    "flutter analyze",
+    "```",
+    "",
+    "~~~bash",
+    "# Tilde-fenced bash comment",
+    "| pipe inside tilde block | should also be ignored |",
+    "npm run verify",
+    "~~~",
+    "",
+    "Inline prose with a pipe `a | b` is allowed.",
+    "",
+    "## Key Guardrails"
+  ].join("\n");
+
+  const validWorkflow = [
+    "      - name: Analyze Flutter client",
+    "        working-directory: client",
+    "        run: flutter analyze"
+  ].join("\n");
+
+  assert.deepEqual(
+    validateAgentsAndFlutterAnalyzeParity({
+      agentsDoc: validWithFencedComments,
+      releaseAndroidWorkflow: validWorkflow
+    }),
+    [],
+    "Expected #/##/### comments and | lines inside fenced code blocks to be ignored"
+  );
+
+  const invalidAgentsDoc = [
+    "# AGENTS.md",
+    "",
+    "## Prerequisites",
+    "",
+    "# AGENTS.md — Duplicate Title",
+    "",
+    "## Prerequisites",
+    "",
+    "Run `flutter analyze --no-fatal-infos` locally."
+  ].join("\n");
+
+  const invalidWorkflow = [
+    "      - name: Analyze Flutter client",
+    "        working-directory: client",
+    "        run: flutter analyze --no-fatal-infos"
+  ].join("\n");
+
+  const errors = validateAgentsAndFlutterAnalyzeParity({
+    agentsDoc: invalidAgentsDoc,
+    releaseAndroidWorkflow: invalidWorkflow
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("H1")),
+    `Expected duplicate H1 error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("duplicate H2") && e.includes("Prerequisites")),
+    `Expected duplicate H2 error for Prerequisites, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("--no-fatal-infos")),
+    `Expected AGENTS.md --no-fatal-infos error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("release-android-apk.yml") && e.includes("--no-fatal-infos")),
+    `Expected release-android-apk.yml --no-fatal-infos error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("release-android-apk.yml") && e.includes('strict "flutter analyze"')),
+    `Expected release-android-apk.yml strict flutter analyze error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): split tables, duplicate table commands, duplicate H3 headings, and missing CI parity fail", () => {
+  const validReleaseWorkflow = [
+    "      - name: Analyze Flutter client",
+    "        working-directory: client",
+    "        run: flutter analyze"
+  ].join("\n");
+
+  const sampleCiWorkflow = [
+    "      - name: Install dependencies",
+    "        run: npm ci",
+    "      - name: Verify generated UI files are in sync",
+    "        run: npm run check:ui",
+    "      - name: Run Node test suite",
+    "        run: npm test",
+    "      - name: Install Flutter dependencies",
+    "        run: flutter pub get",
+    "      - name: Analyze Flutter client",
+    "        run: flutter analyze",
+    "      - name: Run Flutter tests",
+    "        run: flutter test"
+  ].join("\n");
+
+  const samplePackageJson = {
+    scripts: {
+      verify: "node scripts/verify.mjs"
+    }
+  };
+
+  const brokenAgentsDoc = [
+    "# AGENTS.md",
+    "",
+    "## Commands",
+    "",
+    "### Local Checks",
+    "",
+    "| Command | Purpose |",
+    "| :--- | :--- |",
+    "| `npm test` | Run tests |",
+    "| `npm test` | Duplicate command row |",
+    "",
+    "| `npm run build:ui` | Orphaned row after blank line |",
+    "",
+    "### Local Checks",
+    "",
+    "Run `npm ci` and `flutter analyze`."
+  ].join("\r\n");
+
+  const errors = validateAgentsAndFlutterAnalyzeParity({
+    agentsDoc: brokenAgentsDoc,
+    releaseAndroidWorkflow: validReleaseWorkflow,
+    ciWorkflow: sampleCiWorkflow,
+    packageJson: samplePackageJson
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("orphaned pipe row") && e.includes("npm run build:ui")),
+    `Expected orphaned pipe row error for split table, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("duplicate table command") && e.includes("npm test")),
+    `Expected duplicate table command error for npm test, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("duplicate H3") && e.includes("Local Checks")),
+    `Expected duplicate H3 error for Local Checks, got: ${errors.join("; ")}`
+  );
+  for (const missingCmd of ["npm run check:ui", "flutter pub get", "flutter test", "npm run verify"]) {
+    assert.ok(
+      errors.some((e) => e.includes(missingCmd)),
+      `Expected missing CI/verify parity error for ${missingCmd}, got: ${errors.join("; ")}`
+    );
+  }
+});
+
+test("Doc-Sync: every Mermaid edge endpoint across repo markdown docs references a declared node", () => {
+  const docs = loadRepoDocs();
+  const markdownDocs = Object.fromEntries(Object.entries(docs).filter(([relPath]) => relPath.endsWith(".md")));
+  const errors = validateMermaidNodeReferences(markdownDocs);
+  assert.deepEqual(errors, [], `Broken Mermaid node references found:\n${errors.join("\n")}`);
+});
+
+const LEGACY_IGNORED_RUNTIME_KV_KEYS = new Set(["FACILITIES_LIST"]);
+
+function walkServerJsFiles(dir) {
+  const files = [];
+  if (!fs.existsSync(dir)) return files;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...walkServerJsFiles(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith(".js")) {
+      files.push(fullPath);
+    }
+  }
+  return files.sort();
+}
+
+/**
+ * Scans server/src/ runtime files for written KV keys/prefixes and verifies every
+ * discovered runtime key is represented in ACTIVE_KV_SCHEMA_KEYS.
+ */
+export function validateRuntimeKvKeyCoverage({
+  serverSrcRoot = path.join(REPO_ROOT, "server", "src"),
+  activeKvKeys = ACTIVE_KV_SCHEMA_KEYS,
+  ignoredKeys = LEGACY_IGNORED_RUNTIME_KV_KEYS
+} = {}) {
+  const errors = [];
+  const normalizedSchemaKeys = new Set(activeKvKeys.map((k) => String(k).replace(/<[^>]+>$/, "")));
+  const discoveredKeys = new Map();
+
+  for (const filePath of walkServerJsFiles(serverSrcRoot)) {
+    const base = path.basename(filePath);
+    if (base === "ui.js" || base === "pipeline-metadata.js") continue;
+    const relPath = path.relative(REPO_ROOT, filePath).replace(/\\/g, "/");
+    const content = fs.readFileSync(filePath, "utf8");
+
+    const record = (key) => {
+      if (!key || ignoredKeys.has(key)) return;
+      if (!discoveredKeys.has(key)) {
+        discoveredKeys.set(key, relPath);
+      }
+    };
+
+    for (const match of content.matchAll(/storage\.put\(\s*["']([A-Z][A-Z0-9_:]+)["']/g)) {
+      record(match[1]);
+    }
+    for (const match of content.matchAll(/storage\.put\(\s*`([A-Z][A-Z0-9_]+:)/g)) {
+      record(match[1]);
+    }
+    for (const match of content.matchAll(/["']([A-Z][A-Z0-9_]*_RL:)["']/g)) {
+      record(match[1]);
+    }
+    for (const match of content.matchAll(/\b[A-Z0-9_]+_KEY\s*=\s*["']([A-Z][A-Z0-9_]+)["']/g)) {
+      record(match[1]);
+    }
+  }
+
+  for (const [runtimeKey, sourceFile] of discoveredKeys.entries()) {
+    if (!normalizedSchemaKeys.has(runtimeKey)) {
+      errors.push(
+        `Runtime KV key "${runtimeKey}" (found in ${sourceFile}) is missing from ACTIVE_KV_SCHEMA_KEYS in server/src/pipeline-metadata.js`
+      );
+    }
+  }
+
+  return errors;
+}
+
+const DISPATCH_QUEUE_DOC_FILES = [
+  "docs/OPERATIONS_AND_DEPLOYMENT.md",
+  "docs/SETUP_AND_CREDENTIALS.md",
+  "docs/SYSTEM_SPECIFICATION.md",
+  "docs/ALERT_PIPELINE_REFERENCE.md",
+  "docs/pipeline_explorer.html"
+];
+
+/**
+ * Verifies that DISPATCH_QUEUE configuration in server/wrangler.example.toml is documented
+ * consistently across all five backend/pipeline guides.
+ */
+export function validateDispatchQueueDocCoverage({ wranglerExampleContent, docs }) {
+  const errors = [];
+  const text = String(wranglerExampleContent || "");
+  const bindingMatch = text.match(/binding\s*=\s*"(DISPATCH_QUEUE)"/);
+  const queueMatch = text.match(/queue\s*=\s*"([a-z0-9-]+)"/);
+  const dlqMatch = text.match(/dead_letter_queue\s*=\s*"([a-z0-9-]+)"/);
+
+  if (!bindingMatch || !queueMatch || !dlqMatch) {
+    errors.push(
+      "server/wrangler.example.toml must define optional DISPATCH_QUEUE binding, queue name, and dead_letter_queue"
+    );
+    return errors;
+  }
+
+  const requiredTokens = [
+    bindingMatch[1],
+    queueMatch[1],
+    dlqMatch[1],
+    "DISPATCH_SNAPSHOT:<snapshotId>",
+    "enqueueUserDispatchJobs",
+    "queue()"
+  ];
+
+  for (const docPath of DISPATCH_QUEUE_DOC_FILES) {
+    const docContent = String(docs?.[docPath] || "");
+    for (const token of requiredTokens) {
+      if (!docContent.includes(token)) {
+        errors.push(`${docPath}: missing DISPATCH_QUEUE documentation token "${token}"`);
+      }
+    }
+    if (!/inline\b/i.test(docContent) || !/(?:fallback|falls back)/i.test(docContent)) {
+      errors.push(`${docPath}: missing automatic inline fallback documentation for unbound DISPATCH_QUEUE`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Verifies that prose environment variable counts in SYSTEM_SPECIFICATION.md,
+ * OPERATIONS_AND_DEPLOYMENT.md, and SETUP_AND_CREDENTIALS.md match the exact row count
+ * in SYSTEM_SPECIFICATION.md Section 2.1.
+ */
+export function validateEnvVarProseCounts({ docs, expectedCount }) {
+  const errors = [];
+  const specDoc = String(docs?.["docs/SYSTEM_SPECIFICATION.md"] || "");
+  const opsDoc = String(docs?.["docs/OPERATIONS_AND_DEPLOYMENT.md"] || "");
+  const setupDoc = String(docs?.["docs/SETUP_AND_CREDENTIALS.md"] || "");
+
+  if (!new RegExp(`documents all\\s+${expectedCount}\\s+environment configuration variables`, "i").test(specDoc)) {
+    errors.push(
+      `docs/SYSTEM_SPECIFICATION.md: expected prose environment variable count of ${expectedCount} (matching Section 2.1 matrix)`
+    );
+  }
+  if (!new RegExp(`review all\\s+${expectedCount}\\s+supported variables`, "i").test(opsDoc)) {
+    errors.push(
+      `docs/OPERATIONS_AND_DEPLOYMENT.md: expected prose environment variable count of ${expectedCount} (matching Section 2.1 matrix)`
+    );
+  }
+  if (!new RegExp(`full\\s+${expectedCount}-variable matrix`, "i").test(setupDoc)) {
+    errors.push(
+      `docs/SETUP_AND_CREDENTIALS.md: expected prose environment variable count of ${expectedCount} (matching Section 2.1 matrix)`
+    );
+  }
+
+  return errors;
+}
+
+/**
+ * Counts numbered pipeline steps in scripts/verify.mjs main() and verifies parity with
+ * docs/OPERATIONS_AND_DEPLOYMENT.md.
+ */
+export function countVerifyPipelineSteps(verifyScriptContent) {
+  const text = String(verifyScriptContent || "");
+  const mainStart = text.indexOf("function main()");
+  if (mainStart === -1) return 0;
+  const mainBody = text.slice(mainStart);
+  const stepNumbers = new Set();
+  for (const match of mainBody.matchAll(/^\s*\/\/\s*(\d+)\.\s+\S/gm)) {
+    stepNumbers.add(Number(match[1]));
+  }
+  return stepNumbers.size;
+}
+
+export function validateVerifyStepCountParity({ verifyScriptContent, opsDoc }) {
+  const errors = [];
+  const expectedSteps = countVerifyPipelineSteps(verifyScriptContent);
+  const content = String(opsDoc || "");
+
+  if (expectedSteps <= 0) {
+    errors.push("scripts/verify.mjs: unable to detect numbered verification steps in main()");
+    return errors;
+  }
+
+  if (!new RegExp(`Run the\\s+${expectedSteps}-step verification pipeline`, "i").test(content)) {
+    errors.push(
+      `docs/OPERATIONS_AND_DEPLOYMENT.md: expected "${expectedSteps}-step verification pipeline" matching scripts/verify.mjs`
+    );
+  }
+  if (!new RegExp(`executes these\\s+\\*\\*${expectedSteps}\\s+steps\\*\\*`, "i").test(content)) {
+    errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected "**${expectedSteps} steps**" matching scripts/verify.mjs`);
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: all runtime KV keys in server/src/ are covered by ACTIVE_KV_SCHEMA_KEYS", () => {
+  const errors = validateRuntimeKvKeyCoverage();
+  assert.deepEqual(errors, [], `Undocumented runtime KV keys found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting a runtime KV key from ACTIVE_KV_SCHEMA_KEYS fails clearly", () => {
+  const reducedKeys = ACTIVE_KV_SCHEMA_KEYS.filter((k) => k !== "NOTIFICATION_HISTORY");
+  const errors = validateRuntimeKvKeyCoverage({ activeKvKeys: reducedKeys });
+  assert.ok(
+    errors.some((e) => e.includes("NOTIFICATION_HISTORY")),
+    `Expected missing runtime KV key error for NOTIFICATION_HISTORY, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: DISPATCH_QUEUE configuration in server/wrangler.example.toml is documented across all five backend guides", () => {
+  const docs = loadRepoDocs();
+  const wranglerExampleContent = fs.readFileSync(path.join(REPO_ROOT, "server", "wrangler.example.toml"), "utf8");
+  const errors = validateDispatchQueueDocCoverage({ wranglerExampleContent, docs });
+  assert.deepEqual(errors, [], `DISPATCH_QUEUE documentation drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting DISPATCH_QUEUE docs from a backend guide fails naming file and token", () => {
+  const docs = loadRepoDocs();
+  const wranglerExampleContent = fs.readFileSync(path.join(REPO_ROOT, "server", "wrangler.example.toml"), "utf8");
+  const errors = validateDispatchQueueDocCoverage({
+    wranglerExampleContent,
+    docs: {
+      ...docs,
+      "docs/SETUP_AND_CREDENTIALS.md": "# Setup\nNo queue docs here.\n"
+    }
+  });
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("DISPATCH_QUEUE")),
+    `Expected DISPATCH_QUEUE error for docs/SETUP_AND_CREDENTIALS.md, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: prose environment variable counts match Section 2.1 matrix in SYSTEM_SPECIFICATION.md", () => {
+  const docs = loadRepoDocs();
+  const expectedCount = parseSystemSpecEnvKeys(path.join(REPO_ROOT, "docs", "SYSTEM_SPECIFICATION.md")).size;
+  const errors = validateEnvVarProseCounts({ docs, expectedCount });
+  assert.deepEqual(errors, [], `Environment variable prose count drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): mismatched env var prose count fails naming file and expected count", () => {
+  const docs = loadRepoDocs();
+  const expectedCount = parseSystemSpecEnvKeys(path.join(REPO_ROOT, "docs", "SYSTEM_SPECIFICATION.md")).size;
+  const errors = validateEnvVarProseCounts({
+    docs: {
+      ...docs,
+      "docs/SETUP_AND_CREDENTIALS.md": docs["docs/SETUP_AND_CREDENTIALS.md"].replace(
+        `${expectedCount}-variable matrix`,
+        "65-variable matrix"
+      )
+    },
+    expectedCount
+  });
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes(String(expectedCount))),
+    `Expected env var count error for docs/SETUP_AND_CREDENTIALS.md (${expectedCount}), got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: scripts/verify.mjs step count matches docs/OPERATIONS_AND_DEPLOYMENT.md", () => {
+  const docs = loadRepoDocs();
+  const verifyScriptContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "verify.mjs"), "utf8");
+  const errors = validateVerifyStepCountParity({
+    verifyScriptContent,
+    opsDoc: docs["docs/OPERATIONS_AND_DEPLOYMENT.md"]
+  });
+  assert.deepEqual(errors, [], `verify.mjs step count drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): mismatched verify.mjs step count fails naming OPERATIONS_AND_DEPLOYMENT.md and expected count", () => {
+  const verifyScriptContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "verify.mjs"), "utf8");
+  const expectedSteps = countVerifyPipelineSteps(verifyScriptContent);
+  const errors = validateVerifyStepCountParity({
+    verifyScriptContent,
+    opsDoc: "Run the 6-step verification pipeline. executes these **6 steps**."
+  });
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes(String(expectedSteps))),
+    `Expected verify step count error (${expectedSteps}), got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing banned storm track or cache response strings fails naming file and token", () => {
+  const errors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md":
+      "| `iem` | `/api/storms/spaghetti` -> `mesonet.agron.iastate.edu` |\nServed via `conditionalJsonResponse`.",
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": "On-demand ATCF guidance ensemble tracks (/api/storms/spaghetti)."
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("mesonet.agron.iastate.edu")),
+    `Expected banned error for mesonet.agron.iastate.edu, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("conditionalJsonResponse")),
+    `Expected banned error for conditionalJsonResponse, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("ATCF guidance ensemble tracks")),
+    `Expected banned error for ATCF guidance ensemble tracks, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing stale reminder or v1 tier phrases fails naming file and token", () => {
+  const stalePipelineDoc = [
+    "L_EXP -- No --> L_REM",
+    "L_REM -- Yes --> NOTIF_REM",
+    "AIR_THRE -- Ongoing --> D_REM",
+    "K{Scheduled Reminder Slot Due? isReminderSlotDue}",
+    "L{45-Minute Freshness Guard}",
+    "M{isNotificationTriggerAllowed trigger: 'reminders'}",
+    "Daily Scheduled Disturbance Reminder",
+    "4 customizable tiers `Low`/`Medium`/`High`/`Extreme` + `Off` and Reminder/All-Clear step-down"
+  ].join("\n");
+
+  const errors = validateBannedStrings({
+    "docs/ALERT_PIPELINE_REFERENCE.md": stalePipelineDoc
+  });
+
+  const expectedTokens = [
+    "isReminderSlotDue",
+    "L_REM",
+    "NOTIF_REM",
+    "D_REM",
+    "45-Minute Freshness Guard",
+    "trigger: 'reminders'",
+    "Daily Scheduled Disturbance Reminder",
+    "Reminder/All-Clear",
+    "Low`/`Medium`/`High`/`Extreme"
+  ];
+
+  for (const token of expectedTokens) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes(token)),
+      `Expected error naming docs/ALERT_PIPELINE_REFERENCE.md and ${token}, got: ${errors.join("; ")}`
+    );
+  }
+});
+
+// ==========================================================================
+// DEVELOPER GUIDE PARITY GUARDS (ESM BUILD, MODULES, FLYOUTS, TEST TABLES)
+// ==========================================================================
+
+export function listServerSrcFiles(repoRoot = REPO_ROOT) {
+  const serverSrcDir = path.join(repoRoot, "server", "src");
+  const results = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith(".js")) {
+        results.push(path.relative(serverSrcDir, fullPath).replace(/\\/g, "/"));
+      }
+    }
+  }
+  walk(serverSrcDir);
+  return results.sort();
+}
+
+export function listClientLibFiles(repoRoot = REPO_ROOT) {
+  const clientLibDir = path.join(repoRoot, "client", "lib");
+  const results = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith(".dart")) {
+        results.push(path.relative(clientLibDir, fullPath).replace(/\\/g, "/"));
+      }
+    }
+  }
+  walk(clientLibDir);
+  return results.sort();
+}
+
+export function listWebAssetChunks(repoRoot = REPO_ROOT) {
+  const assetsDir = path.join(repoRoot, "web", "assets");
+  if (!fs.existsSync(assetsDir)) return [];
+  return fs
+    .readdirSync(assetsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+export function extractUiJsExports(uiJsContent) {
+  const exportsList = [];
+  for (const match of String(uiJsContent || "").matchAll(/^export\s+const\s+([A-Z0-9_]+)\s*=/gm)) {
+    exportsList.push(match[1]);
+  }
+  return exportsList.sort();
+}
+
+export function extractBuildUiConfig(buildUiContent) {
+  const text = String(buildUiContent || "");
+  const formatMatch = text.match(/\bformat\s*:\s*["']([^"']+)["']/);
+  const splittingMatch = text.match(/\bsplitting\s*:\s*(true|false)\b/);
+  const chunkNamesMatch = text.match(/\bchunkNames\s*:\s*["']([^"']+)["']/);
+  return {
+    format: formatMatch ? formatMatch[1] : null,
+    splitting: splittingMatch ? splittingMatch[1] === "true" : null,
+    chunkNames: chunkNamesMatch ? chunkNamesMatch[1] : null
+  };
+}
+
+export function extractDockFlyoutIds(mapJsContent) {
+  const text = String(mapJsContent || "");
+  const ids = new Set();
+  for (const match of text.matchAll(
+    /<div\b[^>]*\bid="(flyout-[A-Za-z0-9_-]+)"[^>]*\bclass="[^"]*\bdock-flyout-popover\b[^"]*"/g
+  )) {
+    ids.add(match[1]);
+  }
+  for (const match of text.matchAll(
+    /<div\b[^>]*\bclass="[^"]*\bdock-flyout-popover\b[^"]*"[^>]*\bid="(flyout-[A-Za-z0-9_-]+)"/g
+  )) {
+    ids.add(match[1]);
+  }
+  return [...ids].sort();
+}
+
+export function validateEsmBuildAndExportsParity({ docs, buildUiContent, uiJsContent, webAssetChunks }) {
+  const errors = [];
+  const buildConfig = extractBuildUiConfig(buildUiContent);
+  const uiExports = extractUiJsExports(uiJsContent);
+  const chunkCount = Array.isArray(webAssetChunks) ? webAssetChunks.length : 0;
+
+  if (buildConfig.format !== "esm") {
+    errors.push(`scripts/build-ui.mjs: expected format: "esm", got ${JSON.stringify(buildConfig.format)}`);
+  }
+  if (buildConfig.splitting !== true) {
+    errors.push(`scripts/build-ui.mjs: expected splitting: true, got ${JSON.stringify(buildConfig.splitting)}`);
+  }
+  if (buildConfig.chunkNames !== "assets/[name]-[hash]") {
+    errors.push(
+      `scripts/build-ui.mjs: expected chunkNames: "assets/[name]-[hash]", got ${JSON.stringify(buildConfig.chunkNames)}`
+    );
+  }
+  if (!uiExports.includes("UI_JS_CHUNKS")) {
+    errors.push("server/src/ui.js: expected UI_JS_CHUNKS export");
+  }
+
+  const targetGuides = ["README.md", "web/README.md", "docs/FRONTEND_ARCHITECTURE.md"];
+  for (const guide of targetGuides) {
+    const text = String(docs[guide] || "");
+    if (!text) {
+      errors.push(`${guide}: missing guide content`);
+      continue;
+    }
+
+    // Reject stale IIFE, 8-export, inline HTML handler, and initAddressAutofill claims
+    if (/\bIIFE\b/i.test(text)) {
+      errors.push(`${guide}: stale IIFE bundling claim found (expected split ESM format: "esm")`);
+    }
+    if (/\b8 exports\b/i.test(text) && /ui\.js/.test(text)) {
+      errors.push(`${guide}: stale "8 exports" claim for server/src/ui.js (expected ${uiExports.length} exports)`);
+    }
+    if (/\bInline HTML handlers?\b/i.test(text) || /\buse inline\s+`?onclick`?/i.test(text)) {
+      errors.push(`${guide}: stale inline HTML handler guidance found (expected initDomEventDelegation())`);
+    }
+    if (/\binitAddressAutofill\s*\(/.test(text)) {
+      errors.push(`${guide}: stale initAddressAutofill() reference found`);
+    }
+
+    // Require ESM splitting, chunk count, and UI_JS_CHUNKS export parity
+    if (!text.includes('format: "esm"') || !text.includes("splitting: true")) {
+      errors.push(`${guide}: missing ESM code-splitting configuration (format: "esm", splitting: true)`);
+    }
+    if (!text.includes('chunkNames: "assets/[name]-[hash]"')) {
+      errors.push(`${guide}: missing chunkNames: "assets/[name]-[hash]" documentation`);
+    }
+    if (chunkCount > 0 && !new RegExp(`\\b${chunkCount}\\b[^\\n]*(?:lazy|generated)[^\\n]*chunks`).test(text)) {
+      errors.push(`${guide}: expected documentation of ${chunkCount} generated web/assets/ chunks`);
+    }
+    if (!text.includes("UI_JS_CHUNKS")) {
+      errors.push(`${guide}: missing UI_JS_CHUNKS export documentation`);
+    }
+    if (!new RegExp(`\\b${uiExports.length}\\s+exports\\b`).test(text)) {
+      errors.push(`${guide}: expected server/src/ui.js export count of ${uiExports.length} exports`);
+    }
+
+    if (guide === "README.md" || guide === "docs/FRONTEND_ARCHITECTURE.md") {
+      for (const exportName of uiExports) {
+        if (!new RegExp(`\\b${exportName}\\b`).test(text)) {
+          errors.push(`${guide}: missing server/src/ui.js export "${exportName}"`);
+        }
+      }
+    }
+
+    if (guide === "web/README.md" || guide === "docs/FRONTEND_ARCHITECTURE.md") {
+      if (!text.includes("initDomEventDelegation()")) {
+        errors.push(`${guide}: missing initDomEventDelegation() event delegation documentation`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateSourceModuleCoverage({ docs, webSrcFiles, serverSrcFiles, clientLibFiles }) {
+  const errors = [];
+
+  // 1. docs/FRONTEND_ARCHITECTURE.md must list every web/src/*.js file
+  const frontendDoc = String(docs["docs/FRONTEND_ARCHITECTURE.md"] || "");
+  for (const relPath of webSrcFiles || []) {
+    const fullRef = `web/src/${relPath}`;
+    if (!frontendDoc.includes(fullRef)) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: missing web/src/ module "${fullRef}"`);
+    }
+  }
+
+  // 2. README.md must omit nonexistent server/src/feeds/concurrency.js and cover all server/src/*.js files
+  const readme = String(docs["README.md"] || "");
+  if (readme.includes("server/src/feeds/concurrency.js")) {
+    errors.push('README.md: cites nonexistent "server/src/feeds/concurrency.js"');
+  }
+  const dirMapMatch = readme.match(/##\s+🗺️\s+Directory Map[\s\S]*?```text\r?\n([\s\S]*?)```/);
+  if (!dirMapMatch) {
+    errors.push("README.md: missing Directory Map ```text``` block");
+  } else {
+    const dirMap = dirMapMatch[1];
+    const dirLines = dirMap.split(/\r?\n/);
+    const sectionTextByDir = new Map();
+    let currentDirKey = null;
+    for (const line of dirLines) {
+      const subDirMatch = line.match(/│\s+│\s+[├└]──\s+([a-z0-9_-]+\/|\*\.js)\s+#(.*)$/i);
+      if (subDirMatch) {
+        currentDirKey = subDirMatch[1];
+        sectionTextByDir.set(currentDirKey, subDirMatch[2]);
+        continue;
+      }
+      if (currentDirKey && /│\s+│\s+│\s+#/.test(line)) {
+        sectionTextByDir.set(currentDirKey, `${sectionTextByDir.get(currentDirKey)} ${line}`);
+      } else if (/│\s+[├└]──\s+/.test(line)) {
+        currentDirKey = null;
+      }
+    }
+
+    if (/\bconcurrency\.js\b/.test(sectionTextByDir.get("feeds/") || "")) {
+      errors.push('README.md: Directory Map feeds/ entry still cites nonexistent "concurrency.js"');
+    }
+
+    for (const relPath of serverSrcFiles || []) {
+      const parts = relPath.split("/");
+      const dirKey = parts.length === 1 ? "*.js" : `${parts[0]}/`;
+      const fileName = parts[parts.length - 1];
+      const stem = fileName.replace(/\.js$/, "");
+      const sectionText = sectionTextByDir.get(dirKey) || "";
+      const escapedFile = fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const escapedStem = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const hasFile =
+        new RegExp(`\\b${escapedFile}\\b`).test(sectionText) ||
+        (dirKey === "feeds/" && new RegExp(`\\b${escapedStem}\\b`).test(sectionText));
+      if (!hasFile) {
+        errors.push(`README.md: missing server/src/${relPath} in Directory Map (${dirKey})`);
+      }
+    }
+  }
+
+  // 3. client/README.md must cover every client/lib/**/*.dart file
+  const clientReadme = String(docs["client/README.md"] || "");
+  const clientBlockMatch = clientReadme.match(/```text\r?\nclient\/lib\/\r?\n([\s\S]*?)```/);
+  if (!clientBlockMatch) {
+    errors.push('client/README.md: missing "client/lib/" directory layout block');
+  } else {
+    const clientBlock = clientBlockMatch[1];
+    const lineByEntry = new Map();
+    for (const line of clientBlock.split(/\r?\n/)) {
+      const entryMatch = line.match(/^[├└]──\s+([^\s#]+)(.*)$/);
+      if (entryMatch) {
+        lineByEntry.set(entryMatch[1].trim(), line);
+      }
+    }
+
+    for (const relPath of clientLibFiles || []) {
+      const parts = relPath.split("/");
+      if (parts.length === 1) {
+        if (!lineByEntry.has(parts[0])) {
+          errors.push(`client/README.md: missing client/lib/${relPath} in Directory Layout`);
+        }
+        continue;
+      }
+      const dirKey = `${parts[0]}/`;
+      const fileName = parts[parts.length - 1];
+      const stem = fileName.replace(/\.dart$/, "");
+      const shortStem = stem.replace(/_(screen|service)$/, "");
+      const dirLine = lineByEntry.get(dirKey) || "";
+      const candidates = new Set([fileName, stem, shortStem]);
+      const matched = [...candidates].some((token) => {
+        const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`\\b${escaped}\\b`).test(dirLine);
+      });
+      if (!matched) {
+        errors.push(`client/README.md: missing client/lib/${relPath} in Directory Layout (${dirKey})`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateDockFlyoutsParity({ frontendDoc, mapJsFlyoutIds }) {
+  const errors = [];
+  const text = String(frontendDoc || "");
+  const sectionMatch = text.match(/###\s+5\.3\b[\s\S]*?(?=\n##\s+6\.|$)/);
+  if (!sectionMatch) {
+    errors.push("docs/FRONTEND_ARCHITECTURE.md: missing Section 5.3 dock flyouts documentation");
+    return errors;
+  }
+
+  const section = sectionMatch[0];
+  const liveSet = new Set(mapJsFlyoutIds || []);
+  const docFlyoutIds = new Set();
+  for (const match of section.matchAll(/`#?(flyout-[A-Za-z0-9_-]+)`/g)) {
+    docFlyoutIds.add(match[1]);
+  }
+
+  if (!new RegExp(`\\b${liveSet.size}\\s+dedicated\\s+\`\\.dock-flyout-popover\``).test(section)) {
+    errors.push(
+      `docs/FRONTEND_ARCHITECTURE.md: Section 5.3 expected count of ${liveSet.size} dedicated .dock-flyout-popover panels`
+    );
+  }
+
+  for (const liveId of liveSet) {
+    if (!docFlyoutIds.has(liveId)) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: Section 5.3 missing rendered dock flyout "${liveId}"`);
+    }
+  }
+  for (const docId of docFlyoutIds) {
+    if (!liveSet.has(docId)) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: Section 5.3 lists nonexistent dock flyout "${docId}"`);
+    }
+  }
+
+  return errors;
+}
+
+export function validateFrontendTestTableUniqueness({ frontendDoc, webTestFiles }) {
+  const errors = [];
+  const text = String(frontendDoc || "");
+  const sectionMatch = text.match(/##\s+6\.\s+Node-Native Frontend Testing[\s\S]*?(?=\n##\s+|$)/);
+  if (!sectionMatch) {
+    errors.push("docs/FRONTEND_ARCHITECTURE.md: missing Section 6 Node-Native Frontend Testing table");
+    return errors;
+  }
+
+  const section = sectionMatch[0];
+  const counts = new Map();
+  for (const line of section.split(/\r?\n/)) {
+    if (!line.trim().startsWith("|")) continue;
+    const match = line.match(/\[\s*`web\/tests\/([^`]+\.test\.m?js)`\s*\]/);
+    if (!match) continue;
+    const fileName = match[1];
+    counts.set(fileName, (counts.get(fileName) || 0) + 1);
+  }
+
+  for (const [fileName, count] of counts.entries()) {
+    if (count > 1) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: Section 6 has duplicate row (${count}x) for "web/tests/${fileName}"`);
+    }
+  }
+
+  const liveSet = new Set(webTestFiles || []);
+  for (const fileName of liveSet) {
+    if (!counts.has(fileName)) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: Section 6 missing table row for "web/tests/${fileName}"`);
+    }
+  }
+  for (const fileName of counts.keys()) {
+    if (!liveSet.has(fileName)) {
+      errors.push(`docs/FRONTEND_ARCHITECTURE.md: Section 6 lists nonexistent test suite "web/tests/${fileName}"`);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: developer guides match split ESM build, 9 server/src/ui.js exports, and initDomEventDelegation() without stale IIFE/inline-handler claims", () => {
+  const docs = loadRepoDocs();
+  const buildUiContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "build-ui.mjs"), "utf8");
+  const uiJsContent = fs.readFileSync(path.join(REPO_ROOT, "server", "src", "ui.js"), "utf8");
+  const webAssetChunks = listWebAssetChunks(REPO_ROOT);
+
+  const errors = validateEsmBuildAndExportsParity({
+    docs,
+    buildUiContent,
+    uiJsContent,
+    webAssetChunks
+  });
+  assert.deepEqual(errors, [], `ESM build / ui.js export doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: developer guides cover every web/src/, server/src/, and client/lib/ source file and omit nonexistent server/src/feeds/concurrency.js", () => {
+  const docs = loadRepoDocs();
+  const webSrcFiles = listWebSrcFiles(REPO_ROOT);
+  const serverSrcFiles = listServerSrcFiles(REPO_ROOT);
+  const clientLibFiles = listClientLibFiles(REPO_ROOT);
+
+  const errors = validateSourceModuleCoverage({
+    docs,
+    webSrcFiles,
+    serverSrcFiles,
+    clientLibFiles
+  });
+  assert.deepEqual(errors, [], `Source module coverage drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: docs/FRONTEND_ARCHITECTURE.md Section 5.3 matches rendered .dock-flyout-popover IDs in web/src/map/map.js", () => {
+  const frontendDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "FRONTEND_ARCHITECTURE.md"), "utf8");
+  const mapJsContent = fs.readFileSync(path.join(REPO_ROOT, "web", "src", "map", "map.js"), "utf8");
+  const mapJsFlyoutIds = extractDockFlyoutIds(mapJsContent);
+
+  const errors = validateDockFlyoutsParity({ frontendDoc, mapJsFlyoutIds });
+  assert.deepEqual(errors, [], `Dock flyout documentation drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: docs/FRONTEND_ARCHITECTURE.md Section 6 lists every web/tests/ suite with zero duplicate rows", () => {
+  const frontendDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "FRONTEND_ARCHITECTURE.md"), "utf8");
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+
+  const errors = validateFrontendTestTableUniqueness({ frontendDoc, webTestFiles });
+  assert.deepEqual(errors, [], `Frontend test table drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): stale IIFE claims, missing UI_JS_CHUNKS, inline handler claims, and initAddressAutofill() fail clearly", () => {
+  const docs = loadRepoDocs();
+  const buildUiContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "build-ui.mjs"), "utf8");
+  const uiJsContent = fs.readFileSync(path.join(REPO_ROOT, "server", "src", "ui.js"), "utf8");
+  const webAssetChunks = listWebAssetChunks(REPO_ROOT);
+
+  const mutatedDocs = {
+    ...docs,
+    "README.md": docs["README.md"].replaceAll("UI_JS_CHUNKS", "OMITTED_EXPORT") + "\nSingle browser IIFE bundle.\n",
+    "web/README.md": docs["web/README.md"] + "\n- **Inline HTML handlers:** bind onclick on window.*\n",
+    "docs/FRONTEND_ARCHITECTURE.md": docs["docs/FRONTEND_ARCHITECTURE.md"] + "\n- `initAddressAutofill()`\n"
+  };
+
+  const errors = validateEsmBuildAndExportsParity({
+    docs: mutatedDocs,
+    buildUiContent,
+    uiJsContent,
+    webAssetChunks
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("IIFE")),
+    `Expected README.md IIFE error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("UI_JS_CHUNKS")),
+    `Expected README.md UI_JS_CHUNKS error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md") && e.includes("inline HTML handler")),
+    `Expected web/README.md inline HTML handler error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("initAddressAutofill")),
+    `Expected docs/FRONTEND_ARCHITECTURE.md initAddressAutofill error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): omitted source modules or nonexistent server/src/feeds/concurrency.js fail clearly", () => {
+  const docs = loadRepoDocs();
+  const webSrcFiles = [...listWebSrcFiles(REPO_ROOT), "core/undocumented_helper.js"];
+  const serverSrcFiles = [...listServerSrcFiles(REPO_ROOT), "engine/undocumented_engine.js"];
+  const clientLibFiles = [...listClientLibFiles(REPO_ROOT), "services/undocumented_store.dart"];
+
+  const mutatedDocs = {
+    ...docs,
+    "README.md": docs["README.md"].replace(") + result.js", ") + concurrency.js + result.js")
+  };
+
+  const errors = validateSourceModuleCoverage({
+    docs: mutatedDocs,
+    webSrcFiles,
+    serverSrcFiles,
+    clientLibFiles
+  });
+
+  assert.ok(
+    errors.some(
+      (e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("web/src/core/undocumented_helper.js")
+    ),
+    `Expected missing web/src/ module error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("concurrency.js")),
+    `Expected nonexistent feeds/concurrency.js error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("server/src/engine/undocumented_engine.js")),
+    `Expected missing server/src/ module error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("client/lib/services/undocumented_store.dart")),
+    `Expected missing client/lib/ module error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): nonexistent or omitted dock flyout IDs fail clearly", () => {
+  const frontendDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "FRONTEND_ARCHITECTURE.md"), "utf8");
+  const mapJsContent = fs.readFileSync(path.join(REPO_ROOT, "web", "src", "map", "map.js"), "utf8");
+  const mapJsFlyoutIds = extractDockFlyoutIds(mapJsContent);
+
+  const mutatedDoc = frontendDoc.replace("`flyout-rivers`", "`flyout-basemap`, `flyout-bogus`");
+  const errors = validateDockFlyoutsParity({ frontendDoc: mutatedDoc, mapJsFlyoutIds });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("flyout-rivers")),
+    `Expected missing flyout-rivers error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("flyout-basemap")),
+    `Expected nonexistent flyout-basemap error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("flyout-bogus")),
+    `Expected nonexistent flyout-bogus error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCHITECTURE.md Section 6 fail clearly", () => {
+  const frontendDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "FRONTEND_ARCHITECTURE.md"), "utf8");
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"))
+    .sort();
+
+  const duplicatedRow =
+    "| [`web/tests/map_pin_facility_modal.test.js`](../web/tests/map_pin_facility_modal.test.js) | Duplicate row. |";
+  const mutatedDoc = frontendDoc.replace(
+    "| [`web/tests/tropical_format.test.js`]",
+    `${duplicatedRow}\n| [\`web/tests/tropical_format.test.js\`]`
+  );
+
+  const errors = validateFrontendTestTableUniqueness({ frontendDoc: mutatedDoc, webTestFiles });
+  assert.ok(
+    errors.some(
+      (e) =>
+        e.includes("docs/FRONTEND_ARCHITECTURE.md") &&
+        e.includes("duplicate row") &&
+        e.includes("map_pin_facility_modal.test.js")
+    ),
+    `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
+  );
+});

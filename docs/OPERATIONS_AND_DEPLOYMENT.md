@@ -1,0 +1,348 @@
+# Operations, Architecture & Deployment Guide
+
+> Back to [README](../README.md) · See also: [Setup & Credentials](SETUP_AND_CREDENTIALS.md) · [Alert Pipeline Reference](ALERT_PIPELINE_REFERENCE.md) · [System Specification](SYSTEM_SPECIFICATION.md)
+
+---
+
+## 1. Active Feeds & Scientific Physics Models (12 Scheduled Alert Feeds + On-Demand Map Layers)
+
+The backend runs **12 scheduled cron alert feeds** in parallel (`Promise.allSettled` + `isFeedDue`) under [`server/src/feeds/`](../server/src/feeds/), normalizing hazards into consistent internal schemas (`id`, `source`, `event`, `severity`, `geometry`, `affectedFacilityIds`), supplemented by **on-demand map-only browsable layers** (`rivers`, `ndbc`, `iem`, `thermalHotspots`) and live ADS-B flight tracking (`flights`):
+
+### Scheduled Alert Feeds (12 Cron Providers)
+
+1. **NOAA NWS Active Alerts ([`server/src/feeds/nws.js`](../server/src/feeds/nws.js), 5m)**: Evaluates county UGC codes (`zoneUgc`, `countyFips`) and exact polygon ray-casting point-in-geometry with AABB bounding-box pre-filtering. Runs two shipped severe-weather physics classifiers from [`server/src/engine/physics.js`](../server/src/engine/physics.js):
+   * **Tornado Warning Discrimination (`classifyTornadoDetection`)**: Classifies Tornado Warnings as **Verified** (`TORNADO...OBSERVED` / confirmed on ground) vs. **Radar** (`TORNADO...RADAR INDICATED`) using NWS CAP 1.2 `parameters.tornadoDetection` and bulletin text, annotating event names and telemetry (`tornadoClassification`, `tornadoDetection`, `tornadoVerified`).
+   * **Severe Hail Threat Detection (`parseHailAndWindTelemetry` & `classifyHailDamageThreat`)**: Extracts quantitative hail diameters and maximum wind gusts from NWS CAP 1.2 parameters (`maxHailSize`, `hailThreat`, `maxWindGust`, `windThreat`, `thunderstormDamageThreat`) and bulletin text, categorizing hail into `Sub-Severe`, `Severe`, `Very Severe`, `Destructive`, and `Catastrophic` tiers.
+2. **USGS Earthquakes ([`server/src/feeds/usgs.js`](../server/src/feeds/usgs.js), 5m)**: Uses USGS Ground Motion Prediction Equations (GMPE) considering magnitude and hypocentral depth:
+   $$R = 10^{0.43 \times M - 0.003 \times \text{depth} - 0.75}$$
+   Automatically calculates surface shaking radius (15-mile safety floor for $M \ge 3.0$, 5-mile floor for $2.5 \le M < 3.0$, 500-mile hard cap; default `minMagnitude: 2.8` from `all_day.geojson`).
+3. **NHC Tropical Cyclones ([`server/src/feeds/nhc.js`](../server/src/feeds/nhc.js), 30m)**: Ingests active tropical systems across Atlantic, Eastern Pacific, and Central Pacific basins from `CurrentStorms.json` plus KMZ cones/tracks/wind radii, matching facilities within a flat **500-mile** Haversine proximity radius (falling back to all facilities when none are within 500 miles). *(Note: `calculateStormApproachTrajectory` in `server/src/engine/physics.js` classifies $\le 25^\circ$ red, $26^\circ - 50^\circ$ yellow, and $> 50^\circ$ green, and is exported as a physics helper not currently invoked by `nhc.js` during ingestion.)*
+4. **NIFC Wildfire Perimeters ([`server/src/feeds/nifc.js`](../server/src/feeds/nifc.js), 120m)**: Evaluates proximity buffers (standard 5.0 mi, minimum 1.0 mi floor). Automatically escalates buffer to **15.0 miles** during active NWS Red Flag Warnings or Fire Weather conditions.
+5. **NOAA SPC Convective Outlooks ([`server/src/feeds/spc.js`](../server/src/feeds/spc.js), 360m)**: Matches facilities against Day 1 convective outlook risk categories (Marginal, Slight, Enhanced, Moderate, High; default `minRiskLevel: 2`, `bufferMiles: 5.0`).
+6. **EPA AirNow AQI ([`server/src/feeds/airnow.js`](../server/src/feeds/airnow.js), 60m)**: Real-time hourly observation feed querying within a 25-mile radius and alerting on AQI levels $\ge 151$ (Unhealthy to Hazardous).
+7. **NOAA Space Weather ([`server/src/feeds/space.js`](../server/src/feeds/space.js), 60m)**: SWPC `alerts.json` parser matching high-impact **G3–G5** (Geomagnetic Storms), **R3–R5** (Radio Blackouts), and **S3–S5** (Solar Radiation Storms) affecting power grids and satellite telemetry.
+8. **NOAA CO-OPS Coastal Tides & Storm Surge ([`server/src/feeds/tides.js`](../server/src/feeds/tides.js), 15m)**: Ingests NOAA Center for Operational Oceanographic Products and Services water level observations and flood threshold exceedances for coastal facilities.
+9. **FEMA IPAWS-OPEN Civil Emergencies ([`server/src/feeds/ipaws.js`](../server/src/feeds/ipaws.js), 5m)**: Ingests OpenFEMA Disaster Declarations and CAP XML feeds for immediate civil emergency matching.
+10. **NOAA WPC Excessive Rainfall ([`server/src/feeds/wpc.js`](../server/src/feeds/wpc.js), 180m)**: Ingests Day 1 Excessive Rainfall Outlook (ERO) flash flood probability polygons (`MRGL`, `SLGT`, `MDT`, `HIGH`) from the Weather Prediction Center.
+11. **NOAA / USGS Tsunami Warning Centers ([`server/src/feeds/tsunami.js`](../server/src/feeds/tsunami.js), 15m)**: Ingests NTWC & PTWC Atom/CAP XML bulletins, warnings, watches, and advisories across US Atlantic/East Coast, Gulf Coast, West Coast, Alaska, Hawaii, and US territories.
+12. **GDELT Localized Incident Intelligence ([`server/src/feeds/gdelt.js`](../server/src/feeds/gdelt.js), 30m)**: Ingests geo-fenced live news querying for localized safety and security keywords (`active shooter`, `lockdown`, `explosion`, `hazmat`, `chemical spill`, `evacuation order`, `bomb threat`, `train derailment`) within facility proximity radius.
+
+### On-Demand Map-Only Layers & Live Overlays (Never Polled by Cron)
+
+* **USGS River Gauges ([`server/src/feeds/rivers.js`](../server/src/feeds/rivers.js), `mapOnly: true`)**: On-demand map-only browsable layer (`GET /api/map/rivers?bbox=w,s,e,n`, zoom $\ge 7$, $\le 24\text{ deg}^2$ viewport, 3-minute cache) querying USGS NWIS Instantaneous Values (`parameterCd=00065`). Never polled by cron or used for alerting (calibrated NOAA NWPS flood stage alerting remains on the roadmap).
+* **NOAA NDBC Marine Buoys ([`server/src/feeds/ndbc.js`](../server/src/feeds/ndbc.js), `mapOnly: true`)**: On-demand map-only browsable layer (`GET /api/map/buoys?bbox=w,s,e,n`, 5-minute cache) parsing `https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt` for live offshore wave height, wind, pressure, and temperature observations. Never polled by cron or used for alerting.
+* **NASA / Esri VIIRS 375m Thermal Hotspots ([`server/src/feeds/nifc.js`](../server/src/feeds/nifc.js), `mapOnly: true`)**: Shipped on-demand satellite thermal anomaly map layer (`GET /api/map/thermal-hotspots?bbox=w,s,e,n&hours=24`, 5-minute cache, 24h/48h/7d lookback). Automated VIIRS alerting remains planned on the roadmap.
+* **IEM Tropical Spaghetti Models (`iem`, disabled in cron)**: On-demand local synthetic track generator (`/api/storms/spaghetti`) synthesizing 9 model tracks (`GFS`, `ECMWF`, `HAFS-A`, `HAFS-B`, `HWRF`, `UKMET`, `CMC`, `ICON`, `TVCA`) from active NHC storm waypoints with zero external IEM or ATCF requests.
+* **Live ADS-B Flight & Aircraft Tracking ([`server/src/feeds/flights.js`](../server/src/feeds/flights.js), `GET /api/flights`, [`web/src/radar/flights.js`](../web/src/radar/flights.js))**: Multi-provider zero-API-key ADS-B aircraft ingestion (OpenSky Network, Flightradar24, adsb.lol, adsb.fi) with validated callsign/registration/hex/squawk/type/airline lookups, emergency squawk detection (`7500`, `7600`, `7700`), and a dedicated live radar flight overlay on the Command Map.
+
+---
+
+## 2. Strict 100% Rollup Engine (Up to 20 Nesting Levels)
+
+Located at [`server/src/engine/rollup.js`](../server/src/engine/rollup.js).
+
+* **Arbitrary Hierarchy**: Supports up to **20 levels of nesting** (`Enterprise > Country > Division > Region > District > Sub-cluster > Campus > Complex > Facility`).
+* **DAG Cycle Protection**: On group creation/update (`POST /api/groups`), traverses proposed ancestors to root. Loops are rejected with `400 Bad Request: Circular hierarchy detected`.
+* **Strict 100% All-or-Nothing Rollup Rule**:
+  * If **100%** of facilities in a group are affected by the exact same alert:
+    `• [Greenville Metro District - All 4 Facilities]: Tornado Warning (exp 5:30 PM EDT)`
+  * If **partial** (e.g., 3 of 4 affected): **No group rollup occurs.** Prevents false alarms at unaffected sites:
+    `• [Greenville North Plant]: Tornado Warning`  
+    `• [Greenville South Warehouse]: Tornado Warning`  
+    `• [Greenville Tech Center]: Tornado Warning`
+* **Mandatory Group Ownership**: Every facility must belong to a valid organizational group owned by the facility's owner. Omitted, invalid, or null `groupId` values automatically default to the owner's `My Locations` group (created if needed), and deleting a user's last remaining group returns HTTP `400` so facilities are never left ungrouped.
+
+---
+
+## 3. Pluggable Multi-Channel Dispatch
+
+Located in [`server/src/dispatch/`](../server/src/dispatch/). Outbound alerts are dispatched in parallel via `Promise.allSettled` to prevent any single failing channel from delaying other emergency notifications.
+
+### 1. Pluggable Email Gateway ([`server/src/dispatch/email.js`](../server/src/dispatch/email.js))
+Five email transports are built in out of the box:
+* **Amazon SES v2 (`ses` / `amazon_ses`)**: Implements native **AWS Signature Version 4 (SigV4)** signing using standard Web Crypto (`crypto.subtle.digest` and `crypto.subtle.sign`). Dispatches directly to `/v2/email/outbound-emails` with zero AWS SDK overhead across Cloudflare Workers and Node.js.
+* **SMTP Relay (`smtp`)**: Built-in direct socket transport for Node.js (`node:net` / `node:tls` on ports `587` STARTTLS or `465` direct TLS with `rejectUnauthorized: true` certificate verification, strict `MAIL FROM`/`RCPT TO` validation, CRLF/NUL header stripping, and RFC 5321 dot-stuffing) and public `https:` HTTP micro-relay bridging (`SMTP_RELAY_URL`, `redirect: "error"`) for serverless workers. Rejects `localhost`, `*.localhost`, and private/non-public IP ranges.
+* **Resend (`resend`)**: Built-in REST transport calling `https://api.resend.com/emails` (`RESEND_API_KEY`).
+* **SendGrid (`sendgrid`)**: Built-in REST transport calling `https://api.sendgrid.com/v3/mail/send` (`SENDGRID_API_KEY`).
+* **Postmark (`postmark`)**: Built-in REST transport calling `https://api.postmarkapp.com/email` (`POSTMARK_SERVER_TOKEN` / `POSTMARK_API_KEY`).
+* **Custom Provider Hook**: Use `registerEmailProvider(name, handler)` to plug in additional custom email backends (e.g., Mailgun, Brevo, or internal relays).
+* **Operational Email API**: Send operational notifications or test emails on demand via `POST /api/email/send`.
+
+### 2. Google FCM v1 Zero-Cost Push Relay ([`server/src/dispatch/fcm.js`](../server/src/dispatch/fcm.js))
+* Pure Web Crypto API RS256 JWT signer (`crypto.subtle`) exchanging Google Service Account private keys for OAuth2 access tokens at `https://oauth2.googleapis.com/token`.
+* Compact Push Pattern (~250 bytes): Transmits compact ID tokens (`aid`, `ev`, `facs`, `exp`), rehydrated instantly against the client's local SQLite database.
+
+### 3. Messaging Gateways
+* **Meta WhatsApp Cloud API ([`server/src/dispatch/whatsapp.js`](../server/src/dispatch/whatsapp.js))**: Official WhatsApp Business messaging with automated phone number sanitization (E.164) and webhook verification.
+* **Telegram Bot API ([`server/src/dispatch/telegram.js`](../server/src/dispatch/telegram.js))**: Dispatches formatted HTML emergency alerts to incident response channels.
+* **Signal REST Gateway ([`server/src/dispatch/signal.js`](../server/src/dispatch/signal.js))**: End-to-end encrypted alerts via a public `https:` `signal-cli-rest-api` endpoint (`redirect: "error"`; rejects `http://`, `localhost`, `*.localhost`, and private/non-public IP ranges).
+
+---
+
+## 4. Role-Based Access Control & Admin Approval Gate
+
+Located at [`server/src/auth/gate.js`](../server/src/auth/gate.js).
+
+### Two-Tier In-App RBAC + Out-of-Band Sys Admin
+* **Infrastructure Sys Admin (Terminal / `.env`)**: Master cloud tokens, Cloudflare bindings, and `ADMIN_API_KEY`. No root infrastructure credentials exposed over browser sessions.
+* **Operations Admin (`admin`, In-App)**: Manages users, approvals, system-wide group hierarchy and facility registry, sensitivity thresholds, and drill testing.
+* **User (`user`, In-App)**: Read-write tenant-scoped workspace access (managing their own facilities, groups, preferences, and registered devices isolated by `ownerUid`) alongside the live command map and active alert feed. Legacy `viewer` and `operator` role values are normalized to `user`.
+
+### User Registration & Access Policies
+Administrators can toggle the registration policy directly in **System Settings**:
+1. **Invite-Only (`invite_only`, Default - Recommended)**: Only pre-approved email addresses can sign in. Uninvited attempts are rejected with an informative banner without writing any unverified accounts to database storage.
+2. **Domain Allowlist (`domain_whitelist`)**: Restricts registration to specific organizational email domains (e.g. `noaa.gov, weather.gov, company.com`). Authorized domain users enter the pending queue; unauthorized domains are blocked immediately.
+3. **Open Registration (`open`)**: Anyone can register into the `pending_approval` queue. Zero access to facilities or hazard telemetry is granted until an admin approves the account.
+
+* **First Admin Bootstrap**: The email configured in `BOOTSTRAP_ADMIN_EMAIL` is automatically granted `admin` on their very first login.
+* **OAuth-Only Sign-In**: Only verified third-party Firebase OAuth providers and `ADMIN_API_KEY` are accepted; `password` sign-in tokens are rejected with `403 password_auth_disabled`.
+* **Brute-Force Rate Limiting**: Failed authentication attempts per IP are counted in volatile isolate memory up to 10 attempts, then enforced as a fixed 15-minute (900-second) storage-backed lockout (`AUTH_FAIL:<clientIp>`).
+
+---
+
+## 5. Deployment Options
+
+Region Alerts supports three deployment topologies depending on your operational requirements:
+
+### Option A: Cloudflare Global Edge (Recommended for Low Latency & $0/mo Cost)
+Uses Cloudflare Workers and KV for edge execution with zero server maintenance:
+```bash
+npm run setup    # Initial provisioning & deployment (or setup.bat on Windows)
+npm run deploy   # Subsequent version bump, UI sync & deploy (or deploy.bat on Windows)
+```
+The automated, resumable installer (`npm run setup`) bootstraps the gitignored `server/wrangler.toml` from `server/wrangler.example.toml` if missing, strips `[[routes]]` when no custom domain is provided (deploying to `*.workers.dev`), guides you through incremental `.env` saving, `wrangler whoami`, `HAZARD_KV` provisioning/binding (triggered whenever `HAZARD_KV_ID_PLACEHOLDER` is present), `wrangler secret put`, and `wrangler deploy` with 5-minute cron triggers. Because `server/wrangler.toml` is listed in `.gitignore`, maintainers running `npm run deploy` automatically keep their production `HAZARD_KV` ID and custom domain route local without risking accidental commits. *(Cloudflare D1-Only storage and automated Cloudflare R2 offsite backups remain planned roadmap items and are not yet implemented.)*
+
+#### Optional: Cloudflare Queues Offloaded Alert Dispatch (`DISPATCH_QUEUE`)
+For larger multi-user Cloudflare Workers deployments, you can offload per-user alert evaluation and outbound channel dispatch from the 5-minute cron trigger to Cloudflare Queues:
+1. Create the primary queue and dead-letter queue (requires **Account > Queues > Edit**):
+   ```bash
+   cd server
+   npx wrangler queues create region-alerts-dispatch
+   npx wrangler queues create region-alerts-dispatch-dlq
+   ```
+2. Uncomment the `DISPATCH_QUEUE` producer and consumer blocks from [`server/wrangler.example.toml`](../server/wrangler.example.toml) inside your local `server/wrangler.toml`:
+   ```toml
+   [[queues.producers]]
+   binding = "DISPATCH_QUEUE"
+   queue = "region-alerts-dispatch"
+
+   [[queues.consumers]]
+   queue = "region-alerts-dispatch"
+   max_batch_size = 10
+   max_batch_timeout = 5
+   max_retries = 3
+   dead_letter_queue = "region-alerts-dispatch-dlq"
+   ```
+3. Redeploy (`npm run deploy`). During each cron run, `scheduled()` writes a short-lived `DISPATCH_SNAPSHOT:<snapshotId>` (3600-second / 1-hour TTL) and calls `enqueueUserDispatchJobs` to enqueue isolated per-user jobs processed by the Worker's `queue()` consumer (failing messages retry up to 3 times before routing to `region-alerts-dispatch-dlq`). When `DISPATCH_QUEUE` is omitted/unbound, the Worker automatically falls back to inline per-user dispatch bounded by `DISPATCH_USER_CONCURRENCY` (default `4`).
+
+### Option B: Headless Docker Container (On-Premise / Air-Gapped)
+Deploy anywhere with Docker and Docker Compose using the included [`Dockerfile`](../Dockerfile) and [`docker-compose.yml`](../docker-compose.yml):
+```bash
+# 1. Configure environment
+cp .env.example .env
+nano .env
+
+# 2. Build and launch container
+docker compose up -d --build
+
+# 3. View live logs
+docker compose logs -f
+```
+The container runs a lightweight Node 22 Alpine runtime with native `node:sqlite` persistence at `./data/region_alerts.db` and automatic 5-minute background feed ingestion. `docker-compose.yml` parameterizes `PORT`, `HOST`, and `CRON_INTERVAL_MS` via `${PORT:-8787}`, `${HOST:-0.0.0.0}`, and `${CRON_INTERVAL_MS:-300000}`, so overrides in `.env` take effect automatically without editing Compose files.
+
+### Option C: Direct Node.js Standalone Runner
+Run directly on any server with Node.js 22.5+:
+```bash
+cp .env.example .env   # Configure ADMIN_API_KEY and optional providers
+npm start              # Or start.bat on Windows
+```
+Builds `web/src/` via `esbuild`, syncs `server/src/ui.js`, and starts [`server/src/standalone.js`](../server/src/standalone.js) listening on `http://0.0.0.0:8787` (or your configured `HOST`/`PORT`) with a built-in cron timer. At startup, `server/src/standalone.js` automatically loads `.env` using `env-over-file` precedence (explicit process environment variables always win over `.env`).
+
+> **⚠️ Standalone & Docker Production Security Note:**
+> [`Dockerfile`](../Dockerfile) sets `NODE_ENV=production` and `ALLOW_TEST_TOKENS=false` and launches [`server/src/standalone.js`](../server/src/standalone.js). When unset in both the environment and `.env`, `server/src/standalone.js` defaults `ADMIN_API_KEY` to `""` (logging a clear `[AUTH WARNING]` at startup and disabling `X-Admin-Key` authentication until configured), `ALLOW_TEST_TOKENS` to `"false"` (and test tokens are always rejected when `NODE_ENV=production`), and `TRUST_PROXY` to `"false"`. Before exposing a standalone or Docker deployment, explicitly set a strong `ADMIN_API_KEY` in `.env`, only set `TRUST_PROXY=true` behind a trusted reverse proxy, and review all 66 supported variables in [`.env.example`](../.env.example) and [Section 2.1 of `docs/SYSTEM_SPECIFICATION.md`](SYSTEM_SPECIFICATION.md#21-complete-environment-secrets--configuration-variables-matrix).
+
+### Storage Persistence and Fallback Behavior
+Understanding how each storage adapter persists state and degrades under failure is essential when troubleshooting missing records or planning backups:
+
+* **`SqliteStorageAdapter` ([`server/src/storage/sqlite.js`](../server/src/storage/sqlite.js)) — Docker & Standalone Primary Store:**
+  * Opens `SQLITE_PATH` (default `./data/region_alerts.db`, or `/app/data/region_alerts.db` inside Docker) via Node 22 native `node:sqlite`, sets `PRAGMA journal_mode = WAL` and `PRAGMA busy_timeout = 5000`, and creates the `kv_store` table (`key TEXT PRIMARY KEY`, `value TEXT`, `expires_at INTEGER`) with index `idx_kv_expires` on `kv_store(expires_at)`.
+  * Automatically runs `pruneExpired()` during startup initialization to delete rows where `expires_at IS NOT NULL AND expires_at <= Date.now()`.
+  * Use [`scripts/backup-sqlite.mjs`](../scripts/backup-sqlite.mjs) for online `VACUUM INTO` snapshots (see [Section 5.4.1 of `docs/SYSTEM_SPECIFICATION.md`](SYSTEM_SPECIFICATION.md#54-enterprise-disaster-recovery--high-availability-backup-guide)).
+* **`KvStorageAdapter` ([`server/src/storage/kv.js`](../server/src/storage/kv.js)) — Cloudflare Workers Edge Store:**
+  * Maintains a module-level `memoryFallback` `Map` across the Worker isolate's lifetime.
+  * **Delta-Write Skipping:** Before writing to Cloudflare KV, `put()` compares the incoming value against `memoryFallback.get(key)`. If the value is strictly identical and no `expirationTtl` or `expiration` option is provided, the KV write is skipped to conserve Cloudflare free-tier write quotas.
+  * **HTTP 429 & Error Degradation:** If Cloudflare KV returns HTTP `429` (quota exhaustion / rate limiting) or throws on `get`, `put`, `delete`, or `list`, `KvStorageAdapter` logs a warning (`[KV_READ_ERROR]`, `[KV_WRITE_THROTTLED]`, `[KV_DELETE_THROTTLED]`, or `[KV_LIST_THROTTLED]`) and transparently falls back to `memoryFallback`. State written only to `memoryFallback` during throttling is volatile and will be lost when the isolate recycles.
+* **`MemoryStorageAdapter` ([`server/src/storage/memory.js`](../server/src/storage/memory.js)) — Volatile Startup Fallback:**
+  * In [`server/src/standalone.js`](../server/src/standalone.js), if `node:sqlite` fails to load or open `SQLITE_PATH` (for example due to an incompatible Node version, missing directory permissions, or a corrupted database path), the server logs `[STORAGE] Native SQLite unavailable (...). Falling back to In-Memory storage.` and switches to `MemoryStorageAdapter`.
+  * In this fallback mode, all writes (users, invites, groups, facilities, and configuration changes) are stored only in process memory and are permanently lost on restart. Always inspect startup logs to confirm `[STORAGE] Native SQLite persistent database initialized at ...`.
+* **Standalone Demo Facility Re-Seeding (`FAC-001` through `FAC-006`):**
+  * On every startup, [`server/src/standalone.js`](../server/src/standalone.js) reads `FACILITY_REGISTRY` (falling back to legacy `FACILITIES_LIST`) and checks for the six built-in demo facilities (`FAC-001` through `FAC-006`).
+  * Any missing demo facility ID is automatically re-inserted, and the updated array is written to **both** `FACILITY_REGISTRY` and `FACILITIES_LIST`. Consequently, deleting `FAC-001` through `FAC-006` in a standalone or Docker deployment will cause them to reappear on the next process restart.
+
+---
+
+## 6. Cross-Platform Flutter Client (Android, iOS, Windows & Web)
+
+Located in [`client/`](../client/) (source in [`client/lib/`](../client/lib/)). Provides mission-critical resilience when field internet connectivity is degraded. **Android** is the primary target with full native capabilities; **iOS**, **Windows**, and **Web** are secondary targets with explicit platform limits (no OTA APK install or Android DND override; Windows and Web degrade gracefully from FCM push to local polling; `macos/` and `linux/` runners are not maintained).
+
+* **Interactive Command Map (`flutter_map` + ArcGIS)**: Renders dark gray ArcGIS tile layers (`World_Dark_Gray_Base` and `World_Dark_Gray_Reference`) with GeoJSON hazard polygons and facility pins color-coded by live threat status.
+* **Offline SQLite & Web Session Cache**: Synchronizes the complete enterprise facility catalog and group hierarchy via `/api/sync/catalog` into local SQLite (`sqflite` on Android/iOS, `sqflite_common_ffi` on Windows). Web uses an ephemeral in-memory session cache because `sqflite` targets mobile/desktop runtimes.
+* **Tiered Alarms, Bundled WAV Tones & Native Overrides**: 4-level + Off alert profiles (`critical`, `urgent`, `standard`, `subtle`, `off`), per-event routing, full-screen alarm overlay, 8 bundled offline WAV tones, Android `STREAM_ALARM`/DND bypass & OTA APK updates, and iOS Critical Alerts.
+* **Situation Report (SitRep) Copy**: Formats clean, multi-line situation summaries ready for pasting into Slack, Microsoft Teams, or SMS dispatch.
+* **Quick Run** (see [`client/README.md`](../client/README.md) for Firebase, signing, and platform setup):
+  ```bash
+  cd client
+  flutter pub get
+  flutter run -d android   # Primary; also supports -d windows / -d chrome / -d ios
+  ```
+
+---
+
+## 7. Complete Application Lifetime & Operational Guide
+
+### 1. Installation & Initial Configuration
+1. Clone the repository and install root dependencies: `npm install`.
+2. Run the interactive installer: `npm run setup` (or configure `.env` and run `docker compose up -d --build`).
+3. Access your web dashboard URL (e.g. `https://your-worker.workers.dev` or `http://localhost:8787`).
+
+### 2. First-Time Bootstrap Admin Login
+1. On the login screen, click **Team Sign-In** and sign in using the email set in `BOOTSTRAP_ADMIN_EMAIL`.
+2. The server recognizes the bootstrap email and instantly promotes the user to **Administrator**.
+3. All admin navigation tabs (**Users & Groups**, **Safety Ops**, **System Settings**) become accessible.
+*(Alternative: Use the **Admin API Key** tab to log in directly using your master `ADMIN_API_KEY`).*
+
+### 3. User Management & Onboarding
+* **Inviting New Team Members**: In **Users & Groups > Pre-Approved Email Invites**, enter the user's email and select their role (`User` or `Admin`). When the user signs in with a configured OAuth provider (Google, Microsoft, Apple, GitHub, or Facebook), they are auto-approved immediately.
+* **Reviewing Pending Registrations**: If using Domain Allowlist or Open registration, pending accounts appear under **Pending User Approvals**. Click **Approve User** or **Approve Admin**.
+* **Offboarding**: Under **Authorized Team Directory**, click **Deactivate** (or **Revoke Access**) to instantly disable an account.
+
+### 4. Facility Directory & Hierarchy Setup
+* **Adding Facilities**: In **Safety Ops > Facility Directory**, manually add facilities with latitude, longitude, and assigned group, or use **Bulk CSV Import** to upload your complete location inventory.
+* **Organizing Groups**: In **Users & Groups > Facility Group Hierarchy**, construct nested regional groups up to 20 levels deep (e.g. `Global > Americas > East Coast > Carolinas > Charleston District`). The engine prevents circular links with automated cycle detection.
+
+### 5. Multi-Hazard Sensitivity Settings
+In **System Settings**, configure operational thresholds:
+* **Earthquakes**: Adjust minimum magnitude (default `2.8`) and GMPE shaking radius ceiling.
+* **Wildfires**: Set standard buffer (default `5.0 mi`) and high-risk fire weather expansion distance (default `15.0 mi`).
+* **Tropical Cyclones**: Toggle Atlantic, Eastern Pacific, and Central Pacific basin tracking, enable threat-only filtering (`filterThreatOnly`), and configure proximity buffer distance (`bufferMiles`, default `25.0 mi`).
+* **SPC Severe Storms**: Set minimum convective risk level (Marginal, Slight, Enhanced, Moderate, High).
+* **Outbound Channels**: Toggle FCM Push, Telegram, WhatsApp, Signal, and Email.
+* **Email Gateway**: Choose any built-in provider (**Amazon SES**, **SMTP**, **Resend**, **SendGrid**, or **Postmark**), provide sender address and default recipients, and click **Send Test Email** to verify delivery.
+
+### 6. Emergency Drills & Testing
+Under **Safety Ops > Emergency Drill & Test Dispatcher**:
+* Choose a simulated scenario (`Tornado Warning Drill`, `Hurricane 5-Day Cone Notice`, `Wildfire Proximity Alert`, `All Clear Notice`, or `Custom Scenario`).
+* Click **⚡ Dispatch Test Alert Now** to trigger an end-to-end notification drill across all enabled channels.
+
+### 7. Daily Operations & SitRep Sharing
+* Monitor the **Command Map** for live threat statuses (Green = Nominal, Red = Threat Detected), active radar/ADS-B flight layers, and interactive pipeline diagnostics at `/pipeline` ([`docs/pipeline_explorer.html`](pipeline_explorer.html)).
+* In **Tropical Radar**, view active storm tracks, forecast cones of uncertainty, and NHC disturbance polygons.
+* Click **📋 Copy SitRep** at any time to copy a clean operational summary for Slack, Teams, or leadership briefings.
+
+### 8. Maintenance, Updates & Cloudflare Free-Tier Safety
+* **Zero Maintenance Worker**: Feed ingestion runs automatically every 5 minutes via Cloudflare cron triggers.
+* **KV Free-Tier Optimization**: Telemetry delta-writing ensures that when hazard feeds are unchanged, zero KV writes occur. Daily writes remain under 75/day (well below Cloudflare's 1,000 writes/day free quota).
+* **Updating the Codebase**: Pull updates with `git pull`, run `npm run verify` to bundle `web/src/`, sync `server/src/ui.js`, and validate tests, then deploy with `npm run deploy` (or `docker compose up -d --build`).
+
+---
+
+## 8. Automated Testing, Verification & Versioning
+
+### Node.js & Flutter Test Suites
+
+Run all **41** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+```bash
+npm test
+```
+
+* **Server & Tooling Suites (`server/tests/`, 14 files)**:
+  * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
+  * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
+  * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
+  * [`server/tests/audit-scripts.test.js`](../server/tests/audit-scripts.test.js): Unit tests for consolidated inline-handler and audit utilities.
+  * [`server/tests/verify-scripts.test.js`](../server/tests/verify-scripts.test.js): End-to-end fixture tests for `audit-handlers.mjs`, `audit-dom-ids.mjs`, and `verify.mjs` (including Graft CLI detection/skip/failure behavior).
+  * [`server/tests/jwt.test.js`](../server/tests/jwt.test.js): Firebase RS256 JWKS verification, `kid` rotation handling, and per-`kid` `CryptoKey` caching.
+  * [`server/tests/lifecycle.test.js`](../server/tests/lifecycle.test.js): Extracted alert lifecycle evaluator, VTEC/seriesKey deduplication, escalation, extension, expansion, and All-Clear resolution guards.
+  * [`server/tests/notification-history.test.js`](../server/tests/notification-history.test.js): Bounded 7-day `NOTIFICATION_HISTORY` ring buffer, secret scrubbing, tenant filtering, and cursor pagination.
+  * [`server/tests/settings_4screen_live_tests.test.js`](../server/tests/settings_4screen_live_tests.test.js): End-to-end tests for the 4-slice settings API (`SYSTEM_FEEDS`, `SYSTEM_DISPATCHERS`, `USER_ALERTS:<uid>`, `USER_CONTACTS:<uid>`), test probes, and rate limits.
+  * [`server/tests/standalone-config.test.js`](../server/tests/standalone-config.test.js): Standalone Node.js startup configuration, `.env` precedence, fail-closed auth defaults, and SQLite/storage initialization checks.
+  * [`server/tests/backup-scripts.test.js`](../server/tests/backup-scripts.test.js): Online SQLite (`backup-sqlite.mjs`) and Cloudflare KV (`backup-kv.mjs`) disaster recovery backup scripts.
+  * [`server/tests/mcp-contract.test.js`](../server/tests/mcp-contract.test.js): MCP stdio server JSON-RPC contract, 12-tool schema parity, and dynamic `version.json` loading.
+  * [`server/tests/web-auth-polling.test.js`](../server/tests/web-auth-polling.test.js): Web auth interceptor 401 single-flight refresh, Firebase `onIdTokenChanged` startup wiring, and alert polling error surfacing.
+  * [`server/tests/tornado-warning-normalization.test.js`](../server/tests/tornado-warning-normalization.test.js): Tornado Warning event key normalization in tier and rule lookups.
+* **Web Command Center Suites (`web/tests/`, 27 files)**:
+  * `incremental_render.test.js`, `geocoder.test.js`, `geocoding.test.js`, `batch_zone_enrichment.test.js`, `design_tokens.test.js`, `flights_filter_cache.test.js`, `polling.test.js`, `modal_controller.test.js`, `layer_dock.test.js`, `legacy_settings_payload.test.js`, `map_resilience.test.js`, `on_demand_map_layers.test.js`, `admin_groups_tree.test.js`, `api_request.test.js`, and `settings_4screen.test.js` (plus additional UI/map suites auto-discovered by `scripts/run-tests.mjs`).
+
+* **Flutter Client Suite (`client/test/`, 18 files)**:
+  ```bash
+  cd client && flutter test
+  ```
+  Covers alarm overlays, alert store & deep links, alert tiers, design tokens & settings theme, map polygon rendering, mobile triage, onboarding/auth gate, recovery/settings validation, startup performance, and sync status. See [`client/README.md`](../client/README.md) for per-file details.
+
+### Full Verification Pipeline (`npm run verify` / `npm run check`)
+
+Run the 8-step verification pipeline before opening a pull request or deploying:
+```bash
+npm run verify
+```
+
+[`scripts/verify.mjs`](../scripts/verify.mjs) executes these **8 steps** (steps 0 through 7) in order and exits non-zero on the first failure:
+0. **Biome Strict Lint & Format (`runBiomeChecks`)**: Runs `biome lint --error-on-warnings` and `biome format` across tracked JavaScript/ESM sources when `biome.json` is present.
+1. **Non-Mutating UI Sync Check (`node scripts/sync-ui.mjs --check`)**: Verifies all generated UI outputs (`web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, and `server/src/ui.js`) are in sync without modifying disk files.
+2. **UI Wiring, CSS & Outbound Fetch Audits (`audit-handlers.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-outbound-fetch.mjs`)**: Verifies every inline HTML/template event handler is exposed on `window.*`, every `document.getElementById(...)` target exists, no duplicate `(context, selector)` CSS rules exist in `web/style.css`, and every outbound `fetch()` call under `server/` and `mcp/` uses an explicit timeout budget.
+3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
+4. **Environment Variable Docs Parity (`node scripts/check-config.mjs --docs-only`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`.
+5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **41** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
+
+### Standalone Script Usage Guide (`scripts/`)
+
+| Script | Invocation | Purpose & Options |
+| :--- | :--- | :--- |
+| `audit-handlers.mjs` | `node scripts/audit-handlers.mjs` | Scans `web/index.html` and `web/src/` for inline event handlers (`onclick`, `onchange`, etc.) and verifies each is exposed on `window.*` in `web/src/` and built `web/app.js` *(consolidates the former `audit-all-handlers.mjs`; uses shared helpers in `audit-utils.mjs`)*. |
+| `audit-dom-ids.mjs` | `node scripts/audit-dom-ids.mjs` | Verifies every `document.getElementById("...")` call in `web/src/` resolves to a static ID in `web/index.html` or a dynamic ID assigned in JS templates. |
+| `audit-css.mjs` | `node scripts/audit-css.mjs` | Parses `web/style.css` by at-rule context (`@media`, `@keyframes`, `@supports`, `@layer`, `@container`, etc.) and fails with file and line numbers if any `(context, selector)` pair is duplicated. |
+| `audit-api-docs.mjs` | `npm run audit:api-docs` (or `node scripts/audit-api-docs.mjs`) | Audits `/api/*` route parity between `server/src/index.js` and `docs/AI_AGENT_API_GUIDE.md`, and checks `docs/` + `README.md` for ghost routes or local filesystem URIs. |
+| `check-config.mjs` | `npm run check:config` / `npm run check:env-docs` | Validates local `.env` readiness (`check:config`) or checks env-var documentation parity across `server/src/` and `mcp/` without requiring `.env` (`node scripts/check-config.mjs --docs-only`). |
+| `backup-sqlite.mjs` | `node scripts/backup-sqlite.mjs [--source <path>] [--out <path>] [--no-verify]` | Creates an online SQLite snapshot using Node 22 native `node:sqlite` (`VACUUM INTO`) and runs `PRAGMA integrity_check` without requiring the `sqlite3` CLI binary. |
+| `backup-kv.mjs` | `node scripts/backup-kv.mjs [--binding HAZARD_KV] [--out <path>]` | Exports all keys and values from Cloudflare `HAZARD_KV` into a single JSON bundle via Wrangler v4 space-separated commands (`wrangler kv key list` and `wrangler kv key get`). |
+| `generate-alert-tones.mjs` | `node scripts/generate-alert-tones.mjs` | Synthesizes all 8 offline PCM WAV alert tones (4 chimes + 4 alarm tones) into `client/assets/audio/`, `client/android/app/src/main/res/raw/`, and `client/ios/Runner/Sounds/`. |
+| `bump-version.mjs` | `npm run version:bump` or `node scripts/bump-version.mjs --set-version 2.130` | Increments `version.json` minor build counter by `+0.1` (or sets an explicit version via `--set-version` / `BUILD_VERSION`), injects it into `web/index.html`, `web/app.js`, and `web/src/constants.js`, and runs `scripts/sync-ui.mjs`. |
+| `deploy.mjs` | `npm run deploy` or `node scripts/deploy.mjs --set-version 2.130` | Runs `bump-version.mjs`, loads `CLOUDFLARE_API_TOKEN` from environment or `.env`, and runs `npx wrangler deploy` in `server/`. |
+
+### Versioning Policy & Release History
+
+Version metadata is intentionally scoped by component rather than forced into a single lockstep number. Before tagging or cutting a release, record user-visible changes in root [`CHANGELOG.md`](../CHANGELOG.md) (Keep a Changelog format) and update the appropriate component version file(s):
+
+| File | Current Value | Scope & Ownership | How It Is Updated |
+| :--- | :--- | :--- | :--- |
+| [`version.json`](../version.json) | `2.125` | Web Command Center & Worker deployment build version (displayed in UI footer/diagnostics and cache-busting query strings). | Automatically incremented by `scripts/bump-version.mjs` (`npm run version:bump` / `npm run deploy`), which propagates it to `web/index.html`, `web/app.js`, `web/src/constants.js`, and `server/src/ui.js`. |
+| [`package.json`](../package.json) | `2.0.0` | Monorepo root package version. | Manually bumped on major/minor platform milestones (SemVer). |
+| [`server/package.json`](../server/package.json) | `2.0.0` | Server workspace package version. | Manually kept aligned with root `package.json` on platform milestones. |
+| [`client/pubspec.yaml`](../client/pubspec.yaml) | `2.0.2+3` | Flutter client `major.minor.patch+build` version. | Manually bumped for client releases; `.github/workflows/release-android-apk.yml` derives CI release tags as `v<major.minor>.<100 + GITHUB_RUN_NUMBER>`. |
+| [`mcp/server.mjs`](../mcp/server.mjs) | `2.125` *(from `version.json`)* | MCP stdio server `serverInfo.version` returned during JSON-RPC `initialize`. | Loaded dynamically from `version.json` at startup via `loadServerVersion()` (returning `2.125`, with fallback `0.0.0` if `version.json` is missing or unreadable). |
+
+### Verified Test Assertions
+* ✅ **Spatial Engine**: Haversine distance calculations and ray-casting point-in-geometry accuracy.
+* ✅ **Physics Engine**: USGS GMPE earthquake attenuation scaling ($M3.0$ floor to $M5.5$ depth attenuation), wildfire Red Flag buffer expansion ($5\text{ mi} \rightarrow 15\text{ mi}$), storm forward vector threat corridors, tornado detection classification (`classifyTornadoDetection`), and severe hail damage threat classification (`classifyHailDamageThreat`).
+* ✅ **Strict 100% Rollup**: Collapses to group only when 100% of facilities in that group are affected; verifies non-rollup on partial impacts.
+* ✅ **Hierarchy Validation**: Cycle detection preventing infinite tree loops and enforcement of maximum 20-level depth.
+* ✅ **Auth, Polling & Approval Gate**: Enforces `403` lockout on pending users, auto-promotion of `BOOTSTRAP_ADMIN_EMAIL`, constant-time `ADMIN_API_KEY` verification, single-flight 401 token refresh, and visibility-aware polling.
+* ✅ **Web UI, Docs & Tooling**: Validates incremental Leaflet rendering, accessible modal stacking, map resilience fallbacks, layer dock controls, API/env/doc-sync parity, and verification scripts.
+
+### Pull Request Verification Media & Repository Hygiene
+
+Temporary browser recordings (`.mp4`, `.webp`) and screenshots (`.png`) generated during pull request verification must **never** be committed to Git branches (such as the legacy `stitch/pr-assets` branch).
+
+* **Ephemeral GitHub Actions Artifacts ([`.github/workflows/pr-verification.yml`](../.github/workflows/pr-verification.yml))**:
+  * Uploads `.mp4`, `.webp`, and `.png` captures as ephemeral GitHub Actions artifacts with **`retention-days: 7`** (automatically expiring within the 14-day maximum retention window) and enforces a **10 MiB** per-capture size cap.
+  * Posts/updates a sticky PR comment (`<!-- pr-verification-media-summary -->`) linking reviewers directly to the workflow run's Artifacts panel with zero Git commits added for media.
+  * Requires **synthetic test fixtures only** (`ops-demo@example.invalid`, temporary `DATA_DIR`, non-production keys)—never include live operator emails, real facility addresses, or API tokens in any recording or screenshot.
+  * Rejects pushes or PRs targeting `stitch/pr-assets` and any commit adding files under `pr-assets/` (also gitignored in [`.gitignore`](../.gitignore)), while confirming all 55 legitimate tracked application assets under `client/` (including `client/assets/images/` and `client/android/app/src/main/res/raw/*.wav`) remain intact.
+* **Automatic Actions-Based Cleanup (Active Guardrail for Private Free-Plan Repositories)**:
+  * [`.github/workflows/cleanup-pr-assets-branch.yml`](../.github/workflows/cleanup-pr-assets-branch.yml) automatically deletes `origin/stitch/pr-assets` and any remote head matching `*pr-assets*` on **`push`** to `stitch/pr-assets` or `**/pr-assets*`, on a **daily `schedule`** sweep, and via manual **`workflow_dispatch`** (supporting `dry_run: true` for non-destructive audits).
+  * Before deleting any matching remote branch, the workflow verifies zero reachability from `origin/main` (`git merge-base --is-ancestor`) and all release tags (`git tag --contains`), deletes only verified unreachable refs using `contents: write`, confirms `git ls-remote` returns empty output, and writes a concise `GITHUB_STEP_SUMMARY` listing deleted refs, commit counts, and a pointer to ephemeral artifacts in [`.github/workflows/pr-verification.yml`](../.github/workflows/pr-verification.yml).
+* **Optional GitHub Repository Ruleset Templates (Public or GitHub Pro Repositories Only)**:
+  * [`.github/rulesets/block-pr-assets.json`](../.github/rulesets/block-pr-assets.json) and [`.github/rulesets/block-pr-assets-paths.json`](../.github/rulesets/block-pr-assets-paths.json) are version-controlled optional templates for public repositories or repositories upgraded to GitHub Pro/Team/Enterprise.
+  * On private GitHub Free-plan repositories, GitHub's Repository Rulesets API returns `HTTP 403`, so maintainers should rely on the automatic Actions-based cleanup workflow above rather than attempting to apply rulesets via the API.
