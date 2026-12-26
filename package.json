@@ -1,0 +1,44 @@
+{
+  "name": "region-alerts-monorepo",
+  "version": "2.0.0",
+  "description": "Multi-Hazard Facility Monitoring & Automated Dispatch Mission Control",
+  "type": "module",
+  "workspaces": [
+    "server"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "lint": "biome lint --error-on-warnings",
+    "format:check": "biome format",
+    "lint:secrets": "node scripts/scan-secrets.mjs",
+    "test": "node scripts/run-tests.mjs",
+    "test:bench": "node scripts/run-tests.mjs --benchmarks",
+    "build:ui": "node scripts/sync-ui.mjs",
+    "check:ui": "node scripts/sync-ui.mjs --check",
+    "version:bump": "node scripts/bump-version.mjs",
+    "verify": "node scripts/verify.mjs",
+    "check": "node scripts/verify.mjs",
+    "audit:api-docs": "node scripts/audit-api-docs.mjs",
+    "check:config": "node scripts/check-config.mjs",
+    "check:env-docs": "node scripts/check-config.mjs --docs-only",
+    "dev:web": "npx serve web -p 3000",
+    "setup": "node scripts/sync-ui.mjs && node scripts/setup.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "start": "node scripts/sync-ui.mjs && node server/src/standalone.js"
+  },
+  "lint-staged": {
+    "{server/src,server/tests,web/src,web/tests,scripts,mcp}/**/*.{js,mjs}": [
+      "biome lint --error-on-warnings --no-errors-on-unmatched",
+      "biome format --no-errors-on-unmatched"
+    ]
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "esbuild": "^0.28.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1"
+  }
+}

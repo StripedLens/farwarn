@@ -1,0 +1,413 @@
+// client/lib/services/push_service.dart
+// End-to-end FCM v1 push integration with background isolate bootstrap, token registration,
+// and notification-tap routing. Gracefully no-ops when native Firebase config files are absent.
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'alert_profile_service.dart';
+import 'api_service.dart';
+import 'native_alarm_bridge.dart';
+import 'notification_service.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {}
+  await AlertProfileService.instance.initialize(syncFromBackend: false);
+  await NotificationService.instance.initialize(requestPermissions: false);
+  if (message.data.isNotEmpty) {
+    await NotificationService.instance.handleCompactPushMessage(
+      message.data,
+      fromBackground: true,
+    );
+  }
+}
+
+class PushService {
+  static final PushService instance = PushService._internal();
+  static const Duration getTokenTimeout = Duration(seconds: 10);
+  static const String _prefDevicePushEnabled = 'push_this_device_enabled_v1';
+  static const String _prefDeviceLabel = 'push_device_label_v1';
+
+  PushService._internal();
+
+  final ValueNotifier<String?> fcmToken = ValueNotifier<String?>(null);
+  final ValueNotifier<String> statusMessage = ValueNotifier<String>('Not configured');
+  final ValueNotifier<bool> devicePushEnabled = ValueNotifier<bool>(true);
+  final ValueNotifier<String> deviceLabel = ValueNotifier<String>(defaultOsDeviceLabel());
+  bool _initialized = false;
+  bool _prefsLoaded = false;
+  Future<void>? _initFuture;
+  Future<bool>? _registerFuture;
+
+  @visibleForTesting
+  bool Function()? isMobilePlatformOverride;
+
+  @visibleForTesting
+  String Function()? platformNameOverride;
+
+  @visibleForTesting
+  Future<void> Function()? initializeFirebaseOverride;
+
+  @visibleForTesting
+  void Function()? registerBackgroundHandlerOverride;
+
+  @visibleForTesting
+  void Function(void Function(String) onTokenRefresh)? listenTokenRefreshOverride;
+
+  @visibleForTesting
+  void Function(Future<void> Function(Map<String, dynamic>) onMessage)? listenOnMessageOverride;
+
+  @visibleForTesting
+  void Function(void Function(Map<String, dynamic>) onOpenedApp)? listenOnMessageOpenedAppOverride;
+
+  @visibleForTesting
+  Future<Map<String, dynamic>?> Function()? getInitialMessageDataOverride;
+
+  @visibleForTesting
+  Future<void> Function()? requestPermissionOverride;
+
+  @visibleForTesting
+  Future<String?> Function()? getTokenOverride;
+
+  @visibleForTesting
+  Future<bool> Function(String token, String platform, String deviceName)? registerDeviceTokenOverride;
+
+  @visibleForTesting
+  Future<bool> Function(String token)? unregisterDeviceTokenOverride;
+
+  @visibleForTesting
+  Future<String?> Function()? deviceModelOverride;
+
+  static String defaultOsDeviceLabel({String? platformOverride}) {
+    final p = (platformOverride ?? '').toLowerCase().trim();
+    if (p == 'ios') return 'iOS Device';
+    if (p == 'android') return 'Android Device';
+    if (kIsWeb) return 'Web Browser';
+    if (Platform.isAndroid) return 'Android Device';
+    if (Platform.isIOS) return 'iOS Device';
+    if (Platform.isMacOS) return 'macOS Device';
+    if (Platform.isWindows) return 'Windows Device';
+    if (Platform.isLinux) return 'Linux Device';
+    return 'Mobile Device';
+  }
+
+  @visibleForTesting
+  void resetForTesting() {
+    _initialized = false;
+    _prefsLoaded = false;
+    _initFuture = null;
+    _registerFuture = null;
+    fcmToken.value = null;
+    statusMessage.value = 'Not configured';
+    devicePushEnabled.value = true;
+    deviceLabel.value = defaultOsDeviceLabel();
+    isMobilePlatformOverride = null;
+    platformNameOverride = null;
+    initializeFirebaseOverride = null;
+    registerBackgroundHandlerOverride = null;
+    listenTokenRefreshOverride = null;
+    listenOnMessageOverride = null;
+    listenOnMessageOpenedAppOverride = null;
+    getInitialMessageDataOverride = null;
+    requestPermissionOverride = null;
+    getTokenOverride = null;
+    registerDeviceTokenOverride = null;
+    unregisterDeviceTokenOverride = null;
+    deviceModelOverride = null;
+  }
+
+  /// Loads per-device push toggle and device label from local SharedPreferences.
+  Future<void> loadLocalDevicePrefs() async {
+    if (_prefsLoaded) return;
+    _prefsLoaded = true;
+    String? savedLabel;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final enabled = prefs.getBool(_prefDevicePushEnabled);
+      if (enabled != null) {
+        devicePushEnabled.value = enabled;
+      }
+      final rawLabel = prefs.getString(_prefDeviceLabel)?.trim();
+      if (rawLabel != null && rawLabel.isNotEmpty) {
+        savedLabel = rawLabel;
+      }
+    } catch (_) {}
+
+    if (savedLabel != null) {
+      deviceLabel.value = savedLabel;
+    } else {
+      final nativeModel = await _resolveNativeDeviceModel();
+      deviceLabel.value = nativeModel ??
+          defaultOsDeviceLabel(platformOverride: platformNameOverride?.call());
+    }
+
+    if (!devicePushEnabled.value) {
+      statusMessage.value = 'Paused on this device';
+    }
+  }
+
+  Future<String?> _resolveNativeDeviceModel() async {
+    try {
+      final raw = deviceModelOverride != null
+          ? await deviceModelOverride!()
+          : await NativeAlarmBridge.getDeviceModel();
+      final trimmed = raw?.trim();
+      return (trimmed != null && trimmed.isNotEmpty) ? trimmed.substring(0, trimmed.length.clamp(0, 64)) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Enables or pauses push notifications strictly on this device without affecting other devices.
+  Future<bool> setDevicePushEnabled(bool enabled) async {
+    await loadLocalDevicePrefs();
+    devicePushEnabled.value = enabled;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefDevicePushEnabled, enabled);
+    } catch (_) {}
+
+    if (!enabled) {
+      final token = fcmToken.value;
+      if (token != null && token.isNotEmpty) {
+        try {
+          if (unregisterDeviceTokenOverride != null) {
+            await unregisterDeviceTokenOverride!(token);
+          } else {
+            await ApiService.unregisterDevicePushToken(token);
+          }
+        } catch (_) {}
+      }
+      statusMessage.value = 'Paused on this device';
+      return true;
+    }
+
+    if (!_isMobilePlatform()) {
+      statusMessage.value = 'Desktop/Web (Local polling)';
+      return true;
+    }
+    return registerCurrentToken();
+  }
+
+  /// Updates this device's local display label and re-registers with the backend if active.
+  Future<bool> setDeviceLabel(String label) async {
+    await loadLocalDevicePrefs();
+    final trimmed = label.trim();
+    final resolved = trimmed.isNotEmpty
+        ? trimmed.substring(0, trimmed.length.clamp(0, 64))
+        : (await _resolveNativeDeviceModel() ??
+            defaultOsDeviceLabel(platformOverride: platformNameOverride?.call()));
+    deviceLabel.value = resolved;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (trimmed.isEmpty) {
+        await prefs.remove(_prefDeviceLabel);
+      } else {
+        await prefs.setString(_prefDeviceLabel, resolved);
+      }
+    } catch (_) {}
+
+    if (devicePushEnabled.value && _isMobilePlatform()) {
+      return registerCurrentToken();
+    }
+    return true;
+  }
+
+  bool _isMobilePlatform() {
+    if (isMobilePlatformOverride != null) return isMobilePlatformOverride!();
+    return !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  }
+
+  String _platformName() {
+    if (platformNameOverride != null) return platformNameOverride!();
+    return Platform.isIOS ? 'ios' : 'android';
+  }
+
+  Future<String?> _getTokenWithTimeout() async {
+    try {
+      final tokenFuture = getTokenOverride != null
+          ? getTokenOverride!()
+          : FirebaseMessaging.instance.getToken();
+      return await tokenFuture.timeout(getTokenTimeout);
+    } on TimeoutException {
+      debugPrint('PushService notice: FCM getToken() timed out after ${getTokenTimeout.inSeconds}s');
+      return null;
+    } catch (e) {
+      debugPrint('PushService notice: FCM getToken() failed: $e');
+      return null;
+    }
+  }
+
+  Future<void> initialize() {
+    if (_initialized) return Future.value();
+    return _initFuture ??= _initializeInternal().whenComplete(() {
+      _initFuture = null;
+    });
+  }
+
+  Future<void> _initializeInternal() async {
+    await loadLocalDevicePrefs();
+    if (!_isMobilePlatform()) {
+      statusMessage.value = devicePushEnabled.value
+          ? 'Desktop/Web (Local polling)'
+          : 'Paused on this device';
+      _initialized = true;
+      return;
+    }
+
+    try {
+      if (initializeFirebaseOverride != null) {
+        await initializeFirebaseOverride!();
+      } else {
+        await Firebase.initializeApp();
+      }
+
+      if (registerBackgroundHandlerOverride != null) {
+        registerBackgroundHandlerOverride!();
+      } else {
+        FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+      }
+
+      // Register message, token-refresh, and tap handlers before getToken() / token registration
+      // so cold-start notification taps route immediately even if FCM token retrieval stalls.
+      if (listenTokenRefreshOverride != null) {
+        listenTokenRefreshOverride!((newToken) {
+          fcmToken.value = newToken;
+          unawaited(registerCurrentToken());
+        });
+      } else {
+        FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
+          fcmToken.value = newToken;
+          await registerCurrentToken();
+        });
+      }
+
+      if (listenOnMessageOverride != null) {
+        listenOnMessageOverride!((data) async {
+          if (data.isNotEmpty) {
+            await NotificationService.instance.handleCompactPushMessage(
+              data,
+              fromBackground: false,
+            );
+          }
+        });
+      } else {
+        FirebaseMessaging.onMessage.listen((message) async {
+          if (message.data.isNotEmpty) {
+            await NotificationService.instance.handleCompactPushMessage(
+              message.data,
+              fromBackground: false,
+            );
+          }
+        });
+      }
+
+      if (listenOnMessageOpenedAppOverride != null) {
+        listenOnMessageOpenedAppOverride!((data) {
+          handleNotificationTap(data);
+        });
+      } else {
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+          handleNotificationTap(message.data);
+        });
+      }
+
+      final Map<String, dynamic>? initialData;
+      if (getInitialMessageDataOverride != null) {
+        initialData = await getInitialMessageDataOverride!();
+      } else {
+        final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+        initialData = initialMessage?.data;
+      }
+      if (initialData != null) {
+        handleNotificationTap(initialData);
+      }
+
+      if (requestPermissionOverride != null) {
+        await requestPermissionOverride!();
+      } else {
+        await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+          criticalAlert: true,
+        );
+      }
+
+      final token = await _getTokenWithTimeout();
+      if (token != null && token.isNotEmpty) {
+        fcmToken.value = token;
+        await _enqueueRegisterCurrentToken();
+      } else {
+        statusMessage.value = 'Token pending (retry when online)';
+      }
+
+      _initialized = true;
+    } catch (e) {
+      debugPrint('PushService notice (Firebase config not yet bundled): $e');
+      statusMessage.value = 'Awaiting Firebase config';
+      _initialized = true;
+    }
+  }
+
+  /// Routes an FCM notification tap (cold or warm start) into the pending deep-link queue.
+  void handleNotificationTap(Map<String, dynamic> data) {
+    NotificationService.instance.stopAudio();
+    final alertId = data['aid']?.toString();
+    NotificationService.instance.queuePendingAlertDeepLink(
+      alertId: alertId,
+      compactData: data.isNotEmpty ? data : null,
+    );
+  }
+
+  /// Registers (or re-registers) the current FCM token with the backend after login or URL update.
+  Future<bool> registerCurrentToken() async {
+    if (!_isMobilePlatform()) return false;
+    final inFlightInit = _initFuture;
+    if (inFlightInit != null) {
+      await inFlightInit;
+    }
+    return _enqueueRegisterCurrentToken();
+  }
+
+  Future<bool> _enqueueRegisterCurrentToken() {
+    return _registerFuture ??= _registerCurrentTokenInternal().whenComplete(() {
+      _registerFuture = null;
+    });
+  }
+
+  Future<bool> _registerCurrentTokenInternal() async {
+    await loadLocalDevicePrefs();
+    if (!devicePushEnabled.value) {
+      statusMessage.value = 'Paused on this device';
+      return false;
+    }
+    var token = fcmToken.value;
+    if (token == null || token.isEmpty) {
+      token = await _getTokenWithTimeout();
+      if (token != null && token.isNotEmpty) {
+        fcmToken.value = token;
+      }
+    }
+    if (token == null || token.isEmpty) return false;
+    final platform = _platformName();
+    final label = deviceLabel.value.trim().isNotEmpty
+        ? deviceLabel.value.trim()
+        : defaultOsDeviceLabel(platformOverride: platform);
+    final ok = registerDeviceTokenOverride != null
+        ? await registerDeviceTokenOverride!(token, platform, label)
+        : await ApiService.registerDevicePushToken(token, platform, label);
+    statusMessage.value = ok ? 'Registered ($platform)' : 'Token ready (sign in to register)';
+    return ok;
+  }
+}

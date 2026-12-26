@@ -1,0 +1,518 @@
+// web/src/radar/radar.js
+// RainViewer Doppler Radar Animation, time scrubbing, IEM fallback, and tile resilience
+
+import { state } from "../core/state.js";
+import { createManagedInterval } from "../core/polling.js";
+import { createTileErrorTracker, reportMapLayerError, clearMapLayerError } from "../map/resilience.js";
+
+const RADAR_REFRESH_MS = 5 * 60 * 1000;
+let activeRadarTileTracker = null;
+let activeRadarTrackedLayer = null;
+let radarLayerSource = null; // "rainviewer" | "iem" | null
+let radarFrameHost = null;
+let radarInitInFlight = null;
+const radarFrameLayers = new Map();
+
+function ensureRadarRefreshInterval() {
+  if (!radarRefreshController) {
+    radarRefreshController = createManagedInterval(() => initAnimatedRadar(), RADAR_REFRESH_MS, {
+      shouldRun: () => state.radarEnabled !== false,
+      onTimerChange: (id) => {
+        state.radarRefreshInterval = id;
+      }
+    });
+    radarRefreshController.start();
+  } else {
+    radarRefreshController.sync();
+  }
+}
+
+function stopRadarCountdownTimer() {
+  if (state.radarCountdownTimer) {
+    clearInterval(state.radarCountdownTimer);
+    state.radarCountdownTimer = null;
+  }
+}
+
+function startRadarCountdownTimer() {
+  stopRadarCountdownTimer();
+  if (!state.radarNextRetryAt) return;
+  state.radarCountdownTimer = setInterval(() => {
+    if (state.radarMode === "animated" || !state.radarNextRetryAt) {
+      stopRadarCountdownTimer();
+      return;
+    }
+    updateRadarCountdownText();
+  }, 1000);
+}
+
+export function formatRadarRetryCountdown(nextRetryAt = state.radarNextRetryAt, nowMs = Date.now()) {
+  if (!nextRetryAt) return "";
+  const remainingSec = Math.max(0, Math.ceil((nextRetryAt - nowMs) / 1000));
+  const mins = Math.floor(remainingSec / 60);
+  const secs = remainingSec % 60;
+  if (mins > 0) {
+    return `${mins}m ${String(secs).padStart(2, "0")}s`;
+  }
+  return `${secs}s`;
+}
+
+function updateRadarCountdownText() {
+  if (typeof document === "undefined") return;
+  const noticeEl = document.getElementById("radar-fallback-notice");
+  if (!noticeEl) return;
+  if (state.radarMode === "animated") {
+    noticeEl.style.display = "none";
+    return;
+  }
+  const countdown = formatRadarRetryCountdown();
+  const suffix = countdown ? ` Retrying in ${countdown}.` : "";
+  noticeEl.textContent =
+    state.radarMode === "unavailable"
+      ? `Radar tile feeds unavailable.${suffix}`
+      : `Animated RainViewer unavailable.${suffix}`;
+  noticeEl.style.display = "block";
+}
+
+function detachRadarTileResilience() {
+  if (activeRadarTileTracker && activeRadarTrackedLayer) {
+    activeRadarTileTracker.detach(activeRadarTrackedLayer);
+  }
+  activeRadarTileTracker = null;
+  activeRadarTrackedLayer = null;
+}
+
+function removeRadarLayerFromMap(layer) {
+  if (!layer) return;
+  const grp = state.layerGroups.radar;
+  if (grp && typeof grp.removeLayer === "function") {
+    grp.removeLayer(layer);
+  } else if (state.mapInstance && typeof state.mapInstance.removeLayer === "function") {
+    state.mapInstance.removeLayer(layer);
+  }
+}
+
+function pruneStaleRadarFrameLayers(frames, hostUrl) {
+  if (radarFrameHost && radarFrameHost !== hostUrl) {
+    detachRadarLayer();
+    return;
+  }
+  const validPaths = new Set((frames || []).map((f) => f?.path).filter(Boolean));
+  for (const [path, layer] of radarFrameLayers.entries()) {
+    if (!validPaths.has(path)) {
+      if (activeRadarTrackedLayer === layer) {
+        detachRadarTileResilience();
+      }
+      removeRadarLayerFromMap(layer);
+      radarFrameLayers.delete(path);
+      if (state.radarLayer === layer) {
+        state.radarLayer = null;
+      }
+    }
+  }
+}
+
+function detachRadarLayer() {
+  detachRadarTileResilience();
+  for (const layer of radarFrameLayers.values()) {
+    removeRadarLayerFromMap(layer);
+  }
+  radarFrameLayers.clear();
+  if (state.radarLayer) {
+    removeRadarLayerFromMap(state.radarLayer);
+  }
+  state.radarLayer = null;
+  radarLayerSource = null;
+  radarFrameHost = null;
+}
+
+function attachRadarTileResilience(layer, sourceType) {
+  if (!layer) return;
+  detachRadarTileResilience();
+  activeRadarTileTracker = createTileErrorTracker({
+    threshold: 3,
+    windowMs: 4000,
+    isActive: () => state.radarLayer === layer && state.radarEnabled,
+    onDegraded: (failedCount) => {
+      if (sourceType === "rainviewer") {
+        initIemFallbackRadar("RainViewer radar tiles failed");
+        return;
+      }
+      state.radarMode = "unavailable";
+      syncRadarControlsUI();
+      reportMapLayerError("radar", {
+        label: "Radar Tiles",
+        statusText: `${failedCount} failed`,
+        severity: "error",
+        onRetry: () => retryAnimatedRadar()
+      });
+    },
+    onRecovered: () => {
+      clearMapLayerError("radar");
+      if (sourceType === "iem" && state.radarMode === "unavailable") {
+        state.radarMode = "static_fallback";
+        syncRadarControlsUI();
+      }
+    }
+  });
+  activeRadarTileTracker.attach(layer);
+  activeRadarTrackedLayer = layer;
+}
+
+export function syncRadarControlsUI() {
+  if (typeof document === "undefined") return;
+  const isAnimated = state.radarMode === "animated" && Array.isArray(state.radarFrames) && state.radarFrames.length > 0;
+  const isFallback = state.radarMode === "static_fallback";
+  const isUnavailable = state.radarMode === "unavailable";
+
+  const badgeEl = document.getElementById("radar-mode-badge");
+  if (badgeEl) {
+    if (isFallback) {
+      badgeEl.textContent = "Static Fallback (IEM)";
+      badgeEl.className = "radar-mode-badge static-fallback";
+      badgeEl.style.display = "inline-flex";
+    } else if (isUnavailable) {
+      badgeEl.textContent = "Radar Unavailable";
+      badgeEl.className = "radar-mode-badge unavailable";
+      badgeEl.style.display = "inline-flex";
+    } else {
+      badgeEl.textContent = "";
+      badgeEl.className = "radar-mode-badge";
+      badgeEl.style.display = "none";
+    }
+  }
+
+  updateRadarCountdownText();
+
+  const controlsWrap = document.getElementById("radar-playback-controls");
+  if (controlsWrap) {
+    if (controlsWrap?.classList && typeof controlsWrap.classList.toggle === "function") {
+      controlsWrap.classList.toggle("radar-playback-disabled", !isAnimated);
+    }
+  }
+
+  const playBtn = document.getElementById("radar-play-btn");
+  if (playBtn) {
+    playBtn.disabled = !isAnimated;
+    if (!isAnimated) {
+      playBtn.innerText = "▶";
+      playBtn.title = "Playback unavailable in static fallback mode";
+    } else {
+      playBtn.innerText = state.radarIsPlaying ? "⏸" : "▶";
+      playBtn.title = "Play/Pause";
+    }
+  }
+
+  const timeSlider = document.getElementById("radar-time-slider");
+  if (timeSlider) {
+    timeSlider.disabled = !isAnimated;
+    if (isAnimated) {
+      timeSlider.max = String(state.radarFrames.length - 1);
+      timeSlider.value = String(state.radarFrameIndex);
+    } else {
+      timeSlider.max = "0";
+      timeSlider.value = "0";
+    }
+  }
+
+  const tsEl = document.getElementById("radar-timestamp");
+  if (tsEl && !isAnimated) {
+    tsEl.innerText = isUnavailable ? "UNAVAILABLE" : "PAUSED (STATIC)";
+  }
+
+  const retryBtn = document.getElementById("radar-retry-btn");
+  if (retryBtn) {
+    retryBtn.style.display = isAnimated ? "none" : "block";
+  }
+}
+
+export async function initAnimatedRadar() {
+  ensureRadarRefreshInterval();
+  if (radarInitInFlight) {
+    return radarInitInFlight;
+  }
+  radarInitInFlight = (async () => {
+    try {
+      const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
+      if (!res.ok) throw new Error(`RainViewer HTTP ${res.status}`);
+      const data = await res.json();
+      const host = data.host || "https://tilecache.rainviewer.com";
+      const pastFrames = Array.isArray(data?.radar?.past) ? data.radar.past : [];
+      if (pastFrames.length === 0) {
+        initIemFallbackRadar("RainViewer returned no radar frames");
+        return false;
+      }
+
+      if (radarLayerSource !== "rainviewer") {
+        detachRadarLayer();
+      } else {
+        pruneStaleRadarFrameLayers(pastFrames, host);
+      }
+
+      state.radarHost = host;
+      state.radarFrames = pastFrames;
+      state.radarFrameIndex = pastFrames.length - 1; // Start at latest scan
+      state.radarMode = "animated";
+      state.radarNextRetryAt = null;
+      stopRadarCountdownTimer();
+      clearMapLayerError("radar");
+
+      showRadarFrame(state.radarFrameIndex, host);
+      syncRadarControlsUI();
+      return true;
+    } catch (err) {
+      console.warn("RainViewer animated radar load fallback to IEM:", err?.message || err);
+      initIemFallbackRadar(err?.message || "RainViewer unavailable");
+      return false;
+    } finally {
+      radarInitInFlight = null;
+    }
+  })();
+  return radarInitInFlight;
+}
+
+export async function retryAnimatedRadar() {
+  const retryBtn = typeof document !== "undefined" ? document.getElementById("radar-retry-btn") : null;
+  if (retryBtn) {
+    retryBtn.disabled = true;
+    retryBtn.textContent = "Retrying...";
+  }
+  try {
+    return await initAnimatedRadar();
+  } finally {
+    const btn = typeof document !== "undefined" ? document.getElementById("radar-retry-btn") : null;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Retry Animated";
+    }
+  }
+}
+
+export function showRadarFrame(index, hostUrl = state.radarHost || "https://tilecache.rainviewer.com") {
+  if (!state.radarFrames || state.radarFrames.length === 0 || !state.mapInstance || typeof L === "undefined") return;
+  const frame = state.radarFrames[index];
+  if (!frame) return;
+
+  if (radarLayerSource !== "rainviewer" || (radarFrameHost && radarFrameHost !== hostUrl)) {
+    detachRadarLayer();
+  }
+  radarLayerSource = "rainviewer";
+  radarFrameHost = hostUrl;
+
+  const grp = state.layerGroups.radar;
+  let frameLayer = radarFrameLayers.get(frame.path);
+  if (!frameLayer) {
+    const tileUrl = `${hostUrl}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    frameLayer = L.tileLayer(tileUrl, {
+      opacity: 0,
+      zIndex: 200,
+      maxNativeZoom: 7,
+      maxZoom: 19,
+      attribution: "Radar: RainViewer",
+      fadeAnimation: false
+    });
+    radarFrameLayers.set(frame.path, frameLayer);
+    if (grp && typeof grp.addLayer === "function") {
+      grp.addLayer(frameLayer);
+    } else if (state.radarEnabled) {
+      frameLayer.addTo(state.mapInstance);
+    }
+  } else if (grp && typeof grp.hasLayer === "function" && !grp.hasLayer(frameLayer)) {
+    grp.addLayer(frameLayer);
+  }
+
+  if (state.radarLayer && state.radarLayer !== frameLayer && typeof state.radarLayer.setOpacity === "function") {
+    state.radarLayer.setOpacity(0);
+  }
+  state.radarLayer = frameLayer;
+  if (typeof frameLayer.setOpacity === "function") {
+    frameLayer.setOpacity(state.radarOpacity);
+  }
+  if (activeRadarTrackedLayer !== frameLayer) {
+    attachRadarTileResilience(frameLayer, "rainviewer");
+  }
+
+  const timeSlider = typeof document !== "undefined" ? document.getElementById("radar-time-slider") : null;
+  if (timeSlider) {
+    timeSlider.disabled = false;
+    timeSlider.max = String(state.radarFrames.length - 1);
+    timeSlider.value = String(index);
+  }
+
+  const tsEl = typeof document !== "undefined" ? document.getElementById("radar-timestamp") : null;
+  if (tsEl) {
+    const scanDate = new Date(frame.time * 1000);
+    const isLatest = index === state.radarFrames.length - 1;
+    tsEl.innerText = `${isLatest ? "Live: " : "Loop: "}${scanDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  }
+}
+
+export function initIemFallbackRadar() {
+  if (radarAnimationController) {
+    radarAnimationController.stop();
+    radarAnimationController = null;
+  }
+  if (state.radarAnimationTimer) {
+    clearInterval(state.radarAnimationTimer);
+    state.radarAnimationTimer = null;
+  }
+  state.radarIsPlaying = false;
+  state.radarFrames = [];
+  state.radarFrameIndex = 0;
+  state.radarMode = "static_fallback";
+  state.radarNextRetryAt = Date.now() + RADAR_REFRESH_MS;
+  ensureRadarRefreshInterval();
+  startRadarCountdownTimer();
+
+  if (typeof L !== "undefined" && radarLayerSource !== "iem") {
+    detachRadarLayer();
+    state.radarLayer = L.tileLayer(
+      "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png",
+      {
+        format: "image/png",
+        transparent: true,
+        opacity: state.radarOpacity,
+        attribution: "NOAA NEXRAD / IEM",
+        zIndex: 200,
+        maxZoom: 19
+      }
+    );
+    radarLayerSource = "iem";
+    attachRadarTileResilience(state.radarLayer, "iem");
+    const grp = state.layerGroups.radar;
+    if (grp) {
+      grp.addLayer(state.radarLayer);
+    } else if (state.radarEnabled && state.mapInstance) {
+      state.radarLayer.addTo(state.mapInstance);
+    }
+  }
+
+  syncRadarControlsUI();
+}
+
+export function toggleRadarAnimation() {
+  const btn = typeof document !== "undefined" ? document.getElementById("radar-play-btn") : null;
+  if (state.radarMode !== "animated" || !state.radarFrames || state.radarFrames.length === 0) {
+    if (radarAnimationController) {
+      radarAnimationController.stop();
+      radarAnimationController = null;
+    }
+    if (state.radarIsPlaying) {
+      state.radarIsPlaying = false;
+      if (state.radarAnimationTimer) {
+        clearInterval(state.radarAnimationTimer);
+        state.radarAnimationTimer = null;
+      }
+    }
+    syncRadarControlsUI();
+    return;
+  }
+  if (state.radarIsPlaying) {
+    state.radarIsPlaying = false;
+    if (radarAnimationController) {
+      radarAnimationController.stop();
+      radarAnimationController = null;
+    }
+    if (state.radarAnimationTimer) {
+      clearInterval(state.radarAnimationTimer);
+      state.radarAnimationTimer = null;
+    }
+    if (btn) btn.innerText = "▶";
+  } else {
+    state.radarIsPlaying = true;
+    if (btn) btn.innerText = "⏸";
+
+    if (radarAnimationController) radarAnimationController.stop();
+    radarAnimationController = createManagedInterval(
+      () => {
+        state.radarFrameIndex = (state.radarFrameIndex + 1) % state.radarFrames.length;
+        showRadarFrame(state.radarFrameIndex);
+      },
+      700,
+      {
+        shouldRun: () => Boolean(state.radarEnabled && state.radarIsPlaying && state.radarMode === "animated"),
+        onTimerChange: (id) => {
+          state.radarAnimationTimer = id;
+        }
+      }
+    );
+    radarAnimationController.start();
+  }
+}
+
+export function onRadarTimeSlider(val) {
+  if (state.radarMode !== "animated" || !state.radarFrames || state.radarFrames.length === 0) return;
+  const idx = Number(val);
+  state.radarFrameIndex = idx;
+  if (state.radarIsPlaying) {
+    toggleRadarAnimation(); // Pause on manual scrub
+  }
+  showRadarFrame(idx);
+}
+
+export function toggleRadarLayer() {
+  if (!state.mapInstance) return;
+  const target = state.layerGroups.radar || state.radarLayer;
+  if (!target) return;
+
+  if (state.mapInstance.hasLayer(target)) {
+    state.mapInstance.removeLayer(target);
+    state.radarEnabled = false;
+    clearMapLayerError("radar");
+  } else {
+    state.mapInstance.addLayer(target);
+    state.radarEnabled = true;
+    if (!state.radarLayer) {
+      initAnimatedRadar();
+    }
+  }
+  syncRadarControllers();
+  if (typeof window !== "undefined" && typeof window.saveUserMapSettings === "function") window.saveUserMapSettings();
+}
+
+export function setRadarOpacity(val) {
+  const num = Number(val);
+  state.radarOpacity = num / 100;
+  for (const layer of radarFrameLayers.values()) {
+    if (layer !== state.radarLayer && typeof layer.setOpacity === "function") {
+      layer.setOpacity(0);
+    }
+  }
+  if (state.radarLayer && typeof state.radarLayer.setOpacity === "function") {
+    state.radarLayer.setOpacity(state.radarOpacity);
+  }
+  if (typeof document !== "undefined") {
+    const label = document.getElementById("radar-opacity-val");
+    if (label) label.innerText = `${num}%`;
+    const slider = document.getElementById("radar-opacity-slider");
+    if (slider) slider.value = String(num);
+  }
+  syncRadarControllers();
+  if (typeof window !== "undefined" && typeof window.saveUserMapSettings === "function") window.saveUserMapSettings();
+}
+
+// Compatibility hooks for visibility-aware polling controller (PR #54)
+let radarRefreshController = null;
+let radarAnimationController = null;
+
+export function syncRadarControllers() {
+  if (radarRefreshController) radarRefreshController.sync();
+  if (radarAnimationController) radarAnimationController.sync();
+}
+
+export function stopRadarTimers() {
+  if (radarRefreshController) {
+    radarRefreshController.stop();
+    radarRefreshController = null;
+  }
+  if (radarAnimationController) {
+    radarAnimationController.stop();
+    radarAnimationController = null;
+  }
+  stopRadarCountdownTimer();
+  state.radarIsPlaying = false;
+  if (typeof document !== "undefined") {
+    const btn = document.getElementById("radar-play-btn");
+    if (btn) btn.innerText = "▶";
+  }
+}

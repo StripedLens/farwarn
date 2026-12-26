@@ -1,0 +1,439 @@
+// web/src/core/nav.js
+// Navigation, URL deep linking, tabs, clock, and telemetry
+
+import { state } from "./state.js";
+import { apiRequest } from "./api.js";
+import { showToast } from "./utils.js";
+import {
+  loadGroupsModule,
+  loadFacilitiesModule,
+  loadUsersModule,
+  loadSettingsUnifiedModule,
+  loadHistoryModule
+} from "./lazy.js";
+import { loadAuthPolicyConfig } from "../admin/settings.js";
+import { showLoginModal, refreshFirebaseTokenIfPossible, handleAuthSessionExpired } from "../auth/auth.js";
+import { createAuthFetchWrapper } from "../auth/interceptor.js";
+import { initModalController } from "./modal.js";
+import { createManagedInterval } from "./polling.js";
+
+export function activateTab(targetView, updateUrl = true, options = {}) {
+  const tab = document.querySelector(`.nav-tab[data-view="${targetView}"]`);
+  if (!tab) return;
+
+  const currentActivePanel = document.querySelector(".view-panel.active");
+  const currentView = currentActivePanel ? currentActivePanel.id : null;
+
+  if (currentView && currentView !== targetView) {
+    if (state.isFacilityGridEditMode) {
+      showToast(
+        "⚠️ You are editing facilities in the grid. Please save or cancel your grid edits before navigating away.",
+        "warning"
+      );
+      return;
+    }
+    if (state.isGroupEditMode) {
+      showToast(
+        "⚠️ You are editing the group hierarchy. Please save or cancel your group changes before navigating away.",
+        "warning"
+      );
+      return;
+    }
+  }
+
+  document.querySelectorAll(".nav-tab").forEach((t) => t.classList.remove("active"));
+  document.querySelectorAll(".view-panel").forEach((p) => p.classList.remove("active"));
+  tab.classList.add("active");
+  const targetEl = document.getElementById(targetView);
+  if (targetEl) targetEl.classList.add("active");
+
+  if (updateUrl) {
+    const tabParam =
+      targetView === "view-map"
+        ? "map"
+        : targetView === "view-groups"
+          ? "locations"
+          : targetView === "view-users"
+            ? "users"
+            : targetView === "view-history"
+              ? "history"
+              : "settings";
+    const u = new URL(window.location);
+    u.searchParams.set("tab", tabParam);
+    window.history.replaceState({}, "", u);
+  }
+
+  const reuseExisting = Boolean(options && options.reuseExisting);
+  if (targetView === "view-map" && state.mapInstance) {
+    setTimeout(() => state.mapInstance.invalidateSize(), 100);
+  } else if (targetView === "view-groups") {
+    Promise.all([loadGroupsModule(), loadFacilitiesModule()]).then(([groupsMod, facilitiesMod]) => {
+      if (groupsMod && typeof groupsMod.loadAdminGroups === "function") {
+        groupsMod.loadAdminGroups({ reuseExisting });
+      }
+      if (facilitiesMod && typeof facilitiesMod.loadAdminFacilities === "function") {
+        facilitiesMod.loadAdminFacilities({ reuseExisting });
+      }
+    });
+  } else if (targetView === "view-users") {
+    loadUsersModule().then((usersMod) => {
+      if (!usersMod) return;
+      if (state.currentUser?.role === "admin") {
+        if (typeof usersMod.loadAdminInvites === "function") usersMod.loadAdminInvites();
+        if (typeof loadAuthPolicyConfig === "function") loadAuthPolicyConfig({ reuseExisting });
+      }
+      if (typeof usersMod.loadAdminUsers === "function") usersMod.loadAdminUsers();
+    });
+  } else if (targetView === "view-history") {
+    loadHistoryModule().then((historyMod) => {
+      if (historyMod && typeof historyMod.loadNotificationHistory === "function") {
+        historyMod.loadNotificationHistory({ resetPage: !reuseExisting });
+      }
+    });
+  } else if (targetView === "view-settings") {
+    loadSettingsUnifiedModule().then((settingsMod) => {
+      if (settingsMod && typeof settingsMod.load4ScreenSettings === "function") {
+        settingsMod.load4ScreenSettings();
+      }
+    });
+  }
+}
+
+export function switchMobileMapView(mode) {
+  const container = document.getElementById("view-map");
+  const btnMap = document.getElementById("btn-mobile-show-map");
+  const btnFeed = document.getElementById("btn-mobile-show-feed");
+  if (!container) return;
+
+  if (mode === "feed") {
+    container.classList.add("mobile-show-feed");
+    container.classList.remove("mobile-show-map");
+    if (btnFeed) btnFeed.classList.add("active");
+    if (btnMap) btnMap.classList.remove("active");
+  } else {
+    container.classList.remove("mobile-show-feed");
+    container.classList.add("mobile-show-map");
+    if (btnMap) btnMap.classList.add("active");
+    if (btnFeed) btnFeed.classList.remove("active");
+  }
+
+  if (state.mapInstance) {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => state.mapInstance && state.mapInstance.invalidateSize());
+    }
+    setTimeout(() => {
+      if (state.mapInstance) state.mapInstance.invalidateSize();
+    }, 150);
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.switchMobileMapView = switchMobileMapView;
+}
+
+export function initNav() {
+  document.querySelectorAll(".nav-tab").forEach((tab) => {
+    tab.addEventListener("click", async () => {
+      const targetView = tab.getAttribute("data-view");
+      if (tab.classList.contains("admin-only") && (!state.currentUser || state.currentUser.role !== "admin")) {
+        showToast("Administrator role required to access this console. Please sign in.", "warning");
+        showLoginModal();
+        return;
+      }
+
+      activateTab(targetView, true);
+    });
+  });
+
+  window.addEventListener("popstate", () => {
+    if (state.isFacilityGridEditMode || state.isGroupEditMode) {
+      showToast("⚠️ Navigation blocked: Unsaved changes in active edit mode.", "warning");
+      const currentActivePanel = document.querySelector(".view-panel.active");
+      const currentView = currentActivePanel ? currentActivePanel.id : "view-map";
+      const tabParam = currentView === "view-map" ? "map" : currentView === "view-groups" ? "directory" : "settings";
+      const u = new URL(window.location);
+      u.searchParams.set("tab", tabParam);
+      window.history.pushState({}, "", u);
+      return;
+    }
+    const tabParam = new URLSearchParams(window.location.search).get("tab") || "map";
+    if (tabParam === "settings" || tabParam === "config") {
+      activateTab("view-settings", false);
+    } else if (tabParam === "users") {
+      activateTab("view-users", false);
+    } else if (tabParam === "history") {
+      activateTab("view-history", false);
+    } else if (tabParam === "locations" || tabParam === "directory" || tabParam === "groups") {
+      activateTab("view-groups", false);
+    } else {
+      activateTab("view-map", false);
+    }
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (state.isFacilityGridEditMode || state.isGroupEditMode) {
+      e.preventDefault();
+      e.returnValue = "You have unsaved changes in an active edit mode.";
+      return e.returnValue;
+    }
+  });
+
+  // Initialize shared modal controller (Escape + backdrop click handling)
+  initModalController();
+}
+
+export function restoreUrlTab() {
+  const urlTab = new URLSearchParams(window.location.search).get("tab");
+  if (urlTab) {
+    if (urlTab === "settings" || urlTab === "config") {
+      activateTab("view-settings", false, { reuseExisting: true });
+    } else if (urlTab === "users") {
+      activateTab("view-users", false, { reuseExisting: true });
+    } else if (urlTab === "history") {
+      activateTab("view-history", false, { reuseExisting: false });
+    } else if (urlTab === "locations" || urlTab === "directory" || urlTab === "groups") {
+      activateTab("view-groups", false, { reuseExisting: true });
+    } else if (urlTab === "map") {
+      activateTab("view-map", false, { reuseExisting: true });
+    }
+  }
+}
+
+// Live Footer Clock
+export function updateFooterClock() {
+  const el = document.getElementById("footer-server-time");
+  if (el) {
+    const d = new Date();
+    el.innerText = `${d.toUTCString().slice(17, 25)} UTC`;
+  }
+}
+
+// Diagnostics Telemetry & Metered Quotas
+let currentTelemetryData = {
+  writes: 0,
+  writesLimit: 1000,
+  reads: 0,
+  readsLimit: 100000,
+  deletes: 0,
+  deletesLimit: 1000,
+  runtimeMs: 0,
+  runtimeLimitMs: 10,
+  storageMode: "kv"
+};
+
+export function shouldShowCloudflareTelemetry() {
+  const isAdmin = state.currentUser?.role === "admin";
+  if (!isAdmin) return false;
+  const mode = String(currentTelemetryData.storageMode || currentTelemetryData.storage || "").toLowerCase();
+  if (mode === "sqlite" || currentTelemetryData.isStandaloneSqlite === true) {
+    return false;
+  }
+  return true;
+}
+
+export function renderDiagnosticsTelemetry() {
+  if (typeof document === "undefined") return;
+
+  const telemetryBar = document.getElementById("diagnostics-telemetry-bar");
+  const quotaDot = document.getElementById("diag-quota-dot");
+  const showTelemetry = shouldShowCloudflareTelemetry();
+
+  if (telemetryBar) {
+    telemetryBar.style.display = showTelemetry ? "flex" : "none";
+  }
+
+  const writesEl = document.getElementById("diag-kv-writes");
+  const deletesEl = document.getElementById("diag-kv-deletes");
+  const readsEl = document.getElementById("diag-kv-reads");
+  const runtimeEl = document.getElementById("diag-worker-runtime");
+
+  const writesNum = Number(currentTelemetryData.writes || 0);
+  const writesLimit = Number(currentTelemetryData.writesLimit || 1000);
+  const writesPct =
+    currentTelemetryData.writesPct !== undefined
+      ? Number(currentTelemetryData.writesPct)
+      : Math.round((writesNum / writesLimit) * 1000) / 10;
+
+  const deletesNum = Number(currentTelemetryData.deletes || 0);
+  const deletesLimit = Number(currentTelemetryData.deletesLimit || 1000);
+  const deletesPct =
+    currentTelemetryData.deletesPct !== undefined
+      ? Number(currentTelemetryData.deletesPct)
+      : Math.round((deletesNum / deletesLimit) * 1000) / 10;
+
+  const readsNum = Number(currentTelemetryData.reads || 0);
+  const readsLimit = Number(currentTelemetryData.readsLimit || 100000);
+  const readsPct =
+    currentTelemetryData.readsPct !== undefined
+      ? Number(currentTelemetryData.readsPct)
+      : Math.round((readsNum / readsLimit) * 1000) / 10;
+
+  const ms = Math.round(Number(currentTelemetryData.runtimeMs || 0) * 10) / 10;
+  const runtimeLimit = Number(currentTelemetryData.runtimeLimitMs || 10);
+  const runtimePct = runtimeLimit > 0 ? Math.round((ms / runtimeLimit) * 1000) / 10 : 0;
+
+  if (writesEl && currentTelemetryData.writes !== undefined) {
+    const writes = writesNum.toLocaleString();
+    const limit = writesLimit.toLocaleString();
+    const isCapped = writesPct >= 100;
+    writesEl.textContent = `📝 Writes: ${writes}/${limit} (${writesPct}%${isCapped ? " - Safe Fallback" : ""})`;
+    writesEl.title = isCapped
+      ? "Daily Cloudflare KV write quota reached. The app is automatically utilizing in-memory safe caching until 00:00 UTC daily reset."
+      : `Daily KV Writes: ${writes} of ${limit}`;
+    if (writesPct >= 90) writesEl.style.borderColor = "var(--accent-red)";
+    else if (writesPct >= 70) writesEl.style.borderColor = "var(--accent-orange)";
+    else writesEl.style.borderColor = "";
+  }
+
+  if (deletesEl && currentTelemetryData.deletes !== undefined) {
+    const deletes = deletesNum.toLocaleString();
+    const limit = deletesLimit.toLocaleString();
+    const isCapped = deletesPct >= 100;
+    deletesEl.textContent = `🗑️ Deletes: ${deletes}/${limit} (${deletesPct}%${isCapped ? " - Safe Fallback" : ""})`;
+    deletesEl.title = isCapped
+      ? "Daily Cloudflare KV delete quota reached (429). The app is automatically utilizing in-memory safe deletion until 00:00 UTC daily reset."
+      : `Daily KV Deletes: ${deletes} of ${limit}`;
+    if (deletesPct >= 90) deletesEl.style.borderColor = "var(--accent-red)";
+    else if (deletesPct >= 70) deletesEl.style.borderColor = "var(--accent-orange)";
+    else deletesEl.style.borderColor = "";
+  }
+
+  if (readsEl && currentTelemetryData.reads !== undefined) {
+    const reads = readsNum.toLocaleString();
+    const limit = readsLimit.toLocaleString();
+    const isCapped = readsPct >= 100;
+    readsEl.textContent = `📖 Reads: ${reads}/${limit} (${readsPct}%${isCapped ? " - Safe Fallback" : ""})`;
+    readsEl.title = isCapped
+      ? "Daily Cloudflare KV read quota reached. The app is automatically serving cached telemetry until 00:00 UTC daily reset."
+      : `Daily KV Reads: ${reads} of ${limit}`;
+    if (readsPct >= 90) readsEl.style.borderColor = "var(--accent-red)";
+    else if (readsPct >= 70) readsEl.style.borderColor = "var(--accent-orange)";
+    else readsEl.style.borderColor = "";
+  }
+
+  if (runtimeEl && currentTelemetryData.runtimeMs !== undefined) {
+    runtimeEl.textContent = `⚡ CPU Time: ~${ms}ms / ${runtimeLimit}ms`;
+    if (ms >= 9 || runtimePct >= 90) runtimeEl.style.borderColor = "var(--accent-red)";
+    else if (ms >= 7 || runtimePct >= 70) runtimeEl.style.borderColor = "var(--accent-orange)";
+    else runtimeEl.style.borderColor = "";
+  }
+
+  // Update subtle quota warning/critical indicator dot on the footer Logs button
+  if (quotaDot) {
+    const maxPct = Math.max(writesPct, deletesPct, readsPct, runtimePct);
+    if (!showTelemetry || maxPct < 70) {
+      quotaDot.style.display = "none";
+      quotaDot.classList.remove("warn", "critical");
+      quotaDot.removeAttribute("title");
+    } else if (maxPct >= 90) {
+      quotaDot.style.display = "inline-block";
+      quotaDot.classList.remove("warn");
+      quotaDot.classList.add("critical");
+      quotaDot.title = `Critical quota usage (${maxPct}%) — open Diagnostics for details`;
+    } else {
+      quotaDot.style.display = "inline-block";
+      quotaDot.classList.remove("critical");
+      quotaDot.classList.add("warn");
+      quotaDot.title = `Elevated quota usage (${maxPct}%) — open Diagnostics for details`;
+    }
+  }
+}
+
+let telemetryFetchInFlight = null;
+let telemetryPollingController = null;
+
+export function syncTelemetryPolling() {
+  if (telemetryPollingController) {
+    telemetryPollingController.sync();
+  }
+}
+
+export function startTelemetryPolling() {
+  if (!telemetryPollingController) {
+    telemetryPollingController = createManagedInterval(() => fetchTelemetryStats(), 30000, {
+      shouldRun: () => Boolean(state.authToken) && shouldShowCloudflareTelemetry()
+    });
+  }
+  telemetryPollingController.start();
+  return telemetryPollingController;
+}
+
+export function stopTelemetryPolling() {
+  if (telemetryPollingController) {
+    telemetryPollingController.stop();
+    telemetryPollingController = null;
+  }
+}
+
+export function getCurrentTelemetryData() {
+  return { ...currentTelemetryData };
+}
+
+export function applyServerTimingHeader(timing) {
+  if (!timing) return false;
+  const m = String(timing).match(/dur=([0-9.]+)/);
+  if (!m) return false;
+  const parsedMs = parseFloat(m[1]);
+  if (!Number.isFinite(parsedMs)) return false;
+  if (parsedMs > 0) {
+    updateFooterTelemetry({ runtimeMs: parsedMs });
+    return true;
+  }
+  if (!currentTelemetryData.isLiveCloudflare && !(Number(currentTelemetryData.runtimeMs) > 0)) {
+    updateFooterTelemetry({ runtimeMs: 0 });
+    return true;
+  }
+  return false;
+}
+
+export function updateFooterTelemetry(partial) {
+  if (partial && typeof partial === "object") {
+    currentTelemetryData = { ...currentTelemetryData, ...partial };
+  }
+  renderDiagnosticsTelemetry();
+  syncTelemetryPolling();
+}
+
+export async function fetchTelemetryStats() {
+  if (!state.authToken || !shouldShowCloudflareTelemetry()) return;
+  if (telemetryFetchInFlight) return telemetryFetchInFlight;
+
+  telemetryFetchInFlight = (async () => {
+    try {
+      const data = await apiRequest("/api/telemetry/stats", { logErrors: false });
+      if (data) {
+        updateFooterTelemetry(data);
+        if (telemetryPollingController) {
+          telemetryPollingController.markRun();
+        }
+      }
+    } catch (err) {
+      // Non-blocking telemetry stats fetch
+    } finally {
+      telemetryFetchInFlight = null;
+    }
+  })();
+
+  return telemetryFetchInFlight;
+}
+
+// Global fetch wrapper: single-flight 401 token refresh for same-origin /api/* + Server-Timing inspection
+if (typeof window !== "undefined" && window.fetch) {
+  window.fetch = createAuthFetchWrapper(window.fetch, {
+    getOrigin: () => window.location.origin,
+    isLocalhost: () => window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1",
+    getAuthToken: () => state.authToken,
+    refreshToken: refreshFirebaseTokenIfPossible,
+    onSessionExpired: handleAuthSessionExpired,
+    onResponse: (res) => {
+      try {
+        if (res && res.headers) {
+          const timing = res.headers.get("server-timing");
+          if (timing) {
+            applyServerTimingHeader(timing);
+          }
+        }
+      } catch (_) {}
+    }
+  });
+}

@@ -1,0 +1,1475 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { parseEnvContent, loadEnvFile } from "../../scripts/env-utils.mjs";
+import { parseArgs, buildNodeTestArgs } from "../../scripts/run-tests.mjs";
+import { runBiomeChecks } from "../../scripts/verify.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const AUDIT_HANDLERS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-handlers.mjs");
+const AUDIT_DOM_IDS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-dom-ids.mjs");
+const AUDIT_CSS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-css.mjs");
+const AUDIT_UTILS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-utils.mjs");
+const RUN_TESTS_SCRIPT = path.join(REPO_ROOT, "scripts", "run-tests.mjs");
+const VERIFY_SCRIPT = path.join(REPO_ROOT, "scripts", "verify.mjs");
+const SYNC_UI_SCRIPT = path.join(REPO_ROOT, "scripts", "sync-ui.mjs");
+const BUILD_UI_SCRIPT = path.join(REPO_ROOT, "scripts", "build-ui.mjs");
+const GENERATE_TOKENS_SCRIPT = path.join(REPO_ROOT, "scripts", "generate-tokens.mjs");
+const DESIGN_TOKENS_FILE = path.join(REPO_ROOT, "shared", "design-tokens.json");
+const BUMP_VERSION_SCRIPT = path.join(REPO_ROOT, "scripts", "bump-version.mjs");
+const DEPLOY_SCRIPT = path.join(REPO_ROOT, "scripts", "deploy.mjs");
+const CHECK_CONFIG_SCRIPT = path.join(REPO_ROOT, "scripts", "check-config.mjs");
+
+function createTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function writeFile(baseDir, relPath, content) {
+  const fullPath = path.join(baseDir, relPath);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, content, "utf8");
+  return fullPath;
+}
+
+function runNodeScript(scriptPath, cwd, env = process.env, args = []) {
+  const childEnv = { ...env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  return spawnSync(process.execPath, [scriptPath, ...args], {
+    cwd,
+    env: childEnv,
+    encoding: "utf8"
+  });
+}
+
+function createVerifyFixture({
+  handlerAuditCode = "process.exit(0);\n",
+  domAuditCode = "process.exit(0);\n",
+  cssAuditCode = "process.exit(0);\n",
+  extraTests = {}
+} = {}) {
+  const dir = createTempDir("nws-verify-fixture-");
+  writeFile(dir, "scripts/sync-ui.mjs", "console.log('sync ok');\n");
+  writeFile(dir, "scripts/audit-handlers.mjs", handlerAuditCode);
+  writeFile(dir, "scripts/audit-dom-ids.mjs", domAuditCode);
+  writeFile(dir, "scripts/audit-css.mjs", cssAuditCode);
+  writeFile(dir, "scripts/audit-api-docs.mjs", "console.log('api docs ok');\n");
+  writeFile(dir, "scripts/audit-outbound-fetch.mjs", "console.log('outbound fetch ok');\n");
+  writeFile(dir, "scripts/check-config.mjs", "console.log('env docs ok');\n");
+  writeFile(dir, "scripts/audit-utils.mjs", fs.readFileSync(AUDIT_UTILS_SCRIPT, "utf8"));
+  writeFile(dir, "scripts/run-tests.mjs", fs.readFileSync(RUN_TESTS_SCRIPT, "utf8"));
+  writeFile(
+    dir,
+    "server/tests/sample-server.test.js",
+    "import test from 'node:test'; test('stub server', () => {});\n"
+  );
+  writeFile(dir, "web/tests/sample-web.test.js", "import test from 'node:test'; test('stub web', () => {});\n");
+  for (const [relPath, content] of Object.entries(extraTests)) {
+    writeFile(dir, relPath, content);
+  }
+  return dir;
+}
+
+function createFakeGraft(binDir, exitCode) {
+  fs.mkdirSync(binDir, { recursive: true });
+  if (process.platform === "win32") {
+    const cmdPath = path.join(binDir, "graft.cmd");
+    fs.writeFileSync(cmdPath, `@echo off\r\necho fake graft %*\r\nexit /b ${exitCode}\r\n`, "utf8");
+    return cmdPath;
+  }
+  const shPath = path.join(binDir, "graft");
+  fs.writeFileSync(shPath, `#!/bin/sh\necho "fake graft $*"\nexit ${exitCode}\n`, "utf8");
+  fs.chmodSync(shPath, 0o755);
+  return shPath;
+}
+
+test("audit-handlers.mjs: passes with exit 0 on repository HEAD", () => {
+  const result = runNodeScript(AUDIT_HANDLERS_SCRIPT, REPO_ROOT);
+  assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /All handler functions are properly exposed on window in web\/src!/);
+});
+
+test("audit-handlers.mjs: recognizes window.* registrations in web/src submodules", () => {
+  const tmpDir = createTempDir("nws-audit-handlers-clean-");
+  try {
+    writeFile(
+      tmpDir,
+      "web/index.html",
+      `<button onclick="mainHandler()">Main</button><button onclick="submoduleHandler('map')">Sub</button>`
+    );
+    writeFile(tmpDir, "web/src/main.js", `window.mainHandler = () => {};\n`);
+    writeFile(tmpDir, "web/src/core/nav.js", `window.submoduleHandler = (m) => m;\n`);
+
+    const result = runNodeScript(AUDIT_HANDLERS_SCRIPT, tmpDir);
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("audit-handlers.mjs: exits 1 when an HTML or JS template handler is missing from window", () => {
+  const tmpDir = createTempDir("nws-audit-handlers-fail-");
+  try {
+    writeFile(tmpDir, "web/index.html", `<button onclick="missingHtmlHandler()">Broken</button>`);
+    writeFile(
+      tmpDir,
+      "web/src/main.js",
+      `const tpl = '<button onclick="missingTemplateHandler()">Broken</button>';\nwindow.existingHandler = () => {};\n`
+    );
+
+    const result = runNodeScript(AUDIT_HANDLERS_SCRIPT, tmpDir);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /missingHtmlHandler/);
+    assert.match(result.stderr, /missingTemplateHandler/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("audit-dom-ids.mjs: passes with exit 0 on repository HEAD", () => {
+  const result = runNodeScript(AUDIT_DOM_IDS_SCRIPT, REPO_ROOT);
+  assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /All getElementById targets exist!/);
+});
+
+test("audit-dom-ids.mjs: recognizes HTML IDs, template IDs, and dynamic .id assignments", () => {
+  const tmpDir = createTempDir("nws-audit-dom-clean-");
+  try {
+    writeFile(tmpDir, "web/index.html", `<div id="static-root"></div>`);
+    writeFile(
+      tmpDir,
+      "web/src/app.js",
+      [
+        `const html = '<div id="template-panel"></div>';`,
+        `const el = document.createElement('div');`,
+        `el.id = "dynamic-popover";`,
+        `document.getElementById("static-root");`,
+        `document.getElementById("template-panel");`,
+        `document.getElementById("dynamic-popover");`
+      ].join("\n")
+    );
+
+    const result = runNodeScript(AUDIT_DOM_IDS_SCRIPT, tmpDir);
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("audit-dom-ids.mjs: exits 1 on missing getElementById target and ignores equality comparisons", () => {
+  const tmpDir = createTempDir("nws-audit-dom-fail-");
+  try {
+    writeFile(tmpDir, "web/index.html", `<div id="known-id"></div>`);
+    writeFile(
+      tmpDir,
+      "web/src/app.js",
+      [
+        `if (el.id === "compared-only-id") {}`,
+        `document.getElementById("compared-only-id");`,
+        `document.getElementById("nonexistent-target");`
+      ].join("\n")
+    );
+
+    const result = runNodeScript(AUDIT_DOM_IDS_SCRIPT, tmpDir);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /compared-only-id/);
+    assert.match(result.stdout, /nonexistent-target/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("audit-css.mjs: passes with exit 0 on repository HEAD", () => {
+  const result = runNodeScript(AUDIT_CSS_SCRIPT, REPO_ROOT);
+  assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /Duplicate \(context, selector\) pairs: 0/);
+  assert.match(result.stdout, /No duplicate CSS selectors found in web\/style\.css!/);
+});
+
+test("audit-css.mjs: allows same selector across different at-rule contexts", () => {
+  const tmpDir = createTempDir("nws-audit-css-clean-");
+  try {
+    writeFile(
+      tmpDir,
+      "web/style.css",
+      [
+        "/* Top-level rule with comment { .fake {} } */",
+        ".badge { color: white; }",
+        "@media (max-width: 768px) {",
+        "  .badge { font-size: 12px; }",
+        "}",
+        "@supports (backdrop-filter: blur(4px)) {",
+        "  .badge { backdrop-filter: blur(4px); }",
+        "}",
+        "@container (min-width: 400px) {",
+        "  .badge { padding: 4px; }",
+        "}",
+        "@layer overrides {",
+        "  .badge { margin: 0; }",
+        "}",
+        "@keyframes fade {",
+        "  from { opacity: 0; }",
+        "  to { opacity: 1; }",
+        "}",
+        "@keyframes slide {",
+        "  from { transform: translateX(0); }",
+        "  to { transform: translateX(10px); }",
+        "}"
+      ].join("\n") + "\n"
+    );
+
+    const result = runNodeScript(AUDIT_CSS_SCRIPT, tmpDir);
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /Duplicate \(context, selector\) pairs: 0/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("audit-css.mjs: exits 1 with file and line numbers on duplicate top-level or at-rule-scoped selectors", () => {
+  const tmpDir = createTempDir("nws-audit-css-fail-");
+  try {
+    writeFile(
+      tmpDir,
+      "web/style.css",
+      [
+        ".badge { color: red; }",
+        ".other { color: blue; }",
+        ".badge { color: green; }",
+        "@media (max-width: 768px) {",
+        "  .panel { display: block; }",
+        "  .panel { display: flex; }",
+        "}"
+      ].join("\n") + "\n"
+    );
+
+    const result = runNodeScript(AUDIT_CSS_SCRIPT, tmpDir);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /\.badge/);
+    assert.match(result.stderr, /web\/style\.css:1, web\/style\.css:3/);
+    assert.match(result.stderr, /@media \(max-width: 768px\)/);
+    assert.match(result.stderr, /\.panel/);
+    assert.match(result.stderr, /web\/style\.css:5, web\/style\.css:6/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: fails with exit 1 when audit-css.mjs fails", () => {
+  const tmpDir = createVerifyFixture({
+    cssAuditCode: "console.error('duplicate CSS selector'); process.exit(1);\n"
+  });
+  try {
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, { ...process.env, PATH: path.dirname(process.execPath) });
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /Verification failed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: fails with exit 1 when a UI audit script fails", () => {
+  const tmpDir = createVerifyFixture({
+    handlerAuditCode: "console.error('missing handler'); process.exit(1);\n"
+  });
+  try {
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, { ...process.env, PATH: path.dirname(process.execPath) });
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /Verification failed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: reports Local Graft Graph Skipped when graft CLI is absent", () => {
+  const tmpDir = createVerifyFixture();
+  try {
+    // Restrict PATH to node's directory only so graft is absent
+    const env = { ...process.env, PATH: path.dirname(process.execPath) };
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /Graft CLI not installed; skipping optional local graft\/ graph rebuild/);
+    assert.match(result.stdout, /Local Graft Graph Skipped/);
+    assert.doesNotMatch(result.stdout, /Local Graft Graph Rebuilt/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: reports Local Graft Graph Rebuilt when installed graft succeeds", () => {
+  const tmpDir = createVerifyFixture();
+  const fakeBin = path.join(tmpDir, "fake-bin");
+  try {
+    createFakeGraft(fakeBin, 0);
+    const env = {
+      ...process.env,
+      PATH: `${fakeBin}${path.delimiter}${path.dirname(process.execPath)}`
+    };
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /fake graft build/);
+    assert.match(result.stdout, /Local Graft Graph Rebuilt/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: fails with exit 1 when installed graft build exits non-zero", () => {
+  const tmpDir = createVerifyFixture();
+  const fakeBin = path.join(tmpDir, "fake-bin");
+  try {
+    createFakeGraft(fakeBin, 2);
+    const env = {
+      ...process.env,
+      PATH: `${fakeBin}${path.delimiter}${path.dirname(process.execPath)}`
+    };
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /fake graft build/);
+    assert.match(result.stderr, /Verification failed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("run-tests.mjs: discovers *.test.js files in sorted order and forwards CLI arguments", () => {
+  const tmpDir = createTempDir("nws-run-tests-pass-");
+  try {
+    writeFile(tmpDir, "package.json", '{"type":"module"}\n');
+    writeFile(
+      tmpDir,
+      "server/tests/b-suite.test.js",
+      "import test from 'node:test'; test('server-b-alpha', () => {});\n"
+    );
+    writeFile(
+      tmpDir,
+      "server/tests/a-suite.test.js",
+      "import test from 'node:test'; test('server-a-alpha', () => {});\n"
+    );
+    writeFile(tmpDir, "server/tests/helper.js", "export const ignored = true;\n");
+    writeFile(tmpDir, "web/tests/z-suite.test.js", "import test from 'node:test'; test('web-z-beta', () => {});\n");
+
+    const allResult = runNodeScript(RUN_TESTS_SCRIPT, tmpDir, process.env, [
+      "--test-concurrency=1",
+      "--test-reporter=tap"
+    ]);
+    assert.equal(
+      allResult.status,
+      0,
+      `Expected exit 0, got ${allResult.status}\n${allResult.stdout}\n${allResult.stderr}`
+    );
+    assert.match(allResult.stdout, /server-a-alpha/);
+    assert.match(allResult.stdout, /server-b-alpha/);
+    assert.match(allResult.stdout, /web-z-beta/);
+    assert.ok(
+      allResult.stdout.indexOf("server-a-alpha") < allResult.stdout.indexOf("server-b-alpha"),
+      `Expected server-a-alpha before server-b-alpha:\n${allResult.stdout}`
+    );
+
+    const filteredResult = runNodeScript(RUN_TESTS_SCRIPT, tmpDir, process.env, [
+      "--test-reporter=tap",
+      "--test-name-pattern=web-z-beta"
+    ]);
+    assert.equal(
+      filteredResult.status,
+      0,
+      `Expected exit 0, got ${filteredResult.status}\n${filteredResult.stdout}\n${filteredResult.stderr}`
+    );
+    assert.match(filteredResult.stdout, /web-z-beta/);
+    assert.doesNotMatch(filteredResult.stdout, /server-a-alpha/);
+    assert.doesNotMatch(filteredResult.stdout, /server-b-alpha/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("run-tests.mjs & verify.mjs: automatically discover newly added *.test.js files including nested directories", () => {
+  const tmpDir = createVerifyFixture({
+    extraTests: {
+      "server/tests/new-server-suite.test.js":
+        "import test from 'node:test'; test('newly added server suite', () => { console.log('RAN_NEW_SERVER_SUITE'); });\n",
+      "web/tests/nested/new-web-suite.test.js":
+        "import test from 'node:test'; test('newly added nested web suite', () => { console.log('RAN_NEW_WEB_SUITE'); });\n",
+      "web/tests/helper.js": "throw new Error('non-test helper file should not be executed');\n"
+    }
+  });
+  try {
+    const runnerResult = runNodeScript(path.join(tmpDir, "scripts", "run-tests.mjs"), tmpDir);
+    assert.equal(
+      runnerResult.status,
+      0,
+      `Expected exit 0, got ${runnerResult.status}\n${runnerResult.stdout}\n${runnerResult.stderr}`
+    );
+    assert.match(runnerResult.stdout, /RAN_NEW_SERVER_SUITE/);
+    assert.match(runnerResult.stdout, /RAN_NEW_WEB_SUITE/);
+
+    const env = { ...process.env, PATH: path.dirname(process.execPath) };
+    const verifyResult = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(
+      verifyResult.status,
+      0,
+      `Expected exit 0, got ${verifyResult.status}\n${verifyResult.stdout}\n${verifyResult.stderr}`
+    );
+    assert.match(verifyResult.stdout, /RAN_NEW_SERVER_SUITE/);
+    assert.match(verifyResult.stdout, /RAN_NEW_WEB_SUITE/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("run-tests.mjs: supports scoped directory runs and skips tests outside requested directories", () => {
+  const tmpDir = createVerifyFixture({
+    extraTests: {
+      "server/tests/scoped-server.test.js":
+        "import test from 'node:test'; test('scoped server test', () => { console.log('RAN_SCOPED_SERVER'); });\n",
+      "web/tests/scoped-web.test.js":
+        "import test from 'node:test'; test('scoped web test', () => { console.log('RAN_SCOPED_WEB'); });\n"
+    }
+  });
+  try {
+    const serverDir = path.join(tmpDir, "server");
+    const result = runNodeScript(path.join(tmpDir, "scripts", "run-tests.mjs"), serverDir, process.env, ["tests"]);
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /RAN_SCOPED_SERVER/);
+    assert.doesNotMatch(result.stdout, /RAN_SCOPED_WEB/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("run-tests.mjs: exits non-zero with a clear error when zero *.test.js files match", () => {
+  const tmpDir = createTempDir("nws-run-tests-empty-");
+  try {
+    fs.mkdirSync(path.join(tmpDir, "empty-dir"), { recursive: true });
+    writeFile(tmpDir, "empty-dir/helper.js", "export const x = 1;\n");
+
+    const emptyResult = runNodeScript(RUN_TESTS_SCRIPT, tmpDir, process.env, ["empty-dir"]);
+    assert.equal(
+      emptyResult.status,
+      1,
+      `Expected exit 1, got ${emptyResult.status}\n${emptyResult.stdout}\n${emptyResult.stderr}`
+    );
+    assert.match(emptyResult.stderr, /No \*\.test\.js files found/);
+    assert.match(emptyResult.stderr, /empty-dir/);
+
+    const missingResult = runNodeScript(RUN_TESTS_SCRIPT, tmpDir, process.env, ["does-not-exist"]);
+    assert.equal(
+      missingResult.status,
+      1,
+      `Expected exit 1, got ${missingResult.status}\n${missingResult.stdout}\n${missingResult.stderr}`
+    );
+    assert.match(missingResult.stderr, /No \*\.test\.js files found/);
+    assert.match(missingResult.stderr, /does-not-exist/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("run-tests.mjs & verify.mjs: propagate failing test exit status", () => {
+  const tmpDir = createVerifyFixture({
+    extraTests: {
+      "web/tests/failing-suite.test.js":
+        "import test from 'node:test'; import assert from 'node:assert/strict'; test('intentional failure', () => { assert.fail('boom'); });\n"
+    }
+  });
+  try {
+    const runnerResult = runNodeScript(path.join(tmpDir, "scripts", "run-tests.mjs"), tmpDir);
+    assert.notEqual(runnerResult.status, 0, "Expected run-tests.mjs to exit non-zero on failing test");
+
+    const env = { ...process.env, PATH: path.dirname(process.execPath) };
+    const verifyResult = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(verifyResult.status, 1, `Expected verify.mjs to exit 1 on failing test, got ${verifyResult.status}`);
+    assert.match(verifyResult.stderr, /Verification failed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("run-tests.mjs & verify.mjs: default runs skip *.bench.js files while --benchmarks discovers and runs them", () => {
+  const tmpDir = createVerifyFixture({
+    extraTests: {
+      "server/tests/sample-server.bench.js":
+        "import test from 'node:test'; test('stub server bench', () => { console.log('RAN_SERVER_BENCH'); });\n",
+      "web/tests/nested/sample-web.bench.js":
+        "import test from 'node:test'; test('stub web bench', () => { console.log('RAN_WEB_BENCH'); });\n",
+      "web/tests/sample-unit.test.js":
+        "import test from 'node:test'; test('stub unit test', () => { console.log('RAN_UNIT_TEST'); });\n"
+    }
+  });
+  try {
+    // Default run-tests.mjs must execute *.test.js and skip *.bench.js
+    const defaultResult = runNodeScript(path.join(tmpDir, "scripts", "run-tests.mjs"), tmpDir);
+    assert.equal(
+      defaultResult.status,
+      0,
+      `Expected exit 0, got ${defaultResult.status}\n${defaultResult.stdout}\n${defaultResult.stderr}`
+    );
+    assert.match(defaultResult.stdout, /RAN_UNIT_TEST/);
+    assert.doesNotMatch(defaultResult.stdout, /RAN_SERVER_BENCH/);
+    assert.doesNotMatch(defaultResult.stdout, /RAN_WEB_BENCH/);
+
+    // verify.mjs must also skip *.bench.js
+    const env = { ...process.env, PATH: path.dirname(process.execPath) };
+    const verifyResult = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(
+      verifyResult.status,
+      0,
+      `Expected exit 0, got ${verifyResult.status}\n${verifyResult.stdout}\n${verifyResult.stderr}`
+    );
+    assert.match(verifyResult.stdout, /RAN_UNIT_TEST/);
+    assert.doesNotMatch(verifyResult.stdout, /RAN_SERVER_BENCH/);
+    assert.doesNotMatch(verifyResult.stdout, /RAN_WEB_BENCH/);
+
+    // --benchmarks must execute *.bench.js (including nested) and skip *.test.js
+    const benchResult = runNodeScript(path.join(tmpDir, "scripts", "run-tests.mjs"), tmpDir, process.env, [
+      "--benchmarks"
+    ]);
+    assert.equal(
+      benchResult.status,
+      0,
+      `Expected exit 0, got ${benchResult.status}\n${benchResult.stdout}\n${benchResult.stderr}`
+    );
+    assert.match(benchResult.stdout, /RAN_SERVER_BENCH/);
+    assert.match(benchResult.stdout, /RAN_WEB_BENCH/);
+    assert.doesNotMatch(benchResult.stdout, /RAN_UNIT_TEST/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("run-tests.mjs: --benchmarks defaults to --test-concurrency=1 unless caller overrides concurrency", () => {
+  const defaultBench = parseArgs(["--benchmarks"]);
+  assert.equal(defaultBench.benchmarks, true);
+  assert.deepEqual(defaultBench.passThroughFlags, []);
+  assert.deepEqual(buildNodeTestArgs({ ...defaultBench, discoveredFiles: ["web/tests/a.bench.js"] }), [
+    "--test",
+    "--test-concurrency=1",
+    "web/tests/a.bench.js"
+  ]);
+
+  const overrideEquals = parseArgs(["--benchmarks", "--test-concurrency=4", "web/tests"]);
+  assert.equal(overrideEquals.benchmarks, true);
+  assert.deepEqual(overrideEquals.targetDirs, ["web/tests"]);
+  assert.deepEqual(buildNodeTestArgs({ ...overrideEquals, discoveredFiles: ["web/tests/a.bench.js"] }), [
+    "--test",
+    "--test-concurrency=4",
+    "web/tests/a.bench.js"
+  ]);
+
+  const overrideSeparate = parseArgs(["--benchmarks", "--test-concurrency", "2"]);
+  assert.deepEqual(buildNodeTestArgs({ ...overrideSeparate, discoveredFiles: ["web/tests/a.bench.js"] }), [
+    "--test",
+    "--test-concurrency",
+    "2",
+    "web/tests/a.bench.js"
+  ]);
+});
+
+test("run-tests.mjs: --benchmarks exits non-zero when zero *.bench.js files match or a benchmark fails", () => {
+  const tmpDir = createTempDir("nws-run-bench-empty-");
+  try {
+    writeFile(tmpDir, "only-tests/unit.test.js", "import test from 'node:test'; test('unit', () => {});\n");
+
+    const emptyBench = runNodeScript(RUN_TESTS_SCRIPT, tmpDir, process.env, ["--benchmarks", "only-tests"]);
+    assert.equal(
+      emptyBench.status,
+      1,
+      `Expected exit 1, got ${emptyBench.status}\n${emptyBench.stdout}\n${emptyBench.stderr}`
+    );
+    assert.match(emptyBench.stderr, /No \*\.bench\.js files found/);
+    assert.match(emptyBench.stderr, /only-tests/);
+
+    const missingBench = runNodeScript(RUN_TESTS_SCRIPT, tmpDir, process.env, ["--benchmarks", "does-not-exist"]);
+    assert.equal(
+      missingBench.status,
+      1,
+      `Expected exit 1, got ${missingBench.status}\n${missingBench.stdout}\n${missingBench.stderr}`
+    );
+    assert.match(missingBench.stderr, /No \*\.bench\.js files found/);
+    assert.match(missingBench.stderr, /does-not-exist/);
+
+    writeFile(
+      tmpDir,
+      "bench-fail/slow.bench.js",
+      "import test from 'node:test'; import assert from 'node:assert/strict'; test('slow bench', () => { assert.fail('too slow'); });\n"
+    );
+    const failBench = runNodeScript(RUN_TESTS_SCRIPT, tmpDir, process.env, ["--benchmarks", "bench-fail"]);
+    assert.notEqual(failBench.status, 0, "Expected --benchmarks to exit non-zero on failing benchmark");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+function createFakeNpx(binDir) {
+  fs.mkdirSync(binDir, { recursive: true });
+  if (process.platform === "win32") {
+    const cmdPath = path.join(binDir, "npx.cmd");
+    fs.writeFileSync(cmdPath, `@echo off\r\necho FAKE_NPX_TOKEN=%CLOUDFLARE_API_TOKEN%\r\nexit /b 0\r\n`, "utf8");
+    return cmdPath;
+  }
+  const shPath = path.join(binDir, "npx");
+  fs.writeFileSync(shPath, `#!/bin/sh\necho "FAKE_NPX_TOKEN=$CLOUDFLARE_API_TOKEN"\nexit 0\n`, "utf8");
+  fs.chmodSync(shPath, 0o755);
+  return shPath;
+}
+
+test("env-utils.mjs: parseEnvContent handles comments, blanks, CRLF, whitespace, = and # in values, quotes, and JSON", () => {
+  const raw = [
+    "",
+    "# Leading comment",
+    "   # Indented comment",
+    "SIMPLE=value",
+    "  SPACED_KEY  =  spaced value  ",
+    "TOKEN_WITH_EQ = abc=def==ghi",
+    "PASS_WITH_HASH=p@ss#word#123",
+    'QUOTED_DOUBLE="keep quotes=1"',
+    "QUOTED_SINGLE='keep single #2'",
+    'FIREBASE_SERVICE_ACCOUNT={"type":"service_account","project_id":"demo","private_key":"abc==\\nxyz"}',
+    "EMPTY_VAL=",
+    "MALFORMED_LINE_WITHOUT_EQUALS",
+    "=empty_key_ignored",
+    "DUPLICATE=first",
+    "DUPLICATE=second"
+  ].join("\r\n");
+
+  const parsed = parseEnvContent(raw);
+  assert.deepEqual(parsed, {
+    SIMPLE: "value",
+    SPACED_KEY: "spaced value",
+    TOKEN_WITH_EQ: "abc=def==ghi",
+    PASS_WITH_HASH: "p@ss#word#123",
+    QUOTED_DOUBLE: '"keep quotes=1"',
+    QUOTED_SINGLE: "'keep single #2'",
+    FIREBASE_SERVICE_ACCOUNT: '{"type":"service_account","project_id":"demo","private_key":"abc==\\nxyz"}',
+    EMPTY_VAL: "",
+    DUPLICATE: "second"
+  });
+
+  assert.deepEqual(parseEnvContent(""), {});
+  assert.deepEqual(parseEnvContent(null), {});
+  assert.deepEqual(parseEnvContent(undefined), {});
+});
+
+test("env-utils.mjs: loadEnvFile handles missing files and all three precedence modes", () => {
+  const tmpDir = createTempDir("nws-env-utils-");
+  try {
+    const missingPath = path.join(tmpDir, "missing.env");
+    const baseEnv = {
+      SHARED_KEY: "from-base",
+      BASE_ONLY: "base-val",
+      UNDEF_KEY: undefined
+    };
+
+    assert.deepEqual(loadEnvFile(missingPath, { precedence: "file-only", baseEnv }), {});
+    assert.deepEqual(loadEnvFile(missingPath, { precedence: "file-over-env", baseEnv }), {
+      SHARED_KEY: "from-base",
+      BASE_ONLY: "base-val",
+      UNDEF_KEY: undefined
+    });
+    assert.deepEqual(loadEnvFile(missingPath, { precedence: "env-over-file", baseEnv }), {
+      SHARED_KEY: "from-base",
+      BASE_ONLY: "base-val"
+    });
+
+    const envPath = writeFile(
+      tmpDir,
+      ".env",
+      "SHARED_KEY=from-file\r\nFILE_ONLY=file=val#1\r\nUNDEF_KEY=from-file-undef\r\n"
+    );
+
+    // Default precedence is file-only
+    assert.deepEqual(loadEnvFile(envPath, { baseEnv }), {
+      SHARED_KEY: "from-file",
+      FILE_ONLY: "file=val#1",
+      UNDEF_KEY: "from-file-undef"
+    });
+
+    // file-over-env: .env overrides baseEnv
+    assert.deepEqual(loadEnvFile(envPath, { precedence: "file-over-env", baseEnv }), {
+      SHARED_KEY: "from-file",
+      BASE_ONLY: "base-val",
+      FILE_ONLY: "file=val#1",
+      UNDEF_KEY: "from-file-undef"
+    });
+
+    // env-over-file: defined baseEnv keys override .env, undefined keys do not clobber .env
+    assert.deepEqual(loadEnvFile(envPath, { precedence: "env-over-file", baseEnv }), {
+      SHARED_KEY: "from-base",
+      BASE_ONLY: "base-val",
+      FILE_ONLY: "file=val#1",
+      UNDEF_KEY: "from-file-undef"
+    });
+
+    assert.throws(() => loadEnvFile(envPath, { precedence: "invalid-mode", baseEnv }), RangeError);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("deploy.mjs: preserves CLOUDFLARE_API_TOKEN containing = and spaces around = and prefers process.env", () => {
+  const tmpDir = createTempDir("nws-deploy-env-");
+  const fakeBin = path.join(tmpDir, "fake-bin");
+  try {
+    createFakeNpx(fakeBin);
+    writeFile(tmpDir, "scripts/sync-ui.mjs", "console.log('sync ok');\n");
+    writeFile(tmpDir, "server/wrangler.toml", 'name = "region-alerts-worker"\n');
+    writeFile(tmpDir, ".env", "  CLOUDFLARE_API_TOKEN  =  tok_part1=part2==#end  \r\n");
+
+    const basePath = `${fakeBin}${path.delimiter}${path.dirname(process.execPath)}`;
+    const envWithoutToken = { ...process.env, PATH: basePath };
+    delete envWithoutToken.CLOUDFLARE_API_TOKEN;
+
+    const fromFile = runNodeScript(DEPLOY_SCRIPT, tmpDir, envWithoutToken);
+    assert.equal(fromFile.status, 0, `Expected exit 0, got ${fromFile.status}\n${fromFile.stdout}\n${fromFile.stderr}`);
+    assert.match(fromFile.stdout, /FAKE_NPX_TOKEN=tok_part1=part2==#end/);
+
+    const fromProcessEnv = runNodeScript(DEPLOY_SCRIPT, tmpDir, {
+      ...envWithoutToken,
+      CLOUDFLARE_API_TOKEN: "env_wins=123=="
+    });
+    assert.equal(
+      fromProcessEnv.status,
+      0,
+      `Expected exit 0, got ${fromProcessEnv.status}\n${fromProcessEnv.stdout}\n${fromProcessEnv.stderr}`
+    );
+    assert.match(fromProcessEnv.stdout, /FAKE_NPX_TOKEN=env_wins=123==/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("deploy.mjs: exits non-zero with setup guidance when server/wrangler.toml is missing", () => {
+  const tmpDir = createTempDir("nws-deploy-missing-wrangler-");
+  try {
+    fs.mkdirSync(path.join(tmpDir, "server"), { recursive: true });
+    writeFile(tmpDir, ".env", "CLOUDFLARE_API_TOKEN=tok_test_123\n");
+
+    const result = runNodeScript(DEPLOY_SCRIPT, tmpDir, {
+      ...process.env,
+      CLOUDFLARE_API_TOKEN: "tok_test_123"
+    });
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}`);
+    assert.match(result.stderr, /Missing local Wrangler configuration/i);
+    assert.match(result.stderr, /npm run setup/);
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, "version.json")),
+      false,
+      "Should fail before bumping version.json when server/wrangler.toml is missing"
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("check-config.mjs: lets .env override process.env", () => {
+  const tmpDir = createTempDir("nws-check-config-env-");
+  try {
+    writeFile(
+      tmpDir,
+      ".env",
+      "ADMIN_API_KEY=from_dotenv_secret_key_123456\r\nBOOTSTRAP_ADMIN_EMAIL=ops@example.com\r\n"
+    );
+    writeFile(tmpDir, ".env.example", "");
+    writeFile(tmpDir, "docs/SYSTEM_SPECIFICATION.md", "### 2.1\n");
+
+    const result = runNodeScript(CHECK_CONFIG_SCRIPT, tmpDir, {
+      ...process.env,
+      ADMIN_API_KEY: "from_process_env_short"
+    });
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stdout, /from\.\.\. length: 29/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("sync-ui.mjs: exits 1 with remediation guidance and leaves server/src/ui.js untouched when esbuild is missing", () => {
+  const tmpDir = createTempDir("nws-sync-ui-no-esbuild-");
+  try {
+    const copiedSyncUi = writeFile(tmpDir, "scripts/sync-ui.mjs", fs.readFileSync(SYNC_UI_SCRIPT, "utf8"));
+    writeFile(tmpDir, "scripts/generate-tokens.mjs", "export function syncDesignTokens() {}\n");
+    writeFile(tmpDir, "scripts/build-ui.mjs", "console.log('should not run');\n");
+    writeFile(tmpDir, "web/src/main.js", "console.log('entry');\n");
+    writeFile(tmpDir, "web/index.html", "<!doctype html><html><body>hi</body></html>\n");
+    writeFile(tmpDir, "web/style.css", "body { color: red; }\n");
+    writeFile(tmpDir, "web/app.js", "console.log('prebuilt');\n");
+    writeFile(tmpDir, "docs/pipeline_explorer.html", "<html><body>pipeline</body></html>\n");
+    const sentinelUi = '// SENTINEL_UI_JS_CONTENT\nexport const CSS_PAGE = "body{color:blue}";\n';
+    const uiPath = writeFile(tmpDir, "server/src/ui.js", sentinelUi);
+
+    const result = runNodeScript(copiedSyncUi, tmpDir);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /esbuild/i);
+    assert.match(result.stderr, /npm ci --workspaces=false/);
+    assert.equal(fs.readFileSync(uiPath, "utf8"), sentinelUi, "server/src/ui.js must remain unchanged");
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, "web", "pipeline_explorer.html")),
+      false,
+      "web/pipeline_explorer.html must not be written when esbuild is missing"
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("deploy.mjs: exits 1 with clear setup guidance when server/wrangler.toml is missing", () => {
+  const tmpDir = createTempDir("nws-deploy-missing-wrangler-");
+  try {
+    writeFile(tmpDir, "server/wrangler.example.toml", 'id = "HAZARD_KV_ID_PLACEHOLDER"\n');
+    const result = runNodeScript(DEPLOY_SCRIPT, tmpDir);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}`);
+    assert.match(result.stderr, /Missing local Wrangler configuration/);
+    assert.match(result.stderr, /npm run setup/);
+    assert.match(result.stderr, /HAZARD_KV_ID_PLACEHOLDER/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("sync-ui.mjs: exits 1 with remediation guidance and leaves outputs untouched when CSS minification fails", () => {
+  const tmpDir = createTempDir("nws-sync-ui-css-fail-");
+  try {
+    const copiedSyncUi = writeFile(tmpDir, "scripts/sync-ui.mjs", fs.readFileSync(SYNC_UI_SCRIPT, "utf8"));
+    writeFile(tmpDir, "scripts/generate-tokens.mjs", "export function syncDesignTokens() {}\n");
+    writeFile(
+      tmpDir,
+      "node_modules/esbuild/package.json",
+      JSON.stringify({ name: "esbuild", type: "module", main: "index.js" })
+    );
+    writeFile(
+      tmpDir,
+      "node_modules/esbuild/index.js",
+      "export async function transform() { throw new Error('Simulated CSS minification failure'); }\n"
+    );
+    writeFile(tmpDir, "web/index.html", "<!doctype html><html><body>hi</body></html>\n");
+    writeFile(tmpDir, "web/style.css", "body { color: red; }\n");
+    writeFile(tmpDir, "web/app.js", "console.log('bundle');\n");
+    writeFile(tmpDir, "docs/pipeline_explorer.html", "<html><body>pipeline</body></html>\n");
+    const sentinelUi = "// SENTINEL_UI_JS_BEFORE_CSS_FAIL\n";
+    const uiPath = writeFile(tmpDir, "server/src/ui.js", sentinelUi);
+
+    const result = runNodeScript(copiedSyncUi, tmpDir);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /npm ci --workspaces=false/);
+    assert.match(result.stderr, /Simulated CSS minification failure/);
+    assert.equal(fs.readFileSync(uiPath, "utf8"), sentinelUi, "server/src/ui.js must remain unchanged");
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, "web", "pipeline_explorer.html")),
+      false,
+      "web/pipeline_explorer.html must not be written when CSS minification fails"
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("bump-version.mjs: exits 1 when scripts/sync-ui.mjs fails", () => {
+  const tmpDir = createTempDir("nws-bump-version-fail-");
+  try {
+    writeFile(tmpDir, "version.json", JSON.stringify({ version: "1.1", initial: false }, null, 2) + "\n");
+    writeFile(tmpDir, "scripts/sync-ui.mjs", "console.error('simulated sync failure'); process.exit(1);\n");
+
+    const result = runNodeScript(BUMP_VERSION_SCRIPT, tmpDir);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /simulated sync failure/);
+    assert.match(result.stderr, /Failed to run sync-ui\.mjs/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("deploy.mjs: exits 1 and never invokes npx wrangler deploy when scripts/sync-ui.mjs fails", () => {
+  const tmpDir = createTempDir("nws-deploy-sync-fail-");
+  const fakeBin = path.join(tmpDir, "fake-bin");
+  try {
+    createFakeNpx(fakeBin);
+    writeFile(tmpDir, "version.json", JSON.stringify({ version: "1.1", initial: false }, null, 2) + "\n");
+    writeFile(tmpDir, "scripts/sync-ui.mjs", "console.error('sync failed before deploy'); process.exit(1);\n");
+    writeFile(tmpDir, "server/wrangler.toml", 'name = "test"\n');
+    writeFile(tmpDir, ".env", "CLOUDFLARE_API_TOKEN=test_token_should_never_deploy\n");
+
+    const env = {
+      ...process.env,
+      PATH: `${fakeBin}${path.delimiter}${path.dirname(process.execPath)}`,
+      CLOUDFLARE_API_TOKEN: "test_token_should_never_deploy"
+    };
+    const result = runNodeScript(DEPLOY_SCRIPT, tmpDir, env);
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /sync failed before deploy/);
+    assert.doesNotMatch(result.stdout, /FAKE_NPX_TOKEN/, "npx wrangler deploy must not be invoked when UI sync fails");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs hygiene gate: blocks forbidden paths, flags high-confidence secrets, and passes on clean repository", async () => {
+  const { checkForbiddenFilePath, scanContentForSecrets, runHygieneAudit } = await import("../../scripts/verify.mjs");
+
+  const blocked = [
+    "web/app.js.tmp",
+    "capture.har",
+    "release.keystore",
+    "client/android/release.jks",
+    "client/android/app/google-services.json",
+    "client/android/local.properties",
+    "client/ios/Flutter/Generated.xcconfig",
+    "client/ios/Flutter/flutter_export_environment.sh",
+    "client/ios/Flutter/ephemeral/flutter_native_integration.env",
+    "client/ios/flutter/generated.xcconfig",
+    "client/ios/Runner/GoogleService-Info.plist",
+    "client/lib/firebase_options.dart",
+    "server/wrangler.toml",
+    ".env",
+    ".env.production",
+    "server/.dev.vars",
+    "service-account.json",
+    "prod-service-account.json",
+    "tls.pem",
+    "private.key"
+  ];
+  for (const relPath of blocked) {
+    assert.ok(checkForbiddenFilePath(relPath), `Expected ${relPath} to be flagged as forbidden`);
+  }
+
+  for (const allowed of [".env.example", "server/wrangler.example.toml", "web/app.js", "scripts/verify.mjs"]) {
+    assert.equal(checkForbiddenFilePath(allowed), null, `Expected ${allowed} to be allowed`);
+  }
+
+  const cfToken = ["cfat_", "AbCdEfGhIjKlMnOpQrStUvWx"].join("");
+  const googleKey = ["AIza", "Sy", "0123456789abcdef0123456789abcdef0"].join("");
+  const pemHeader = ["-----BEGIN ", "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC"].join("");
+  const syntheticKvId = "0123456789abcdef0123456789abcdef";
+
+  assert.equal(scanContentForSecrets("server/src/demo.js", `const t = "${cfToken}";`).length, 1);
+  assert.equal(scanContentForSecrets("client/config.json", `{"key": "${googleKey}"}`).length, 1);
+  assert.equal(scanContentForSecrets("certs/key.txt", pemHeader).length, 1);
+  assert.equal(
+    scanContentForSecrets(
+      "server/wrangler.example.toml",
+      `[[kv_namespaces]]\nbinding = "HAZARD_KV"\nid = "${syntheticKvId}"\n`
+    ).length,
+    1
+  );
+
+  // Blocked domain check catches apex, subdomains, emails, uppercase, and regex-escaped variants across file types
+  const blockedApex = Buffer.from("c3RyaXBlZGxlbnMuY29t", "base64").toString("utf8");
+  const blockedFixtures = [
+    [".env.example", `# REGION_ALERTS_API_URL=https://weather.${blockedApex}`],
+    ["server/tests/example.test.js", `const url = "https://admin.${blockedApex}/api/health";`],
+    ["server/src/config.js", `const email = "ops@${blockedApex}";`],
+    ["server/src/config.js", `const upper = "HTTPS://WEATHER.${blockedApex.toUpperCase()}/";`],
+    ["server/tests/example.test.js", `const re = /https:\\/\\/weather\\.${blockedApex.replace(".", "\\.")}/;`]
+  ];
+  for (const [relPath, snippet] of blockedFixtures) {
+    const findings = scanContentForSecrets(relPath, snippet);
+    assert.equal(findings.length, 1, `Expected blocked-domain finding for ${relPath}`);
+    assert.equal(findings[0].ruleId, "blocked-domain");
+  }
+
+  // Documented placeholders must not trigger false positives
+  const cleanTemplate = [
+    'ALLOWED_ORIGIN = "https://alerts.yourdomain.com"',
+    'NWS_CONTACT_EMAIL = "alerts@yourdomain.com"',
+    'API_URL = "https://alerts.example.com"',
+    'id = "HAZARD_KV_ID_PLACEHOLDER"',
+    "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"
+  ].join("\n");
+  assert.deepEqual(scanContentForSecrets("server/wrangler.example.toml", cleanTemplate), []);
+  assert.deepEqual(
+    scanContentForSecrets(
+      ".env.example",
+      "# REGION_ALERTS_API_URL=https://alerts.example.com\nAPP_URL=https://yourdomain.com"
+    ),
+    []
+  );
+
+  // Clean repo passes
+  const cleanResult = runHygieneAudit(REPO_ROOT);
+  assert.equal(cleanResult.skipped, false);
+  assert.ok(cleanResult.scannedFiles > 0);
+  assert.deepEqual(cleanResult.forbiddenFiles, []);
+  assert.deepEqual(cleanResult.secretFindings, []);
+});
+
+test("Ignore rules & untracked Wrangler config: .gitignore, .dockerignore, and git index match policy", () => {
+  const trackedWrangler = spawnSync("git", ["ls-files", "server/wrangler.toml"], {
+    cwd: REPO_ROOT,
+    encoding: "utf-8"
+  }).stdout.trim();
+  assert.equal(trackedWrangler, "", "server/wrangler.toml must not be tracked in Git");
+
+  const trackedTemplate = spawnSync("git", ["ls-files", "server/wrangler.example.toml"], {
+    cwd: REPO_ROOT,
+    encoding: "utf-8"
+  }).stdout.trim();
+  assert.equal(trackedTemplate, "server/wrangler.example.toml", "server/wrangler.example.toml must remain tracked");
+
+  const ignoredPaths = [
+    "web/app.js.tmp",
+    "client/android/app/google-services.json",
+    "GoogleService-Info.plist",
+    "firebase_options.dart",
+    "release.keystore",
+    "release.jks",
+    "playwright-report/index.html",
+    "capture.har",
+    "server/wrangler.toml"
+  ];
+  for (const target of ignoredPaths) {
+    const check = spawnSync("git", ["check-ignore", target], {
+      cwd: REPO_ROOT,
+      encoding: "utf-8"
+    });
+    assert.equal(check.status, 0, `Expected git check-ignore to match ${target}`);
+    assert.equal(check.stdout.trim(), target);
+  }
+
+  const dockerignore = fs.readFileSync(path.join(REPO_ROOT, ".dockerignore"), "utf-8");
+  for (const pattern of [
+    ".git/",
+    ".env",
+    ".env.*",
+    ".dev.vars",
+    ".dev.vars.*",
+    "server/wrangler.toml",
+    "data/",
+    "*.db",
+    "*.sqlite*",
+    "*.pem",
+    "*.key",
+    "*.keystore",
+    "*.jks",
+    "service-account.json",
+    "client/",
+    "node_modules/",
+    "playwright-report/"
+  ]) {
+    assert.ok(
+      /^\s*\*\s*$/m.test(dockerignore) || dockerignore.includes(pattern),
+      `.dockerignore must exclude ${pattern}`
+    );
+  }
+});
+
+test("scan-secrets.mjs --staged: rejects staged mock CLOUDFLARE_API_TOKEN, *.tmp, and client/android/local.properties", async () => {
+  const { checkForbiddenFilePath, scanContentForSecrets } = await import("../../scripts/verify.mjs");
+  const SCAN_SECRETS_SCRIPT = path.join(REPO_ROOT, "scripts", "scan-secrets.mjs");
+
+  assert.ok(
+    checkForbiddenFilePath("client/android/local.properties"),
+    "Expected client/android/local.properties to be flagged as forbidden"
+  );
+
+  const mockTokenAssign = ["CLOUDFLARE_API_TOKEN", ' = "mock_live_token_987654"'].join("");
+  assert.equal(scanContentForSecrets("config.toml", mockTokenAssign).length, 1);
+  assert.equal(scanContentForSecrets(".env.example", mockTokenAssign).length, 0);
+  assert.equal(scanContentForSecrets("config.toml", 'CLOUDFLARE_API_TOKEN = "your_token_here"').length, 0);
+
+  // Verify AGENTS.md is tracked and not ignored, while local.properties and web/app.js.tmp are untracked & ignored
+  const trackedAgents = spawnSync("git", ["ls-files", "AGENTS.md"], {
+    cwd: REPO_ROOT,
+    encoding: "utf-8"
+  }).stdout.trim();
+  assert.equal(trackedAgents, "AGENTS.md", "AGENTS.md must be tracked in Git");
+  const agentsIgnored = spawnSync("git", ["check-ignore", "--no-index", "AGENTS.md"], {
+    cwd: REPO_ROOT,
+    encoding: "utf-8"
+  });
+  assert.equal(agentsIgnored.status, 1, "AGENTS.md must not be ignored by .gitignore");
+  const localPropsIgnored = spawnSync("git", ["check-ignore", "--no-index", "client/android/local.properties"], {
+    cwd: REPO_ROOT,
+    encoding: "utf-8"
+  });
+  assert.equal(localPropsIgnored.status, 0, "client/android/local.properties must be ignored by .gitignore");
+
+  // End-to-end staged scan in an isolated temporary git repository
+  const tmpDir = createTempDir("nws-staged-scan-");
+  try {
+    const git = (args) =>
+      spawnSync("git", args, {
+        cwd: tmpDir,
+        encoding: "utf-8"
+      });
+    assert.equal(git(["init"]).status, 0);
+
+    // Clean staged file passes
+    writeFile(tmpDir, "clean.js", 'export const ok = "hello";\n');
+    assert.equal(git(["add", "clean.js"]).status, 0);
+    const cleanRun = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+    assert.equal(cleanRun.status, 0, `Expected exit 0 on clean staged file\n${cleanRun.stdout}\n${cleanRun.stderr}`);
+
+    // Staged mock CLOUDFLARE_API_TOKEN assignment fails
+    writeFile(tmpDir, "leak.toml", `${mockTokenAssign}\n`);
+    assert.equal(git(["add", "leak.toml"]).status, 0);
+    const tokenRun = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+    assert.equal(tokenRun.status, 1, "Expected exit 1 on staged mock CLOUDFLARE_API_TOKEN");
+    assert.match(tokenRun.stderr, /cloudflare-api-token-assignment/);
+    assert.equal(git(["rm", "--cached", "leak.toml"]).status, 0);
+
+    // Staged .tmp file fails
+    writeFile(tmpDir, "web/app.js.tmp", "temp bundle\n");
+    assert.equal(git(["add", "web/app.js.tmp"]).status, 0);
+    const tmpRun = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+    assert.equal(tmpRun.status, 1, "Expected exit 1 on staged .tmp file");
+    assert.match(tmpRun.stderr, /\.tmp/);
+    assert.equal(git(["rm", "--cached", "web/app.js.tmp"]).status, 0);
+
+    // Staged client/android/local.properties fails
+    writeFile(tmpDir, "client/android/local.properties", "sdk.dir=C:\\\\Android\\\\Sdk\n");
+    assert.equal(git(["add", "client/android/local.properties"]).status, 0);
+    const localPropsRun = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+    assert.equal(localPropsRun.status, 1, "Expected exit 1 on staged client/android/local.properties");
+    assert.match(localPropsRun.stderr, /local\.properties/);
+    assert.equal(git(["rm", "--cached", "client/android/local.properties"]).status, 0);
+
+    // Staged Flutter iOS generated files fail even when force-added
+    const flutterIosForbidden = [
+      { relPath: "client/ios/Flutter/Generated.xcconfig", content: "FLUTTER_ROOT=/Users/dev/flutter\n" },
+      {
+        relPath: "client/ios/Flutter/flutter_export_environment.sh",
+        content: "export FLUTTER_ROOT=/Users/dev/flutter\n"
+      },
+      { relPath: "client/ios/Flutter/ephemeral/flutter_native_integration.env", content: "FLUTTER_ENV=local\n" }
+    ];
+    for (const item of flutterIosForbidden) {
+      writeFile(tmpDir, item.relPath, item.content);
+      assert.equal(git(["add", "-f", item.relPath]).status, 0);
+      const run = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+      assert.equal(run.status, 1, `Expected exit 1 on staged ${item.relPath}`);
+      assert.match(run.stderr, /forbidden-file/);
+      assert.ok(run.stderr.includes(item.relPath), `Expected stderr to mention ${item.relPath}:\n${run.stderr}`);
+      assert.equal(git(["rm", "--cached", item.relPath]).status, 0);
+    }
+
+    // Staged blocked maintainer domain in .env.example fails
+    const blockedApex = Buffer.from("c3RyaXBlZGxlbnMuY29t", "base64").toString("utf8");
+    writeFile(tmpDir, ".env.example", `# REGION_ALERTS_API_URL=https://weather.${blockedApex}\n`);
+    assert.equal(git(["add", ".env.example"]).status, 0);
+    const blockedDomainRun = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+    assert.equal(blockedDomainRun.status, 1, "Expected exit 1 on staged blocked domain");
+    assert.match(blockedDomainRun.stderr, /blocked-domain/);
+    assert.equal(git(["rm", "--cached", ".env.example"]).status, 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("CI workflows: enforce npm run lint:secrets", () => {
+  const ciWorkflowPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml");
+  const secretScanWorkflowPath = path.join(REPO_ROOT, ".github", "workflows", "secret-scan.yml");
+  const ciWorkflow = fs.readFileSync(ciWorkflowPath, "utf8");
+  const secretScanWorkflow = fs.existsSync(secretScanWorkflowPath)
+    ? fs.readFileSync(secretScanWorkflowPath, "utf8")
+    : "";
+  const serverJobMatch = ciWorkflow.match(/server-and-web:[\s\S]*?(?=\n\s{2}flutter-client:)/);
+  assert.ok(serverJobMatch, "Expected server-and-web job in .github/workflows/ci.yml");
+  const enforced =
+    /run:\s*npm run lint:secrets\b/.test(serverJobMatch[0]) || /run:\s*npm run lint:secrets\b/.test(secretScanWorkflow);
+  assert.ok(enforced, "Expected either server-and-web in ci.yml or secret-scan.yml to execute npm run lint:secrets");
+});
+
+test("verify.mjs: fails with exit 1 when biome.json is present and Biome binary is missing", () => {
+  const tmpDir = createVerifyFixture();
+  try {
+    writeFile(tmpDir, "biome.json", '{"formatter":{"enabled":true}}\n');
+    const env = { ...process.env, PATH: path.dirname(process.execPath) };
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(result.status, 1, `Expected exit 1 when Biome binary is missing, got ${result.status}`);
+    assert.match(result.stderr, /Biome binary not found/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('verify.mjs: runBiomeChecks invokes Biome with ["format"] and never passes --line-ending=crlf', () => {
+  const tmpDir = createTempDir("nws-verify-biome-args-");
+  try {
+    writeFile(tmpDir, "biome.json", '{"formatter":{"enabled":true,"lineEnding":"lf"}}\n');
+    const argsLog = path.join(tmpDir, "biome-invocations.jsonl");
+    const recorderScript = writeFile(
+      tmpDir,
+      "record-biome-args.mjs",
+      `import fs from "node:fs";\nfs.appendFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)) + "\\n", "utf8");\n`
+    );
+
+    const binDir = path.join(tmpDir, "node_modules", ".bin");
+    fs.mkdirSync(binDir, { recursive: true });
+    if (process.platform === "win32") {
+      writeFile(tmpDir, "node_modules/.bin/biome.cmd", `@echo off\r\n"${process.execPath}" "${recorderScript}" %*\r\n`);
+    } else {
+      const shPath = writeFile(
+        tmpDir,
+        "node_modules/.bin/biome",
+        `#!/bin/sh\n"${process.execPath}" "${recorderScript}" "$@"\n`
+      );
+      fs.chmodSync(shPath, 0o755);
+    }
+
+    const result = runBiomeChecks(tmpDir);
+    assert.deepEqual(result, { skipped: false });
+
+    const invocations = fs
+      .readFileSync(argsLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(invocations, [["lint", "--error-on-warnings"], ["format"]]);
+    assert.ok(!invocations[1].includes("--line-ending=crlf"), "runBiomeChecks must not pass --line-ending=crlf");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: runBiomeChecks rejects CRLF in a Biome-managed fixture file and passes after conversion to LF", () => {
+  const tmpDir = createTempDir("nws-verify-biome-lf-");
+  try {
+    fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(tmpDir, "node_modules"), "junction");
+    const repoBiomeConfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "biome.json"), "utf8"));
+    repoBiomeConfig.vcs = { enabled: false };
+    writeFile(tmpDir, "biome.json", JSON.stringify(repoBiomeConfig, null, 2) + "\n");
+
+    writeFile(tmpDir, "server/src/line-ending-fixture.js", 'export const status = "ok";\r\n');
+    assert.throws(
+      () => runBiomeChecks(tmpDir),
+      "Expected runBiomeChecks to fail when a Biome-managed file uses CRLF line endings"
+    );
+
+    writeFile(tmpDir, "server/src/line-ending-fixture.js", 'export const status = "ok";\n');
+    const passResult = runBiomeChecks(tmpDir);
+    assert.deepEqual(passResult, { skipped: false });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: invokes scripts/sync-ui.mjs in non-mutating --check mode", () => {
+  const tmpDir = createVerifyFixture();
+  try {
+    const argsLog = path.join(tmpDir, "sync-ui-args.json");
+    writeFile(
+      tmpDir,
+      "scripts/sync-ui.mjs",
+      `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)), "utf8");\nconsole.log("sync check ok");\n`
+    );
+
+    const env = { ...process.env, PATH: path.dirname(process.execPath) };
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, env);
+    assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    const recordedArgs = JSON.parse(fs.readFileSync(argsLog, "utf8"));
+    assert.deepEqual(recordedArgs, ["--check"]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+function createSyncUiCheckFixture() {
+  const tmpDir = createTempDir("nws-sync-ui-check-");
+  fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(tmpDir, "node_modules"), "junction");
+  writeFile(tmpDir, "scripts/sync-ui.mjs", fs.readFileSync(SYNC_UI_SCRIPT, "utf8"));
+  writeFile(tmpDir, "scripts/build-ui.mjs", fs.readFileSync(BUILD_UI_SCRIPT, "utf8"));
+  writeFile(tmpDir, "scripts/generate-tokens.mjs", fs.readFileSync(GENERATE_TOKENS_SCRIPT, "utf8"));
+  writeFile(tmpDir, "shared/design-tokens.json", fs.readFileSync(DESIGN_TOKENS_FILE, "utf8"));
+  writeFile(tmpDir, "web/src/main.js", 'window.hello = () => "mission-control";\n');
+  writeFile(tmpDir, "web/index.html", "<!doctype html><html><body><h1>Mission Control</h1></body></html>\n");
+  writeFile(tmpDir, "web/style.css", ":root {\n  --bg-primary: #000000;\n}\nbody { color: var(--text-main); }\n");
+  fs.mkdirSync(path.join(tmpDir, "server", "src"), { recursive: true });
+  writeFile(tmpDir, "docs/pipeline_explorer.html", "<!doctype html><html><body>pipeline-v1</body></html>\n");
+
+  const initialBuild = runNodeScript(path.join(tmpDir, "scripts", "sync-ui.mjs"), tmpDir);
+  assert.equal(
+    initialBuild.status,
+    0,
+    `Initial fixture sync-ui failed:\n${initialBuild.stdout}\n${initialBuild.stderr}`
+  );
+  return tmpDir;
+}
+
+test("sync-ui.mjs --check: passes with exit 0 on repository HEAD", () => {
+  const result = runNodeScript(SYNC_UI_SCRIPT, REPO_ROOT, process.env, ["--check"]);
+  assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /All generated UI files are in sync/);
+});
+
+test("build-ui.mjs --check: passes when web/app.js matches and fails without writing when drifted or missing", () => {
+  const tmpDir = createSyncUiCheckFixture();
+  try {
+    const buildScript = path.join(tmpDir, "scripts", "build-ui.mjs");
+    const appJsPath = path.join(tmpDir, "web", "app.js");
+    const originalAppJs = fs.readFileSync(appJsPath, "utf8");
+
+    const clean = runNodeScript(buildScript, tmpDir, process.env, ["--check"]);
+    assert.equal(clean.status, 0, `Expected exit 0, got ${clean.status}\n${clean.stdout}\n${clean.stderr}`);
+
+    const driftedContent = `${originalAppJs}\n// manual drift\n`;
+    fs.writeFileSync(appJsPath, driftedContent, "utf8");
+    const drifted = runNodeScript(buildScript, tmpDir, process.env, ["--check"]);
+    assert.equal(drifted.status, 1, "Expected exit 1 when web/app.js has drifted");
+    assert.match(drifted.stderr, /web\/app\.js/);
+    assert.equal(fs.readFileSync(appJsPath, "utf8"), driftedContent, "build-ui.mjs --check must not modify web/app.js");
+
+    fs.unlinkSync(appJsPath);
+    const missing = runNodeScript(buildScript, tmpDir, process.env, ["--check"]);
+    assert.equal(missing.status, 1, "Expected exit 1 when web/app.js is missing");
+    assert.match(missing.stderr, /web\/app\.js/);
+    assert.equal(fs.existsSync(appJsPath), false, "build-ui.mjs --check must not create missing web/app.js");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("sync-ui.mjs --check: detects drift in each of the five generated outputs without mutating disk files", () => {
+  const tmpDir = createSyncUiCheckFixture();
+  try {
+    const syncScript = path.join(tmpDir, "scripts", "sync-ui.mjs");
+    const trackedOutputs = [
+      "web/style.css",
+      "client/lib/design_tokens.g.dart",
+      "web/app.js",
+      "web/pipeline_explorer.html",
+      "server/src/ui.js"
+    ];
+
+    const snapshot = () =>
+      Object.fromEntries(trackedOutputs.map((rel) => [rel, fs.readFileSync(path.join(tmpDir, rel), "utf8")]));
+    const restore = (snap) => {
+      for (const [rel, content] of Object.entries(snap)) {
+        writeFile(tmpDir, rel, content);
+      }
+    };
+
+    const cleanSnapshot = snapshot();
+
+    // 1. Clean state passes
+    const cleanRun = runNodeScript(syncScript, tmpDir, process.env, ["--check"]);
+    assert.equal(cleanRun.status, 0, `Expected exit 0, got ${cleanRun.status}\n${cleanRun.stdout}\n${cleanRun.stderr}`);
+    assert.deepEqual(snapshot(), cleanSnapshot);
+
+    // 2. CRLF normalization in web/pipeline_explorer.html and server/src/ui.js passes without false failures
+    writeFile(tmpDir, "web/pipeline_explorer.html", cleanSnapshot["web/pipeline_explorer.html"].replace(/\n/g, "\r\n"));
+    writeFile(tmpDir, "server/src/ui.js", cleanSnapshot["server/src/ui.js"].replace(/\n/g, "\r\n"));
+    const crlfRun = runNodeScript(syncScript, tmpDir, process.env, ["--check"]);
+    assert.equal(
+      crlfRun.status,
+      0,
+      `Expected CRLF check to pass, got ${crlfRun.status}\n${crlfRun.stdout}\n${crlfRun.stderr}`
+    );
+    restore(cleanSnapshot);
+
+    // 3. Each individual generated output drift fails and leaves disk untouched
+    for (const relPath of trackedOutputs) {
+      const staleContent =
+        relPath === "web/style.css"
+          ? cleanSnapshot[relPath].replace(/--bg-primary:\s*#[0-9a-fA-F]{6};/, "--bg-primary: #123456;")
+          : `${cleanSnapshot[relPath]}\n/* DRIFT_SENTINEL_${relPath} */\n`;
+      writeFile(tmpDir, relPath, staleContent);
+
+      const driftedRun = runNodeScript(syncScript, tmpDir, process.env, ["--check"]);
+      assert.equal(
+        driftedRun.status,
+        1,
+        `Expected exit 1 when ${relPath} drifts\n${driftedRun.stdout}\n${driftedRun.stderr}`
+      );
+      assert.ok(
+        driftedRun.stderr.includes(relPath),
+        `Expected stderr to list drifted file ${relPath}, got:\n${driftedRun.stderr}`
+      );
+      assert.equal(
+        fs.readFileSync(path.join(tmpDir, relPath), "utf8"),
+        staleContent,
+        `sync-ui.mjs --check must leave drifted ${relPath} untouched`
+      );
+      restore(cleanSnapshot);
+    }
+
+    // 4. Updating web/src/main.js without rebuilding reports both web/app.js and server/src/ui.js
+    writeFile(tmpDir, "web/src/main.js", 'window.hello = () => "updated-source";\n');
+    const srcDriftRun = runNodeScript(syncScript, tmpDir, process.env, ["--check"]);
+    assert.equal(srcDriftRun.status, 1, "Expected exit 1 when web/src/main.js changes without rebuild");
+    assert.ok(srcDriftRun.stderr.includes("web/app.js"), `Expected web/app.js in stderr:\n${srcDriftRun.stderr}`);
+    assert.ok(
+      srcDriftRun.stderr.includes("server/src/ui.js"),
+      `Expected server/src/ui.js in stderr:\n${srcDriftRun.stderr}`
+    );
+    assert.deepEqual(snapshot(), cleanSnapshot, "sync-ui.mjs --check must not modify any generated files");
+
+    // 5. Missing generated file fails without recreating it
+    writeFile(tmpDir, "web/src/main.js", 'window.hello = () => "mission-control";\n');
+    fs.unlinkSync(path.join(tmpDir, "web/pipeline_explorer.html"));
+    const missingRun = runNodeScript(syncScript, tmpDir, process.env, ["--check"]);
+    assert.equal(missingRun.status, 1, "Expected exit 1 when web/pipeline_explorer.html is missing");
+    assert.ok(
+      missingRun.stderr.includes("web/pipeline_explorer.html"),
+      `Expected web/pipeline_explorer.html in stderr:\n${missingRun.stderr}`
+    );
+    assert.equal(
+      fs.existsSync(path.join(tmpDir, "web/pipeline_explorer.html")),
+      false,
+      "sync-ui.mjs --check must not recreate missing web/pipeline_explorer.html"
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.toml and lint:secrets, ci.yml runs npm run verify", () => {
+  const secretScanPath = path.join(REPO_ROOT, ".github", "workflows", "secret-scan.yml");
+  const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml");
+  const codeownersPath = path.join(REPO_ROOT, ".github", "CODEOWNERS");
+  const gitleaksConfigPath = path.join(REPO_ROOT, ".gitleaks.toml");
+
+  assert.equal(fs.existsSync(secretScanPath), true, ".github/workflows/secret-scan.yml must exist");
+  assert.equal(fs.existsSync(ciPath), true, ".github/workflows/ci.yml must exist");
+  assert.equal(fs.existsSync(codeownersPath), true, ".github/CODEOWNERS must exist");
+  assert.equal(fs.existsSync(gitleaksConfigPath), true, ".gitleaks.toml must exist");
+
+  const secretScan = fs.readFileSync(secretScanPath, "utf8");
+  assert.match(secretScan, /^\s*pull_request:\s*$/m, "secret-scan.yml must trigger on pull_request");
+  assert.match(secretScan, /^\s*push:\s*$/m, "secret-scan.yml must trigger on push");
+  assert.match(secretScan, /^\s*-\s*main\s*$/m, "secret-scan.yml must trigger on pushes to main");
+  assert.match(secretScan, /^\s*workflow_dispatch:\s*$/m, "secret-scan.yml must support workflow_dispatch");
+  assert.match(secretScan, /permissions:\s*\r?\n\s+contents:\s*read/, "secret-scan.yml must use contents: read");
+  assert.match(
+    secretScan,
+    /cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/,
+    "secret-scan.yml must cancel in-progress pull_request runs"
+  );
+  assert.match(secretScan, /uses:\s*actions\/checkout@v5/, "secret-scan.yml must use actions/checkout@v5");
+  assert.match(secretScan, /fetch-depth:\s*0/, "secret-scan.yml must checkout full history (fetch-depth: 0)");
+  assert.match(
+    secretScan,
+    /uses:\s*gitleaks\/gitleaks-action@v2/,
+    "secret-scan.yml must invoke gitleaks/gitleaks-action@v2"
+  );
+  assert.match(
+    secretScan,
+    /GITLEAKS_CONFIG:\s*\.gitleaks\.toml/,
+    "secret-scan.yml must pass GITLEAKS_CONFIG: .gitleaks.toml"
+  );
+  assert.match(
+    secretScan,
+    /GITHUB_TOKEN:\s*\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/,
+    "secret-scan.yml must pass GITHUB_TOKEN to Gitleaks"
+  );
+  assert.match(secretScan, /run:\s*npm run lint:secrets/, "secret-scan.yml must run npm run lint:secrets");
+
+  const ci = fs.readFileSync(ciPath, "utf8");
+  assert.match(ci, /^\s*pull_request:\s*$/m, "ci.yml must trigger on pull_request");
+  assert.match(ci, /^\s*push:\s*$/m, "ci.yml must trigger on push");
+  assert.match(ci, /^\s*-\s*main\s*$/m, "ci.yml must trigger on pushes to main");
+  assert.match(ci, /^\s*workflow_dispatch:\s*$/m, "ci.yml must support workflow_dispatch");
+  assert.match(ci, /permissions:\s*\r?\n\s+contents:\s*read/, "ci.yml must use contents: read");
+  assert.match(ci, /run:\s*npm run verify/, "ci.yml must run npm run verify");
+  assert.match(
+    ci,
+    /git diff --exit-code -- web\/app\.js server\/src\/ui\.js/,
+    "ci.yml must check generated UI files for uncommitted drift"
+  );
+
+  const codeowners = fs.readFileSync(codeownersPath, "utf8");
+  assert.match(codeowners, /^\/?\.github\/workflows\/\s+@\S+/m, "CODEOWNERS must protect .github/workflows/");
+  assert.match(codeowners, /^\/?\.gitleaks\.toml\s+@\S+/m, "CODEOWNERS must protect .gitleaks.toml");
+});

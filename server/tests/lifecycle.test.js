@@ -1,0 +1,1229 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { classifyDispatchOutcomes } from "../src/dispatch/dispatcher.js";
+import { queryNotificationHistory } from "../src/dispatch/history.js";
+import {
+  evaluateAlertLifecycle,
+  isOfficialBulletinAlert,
+  mergeAlertRecords,
+  SUBSTANTIAL_EXTENSION_MS
+} from "../src/engine/lifecycle.js";
+import worker from "../src/index.js";
+import { MemoryStorageAdapter } from "../src/storage/memory.js";
+
+const BASE_NOW = Date.parse("2026-10-09T14:00:00.000Z"); // 10:00 AM EDT (outside quiet hours)
+const BASE_EXPIRES = "2026-10-09T15:00:00.000Z";
+const EXTENDED_EXPIRES = "2026-10-09T15:30:00.000Z"; // +30 min (>= 15 min)
+const MINOR_EXTENDED_EXPIRES = "2026-10-09T15:10:00.000Z"; // +10 min (< 15 min)
+
+test("isOfficialBulletinAlert: recognizes nws, nhc, tsunami, and tsunami_gov via getAlertProvider", () => {
+  assert.equal(isOfficialBulletinAlert({ id: "nws:1", source: "nws", event: "Tornado Warning" }), true);
+  assert.equal(isOfficialBulletinAlert({ id: "nhc:1", source: "nhc", event: "Hurricane Warning" }), true);
+  assert.equal(isOfficialBulletinAlert({ id: "tsunami:1", source: "tsunami", event: "Tsunami Warning" }), true);
+  assert.equal(isOfficialBulletinAlert({ id: "tsunami:2", source: "tsunami_gov", event: "Tsunami Warning" }), true);
+  assert.equal(isOfficialBulletinAlert({ id: "tsunami:PHEB-1", event: "Tsunami Advisory" }), true);
+
+  // Non-bulletin / observation / outlook feeds must NOT qualify
+  assert.equal(isOfficialBulletinAlert({ id: "tides:1", source: "tides", event: "Coastal Flood" }), false);
+  assert.equal(isOfficialBulletinAlert({ id: "usgs:1", source: "usgs", event: "M5.2 Earthquake" }), false);
+  assert.equal(isOfficialBulletinAlert({ id: "nifc:1", source: "nifc", event: "Wildfire" }), false);
+  assert.equal(isOfficialBulletinAlert({ id: "airnow:1", source: "airnow", event: "Air Quality" }), false);
+  assert.equal(isOfficialBulletinAlert({ id: "spc:1", source: "spc", event: "Severe Weather Outlook" }), false);
+  assert.equal(isOfficialBulletinAlert(null), false);
+});
+
+test("evaluateAlertLifecycle: simultaneous extension and expansion with extended enabled emits both for disjoint facility sets", () => {
+  const record = {
+    firstSentAt: BASE_NOW - 10 * 60 * 1000,
+    lastSentAt: BASE_NOW - 10 * 60 * 1000,
+    expiresAt: BASE_EXPIRES,
+    notifiedFacilityIds: ["FAC-1"]
+  };
+  const alert = {
+    id: "nws:tor-1",
+    source: "nws",
+    event: "Tornado Warning",
+    expires: EXTENDED_EXPIRES,
+    affectedFacilityIds: ["FAC-1", "FAC-2"]
+  };
+
+  const result = evaluateAlertLifecycle({
+    alert,
+    record,
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+
+  assert.equal(result.dispatchItems.length, 2, "Expected both extended and expansion items");
+
+  const extendedItem = result.dispatchItems.find((i) => i.dispatchType === "extended");
+  const expansionItem = result.dispatchItems.find((i) => i.dispatchType === "expansion");
+
+  assert.ok(extendedItem, "Expected an extended dispatch item");
+  assert.ok(expansionItem, "Expected an expansion dispatch item");
+  assert.deepEqual(extendedItem.affectedIds, ["FAC-1"], "extended should target only previously notified facilities");
+  assert.deepEqual(extendedItem.newlyAffectedIds, ["FAC-1"]);
+  assert.deepEqual(expansionItem.affectedIds, ["FAC-2"], "expansion should target only newly affected facilities");
+  assert.deepEqual(expansionItem.newlyAffectedIds, ["FAC-2"]);
+  assert.equal(result.endedAlerts.length, 0);
+  // Input record must not be mutated
+  assert.deepEqual(record.notifiedFacilityIds, ["FAC-1"]);
+  assert.equal(record.expiresAt, BASE_EXPIRES);
+});
+
+test("evaluateAlertLifecycle: simultaneous extension and expansion with extended disabled suppresses extended but still emits expansion and updates expiresAt", () => {
+  const record = {
+    firstSentAt: BASE_NOW - 10 * 60 * 1000,
+    lastSentAt: BASE_NOW - 10 * 60 * 1000,
+    expiresAt: BASE_EXPIRES,
+    notifiedFacilityIds: ["FAC-1"]
+  };
+  const alert = {
+    id: "nws:tor-2",
+    source: "nws",
+    event: "Tornado Warning",
+    expires: EXTENDED_EXPIRES,
+    affectedFacilityIds: ["FAC-1", "FAC-2"]
+  };
+  const scopeConfig = {
+    notificationRules: {
+      "nws:Tornado Warning": { extended: false }
+    }
+  };
+
+  const result = evaluateAlertLifecycle({
+    alert,
+    record,
+    scopeConfig,
+    now: BASE_NOW
+  });
+
+  assert.equal(result.dispatchItems.length, 1, "Expected only expansion dispatch when extended is disabled");
+  assert.equal(result.dispatchItems[0].dispatchType, "expansion");
+  assert.deepEqual(result.dispatchItems[0].affectedIds, ["FAC-2"]);
+  assert.deepEqual(result.dispatchItems[0].newlyAffectedIds, ["FAC-2"]);
+  assert.equal(result.suppressed.length, 1);
+  assert.equal(result.suppressed[0].type, "extended");
+  assert.equal(result.suppressed[0].reason, "trigger_disabled");
+  assert.ok(result.recordMutation, "Expected explicit recordMutation to advance expiresAt");
+  assert.equal(result.recordMutation.expiresAt, EXTENDED_EXPIRES);
+});
+
+test("evaluateAlertLifecycle: suppressed extension updates record.expiresAt so next poll does not re-trigger extension logic", () => {
+  const initialRecord = {
+    firstSentAt: BASE_NOW - 20 * 60 * 1000,
+    lastSentAt: BASE_NOW - 20 * 60 * 1000,
+    expiresAt: BASE_EXPIRES,
+    notifiedFacilityIds: ["FAC-1"]
+  };
+  const alert = {
+    id: "nws:ffw-1",
+    source: "nws",
+    event: "Flash Flood Warning",
+    expires: EXTENDED_EXPIRES,
+    affectedFacilityIds: ["FAC-1"]
+  };
+  const scopeConfig = {
+    notificationRules: {
+      "nws:Flash Flood Warning": { extended: false }
+    }
+  };
+
+  // Poll 1: Extension is suppressed, but recordMutation advances expiresAt while preserving lastSentAt
+  const poll1 = evaluateAlertLifecycle({
+    alert,
+    record: initialRecord,
+    scopeConfig,
+    now: BASE_NOW
+  });
+  assert.equal(poll1.dispatchItems.length, 0);
+  assert.equal(poll1.suppressed.length, 1);
+  assert.equal(poll1.suppressed[0].type, "extended");
+  assert.ok(poll1.recordMutation, "Suppressed extension must return recordMutation");
+  assert.equal(poll1.recordMutation.expiresAt, EXTENDED_EXPIRES);
+  assert.equal(poll1.recordMutation.lastSentAt, initialRecord.lastSentAt);
+
+  // Poll 2: Using the persisted mutated record, extension logic does not re-trigger
+  const poll2 = evaluateAlertLifecycle({
+    alert,
+    record: poll1.recordMutation,
+    scopeConfig,
+    now: BASE_NOW + 5 * 60 * 1000
+  });
+  assert.equal(poll2.dispatchItems.length, 0);
+  assert.equal(poll2.suppressed.length, 0, "Next poll must not re-evaluate suppressed extension");
+  assert.equal(poll2.recordMutation, null, "Next poll must not emit redundant record mutation");
+});
+
+test("evaluateAlertLifecycle: tsunami_gov source triggers extended dispatch when expiry grows by >= 15 minutes", () => {
+  const record = {
+    firstSentAt: BASE_NOW - 15 * 60 * 1000,
+    lastSentAt: BASE_NOW - 15 * 60 * 1000,
+    expiresAt: BASE_EXPIRES,
+    notifiedFacilityIds: ["FAC-COAST"]
+  };
+  const tsunamiAlert = {
+    id: "tsunami:NTWC-100",
+    source: "tsunami_gov",
+    event: "Tsunami Warning",
+    expires: EXTENDED_EXPIRES,
+    affectedFacilityIds: ["FAC-COAST"]
+  };
+
+  // Extended by 30 minutes -> fires extended
+  const resExtended = evaluateAlertLifecycle({
+    alert: tsunamiAlert,
+    record,
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+  assert.equal(resExtended.dispatchItems.length, 1);
+  assert.equal(resExtended.dispatchItems[0].dispatchType, "extended");
+  assert.deepEqual(resExtended.dispatchItems[0].affectedIds, ["FAC-COAST"]);
+
+  // Extended by only 10 minutes (< SUBSTANTIAL_EXTENSION_MS) -> does not fire
+  const resMinor = evaluateAlertLifecycle({
+    alert: { ...tsunamiAlert, expires: MINOR_EXTENDED_EXPIRES },
+    record,
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+  assert.equal(SUBSTANTIAL_EXTENSION_MS, 15 * 60 * 1000);
+  assert.equal(resMinor.dispatchItems.length, 0);
+  assert.equal(resMinor.recordMutation, null);
+
+  // Disabled via tsunami notificationRules -> suppressed and expiresAt advanced
+  const resSuppressed = evaluateAlertLifecycle({
+    alert: tsunamiAlert,
+    record,
+    scopeConfig: {
+      notificationRules: {
+        "tsunami:Tsunami Warning": { extended: false }
+      }
+    },
+    now: BASE_NOW
+  });
+  assert.equal(resSuppressed.dispatchItems.length, 0);
+  assert.equal(resSuppressed.suppressed.length, 1);
+  assert.equal(resSuppressed.recordMutation?.expiresAt, EXTENDED_EXPIRES);
+});
+
+test("evaluateAlertLifecycle: simultaneous extension, expansion, and contraction emits all three cleanly", () => {
+  const record = {
+    firstSentAt: BASE_NOW - 10 * 60 * 1000,
+    lastSentAt: BASE_NOW - 10 * 60 * 1000,
+    expiresAt: BASE_EXPIRES,
+    notifiedFacilityIds: ["FAC-1", "FAC-2"]
+  };
+  const alert = {
+    id: "nws:svr-1",
+    source: "nws",
+    event: "Severe Thunderstorm Warning",
+    expires: EXTENDED_EXPIRES,
+    affectedFacilityIds: ["FAC-1", "FAC-3"] // FAC-1 remains, FAC-2 contracted, FAC-3 expanded
+  };
+
+  const result = evaluateAlertLifecycle({
+    alert,
+    record,
+    scopeConfig: {},
+    scopeActiveHazardsByFac: new Map(),
+    now: BASE_NOW
+  });
+
+  const extendedItem = result.dispatchItems.find((i) => i.dispatchType === "extended");
+  const expansionItem = result.dispatchItems.find((i) => i.dispatchType === "expansion");
+
+  assert.ok(extendedItem);
+  assert.ok(expansionItem);
+  assert.deepEqual(extendedItem.affectedIds, ["FAC-1"]);
+  assert.deepEqual(expansionItem.affectedIds, ["FAC-3"]);
+  assert.equal(result.endedAlerts.length, 1);
+  assert.equal(result.endedAlerts[0].isPartialCancellation, true);
+  assert.deepEqual(result.endedAlerts[0].affectedFacilityIds, ["FAC-2"]);
+  assert.deepEqual(result.recordMutation?.notifiedFacilityIds, ["FAC-1", "FAC-3"]);
+});
+
+test("evaluateAlertLifecycle: when all previously notified facilities contract and new ones expand during extension, skips empty extended dispatch", () => {
+  const record = {
+    firstSentAt: BASE_NOW - 10 * 60 * 1000,
+    lastSentAt: BASE_NOW - 10 * 60 * 1000,
+    expiresAt: BASE_EXPIRES,
+    notifiedFacilityIds: ["FAC-1"]
+  };
+  const alert = {
+    id: "nws:svr-shift",
+    source: "nws",
+    event: "Severe Thunderstorm Warning",
+    expires: EXTENDED_EXPIRES,
+    affectedFacilityIds: ["FAC-2"]
+  };
+
+  const result = evaluateAlertLifecycle({
+    alert,
+    record,
+    scopeConfig: {},
+    scopeActiveHazardsByFac: new Map(),
+    now: BASE_NOW
+  });
+
+  assert.equal(result.dispatchItems.length, 1);
+  assert.equal(result.dispatchItems[0].dispatchType, "expansion");
+  assert.deepEqual(result.dispatchItems[0].affectedIds, ["FAC-2"]);
+  assert.equal(result.endedAlerts.length, 1);
+  assert.deepEqual(result.endedAlerts[0].affectedFacilityIds, ["FAC-1"]);
+  assert.equal(result.recordMutation?.expiresAt, EXTENDED_EXPIRES);
+  assert.deepEqual(result.recordMutation?.notifiedFacilityIds, ["FAC-2"]);
+});
+
+test("evaluateAlertLifecycle: preserves new alert, disturbance probability deltas, disturbance quiet hours, and tornado escalation", () => {
+  // 1. Brand new alert
+  const newRes = evaluateAlertLifecycle({
+    alert: {
+      id: "nws:new-1",
+      source: "nws",
+      event: "Tornado Warning",
+      expires: BASE_EXPIRES,
+      affectedFacilityIds: ["FAC-1"]
+    },
+    record: null,
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+  assert.equal(newRes.dispatchItems.length, 1);
+  assert.equal(newRes.dispatchItems[0].dispatchType, "new");
+
+  // 2. Disturbance suppressed during quiet hours (03:00 UTC = 11:00 PM EDT)
+  const quietNow = Date.parse("2026-10-09T03:00:00.000Z");
+  const distQuietRes = evaluateAlertLifecycle({
+    alert: {
+      id: "nhc:dist-1",
+      source: "nhc",
+      isDisturbance: true,
+      isBasinWide: true,
+      name: "Invest 91L",
+      basin: "Atlantic",
+      event: "Tropical Disturbance",
+      prob48h: 50,
+      prob7d: 60,
+      affectedFacilityIds: []
+    },
+    record: null,
+    scopeConfig: {
+      timeZone: "America/New_York",
+      quietHours: { enabled: true, startTime: "20:00", endTime: "08:00" }
+    },
+    now: quietNow
+  });
+  assert.equal(distQuietRes.dispatchItems.length, 0);
+  assert.equal(distQuietRes.suppressed[0]?.reason, "disturbance_quiet_hours");
+
+  // 3. Disturbance probability increase
+  const distIncRes = evaluateAlertLifecycle({
+    alert: {
+      id: "nhc:dist-1",
+      source: "nhc",
+      isDisturbance: true,
+      isBasinWide: true,
+      name: "Invest 91L",
+      basin: "Atlantic",
+      event: "Tropical Disturbance",
+      prob48h: 40,
+      prob7d: 60,
+      affectedFacilityIds: []
+    },
+    record: {
+      firstSentAt: BASE_NOW - 3600000,
+      lastSentAt: BASE_NOW - 3600000,
+      prob48h: 20,
+      prob7d: 50,
+      notifiedFacilityIds: []
+    },
+    scopeConfig: { timeZone: "America/New_York" },
+    now: BASE_NOW
+  });
+  assert.equal(distIncRes.dispatchItems.length, 1);
+  assert.equal(distIncRes.dispatchItems[0].dispatchType, "increased");
+  assert.match(distIncRes.dispatchItems[0].deltaNotes, /48h formation likelihood rose from 20% to 40%/);
+
+  // 4. Tornado Radar -> Verified escalation
+  const torEscRes = evaluateAlertLifecycle({
+    alert: {
+      id: "nws:tor-esc",
+      source: "nws",
+      event: "Tornado Warning",
+      expires: EXTENDED_EXPIRES,
+      telemetry: { tornadoClassification: "Verified" },
+      affectedFacilityIds: ["FAC-1"]
+    },
+    record: {
+      firstSentAt: BASE_NOW - 300000,
+      lastSentAt: BASE_NOW - 300000,
+      expiresAt: BASE_EXPIRES,
+      tornadoClassification: "Radar",
+      notifiedFacilityIds: ["FAC-1"]
+    },
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+  assert.equal(torEscRes.dispatchItems.length, 1);
+  assert.equal(torEscRes.dispatchItems[0].dispatchType, "new");
+});
+
+test("mergeAlertRecords: merges notifiedFacilityIds union, earliest firstSentAt, latest lastSentAt, and latest expiresAt", () => {
+  const merged = mergeAlertRecords(
+    {
+      firstSentAt: 1000,
+      lastSentAt: 2000,
+      expiresAt: BASE_EXPIRES,
+      notifiedFacilityIds: ["FAC-1"],
+      tornadoClassification: "Radar"
+    },
+    {
+      firstSentAt: 1500,
+      lastSentAt: 3000,
+      expiresAt: EXTENDED_EXPIRES,
+      notifiedFacilityIds: ["FAC-2"],
+      tornadoClassification: "Verified"
+    }
+  );
+
+  assert.equal(merged.firstSentAt, 1000);
+  assert.equal(merged.lastSentAt, 3000);
+  assert.equal(merged.expiresAt, EXTENDED_EXPIRES);
+  assert.deepEqual(merged.notifiedFacilityIds, ["FAC-1", "FAC-2"]);
+  assert.equal(merged.tornadoClassification, "Verified");
+});
+
+test("worker.scheduled: merges ALERT_RECORD once per recordKey on simultaneous extension + expansion and persists suppressed extension expiresAt", async () => {
+  const baseStorage = new MemoryStorageAdapter();
+  const writtenAlertRecords = [];
+
+  const instrumentedStorage = {
+    async get(key, type) {
+      return baseStorage.get(key, type);
+    },
+    async put(key, value, opts) {
+      if (String(key).startsWith("ALERT_RECORD:")) {
+        writtenAlertRecords.push({ key, value: JSON.parse(value) });
+      }
+      return baseStorage.put(key, value, opts);
+    },
+    async delete(key) {
+      return baseStorage.delete(key);
+    },
+    async list(opts) {
+      return baseStorage.list(opts);
+    }
+  };
+
+  await baseStorage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      notificationRules: {
+        "nws:Tornado Warning": { extended: true },
+        "nws:Flash Flood Warning": { extended: false }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+
+  await baseStorage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      { id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 },
+      { id: "FAC-2", name: "Plant Beta", state: "SC", zoneUgc: "SCZ008", lat: 34.85, lon: -82.39 }
+    ])
+  );
+
+  const nowMs = Date.now();
+  const initialExp = new Date(nowMs + 60 * 60 * 1000).toISOString();
+  const extendedExp = new Date(nowMs + 90 * 60 * 1000).toISOString();
+
+  // Seed existing records for both alerts (currently only FAC-1 notified, expires at initialExp)
+  await baseStorage.put(
+    "ALERT_RECORD:nws:KGSP:TO:W:0001",
+    JSON.stringify({
+      firstSentAt: nowMs - 10 * 60 * 1000,
+      lastSentAt: nowMs - 10 * 60 * 1000,
+      expiresAt: initialExp,
+      notifiedFacilityIds: ["FAC-1"]
+    })
+  );
+  await baseStorage.put(
+    "ALERT_RECORD:nws:KGSP:FF:W:0002",
+    JSON.stringify({
+      firstSentAt: nowMs - 10 * 60 * 1000,
+      lastSentAt: nowMs - 10 * 60 * 1000,
+      expiresAt: initialExp,
+      notifiedFacilityIds: ["FAC-1"]
+    })
+  );
+
+  const sentTelegramMessages = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return new Response(
+        JSON.stringify({
+          features: [
+            // Alert 1: Tornado Warning extends +30m AND expands to FAC-2 (extended enabled)
+            {
+              id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.TOR_BOTH",
+              properties: {
+                id: "urn:oid:2.49.0.1.840.0.TOR_BOTH",
+                event: "Tornado Warning",
+                severity: "Extreme",
+                headline: "Tornado Warning extended and expanded",
+                expires: extendedExp,
+                geocode: { UGC: ["SCZ007", "SCZ008"] },
+                parameters: { VTEC: ["/O.EXT.KGSP.TO.W.0001.261009T1200Z-261009T1530Z/"] }
+              }
+            },
+            // Alert 2: Flash Flood Warning extends +30m (extended disabled, no expansion)
+            {
+              id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.FFW_SUPPRESSED",
+              properties: {
+                id: "urn:oid:2.49.0.1.840.0.FFW_SUPPRESSED",
+                event: "Flash Flood Warning",
+                severity: "Severe",
+                headline: "Flash Flood Warning extended only",
+                expires: extendedExp,
+                geocode: { UGC: ["SCZ007"] },
+                parameters: { VTEC: ["/O.EXT.KGSP.FF.W.0002.261009T1200Z-261009T1530Z/"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = {
+    HAZARD_STORAGE: instrumentedStorage,
+    TELEGRAM_BOT_TOKEN: "mock-token",
+    TELEGRAM_CHAT_ID: "mock-chat"
+  };
+
+  try {
+    // Poll 1
+    await worker.scheduled({}, env, {});
+
+    // Verify Tornado Warning was written ONCE to KV with merged union of notifiedFacilityIds and latest expiresAt
+    const torWrites = writtenAlertRecords.filter((w) => w.key === "ALERT_RECORD:nws:KGSP:TO:W:0001");
+    assert.equal(torWrites.length, 1, "Simultaneous extension + expansion must merge and write ALERT_RECORD once");
+    assert.deepEqual(
+      [...torWrites[0].value.notifiedFacilityIds].sort(),
+      ["FAC-1", "FAC-2"],
+      "Merged ALERT_RECORD must contain union of all notified facilities"
+    );
+    assert.equal(torWrites[0].value.expiresAt, extendedExp, "Merged ALERT_RECORD must store latest expiresAt");
+
+    // Verify Flash Flood Warning suppressed extension still persisted updated expiresAt without dispatching
+    const ffwWrites = writtenAlertRecords.filter((w) => w.key === "ALERT_RECORD:nws:KGSP:FF:W:0002");
+    assert.equal(ffwWrites.length, 1, "Suppressed extension must persist updated expiresAt");
+    assert.equal(ffwWrites[0].value.expiresAt, extendedExp);
+
+    const allTelegramText = sentTelegramMessages.map((m) => m.text).join("\n");
+    assert.match(allTelegramText, /EXTENDED/, "Expected EXTENDED dispatch for Tornado Warning");
+    assert.match(
+      allTelegramText,
+      /EXPANDED WARNING AREA/,
+      "Expected EXPANDED WARNING AREA dispatch for Tornado Warning"
+    );
+    assert.doesNotMatch(allTelegramText, /Flash Flood Warning/, "Suppressed Flash Flood Warning must not dispatch");
+
+    // Poll 2 with identical feed payload -> zero dispatches and zero KV ALERT_RECORD writes
+    writtenAlertRecords.length = 0;
+    sentTelegramMessages.length = 0;
+    await worker.scheduled({}, env, {});
+
+    assert.equal(sentTelegramMessages.length, 0, "Second poll must not re-dispatch");
+    assert.equal(writtenAlertRecords.length, 0, "Second poll must not rewrite unchanged ALERT_RECORDs");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("classifyDispatchOutcomes: distinguishes suppressed, delivered (full and partial), and total_failure states", () => {
+  const empty = classifyDispatchOutcomes([]);
+  assert.equal(empty.state, "suppressed");
+  assert.equal(empty.attemptedCount, 0);
+  assert.equal(empty.isTotalFailure, false);
+  assert.equal(empty.shouldPersist, true);
+
+  const skippedOnly = classifyDispatchOutcomes([
+    { channel: "fcm", success: false, skipped: true, reason: "all_devices_muted" },
+    { channel: "telegram", success: false, suppressed: true, status: "suppressed" }
+  ]);
+  assert.equal(skippedOnly.state, "suppressed");
+  assert.equal(skippedOnly.attemptedCount, 0);
+  assert.equal(skippedOnly.skippedOrSuppressedCount, 2);
+  assert.equal(skippedOnly.isTotalFailure, false);
+  assert.equal(skippedOnly.shouldPersist, true);
+
+  const allFailed = classifyDispatchOutcomes([
+    { channel: "email", success: false, error: "HTTP 503" },
+    { channel: "telegram", success: false, error: "HTTP 502" }
+  ]);
+  assert.equal(allFailed.state, "total_failure");
+  assert.equal(allFailed.attemptedCount, 2);
+  assert.equal(allFailed.succeededCount, 0);
+  assert.equal(allFailed.failedCount, 2);
+  assert.deepEqual(allFailed.failedChannels, ["email", "telegram"]);
+  assert.equal(allFailed.isTotalFailure, true);
+  assert.equal(allFailed.shouldPersist, false);
+
+  const skippedPlusFailed = classifyDispatchOutcomes([
+    { channel: "fcm", success: false, skipped: true, reason: "missing_topic" },
+    { channel: "email", success: false, error: "HTTP 503" }
+  ]);
+  assert.equal(skippedPlusFailed.state, "total_failure");
+  assert.equal(skippedPlusFailed.attemptedCount, 1);
+  assert.equal(skippedPlusFailed.isTotalFailure, true);
+  assert.equal(skippedPlusFailed.shouldPersist, false);
+
+  const partialSuccess = classifyDispatchOutcomes([
+    { channel: "email", success: false, error: "HTTP 503" },
+    { channel: "telegram", success: true }
+  ]);
+  assert.equal(partialSuccess.state, "delivered");
+  assert.equal(partialSuccess.attemptedCount, 2);
+  assert.equal(partialSuccess.succeededCount, 1);
+  assert.equal(partialSuccess.failedCount, 1);
+  assert.equal(partialSuccess.isTotalFailure, false);
+  assert.equal(partialSuccess.shouldPersist, true);
+});
+
+test("worker.queue: total channel failure on active alert skips dedup write, flushes failed history, and triggers message.retry() until recovery", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+  const futureExpiry = new Date(now + 2 * 3600 * 1000).toISOString();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      channels: {
+        email: { enabled: true, provider: "resend", apiKey: "re_fail_test", from: "alerts@example.com" }
+      },
+      feeds: { nws: { enabled: true } }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_retry_1",
+        name: "Retry Plant",
+        state: "SC",
+        zoneUgc: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: "u_retry"
+      }
+    ])
+  );
+  await storage.put("GROUPS", JSON.stringify([]));
+  await storage.put(
+    "USERS_REGISTRY",
+    JSON.stringify({
+      u_retry: {
+        uid: "u_retry",
+        email: "ops@example.com",
+        role: "user",
+        status: "approved",
+        prefs: {
+          channels: { email: { enabled: true, recipients: "ops@example.com" } },
+          feeds: { nws: { enabled: true } }
+        }
+      }
+    })
+  );
+
+  const snapshotKey = "DISPATCH_SNAPSHOT:snap_retry_active";
+  await storage.put(
+    snapshotKey,
+    JSON.stringify({
+      snapshotId: "snap_retry_active",
+      now,
+      activeAlerts: [
+        {
+          id: "nws:VTEC:KGSP:TO.W:0501",
+          source: "nws",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning for Spartanburg",
+          expires: futureExpiry,
+          affectedFacilityIds: ["fac_retry_1"]
+        }
+      ],
+      prevAlerts: []
+    })
+  );
+
+  let failUpstream = true;
+  let emailAttempts = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.resend.com")) {
+      emailAttempts++;
+      if (failUpstream) {
+        return new Response("Upstream Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ id: "email_ok_after_retry" }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, APP_URL: "https://alerts.local" };
+
+  try {
+    // Attempt 1: total failure -> skip dedup write, flush failed history, call retry()
+    const acked1 = [];
+    const retried1 = [];
+    await worker.queue(
+      {
+        queue: "region-alerts-dispatch",
+        messages: [
+          {
+            id: "msg_active_1",
+            body: { type: "user_dispatch", uid: "u_retry", snapshotKey, enqueuedAt: now },
+            ack: () => acked1.push("msg_active_1"),
+            retry: () => retried1.push("msg_active_1")
+          }
+        ]
+      },
+      env,
+      {}
+    );
+
+    assert.equal(emailAttempts, 1, "Email channel should have been attempted");
+    assert.deepEqual(acked1, [], "Message must NOT be acked on total channel failure");
+    assert.deepEqual(retried1, ["msg_active_1"], "Message must be retried on total channel failure");
+
+    const stateAfterFail = await storage.get("USER_DISPATCH_STATE:u_retry", "json");
+    assert.equal(stateAfterFail, null, "USER_DISPATCH_STATE must NOT be persisted when all channels fail");
+
+    const historyAfterFail = await queryNotificationHistory(storage, { limit: 10 });
+    assert.equal(historyAfterFail.items.length, 1, "Failed dispatch attempt must still be flushed to history");
+    assert.equal(historyAfterFail.items[0].status, "failed");
+
+    // Attempt 2: upstream recovers -> delivers, persists dedup state, calls ack()
+    failUpstream = false;
+    const acked2 = [];
+    const retried2 = [];
+    await worker.queue(
+      {
+        queue: "region-alerts-dispatch",
+        messages: [
+          {
+            id: "msg_active_1",
+            body: { type: "user_dispatch", uid: "u_retry", snapshotKey, enqueuedAt: now },
+            ack: () => acked2.push("msg_active_1"),
+            retry: () => retried2.push("msg_active_1")
+          }
+        ]
+      },
+      env,
+      {}
+    );
+
+    assert.equal(emailAttempts, 2, "Retry should re-attempt email delivery");
+    assert.deepEqual(acked2, ["msg_active_1"], "Message should be acked after delivery succeeds");
+    assert.deepEqual(retried2, [], "Message must not retry after delivery succeeds");
+
+    const stateAfterRecovery = await storage.get("USER_DISPATCH_STATE:u_retry", "json");
+    assert.ok(
+      stateAfterRecovery?.records?.["nws:VTEC:KGSP:TO.W:0501"],
+      "Dedup record must be persisted once channel delivery succeeds"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.queue: total channel failure on all-clear skips status resolved write, flushes failed history, and triggers message.retry() until recovery", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+  const futureExpiry = new Date(now + 2 * 3600 * 1000).toISOString();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      channels: {
+        email: { enabled: true, provider: "resend", apiKey: "re_ac_test", from: "alerts@example.com" }
+      },
+      feeds: { nws: { enabled: true } }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_ac_1",
+        name: "AllClear Plant",
+        state: "SC",
+        zoneUgc: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: "u_ac"
+      }
+    ])
+  );
+  await storage.put("GROUPS", JSON.stringify([]));
+  await storage.put(
+    "USERS_REGISTRY",
+    JSON.stringify({
+      u_ac: {
+        uid: "u_ac",
+        email: "ac@example.com",
+        role: "user",
+        status: "approved",
+        prefs: {
+          channels: { email: { enabled: true, recipients: "ac@example.com" } },
+          feeds: { nws: { enabled: true } }
+        }
+      }
+    })
+  );
+
+  // Seed prior active alert record for the user
+  await storage.put(
+    "USER_DISPATCH_STATE:u_ac",
+    JSON.stringify({
+      records: {
+        "nws:VTEC:KGSP:TO.W:0502": {
+          firstSentAt: now - 300000,
+          lastSentAt: now - 300000,
+          expiresAt: futureExpiry,
+          notifiedFacilityIds: ["fac_ac_1"]
+        }
+      },
+      lastUpdated: now - 300000
+    })
+  );
+
+  const snapshotKey = "DISPATCH_SNAPSHOT:snap_retry_allclear";
+  await storage.put(
+    snapshotKey,
+    JSON.stringify({
+      snapshotId: "snap_retry_allclear",
+      now,
+      activeAlerts: [],
+      prevAlerts: [
+        {
+          id: "nws:VTEC:KGSP:TO.W:0502",
+          source: "nws",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning for Spartanburg",
+          expires: futureExpiry,
+          affectedFacilityIds: ["fac_ac_1"]
+        }
+      ]
+    })
+  );
+
+  let failUpstream = true;
+  let emailAttempts = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.resend.com")) {
+      emailAttempts++;
+      if (failUpstream) {
+        return new Response("Upstream Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ id: "email_ac_ok" }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, APP_URL: "https://alerts.local" };
+
+  try {
+    // Attempt 1: all-clear fails -> must NOT write status: "resolved", must flush history and call retry()
+    const acked1 = [];
+    const retried1 = [];
+    await worker.queue(
+      {
+        queue: "region-alerts-dispatch",
+        messages: [
+          {
+            id: "msg_ac_1",
+            body: { type: "user_dispatch", uid: "u_ac", snapshotKey, enqueuedAt: now },
+            ack: () => acked1.push("msg_ac_1"),
+            retry: () => retried1.push("msg_ac_1")
+          }
+        ]
+      },
+      env,
+      {}
+    );
+
+    assert.equal(emailAttempts, 1);
+    assert.deepEqual(acked1, [], "All-clear message must NOT be acked on total failure");
+    assert.deepEqual(retried1, ["msg_ac_1"], "All-clear message must be retried on total failure");
+
+    const stateAfterFail = await storage.get("USER_DISPATCH_STATE:u_ac", "json");
+    assert.notEqual(
+      stateAfterFail?.records?.["nws:VTEC:KGSP:TO.W:0502"]?.status,
+      "resolved",
+      "status: 'resolved' must NOT be persisted when all-clear channels fail"
+    );
+
+    const historyAfterFail = await queryNotificationHistory(storage, { limit: 10 });
+    assert.equal(historyAfterFail.items.length, 1, "Failed all-clear attempt must be flushed to history");
+    assert.equal(historyAfterFail.items[0].status, "failed");
+
+    // Attempt 2: upstream recovers -> delivers all-clear, writes status: "resolved", calls ack()
+    failUpstream = false;
+    const acked2 = [];
+    const retried2 = [];
+    await worker.queue(
+      {
+        queue: "region-alerts-dispatch",
+        messages: [
+          {
+            id: "msg_ac_1",
+            body: { type: "user_dispatch", uid: "u_ac", snapshotKey, enqueuedAt: now },
+            ack: () => acked2.push("msg_ac_1"),
+            retry: () => retried2.push("msg_ac_1")
+          }
+        ]
+      },
+      env,
+      {}
+    );
+
+    assert.equal(emailAttempts, 2);
+    assert.deepEqual(acked2, ["msg_ac_1"]);
+    assert.deepEqual(retried2, []);
+
+    const stateAfterRecovery = await storage.get("USER_DISPATCH_STATE:u_ac", "json");
+    assert.equal(
+      stateAfterRecovery?.records?.["nws:VTEC:KGSP:TO.W:0502"]?.status,
+      "resolved",
+      "status: 'resolved' must be persisted once all-clear succeeds"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.queue: partial channel success persists dedup state, records failed channel in history, and calls message.ack()", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+  const futureExpiry = new Date(now + 2 * 3600 * 1000).toISOString();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      channels: {
+        email: { enabled: true, provider: "resend", apiKey: "re_partial_test", from: "alerts@example.com" },
+        telegram: { enabled: true, botToken: "tg_partial_token" }
+      },
+      feeds: { nws: { enabled: true } }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_part_1",
+        name: "Partial Plant",
+        state: "SC",
+        zoneUgc: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: "u_part"
+      }
+    ])
+  );
+  await storage.put("GROUPS", JSON.stringify([]));
+  await storage.put(
+    "USERS_REGISTRY",
+    JSON.stringify({
+      u_part: {
+        uid: "u_part",
+        email: "part@example.com",
+        role: "user",
+        status: "approved",
+        prefs: {
+          channels: {
+            email: { enabled: true, recipients: "part@example.com" },
+            telegram: { enabled: true, chatId: "123456" }
+          },
+          feeds: { nws: { enabled: true } }
+        }
+      }
+    })
+  );
+
+  const snapshotKey = "DISPATCH_SNAPSHOT:snap_partial";
+  await storage.put(
+    snapshotKey,
+    JSON.stringify({
+      snapshotId: "snap_partial",
+      now,
+      activeAlerts: [
+        {
+          id: "nws:VTEC:KGSP:TO.W:0503",
+          source: "nws",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning for Partial Test",
+          expires: futureExpiry,
+          affectedFacilityIds: ["fac_part_1"]
+        }
+      ],
+      prevAlerts: []
+    })
+  );
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.resend.com")) {
+      return new Response("Resend Outage", { status: 503 });
+    }
+    if (u.includes("api.telegram.org")) {
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 42 } }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, APP_URL: "https://alerts.local" };
+
+  try {
+    const acked = [];
+    const retried = [];
+    await worker.queue(
+      {
+        queue: "region-alerts-dispatch",
+        messages: [
+          {
+            id: "msg_partial_1",
+            body: { type: "user_dispatch", uid: "u_part", snapshotKey, enqueuedAt: now },
+            ack: () => acked.push("msg_partial_1"),
+            retry: () => retried.push("msg_partial_1")
+          }
+        ]
+      },
+      env,
+      {}
+    );
+
+    assert.deepEqual(acked, ["msg_partial_1"], "Partial success must ack queue message to prevent duplicate noise");
+    assert.deepEqual(retried, [], "Partial success must NOT retry");
+
+    const userState = await storage.get("USER_DISPATCH_STATE:u_part", "json");
+    assert.ok(userState?.records?.["nws:VTEC:KGSP:TO.W:0503"], "Dedup record must be persisted on partial success");
+
+    const history = await queryNotificationHistory(storage, { limit: 10 });
+    assert.equal(history.items.length, 1);
+    const channelsByName = new Map(history.items[0].channels.map((c) => [c.channel, c]));
+    assert.equal(channelsByName.get("email")?.status, "failed");
+    assert.equal(channelsByName.get("telegram")?.status, "sent");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.queue: zero channels attempted (suppressed/unconfigured) persists dedup state and calls message.ack()", async () => {
+  const storage = new MemoryStorageAdapter();
+  const now = Date.now();
+  const futureExpiry = new Date(now + 2 * 3600 * 1000).toISOString();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      channels: {},
+      feeds: { nws: { enabled: true } }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_supp_1",
+        name: "Suppressed Plant",
+        state: "SC",
+        zoneUgc: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: "u_supp"
+      }
+    ])
+  );
+  await storage.put("GROUPS", JSON.stringify([]));
+  await storage.put(
+    "USERS_REGISTRY",
+    JSON.stringify({
+      u_supp: {
+        uid: "u_supp",
+        email: "supp@example.com",
+        role: "user",
+        status: "approved",
+        prefs: {
+          channels: {},
+          feeds: { nws: { enabled: true } }
+        }
+      }
+    })
+  );
+
+  const snapshotKey = "DISPATCH_SNAPSHOT:snap_suppressed";
+  await storage.put(
+    snapshotKey,
+    JSON.stringify({
+      snapshotId: "snap_suppressed",
+      now,
+      activeAlerts: [
+        {
+          id: "nws:VTEC:KGSP:TO.W:0504",
+          source: "nws",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning Suppressed",
+          expires: futureExpiry,
+          affectedFacilityIds: ["fac_supp_1"]
+        }
+      ],
+      prevAlerts: []
+    })
+  );
+
+  const acked = [];
+  const retried = [];
+  await worker.queue(
+    {
+      queue: "region-alerts-dispatch",
+      messages: [
+        {
+          id: "msg_supp_1",
+          body: { type: "user_dispatch", uid: "u_supp", snapshotKey, enqueuedAt: now },
+          ack: () => acked.push("msg_supp_1"),
+          retry: () => retried.push("msg_supp_1")
+        }
+      ]
+    },
+    { HAZARD_STORAGE: storage, APP_URL: "https://alerts.local" },
+    {}
+  );
+
+  assert.deepEqual(acked, ["msg_supp_1"], "Suppressed batch with zero channels attempted must ack");
+  assert.deepEqual(retried, [], "Suppressed batch must NOT retry");
+
+  const userState = await storage.get("USER_DISPATCH_STATE:u_supp", "json");
+  assert.ok(userState?.records?.["nws:VTEC:KGSP:TO.W:0504"], "Suppressed batch must still persist dedup state");
+});
+
+test("worker.scheduled (single-tenant): total channel failure skips ALERT_RECORD and dispatchRecords writes while flushing failed history", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+  const futureExpiry = new Date(now + 2 * 3600 * 1000).toISOString();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "tg_fail_token", chatId: "tg_fail_chat" }
+      }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      { id: "FAC-ST-1", name: "Single Tenant Plant", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 }
+    ])
+  );
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return new Response(
+        JSON.stringify({
+          features: [
+            {
+              id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.ST_FAIL",
+              properties: {
+                id: "urn:oid:2.49.0.1.840.0.ST_FAIL",
+                event: "Tornado Warning",
+                severity: "Extreme",
+                headline: "Single Tenant Total Failure Test",
+                expires: futureExpiry,
+                geocode: { UGC: ["SCZ007"] },
+                parameters: { VTEC: ["/O.NEW.KGSP.TO.W.0999.261009T1200Z-261009T1530Z/"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.telegram.org")) {
+      return new Response("Telegram Gateway Error", { status: 502 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  try {
+    await worker.scheduled({}, { HAZARD_STORAGE: storage }, {});
+
+    const alertRecord = await storage.get("ALERT_RECORD:nws:KGSP:TO:W:0999", "json");
+    assert.equal(alertRecord, null, "ALERT_RECORD must NOT be written on total channel failure");
+
+    const dispatchState = await storage.get("HAZARD_DISPATCH_STATE", "json");
+    assert.equal(
+      dispatchState?.dispatchRecords?.["nws:KGSP:TO:W:0999"],
+      undefined,
+      "dispatchRecords must NOT record failed alert"
+    );
+
+    const history = await queryNotificationHistory(storage, { limit: 10 });
+    assert.equal(history.items.length, 1, "Failed dispatch history must still be flushed in single-tenant scheduled()");
+    assert.equal(history.items[0].status, "failed");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

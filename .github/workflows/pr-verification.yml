@@ -1,0 +1,250 @@
+name: PR Verification & Ephemeral Media
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - "stitch/pr-assets"
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Optional pull request number to comment on with artifact summary"
+        required: false
+        type: string
+
+concurrency:
+  group: pr-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-media-guardrail:
+    name: Block Git PR Media & Verify Repo Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reject stitch/pr-assets branch
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_NAME:-}" = "stitch/pr-assets" ] || [ "${GITHUB_HEAD_REF:-}" = "stitch/pr-assets" ]; then
+            echo "::error::Pushes and pull requests on branch 'stitch/pr-assets' are blocked. Upload PR verification media as ephemeral GitHub Actions artifacts instead of committing to Git."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Block tracked or added files under pr-assets/
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          tracked="$(git ls-files -- pr-assets)"
+          if [ -n "$tracked" ]; then
+            echo "::error::Tracked files under pr-assets/ are forbidden in Git:"
+            echo "$tracked"
+            exit 1
+          fi
+
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            if [ -z "${PR_BASE_SHA:-}" ] || [ -z "${PR_HEAD_SHA:-}" ]; then
+              echo "::error::Missing PR_BASE_SHA or PR_HEAD_SHA for pull_request event."
+              exit 1
+            fi
+            added_pr_assets="$(git diff --name-only "${PR_BASE_SHA}...${PR_HEAD_SHA}" -- pr-assets || true)"
+            if [ -n "$added_pr_assets" ]; then
+              echo "::error::Pull request modifies forbidden pr-assets/ paths:"
+              echo "$added_pr_assets"
+              exit 1
+            fi
+          fi
+
+      - name: Verify legitimate client binary assets remain intact
+        run: |
+          set -euo pipefail
+          asset_count="$(git ls-files client/ | grep -Ec '\.(png|jpg|jpeg|webp|ico|wav|mp3|ogg|mp4|gif|svg|ttf|otf)$' || true)"
+          echo "Tracked client binary assets: ${asset_count}"
+          if [ "${asset_count}" -lt 55 ]; then
+            echo "::error::Expected at least 55 tracked legitimate binary assets under client/ (found ${asset_count}). Do not remove brand images or synthesized alert tones."
+            exit 1
+          fi
+
+  pr-verification-media:
+    name: Publish Ephemeral PR Verification Media
+    runs-on: ubuntu-latest
+    needs: pr-media-guardrail
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    env:
+      # Synthetic-only fixtures: never use live operator emails, real facility addresses, or production tokens.
+      PR_MEDIA_DIR: /tmp/pr-verification-media
+      MAX_CAPTURE_BYTES: "10485760"
+      ARTIFACT_RETENTION_DAYS: "7"
+      ADMIN_API_KEY: synthetic_ci_verification_key
+      ALLOW_TEST_TOKENS: "true"
+      BOOTSTRAP_ADMIN_EMAIL: ops-demo@example.invalid
+      CRON_INTERVAL_MS: "99999999"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Prepare ephemeral media staging directory
+        run: |
+          set -euo pipefail
+          rm -rf "${PR_MEDIA_DIR}"
+          mkdir -p "${PR_MEDIA_DIR}"
+
+      - name: Validate media extensions, capture size caps, and clean Git tree
+        id: media_audit
+        run: |
+          set -euo pipefail
+          # Enforce strict file size cap (10 MiB per capture) and allow only .mp4, .webp, and .png captures.
+          manifest_file="${PR_MEDIA_DIR}/manifest.json"
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const mediaDir = process.env.PR_MEDIA_DIR;
+            const maxBytes = Number(process.env.MAX_CAPTURE_BYTES || 10485760);
+            const allowedExt = new Set([".mp4", ".webp", ".png"]);
+            const files = [];
+
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  walk(full);
+                } else if (entry.isFile() && entry.name !== "manifest.json") {
+                  const ext = path.extname(entry.name).toLowerCase();
+                  if (!allowedExt.has(ext)) {
+                    throw new Error(`Disallowed media extension "${ext}" for ${entry.name}. Only .mp4, .webp, and .png are permitted.`);
+                  }
+                  const size = fs.statSync(full).size;
+                  if (size > maxBytes) {
+                    throw new Error(`Capture "${entry.name}" (${size} bytes) exceeds MAX_CAPTURE_BYTES (${maxBytes} bytes).`);
+                  }
+                  files.push({
+                    name: path.relative(mediaDir, full).replace(/\\/g, "/"),
+                    sizeBytes: size
+                  });
+                }
+              }
+            }
+
+            if (fs.existsSync(mediaDir)) walk(mediaDir);
+            fs.writeFileSync(path.join(mediaDir, "manifest.json"), JSON.stringify({ files, retentionDays: Number(process.env.ARTIFACT_RETENTION_DAYS || 7) }, null, 2));
+            console.log(`Validated ${files.length} ephemeral capture file(s).`);
+          '
+
+          file_count="$(node -e 'const m = require(process.env.PR_MEDIA_DIR + "/manifest.json"); console.log(m.files.length);')"
+          echo "file_count=${file_count}" >> "$GITHUB_OUTPUT"
+
+          # Guarantee zero Git commits or working-tree mutations were introduced for media.
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Working tree is dirty after verification media step. Media must stay outside Git."
+            git status --short
+            exit 1
+          fi
+
+      - name: Upload ephemeral PR verification media artifact
+        if: steps.media_audit.outputs.file_count != '0'
+        id: upload_media
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pr-verification-media-${{ github.event.pull_request.number || github.run_id }}
+          path: |
+            /tmp/pr-verification-media/**/*.png
+            /tmp/pr-verification-media/**/*.webp
+            /tmp/pr-verification-media/**/*.mp4
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Post or update PR comment with ephemeral artifact summary
+        if: >-
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'workflow_dispatch' && inputs.pr_number != '')
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          ARTIFACT_URL: ${{ steps.upload_media.outputs.artifact-url }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const marker = "<!-- pr-verification-media-summary -->";
+            let prNumber;
+            if (context.payload.pull_request) {
+              prNumber = context.payload.pull_request.number;
+            } else {
+              const rawPrNumber = (process.env.INPUT_PR_NUMBER || "").trim();
+              if (!rawPrNumber) return;
+              if (!/^[1-9]\d*$/.test(rawPrNumber)) {
+                core.setFailed(
+                  `Invalid pr_number input "${rawPrNumber}". Expected a positive integer.`
+                );
+                return;
+              }
+              prNumber = Number(rawPrNumber);
+            }
+            if (!prNumber) return;
+
+            const manifestPath = `${process.env.PR_MEDIA_DIR}/manifest.json`;
+            const manifest = fs.existsSync(manifestPath)
+              ? JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+              : { files: [], retentionDays: 7 };
+
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const artifactName = `pr-verification-media-${prNumber}`;
+            const artifactUrl = process.env.ARTIFACT_URL || `${runUrl}#artifacts`;
+
+            const lines = [
+              marker,
+              "### Ephemeral PR Verification Media",
+              "",
+              `- **Workflow run**: [Actions Run #${context.runNumber}](${runUrl})`,
+              `- **Retention policy**: Automatically expires after **${manifest.retentionDays} days** (<= 14 days)`,
+              "- **Git hygiene**: Zero Git commits added for media (`stitch/pr-assets` and `pr-assets/` are blocked).",
+              "- **Privacy**: Generated strictly with synthetic test fixtures (no live operator emails, real facility addresses, or API tokens)."
+            ];
+
+            if (manifest.files.length > 0) {
+              lines.push(`- **Artifact bundle**: [\`${artifactName}\`](${artifactUrl})`);
+              lines.push("");
+              lines.push("| Capture | Size (KiB) |");
+              lines.push("| :--- | ---: |");
+              for (const f of manifest.files) {
+                lines.push(`| \`${f.name}\` | ${(f.sizeBytes / 1024).toFixed(1)} |`);
+              }
+            } else {
+              lines.push("- **Captures**: No `.mp4`, `.webp`, or `.png` captures were produced in this run. Attach screenshots directly to the PR description or stage synthetic captures in `/tmp/pr-verification-media` during CI.");
+            }
+
+            const body = lines.join("\n");
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+              per_page: 100
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+                body
+              });
+            }

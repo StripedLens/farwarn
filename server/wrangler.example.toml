@@ -1,0 +1,32 @@
+name = "region-alerts-worker"
+main = "src/index.js"
+compatibility_date = "2024-04-05"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Non-secret public configuration only.
+# Store API tokens and secrets via `wrangler secret put <NAME>` — never commit secrets under [vars].
+ALLOWED_ORIGIN = "https://alerts.yourdomain.com"
+NWS_CONTACT_EMAIL = "alerts@yourdomain.com"
+NWS_USER_AGENT = "(RegionAlertsMissionControl/2.0, alerts@yourdomain.com)"
+
+[[kv_namespaces]]
+binding = "HAZARD_KV"
+id = "HAZARD_KV_ID_PLACEHOLDER"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Optional: Cloudflare Queues for offloading per-user alert dispatch from cron.
+# When omitted, the Worker automatically falls back to inline per-user dispatch.
+# [[queues.producers]]
+# binding = "DISPATCH_QUEUE"
+# queue = "region-alerts-dispatch"
+#
+# [[queues.consumers]]
+# queue = "region-alerts-dispatch"
+# max_batch_size = 10
+# max_batch_timeout = 5
+# max_retries = 3
+# dead_letter_queue = "region-alerts-dispatch-dlq"
+

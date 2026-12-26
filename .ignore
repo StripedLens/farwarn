@@ -1,0 +1,24 @@
+# .ignore - Token Reduction & Search Noise Filter
+# Used by ripgrep, fd, and graft to skip generated artifacts and large bundled assets
+
+server/src/ui.js
+build/
+client/build/
+client/.dart_tool/
+client/android/.gradle/
+client/ios/Pods/
+client/windows/flutter/ephemeral/
+client/linux/flutter/ephemeral/
+.dart_tool/
+dist/
+node_modules/
+prebeta-archive/
+data/
+.wrangler/
+*.log
+
+# graft's cards are gitignored but should stay greppable: ripgrep reads
+# .ignore before .gitignore, so this re-admits the tree to search only.
+!graft/
+graft/.cache/
+graft/.graph/

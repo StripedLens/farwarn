@@ -1,0 +1,143 @@
+name: Auto-Delete pr-assets Branches
+
+on:
+  push:
+    branches:
+      - "stitch/pr-assets"
+      - "**/pr-assets*"
+      - "pr-assets*"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Verify reachability without deleting matching pr-assets remote branches"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: cleanup-pr-assets-branch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  delete-pr-assets-branch:
+    name: Verify Reachability & Auto-Delete pr-assets Refs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main with full history and tags
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Verify reachability and delete matching pr-assets remote branches
+        env:
+          DRY_RUN: ${{ inputs.dry_run == true }}
+          TRIGGER_EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+
+          git fetch origin +refs/heads/main:refs/remotes/origin/main --tags
+
+          matching_refs="$(git ls-remote --heads origin '*pr-assets*' | sort -u)"
+
+          {
+            echo "## PR Assets Branch Cleanup Summary"
+            echo ""
+            echo "- **Trigger**: \`${TRIGGER_EVENT}\`"
+            echo "- **Mode**: \`$([ "${DRY_RUN}" = "true" ] && echo "dry-run" || echo "auto-delete")\`"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "$matching_refs" ]; then
+            echo "No remote branches matching '*pr-assets*' exist."
+            {
+              echo "No remote branches matching \`*pr-assets*\` were found (\`git ls-remote --heads origin '*pr-assets*'\` returned empty output)."
+              echo ""
+              echo "> **Note**: Upload PR verification recordings and screenshots as ephemeral GitHub Actions artifacts via [\`.github/workflows/pr-verification.yml\`](.github/workflows/pr-verification.yml) (7-day retention, 10 MiB cap, synthetic fixtures only) instead of pushing to Git branches."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          {
+            echo "| Remote Ref | Unreachable Commits | Status |"
+            echo "| :--- | ---: | :--- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          had_protected=0
+          deleted_count=0
+
+          while IFS=$'\t' read -r _sha ref; do
+            [ -n "$ref" ] || continue
+            branch="${ref#refs/heads/}"
+
+            if [ "$branch" = "main" ]; then
+              echo "::error::Aborting: refusing to evaluate protected branch 'main'."
+              echo "| \`origin/${branch}\` | - | Skipped (protected \`main\` branch) |" >> "$GITHUB_STEP_SUMMARY"
+              had_protected=1
+              continue
+            fi
+
+            git fetch origin "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+
+            # Confirm main and all tags do not contain the tip of this branch.
+            tags_containing="$(git tag --contains "refs/remotes/origin/${branch}")"
+            if [ -n "$tags_containing" ]; then
+              tags_inline="$(echo "$tags_containing" | tr '\n' ' ' | xargs)"
+              echo "::error::Aborting deletion of origin/${branch}: release tag(s) reference it: ${tags_inline}"
+              echo "| \`origin/${branch}\` | - | Skipped (referenced by tag: \`${tags_inline}\`) |" >> "$GITHUB_STEP_SUMMARY"
+              had_protected=1
+              continue
+            fi
+
+            if git merge-base --is-ancestor "refs/remotes/origin/${branch}" origin/main; then
+              echo "::error::Aborting deletion of origin/${branch}: origin/main references it."
+              echo "| \`origin/${branch}\` | - | Skipped (ancestor of \`origin/main\`) |" >> "$GITHUB_STEP_SUMMARY"
+              had_protected=1
+              continue
+            fi
+
+            commit_count="$(git rev-list --count "origin/main..refs/remotes/origin/${branch}")"
+            echo "Verified ${commit_count} commit(s) on origin/${branch} are unreachable from origin/main and all release tags."
+
+            if [ "${DRY_RUN}" = "true" ]; then
+              echo "[dry-run] Would delete remote branch origin/${branch} (${commit_count} commit(s))."
+              echo "| \`origin/${branch}\` | ${commit_count} | Dry-run (verified unreachable; not deleted) |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+
+            git push origin --delete "${branch}"
+
+            remaining="$(git ls-remote --heads origin "refs/heads/${branch}")"
+            if [ -n "$remaining" ]; then
+              echo "::error::Expected empty output from 'git ls-remote --heads origin refs/heads/${branch}', got: ${remaining}"
+              echo "| \`origin/${branch}\` | ${commit_count} | Failed (ref still present after delete) |" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+
+            echo "Confirmed: deleted origin/${branch} (${commit_count} commit(s)) and verified 'git ls-remote' returned empty output."
+            echo "| \`origin/${branch}\` | ${commit_count} | Deleted (verified empty via \`git ls-remote\`) |" >> "$GITHUB_STEP_SUMMARY"
+            deleted_count=$((deleted_count + 1))
+          done <<< "$matching_refs"
+
+          {
+            echo ""
+            if [ "${DRY_RUN}" = "true" ]; then
+              echo "Dry-run complete. No remote refs were deleted."
+            else
+              echo "Deleted **${deleted_count}** matching \`pr-assets\` remote branch(es)."
+            fi
+            echo ""
+            echo "> **Reminder**: Do not push browser recordings or screenshots to Git branches. Use ephemeral GitHub Actions artifacts in [\`.github/workflows/pr-verification.yml\`](.github/workflows/pr-verification.yml) (7-day retention, 10 MiB per-capture cap, synthetic fixtures only)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$had_protected" -ne 0 ]; then
+            exit 1
+          fi
