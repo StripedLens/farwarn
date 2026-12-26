@@ -127,6 +127,7 @@ const CLICK_ACTIONS = {
   // Admin: Unified 4-Screen Settings
   s4DiscardAll: () => window.s4DiscardAll?.(),
   s4SaveAll: () => window.s4SaveAll?.(),
+  s4OpenUsersAccessPolicy: () => window.s4OpenUsersAccessPolicy?.(),
   s4SwitchTab: (el) => window.s4SwitchTab?.(el.dataset.actionArg),
   s4SwitchTabAndOpenLevels: () => {
     window.s4SwitchTab?.("alerts");

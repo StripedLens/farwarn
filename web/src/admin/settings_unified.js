@@ -6,6 +6,7 @@
 //   4. Dispatchers (Admin)   -> GET/PUT /api/admin/dispatchers + POST /api/admin/dispatchers/:id/test
 
 import { apiRequest } from "../core/api.js";
+import { showConfirmDialog } from "../core/dialogs.js";
 import { state } from "../core/state.js";
 import { escapeHtml, showToast } from "../core/utils.js";
 import { POSTURE_PRESETS, previewLevelTone, renderAlertsFeedList, renderAlertsScreen } from "./settings_alerts.js";
@@ -902,7 +903,8 @@ export async function s4SaveAll() {
       ops.push(apiRequest("/api/me/contacts", { method: "PUT", body: JSON.stringify({ contacts: s4.userContacts }) }));
     }
     if (s4.dirtySlices.has("feeds")) {
-      ops.push(apiRequest("/api/admin/feeds", { method: "PUT", body: JSON.stringify(s4.systemFeeds) }));
+      const { auth: _omittedAuth, ...feedsPayload } = s4.systemFeeds || {};
+      ops.push(apiRequest("/api/admin/feeds", { method: "PUT", body: JSON.stringify(feedsPayload) }));
     }
     if (s4.dirtySlices.has("dispatchers")) {
       ops.push(apiRequest("/api/admin/dispatchers", { method: "PUT", body: JSON.stringify(s4.systemDispatchers) }));
@@ -913,6 +915,21 @@ export async function s4SaveAll() {
   } catch (err) {
     showToast(`Save failed: ${err.message}`);
   }
+}
+
+export async function s4OpenUsersAccessPolicy() {
+  if (s4.dirtySlices.size > 0) {
+    const confirmed = await showConfirmDialog({
+      title: "Unsaved Settings Changes",
+      message: "You have unsaved changes in Settings. Leave without saving and open the Users tab?",
+      confirmLabel: "Leave Without Saving",
+      cancelLabel: "Stay Here",
+      danger: true
+    });
+    if (!confirmed) return false;
+  }
+  window.activateTab?.("view-users", true);
+  return true;
 }
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -959,4 +976,5 @@ if (typeof window !== "undefined") {
   window.s4ClearSecret = s4ClearSecret;
   window.s4DiscardAll = s4DiscardAll;
   window.s4SaveAll = s4SaveAll;
+  window.s4OpenUsersAccessPolicy = s4OpenUsersAccessPolicy;
 }

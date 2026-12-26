@@ -128,6 +128,7 @@ export function switchMobileMapView(mode) {
 }
 
 if (typeof window !== "undefined") {
+  window.activateTab = activateTab;
   window.switchMobileMapView = switchMobileMapView;
 }
 

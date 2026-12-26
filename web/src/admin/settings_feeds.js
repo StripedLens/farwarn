@@ -177,13 +177,13 @@ export function renderFeedsScreen({
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-inline-title">
-            <h3>System Policy &amp; Outage Threshold</h3>
+            <h3>Feed Outage &amp; Stale Threshold</h3>
             ${renderHelpTrigger({
               id: "section:system-policy",
-              title: "System Policy & Outage Threshold",
-              description:
-                "Sets how long a feed can go without a successful check before it is flagged as stale, and controls how new users can register.",
-              helpText: "Stale feed threshold defaults to 20 minutes."
+              title: "Feed Outage & Stale Threshold",
+              description: "Sets how long a feed can go without a successful check before it is flagged as stale.",
+              helpText:
+                "Stale feed threshold defaults to 20 minutes. User registration policy is managed in the Users tab."
             })}
           </div>
         </div>
@@ -194,27 +194,13 @@ export function renderFeedsScreen({
               ${[5, 10, 15, 20, 30, 45, 60, 90, 120].map((m) => `<option value="${m}" ${Number(systemFeeds?.feedStaleThresholdMinutes ?? 20) === m ? "selected" : ""}>${m} minutes</option>`).join("")}
             </select>
           </label>
-          <label class="s4-field">
-            <span>Registration Policy</span>
-            <select data-change-action="s4UpdateAdminFeedFieldValue" data-action-arg="auth.policy">
-              <option value="invite_only" ${systemFeeds?.auth?.policy === "invite_only" ? "selected" : ""}>Invite Only</option>
-              <option value="domain_whitelist" ${systemFeeds?.auth?.policy === "domain_whitelist" ? "selected" : ""}>Domain Whitelist</option>
-              <option value="open" ${systemFeeds?.auth?.policy === "open" ? "selected" : ""}>Open Registration</option>
-            </select>
-          </label>
-          ${
-            systemFeeds?.auth?.policy === "domain_whitelist"
-              ? `
-          <label class="s4-field">
-            <span>Allowed Email Domains (comma-separated)</span>
-            <input type="text" class="s4-input-mono" placeholder="company.com, hospital.org" value="${escapeHtml(systemFeeds?.auth?.allowedDomains || "")}" data-change-action="s4UpdateAdminFeedFieldValue" data-action-arg="auth.allowedDomains">
-          </label>
-          `
-              : ""
-          }
         </div>
+        <p class="s4-muted s4-mt-sm">
+          User registration and sign-in access policy are managed exclusively in the Users tab.
+        </p>
         <div class="s4-row-actions">
           <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="openExportSettingsModal">Export Config Snapshot</button>
+          <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="s4OpenUsersAccessPolicy">Manage Access Policy in Users &rarr;</button>
         </div>
       </div>
     </section>
