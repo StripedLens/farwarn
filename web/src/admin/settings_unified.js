@@ -36,8 +36,31 @@ const s4 = {
   showLevelEditor: false,
   dirtySlices: new Set(),
   testResults: {},
-  testingKeys: new Set()
+  testingKeys: new Set(),
+  loadErrors: { feeds: null, dispatchers: null },
+  retryingSlices: new Set(),
+  savingAll: false,
+  pendingMutations: new Set()
 };
+
+const SLICE_LABELS = Object.freeze({
+  alerts: "Alerts",
+  contacts: "Dispatch",
+  feeds: "Feed Endpoints",
+  dispatchers: "Dispatchers"
+});
+
+export function hasUnsavedSettingsChanges() {
+  return s4.dirtySlices.size > 0;
+}
+
+export function getDirtySettingsSlices() {
+  return Array.from(s4.dirtySlices);
+}
+
+export function getDirtySettingsLabels() {
+  return Array.from(s4.dirtySlices).map((slice) => SLICE_LABELS[slice] || slice);
+}
 
 const TAB_META = Object.freeze({
   alerts: {
@@ -114,24 +137,45 @@ function getEffectiveFeedStatus() {
 
 function buildStickyBarHtml(dirtyCount) {
   if (dirtyCount <= 0) return "";
+  const disabledAttr = s4.savingAll ? "disabled" : "";
   return `
     <div class="s4-sticky-bar" role="status">
       <span><strong>${dirtyCount}</strong> section${dirtyCount > 1 ? "s" : ""} modified</span>
       <div class="s4-row-actions-inline">
-        <button type="button" class="s4-btn-ghost" data-click-action="s4DiscardAll">Discard</button>
-        <button type="button" class="s4-btn-primary" data-click-action="s4SaveAll">Save Changes</button>
+        <button type="button" class="s4-btn-ghost" data-click-action="s4DiscardAll" ${disabledAttr}>Discard</button>
+        <button type="button" class="s4-btn-primary" data-click-action="s4SaveAll" ${disabledAttr}>${s4.savingAll ? "Saving…" : "Save Changes"}</button>
       </div>
     </div>
   `;
 }
 
 function buildHeaderActionsHtml(dirtyCount, meta) {
+  const disabledAttr = s4.savingAll ? "disabled" : "";
   return `
-    ${dirtyCount > 0 ? `<button type="button" class="s4-btn-ghost" data-click-action="s4DiscardAll">Discard</button>` : ""}
-    <button type="button" class="s4-btn-primary ${dirtyCount > 0 ? "is-dirty" : ""}" data-click-action="s4SaveAll">
-      ${dirtyCount > 0 ? `<span class="s4-dirty-dot" aria-hidden="true"></span>` : ""}${meta.saveLabel}
+    ${dirtyCount > 0 ? `<button type="button" class="s4-btn-ghost" data-click-action="s4DiscardAll" ${disabledAttr}>Discard</button>` : ""}
+    <button type="button" class="s4-btn-primary ${dirtyCount > 0 ? "is-dirty" : ""}" data-click-action="s4SaveAll" ${disabledAttr}>
+      ${dirtyCount > 0 ? `<span class="s4-dirty-dot" aria-hidden="true"></span>` : ""}${s4.savingAll ? "Saving…" : meta.saveLabel}
     </button>
   `;
+}
+
+function buildAdminLoadErrorBannersHtml() {
+  const entries = [
+    { key: "feeds", label: "Feed Endpoints", err: s4.loadErrors.feeds },
+    { key: "dispatchers", label: "Dispatchers", err: s4.loadErrors.dispatchers }
+  ].filter((item) => Boolean(item.err));
+  if (entries.length === 0) return "";
+  return entries
+    .map((item) => {
+      const retrying = s4.retryingSlices.has(item.key);
+      return `
+        <div class="s4-banner-warn s4-load-error-banner" role="alert" data-s4-load-error="${item.key}">
+          <span class="s4-load-error-copy">Unable to load ${escapeHtml(item.label)}: ${escapeHtml(item.err)}</span>
+          <button type="button" class="s4-btn-secondary s4-btn-compact s4-banner-retry-btn" data-click-action="s4RetryLoadSlice" data-action-arg="${item.key}" ${retrying ? "disabled" : ""}>${retrying ? "Retrying…" : "Retry"}</button>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function patchDirtyChrome() {
@@ -214,45 +258,114 @@ function markDirty(slice) {
   render4ScreenSettings();
 }
 
-export async function load4ScreenSettings() {
+export async function load4ScreenSettings({ force = false } = {}) {
   const root = document.getElementById("settings-4screen-root");
   if (!root) return;
   try {
     const admin = isAdminUser();
-    const [alertsRes, contactsRes, feedsRes, dispRes] = await Promise.all([
+    const fetchOptionalAdminSlice = async (url) => {
+      try {
+        const data = await apiRequest(url);
+        return { data, error: null };
+      } catch (err) {
+        return { data: null, error: String(err?.message || err || "Request failed") };
+      }
+    };
+
+    const [alertsRes, contactsRes, feedsOutcome, dispOutcome] = await Promise.all([
       apiRequest("/api/me/alerts"),
       apiRequest("/api/me/contacts"),
-      admin ? apiRequest("/api/admin/feeds").catch(() => null) : Promise.resolve(null),
-      admin ? apiRequest("/api/admin/dispatchers").catch(() => null) : Promise.resolve(null)
+      admin ? fetchOptionalAdminSlice("/api/admin/feeds") : Promise.resolve({ data: null, error: null }),
+      admin ? fetchOptionalAdminSlice("/api/admin/dispatchers") : Promise.resolve({ data: null, error: null })
     ]);
 
-    s4.userAlerts = alertsRes?.alerts || {};
-    s4.origUserAlerts = JSON.parse(JSON.stringify(s4.userAlerts));
+    if (force || !s4.dirtySlices.has("alerts") || !s4.userAlerts) {
+      s4.userAlerts = alertsRes?.alerts || {};
+      s4.origUserAlerts = JSON.parse(JSON.stringify(s4.userAlerts));
+    }
     s4.feedStatus = alertsRes?.feedStatus || null;
     s4.catalog = Array.isArray(alertsRes?.feedCatalog) ? alertsRes.feedCatalog : [];
     s4.soundCatalog = Array.isArray(alertsRes?.soundCatalog) ? alertsRes.soundCatalog : [];
-    s4.userContacts = contactsRes?.contacts || {};
-    s4.origUserContacts = JSON.parse(JSON.stringify(s4.userContacts));
+
+    if (force || !s4.dirtySlices.has("contacts") || !s4.userContacts) {
+      s4.userContacts = contactsRes?.contacts || {};
+      s4.origUserContacts = JSON.parse(JSON.stringify(s4.userContacts));
+    }
     s4.dispatcherAvailability = contactsRes?.dispatcherAvailability || {};
 
-    if (feedsRes?.feeds) {
-      s4.systemFeeds = feedsRes.feeds;
-      s4.origSystemFeeds = JSON.parse(JSON.stringify(feedsRes.feeds));
-    }
-    if (dispRes?.dispatchers) {
-      s4.systemDispatchers = dispRes.dispatchers;
-      s4.origSystemDispatchers = JSON.parse(JSON.stringify(dispRes.dispatchers));
+    if (admin) {
+      s4.loadErrors.feeds = feedsOutcome.error;
+      if (feedsOutcome.data?.feeds && (force || !s4.dirtySlices.has("feeds") || !s4.systemFeeds)) {
+        s4.systemFeeds = feedsOutcome.data.feeds;
+        s4.origSystemFeeds = JSON.parse(JSON.stringify(feedsOutcome.data.feeds));
+      }
+
+      s4.loadErrors.dispatchers = dispOutcome.error;
+      if (dispOutcome.data?.dispatchers && (force || !s4.dirtySlices.has("dispatchers") || !s4.systemDispatchers)) {
+        s4.systemDispatchers = dispOutcome.data.dispatchers;
+        s4.origSystemDispatchers = JSON.parse(JSON.stringify(dispOutcome.data.dispatchers));
+      }
+    } else {
+      s4.loadErrors.feeds = null;
+      s4.loadErrors.dispatchers = null;
     }
 
-    s4.dirtySlices.clear();
+    if (force) {
+      s4.dirtySlices.clear();
+    }
     s4.loaded = true;
     render4ScreenSettings();
   } catch (err) {
     const banner = document.createElement("div");
     banner.className = "s4-banner-warn";
+    banner.setAttribute?.("role", "alert");
     banner.textContent = `Unable to load unified settings: ${String(err?.message || err)}`;
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "s4-btn-secondary s4-btn-compact s4-banner-retry-btn";
+    retryBtn.textContent = "Retry";
+    retryBtn.addEventListener?.("click", () => {
+      retryBtn.disabled = true;
+      retryBtn.textContent = "Retrying…";
+      load4ScreenSettings({ force });
+    });
+    banner.appendChild(retryBtn);
     root.textContent = "";
     root.appendChild(banner);
+  }
+}
+
+export async function s4RetryLoadSlice(slice) {
+  if (slice !== "feeds" && slice !== "dispatchers") {
+    return load4ScreenSettings();
+  }
+  if (s4.retryingSlices.has(slice)) return;
+  s4.retryingSlices.add(slice);
+  render4ScreenSettings();
+  try {
+    if (slice === "feeds") {
+      const res = await apiRequest("/api/admin/feeds");
+      s4.loadErrors.feeds = null;
+      if (res?.feeds && (!s4.dirtySlices.has("feeds") || !s4.systemFeeds)) {
+        s4.systemFeeds = res.feeds;
+        s4.origSystemFeeds = JSON.parse(JSON.stringify(res.feeds));
+      }
+      showToast("Feed Endpoints loaded.");
+    } else {
+      const res = await apiRequest("/api/admin/dispatchers");
+      s4.loadErrors.dispatchers = null;
+      if (res?.dispatchers && (!s4.dirtySlices.has("dispatchers") || !s4.systemDispatchers)) {
+        s4.systemDispatchers = res.dispatchers;
+        s4.origSystemDispatchers = JSON.parse(JSON.stringify(res.dispatchers));
+      }
+      showToast("Dispatchers loaded.");
+    }
+  } catch (err) {
+    s4.loadErrors[slice] = String(err?.message || err || "Request failed");
+    showToast(`Failed to reload ${SLICE_LABELS[slice] || slice}: ${s4.loadErrors[slice]}`);
+  } finally {
+    s4.retryingSlices.delete(slice);
+    render4ScreenSettings();
   }
 }
 
@@ -444,16 +557,20 @@ export function render4ScreenSettings() {
       expandedFeedConfigId: s4.expandedFeedConfigId,
       liveFeedStatus: state.currentFeedStatus?.feeds || null,
       testResults: s4.testResults,
-      testingKeys: s4.testingKeys
+      testingKeys: s4.testingKeys,
+      pendingMutations: s4.pendingMutations
     });
   } else if (s4.activeTab === "dispatchers") {
     bodyHtml = renderDispatchersScreen({
       systemDispatchers: s4.systemDispatchers,
       expandedDispatcherId: s4.expandedDispatcherId,
       testResults: s4.testResults,
-      testingKeys: s4.testingKeys
+      testingKeys: s4.testingKeys,
+      pendingMutations: s4.pendingMutations
     });
   }
+
+  const adminErrorBanners = admin ? buildAdminLoadErrorBannersHtml() : "";
 
   const dirtyCount = s4.dirtySlices.size;
   const stickyBar = buildStickyBarHtml(dirtyCount);
@@ -512,7 +629,7 @@ export function render4ScreenSettings() {
             <p class="s4-rail-info-note">${meta.railNote}</p>
           </div>
         </aside>
-        <div class="s4-main">${bodyHtml}</div>
+        <div class="s4-main">${adminErrorBanners}${bodyHtml}</div>
       </div>
       <div id="s4-help-popover" class="s4-help-popover" role="dialog" aria-labelledby="s4-help-popover-title" aria-modal="false" hidden></div>
     </div>
@@ -787,6 +904,10 @@ export async function s4TestDispatcher(id) {
 }
 
 export async function s4SaveSecret(scope, fieldPath, inputId) {
+  const saveKey = `save:${scope}:${fieldPath}`;
+  const clearKey = `clear:${scope}:${fieldPath}`;
+  if (s4.pendingMutations.has(saveKey) || s4.pendingMutations.has(clearKey)) return;
+
   const el = document.getElementById(inputId);
   const val = el?.value?.trim();
   if (!val) {
@@ -795,6 +916,8 @@ export async function s4SaveSecret(scope, fieldPath, inputId) {
   }
   const payload = {};
   setNested(payload, fieldPath, { value: val });
+  s4.pendingMutations.add(saveKey);
+  render4ScreenSettings();
   try {
     const endpoint = scope === "feed" ? "/api/admin/feeds" : "/api/admin/dispatchers";
     const res = await apiRequest(endpoint, { method: "PUT", body: JSON.stringify(payload) });
@@ -802,13 +925,18 @@ export async function s4SaveSecret(scope, fieldPath, inputId) {
     mergeSecretStatusIntoSlice(scope, serverSlice, [fieldPath]);
     if (el) el.value = "";
     showToast("Credential saved securely (write-only).");
-    render4ScreenSettings();
   } catch (err) {
     showToast(`Failed to save credential: ${err.message}`);
+  } finally {
+    s4.pendingMutations.delete(saveKey);
+    render4ScreenSettings();
   }
 }
 
 export async function s4SaveSesSecrets() {
+  const saveKey = "save:dispatcher:email.ses";
+  if (s4.pendingMutations.has(saveKey)) return;
+
   const keyEl = document.getElementById("s4-secret-ses-key");
   const secEl = document.getElementById("s4-secret-ses-sec");
   const keyVal = keyEl?.value?.trim();
@@ -820,6 +948,8 @@ export async function s4SaveSesSecrets() {
   const emailPayload = {};
   if (keyVal) emailPayload.sesKeyId = { value: keyVal };
   if (secVal) emailPayload.sesSecret = { value: secVal };
+  s4.pendingMutations.add(saveKey);
+  render4ScreenSettings();
   try {
     const res = await apiRequest("/api/admin/dispatchers", {
       method: "PUT",
@@ -829,9 +959,11 @@ export async function s4SaveSesSecrets() {
     if (keyEl && keyVal) keyEl.value = "";
     if (secEl && secVal) secEl.value = "";
     showToast("SES credentials saved securely (write-only).");
-    render4ScreenSettings();
   } catch (err) {
     showToast(`Failed to save SES credentials: ${err.message}`);
+  } finally {
+    s4.pendingMutations.delete(saveKey);
+    render4ScreenSettings();
   }
 }
 
@@ -852,6 +984,15 @@ export async function s4SaveSecretBatch(scope, entries = []) {
     showToast("Paste a credential value first.");
     return;
   }
+  const keys = submittedPaths.map((p) => `save:${scope}:${p}`);
+  if (
+    keys.some((k) => s4.pendingMutations.has(k)) ||
+    submittedPaths.some((p) => s4.pendingMutations.has(`clear:${scope}:${p}`))
+  ) {
+    return;
+  }
+  for (const k of keys) s4.pendingMutations.add(k);
+  render4ScreenSettings();
   try {
     const endpoint = scope === "feed" ? "/api/admin/feeds" : "/api/admin/dispatchers";
     const res = await apiRequest(endpoint, { method: "PUT", body: JSON.stringify(payload) });
@@ -861,28 +1002,39 @@ export async function s4SaveSecretBatch(scope, entries = []) {
       if (el) el.value = "";
     }
     showToast("Credentials saved securely (write-only).");
-    render4ScreenSettings();
   } catch (err) {
     showToast(`Failed to save credentials: ${err.message}`);
+  } finally {
+    for (const k of keys) s4.pendingMutations.delete(k);
+    render4ScreenSettings();
   }
 }
 
 export async function s4ClearSecret(scope, fieldPath) {
+  const saveKey = `save:${scope}:${fieldPath}`;
+  const clearKey = `clear:${scope}:${fieldPath}`;
+  if (s4.pendingMutations.has(saveKey) || s4.pendingMutations.has(clearKey)) return;
+
   const payload = {};
   setNested(payload, fieldPath, { clear: true });
+  s4.pendingMutations.add(clearKey);
+  render4ScreenSettings();
   try {
     const endpoint = scope === "feed" ? "/api/admin/feeds" : "/api/admin/dispatchers";
     const res = await apiRequest(endpoint, { method: "PUT", body: JSON.stringify(payload) });
     const serverSlice = scope === "feed" ? res?.feeds : res?.dispatchers;
     mergeSecretStatusIntoSlice(scope, serverSlice, [fieldPath]);
     showToast("Saved credential cleared.");
-    render4ScreenSettings();
   } catch (err) {
     showToast(`Failed to clear credential: ${err.message}`);
+  } finally {
+    s4.pendingMutations.delete(clearKey);
+    render4ScreenSettings();
   }
 }
 
 export function s4DiscardAll() {
+  if (s4.savingAll) return;
   if (s4.origUserAlerts) s4.userAlerts = JSON.parse(JSON.stringify(s4.origUserAlerts));
   if (s4.origUserContacts) s4.userContacts = JSON.parse(JSON.stringify(s4.origUserContacts));
   if (s4.origSystemFeeds) s4.systemFeeds = JSON.parse(JSON.stringify(s4.origSystemFeeds));
@@ -893,6 +1045,9 @@ export function s4DiscardAll() {
 }
 
 export async function s4SaveAll() {
+  if (s4.savingAll) return false;
+  s4.savingAll = true;
+  render4ScreenSettings();
   try {
     const ops = [];
     if (s4.dirtySlices.has("alerts")) {
@@ -908,10 +1063,18 @@ export async function s4SaveAll() {
       ops.push(apiRequest("/api/admin/dispatchers", { method: "PUT", body: JSON.stringify(s4.systemDispatchers) }));
     }
     await Promise.all(ops);
-    await load4ScreenSettings();
+    s4.savingAll = false;
+    await load4ScreenSettings({ force: true });
     showToast("Settings saved.");
+    return true;
   } catch (err) {
-    showToast(`Save failed: ${err.message}`);
+    showToast(`Save failed: ${err.message}`, "error");
+    return false;
+  } finally {
+    if (s4.savingAll) {
+      s4.savingAll = false;
+      render4ScreenSettings();
+    }
   }
 }
 
@@ -959,4 +1122,5 @@ if (typeof window !== "undefined") {
   window.s4ClearSecret = s4ClearSecret;
   window.s4DiscardAll = s4DiscardAll;
   window.s4SaveAll = s4SaveAll;
+  window.s4RetryLoadSlice = s4RetryLoadSlice;
 }

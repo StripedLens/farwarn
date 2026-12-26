@@ -2,17 +2,27 @@
 // Shared Promise-based accessible modal dialogs (confirm, prompt, read-only copy).
 
 import { showToast } from "./utils.js";
-import { openModal, closeModal } from "./modal.js";
+import { openModal, closeModal, updateModalOptions } from "./modal.js";
 
 let activeDialogCleanup = null;
 
 function openSharedDialog(config) {
+  const defaultDismiss =
+    config.mode === "confirm"
+      ? false
+      : config.mode === "prompt"
+        ? null
+        : config.mode === "unsaved"
+          ? "stay"
+          : undefined;
+
   if (typeof document === "undefined") {
-    return Promise.resolve(config.mode === "confirm" ? false : config.mode === "prompt" ? null : undefined);
+    return Promise.resolve(defaultDismiss);
   }
 
   const overlay = document.getElementById("modal-shared-dialog");
   const titleEl = document.getElementById("shared-dialog-title");
+  const iconEl = document.getElementById("shared-dialog-icon");
   const messageEl = document.getElementById("shared-dialog-message");
   const formEl = document.getElementById("shared-dialog-form");
   const inputWrap = document.getElementById("shared-dialog-input-wrap");
@@ -20,12 +30,14 @@ function openSharedDialog(config) {
   const textareaWrap = document.getElementById("shared-dialog-textarea-wrap");
   const textareaEl = document.getElementById("shared-dialog-textarea");
   const errorEl = document.getElementById("shared-dialog-error");
+  const actionsEl = document.getElementById("shared-dialog-actions");
   const cancelBtn = document.getElementById("shared-dialog-cancel-btn");
+  const secondaryBtn = document.getElementById("shared-dialog-secondary-btn");
   const confirmBtn = document.getElementById("shared-dialog-confirm-btn");
   const closeBtn = document.getElementById("shared-dialog-close-btn");
 
   if (!overlay || !titleEl || !messageEl || !formEl || !cancelBtn || !confirmBtn) {
-    return Promise.resolve(config.mode === "confirm" ? false : config.mode === "prompt" ? null : undefined);
+    return Promise.resolve(defaultDismiss);
   }
 
   // Safely dismiss any currently active dialog before opening a new one
@@ -35,22 +47,40 @@ function openSharedDialog(config) {
 
   return new Promise((resolve) => {
     let settled = false;
+    let busy = false;
 
-    const finish = (value, { fromModalClose = false } = {}) => {
+    const setBusy = (isBusy) => {
+      busy = isBusy;
+      cancelBtn.disabled = isBusy;
+      confirmBtn.disabled = isBusy;
+      if (secondaryBtn) secondaryBtn.disabled = isBusy;
+      if (closeBtn) closeBtn.disabled = isBusy;
+      updateModalOptions(overlay, {
+        closeOnEscape: !isBusy,
+        closeOnBackdrop: !isBusy
+      });
+    };
+
+    const finish = (value, { fromModalClose = false, restoreFocus = true } = {}) => {
       if (settled) return;
       settled = true;
       formEl.removeEventListener("submit", onSubmit);
       cancelBtn.removeEventListener("click", onCancel);
+      if (secondaryBtn) secondaryBtn.removeEventListener("click", onSecondary);
       if (closeBtn) closeBtn.removeEventListener("click", onCancel);
       if (inputEl) inputEl.removeEventListener("input", onInputChange);
+      cancelBtn.disabled = false;
+      confirmBtn.disabled = false;
+      if (secondaryBtn) secondaryBtn.disabled = false;
+      if (closeBtn) closeBtn.disabled = false;
       activeDialogCleanup = null;
       if (!fromModalClose) {
-        closeModal(overlay, { invokeOnClose: false });
+        closeModal(overlay, { invokeOnClose: false, restoreFocus });
       }
       resolve(value);
     };
 
-    const dismissValue = config.mode === "confirm" ? false : config.mode === "prompt" ? null : undefined;
+    const dismissValue = defaultDismiss;
 
     activeDialogCleanup = () => finish(dismissValue);
 
@@ -71,10 +101,20 @@ function openSharedDialog(config) {
     // Populate modal content
     titleEl.textContent =
       config.title ||
-      (config.mode === "prompt" ? "Enter Value" : config.mode === "copy" ? "Copy Text" : "Confirm Action");
+      (config.mode === "prompt"
+        ? "Enter Value"
+        : config.mode === "copy"
+          ? "Copy Text"
+          : config.mode === "unsaved"
+            ? "Unsaved Settings Changes"
+            : "Confirm Action");
     messageEl.textContent = config.message || "";
     messageEl.style.display = config.message ? "block" : "none";
     clearError();
+
+    if (iconEl) {
+      iconEl.style.display = config.icon === "warning" ? "inline-flex" : "none";
+    }
 
     // Reset mode-specific fields
     if (inputWrap && inputEl) {
@@ -99,8 +139,29 @@ function openSharedDialog(config) {
     }
 
     // Configure buttons
+    cancelBtn.disabled = false;
+    confirmBtn.disabled = false;
+    if (closeBtn) closeBtn.disabled = false;
     cancelBtn.textContent = config.cancelLabel || (config.mode === "copy" ? "Close" : "Cancel");
     cancelBtn.style.display = "inline-flex";
+
+    if (secondaryBtn) {
+      secondaryBtn.disabled = false;
+      if (config.secondaryLabel) {
+        secondaryBtn.textContent = config.secondaryLabel;
+        secondaryBtn.style.display = "inline-flex";
+      } else {
+        secondaryBtn.style.display = "none";
+      }
+    }
+
+    if (actionsEl?.classList) {
+      if (config.secondaryLabel) {
+        actionsEl.classList.add("is-three-way");
+      } else {
+        actionsEl.classList.remove("is-three-way");
+      }
+    }
 
     confirmBtn.classList.remove("btn-primary", "btn-danger");
     if (config.mode === "copy") {
@@ -111,7 +172,15 @@ function openSharedDialog(config) {
       confirmBtn.textContent = config.confirmLabel || (config.mode === "prompt" ? "Save" : "Confirm");
     }
 
-    const onCancel = () => finish(dismissValue);
+    const onCancel = () => {
+      if (busy) return;
+      finish(dismissValue);
+    };
+
+    const onSecondary = () => {
+      if (busy) return;
+      finish("discard", { restoreFocus: false });
+    };
 
     const onInputChange = () => {
       clearError();
@@ -119,6 +188,31 @@ function openSharedDialog(config) {
 
     const onSubmit = async (e) => {
       e.preventDefault();
+      if (busy) return;
+      if (config.mode === "unsaved") {
+        if (typeof config.onSave === "function") {
+          setBusy(true);
+          const originalLabel = confirmBtn.textContent;
+          confirmBtn.textContent = config.savingLabel || "Saving…";
+          try {
+            const ok = await config.onSave();
+            if (ok) {
+              finish("saved", { restoreFocus: false });
+            } else {
+              confirmBtn.textContent = originalLabel;
+              setBusy(false);
+              finish("stay");
+            }
+          } catch (_) {
+            confirmBtn.textContent = originalLabel;
+            setBusy(false);
+            finish("stay");
+          }
+          return;
+        }
+        finish("save", { restoreFocus: false });
+        return;
+      }
       if (config.mode === "confirm") {
         finish(true);
         return;
@@ -163,6 +257,7 @@ function openSharedDialog(config) {
 
     formEl.addEventListener("submit", onSubmit);
     cancelBtn.addEventListener("click", onCancel);
+    if (secondaryBtn) secondaryBtn.addEventListener("click", onSecondary);
     if (closeBtn) closeBtn.addEventListener("click", onCancel);
     if (inputEl) inputEl.addEventListener("input", onInputChange);
 
@@ -232,5 +327,24 @@ export function showCopyTextDialog(options = {}) {
     text: opts.text ?? "",
     confirmLabel: opts.confirmLabel || "Copy Text",
     cancelLabel: opts.cancelLabel || "Close"
+  });
+}
+
+/**
+ * Show an accessible 3-action confirmation dialog when leaving Settings with unsaved changes.
+ * Resolves to `"saved"` (when onSave succeeds), `"save"` (if no onSave provided), `"discard"`, or `"stay"`.
+ */
+export function showUnsavedSettingsDialog({ dirtySections = [], targetLabel = "another tab", onSave = null } = {}) {
+  const sectionText = Array.isArray(dirtySections) && dirtySections.length > 0 ? dirtySections.join(", ") : "Settings";
+  return openSharedDialog({
+    mode: "unsaved",
+    icon: "warning",
+    title: "Unsaved Settings Changes",
+    message: `You have unsaved edits in ${sectionText}. Save your changes before switching to ${targetLabel}, or discard them to continue.`,
+    cancelLabel: "Stay in Settings",
+    secondaryLabel: "Discard & Leave",
+    confirmLabel: "Save & Leave",
+    savingLabel: "Saving…",
+    onSave
   });
 }

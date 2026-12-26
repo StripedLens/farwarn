@@ -26,7 +26,8 @@ export function renderDispatchersScreen({
   systemDispatchers,
   expandedDispatcherId = null,
   testResults = {},
-  testingKeys = new Set()
+  testingKeys = new Set(),
+  pendingMutations = new Set()
 }) {
   const d = systemDispatchers || {};
   const push = d.push || { configured: false, serviceAccount: {} };
@@ -42,6 +43,9 @@ export function renderDispatchersScreen({
       configureLabel: "Configure"
     });
   const isTestingDisp = (id) => Boolean(testingKeys?.has?.(`dispatcher:${id}`));
+  const isSavingSecret = (field) => Boolean(pendingMutations?.has?.(`save:dispatcher:${field}`));
+  const isClearingSecret = (field) => Boolean(pendingMutations?.has?.(`clear:dispatcher:${field}`));
+  const isSecretBusy = (field) => isSavingSecret(field) || isClearingSecret(field);
 
   const emailCredObj =
     email.provider === "ses"
@@ -86,7 +90,7 @@ export function renderDispatchersScreen({
           ${secretSummaryText("Service Account JSON", push.serviceAccount)}
           <div class="s4-row-actions-inline">
             <button type="button" class="s4-btn-ghost s4-btn-link" data-click-action="s4ToggleDispatcherConfig" data-action-arg="push">${push.serviceAccount?.configured ? "Replace" : "Add Key"}</button>
-            ${push.serviceAccount?.configured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount">Clear</button>` : ""}
+            ${push.serviceAccount?.configured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isClearingSecret("push.serviceAccount") ? "Clearing…" : "Clear"}</button>` : ""}
           </div>
         </div>
 
@@ -100,8 +104,8 @@ export function renderDispatchersScreen({
             </div>
             <textarea id="s4-secret-fcm" aria-label="Mobile Push Service Account JSON" rows="3" placeholder="Paste service account JSON to replace" class="s4-textarea"></textarea>
             <div class="s4-row-actions">
-              <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" data-action-arg3="s4-secret-fcm">Save Key</button>
-              <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount">Clear</button>
+              <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" data-action-arg3="s4-secret-fcm" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isSavingSecret("push.serviceAccount") ? "Saving…" : "Save Key"}</button>
+              <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isClearingSecret("push.serviceAccount") ? "Clearing…" : "Clear"}</button>
             </div>
           </div>
         `
@@ -180,7 +184,7 @@ export function renderDispatchersScreen({
                   <div class="s4-secret-controls">
                     <input type="password" id="s4-secret-ses-key" aria-label="AWS Access Key ID" class="s4-input-mono" placeholder="AWS Access Key ID">
                     <input type="password" id="s4-secret-ses-sec" aria-label="AWS Secret Access Key" class="s4-input-mono" placeholder="AWS Secret Access Key">
-                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSesSecrets">Save SES</button>
+                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSesSecrets" ${isSavingSecret("email.ses") ? "disabled" : ""}>${isSavingSecret("email.ses") ? "Saving…" : "Save SES"}</button>
                   </div>
                 `
                     : ""
@@ -195,7 +199,7 @@ export function renderDispatchersScreen({
                     <label class="s4-field"><span>Password ${secretBadge(email.smtpPass)}</span><input type="password" id="s4-secret-smtp" class="s4-input-mono" placeholder="Replace password"></label>
                   </div>
                   <div class="s4-row-actions">
-                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="email.smtpPass" data-action-arg3="s4-secret-smtp">Save Key</button>
+                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="email.smtpPass" data-action-arg3="s4-secret-smtp" ${isSecretBusy("email.smtpPass") ? "disabled" : ""}>${isSavingSecret("email.smtpPass") ? "Saving…" : "Save Key"}</button>
                   </div>
                 `
                     : ""
@@ -206,8 +210,8 @@ export function renderDispatchersScreen({
                   <div class="s4-secret-row"><label for="s4-secret-${email.provider}">${email.provider.toUpperCase()} API Key</label>${secretBadge(email[`${email.provider}Key`])}</div>
                   <div class="s4-secret-controls">
                     <input type="password" id="s4-secret-${email.provider}" aria-label="${email.provider.toUpperCase()} API Key" class="s4-input-mono" placeholder="Paste new ${email.provider} key">
-                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="email.${email.provider}Key" data-action-arg3="s4-secret-${email.provider}">Save Key</button>
-                    <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="email.${email.provider}Key">Clear</button>
+                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="email.${email.provider}Key" data-action-arg3="s4-secret-${email.provider}" ${isSecretBusy(`email.${email.provider}Key`) ? "disabled" : ""}>${isSavingSecret(`email.${email.provider}Key`) ? "Saving…" : "Save Key"}</button>
+                    <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="email.${email.provider}Key" ${isSecretBusy(`email.${email.provider}Key`) ? "disabled" : ""}>${isClearingSecret(`email.${email.provider}Key`) ? "Clearing…" : "Clear"}</button>
                   </div>
                 `
                     : ""
@@ -299,8 +303,8 @@ export function renderDispatchersScreen({
                   <div class="s4-secret-row"><label for="s4-secret-${g.id}">${escapeHtml(g.credLabel)}</label>${secretBadge(g.secretObj)}</div>
                   <div class="s4-secret-controls">
                     <input type="password" id="s4-secret-${g.id}" aria-label="${escapeHtml(g.label)} ${escapeHtml(g.credLabel)}" class="s4-input-mono" placeholder="${escapeHtml(g.placeholder)}" autocomplete="new-password">
-                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="${g.secretField}" data-action-arg3="s4-secret-${g.id}">Save Key</button>
-                    <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="${g.secretField}">Clear</button>
+                    <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="${g.secretField}" data-action-arg3="s4-secret-${g.id}" ${isSecretBusy(g.secretField) ? "disabled" : ""}>${isSavingSecret(g.secretField) ? "Saving…" : "Save Key"}</button>
+                    <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="${g.secretField}" ${isSecretBusy(g.secretField) ? "disabled" : ""}>${isClearingSecret(g.secretField) ? "Clearing…" : "Clear"}</button>
                   </div>
                 </div>
               `

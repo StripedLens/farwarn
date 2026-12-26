@@ -21,9 +21,13 @@ export function renderFeedsScreen({
   expandedFeedConfigId = null,
   liveFeedStatus = null,
   testResults = {},
-  testingKeys = new Set()
+  testingKeys = new Set(),
+  pendingMutations = new Set()
 }) {
   const feedsState = systemFeeds?.feeds || {};
+  const isSavingAirNow = Boolean(pendingMutations?.has?.("save:feed:airnow.apiKey"));
+  const isClearingAirNow = Boolean(pendingMutations?.has?.("clear:feed:airnow.apiKey"));
+  const isAirNowBusy = isSavingAirNow || isClearingAirNow;
 
   const rowsHtml = (catalog || [])
     .map((feed) => {
@@ -82,8 +86,8 @@ export function renderFeedsScreen({
             </div>
             <div class="s4-secret-controls">
               <input type="password" id="s4-secret-airnow" aria-label="AirNow API Key" class="s4-input-mono" placeholder="${airnowConfigured ? "Paste new API key to replace…" : "Enter AirNow API Key (write-only)…"}" autocomplete="new-password">
-              <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow">${airnowConfigured ? "Replace" : "Save Key"}</button>
-              ${airnowConfigured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey">Clear</button>` : ""}
+              <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow" ${isAirNowBusy ? "disabled" : ""}>${isSavingAirNow ? "Saving…" : airnowConfigured ? "Replace" : "Save Key"}</button>
+              ${airnowConfigured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" ${isAirNowBusy ? "disabled" : ""}>${isClearingAirNow ? "Clearing…" : "Clear"}</button>` : ""}
             </div>
           </div>
         `
@@ -113,7 +117,7 @@ export function renderFeedsScreen({
           ? `
         <div class="s4-inline-secret-prompt">
           <input type="password" id="s4-secret-airnow-inline" aria-label="AirNow API Key" class="s4-input-mono" placeholder="Enter AirNow API Key (write-only)…" autocomplete="new-password">
-          <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow-inline">Save Key</button>
+          <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow-inline" ${isAirNowBusy ? "disabled" : ""}>${isSavingAirNow ? "Saving…" : "Save Key"}</button>
         </div>
       `
           : "";

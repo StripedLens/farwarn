@@ -798,7 +798,12 @@
   <div id="modal-shared-dialog" class="modal-overlay shared-dialog-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="shared-dialog-title" aria-describedby="shared-dialog-message">
     <div class="modal-box shared-dialog-box">
       <div class="modal-header">
-        <h3 id="shared-dialog-title" style="margin: 0; font-size: 15px;">Confirm Action</h3>
+        <div class="shared-dialog-title-row">
+          <span id="shared-dialog-icon" class="shared-dialog-icon" aria-hidden="true" style="display: none;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          </span>
+          <h3 id="shared-dialog-title" style="margin: 0; font-size: 15px;">Confirm Action</h3>
+        </div>
         <button type="button" id="shared-dialog-close-btn" class="modal-close-btn" aria-label="Close dialog">&times;</button>
       </div>
       <form id="shared-dialog-form" class="modal-body shared-dialog-body" novalidate>
@@ -810,9 +815,12 @@
           <textarea id="shared-dialog-textarea" class="shared-dialog-textarea" rows="8" readonly></textarea>
         </div>
         <div id="shared-dialog-error" class="shared-dialog-error" role="alert" style="display: none;"></div>
-        <div class="shared-dialog-actions">
+        <div id="shared-dialog-actions" class="shared-dialog-actions">
           <button type="button" id="shared-dialog-cancel-btn" class="btn-secondary">Cancel</button>
-          <button type="submit" id="shared-dialog-confirm-btn" class="btn-primary">Confirm</button>
+          <div class="shared-dialog-actions-right">
+            <button type="button" id="shared-dialog-secondary-btn" class="btn-danger-outline" style="display: none;">Discard &amp; Leave</button>
+            <button type="submit" id="shared-dialog-confirm-btn" class="btn-primary">Confirm</button>
+          </div>
         </div>
       </form>
     </div>
