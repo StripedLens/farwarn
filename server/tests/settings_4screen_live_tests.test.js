@@ -277,6 +277,80 @@ test("POST /api/admin/dispatchers/:id/test verifies Telegram getMe, WhatsApp Gra
   }
 });
 
+test("testDispatcherGateway verifies Amazon SES account probe with SigV4 GET and redacts secrets on error", async () => {
+  const sesKeyId = "AKIA_SYNTHETIC_SES_PROBE_KEY";
+  const sesSecret = "synthetic_ses_secret_value_987654321";
+  const origFetch = globalThis.fetch;
+  let captured = null;
+
+  globalThis.fetch = async (url, init = {}) => {
+    captured = { url: String(url), init };
+    return new Response(JSON.stringify({ ProductionAccessEnabled: true }), { status: 200 });
+  };
+
+  try {
+    const okRes = await testDispatcherGateway(
+      "email",
+      {
+        email: {
+          enabled: true,
+          provider: "ses",
+          from: "alerts@example.gov",
+          sesKeyId,
+          sesSecret,
+          sesRegion: "us-west-2"
+        }
+      },
+      {}
+    );
+
+    assert.equal(okRes.httpStatus, 200);
+    assert.equal(okRes.body.success, true);
+    assert.equal(okRes.body.status, "ok");
+    assert.ok(captured);
+    assert.equal(captured.url, "https://email.us-west-2.amazonaws.com/v2/email/account");
+    assert.equal(captured.init.method, "GET");
+    assert.equal(captured.init.redirect, "error");
+    assert.equal("Content-Type" in captured.init.headers, false);
+    assert.equal(captured.init.headers.Host, "email.us-west-2.amazonaws.com");
+    assert.ok(captured.init.headers["X-Amz-Date"]);
+    assert.match(
+      captured.init.headers.Authorization,
+      /^AWS4-HMAC-SHA256 Credential=AKIA_SYNTHETIC_SES_PROBE_KEY\/\d{8}\/us-west-2\/ses\/aws4_request, SignedHeaders=host;x-amz-date, Signature=[0-9a-f]{64}$/
+    );
+
+    // Error path must redact both accessKeyId and secretAccessKey
+    globalThis.fetch = async () => {
+      throw new Error(`SES connection failed for ${sesKeyId} with secret ${sesSecret}`);
+    };
+
+    const errRes = await testDispatcherGateway(
+      "email",
+      {
+        email: {
+          enabled: true,
+          provider: "ses",
+          from: "alerts@example.gov",
+          sesKeyId,
+          sesSecret,
+          sesRegion: "us-west-2"
+        }
+      },
+      {}
+    );
+
+    assert.equal(errRes.httpStatus, 502);
+    assert.equal(errRes.body.success, false);
+    assert.equal(errRes.body.status, "error");
+    const serialized = JSON.stringify(errRes.body);
+    assert.equal(serialized.includes(sesKeyId), false, "SES accessKeyId must be redacted from probe errors");
+    assert.equal(serialized.includes(sesSecret), false, "SES secretAccessKey must be redacted from probe errors");
+    assert.match(errRes.body.error, /\[REDACTED\]/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("POST /api/me/contacts/:method/test sends live Telegram test ping and enforces rate limits", async () => {
   const { storage, env } = createTestEnv();
   await storage.put(

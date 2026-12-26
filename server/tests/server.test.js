@@ -67,7 +67,8 @@ import {
   sendPostmarkEmail,
   sendResendEmail,
   sendSendGridEmail,
-  sendSmtpEmail
+  sendSmtpEmail,
+  signAwsSesRequest
 } from "../src/dispatch/email.js";
 import {
   _resetFcmTokenCache,
@@ -1873,6 +1874,102 @@ test("Email Dispatch: Amazon SES v2 SigV4 request generation", async () => {
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("Email Dispatch: signAwsSesRequest handles POST, GET, optional sessionToken, and invalid regions", async () => {
+  const fixedNow = new Date("2026-03-15T12:34:56.000Z");
+
+  // 1. POST with Content-Type and no sessionToken
+  const postSigned = await signAwsSesRequest({
+    accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+    secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    region: "us-east-1",
+    method: "POST",
+    canonicalUri: "/v2/email/outbound-emails",
+    body: JSON.stringify({ hello: "world" }),
+    contentType: "application/json",
+    now: fixedNow
+  });
+  assert.equal(postSigned.endpoint, "https://email.us-east-1.amazonaws.com/v2/email/outbound-emails");
+  assert.equal(postSigned.headers["Content-Type"], "application/json");
+  assert.equal(postSigned.headers.Host, "email.us-east-1.amazonaws.com");
+  assert.equal(postSigned.headers["X-Amz-Date"], "20260315T123456Z");
+  assert.equal("X-Amz-Security-Token" in postSigned.headers, false);
+  assert.match(
+    postSigned.headers.Authorization,
+    /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/20260315\/us-east-1\/ses\/aws4_request, SignedHeaders=content-type;host;x-amz-date, Signature=[0-9a-f]{64}$/
+  );
+
+  // 2. GET without Content-Type and empty sessionToken
+  const getSigned = await signAwsSesRequest({
+    accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+    secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    sessionToken: "",
+    region: "eu-west-1",
+    method: "GET",
+    canonicalUri: "/v2/email/account",
+    body: "",
+    contentType: "",
+    now: fixedNow
+  });
+  assert.equal(getSigned.endpoint, "https://email.eu-west-1.amazonaws.com/v2/email/account");
+  assert.equal("Content-Type" in getSigned.headers, false);
+  assert.equal("X-Amz-Security-Token" in getSigned.headers, false);
+  assert.equal(getSigned.headers.Host, "email.eu-west-1.amazonaws.com");
+  assert.equal(getSigned.headers["X-Amz-Date"], "20260315T123456Z");
+  assert.match(
+    getSigned.headers.Authorization,
+    /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/20260315\/eu-west-1\/ses\/aws4_request, SignedHeaders=host;x-amz-date, Signature=[0-9a-f]{64}$/
+  );
+
+  // 3. Optional sessionToken included in strict lexicographical order for both POST and GET
+  const postWithToken = await signAwsSesRequest({
+    accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+    secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    sessionToken: "FwoGZXIvYXdzEBYaDTestSessionToken",
+    region: "us-west-2",
+    method: "POST",
+    canonicalUri: "/v2/email/outbound-emails",
+    body: "{}",
+    contentType: "application/json",
+    now: fixedNow
+  });
+  assert.equal(postWithToken.headers["X-Amz-Security-Token"], "FwoGZXIvYXdzEBYaDTestSessionToken");
+  assert.match(
+    postWithToken.headers.Authorization,
+    /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/20260315\/us-west-2\/ses\/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token, Signature=[0-9a-f]{64}$/
+  );
+
+  const getWithToken = await signAwsSesRequest({
+    accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+    secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    sessionToken: "FwoGZXIvYXdzEBYaDTestSessionToken",
+    region: "us-west-2",
+    method: "GET",
+    canonicalUri: "/v2/email/account",
+    body: "",
+    now: fixedNow
+  });
+  assert.equal("Content-Type" in getWithToken.headers, false);
+  assert.equal(getWithToken.headers["X-Amz-Security-Token"], "FwoGZXIvYXdzEBYaDTestSessionToken");
+  assert.match(
+    getWithToken.headers.Authorization,
+    /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/20260315\/us-west-2\/ses\/aws4_request, SignedHeaders=host;x-amz-date;x-amz-security-token, Signature=[0-9a-f]{64}$/
+  );
+
+  // 4. Invalid regions throw before network usage
+  await assert.rejects(
+    () =>
+      signAwsSesRequest({
+        accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+        secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        region: "us-east-1.evil.com#",
+        method: "GET",
+        canonicalUri: "/v2/email/account",
+        body: ""
+      }),
+    /Invalid AWS region/
+  );
 });
 
 test("Email Dispatch: Custom pluggable provider registration", async () => {

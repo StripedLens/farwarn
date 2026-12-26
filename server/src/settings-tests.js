@@ -7,9 +7,9 @@
 // Write-only secrets contract: diagnostics NEVER echo raw API keys, bot tokens, passwords, or private keys.
 
 import { fetchPinnedWithTimeout, fetchWithTimeout } from "./http.js";
-import { validateAwsRegion, validateOutboundHostPinned, validateOutboundUrlPinned } from "./security/outbound.js";
+import { validateOutboundHostPinned, validateOutboundUrlPinned } from "./security/outbound.js";
 import { getGoogleAccessToken, parseFirebaseServiceAccount, sendFcmTieredDeviceNotification } from "./dispatch/fcm.js";
-import { dispatchEmail } from "./dispatch/email.js";
+import { dispatchEmail, signAwsSesRequest } from "./dispatch/email.js";
 import { sendTelegramMessage } from "./dispatch/telegram.js";
 import { sendWhatsAppMessage } from "./dispatch/whatsapp.js";
 import { sendSignalMessage } from "./dispatch/signal.js";
@@ -93,70 +93,16 @@ function sanitizeErrorMessage(err, secrets = []) {
   return msg.slice(0, 260);
 }
 
-async function sha256Hex(data) {
-  const enc = new TextEncoder();
-  const hash = await crypto.subtle.digest("SHA-256", typeof data === "string" ? enc.encode(data) : data);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-async function hmacSha256(key, data) {
-  const enc = new TextEncoder();
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    typeof key === "string" ? enc.encode(key) : key,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  return await crypto.subtle.sign("HMAC", cryptoKey, typeof data === "string" ? enc.encode(data) : data);
-}
-
-async function getAwsSignatureKey(secretKey, dateStamp, regionName, serviceName) {
-  const kDate = await hmacSha256(`AWS4${secretKey}`, dateStamp);
-  const kRegion = await hmacSha256(kDate, regionName);
-  const kService = await hmacSha256(kRegion, serviceName);
-  return await hmacSha256(kService, "aws4_request");
-}
-
 async function probeSesAccount({ accessKeyId, secretAccessKey, sessionToken = "", region = "us-east-1" }) {
-  const validRegion = validateAwsRegion(region);
-  const host = `email.${validRegion}.amazonaws.com`;
-  const canonicalUri = "/v2/email/account";
-  const endpoint = `https://${host}${canonicalUri}`;
-  const service = "ses";
-
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const dateStamp = amzDate.slice(0, 8);
-  const payloadHash = await sha256Hex("");
-
-  let canonicalHeaders = `host:${host}\nx-amz-date:${amzDate}\n`;
-  let signedHeaders = "host;x-amz-date";
-  if (sessionToken) {
-    canonicalHeaders = `host:${host}\nx-amz-date:${amzDate}\nx-amz-security-token:${sessionToken}\n`;
-    signedHeaders = "host;x-amz-date;x-amz-security-token";
-  }
-
-  const canonicalRequest = `GET\n${canonicalUri}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
-  const canonicalRequestHash = await sha256Hex(canonicalRequest);
-  const credentialScope = `${dateStamp}/${validRegion}/${service}/aws4_request`;
-  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${canonicalRequestHash}`;
-  const signingKey = await getAwsSignatureKey(secretAccessKey, dateStamp, validRegion, service);
-  const signatureBytes = await hmacSha256(signingKey, stringToSign);
-  const signatureHex = Array.from(new Uint8Array(signatureBytes))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  const headers = {
-    Host: host,
-    "X-Amz-Date": amzDate,
-    Authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signatureHex}`
-  };
-  if (sessionToken) {
-    headers["X-Amz-Security-Token"] = sessionToken;
-  }
+  const { endpoint, headers } = await signAwsSesRequest({
+    accessKeyId,
+    secretAccessKey,
+    sessionToken,
+    region,
+    method: "GET",
+    canonicalUri: "/v2/email/account",
+    body: ""
+  });
 
   return await fetchWithTimeout(endpoint, { method: "GET", headers, redirect: "error" }, DISPATCHER_PROBE_TIMEOUT_MS);
 }

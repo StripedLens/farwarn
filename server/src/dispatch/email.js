@@ -51,6 +51,72 @@ async function getSignatureKey(secretKey, dateStamp, regionName, serviceName) {
   return await hmacSha256(kService, "aws4_request");
 }
 
+export async function signAwsSesRequest({
+  accessKeyId,
+  secretAccessKey,
+  sessionToken = "",
+  region = "us-east-1",
+  method,
+  canonicalUri,
+  body = "",
+  contentType = "",
+  now = new Date()
+}) {
+  const validRegion = validateAwsRegion(region);
+  const host = `email.${validRegion}.amazonaws.com`;
+  const endpoint = `https://${host}${canonicalUri}`;
+  const service = "ses";
+
+  const requestDate = now instanceof Date ? now : new Date(now);
+  const amzDate = requestDate.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const normalizedMethod = String(method || "GET").toUpperCase();
+  const normalizedContentType = typeof contentType === "string" ? contentType.trim() : "";
+  const normalizedSessionToken = typeof sessionToken === "string" ? sessionToken.trim() : "";
+  const payloadHash = await sha256Hex(body);
+
+  // Build sorted canonical headers in strict lexicographical order
+  const canonicalHeaderEntries = [];
+  if (normalizedContentType) {
+    canonicalHeaderEntries.push(["content-type", normalizedContentType]);
+  }
+  canonicalHeaderEntries.push(["host", host]);
+  canonicalHeaderEntries.push(["x-amz-date", amzDate]);
+  if (normalizedSessionToken) {
+    canonicalHeaderEntries.push(["x-amz-security-token", normalizedSessionToken]);
+  }
+
+  const canonicalHeaders = canonicalHeaderEntries.map(([name, value]) => `${name}:${value}\n`).join("");
+  const signedHeaders = canonicalHeaderEntries.map(([name]) => name).join(";");
+
+  const canonicalRequest = `${normalizedMethod}\n${canonicalUri}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
+  const canonicalRequestHash = await sha256Hex(canonicalRequest);
+
+  const credentialScope = `${dateStamp}/${validRegion}/${service}/aws4_request`;
+  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${canonicalRequestHash}`;
+
+  const signingKey = await getSignatureKey(secretAccessKey, dateStamp, validRegion, service);
+  const signatureBytes = await hmacSha256(signingKey, stringToSign);
+  const signatureHex = Array.from(new Uint8Array(signatureBytes))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  const authorizationHeader = `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signatureHex}`;
+
+  const headers = {};
+  if (normalizedContentType) {
+    headers["Content-Type"] = normalizedContentType;
+  }
+  headers.Host = host;
+  headers["X-Amz-Date"] = amzDate;
+  headers.Authorization = authorizationHeader;
+  if (normalizedSessionToken) {
+    headers["X-Amz-Security-Token"] = normalizedSessionToken;
+  }
+
+  return { endpoint, headers };
+}
+
 export async function sendAmazonSesEmail({
   accessKeyId,
   secretAccessKey,
@@ -66,10 +132,6 @@ export async function sendAmazonSesEmail({
     throw new Error("Amazon SES credentials missing (AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY).");
   }
 
-  const validRegion = validateAwsRegion(region);
-  const endpoint = `https://email.${validRegion}.amazonaws.com/v2/email/outbound-emails`;
-  const host = `email.${validRegion}.amazonaws.com`;
-  const service = "ses";
   const toAddresses = Array.isArray(to) ? to : [to];
 
   const payload = {
@@ -89,46 +151,16 @@ export async function sendAmazonSesEmail({
   };
 
   const payloadStr = JSON.stringify(payload);
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const dateStamp = amzDate.slice(0, 8);
-
-  const payloadHash = await sha256Hex(payloadStr);
-  const canonicalUri = "/v2/email/outbound-emails";
-
-  // Build sorted canonical headers
-  let canonicalHeaders = `content-type:application/json\nhost:${host}\nx-amz-date:${amzDate}\n`;
-  let signedHeaders = "content-type;host;x-amz-date";
-
-  if (sessionToken) {
-    canonicalHeaders = `content-type:application/json\nhost:${host}\nx-amz-date:${amzDate}\nx-amz-security-token:${sessionToken}\n`;
-    signedHeaders = "content-type;host;x-amz-date;x-amz-security-token";
-  }
-
-  const canonicalRequest = `POST\n${canonicalUri}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
-  const canonicalRequestHash = await sha256Hex(canonicalRequest);
-
-  const credentialScope = `${dateStamp}/${validRegion}/${service}/aws4_request`;
-  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${canonicalRequestHash}`;
-
-  const signingKey = await getSignatureKey(secretAccessKey, dateStamp, validRegion, service);
-  const signatureBytes = await hmacSha256(signingKey, stringToSign);
-  const signatureHex = Array.from(new Uint8Array(signatureBytes))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  const authorizationHeader = `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signatureHex}`;
-
-  const requestHeaders = {
-    "Content-Type": "application/json",
-    Host: host,
-    "X-Amz-Date": amzDate,
-    Authorization: authorizationHeader
-  };
-
-  if (sessionToken) {
-    requestHeaders["X-Amz-Security-Token"] = sessionToken;
-  }
+  const { endpoint, headers: requestHeaders } = await signAwsSesRequest({
+    accessKeyId,
+    secretAccessKey,
+    sessionToken,
+    region,
+    method: "POST",
+    canonicalUri: "/v2/email/outbound-emails",
+    body: payloadStr,
+    contentType: "application/json"
+  });
 
   const res = await fetchWithTimeout(
     endpoint,
