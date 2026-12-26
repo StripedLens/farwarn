@@ -154,7 +154,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | `CLOUDFLARE_ACCOUNT_ID` | String | Secret | **MEDIUM** | Cloudflare account ID for live GraphQL KV/Workers usage telemetry (`/api/telemetry/stats`). |
 | `CLOUDFLARE_API_TOKEN` | String | Secret | **CRITICAL** | Least-privilege Cloudflare API token (`Account Analytics: Read`) for live GraphQL usage telemetry. |
 | `GITHUB_REPO` | String | `wrangler.toml` [vars] / Env | **LOW** | GitHub repository (`owner/repo`) queried for mobile APK release metadata. Default: `theamazingaustin/NWS-Mission-Control-Alerts`. |
-| `ANDROID_APP_PACKAGE` | String | `wrangler.toml` [vars] / Env | **LOW** | Android application package name served at `/.well-known/assetlinks.json`. Default: `com.regionalerts.missioncontrol`. |
+| `ANDROID_APP_PACKAGE` | String | `wrangler.toml` [vars] / Env | **LOW** | Android application package name served at `/.well-known/assetlinks.json`. Default: `com.stripedlens.farwarn`. |
 | `ANDROID_APP_SHA256_FINGERPRINTS` | String | `wrangler.toml` [vars] / Env | **LOW** | Comma-separated SHA-256 signing certificate fingerprints for Android Digital Asset Links. |
 | `DEVICE_TEST_CONCURRENCY` | Number | `wrangler.toml` [vars] / Env | **LOW** | Max concurrent FCM test push requests per `/api/devices/test` call. Default: `5`. |
 | `DISPATCH_STORAGE_CONCURRENCY` | Number | `wrangler.toml` [vars] / Env | **LOW** | Max concurrent storage prefetch/write operations during dispatch cycles. Default: `5`. |

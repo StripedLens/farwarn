@@ -141,7 +141,7 @@ flutter test
 ## 🔐 Firebase & Platform Signing Setup
 
 ### Firebase Configuration
-- **Android**: `client/android/app/build.gradle.kts` applies the `com.google.gms.google-services` Gradle plugin and requires `client/android/app/google-services.json` (matching `applicationId = "com.regionalerts.missioncontrol"`). Live credentials are **gitignored** and not committed to the repository:
+- **Android**: `client/android/app/build.gradle.kts` applies the `com.google.gms.google-services` Gradle plugin and requires `client/android/app/google-services.json` (matching `applicationId = "com.stripedlens.farwarn"`). Live credentials are **gitignored** and not committed to the repository:
   - **Local development**: Copy the sanitized template `client/android/app/google-services.example.json` to `client/android/app/google-services.json` and populate it with your Firebase project values (or download `google-services.json` directly from Firebase Console into `client/android/app/google-services.json`).
   - **CI / GitHub Actions**: `.github/workflows/release-android-apk.yml` base64-decodes the `ANDROID_GOOGLE_SERVICES_JSON_BASE64` repository secret into `client/android/app/google-services.json` and verifies valid JSON before running `flutter build apk --release`.
 - **iOS**: Download `GoogleService-Info.plist` for bundle identifier `com.regionalerts.missioncontrol` from Firebase Console and add it to `client/ios/Runner/` in Xcode (`client/ios/Runner.xcodeproj`). Enable **Push Notifications**, **Background Modes** (`Background fetch`, `Remote notifications`), and the **Critical Alerts** entitlement in Apple Developer Portal / Xcode Signing & Capabilities.

@@ -1,4 +1,4 @@
-package com.regionalerts.missioncontrol
+package com.stripedlens.farwarn
 
 import android.app.Activity
 import android.app.NotificationChannel

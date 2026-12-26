@@ -10826,7 +10826,7 @@ test("Mobile Auth PKCE: single-use authorization code exchange verifies S256 ver
 
 test("Mobile App Links: GET /.well-known/assetlinks.json and /auth/mobile/callback serve valid config and security headers", async () => {
   const env = {
-    ANDROID_APP_PACKAGE: "com.regionalerts.missioncontrol",
+    ANDROID_APP_PACKAGE: "com.stripedlens.farwarn",
     ANDROID_APP_SHA256_FINGERPRINTS: "AA:BB:CC:DD, 11:22:33:44"
   };
 
@@ -10840,7 +10840,7 @@ test("Mobile App Links: GET /.well-known/assetlinks.json and /auth/mobile/callba
   const links = await assetRes.json();
   assert.equal(Array.isArray(links), true);
   assert.equal(links[0].target.namespace, "android_app");
-  assert.equal(links[0].target.package_name, "com.regionalerts.missioncontrol");
+  assert.equal(links[0].target.package_name, "com.stripedlens.farwarn");
   assert.deepEqual(links[0].target.sha256_cert_fingerprints, ["AA:BB:CC:DD", "11:22:33:44"]);
 
   const cbRes = await worker.fetch(

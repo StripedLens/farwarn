@@ -1671,7 +1671,7 @@ export default {
 
         // --- ANDROID DIGITAL ASSET LINKS (/.well-known/assetlinks.json) ---
         if (path === "/.well-known/assetlinks.json" && req.method === "GET") {
-          const packageName = (env.ANDROID_APP_PACKAGE || "com.regionalerts.missioncontrol").trim();
+          const packageName = (env.ANDROID_APP_PACKAGE || "com.stripedlens.farwarn").trim();
           const fingerprints = String(env.ANDROID_APP_SHA256_FINGERPRINTS || "")
             .split(",")
             .map((fp) => fp.trim())

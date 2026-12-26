@@ -528,13 +528,13 @@ class _MapScreenState extends State<MapScreen> {
           TileLayer(
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-            userAgentPackageName: 'com.regionalerts.missioncontrol',
+            userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
           ),
           TileLayer(
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-            userAgentPackageName: 'com.regionalerts.missioncontrol',
+            userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
           ),
         ];
@@ -543,7 +543,7 @@ class _MapScreenState extends State<MapScreen> {
           TileLayer(
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-            userAgentPackageName: 'com.regionalerts.missioncontrol',
+            userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
           ),
         ];
@@ -552,13 +552,13 @@ class _MapScreenState extends State<MapScreen> {
           TileLayer(
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-            userAgentPackageName: 'com.regionalerts.missioncontrol',
+            userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
           ),
           TileLayer(
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-            userAgentPackageName: 'com.regionalerts.missioncontrol',
+            userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
           ),
         ];
