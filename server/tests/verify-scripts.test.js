@@ -1158,6 +1158,155 @@ test("scan-secrets.mjs --staged: rejects staged mock CLOUDFLARE_API_TOKEN, *.tmp
   }
 });
 
+test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifact folders, sourcemaps, mobile builds, and dispatch tokens", async () => {
+  const { checkForbiddenFilePath, scanContentForSecrets } = await import("../../scripts/verify.mjs");
+  const SCAN_SECRETS_SCRIPT = path.join(REPO_ROOT, "scripts", "scan-secrets.mjs");
+
+  const newlyBlockedPaths = [
+    "data/region_alerts.db",
+    "nested/data/state.json",
+    "DATA\\Region_Alerts.DB",
+    "backup_20261226_120000.db",
+    "local/cache.sqlite",
+    "local/cache.sqlite3",
+    "kv_backup_20261226_120000.json",
+    "region-alerts-system-backup-2026.json",
+    "exports/REGION-ALERTS-SYSTEM-BACKUP-2026.JSON",
+    "pr-assets/demo.mp4",
+    "nested/PR-ASSETS/capture.png",
+    "graft/graph.json",
+    "sub/graft/context.db",
+    "Temp-User/export.json",
+    "nested\\temp-user\\session.txt",
+    "web/app.js.map",
+    "client/build/app.apk",
+    "client/build/app-release.aab",
+    "client/build/Runner.ipa",
+    "archive/export-2026.tar.gz"
+  ];
+  for (const relPath of newlyBlockedPaths) {
+    assert.ok(checkForbiddenFilePath(relPath), `Expected ${relPath} to be flagged as forbidden`);
+  }
+
+  const allowedSourcePaths = [
+    "scripts/backup-kv.mjs",
+    "scripts/backup-sqlite.mjs",
+    "server/src/storage/sqlite.js",
+    "server/tests/backup-scripts.test.js",
+    "client/android/app/src/main/res/xml/backup_rules.xml",
+    "server/src/data.js",
+    "server/src/metadata/info.json"
+  ];
+  for (const relPath of allowedSourcePaths) {
+    assert.equal(checkForbiddenFilePath(relPath), null, `Expected ${relPath} to be allowed`);
+  }
+
+  // Synthetic live-format dispatch tokens (assembled at runtime so static scanners do not flag this test file)
+  const telegramToken = ["1234567890", ":", "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw1"].join("");
+  const sendgridKey = ["SG.", "abcdefghijklmnop123456", ".", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefg"].join("");
+  const resendKey = ["re_", "12345678", "_", "AbCdEfGhIjKlMnOpQrStUvWx"].join("");
+  const whatsappToken = ["EAA", "Gm0PX4ZCpsBA0123456789abcdefghijklmnopqrstuvwxyz"].join("");
+
+  const tokenCases = [
+    {
+      ruleId: "telegram-bot-token",
+      token: telegramToken,
+      file: "server/src/dispatch.js",
+      snippet: `const url = "https://api.telegram.org/bot${telegramToken}/sendMessage";\n`
+    },
+    {
+      ruleId: "sendgrid-api-key",
+      token: sendgridKey,
+      file: "server/src/email.js",
+      snippet: `const key = "${sendgridKey}";\n`
+    },
+    {
+      ruleId: "resend-api-key",
+      token: resendKey,
+      file: "server/src/email.js",
+      snippet: `const key = "${resendKey}";\n`
+    },
+    {
+      ruleId: "whatsapp-cloud-token",
+      token: whatsappToken,
+      file: "server/src/whatsapp.js",
+      snippet: `const token = "${whatsappToken}";\n`
+    }
+  ];
+
+  for (const tc of tokenCases) {
+    const findings = scanContentForSecrets(tc.file, tc.snippet);
+    assert.equal(findings.length, 1, `Expected 1 finding for ${tc.ruleId}`);
+    assert.equal(findings[0].ruleId, tc.ruleId);
+    assert.ok(!findings[0].preview.includes(tc.token), `Expected ${tc.ruleId} preview to redact raw token`);
+  }
+
+  // Existing placeholders and test fixtures must not trigger false positives
+  const safeFixtures = [
+    [".env.example", "TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrSTUvwxYZ\nWHATSAPP_TOKEN=EAAG...\n"],
+    [".env.example", "# RESEND_API_KEY=re_123456789...\n# SENDGRID_API_KEY=SG.123456789...\n"],
+    [
+      "server/tests/notification-history.test.js",
+      'TELEGRAM_BOT_TOKEN: "123456:SECRET_TG_TOKEN"\nRESEND_API_KEY: "re_secret_12345"\n'
+    ],
+    ["server/tests/settings_4screen_live_tests.test.js", 'const resendKey = "re_secret_key_abcdef12345";\n'],
+    ["server/tests/server.test.js", 'apiKey: "SG.test_key_456"\nTELEGRAM_BOT_TOKEN: "123456:TEST_BOT_TOKEN"\n']
+  ];
+  for (const [relPath, snippet] of safeFixtures) {
+    assert.deepEqual(scanContentForSecrets(relPath, snippet), [], `Expected zero false positives for ${relPath}`);
+  }
+
+  // End-to-end --staged checks in an isolated temporary git repository
+  const tmpDir = createTempDir("nws-staged-expanded-rules-");
+  try {
+    const git = (args) =>
+      spawnSync("git", args, {
+        cwd: tmpDir,
+        encoding: "utf-8"
+      });
+    assert.equal(git(["init"]).status, 0);
+
+    const stagedForbiddenPaths = [
+      "data/region_alerts.db",
+      "backup_20261226_120000.db",
+      "kv_backup_20261226_120000.json",
+      "region-alerts-system-backup-2026.json",
+      "pr-assets/demo.mp4",
+      "graft/graph.json",
+      "Temp-User/export.json",
+      "web/app.js.map",
+      "client/build/app.apk",
+      "local/store.sqlite",
+      "local/store.sqlite3",
+      "client/build/app.aab",
+      "client/build/app.ipa",
+      "exports/archive.tar.gz"
+    ];
+
+    for (const relPath of stagedForbiddenPaths) {
+      writeFile(tmpDir, relPath, "synthetic artifact content\n");
+      assert.equal(git(["add", "-f", relPath]).status, 0);
+      const run = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+      assert.equal(run.status, 1, `Expected exit 1 on force-staged ${relPath}`);
+      assert.match(run.stderr, /forbidden-file/);
+      assert.ok(run.stderr.includes(relPath), `Expected stderr to mention ${relPath}:\n${run.stderr}`);
+      assert.equal(git(["rm", "--cached", relPath]).status, 0);
+    }
+
+    for (const tc of tokenCases) {
+      writeFile(tmpDir, tc.file, tc.snippet);
+      assert.equal(git(["add", tc.file]).status, 0);
+      const run = runNodeScript(SCAN_SECRETS_SCRIPT, tmpDir, process.env, ["--staged"]);
+      assert.equal(run.status, 1, `Expected exit 1 on staged ${tc.ruleId}`);
+      assert.ok(run.stderr.includes(tc.ruleId), `Expected stderr to mention ${tc.ruleId}:\n${run.stderr}`);
+      assert.ok(!run.stderr.includes(tc.token), `Expected stderr to redact raw ${tc.ruleId} token`);
+      assert.equal(git(["rm", "--cached", tc.file]).status, 0);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test("CI workflows: enforce npm run lint:secrets", () => {
   const ciWorkflowPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml");
   const secretScanWorkflowPath = path.join(REPO_ROOT, ".github", "workflows", "secret-scan.yml");
