@@ -434,8 +434,9 @@ function main() {
     // 3. Audit API documentation coverage and link hygiene
     execSync("node scripts/audit-api-docs.mjs", { stdio: "inherit", cwd: ROOT });
 
-    // 4. Verify environment variable documentation parity against server/src/ and mcp/
+    // 4. Verify environment variable documentation parity and Flutter client version parity
     execSync("node scripts/check-config.mjs --docs-only", { stdio: "inherit", cwd: ROOT });
+    execSync("node scripts/check-client-version.mjs", { stdio: "inherit", cwd: ROOT });
 
     // 5. Run zero-dependency repository hygiene & secret-pattern gate on tracked/staged files
     const hygiene = runHygieneAudit(ROOT);
