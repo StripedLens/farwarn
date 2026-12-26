@@ -10,6 +10,7 @@ import {
   getFacilityCoords
 } from "../engine/spatial.js";
 import { parseHailAndWindTelemetry, classifyHailDamageThreat, classifyTornadoDetection } from "../engine/physics.js";
+import { expandCountyCodeVariants } from "../engine/states.js";
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 
 const VALID_NWS_AREAS = new Set([
@@ -699,8 +700,10 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
 
     if (facZone) addFacilityToCodeIndex(ugcToFacilities, facZone, fac);
     if (facCounty) {
-      addFacilityToCodeIndex(ugcToFacilities, facCounty, fac);
-      addFacilityToCodeIndex(sameToFacilities, facCounty, fac);
+      for (const variant of expandCountyCodeVariants(facCounty)) {
+        addFacilityToCodeIndex(ugcToFacilities, variant, fac);
+        addFacilityToCodeIndex(sameToFacilities, variant, fac);
+      }
     }
     if (facFire) addFacilityToCodeIndex(ugcToFacilities, facFire, fac);
   }
@@ -781,14 +784,28 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
         if (Array.isArray(ugcList) && ugcList.length > 0 && ugcToFacilities.size > 0) {
           for (let i = 0; i < ugcList.length; i++) {
             const code = String(ugcList[i]).trim().toUpperCase();
-            const matched = ugcToFacilities.get(code);
-            if (matched) {
+            if (!code) continue;
+            const directMatched = ugcToFacilities.get(code);
+            if (directMatched) {
               if (!matchedSet) matchedSet = new Set();
-              for (let j = 0; j < matched.length; j++) {
-                const fac = matched[j];
+              for (let j = 0; j < directMatched.length; j++) {
+                const fac = directMatched[j];
                 if (!matchedSet.has(fac)) {
                   matchedSet.add(fac);
                   impactedFacilities.push(fac);
+                }
+              }
+            } else {
+              for (const variant of expandCountyCodeVariants(code)) {
+                const matched = ugcToFacilities.get(variant);
+                if (!matched) continue;
+                if (!matchedSet) matchedSet = new Set();
+                for (let j = 0; j < matched.length; j++) {
+                  const fac = matched[j];
+                  if (!matchedSet.has(fac)) {
+                    matchedSet.add(fac);
+                    impactedFacilities.push(fac);
+                  }
                 }
               }
             }
@@ -799,14 +816,28 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
         if (Array.isArray(sameList) && sameList.length > 0 && sameToFacilities.size > 0) {
           for (let i = 0; i < sameList.length; i++) {
             const code = String(sameList[i]).trim().toUpperCase();
-            const matched = sameToFacilities.get(code);
-            if (matched) {
+            if (!code) continue;
+            const directMatched = sameToFacilities.get(code);
+            if (directMatched) {
               if (!matchedSet) matchedSet = new Set();
-              for (let j = 0; j < matched.length; j++) {
-                const fac = matched[j];
+              for (let j = 0; j < directMatched.length; j++) {
+                const fac = directMatched[j];
                 if (!matchedSet.has(fac)) {
                   matchedSet.add(fac);
                   impactedFacilities.push(fac);
+                }
+              }
+            } else {
+              for (const variant of expandCountyCodeVariants(code)) {
+                const matched = sameToFacilities.get(variant);
+                if (!matched) continue;
+                if (!matchedSet) matchedSet = new Set();
+                for (let j = 0; j < matched.length; j++) {
+                  const fac = matched[j];
+                  if (!matchedSet.has(fac)) {
+                    matchedSet.add(fac);
+                    impactedFacilities.push(fac);
+                  }
                 }
               }
             }

@@ -50,17 +50,23 @@ export const SC_COUNTY_MAP = {
   "091": "York"
 };
 
+const TRAILING_COUNTY_EQUIVALENT_REGEX =
+  /\s+(?:city\s+and\s+borough|census\s+area|municipality|municipio|borough|parish|county)$/i;
+
+const NORMALIZED_COUNTY_EQUIVALENT_REGEX =
+  /\b(?:city and borough(?: of)?|census area|municipality(?: of)?|municipio(?: de)?|borough(?: of)?|parish(?: of)?|county(?: of)?)\b/g;
+
 export function isCountyCode(val) {
   if (!val || typeof val !== "string") return false;
   const s = val.trim();
-  // UGC format: e.g. SCC079, GAC121, NCC001 or 5-digit FIPS: 45079
-  return /^[A-Za-z]{2,3}[CZ]\d{3}$/i.test(s) || /^\d{5}$/.test(s);
+  // UGC format: e.g. SCC079, GAC121, NCC001; 5-digit FIPS: 45079; or 6-digit SAME: 045079
+  return /^[A-Za-z]{2,3}[CZ]\d{3}$/i.test(s) || /^\d{5,6}$/.test(s);
 }
 
 export function lookupCountyNameFromCode(code) {
   if (!code || typeof code !== "string") return null;
   const clean = code.trim().toUpperCase();
-  const scMatch = clean.match(/^SC[CZ](\d{3})$/i) || clean.match(/^45(\d{3})$/);
+  const scMatch = clean.match(/^SC[CZ](\d{3})$/i) || clean.match(/^\d?45(\d{3})$/);
   if (scMatch && SC_COUNTY_MAP[scMatch[1]]) {
     return SC_COUNTY_MAP[scMatch[1]];
   }
@@ -74,5 +80,28 @@ export function cleanCountyName(val) {
     const resolved = lookupCountyNameFromCode(s);
     return resolved || s.toUpperCase();
   }
-  return s.replace(/\s+County$/i, "").trim();
+  return s.replace(TRAILING_COUNTY_EQUIVALENT_REGEX, "").trim();
+}
+
+/**
+ * Normalizes a county or county-equivalent name for case-insensitive matching.
+ * Strips diacritics, parentheses, extra punctuation, and US county-equivalent descriptors
+ * (county, parish, municipality, borough, city and borough, census area, municipio).
+ */
+export function normalizeCountyName(val) {
+  if (!val || typeof val !== "string") return "";
+  const s = val.trim();
+  if (!s) return "";
+  const resolved = isCountyCode(s) ? lookupCountyNameFromCode(s) || s : s;
+  return resolved
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(NORMALIZED_COUNTY_EQUIVALENT_REGEX, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }

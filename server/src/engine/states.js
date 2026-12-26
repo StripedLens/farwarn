@@ -201,11 +201,12 @@ export function expandCountyCodeVariants(code) {
   if (!clean) return variants;
   variants.add(clean);
 
-  // 6-digit SAME / FIPS6: e.g. "013121" -> "13121" + "GAC121"
+  // 6-digit SAME / FIPS6: e.g. "013121" -> "13121" + "013121" + "GAC121"
   const sameMatch = clean.match(/^\d(\d{2})(\d{3})$/);
   if (sameMatch) {
     const fips5 = `${sameMatch[1]}${sameMatch[2]}`;
     variants.add(fips5);
+    variants.add(`0${fips5}`);
     const st = STATE_FIPS_TO_CODE[sameMatch[1]];
     if (st) variants.add(`${st}C${sameMatch[2]}`);
     return variants;
@@ -232,4 +233,18 @@ export function expandCountyCodeVariants(code) {
   }
 
   return variants;
+}
+
+/**
+ * Combines state and county FIPS components (e.g. OpenFEMA fipsStateCode/fipsCountyCode)
+ * into a 5-digit county FIPS code. Returns "" for invalid or statewide ("000") county codes.
+ */
+export function buildCountyFips5(stateFips, countyFips) {
+  const rawState = stateFips != null ? String(stateFips).trim() : "";
+  const rawCounty = countyFips != null ? String(countyFips).trim() : "";
+  if (!/^\d{1,2}$/.test(rawState) || !/^\d{1,3}$/.test(rawCounty)) return "";
+  const paddedState = rawState.padStart(2, "0");
+  const paddedCounty = rawCounty.padStart(3, "0");
+  if (paddedState === "00" || paddedCounty === "000") return "";
+  return `${paddedState}${paddedCounty}`;
 }
