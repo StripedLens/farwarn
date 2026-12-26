@@ -53,15 +53,25 @@ void main() {
     ApiService.unregisterDevicePushTokenOverride = null;
   });
 
-  test('AlertingFeedSpec contains strictly the 12 alerting feeds and excludes map-only layers', () {
+  test(
+      'AlertingFeedSpec contains strictly the 12 alerting feeds and excludes map-only layers',
+      () {
     expect(AlertingFeedSpec.all.length, 12);
     final ids = AlertingFeedSpec.all.map((f) => f.id).toSet();
-    for (final excluded in ['rivers', 'ndbc', 'iem', 'flights', 'thermalHotspots']) {
+    for (final excluded in [
+      'rivers',
+      'ndbc',
+      'iem',
+      'flights',
+      'thermalHotspots'
+    ]) {
       expect(ids.contains(excluded), isFalse);
     }
   });
 
-  test('QuietHoursConfig and AllClearConfig round-trip cleanly with legacy tier migration', () {
+  test(
+      'QuietHoursConfig and AllClearConfig round-trip cleanly with legacy tier migration',
+      () {
     final qh = QuietHoursConfig.fromJson({
       'enabled': true,
       'startTime': '21:00',
@@ -82,16 +92,35 @@ void main() {
   });
 
   test('SecretStatus displays write-only labels without leaking values', () {
-    expect(SecretStatus.fromJson({'configured': false, 'source': null}).displayLabel, 'Not configured');
-    expect(SecretStatus.fromJson({'configured': true, 'source': 'env'}).displayLabel, 'Configured via environment');
-    expect(SecretStatus.fromJson({'configured': true, 'source': 'saved'}).displayLabel, 'Saved (••••••••)');
+    expect(
+        SecretStatus.fromJson({'configured': false, 'source': null})
+            .displayLabel,
+        'Not configured');
+    expect(
+        SecretStatus.fromJson({'configured': true, 'source': 'env'})
+            .displayLabel,
+        'Configured via environment');
+    expect(
+        SecretStatus.fromJson({'configured': true, 'source': 'saved'})
+            .displayLabel,
+        'Saved (••••••••)');
   });
 
-  test('UserContactsSettings parses optional methods and dispatcherAvailability', () {
+  test(
+      'UserContactsSettings parses optional methods and dispatcherAvailability',
+      () {
     final contacts = UserContactsSettings.fromJson(
       {
-        'email': {'enabled': true, 'destination': 'ops@test.com', 'levels': ['critical', 'urgent']},
-        'telegram': {'enabled': false, 'destination': '', 'levels': ['critical']},
+        'email': {
+          'enabled': true,
+          'destination': 'ops@test.com',
+          'levels': ['critical', 'urgent']
+        },
+        'telegram': {
+          'enabled': false,
+          'destination': '',
+          'levels': ['critical']
+        },
       },
       availJson: {
         'email': {'enabled': true, 'configured': true},
@@ -105,7 +134,9 @@ void main() {
   });
 
   group('Stitch 4-Screen Settings UI', () {
-    testWidgets('non-admin user sees Alerts and Contacts tabs with sticky header and status pill', (tester) async {
+    testWidgets(
+        'non-admin user sees Alerts and Contacts tabs with sticky header and status pill',
+        (tester) async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'operator@example.com',
         name: 'Operator',
@@ -122,7 +153,8 @@ void main() {
 
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('user-alerts ✓'), findsOneWidget);
-      expect(find.byKey(const Key('settings_header_save_button')), findsOneWidget);
+      expect(
+          find.byKey(const Key('settings_header_save_button')), findsOneWidget);
       expect(find.byKey(const Key('settings_tab_alerts')), findsOneWidget);
       expect(find.byKey(const Key('settings_tab_contacts')), findsOneWidget);
       expect(find.byKey(const Key('settings_tab_feeds')), findsNothing);
@@ -135,7 +167,9 @@ void main() {
       expect(find.text('Always On'), findsOneWidget);
     });
 
-    testWidgets('admin user sees all 4 tabs and can switch across Alerts, Contacts, Feeds, and Dispatch', (tester) async {
+    testWidgets(
+        'admin user sees all 4 tabs and can switch across Alerts, Contacts, Feeds, and Dispatch',
+        (tester) async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'admin@example.com',
         name: 'Admin User',
@@ -169,9 +203,18 @@ void main() {
   });
 
   group('Plain-language Catalog Guides & Contextual Help', () {
-    test('BundledToneCatalog uses human-readable proportionate labels without emergency siren jargon', () {
+    test(
+        'BundledToneCatalog uses human-readable proportionate labels without emergency siren jargon',
+        () {
       final labels = BundledToneCatalog.all.map((t) => t.label).toList();
-      expect(labels, containsAll(['Attention Tone', 'Pulsing Tone', 'High-Low Tone', 'Classic Bell']));
+      expect(
+          labels,
+          containsAll([
+            'Attention Tone',
+            'Pulsing Tone',
+            'High-Low Tone',
+            'Classic Bell'
+          ]));
       for (final tone in BundledToneCatalog.all) {
         final combined = '${tone.label} ${tone.description}'.toLowerCase();
         expect(combined.contains('siren'), isFalse);
@@ -180,11 +223,14 @@ void main() {
       }
     });
 
-    test('CatalogGuideStore parses server feedCatalog entries and provides 12-feed fallbacks', () {
+    test(
+        'CatalogGuideStore parses server feedCatalog entries and provides 12-feed fallbacks',
+        () {
       final fallback = CatalogGuideStore.fallback();
       for (final feed in AlertingFeedSpec.all) {
         final guide = fallback.feedGuide(feed.id);
-        expect(guide, isNotNull, reason: 'Missing fallback guide for ${feed.id}');
+        expect(guide, isNotNull,
+            reason: 'Missing fallback guide for ${feed.id}');
         expect(guide!.description.isNotEmpty, isTrue);
         expect(guide.plainLabel.isNotEmpty, isTrue);
       }
@@ -207,11 +253,15 @@ void main() {
           ],
         },
       ]);
-      expect(parsed.feedGuide('wpc')?.description, 'Server rainfall outlook description');
-      expect(parsed.eventGuide('wpc_ero:MDT')?.plainLabel, 'Moderate Heavy Rainfall Risk');
+      expect(parsed.feedGuide('wpc')?.description,
+          'Server rainfall outlook description');
+      expect(parsed.eventGuide('wpc_ero:MDT')?.plainLabel,
+          'Moderate Heavy Rainfall Risk');
     });
 
-    testWidgets('StitchHelpButton renders across all 6 mobile settings screens and opens guide sheet', (tester) async {
+    testWidgets(
+        'StitchHelpButton renders across all 6 mobile settings screens and opens guide sheet',
+        (tester) async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'admin@example.com',
         name: 'Admin User',
@@ -248,7 +298,9 @@ void main() {
       expect(find.text('Catalog Plain-Language Guide'), findsOneWidget);
     });
 
-    testWidgets('SettingsScreen uses Test Alert Tone and Silence instead of Test Siren Alarm', (tester) async {
+    testWidgets(
+        'SettingsScreen uses Test Alert Tone and Silence instead of Test Siren Alarm',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -257,7 +309,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Audio Alert Verification'), 300);
+      await tester.scrollUntilVisible(
+          find.text('Audio Alert Verification'), 300);
       await tester.pumpAndSettle();
 
       expect(find.text('Test Alert Tone'), findsOneWidget);
@@ -268,8 +321,20 @@ void main() {
 
   group('Stitch Alert Shade Cards', () {
     const facilities = [
-      Facility(id: 'fac-1', name: 'Dallas DC', lat: 32.78, lon: -96.80, state: 'TX', county: 'Dallas'),
-      Facility(id: 'fac-2', name: 'Fort Worth Hub', lat: 32.75, lon: -97.33, state: 'TX', county: 'Tarrant'),
+      Facility(
+          id: 'fac-1',
+          name: 'Dallas DC',
+          lat: 32.78,
+          lon: -96.80,
+          state: 'TX',
+          county: 'Dallas'),
+      Facility(
+          id: 'fac-2',
+          name: 'Fort Worth Hub',
+          lat: 32.75,
+          lon: -97.33,
+          state: 'TX',
+          county: 'Tarrant'),
     ];
     final alert = HazardAlert(
       id: 'alert-tornado-1',
@@ -286,7 +351,9 @@ void main() {
       affectedFacilityIds: const ['fac-1', 'fac-2'],
     );
 
-    testWidgets('StitchConsolidatedAlertCard renders urgency, source, countdown, and facility summary', (tester) async {
+    testWidgets(
+        'StitchConsolidatedAlertCard renders urgency, source, countdown, and facility summary',
+        (tester) async {
       var tapped = false;
       await tester.pumpWidget(
         MaterialApp(
@@ -311,7 +378,9 @@ void main() {
       expect(tapped, isTrue);
     });
 
-    testWidgets('StitchExpandedAlertCard renders impacted facilities and actions with NO Acknowledge button', (tester) async {
+    testWidgets(
+        'StitchExpandedAlertCard renders impacted facilities and actions with NO Acknowledge button',
+        (tester) async {
       var mapTapped = false;
       var copyTapped = false;
       await tester.pumpWidget(
@@ -349,8 +418,12 @@ void main() {
     });
   });
 
-  group('Unified USER_ALERTS sparse patches, offline dirty queue, customSoundUri isolation & sign-out', () {
-    test('tier edit and quiet hours toggle send isolated sparse patches to PUT /api/me/alerts', () async {
+  group(
+      'Unified USER_ALERTS sparse patches, offline dirty queue, customSoundUri isolation & sign-out',
+      () {
+    test(
+        'tier edit and quiet hours toggle send isolated sparse patches to PUT /api/me/alerts',
+        () async {
       final putBodies = <Map<String, dynamic>>[];
       final serverAlerts = <String, dynamic>{
         'quietHours': const QuietHoursConfig().toJson(),
@@ -366,11 +439,15 @@ void main() {
           serverAlerts['quietHours'] = patch['quietHours'];
         }
         if (patch['mobileAlertProfile'] is Map) {
-          final profPatch = Map<String, dynamic>.from(patch['mobileAlertProfile'] as Map);
-          final existingProf = Map<String, dynamic>.from(serverAlerts['mobileAlertProfile'] as Map);
+          final profPatch =
+              Map<String, dynamic>.from(patch['mobileAlertProfile'] as Map);
+          final existingProf = Map<String, dynamic>.from(
+              serverAlerts['mobileAlertProfile'] as Map);
           if (profPatch['tiers'] is Map) {
-            final existingTiers = Map<String, dynamic>.from(existingProf['tiers'] as Map);
-            existingTiers.addAll(Map<String, dynamic>.from(profPatch['tiers'] as Map));
+            final existingTiers =
+                Map<String, dynamic>.from(existingProf['tiers'] as Map);
+            existingTiers
+                .addAll(Map<String, dynamic>.from(profPatch['tiers'] as Map));
             existingProf['tiers'] = existingTiers;
           }
           serverAlerts['mobileAlertProfile'] = existingProf;
@@ -379,7 +456,8 @@ void main() {
       };
 
       // 1. Edit Critical tier volume
-      final critical = AlertProfileService.instance.profile.tiers[AlertTierKey.critical]!;
+      final critical =
+          AlertProfileService.instance.profile.tiers[AlertTierKey.critical]!;
       final tierOk = await AlertProfileService.instance.updateTier(
         AlertTierKey.critical,
         critical.copyWith(overrideVolume: 0.7),
@@ -388,12 +466,14 @@ void main() {
       expect(putBodies.length, 1);
       final tierAlertsPatch = putBodies[0]['alerts'] as Map<String, dynamic>;
       expect(tierAlertsPatch.keys.toList(), ['mobileAlertProfile']);
-      final tiersPatch = (tierAlertsPatch['mobileAlertProfile'] as Map)['tiers'] as Map;
+      final tiersPatch =
+          (tierAlertsPatch['mobileAlertProfile'] as Map)['tiers'] as Map;
       expect(tiersPatch.keys.toList(), ['critical']);
 
       // 2. Toggle Quiet Hours — must NOT include mobileAlertProfile in the sparse patch
       final qhOk = await SettingsStore.instance.updateQuietHours(
-        const QuietHoursConfig(enabled: true, startTime: '21:00', endTime: '07:00'),
+        const QuietHoursConfig(
+            enabled: true, startTime: '21:00', endTime: '07:00'),
       );
       expect(qhOk, isTrue);
       expect(putBodies.length, 2);
@@ -403,11 +483,17 @@ void main() {
 
       // Both edits preserved on client & server
       expect(SettingsStore.instance.quietHoursNotifier.value.enabled, isTrue);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.overrideVolume, 0.7);
-      expect(SettingsStore.instance.syncStateNotifier.value, SettingsSyncState.synced);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.overrideVolume,
+          0.7);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
     });
 
-    test('offline dirty-patch queue persists unpushed edits and flushes before pull on reconnect', () async {
+    test(
+        'offline dirty-patch queue persists unpushed edits and flushes before pull on reconnect',
+        () async {
       final callOrder = <String>[];
 
       // Offline: PUT fails
@@ -418,11 +504,13 @@ void main() {
 
       final okOffline = await SettingsStore.instance.updateDisplayRollup(false);
       expect(okOffline, isFalse);
-      expect(SettingsStore.instance.syncStateNotifier.value, SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
       expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
 
       final prefs = await SharedPreferences.getInstance();
-      final pendingRaw = prefs.getString(SettingsStore.prefPendingAlertsPatchKey);
+      final pendingRaw =
+          prefs.getString(SettingsStore.prefPendingAlertsPatchKey);
       expect(pendingRaw, isNotNull);
       expect(jsonDecode(pendingRaw!), {'displayRollup': false});
 
@@ -465,21 +553,28 @@ void main() {
       expect(callOrder.first, 'PUT:/api/me/alerts');
       expect(callOrder, contains('GET:/api/me/alerts'));
       expect(SettingsStore.instance.hasPendingAlertPatches, isFalse);
-      expect(SettingsStore.instance.syncStateNotifier.value, SettingsSyncState.synced);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
       expect(prefs.getString(SettingsStore.prefPendingAlertsPatchKey), isNull);
 
       // Synced profile is persisted into AlertProfileService cache
       final cachedProfileRaw = prefs.getString(AlertProfileService.prefKey);
       expect(cachedProfileRaw, isNotNull);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.urgent]?.overrideVolume, 0.9);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.urgent]?.overrideVolume,
+          0.9);
     });
 
-    test('customSoundUri is excluded from toJson and preserved device-locally across remote syncs', () async {
-      final critical = MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!.copyWith(
-        soundType: SoundSourceType.custom,
-        soundId: 'eas_attention',
-        customSoundUri: 'content://media/external/audio/media/99',
-      );
+    test(
+        'customSoundUri is excluded from toJson and preserved device-locally across remote syncs',
+        () async {
+      final critical =
+          MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!.copyWith(
+                soundType: SoundSourceType.custom,
+                soundId: 'eas_attention',
+                customSoundUri: 'content://media/external/audio/media/99',
+              );
       final serialized = critical.toJson();
       expect(serialized.containsKey('customSoundUri'), isFalse);
       expect(serialized['soundId'], 'eas_attention');
@@ -500,24 +595,32 @@ void main() {
         };
       };
 
-      await AlertProfileService.instance.updateTier(AlertTierKey.critical, critical);
-      final sentTier = ((sentPayload!['alerts'] as Map)['mobileAlertProfile'] as Map)['tiers']['critical'] as Map;
+      await AlertProfileService.instance
+          .updateTier(AlertTierKey.critical, critical);
+      final sentTier = ((sentPayload!['alerts'] as Map)['mobileAlertProfile']
+          as Map)['tiers']['critical'] as Map;
       expect(sentTier.containsKey('customSoundUri'), isFalse);
 
       // Local SharedPreferences map keeps the URI and re-attaches it after remote sync
       final prefs = await SharedPreferences.getInstance();
-      final localSoundsRaw = prefs.getString(AlertProfileService.prefCustomSoundsKey);
+      final localSoundsRaw =
+          prefs.getString(AlertProfileService.prefCustomSoundsKey);
       expect(localSoundsRaw, isNotNull);
-      expect((jsonDecode(localSoundsRaw!) as Map)['critical'], 'content://media/external/audio/media/99');
+      expect((jsonDecode(localSoundsRaw!) as Map)['critical'],
+          'content://media/external/audio/media/99');
 
-      await AlertProfileService.instance.applySyncedProfile(MobileAlertProfile.defaults());
+      await AlertProfileService.instance
+          .applySyncedProfile(MobileAlertProfile.defaults());
       expect(
-        AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.customSoundUri,
+        AlertProfileService
+            .instance.profile.tiers[AlertTierKey.critical]?.customSoundUri,
         'content://media/external/audio/media/99',
       );
     });
 
-    testWidgets('AlertTiersScreen syncs on open and renders Sync Status Bar and scope badges', (tester) async {
+    testWidgets(
+        'AlertTiersScreen syncs on open and renders Sync Status Bar and scope badges',
+        (tester) async {
       var getAlertsCalled = 0;
       ApiService.getJsonOverride = (path) async {
         if (path == '/api/me/alerts') {
@@ -541,13 +644,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(getAlertsCalled, greaterThanOrEqualTo(1));
-      expect(find.byKey(const Key('alert_tiers_sync_status_bar')), findsOneWidget);
-      expect(find.byKey(const Key('alert_tiers_sync_now_button')), findsOneWidget);
+      expect(
+          find.byKey(const Key('alert_tiers_sync_status_bar')), findsOneWidget);
+      expect(
+          find.byKey(const Key('alert_tiers_sync_now_button')), findsOneWidget);
       expect(find.textContaining('Synced to account'), findsWidgets);
       expect(find.text('This device only'), findsOneWidget);
 
       // Verify offline pending state updates top sync bar
-      SettingsStore.instance.syncStateNotifier.value = SettingsSyncState.pendingSync;
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.pendingSync;
       await tester.pump();
       expect(find.text('Pending sync · Saved on this device'), findsOneWidget);
 
@@ -566,19 +672,27 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.textContaining('This device only · Fallback: Attention Tone'), findsOneWidget);
+      expect(find.textContaining('This device only · Fallback: Attention Tone'),
+          findsOneWidget);
     });
 
-    test('AuthService.signOut unregisters FCM token before clearing auth token and wipes local caches', () async {
+    test(
+        'AuthService.signOut unregisters FCM token before clearing auth token and wipes local caches',
+        () async {
       await ApiService.setAuthToken('valid-token-abc');
       PushService.instance.fcmToken.value = 'fcm-device-token-999';
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(AlertProfileService.prefKey, jsonEncode(MobileAlertProfile.defaults().toJson()));
-      await prefs.setString(SettingsStore.prefAlertsKey, jsonEncode({'displayRollup': false}));
-      await prefs.setString(SettingsStore.prefContactsKey, jsonEncode({'contacts': {}}));
-      await prefs.setString(SettingsStore.prefPendingAlertsPatchKey, jsonEncode({'displayRollup': false}));
+      await prefs.setString(AlertProfileService.prefKey,
+          jsonEncode(MobileAlertProfile.defaults().toJson()));
+      await prefs.setString(
+          SettingsStore.prefAlertsKey, jsonEncode({'displayRollup': false}));
+      await prefs.setString(
+          SettingsStore.prefContactsKey, jsonEncode({'contacts': {}}));
+      await prefs.setString(SettingsStore.prefPendingAlertsPatchKey,
+          jsonEncode({'displayRollup': false}));
       SettingsStore.instance.displayRollupNotifier.value = false;
-      SettingsStore.instance.syncStateNotifier.value = SettingsSyncState.pendingSync;
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.pendingSync;
 
       String? unregisteredToken;
       String? tokenDuringUnregister;
@@ -599,13 +713,16 @@ void main() {
       expect(prefs.getString(SettingsStore.prefContactsKey), isNull);
       expect(prefs.getString(SettingsStore.prefPendingAlertsPatchKey), isNull);
       expect(SettingsStore.instance.displayRollupNotifier.value, isTrue);
-      expect(SettingsStore.instance.syncStateNotifier.value, SettingsSyncState.synced);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
       expect(SettingsStore.instance.hasPendingAlertPatches, isFalse);
     });
   });
 
   group('StitchTestDiagnosticStrip inline test diagnostics', () {
-    testWidgets('renders Passed, Failed with Configure recovery, and Testing states', (tester) async {
+    testWidgets(
+        'renders Passed, Failed with Configure recovery, and Testing states',
+        (tester) async {
       bool configureTapped = false;
       final nowIso = DateTime.now().toIso8601String();
 
@@ -628,7 +745,8 @@ void main() {
                     'success': false,
                     'latencyMs': 12,
                     'checkedAt': nowIso,
-                    'message': 'Missing AirNow API key. Add a key in Configure and retry.',
+                    'message':
+                        'Missing AirNow API key. Add a key in Configure and retry.',
                   },
                   onConfigure: () => configureTapped = true,
                 ),
@@ -644,10 +762,15 @@ void main() {
 
       expect(find.textContaining('Passed', findRichText: true), findsOneWidget);
       expect(find.textContaining('184 ms', findRichText: true), findsOneWidget);
-      expect(find.textContaining('HTTP 200 OK from api.weather.gov', findRichText: true), findsOneWidget);
+      expect(
+          find.textContaining('HTTP 200 OK from api.weather.gov',
+              findRichText: true),
+          findsOneWidget);
       expect(find.textContaining('Failed', findRichText: true), findsOneWidget);
-      expect(find.textContaining('Missing AirNow API key', findRichText: true), findsOneWidget);
-      expect(find.text('Testing… · Verifying live connectivity'), findsOneWidget);
+      expect(find.textContaining('Missing AirNow API key', findRichText: true),
+          findsOneWidget);
+      expect(
+          find.text('Testing… · Verifying live connectivity'), findsOneWidget);
 
       await tester.tap(find.text('Configure'));
       expect(configureTapped, isTrue);

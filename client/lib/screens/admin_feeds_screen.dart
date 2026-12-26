@@ -50,14 +50,17 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
     final res = await SettingsStore.instance.testAdminFeed(id);
     if (!mounted) return;
     final normalized = Map<String, dynamic>.from(res);
-    normalized['latencyMs'] ??= DateTime.now().difference(startedAt).inMilliseconds;
+    normalized['latencyMs'] ??=
+        DateTime.now().difference(startedAt).inMilliseconds;
     normalized['checkedAt'] ??= DateTime.now().toIso8601String();
     setState(() {
       _testingFeedId = null;
       _testResults[id] = normalized;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(normalized['message']?.toString() ?? '${id.toUpperCase()} verified.')),
+      SnackBar(
+          content: Text(normalized['message']?.toString() ??
+              '${id.toUpperCase()} verified.')),
     );
   }
 
@@ -65,7 +68,9 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
     final ok = await SettingsStore.instance.saveAdminFeeds(patch);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(ok ? (message ?? 'Saved.') : 'Failed to save feed settings.')),
+      SnackBar(
+          content: Text(
+              ok ? (message ?? 'Saved.') : 'Failed to save feed settings.')),
     );
   }
 
@@ -86,7 +91,9 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
             ? Map<String, dynamic>.from(systemFeeds['feeds'] as Map)
             : <String, dynamic>{};
         final airnowSecret = SecretStatus.fromJson(
-          systemFeeds['airnow'] is Map ? (systemFeeds['airnow'] as Map)['apiKey'] : null,
+          systemFeeds['airnow'] is Map
+              ? (systemFeeds['airnow'] as Map)['apiKey']
+              : null,
         );
         final nwsEmail = systemFeeds['nws'] is Map
             ? (systemFeeds['nws'] as Map)['contactEmail']?.toString() ?? ''
@@ -98,21 +105,28 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
             ? (systemFeeds['feedStaleThresholdMinutes'] as num).round()
             : 20;
         final authPolicy = systemFeeds['auth'] is Map
-            ? (systemFeeds['auth'] as Map)['policy']?.toString() ?? 'invite_only'
+            ? (systemFeeds['auth'] as Map)['policy']?.toString() ??
+                'invite_only'
             : 'invite_only';
 
-        if (_nwsEmailCtrl.text.isEmpty && nwsEmail.isNotEmpty) _nwsEmailCtrl.text = nwsEmail;
-        if (_ipawsUrlCtrl.text.isEmpty && ipawsUrl.isNotEmpty) _ipawsUrlCtrl.text = ipawsUrl;
+        if (_nwsEmailCtrl.text.isEmpty && nwsEmail.isNotEmpty) {
+          _nwsEmailCtrl.text = nwsEmail;
+        }
+        if (_ipawsUrlCtrl.text.isEmpty && ipawsUrl.isNotEmpty) {
+          _ipawsUrlCtrl.text = ipawsUrl;
+        }
 
         return ListView(
           padding: widget.padding,
           children: [
             const Text(
               '12 inbound alerting sources. Disabling a feed preserves user alert rules underneath.',
-              style: TextStyle(fontSize: 12, color: MissionControlTheme.textSecondary),
+              style: TextStyle(
+                  fontSize: 12, color: MissionControlTheme.textSecondary),
             ),
             const SizedBox(height: 10),
-            for (final feed in AlertingFeedSpec.all) _buildFeedCard(feed, feedsState, airnowSecret),
+            for (final feed in AlertingFeedSpec.all)
+              _buildFeedCard(feed, feedsState, airnowSecret),
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
@@ -138,14 +152,17 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                       ),
                       StitchHelpButton(
                         title: 'System Policy & Outage Threshold',
-                        description: 'Controls how long an active alert feed can go without fresh data before an outage notice is raised, plus who can register new accounts.',
-                        helpText: 'Lowering the stale threshold catches feed interruptions sooner; raising it reduces false outage notices during quiet weather.',
+                        description:
+                            'Controls how long an active alert feed can go without fresh data before an outage notice is raised, plus who can register new accounts.',
+                        helpText:
+                            'Lowering the stale threshold catches feed interruptions sooner; raising it reduces false outage notices during quiet weather.',
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
-                    initialValue: [5, 10, 15, 20, 30, 45, 60, 90, 120].contains(staleThreshold)
+                    initialValue: [5, 10, 15, 20, 30, 45, 60, 90, 120]
+                            .contains(staleThreshold)
                         ? staleThreshold
                         : 20,
                     decoration: InputDecoration(
@@ -153,8 +170,10 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                       filled: true,
                       fillColor: MissionControlTheme.canvas,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                        borderSide: const BorderSide(color: MissionControlTheme.borderHairline),
+                        borderRadius:
+                            BorderRadius.circular(AppThemeTokens.radiusLg),
+                        borderSide: const BorderSide(
+                            color: MissionControlTheme.borderHairline),
                       ),
                       isDense: true,
                     ),
@@ -173,12 +192,15 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                         )
                         .toList(),
                     onChanged: (m) {
-                      if (m != null) _saveField({'feedStaleThresholdMinutes': m});
+                      if (m != null) {
+                        _saveField({'feedStaleThresholdMinutes': m});
+                      }
                     },
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    initialValue: ['invite_only', 'domain_whitelist', 'open'].contains(authPolicy)
+                    initialValue: ['invite_only', 'domain_whitelist', 'open']
+                            .contains(authPolicy)
                         ? authPolicy
                         : 'invite_only',
                     decoration: InputDecoration(
@@ -186,18 +208,28 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                       filled: true,
                       fillColor: MissionControlTheme.canvas,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                        borderSide: const BorderSide(color: MissionControlTheme.borderHairline),
+                        borderRadius:
+                            BorderRadius.circular(AppThemeTokens.radiusLg),
+                        borderSide: const BorderSide(
+                            color: MissionControlTheme.borderHairline),
                       ),
                       isDense: true,
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'invite_only', child: Text('Invite Only')),
-                      DropdownMenuItem(value: 'domain_whitelist', child: Text('Domain Whitelist')),
-                      DropdownMenuItem(value: 'open', child: Text('Open Registration')),
+                      DropdownMenuItem(
+                          value: 'invite_only', child: Text('Invite Only')),
+                      DropdownMenuItem(
+                          value: 'domain_whitelist',
+                          child: Text('Domain Whitelist')),
+                      DropdownMenuItem(
+                          value: 'open', child: Text('Open Registration')),
                     ],
                     onChanged: (p) {
-                      if (p != null) _saveField({'auth': {'policy': p}});
+                      if (p != null) {
+                        _saveField({
+                          'auth': {'policy': p}
+                        });
+                      }
                     },
                   ),
                 ],
@@ -215,7 +247,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
     Map<String, dynamic> feedsState,
     SecretStatus airnowSecret,
   ) {
-    final feedEntry = feedsState[feed.id] is Map ? feedsState[feed.id] as Map : const {};
+    final feedEntry =
+        feedsState[feed.id] is Map ? feedsState[feed.id] as Map : const {};
     final isEnabled = feedEntry['enabled'] != false;
     final hasError = feedEntry['status']?.toString().toLowerCase() == 'error' ||
         (feedEntry['lastError']?.toString().trim().isNotEmpty ?? false);
@@ -278,9 +311,12 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
               ),
               Builder(
                 builder: (_) {
-                  final guide = SettingsStore.instance.feedCatalogNotifier.value.feedGuide(feed.id);
+                  final guide = SettingsStore.instance.feedCatalogNotifier.value
+                      .feedGuide(feed.id);
                   return StitchHelpButton(
-                    title: guide?.plainLabel.isNotEmpty == true ? guide!.plainLabel : feed.label,
+                    title: guide?.plainLabel.isNotEmpty == true
+                        ? guide!.plainLabel
+                        : feed.label,
                     description: guide?.description.isNotEmpty == true
                         ? guide!.description
                         : 'Configures the ${feed.label} inbound alert source.',
@@ -300,7 +336,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
             ),
           ),
           children: [
-            const Divider(color: MissionControlTheme.borderHairline, height: 12),
+            const Divider(
+                color: MissionControlTheme.borderHairline, height: 12),
             if (feed.id == 'nws') ...[
               TextField(
                 controller: _nwsEmailCtrl,
@@ -313,7 +350,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                   filled: true,
                   fillColor: MissionControlTheme.canvas,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusLg),
                   ),
                   isDense: true,
                 ),
@@ -335,7 +373,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                 children: [
                   const Text(
                     'API Key (write-only)',
-                    style: TextStyle(fontSize: 12, color: MissionControlTheme.textSecondary),
+                    style: TextStyle(
+                        fontSize: 12, color: MissionControlTheme.textSecondary),
                   ),
                   StitchSecretBadge(status: airnowSecret),
                 ],
@@ -353,7 +392,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                   filled: true,
                   fillColor: MissionControlTheme.canvas,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusLg),
                   ),
                   isDense: true,
                 ),
@@ -399,7 +439,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                   filled: true,
                   fillColor: MissionControlTheme.canvas,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusLg),
                   ),
                   isDense: true,
                 ),
@@ -421,7 +462,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: MissionControlTheme.onPrimarySoft,
-                  side: const BorderSide(color: MissionControlTheme.borderStrong),
+                  side:
+                      const BorderSide(color: MissionControlTheme.borderStrong),
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: _testingFeedId == feed.id
@@ -431,8 +473,10 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.network_check, size: 16),
-                label: const Text('Test Connection', style: TextStyle(fontSize: 12)),
-                onPressed: _testingFeedId != null ? null : () => _testFeed(feed.id),
+                label: const Text('Test Connection',
+                    style: TextStyle(fontSize: 12)),
+                onPressed:
+                    _testingFeedId != null ? null : () => _testFeed(feed.id),
               ),
             ),
             StitchTestDiagnosticStrip(

@@ -41,7 +41,9 @@ void main() {
   });
 
   group('ApiService._sendRequest transport & client lifecycle', () {
-    test('verifyServer sends unauthenticated Accept header and does not close injected httpClient', () async {
+    test(
+        'verifyServer sends unauthenticated Accept header and does not close injected httpClient',
+        () async {
       late http.Request captured;
       final client = _TrackingClient(
         MockClient((req) async {
@@ -66,14 +68,17 @@ void main() {
       expect(result.googleAuthEnabled, isTrue);
       expect(result.message, 'Verified ops.example.test');
       expect(captured.method, 'GET');
-      expect(captured.url.toString(), 'https://ops.example.test/api/auth/config');
+      expect(
+          captured.url.toString(), 'https://ops.example.test/api/auth/config');
       expect(captured.headers, {'Accept': 'application/json'});
       expect(captured.headers.containsKey('Authorization'), isFalse);
       expect(captured.headers.containsKey('X-Admin-Key'), isFalse);
       expect(client.closeCount, 0);
     });
 
-    test('verifyServer maps TimeoutException, SocketException, and generic errors without closing client', () async {
+    test(
+        'verifyServer maps TimeoutException, SocketException, and generic errors without closing client',
+        () async {
       final timeoutClient = _TrackingClient(
         MockClient((_) async => throw TimeoutException('timed out')),
       );
@@ -82,7 +87,8 @@ void main() {
         httpClient: timeoutClient,
       );
       expect(timeoutRes.ok, isFalse);
-      expect(timeoutRes.message, 'Connection timed out reaching ops.example.test.');
+      expect(timeoutRes.message,
+          'Connection timed out reaching ops.example.test.');
       expect(timeoutClient.closeCount, 0);
 
       final socketClient = _TrackingClient(
@@ -93,7 +99,8 @@ void main() {
         httpClient: socketClient,
       );
       expect(socketRes.ok, isFalse);
-      expect(socketRes.message, 'Could not reach ops.example.test. Check the server address and network.');
+      expect(socketRes.message,
+          'Could not reach ops.example.test. Check the server address and network.');
       expect(socketClient.closeCount, 0);
 
       final genericClient = _TrackingClient(
@@ -104,18 +111,25 @@ void main() {
         httpClient: genericClient,
       );
       expect(genericRes.ok, isFalse);
-      expect(genericRes.message, 'Could not verify server response from ops.example.test.');
+      expect(genericRes.message,
+          'Could not verify server response from ops.example.test.');
       expect(genericClient.closeCount, 0);
     });
 
-    test('injected http.Client is never closed across all client-accepting endpoints on success and error', () async {
+    test(
+        'injected http.Client is never closed across all client-accepting endpoints on success and error',
+        () async {
       final okClient = _TrackingClient(
         MockClient((req) async {
           if (req.url.path == '/api/geocode/batch') {
             return http.Response(
               jsonEncode({
                 'matches': {
-                  '1': {'lat': 32.7, 'lon': -79.9, 'matchedAddress': '123 Main St'},
+                  '1': {
+                    'lat': 32.7,
+                    'lon': -79.9,
+                    'matchedAddress': '123 Main St'
+                  },
                 },
               }),
               200,
@@ -144,7 +158,8 @@ void main() {
         }),
       );
 
-      Future<Map<String, String>> headers() async => {'Authorization': 'Bearer tok'};
+      Future<Map<String, String>> headers() async =>
+          {'Authorization': 'Bearer tok'};
 
       await ApiService.geocodeAddress(
         address: '123 Main St',
@@ -233,10 +248,13 @@ void main() {
     });
   });
 
-  group('ApiService._executeFacilityWrite (upsertFacility & deleteFacility)', () {
-    Future<Map<String, String>> headers() async => {'Authorization': 'Bearer tok'};
+  group('ApiService._executeFacilityWrite (upsertFacility & deleteFacility)',
+      () {
+    Future<Map<String, String>> headers() async =>
+        {'Authorization': 'Bearer tok'};
 
-    test('preserves distinct accepted 2xx status codes (200/201 vs 200/204)', () async {
+    test('preserves distinct accepted 2xx status codes (200/201 vs 200/204)',
+        () async {
       for (final status in [200, 201]) {
         final res = await ApiService.upsertFacility(
           {'id': 'fac-1'},
@@ -280,7 +298,9 @@ void main() {
       expect(delete201.errorMessage, 'Failed to delete location (HTTP 201).');
     });
 
-    test('maps 401 and 403 status codes with fallback and server error messages', () async {
+    test(
+        'maps 401 and 403 status codes with fallback and server error messages',
+        () async {
       final upsert401 = await ApiService.upsertFacility(
         {'id': 'fac-1'},
         client: MockClient((_) async => http.Response('Unauthorized', 401)),
@@ -291,11 +311,13 @@ void main() {
       expect(upsert401.statusCode, 401);
       expect(upsert401.isAuthError, isTrue);
       expect(upsert401.isForbidden, isFalse);
-      expect(upsert401.errorMessage, 'Authentication required. Please sign in again.');
+      expect(upsert401.errorMessage,
+          'Authentication required. Please sign in again.');
 
       final delete401ServerMsg = await ApiService.deleteFacility(
         'fac-1',
-        client: MockClient((_) async => http.Response(jsonEncode({'message': 'Session expired'}), 401)),
+        client: MockClient((_) async =>
+            http.Response(jsonEncode({'message': 'Session expired'}), 401)),
         baseUrlOverride: 'https://alerts.example.test',
         headersBuilder: headers,
       );
@@ -314,7 +336,8 @@ void main() {
       expect(upsert403Fallback.statusCode, 403);
       expect(upsert403Fallback.isForbidden, isTrue);
       expect(upsert403Fallback.isAuthError, isFalse);
-      expect(upsert403Fallback.errorMessage, 'You can only modify your own locations.');
+      expect(upsert403Fallback.errorMessage,
+          'You can only modify your own locations.');
 
       final delete403Fallback = await ApiService.deleteFacility(
         'fac-1',
@@ -326,10 +349,13 @@ void main() {
       expect(delete403Fallback.statusCode, 403);
       expect(delete403Fallback.isForbidden, isTrue);
       expect(delete403Fallback.isAuthError, isFalse);
-      expect(delete403Fallback.errorMessage, 'You can only delete your own locations.');
+      expect(delete403Fallback.errorMessage,
+          'You can only delete your own locations.');
     });
 
-    test('maps TimeoutException, SocketException, http.ClientException, and unexpected errors', () async {
+    test(
+        'maps TimeoutException, SocketException, http.ClientException, and unexpected errors',
+        () async {
       final upsertTimeout = await ApiService.upsertFacility(
         {'id': 'fac-1'},
         client: MockClient((_) async => throw TimeoutException('slow')),
@@ -337,7 +363,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(upsertTimeout.success, isFalse);
-      expect(upsertTimeout.errorMessage, 'Request timed out while saving location. Please try again.');
+      expect(upsertTimeout.errorMessage,
+          'Request timed out while saving location. Please try again.');
 
       final deleteTimeout = await ApiService.deleteFacility(
         'fac-1',
@@ -346,7 +373,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(deleteTimeout.success, isFalse);
-      expect(deleteTimeout.errorMessage, 'Request timed out while deleting location. Please try again.');
+      expect(deleteTimeout.errorMessage,
+          'Request timed out while deleting location. Please try again.');
 
       final upsertSocket = await ApiService.upsertFacility(
         {'id': 'fac-1'},
@@ -355,7 +383,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(upsertSocket.success, isFalse);
-      expect(upsertSocket.errorMessage, 'Network unavailable. Unable to reach the server.');
+      expect(upsertSocket.errorMessage,
+          'Network unavailable. Unable to reach the server.');
 
       final deleteSocket = await ApiService.deleteFacility(
         'fac-1',
@@ -364,7 +393,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(deleteSocket.success, isFalse);
-      expect(deleteSocket.errorMessage, 'Network unavailable. Unable to reach the server.');
+      expect(deleteSocket.errorMessage,
+          'Network unavailable. Unable to reach the server.');
 
       final upsertClientErr = await ApiService.upsertFacility(
         {'id': 'fac-1'},
@@ -373,7 +403,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(upsertClientErr.success, isFalse);
-      expect(upsertClientErr.errorMessage, 'Network error while saving location. Check your connection.');
+      expect(upsertClientErr.errorMessage,
+          'Network error while saving location. Check your connection.');
 
       final deleteClientErr = await ApiService.deleteFacility(
         'fac-1',
@@ -382,7 +413,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(deleteClientErr.success, isFalse);
-      expect(deleteClientErr.errorMessage, 'Network error while deleting location. Check your connection.');
+      expect(deleteClientErr.errorMessage,
+          'Network error while deleting location. Check your connection.');
 
       final upsertUnexpected = await ApiService.upsertFacility(
         {'id': 'fac-1'},
@@ -391,7 +423,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(upsertUnexpected.success, isFalse);
-      expect(upsertUnexpected.errorMessage, 'Unexpected error while saving location. Please try again.');
+      expect(upsertUnexpected.errorMessage,
+          'Unexpected error while saving location. Please try again.');
 
       final deleteUnexpected = await ApiService.deleteFacility(
         'fac-1',
@@ -400,12 +433,16 @@ void main() {
         headersBuilder: headers,
       );
       expect(deleteUnexpected.success, isFalse);
-      expect(deleteUnexpected.errorMessage, 'Unexpected error while deleting location. Please try again.');
+      expect(deleteUnexpected.errorMessage,
+          'Unexpected error while deleting location. Please try again.');
     });
   });
 
-  group('ApiService geocodeAddress, fetchAlerts, and fetchNotificationHistory error mapping', () {
-    Future<Map<String, String>> headers() async => {'Authorization': 'Bearer tok'};
+  group(
+      'ApiService geocodeAddress, fetchAlerts, and fetchNotificationHistory error mapping',
+      () {
+    Future<Map<String, String>> headers() async =>
+        {'Authorization': 'Bearer tok'};
 
     test('geocodeAddress maps 401/403 and transport exceptions', () async {
       final res401 = await ApiService.geocodeAddress(
@@ -426,7 +463,8 @@ void main() {
       );
       expect(res403.success, isFalse);
       expect(res403.statusCode, 403);
-      expect(res403.errorMessage, 'You do not have permission to look up addresses.');
+      expect(res403.errorMessage,
+          'You do not have permission to look up addresses.');
 
       final resTimeout = await ApiService.geocodeAddress(
         address: '100 Main St',
@@ -434,7 +472,8 @@ void main() {
         baseUrlOverride: 'https://alerts.example.test',
         headersBuilder: headers,
       );
-      expect(resTimeout.errorMessage, 'Address lookup timed out. Enter latitude and longitude manually.');
+      expect(resTimeout.errorMessage,
+          'Address lookup timed out. Enter latitude and longitude manually.');
 
       final resSocket = await ApiService.geocodeAddress(
         address: '100 Main St',
@@ -442,7 +481,8 @@ void main() {
         baseUrlOverride: 'https://alerts.example.test',
         headersBuilder: headers,
       );
-      expect(resSocket.errorMessage, 'Network unavailable. Enter latitude and longitude manually.');
+      expect(resSocket.errorMessage,
+          'Network unavailable. Enter latitude and longitude manually.');
 
       final resClient = await ApiService.geocodeAddress(
         address: '100 Main St',
@@ -450,12 +490,15 @@ void main() {
         baseUrlOverride: 'https://alerts.example.test',
         headersBuilder: headers,
       );
-      expect(resClient.errorMessage, 'Network error during address lookup. Enter latitude and longitude manually.');
+      expect(resClient.errorMessage,
+          'Network error during address lookup. Enter latitude and longitude manually.');
     });
 
-    test('fetchAlerts maps http.ClientException to network failure category', () async {
+    test('fetchAlerts maps http.ClientException to network failure category',
+        () async {
       final res = await ApiService.fetchAlerts(
-        client: MockClient((_) async => throw http.ClientException('connection reset')),
+        client: MockClient(
+            (_) async => throw http.ClientException('connection reset')),
         baseUrlOverride: 'https://alerts.example.test',
         headersBuilder: headers,
         loadCachedAlerts: () async => const [],
@@ -463,10 +506,13 @@ void main() {
       );
       expect(res.source, AlertDataSource.unavailable);
       expect(res.failureCategory, AlertFetchFailureKind.network);
-      expect(res.errorMessage, 'Network error while contacting the alert server.');
+      expect(
+          res.errorMessage, 'Network error while contacting the alert server.');
     });
 
-    test('fetchNotificationHistory maps 403, TimeoutException, and SocketException', () async {
+    test(
+        'fetchNotificationHistory maps 403, TimeoutException, and SocketException',
+        () async {
       final res403 = await ApiService.fetchNotificationHistory(
         client: MockClient((_) async => http.Response('Forbidden', 403)),
         baseUrlOverride: 'https://alerts.example.test',
@@ -482,7 +528,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(resTimeout.isSuccess, isFalse);
-      expect(resTimeout.errorMessage, 'Request timed out while loading delivery history.');
+      expect(resTimeout.errorMessage,
+          'Request timed out while loading delivery history.');
 
       final resSocket = await ApiService.fetchNotificationHistory(
         client: MockClient((_) async => throw const SocketException('offline')),
@@ -490,7 +537,8 @@ void main() {
         headersBuilder: headers,
       );
       expect(resSocket.isSuccess, isFalse);
-      expect(resSocket.errorMessage, 'Network unavailable. Check your connection and try again.');
+      expect(resSocket.errorMessage,
+          'Network unavailable. Check your connection and try again.');
     });
   });
 }

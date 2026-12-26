@@ -65,7 +65,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
     _syncControllers(SettingsStore.instance.contactsNotifier.value);
     SettingsStore.instance.contactsNotifier.addListener(_onContactsChanged);
     _refreshPermissions();
-    final isAdmin = AuthService.instance.currentUser?.role.toLowerCase() == 'admin';
+    final isAdmin =
+        AuthService.instance.currentUser?.role.toLowerCase() == 'admin';
     SettingsStore.instance.syncAll(isAdmin: isAdmin);
   }
 
@@ -79,7 +80,9 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
   }
 
   void _onContactsChanged() {
-    if (mounted) _syncControllers(SettingsStore.instance.contactsNotifier.value);
+    if (mounted) {
+      _syncControllers(SettingsStore.instance.contactsNotifier.value);
+    }
   }
 
   void _syncControllers(UserContactsSettings contacts) {
@@ -115,20 +118,24 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
     final res = await SettingsStore.instance.testContactMethod(method);
     if (!mounted) return;
     final normalized = Map<String, dynamic>.from(res);
-    normalized['latencyMs'] ??= DateTime.now().difference(startedAt).inMilliseconds;
+    normalized['latencyMs'] ??=
+        DateTime.now().difference(startedAt).inMilliseconds;
     normalized['checkedAt'] ??= DateTime.now().toIso8601String();
     setState(() {
       _testingMethod = null;
       _testResults[method] = normalized;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(normalized['message']?.toString() ?? 'Test triggered for $method.')),
+      SnackBar(
+          content: Text(normalized['message']?.toString() ??
+              'Test triggered for $method.')),
     );
   }
 
   void _openOsChannel(AlertTierKey tier) {
     if (!kIsWeb && Platform.isAndroid) {
-      NativeAlarmBridge.openChannelSettings(NotificationService.channelIdForTier(tier));
+      NativeAlarmBridge.openChannelSettings(
+          NotificationService.channelIdForTier(tier));
       return;
     }
     Navigator.push(
@@ -139,7 +146,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = AuthService.instance.currentUser?.role.toLowerCase() == 'admin';
+    final isAdmin =
+        AuthService.instance.currentUser?.role.toLowerCase() == 'admin';
 
     return ValueListenableBuilder<UserContactsSettings>(
       valueListenable: SettingsStore.instance.contactsNotifier,
@@ -171,11 +179,13 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
                     decoration: const BoxDecoration(
                       color: MissionControlTheme.surfaceElevated,
                       border: Border(
-                        bottom: BorderSide(color: MissionControlTheme.borderHairline),
+                        bottom: BorderSide(
+                            color: MissionControlTheme.borderHairline),
                       ),
                     ),
                     child: Row(
@@ -185,8 +195,10 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                           height: 30,
                           decoration: BoxDecoration(
                             color: MissionControlTheme.primarySoft,
-                            borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                            border: Border.all(color: MissionControlTheme.primary),
+                            borderRadius:
+                                BorderRadius.circular(AppThemeTokens.radiusLg),
+                            border:
+                                Border.all(color: MissionControlTheme.primary),
                           ),
                           child: const Icon(
                             Icons.devices,
@@ -209,8 +221,10 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                               SizedBox(width: 4),
                               StitchHelpButton(
                                 title: 'Connected App',
-                                description: 'Mobile push alerts are always delivered to devices signed in to your account for your tracked locations.',
-                                helpText: 'Use Device Notification Settings or Sounds & Tiers below to customize alert volume, vibration, and quiet-hours behavior on this device.',
+                                description:
+                                    'Mobile push alerts are always delivered to devices signed in to your account for your tracked locations.',
+                                helpText:
+                                    'Use Device Notification Settings or Sounds & Tiers below to customize alert volume, vibration, and quiet-hours behavior on this device.',
                               ),
                             ],
                           ),
@@ -242,13 +256,17 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                           runSpacing: 6,
                           children: [
                             StitchStatusPill(
-                              label: _perms.notifications ? 'OS Ready' : 'Blocked by OS',
+                              label: _perms.notifications
+                                  ? 'OS Ready'
+                                  : 'Blocked by OS',
                               tone: _perms.notifications
                                   ? StitchPillTone.healthy
                                   : StitchPillTone.warning,
                             ),
                             StitchStatusPill(
-                              label: _perms.dndOverride ? 'DND Bypass On' : 'No DND Bypass',
+                              label: _perms.dndOverride
+                                  ? 'DND Bypass On'
+                                  : 'No DND Bypass',
                               tone: _perms.dndOverride
                                   ? StitchPillTone.healthy
                                   : StitchPillTone.neutral,
@@ -280,13 +298,16 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                             final bg = MissionControlTheme.tierSoftBg(lvl);
                             final fg = MissionControlTheme.tierSoftFg(lvl);
                             return InkWell(
-                              borderRadius: BorderRadius.circular(AppThemeTokens.radiusPill),
+                              borderRadius: BorderRadius.circular(
+                                  AppThemeTokens.radiusPill),
                               onTap: () => _openOsChannel(lvl),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
                                   color: bg,
-                                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusPill),
+                                  borderRadius: BorderRadius.circular(
+                                      AppThemeTokens.radiusPill),
                                   border: Border.all(color: dot),
                                 ),
                                 child: Row(
@@ -295,7 +316,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                                     Container(
                                       width: 7,
                                       height: 7,
-                                      decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                                      decoration: BoxDecoration(
+                                          color: dot, shape: BoxShape.circle),
                                     ),
                                     const SizedBox(width: 6),
                                     Text(
@@ -314,7 +336,9 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                         ),
                         // Registered Devices List with Test Action
                         const SizedBox(height: 12),
-                        const Divider(color: MissionControlTheme.borderHairline, height: 1),
+                        const Divider(
+                            color: MissionControlTheme.borderHairline,
+                            height: 1),
                         const SizedBox(height: 10),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -329,20 +353,27 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                             ),
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: MissionControlTheme.onPrimarySoft,
-                                side: const BorderSide(color: MissionControlTheme.borderStrong),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                foregroundColor:
+                                    MissionControlTheme.onPrimarySoft,
+                                side: const BorderSide(
+                                    color: MissionControlTheme.borderStrong),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
                                 visualDensity: VisualDensity.compact,
                               ),
                               icon: _testingMethod == 'push'
                                   ? const SizedBox(
                                       width: 13,
                                       height: 13,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
                                     )
                                   : const Icon(Icons.send_to_mobile, size: 15),
-                              label: const Text('Test', style: TextStyle(fontSize: 12)),
-                              onPressed: _testingMethod != null ? null : () => _testMethod('push'),
+                              label: const Text('Test',
+                                  style: TextStyle(fontSize: 12)),
+                              onPressed: _testingMethod != null
+                                  ? null
+                                  : () => _testMethod('push'),
                             ),
                           ],
                         ),
@@ -351,12 +382,16 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                           Container(
                             decoration: BoxDecoration(
                               color: MissionControlTheme.canvas,
-                              borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                              border: Border.all(color: MissionControlTheme.borderHairline),
+                              borderRadius: BorderRadius.circular(
+                                  AppThemeTokens.radiusLg),
+                              border: Border.all(
+                                  color: MissionControlTheme.borderHairline),
                             ),
                             child: Column(
                               children: [
-                                for (var i = 0; i < contacts.devices.length; i++) ...[
+                                for (var i = 0;
+                                    i < contacts.devices.length;
+                                    i++) ...[
                                   if (i > 0)
                                     const Divider(
                                       color: MissionControlTheme.borderHairline,
@@ -372,7 +407,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                                         const Icon(
                                           Icons.smartphone,
                                           size: 16,
-                                          color: MissionControlTheme.textSecondary,
+                                          color:
+                                              MissionControlTheme.textSecondary,
                                         ),
                                         const SizedBox(width: 8),
                                         Expanded(
@@ -381,7 +417,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                                             style: const TextStyle(
                                               fontSize: 12.5,
                                               fontWeight: FontWeight.w500,
-                                              color: MissionControlTheme.textPrimary,
+                                              color: MissionControlTheme
+                                                  .textPrimary,
                                             ),
                                           ),
                                         ),
@@ -389,7 +426,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                                           '${contacts.devices[i]['platform'] ?? 'device'}',
                                           style: MissionControlTheme.monoStyle(
                                             fontSize: 11,
-                                            color: MissionControlTheme.textSubtle,
+                                            color:
+                                                MissionControlTheme.textSubtle,
                                           ),
                                         ),
                                       ],
@@ -407,38 +445,52 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                           children: [
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: MissionControlTheme.textPrimary,
-                                side: const BorderSide(color: MissionControlTheme.borderStrong),
+                                foregroundColor:
+                                    MissionControlTheme.textPrimary,
+                                side: const BorderSide(
+                                    color: MissionControlTheme.borderStrong),
                                 visualDensity: VisualDensity.compact,
                               ),
-                              icon: const Icon(Icons.notifications_outlined, size: 15),
-                              label: const Text('Device Notification Settings', style: TextStyle(fontSize: 12)),
-                              onPressed: () => NativeAlarmBridge.openAppNotificationSettings(),
+                              icon: const Icon(Icons.notifications_outlined,
+                                  size: 15),
+                              label: const Text('Device Notification Settings',
+                                  style: TextStyle(fontSize: 12)),
+                              onPressed: () => NativeAlarmBridge
+                                  .openAppNotificationSettings(),
                             ),
                             TextButton.icon(
                               style: TextButton.styleFrom(
-                                foregroundColor: MissionControlTheme.onPrimarySoft,
+                                foregroundColor:
+                                    MissionControlTheme.onPrimarySoft,
                                 visualDensity: VisualDensity.compact,
                               ),
                               icon: const Icon(Icons.tune, size: 15),
-                              label: const Text('Sounds & Tiers', style: TextStyle(fontSize: 12)),
+                              label: const Text('Sounds & Tiers',
+                                  style: TextStyle(fontSize: 12)),
                               onPressed: () => Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (_) => const AlertTiersScreen()),
+                                MaterialPageRoute(
+                                    builder: (_) => const AlertTiersScreen()),
                               ),
                             ),
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: MissionControlTheme.onPrimarySoft,
-                                side: const BorderSide(color: MissionControlTheme.borderStrong),
+                                foregroundColor:
+                                    MissionControlTheme.onPrimarySoft,
+                                side: const BorderSide(
+                                    color: MissionControlTheme.borderStrong),
                                 visualDensity: VisualDensity.compact,
                               ),
                               icon: const Icon(Icons.send_to_mobile, size: 15),
                               label: Text(
-                                _testingMethod == 'push' ? 'Testing...' : 'Test Push',
+                                _testingMethod == 'push'
+                                    ? 'Testing...'
+                                    : 'Test Push',
                                 style: const TextStyle(fontSize: 12),
                               ),
-                              onPressed: _testingMethod != null ? null : () => _testMethod('push'),
+                              onPressed: _testingMethod != null
+                                  ? null
+                                  : () => _testMethod('push'),
                             ),
                           ],
                         ),
@@ -467,14 +519,17 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                 SizedBox(width: 4),
                 StitchHelpButton(
                   title: 'External Contact Methods',
-                  description: 'Optionally forward tracked-location alerts to Email, Telegram, WhatsApp, or Signal based on urgency tier.',
-                  helpText: 'Channels must be enabled by an administrator before you can add a destination address.',
+                  description:
+                      'Optionally forward tracked-location alerts to Email, Telegram, WhatsApp, or Signal based on urgency tier.',
+                  helpText:
+                      'Channels must be enabled by an administrator before you can add a destination address.',
                 ),
               ],
             ),
             const SizedBox(height: 8),
             for (final spec in _optionalMethods)
-              _buildMethodCard(contacts, spec.$1, spec.$2, spec.$3, spec.$4, isAdmin),
+              _buildMethodCard(
+                  contacts, spec.$1, spec.$2, spec.$3, spec.$4, isAdmin),
             const SizedBox(height: 24),
           ],
         );
@@ -530,11 +585,13 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                     } else {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const AdminDispatchersScreen()),
+                        MaterialPageRoute(
+                            builder: (_) => const AdminDispatchersScreen()),
                       );
                     }
                   },
-                  child: const Text('Configure →', style: TextStyle(fontSize: 12)),
+                  child:
+                      const Text('Configure →', style: TextStyle(fontSize: 12)),
                 )
               : null,
         ),
@@ -570,7 +627,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                   value: entry.enabled,
                   activeThumbColor: MissionControlTheme.textPrimary,
                   activeTrackColor: MissionControlTheme.primary,
-                  onChanged: (v) => _saveContacts(contacts.withMethod(id, entry.copyWith(enabled: v))),
+                  onChanged: (v) => _saveContacts(
+                      contacts.withMethod(id, entry.copyWith(enabled: v))),
                 ),
                 const SizedBox(width: 4),
                 Icon(icon, size: 18, color: MissionControlTheme.onPrimarySoft),
@@ -587,7 +645,9 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                 ),
                 StitchStatusPill(
                   label: avail.configured ? 'Active' : 'Needs Config',
-                  tone: avail.configured ? StitchPillTone.healthy : StitchPillTone.warning,
+                  tone: avail.configured
+                      ? StitchPillTone.healthy
+                      : StitchPillTone.warning,
                 ),
               ],
             ),
@@ -614,26 +674,33 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                     filled: true,
                     fillColor: MissionControlTheme.canvas,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                      borderSide: const BorderSide(color: MissionControlTheme.borderHairline),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusLg),
+                      borderSide: const BorderSide(
+                          color: MissionControlTheme.borderHairline),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                      borderSide: const BorderSide(color: MissionControlTheme.borderHairline),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusLg),
+                      borderSide: const BorderSide(
+                          color: MissionControlTheme.borderHairline),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                      borderSide: const BorderSide(color: MissionControlTheme.primary),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusLg),
+                      borderSide:
+                          const BorderSide(color: MissionControlTheme.primary),
                     ),
                   ),
-                  onSubmitted: (val) =>
-                      _saveContacts(contacts.withMethod(id, entry.copyWith(destination: val.trim()))),
+                  onSubmitted: (val) => _saveContacts(contacts.withMethod(
+                      id, entry.copyWith(destination: val.trim()))),
                   onEditingComplete: () {
                     FocusScope.of(context).unfocus();
                     _saveContacts(
                       contacts.withMethod(
                         id,
-                        entry.copyWith(destination: _destControllers[id]!.text.trim()),
+                        entry.copyWith(
+                            destination: _destControllers[id]!.text.trim()),
                       ),
                     );
                   },
@@ -653,11 +720,14 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: MissionControlTheme.onPrimarySoft,
-                        side: const BorderSide(color: MissionControlTheme.borderStrong),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        side: const BorderSide(
+                            color: MissionControlTheme.borderStrong),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
                         visualDensity: VisualDensity.compact,
                       ),
-                      onPressed: _testingMethod != null ? null : () => _testMethod(id),
+                      onPressed:
+                          _testingMethod != null ? null : () => _testMethod(id),
                       child: Text(
                         _testingMethod == id ? 'Sending...' : 'Send Test',
                         style: const TextStyle(fontSize: 12),
@@ -681,7 +751,8 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                           Container(
                             width: 7,
                             height: 7,
-                            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                            decoration: BoxDecoration(
+                                color: color, shape: BoxShape.circle),
                           ),
                           const SizedBox(width: 5),
                           Text(
@@ -689,7 +760,9 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
-                              color: selected ? softFg : MissionControlTheme.textSecondary,
+                              color: selected
+                                  ? softFg
+                                  : MissionControlTheme.textSecondary,
                             ),
                           ),
                         ],
@@ -699,13 +772,16 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                       backgroundColor: MissionControlTheme.canvas,
                       selectedColor: softBg,
                       side: BorderSide(
-                        color: selected ? color : MissionControlTheme.borderHairline,
+                        color: selected
+                            ? color
+                            : MissionControlTheme.borderHairline,
                       ),
                       onSelected: (on) {
                         final next = List<AlertTierKey>.from(entry.levels);
                         if (on && !next.contains(lvl)) next.add(lvl);
                         if (!on) next.remove(lvl);
-                        _saveContacts(contacts.withMethod(id, entry.copyWith(levels: next)));
+                        _saveContacts(contacts.withMethod(
+                            id, entry.copyWith(levels: next)));
                       },
                     );
                   }).toList(),

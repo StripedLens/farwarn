@@ -43,13 +43,18 @@ class AlertStore extends ChangeNotifier {
     this.pollInterval = defaultPollInterval,
     this.sweepInterval = defaultSweepInterval,
   })  : _clock = clock ?? DateTime.now,
-        _fetchAlertsFn = fetchAlertsFn ?? (() => ApiService.fetchAlerts(now: (clock ?? DateTime.now)())),
-        _loadCachedAlertByIdFn = loadCachedAlertByIdFn ?? DatabaseService.instance.getCachedAlertById;
+        _fetchAlertsFn = fetchAlertsFn ??
+            (() => ApiService.fetchAlerts(now: (clock ?? DateTime.now)())),
+        _loadCachedAlertByIdFn = loadCachedAlertByIdFn ??
+            DatabaseService.instance.getCachedAlertById;
 
   AlertFetchResult? get fetchResult => _fetchResult;
-  List<HazardAlert> get activeAlerts => List<HazardAlert>.unmodifiable(_activeAlerts);
-  List<AlertResolution> get recentResolutions => List<AlertResolution>.unmodifiable(_recentResolutions);
-  List<HazardAlert> get recentlyExpiredAlerts => List<HazardAlert>.unmodifiable(_recentlyExpiredAlerts);
+  List<HazardAlert> get activeAlerts =>
+      List<HazardAlert>.unmodifiable(_activeAlerts);
+  List<AlertResolution> get recentResolutions =>
+      List<AlertResolution>.unmodifiable(_recentResolutions);
+  List<HazardAlert> get recentlyExpiredAlerts =>
+      List<HazardAlert>.unmodifiable(_recentlyExpiredAlerts);
   int get dataRevision => _dataRevision;
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
@@ -177,7 +182,8 @@ class AlertStore extends ChangeNotifier {
       _activeAlerts = nextActive;
       _dataRevision++;
     }
-    _recentResolutions = List<AlertResolution>.from(rawResult.recentResolutions);
+    _recentResolutions =
+        List<AlertResolution>.from(rawResult.recentResolutions);
     _fetchResult = AlertFetchResult(
       alerts: _activeAlerts,
       source: rawResult.source,
@@ -305,7 +311,8 @@ class AlertStore extends ChangeNotifier {
     _recentlyExpiredAlerts.insert(0, alert);
     _recentlyExpiredAlerts.sort((a, b) => b.expires.compareTo(a.expires));
     if (_recentlyExpiredAlerts.length > maxRecentlyExpired) {
-      _recentlyExpiredAlerts.removeRange(maxRecentlyExpired, _recentlyExpiredAlerts.length);
+      _recentlyExpiredAlerts.removeRange(
+          maxRecentlyExpired, _recentlyExpiredAlerts.length);
     }
   }
 

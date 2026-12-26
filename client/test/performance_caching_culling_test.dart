@@ -25,15 +25,73 @@ import 'package:region_alerts_client/utils/triage_helpers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final Uint8List _transparentPng = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _MemoryTileProvider extends TileProvider {
@@ -94,7 +152,9 @@ void main() {
   });
 
   group('AlertStore dataRevision equality tracking', () {
-    test('does not increment dataRevision on structurally identical refreshes, increments on change or sweep', () async {
+    test(
+        'does not increment dataRevision on structurally identical refreshes, increments on change or sweep',
+        () async {
       DateTime now = DateTime.utc(2026, 12, 25, 12, 0);
       List<HazardAlert> nextAlerts = [
         _makePolygonAlert(
@@ -175,32 +235,67 @@ void main() {
   });
 
   group('Pre-computed sortFacilitiesByThreat and viewport bounds helpers', () {
-    test('sortFacilitiesByThreat preserves exact severity, count, expiration, and alphabetical order', () {
+    test(
+        'sortFacilitiesByThreat preserves exact severity, count, expiration, and alphabetical order',
+        () {
       final now = DateTime.utc(2026, 12, 25, 12, 0);
-      const fAlphaNominal = Facility(id: 'n1', name: 'alpha Depot', lat: 33.0, lon: -81.0, state: 'SC');
-      const fBetaNominal = Facility(id: 'n2', name: 'Beta Depot', lat: 33.1, lon: -81.1, state: 'SC');
-      const fExtremeSoon = Facility(id: 't1', name: 'Zulu Plant', lat: 33.2, lon: -81.2, state: 'SC');
-      const fExtremeLater = Facility(id: 't2', name: 'Aardvark Plant', lat: 33.3, lon: -81.3, state: 'SC');
-      const fExtremeTwo = Facility(id: 't3', name: 'Midway Plant', lat: 33.4, lon: -81.4, state: 'SC');
-      const fSevere = Facility(id: 't4', name: 'Bravo Site', lat: 33.5, lon: -81.5, state: 'SC');
+      const fAlphaNominal = Facility(
+          id: 'n1', name: 'alpha Depot', lat: 33.0, lon: -81.0, state: 'SC');
+      const fBetaNominal = Facility(
+          id: 'n2', name: 'Beta Depot', lat: 33.1, lon: -81.1, state: 'SC');
+      const fExtremeSoon = Facility(
+          id: 't1', name: 'Zulu Plant', lat: 33.2, lon: -81.2, state: 'SC');
+      const fExtremeLater = Facility(
+          id: 't2', name: 'Aardvark Plant', lat: 33.3, lon: -81.3, state: 'SC');
+      const fExtremeTwo = Facility(
+          id: 't3', name: 'Midway Plant', lat: 33.4, lon: -81.4, state: 'SC');
+      const fSevere = Facility(
+          id: 't4', name: 'Bravo Site', lat: 33.5, lon: -81.5, state: 'SC');
 
       final alertsByFacility = <String, List<HazardAlert>>{
         't1': [
-          _makePolygonAlert(id: 'e1', event: 'Tornado', severity: 'Extreme', expires: now.add(const Duration(minutes: 20))),
+          _makePolygonAlert(
+              id: 'e1',
+              event: 'Tornado',
+              severity: 'Extreme',
+              expires: now.add(const Duration(minutes: 20))),
         ],
         't2': [
-          _makePolygonAlert(id: 'e2', event: 'Tornado', severity: 'Extreme', expires: now.add(const Duration(minutes: 60))),
+          _makePolygonAlert(
+              id: 'e2',
+              event: 'Tornado',
+              severity: 'Extreme',
+              expires: now.add(const Duration(minutes: 60))),
         ],
         't3': [
-          _makePolygonAlert(id: 'e3', event: 'Tornado', severity: 'Extreme', expires: now.add(const Duration(minutes: 90))),
-          _makePolygonAlert(id: 'e4', event: 'Flood', severity: 'Moderate', expires: now.add(const Duration(minutes: 120))),
+          _makePolygonAlert(
+              id: 'e3',
+              event: 'Tornado',
+              severity: 'Extreme',
+              expires: now.add(const Duration(minutes: 90))),
+          _makePolygonAlert(
+              id: 'e4',
+              event: 'Flood',
+              severity: 'Moderate',
+              expires: now.add(const Duration(minutes: 120))),
         ],
         't4': [
-          _makePolygonAlert(id: 's1', event: 'Storm', severity: 'Severe', expires: now.add(const Duration(minutes: 10))),
+          _makePolygonAlert(
+              id: 's1',
+              event: 'Storm',
+              severity: 'Severe',
+              expires: now.add(const Duration(minutes: 10))),
         ],
       };
 
-      final input = [fBetaNominal, fSevere, fExtremeLater, fAlphaNominal, fExtremeSoon, fExtremeTwo];
+      final input = [
+        fBetaNominal,
+        fSevere,
+        fExtremeLater,
+        fAlphaNominal,
+        fExtremeSoon,
+        fExtremeTwo
+      ];
       final sorted = sortFacilitiesByThreat(input, alertsByFacility);
       expect(
         sorted.map((f) => f.id).toList(),
@@ -210,11 +305,15 @@ void main() {
       );
 
       final indexed = buildSortedFacilitySearchIndex(input, alertsByFacility);
-      expect(indexed.map((e) => e.facility.id).toList(), ['t3', 't1', 't2', 't4', 'n1', 'n2']);
+      expect(indexed.map((e) => e.facility.id).toList(),
+          ['t3', 't1', 't2', 't4', 'n1', 'n2']);
     });
 
-    test('expandBoundsByMargin adds 20% buffer and isPointInBufferedBounds filters accurately', () {
-      final bounds = LatLngBounds(const LatLng(33.0, -82.0), const LatLng(35.0, -80.0));
+    test(
+        'expandBoundsByMargin adds 20% buffer and isPointInBufferedBounds filters accurately',
+        () {
+      final bounds =
+          LatLngBounds(const LatLng(33.0, -82.0), const LatLng(35.0, -80.0));
       final buffered = expandBoundsByMargin(bounds, marginFraction: 0.20);
 
       expect(buffered.south, closeTo(32.6, 1e-6));
@@ -232,17 +331,45 @@ void main() {
   });
 
   group('FacilityListScreen cache reuse', () {
-    testWidgets('search keystrokes and threatened-only filter reuse cached alert index and threat sort', (tester) async {
+    testWidgets(
+        'search keystrokes and threatened-only filter reuse cached alert index and threat sort',
+        (tester) async {
       final facilities = [
-        const Facility(id: 'f1', name: 'Columbia Hub', code: 'COL-01', lat: 34.0, lon: -81.0, state: 'SC', county: 'Richland'),
-        const Facility(id: 'f2', name: 'Charlotte Depot', code: 'CLT-02', lat: 35.2, lon: -80.8, state: 'NC', county: 'Mecklenburg'),
-        const Facility(id: 'f3', name: 'Atlanta Center', code: 'ATL-03', lat: 33.7, lon: -84.4, state: 'GA', county: 'Fulton'),
+        const Facility(
+            id: 'f1',
+            name: 'Columbia Hub',
+            code: 'COL-01',
+            lat: 34.0,
+            lon: -81.0,
+            state: 'SC',
+            county: 'Richland'),
+        const Facility(
+            id: 'f2',
+            name: 'Charlotte Depot',
+            code: 'CLT-02',
+            lat: 35.2,
+            lon: -80.8,
+            state: 'NC',
+            county: 'Mecklenburg'),
+        const Facility(
+            id: 'f3',
+            name: 'Atlanta Center',
+            code: 'ATL-03',
+            lat: 33.7,
+            lon: -84.4,
+            state: 'GA',
+            county: 'Fulton'),
       ];
       DatabaseService.getFacilitiesOverride = () async => facilities;
 
       final store = AlertStore(
         fetchAlertsFn: () async => AlertFetchResult(
-          alerts: [_makePolygonAlert(id: 'a1', event: 'Tornado Warning', affectedFacilityIds: const ['f2'])],
+          alerts: [
+            _makePolygonAlert(
+                id: 'a1',
+                event: 'Tornado Warning',
+                affectedFacilityIds: const ['f2'])
+          ],
           source: AlertDataSource.live,
           failureCategory: AlertFetchFailureKind.none,
           lastSyncedAt: DateTime.utc(2026, 12, 25, 12, 0),
@@ -260,7 +387,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final dynamic state = tester.state(find.byType(FacilityListScreen));
-      final int initialAlertIndexBuilds = state.debugAlertIndexBuildCount as int;
+      final int initialAlertIndexBuilds =
+          state.debugAlertIndexBuildCount as int;
       final int initialSortBuilds = state.debugFacilitySortCount as int;
 
       // Type multiple search queries across name, state, county, and code
@@ -282,7 +410,8 @@ void main() {
       // Clear search and toggle Threatened Only chip
       await tester.enterText(searchField, '');
       await tester.pump();
-      await tester.tap(find.byKey(const Key('facility_filter_threatened_only')));
+      await tester
+          .tap(find.byKey(const Key('facility_filter_threatened_only')));
       await tester.pump();
       expect(find.text('Charlotte Depot'), findsOneWidget);
       expect(find.text('Columbia Hub'), findsNothing);
@@ -296,13 +425,21 @@ void main() {
   });
 
   group('MapScreen polygon caching, marker culling, and cached tap lookup', () {
-    testWidgets('does not re-parse GeoJSON polygons on _userMovedCamera toggle or identical poll, and opens FacilityDetailSheet from cache', (tester) async {
+    testWidgets(
+        'does not re-parse GeoJSON polygons on _userMovedCamera toggle or identical poll, and opens FacilityDetailSheet from cache',
+        (tester) async {
       tester.view.physicalSize = const Size(800, 600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
       final facilities = [
-        const Facility(id: 'fac-1', name: 'Columbia HQ', lat: 33.9, lon: -81.1, state: 'SC', county: 'Richland'),
+        const Facility(
+            id: 'fac-1',
+            name: 'Columbia HQ',
+            lat: 33.9,
+            lon: -81.1,
+            state: 'SC',
+            county: 'Richland'),
       ];
       DatabaseService.getFacilitiesOverride = () async => facilities;
 
@@ -339,7 +476,8 @@ void main() {
 
       final dynamic state = tester.state(find.byType(MapScreen));
       final int parsesAfterInit = state.debugPolygonParseCount as int;
-      final List<Polygon> polygonsBefore = tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
+      final List<Polygon> polygonsBefore =
+          tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
       expect(polygonsBefore.length, 1);
 
       // Toggle _userMovedCamera via zoom-in button
@@ -347,14 +485,16 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('map_recenter_button')), findsOneWidget);
 
-      final List<Polygon> polygonsAfterZoom = tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
+      final List<Polygon> polygonsAfterZoom =
+          tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
       expect(state.debugPolygonParseCount, parsesAfterInit);
       expect(identical(polygonsBefore, polygonsAfterZoom), isTrue);
 
       // Trigger an identical AlertStore poll
       await store.refresh();
       await tester.pump();
-      final List<Polygon> polygonsAfterPoll = tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
+      final List<Polygon> polygonsAfterPoll =
+          tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
       expect(state.debugPolygonParseCount, parsesAfterInit);
       expect(identical(polygonsBefore, polygonsAfterPoll), isTrue);
 
@@ -367,7 +507,8 @@ void main() {
       store.dispose();
     });
 
-    testWidgets('culls off-screen markers when zoomed to a regional viewport', (tester) async {
+    testWidgets('culls off-screen markers when zoomed to a regional viewport',
+        (tester) async {
       tester.view.physicalSize = const Size(800, 600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -420,10 +561,12 @@ void main() {
       expect(markerLayer.markers.length, lessThan(40)); // >90% culled
 
       // Verify every rendered marker lies inside the 20% buffered viewport bounds
-      final buffered = expandBoundsByMargin(mapController.camera.visibleBounds, marginFraction: 0.20);
+      final buffered = expandBoundsByMargin(mapController.camera.visibleBounds,
+          marginFraction: 0.20);
       for (final marker in markerLayer.markers) {
         expect(
-          isPointInBufferedBounds(marker.point.latitude, marker.point.longitude, buffered),
+          isPointInBufferedBounds(
+              marker.point.latitude, marker.point.longitude, buffered),
           isTrue,
         );
       }
@@ -433,13 +576,21 @@ void main() {
   });
 
   group('MainNavigationShell inactive tab rebuild gating', () {
-    testWidgets('hidden MapScreen and FacilityListScreen perform zero build() passes on background AlertStore poll and show fresh data when selected', (tester) async {
+    testWidgets(
+        'hidden MapScreen and FacilityListScreen perform zero build() passes on background AlertStore poll and show fresh data when selected',
+        (tester) async {
       tester.view.physicalSize = const Size(800, 600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
       final facilities = [
-        const Facility(id: 'fac-1', name: 'Columbia HQ', lat: 33.9, lon: -81.1, state: 'SC', county: 'Richland'),
+        const Facility(
+            id: 'fac-1',
+            name: 'Columbia HQ',
+            lat: 33.9,
+            lon: -81.1,
+            state: 'SC',
+            county: 'Richland'),
       ];
       DatabaseService.getFacilitiesOverride = () async => facilities;
 

@@ -34,7 +34,9 @@ class ChannelDeliveryOutcome {
       case 'signal':
         return 'Signal';
       default:
-        return channel.isEmpty ? 'Channel' : channel[0].toUpperCase() + channel.substring(1);
+        return channel.isEmpty
+            ? 'Channel'
+            : channel[0].toUpperCase() + channel.substring(1);
     }
   }
 
@@ -57,9 +59,7 @@ class ChannelDeliveryOutcome {
   }
 
   String get badgeLabel {
-    final suffix = isSent
-        ? 'Sent'
-        : (isFailed ? 'Failed' : 'Suppressed');
+    final suffix = isSent ? 'Sent' : (isFailed ? 'Failed' : 'Suppressed');
     return '$shortLabel $suffix';
   }
 
@@ -90,7 +90,8 @@ class NotificationHistoryEntry {
   final List<String> locationIds;
   final List<String> locationNames;
   final bool isEnterpriseWide;
-  final String status; // 'sent' | 'partial' | 'failed' | 'suppressed' | 'resolved'
+  final String
+      status; // 'sent' | 'partial' | 'failed' | 'suppressed' | 'resolved'
   final List<ChannelDeliveryOutcome> channels;
 
   const NotificationHistoryEntry({
@@ -114,7 +115,9 @@ class NotificationHistoryEntry {
 
   bool get isResolution => type == 'resolution' || status == 'resolved';
   bool get hasFailure =>
-      status == 'failed' || status == 'partial' || channels.any((c) => c.isFailed);
+      status == 'failed' ||
+      status == 'partial' ||
+      channels.any((c) => c.isFailed);
   bool get hasSuppression =>
       status == 'suppressed' || channels.any((c) => c.isSuppressed);
 
@@ -152,9 +155,12 @@ class NotificationHistoryEntry {
     final rawTs = json['timestamp'];
     DateTime parsedTs;
     if (rawTs is num) {
-      parsedTs = DateTime.fromMillisecondsSinceEpoch(rawTs.toInt(), isUtc: true).toLocal();
+      parsedTs = DateTime.fromMillisecondsSinceEpoch(rawTs.toInt(), isUtc: true)
+          .toLocal();
     } else if (json['isoTimestamp'] != null) {
-      parsedTs = DateTime.tryParse(json['isoTimestamp'].toString())?.toLocal() ?? DateTime.now();
+      parsedTs =
+          DateTime.tryParse(json['isoTimestamp'].toString())?.toLocal() ??
+              DateTime.now();
     } else {
       parsedTs = DateTime.now();
     }

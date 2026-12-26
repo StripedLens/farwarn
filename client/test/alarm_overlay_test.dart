@@ -41,7 +41,8 @@ ActiveAlarmEvent _makeAlarmEvent({
   String? headline,
   List<String> affectedFacilityIds = const [],
 }) {
-  final tierConfig = MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
+  final tierConfig =
+      MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
   return ActiveAlarmEvent(
     alert: HazardAlert(
       id: id,
@@ -66,7 +67,9 @@ void main() {
   });
 
   group('AlarmOverlayScreen', () {
-    testWidgets('invoking back navigation calls stopAudio() before the route pops', (tester) async {
+    testWidgets(
+        'invoking back navigation calls stopAudio() before the route pops',
+        (tester) async {
       final events = <String>[];
       final stopCompleter = Completer<void>();
       final observer = _RouteRecordingObserver();
@@ -90,7 +93,8 @@ void main() {
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        settings: const RouteSettings(name: AlarmOverlayScreen.routeName),
+                        settings: const RouteSettings(
+                            name: AlarmOverlayScreen.routeName),
                         fullscreenDialog: true,
                         builder: (_) => AlarmOverlayScreen(
                           alarmEvent: alarmEvent,
@@ -126,7 +130,8 @@ void main() {
       expect(events, ['stopAudio:start']);
       expect(find.byType(AlarmOverlayScreen), findsOneWidget);
       expect(
-        observer.poppedRoutes.where((r) => r.settings.name == AlarmOverlayScreen.routeName),
+        observer.poppedRoutes
+            .where((r) => r.settings.name == AlarmOverlayScreen.routeName),
         isEmpty,
       );
 
@@ -137,12 +142,16 @@ void main() {
       expect(events, ['stopAudio:start', 'stopAudio:done']);
       expect(find.byType(AlarmOverlayScreen), findsNothing);
       expect(
-        observer.poppedRoutes.where((r) => r.settings.name == AlarmOverlayScreen.routeName).length,
+        observer.poppedRoutes
+            .where((r) => r.settings.name == AlarmOverlayScreen.routeName)
+            .length,
         1,
       );
     });
 
-    testWidgets('three back-to-back activeAlarm updates push only one AlarmOverlayScreen route and show newest alert', (tester) async {
+    testWidgets(
+        'three back-to-back activeAlarm updates push only one AlarmOverlayScreen route and show newest alert',
+        (tester) async {
       final observer = _RouteRecordingObserver();
 
       await tester.pumpWidget(
@@ -209,7 +218,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     });
 
-    testWidgets('renders at 320x568 viewport and 2.0 text scale factor with zero RenderFlex overflow', (tester) async {
+    testWidgets(
+        'renders at 320x568 viewport and 2.0 text scale factor with zero RenderFlex overflow',
+        (tester) async {
       final errors = <FlutterErrorDetails>[];
       final previousOnError = FlutterError.onError;
       FlutterError.onError = (details) {
@@ -251,25 +262,36 @@ void main() {
       expect(find.text('Silence & View Full Alert Details'), findsOneWidget);
 
       // Both action buttons are within the 320x568 viewport without scrolling
-      final primaryRect = tester.getRect(find.widgetWithText(ElevatedButton, 'SILENCE & DISMISS'));
-      final secondaryRect = tester.getRect(find.widgetWithText(OutlinedButton, 'Silence & View Full Alert Details'));
+      final primaryRect = tester
+          .getRect(find.widgetWithText(ElevatedButton, 'SILENCE & DISMISS'));
+      final secondaryRect = tester.getRect(find.widgetWithText(
+          OutlinedButton, 'Silence & View Full Alert Details'));
       expect(primaryRect.bottom, lessThanOrEqualTo(568));
       expect(secondaryRect.bottom, lessThanOrEqualTo(568));
     });
 
-    testWidgets('renders header strip, severity pill, preloaded facility rows with state codes, and overflow footer without blocking launch', (tester) async {
+    testWidgets(
+        'renders header strip, severity pill, preloaded facility rows with state codes, and overflow footer without blocking launch',
+        (tester) async {
       final facilitiesCompleter = Completer<List<Facility>>();
       final alarmEvent = ActiveAlarmEvent(
         alert: HazardAlert(
           id: 'briefing-1',
           event: 'Tornado Warning',
-          headline: 'Tornado Warning issued for Dallas County until 6:45 PM CDT.',
+          headline:
+              'Tornado Warning issued for Dallas County until 6:45 PM CDT.',
           severity: 'Extreme',
           urgency: 'Immediate',
           certainty: 'Observed',
           effective: DateTime(2026, 5, 1, 18, 0),
           expires: DateTime(2026, 5, 1, 18, 45),
-          affectedFacilityIds: const ['fac-1', 'fac-2', 'fac-3', 'fac-4', 'fac-5'],
+          affectedFacilityIds: const [
+            'fac-1',
+            'fac-2',
+            'fac-3',
+            'fac-4',
+            'fac-5'
+          ],
           sourceFeed: 'nws',
         ),
         tierKey: AlertTierKey.critical,
@@ -293,7 +315,8 @@ void main() {
       expect(find.text('Extreme'), findsOneWidget);
       expect(find.text('Tornado Warning'), findsOneWidget);
       expect(
-        find.text('Tornado Warning issued for Dallas County until 6:45 PM CDT.'),
+        find.text(
+            'Tornado Warning issued for Dallas County until 6:45 PM CDT.'),
         findsOneWidget,
       );
       expect(find.text('Impacted Facilities (5)'), findsOneWidget);
@@ -303,11 +326,36 @@ void main() {
 
       // Complete facility preload and verify names + state codes render
       facilitiesCompleter.complete(const [
-        Facility(id: 'fac-1', name: 'Dallas Hub North', lat: 32.85, lon: -96.80, state: 'TX'),
-        Facility(id: 'fac-2', name: 'Fort Worth Logistics', lat: 32.75, lon: -97.33, state: 'TX'),
-        Facility(id: 'fac-3', name: 'Irving Data Center', lat: 32.81, lon: -96.95, state: 'TX'),
-        Facility(id: 'fac-4', name: 'Plano Annex', lat: 33.02, lon: -96.70, state: 'TX'),
-        Facility(id: 'fac-5', name: 'Arlington Depot', lat: 32.73, lon: -97.11, state: 'TX'),
+        Facility(
+            id: 'fac-1',
+            name: 'Dallas Hub North',
+            lat: 32.85,
+            lon: -96.80,
+            state: 'TX'),
+        Facility(
+            id: 'fac-2',
+            name: 'Fort Worth Logistics',
+            lat: 32.75,
+            lon: -97.33,
+            state: 'TX'),
+        Facility(
+            id: 'fac-3',
+            name: 'Irving Data Center',
+            lat: 32.81,
+            lon: -96.95,
+            state: 'TX'),
+        Facility(
+            id: 'fac-4',
+            name: 'Plano Annex',
+            lat: 33.02,
+            lon: -96.70,
+            state: 'TX'),
+        Facility(
+            id: 'fac-5',
+            name: 'Arlington Depot',
+            lat: 32.73,
+            lon: -97.11,
+            state: 'TX'),
       ]);
       await tester.pumpAndSettle();
 
@@ -319,7 +367,8 @@ void main() {
       expect(find.text('+2 additional monitored facilities'), findsOneWidget);
     });
 
-    testWidgets('tapping SILENCE & DISMISS stops audio and closes the overlay', (tester) async {
+    testWidgets('tapping SILENCE & DISMISS stops audio and closes the overlay',
+        (tester) async {
       var stopAudioCalled = 0;
       final alarmEvent = _makeAlarmEvent(
         id: 'dismiss-1',
@@ -339,7 +388,8 @@ void main() {
                   onPressed: () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        settings: const RouteSettings(name: AlarmOverlayScreen.routeName),
+                        settings: const RouteSettings(
+                            name: AlarmOverlayScreen.routeName),
                         fullscreenDialog: true,
                         builder: (_) => AlarmOverlayScreen(
                           alarmEvent: alarmEvent,
@@ -372,7 +422,9 @@ void main() {
       expect(find.byType(AlarmOverlayScreen), findsNothing);
     });
 
-    testWidgets('tapping Silence & View Full Alert Details stops audio, loads facilities, and renders facility names in UI and SitRep', (tester) async {
+    testWidgets(
+        'tapping Silence & View Full Alert Details stops audio, loads facilities, and renders facility names in UI and SitRep',
+        (tester) async {
       String? copiedClipboardText;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -453,7 +505,9 @@ void main() {
       expect(copiedClipboardText, isNot(contains('fac-202')));
     });
 
-    testWidgets('detail handoff still opens AlertDetailScreen gracefully if facility lookup throws', (tester) async {
+    testWidgets(
+        'detail handoff still opens AlertDetailScreen gracefully if facility lookup throws',
+        (tester) async {
       final alarmEvent = _makeAlarmEvent(
         id: 'detail-fallback-1',
         event: 'Hurricane Warning',
@@ -481,7 +535,9 @@ void main() {
   });
 
   group('NotificationService activeAlarm preservation', () {
-    test('showAlertNotification keeps activeAlarm populated after restarting alarm audio', () async {
+    test(
+        'showAlertNotification keeps activeAlarm populated after restarting alarm audio',
+        () async {
       final alert = HazardAlert(
         id: 'notif-alarm-1',
         event: 'Tornado Warning',
@@ -498,7 +554,8 @@ void main() {
       );
 
       expect(NotificationService.instance.activeAlarm.value, isNotNull);
-      expect(NotificationService.instance.activeAlarm.value?.alert.id, 'notif-alarm-1');
+      expect(NotificationService.instance.activeAlarm.value?.alert.id,
+          'notif-alarm-1');
 
       await NotificationService.instance.stopAudio();
       expect(NotificationService.instance.activeAlarm.value, isNull);

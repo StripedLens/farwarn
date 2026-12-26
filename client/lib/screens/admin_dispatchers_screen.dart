@@ -35,10 +35,12 @@ class AdminDispatchersTabContent extends StatefulWidget {
   });
 
   @override
-  State<AdminDispatchersTabContent> createState() => _AdminDispatchersTabContentState();
+  State<AdminDispatchersTabContent> createState() =>
+      _AdminDispatchersTabContentState();
 }
 
-class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent> {
+class _AdminDispatchersTabContentState
+    extends State<AdminDispatchersTabContent> {
   String? _testingId;
   final Map<String, Map<String, dynamic>> _testResults = {};
   final Map<String, TextEditingController> _secretCtrls = {
@@ -67,7 +69,10 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
     final ok = await SettingsStore.instance.saveAdminDispatchers(patch);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(ok ? (message ?? 'Dispatcher saved.') : 'Failed to save dispatcher settings.')),
+      SnackBar(
+          content: Text(ok
+              ? (message ?? 'Dispatcher saved.')
+              : 'Failed to save dispatcher settings.')),
     );
   }
 
@@ -77,25 +82,31 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
     final res = await SettingsStore.instance.testAdminDispatcher(id);
     if (!mounted) return;
     final normalized = Map<String, dynamic>.from(res);
-    normalized['latencyMs'] ??= DateTime.now().difference(startedAt).inMilliseconds;
+    normalized['latencyMs'] ??=
+        DateTime.now().difference(startedAt).inMilliseconds;
     normalized['checkedAt'] ??= DateTime.now().toIso8601String();
     setState(() {
       _testingId = null;
       _testResults[id] = normalized;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(normalized['message']?.toString() ?? '$id gateway check completed.')),
+      SnackBar(
+          content: Text(normalized['message']?.toString() ??
+              '$id gateway check completed.')),
     );
   }
 
   Future<void> _launchDrill() async {
-    final res = await ApiService.postJson('/api/admin/drill', {'scenario': 'tornado'});
+    final res =
+        await ApiService.postJson('/api/admin/drill', {'scenario': 'tornado'});
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           res['message']?.toString() ??
-              (res['success'] == true ? 'Simulated alert drill dispatched.' : 'Drill failed.'),
+              (res['success'] == true
+                  ? 'Simulated alert drill dispatched.'
+                  : 'Drill failed.'),
         ),
       ),
     );
@@ -149,11 +160,13 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
               ),
               clipBehavior: Clip.antiAlias,
               child: Theme(
-                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   collapsedBackgroundColor: MissionControlTheme.surfaceElevated,
                   backgroundColor: MissionControlTheme.surfaceCardStitch,
-                  leading: const Icon(Icons.cloud_done, color: MissionControlTheme.healthy),
+                  leading: const Icon(Icons.cloud_done,
+                      color: MissionControlTheme.healthy),
                   title: const Row(
                     children: [
                       Expanded(
@@ -170,8 +183,10 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                             SizedBox(width: 4),
                             StitchHelpButton(
                               title: 'Mobile Push',
-                              description: 'Delivers real-time notifications directly to signed-in mobile devices for tracked-location alerts.',
-                              helpText: 'Always on for connected devices once a Firebase service account key is configured.',
+                              description:
+                                  'Delivers real-time notifications directly to signed-in mobile devices for tracked-location alerts.',
+                              helpText:
+                                  'Always on for connected devices once a Firebase service account key is configured.',
                             ),
                           ],
                         ),
@@ -192,7 +207,8 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                   children: [
-                    const Divider(color: MissionControlTheme.borderHairline, height: 12),
+                    const Divider(
+                        color: MissionControlTheme.borderHairline, height: 12),
                     TextField(
                       controller: _secretCtrls['fcm'],
                       maxLines: 3,
@@ -201,11 +217,13 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                         color: MissionControlTheme.textPrimary,
                       ),
                       decoration: InputDecoration(
-                        labelText: 'Paste Firebase serviceAccount.json (write-only)',
+                        labelText:
+                            'Paste Firebase serviceAccount.json (write-only)',
                         filled: true,
                         fillColor: MissionControlTheme.canvas,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                          borderRadius:
+                              BorderRadius.circular(AppThemeTokens.radiusLg),
                         ),
                       ),
                     ),
@@ -223,8 +241,11 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                         ),
                         const SizedBox(width: 6),
                         OutlinedButton(
-                          onPressed: _testingId != null ? null : () => _test('push'),
-                          child: Text(_testingId == 'push' ? 'Sending...' : 'Send Test'),
+                          onPressed:
+                              _testingId != null ? null : () => _test('push'),
+                          child: Text(_testingId == 'push'
+                              ? 'Sending...'
+                              : 'Send Test'),
                         ),
                         const SizedBox(width: 6),
                         ElevatedButton(
@@ -261,7 +282,8 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
               ),
               clipBehavior: Clip.antiAlias,
               child: Theme(
-                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   collapsedBackgroundColor: MissionControlTheme.surfaceElevated,
                   backgroundColor: MissionControlTheme.surfaceCardStitch,
@@ -269,7 +291,9 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                     value: email['enabled'] == true,
                     activeThumbColor: MissionControlTheme.textPrimary,
                     activeTrackColor: MissionControlTheme.primary,
-                    onChanged: (v) => _save({'email': {'enabled': v}}),
+                    onChanged: (v) => _save({
+                      'email': {'enabled': v}
+                    }),
                   ),
                   title: Row(
                     children: [
@@ -287,15 +311,19 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                             SizedBox(width: 4),
                             StitchHelpButton(
                               title: 'Email Dispatcher',
-                              description: 'Sends alert emails to users who enable Email in their Contact Methods.',
-                              helpText: 'Supports Amazon SES, SMTP, Resend, SendGrid, or Postmark with write-only credentials.',
+                              description:
+                                  'Sends alert emails to users who enable Email in their Contact Methods.',
+                              helpText:
+                                  'Supports Amazon SES, SMTP, Resend, SendGrid, or Postmark with write-only credentials.',
                             ),
                           ],
                         ),
                       ),
                       StitchStatusPill(
                         label: email['enabled'] == true
-                            ? (emailSecret.configured ? 'Active' : 'Needs Config')
+                            ? (emailSecret.configured
+                                ? 'Active'
+                                : 'Needs Config')
                             : 'Off',
                         tone: email['enabled'] == true
                             ? (emailSecret.configured
@@ -314,9 +342,16 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                   children: [
-                    const Divider(color: MissionControlTheme.borderHairline, height: 12),
+                    const Divider(
+                        color: MissionControlTheme.borderHairline, height: 12),
                     DropdownButtonFormField<String>(
-                      initialValue: ['ses', 'smtp', 'resend', 'sendgrid', 'postmark'].contains(emailProvider)
+                      initialValue: [
+                        'ses',
+                        'smtp',
+                        'resend',
+                        'sendgrid',
+                        'postmark'
+                      ].contains(emailProvider)
                           ? emailProvider
                           : 'ses',
                       decoration: InputDecoration(
@@ -324,15 +359,27 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                         filled: true,
                         fillColor: MissionControlTheme.canvas,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                          borderRadius:
+                              BorderRadius.circular(AppThemeTokens.radiusLg),
                         ),
                         isDense: true,
                       ),
-                      items: const ['ses', 'smtp', 'resend', 'sendgrid', 'postmark']
-                          .map((p) => DropdownMenuItem(value: p, child: Text(p.toUpperCase())))
+                      items: const [
+                        'ses',
+                        'smtp',
+                        'resend',
+                        'sendgrid',
+                        'postmark'
+                      ]
+                          .map((p) => DropdownMenuItem(
+                              value: p, child: Text(p.toUpperCase())))
                           .toList(),
                       onChanged: (p) {
-                        if (p != null) _save({'email': {'provider': p}});
+                        if (p != null) {
+                          _save({
+                            'email': {'provider': p}
+                          });
+                        }
                       },
                     ),
                     const SizedBox(height: 8),
@@ -348,7 +395,8 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                         filled: true,
                         fillColor: MissionControlTheme.canvas,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                          borderRadius:
+                              BorderRadius.circular(AppThemeTokens.radiusLg),
                         ),
                         isDense: true,
                       ),
@@ -367,8 +415,11 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                         ),
                         const SizedBox(width: 6),
                         OutlinedButton(
-                          onPressed: _testingId != null ? null : () => _test('email'),
-                          child: Text(_testingId == 'email' ? 'Sending...' : 'Send Test'),
+                          onPressed:
+                              _testingId != null ? null : () => _test('email'),
+                          child: Text(_testingId == 'email'
+                              ? 'Sending...'
+                              : 'Send Test'),
                         ),
                         const SizedBox(width: 6),
                         ElevatedButton(
@@ -408,7 +459,8 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                 border: Border.all(color: MissionControlTheme.borderHairline),
               ),
               child: ListTile(
-                leading: const Icon(Icons.campaign_outlined, color: MissionControlTheme.urgencyHigh),
+                leading: const Icon(Icons.campaign_outlined,
+                    color: MissionControlTheme.urgencyHigh),
                 title: const Row(
                   children: [
                     Text(
@@ -422,14 +474,17 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                     SizedBox(width: 4),
                     StitchHelpButton(
                       title: 'Simulated Alert Drill',
-                      description: 'Dispatches a clearly labeled simulated test alert across active notification gateways so you can verify end-to-end delivery.',
-                      helpText: 'No real hazard data is modified; recipients see a simulated test message.',
+                      description:
+                          'Dispatches a clearly labeled simulated test alert across active notification gateways so you can verify end-to-end delivery.',
+                      helpText:
+                          'No real hazard data is modified; recipients see a simulated test message.',
                     ),
                   ],
                 ),
                 subtitle: const Text(
                   'Dispatch a simulated test alert across active notification gateways.',
-                  style: TextStyle(fontSize: 12, color: MissionControlTheme.textSecondary),
+                  style: TextStyle(
+                      fontSize: 12, color: MissionControlTheme.textSecondary),
                 ),
                 trailing: OutlinedButton(
                   onPressed: _launchDrill,
@@ -450,7 +505,9 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
     String label,
     String secretKey,
   ) {
-    final obj = disp[id] is Map ? Map<String, dynamic>.from(disp[id] as Map) : <String, dynamic>{};
+    final obj = disp[id] is Map
+        ? Map<String, dynamic>.from(disp[id] as Map)
+        : <String, dynamic>{};
     final secret = SecretStatus.fromJson(obj[secretKey]);
     final isEnabled = obj['enabled'] == true;
     final hasError = obj['status']?.toString().toLowerCase() == 'error';
@@ -488,7 +545,9 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
             value: isEnabled,
             activeThumbColor: MissionControlTheme.textPrimary,
             activeTrackColor: MissionControlTheme.primary,
-            onChanged: (v) => _save({id: {'enabled': v}}),
+            onChanged: (v) => _save({
+              id: {'enabled': v}
+            }),
           ),
           title: Row(
             children: [
@@ -508,8 +567,10 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                     const SizedBox(width: 4),
                     StitchHelpButton(
                       title: label,
-                      description: 'Optional outbound gateway allowing users to receive tracked-location alerts through $label.',
-                      helpText: 'Credentials are write-only and never returned in plaintext after saving.',
+                      description:
+                          'Optional outbound gateway allowing users to receive tracked-location alerts through $label.',
+                      helpText:
+                          'Credentials are write-only and never returned in plaintext after saving.',
                     ),
                   ],
                 ),
@@ -526,7 +587,8 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
           ),
           childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
           children: [
-            const Divider(color: MissionControlTheme.borderHairline, height: 12),
+            const Divider(
+                color: MissionControlTheme.borderHairline, height: 12),
             TextField(
               controller: _secretCtrls[id],
               obscureText: true,

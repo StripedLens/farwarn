@@ -24,7 +24,8 @@ void main() {
       expect(MissionControlTheme.textDim, AppThemeTokens.textDim);
     });
 
-    test('darkTheme wires darkTextTheme with readable >= 12px typography scale', () {
+    test('darkTheme wires darkTextTheme with readable >= 12px typography scale',
+        () {
       final theme = MissionControlTheme.darkTheme;
       final textTheme = theme.textTheme;
 
@@ -55,14 +56,18 @@ void main() {
       expect(theme.colorScheme.primary, AppThemeTokens.accentBlue);
     });
 
-    test('Stitch semantic tokens, urgency soft pairs, and monospace tabular style are configured', () {
+    test(
+        'Stitch semantic tokens, urgency soft pairs, and monospace tabular style are configured',
+        () {
       expect(MissionControlTheme.canvas, AppThemeTokens.bgDark);
       expect(MissionControlTheme.surface, AppThemeTokens.surfaceDark);
-      expect(MissionControlTheme.surfaceCardStitch, AppThemeTokens.bgSurfaceCard);
+      expect(
+          MissionControlTheme.surfaceCardStitch, AppThemeTokens.bgSurfaceCard);
       expect(MissionControlTheme.surfaceElevated, AppThemeTokens.surfaceCard);
       expect(MissionControlTheme.shadeBg, AppThemeTokens.bgShade);
       expect(MissionControlTheme.shadeCard, AppThemeTokens.bgShadeCard);
-      expect(MissionControlTheme.borderHairline, AppThemeTokens.bgBorderHairline);
+      expect(
+          MissionControlTheme.borderHairline, AppThemeTokens.bgBorderHairline);
       expect(MissionControlTheme.borderStrong, AppThemeTokens.borderDark);
 
       expect(MissionControlTheme.textPrimary, AppThemeTokens.textMain);
@@ -71,50 +76,77 @@ void main() {
 
       expect(MissionControlTheme.primary, AppThemeTokens.accentBlue);
       expect(MissionControlTheme.primarySoft, AppThemeTokens.accentBlueSoft);
-      expect(MissionControlTheme.onPrimarySoft, AppThemeTokens.accentBlueSoftFg);
+      expect(
+          MissionControlTheme.onPrimarySoft, AppThemeTokens.accentBlueSoftFg);
       expect(MissionControlTheme.healthy, AppThemeTokens.accentHealthy);
       expect(MissionControlTheme.healthySoft, AppThemeTokens.accentHealthySoft);
-      expect(MissionControlTheme.onHealthySoft, AppThemeTokens.accentHealthySoftFg);
+      expect(MissionControlTheme.onHealthySoft,
+          AppThemeTokens.accentHealthySoftFg);
 
       expect(MissionControlTheme.urgencyExtreme, AppThemeTokens.alertRed);
-      expect(MissionControlTheme.urgencyExtremeSoft, AppThemeTokens.urgencyExtremeSoft);
-      expect(MissionControlTheme.onUrgencyExtremeSoft, AppThemeTokens.urgencyExtremeSoftFg);
+      expect(MissionControlTheme.urgencyExtremeSoft,
+          AppThemeTokens.urgencyExtremeSoft);
+      expect(MissionControlTheme.onUrgencyExtremeSoft,
+          AppThemeTokens.urgencyExtremeSoftFg);
       expect(MissionControlTheme.urgencyHigh, AppThemeTokens.urgencyHigh);
-      expect(MissionControlTheme.urgencyHighSoft, AppThemeTokens.urgencyHighSoft);
-      expect(MissionControlTheme.onUrgencyHighSoft, AppThemeTokens.urgencyHighSoftFg);
+      expect(
+          MissionControlTheme.urgencyHighSoft, AppThemeTokens.urgencyHighSoft);
+      expect(MissionControlTheme.onUrgencyHighSoft,
+          AppThemeTokens.urgencyHighSoftFg);
       expect(MissionControlTheme.urgencyMedium, AppThemeTokens.alertYellow);
-      expect(MissionControlTheme.urgencyMediumSoft, AppThemeTokens.urgencyMediumSoft);
-      expect(MissionControlTheme.onUrgencyMediumSoft, AppThemeTokens.urgencyMediumSoftFg);
+      expect(MissionControlTheme.urgencyMediumSoft,
+          AppThemeTokens.urgencyMediumSoft);
+      expect(MissionControlTheme.onUrgencyMediumSoft,
+          AppThemeTokens.urgencyMediumSoftFg);
       expect(MissionControlTheme.urgencyLow, AppThemeTokens.accentBlue);
       expect(MissionControlTheme.urgencyLowSoft, AppThemeTokens.urgencyLowSoft);
-      expect(MissionControlTheme.onUrgencyLowSoft, AppThemeTokens.urgencyLowSoftFg);
+      expect(MissionControlTheme.onUrgencyLowSoft,
+          AppThemeTokens.urgencyLowSoftFg);
       expect(MissionControlTheme.urgencySubtle, AppThemeTokens.urgencySubtle);
-      expect(MissionControlTheme.urgencySubtleSoft, AppThemeTokens.urgencySubtleSoft);
-      expect(MissionControlTheme.onUrgencySubtleSoft, AppThemeTokens.urgencySubtleSoftFg);
+      expect(MissionControlTheme.urgencySubtleSoft,
+          AppThemeTokens.urgencySubtleSoft);
+      expect(MissionControlTheme.onUrgencySubtleSoft,
+          AppThemeTokens.urgencySubtleSoftFg);
       expect(MissionControlTheme.urgencyOff, AppThemeTokens.urgencyOff);
-      expect(MissionControlTheme.urgencyOffSoft, AppThemeTokens.urgencySubtleSoft);
+      expect(
+          MissionControlTheme.urgencyOffSoft, AppThemeTokens.urgencySubtleSoft);
       expect(MissionControlTheme.onUrgencyOffSoft, AppThemeTokens.textMuted);
 
-      expect(MissionControlTheme.tierSoftBg(AlertTierKey.critical), MissionControlTheme.urgencyExtremeSoft);
-      expect(MissionControlTheme.tierSoftFg(AlertTierKey.critical), MissionControlTheme.onUrgencyExtremeSoft);
-      expect(MissionControlTheme.severityUrgencyColor('Extreme'), MissionControlTheme.urgencyExtreme);
-      expect(MissionControlTheme.severitySoftBg('Severe'), MissionControlTheme.urgencyHighSoft);
-      expect(MissionControlTheme.severitySoftFg('Moderate'), MissionControlTheme.onUrgencyMediumSoft);
+      expect(MissionControlTheme.tierSoftBg(AlertTierKey.critical),
+          MissionControlTheme.urgencyExtremeSoft);
+      expect(MissionControlTheme.tierSoftFg(AlertTierKey.critical),
+          MissionControlTheme.onUrgencyExtremeSoft);
+      expect(MissionControlTheme.severityUrgencyColor('Extreme'),
+          MissionControlTheme.urgencyExtreme);
+      expect(MissionControlTheme.severitySoftBg('Severe'),
+          MissionControlTheme.urgencyHighSoft);
+      expect(MissionControlTheme.severitySoftFg('Moderate'),
+          MissionControlTheme.onUrgencyMediumSoft);
 
       final mono = MissionControlTheme.monoStyle(fontSize: 12);
       expect(mono.fontFamily, 'monospace');
       expect(mono.fontFeatures, contains(const FontFeature.tabularFigures()));
     });
 
-    test('resolveLevelAccentColor delegates all alert levels and all-clear states to AppThemeTokens', () {
-      expect(resolveLevelAccentColor(AlertTierKey.critical, 'all-clear'), AppThemeTokens.accentHealthy);
-      expect(resolveLevelAccentColor(AlertTierKey.urgent, 'all_clear'), AppThemeTokens.accentHealthy);
-      expect(resolveLevelAccentColor(AlertTierKey.standard, 'ended'), AppThemeTokens.accentHealthy);
-      expect(resolveLevelAccentColor(AlertTierKey.critical, 'new'), AppThemeTokens.alertRed);
-      expect(resolveLevelAccentColor(AlertTierKey.urgent, 'new'), AppThemeTokens.urgencyHigh);
-      expect(resolveLevelAccentColor(AlertTierKey.standard, 'new'), AppThemeTokens.alertYellow);
-      expect(resolveLevelAccentColor(AlertTierKey.subtle, 'new'), AppThemeTokens.urgencySubtle);
-      expect(resolveLevelAccentColor(AlertTierKey.off, 'new'), AppThemeTokens.urgencyOff);
+    test(
+        'resolveLevelAccentColor delegates all alert levels and all-clear states to AppThemeTokens',
+        () {
+      expect(resolveLevelAccentColor(AlertTierKey.critical, 'all-clear'),
+          AppThemeTokens.accentHealthy);
+      expect(resolveLevelAccentColor(AlertTierKey.urgent, 'all_clear'),
+          AppThemeTokens.accentHealthy);
+      expect(resolveLevelAccentColor(AlertTierKey.standard, 'ended'),
+          AppThemeTokens.accentHealthy);
+      expect(resolveLevelAccentColor(AlertTierKey.critical, 'new'),
+          AppThemeTokens.alertRed);
+      expect(resolveLevelAccentColor(AlertTierKey.urgent, 'new'),
+          AppThemeTokens.urgencyHigh);
+      expect(resolveLevelAccentColor(AlertTierKey.standard, 'new'),
+          AppThemeTokens.alertYellow);
+      expect(resolveLevelAccentColor(AlertTierKey.subtle, 'new'),
+          AppThemeTokens.urgencySubtle);
+      expect(resolveLevelAccentColor(AlertTierKey.off, 'new'),
+          AppThemeTokens.urgencyOff);
     });
   });
 }

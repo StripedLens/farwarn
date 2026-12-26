@@ -26,22 +26,30 @@ class SettingsStore {
   static const String _prefCatalogKey = 's4_feed_catalog_v1';
   static const String prefPendingAlertsPatchKey = 's4_pending_alerts_patch_v1';
 
-  final ValueNotifier<Map<String, dynamic>> rawAlertsNotifier = ValueNotifier<Map<String, dynamic>>({});
+  final ValueNotifier<Map<String, dynamic>> rawAlertsNotifier =
+      ValueNotifier<Map<String, dynamic>>({});
   final ValueNotifier<CatalogGuideStore> feedCatalogNotifier =
       ValueNotifier<CatalogGuideStore>(CatalogGuideStore.fallback());
-  final ValueNotifier<QuietHoursConfig> quietHoursNotifier = ValueNotifier<QuietHoursConfig>(const QuietHoursConfig());
-  final ValueNotifier<String> timeZoneNotifier = ValueNotifier<String>(defaultQuietHoursTimeZone);
-  final ValueNotifier<AllClearConfig> allClearNotifier = ValueNotifier<AllClearConfig>(const AllClearConfig());
+  final ValueNotifier<QuietHoursConfig> quietHoursNotifier =
+      ValueNotifier<QuietHoursConfig>(const QuietHoursConfig());
+  final ValueNotifier<String> timeZoneNotifier =
+      ValueNotifier<String>(defaultQuietHoursTimeZone);
+  final ValueNotifier<AllClearConfig> allClearNotifier =
+      ValueNotifier<AllClearConfig>(const AllClearConfig());
   final ValueNotifier<bool> displayRollupNotifier = ValueNotifier<bool>(true);
-  final ValueNotifier<String?> snoozeUntilIsoNotifier = ValueNotifier<String?>(null);
+  final ValueNotifier<String?> snoozeUntilIsoNotifier =
+      ValueNotifier<String?>(null);
   final ValueNotifier<UserContactsSettings> contactsNotifier =
       ValueNotifier<UserContactsSettings>(const UserContactsSettings());
-  final ValueNotifier<Map<String, dynamic>> adminFeedsNotifier = ValueNotifier<Map<String, dynamic>>({});
-  final ValueNotifier<Map<String, dynamic>> adminDispatchersNotifier = ValueNotifier<Map<String, dynamic>>({});
+  final ValueNotifier<Map<String, dynamic>> adminFeedsNotifier =
+      ValueNotifier<Map<String, dynamic>>({});
+  final ValueNotifier<Map<String, dynamic>> adminDispatchersNotifier =
+      ValueNotifier<Map<String, dynamic>>({});
   final ValueNotifier<bool> loadingNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<SettingsSyncState> syncStateNotifier =
       ValueNotifier<SettingsSyncState>(SettingsSyncState.synced);
-  final ValueNotifier<DateTime?> lastSyncedAtNotifier = ValueNotifier<DateTime?>(null);
+  final ValueNotifier<DateTime?> lastSyncedAtNotifier =
+      ValueNotifier<DateTime?>(null);
   final ValueNotifier<int> pendingPatchCountNotifier = ValueNotifier<int>(0);
 
   bool _cacheLoaded = false;
@@ -106,7 +114,8 @@ class SettingsStore {
       if (pRaw != null && pRaw.isNotEmpty) {
         final decoded = jsonDecode(pRaw);
         if (decoded is Map && decoded.isNotEmpty) {
-          _pendingAlertsPatch = _deepCloneMap(Map<String, dynamic>.from(decoded));
+          _pendingAlertsPatch =
+              _deepCloneMap(Map<String, dynamic>.from(decoded));
           pendingPatchCountNotifier.value = _pendingAlertsPatch.length;
           syncStateNotifier.value = SettingsSyncState.pendingSync;
         }
@@ -117,7 +126,9 @@ class SettingsStore {
         if (decoded is Map) {
           final m = Map<String, dynamic>.from(decoded);
           contactsNotifier.value = UserContactsSettings.fromJson(
-            m['contacts'] is Map ? Map<String, dynamic>.from(m['contacts'] as Map) : m,
+            m['contacts'] is Map
+                ? Map<String, dynamic>.from(m['contacts'] as Map)
+                : m,
             availJson: m['dispatcherAvailability'] is Map
                 ? Map<String, dynamic>.from(m['dispatcherAvailability'] as Map)
                 : null,
@@ -138,11 +149,13 @@ class SettingsStore {
     rawAlertsNotifier.value = alerts;
     quietHoursNotifier.value = QuietHoursConfig.fromJson(alerts['quietHours']);
     final rawTz = alerts['timeZone']?.toString().trim();
-    timeZoneNotifier.value = (rawTz != null && rawTz.isNotEmpty) ? rawTz : defaultQuietHoursTimeZone;
+    timeZoneNotifier.value =
+        (rawTz != null && rawTz.isNotEmpty) ? rawTz : defaultQuietHoursTimeZone;
     allClearNotifier.value = AllClearConfig.fromJson(alerts['allClear']);
     displayRollupNotifier.value = alerts['displayRollup'] != false;
     final snooze = alerts['snooze'];
-    snoozeUntilIsoNotifier.value = snooze is Map ? snooze['untilIso']?.toString() : null;
+    snoozeUntilIsoNotifier.value =
+        snooze is Map ? snooze['untilIso']?.toString() : null;
   }
 
   Future<void> _saveAlertsCache(Map<String, dynamic> alerts) async {
@@ -158,7 +171,8 @@ class SettingsStore {
       if (_pendingAlertsPatch.isEmpty) {
         await prefs.remove(prefPendingAlertsPatchKey);
       } else {
-        await prefs.setString(prefPendingAlertsPatchKey, jsonEncode(_pendingAlertsPatch));
+        await prefs.setString(
+            prefPendingAlertsPatchKey, jsonEncode(_pendingAlertsPatch));
       }
     } catch (_) {}
   }
@@ -183,7 +197,8 @@ class SettingsStore {
 
     // Preserve compatibility with legacy unit/widget tests that mock saveMobileAlertProfileOverride.
     if (payloadToPush.containsKey('mobileAlertProfile')) {
-      final legacyResult = await ApiService.tryLegacyProfileSaveOverride(AlertProfileService.instance.profile);
+      final legacyResult = await ApiService.tryLegacyProfileSaveOverride(
+          AlertProfileService.instance.profile);
       if (legacyResult != null) {
         if (legacyResult) {
           _pendingAlertsPatch = {};
@@ -199,7 +214,8 @@ class SettingsStore {
       }
     }
 
-    final res = await ApiService.putJson('/api/me/alerts', {'alerts': payloadToPush});
+    final res =
+        await ApiService.putJson('/api/me/alerts', {'alerts': payloadToPush});
     if (res != null && res['alerts'] is Map) {
       final serverMap = Map<String, dynamic>.from(res['alerts'] as Map);
       _pendingAlertsPatch = {};
@@ -273,30 +289,36 @@ class SettingsStore {
             ? Map<String, dynamic>.from(contactsRes['contacts'] as Map)
             : <String, dynamic>{};
         final aMap = contactsRes['dispatcherAvailability'] is Map
-            ? Map<String, dynamic>.from(contactsRes['dispatcherAvailability'] as Map)
+            ? Map<String, dynamic>.from(
+                contactsRes['dispatcherAvailability'] as Map)
             : <String, dynamic>{};
-        contactsNotifier.value = UserContactsSettings.fromJson(cMap, availJson: aMap);
+        contactsNotifier.value =
+            UserContactsSettings.fromJson(cMap, availJson: aMap);
         await _saveContactsCache(contactsRes);
       }
 
       if (isAdmin && results.length >= 4) {
         final feedsRes = results[2];
         if (feedsRes != null && feedsRes['feeds'] is Map) {
-          adminFeedsNotifier.value = Map<String, dynamic>.from(feedsRes['feeds'] as Map);
+          adminFeedsNotifier.value =
+              Map<String, dynamic>.from(feedsRes['feeds'] as Map);
         }
         final dispRes = results[3];
         if (dispRes != null && dispRes['dispatchers'] is Map) {
-          adminDispatchersNotifier.value = Map<String, dynamic>.from(dispRes['dispatchers'] as Map);
+          adminDispatchersNotifier.value =
+              Map<String, dynamic>.from(dispRes['dispatchers'] as Map);
         }
       }
 
       if (alertsSynced) {
         lastSyncedAtNotifier.value = DateTime.now();
-        syncStateNotifier.value =
-            _pendingAlertsPatch.isEmpty ? SettingsSyncState.synced : SettingsSyncState.pendingSync;
+        syncStateNotifier.value = _pendingAlertsPatch.isEmpty
+            ? SettingsSyncState.synced
+            : SettingsSyncState.pendingSync;
       } else {
-        syncStateNotifier.value =
-            _pendingAlertsPatch.isNotEmpty ? SettingsSyncState.pendingSync : SettingsSyncState.synced;
+        syncStateNotifier.value = _pendingAlertsPatch.isNotEmpty
+            ? SettingsSyncState.pendingSync
+            : SettingsSyncState.synced;
       }
       return alertsSynced;
     } finally {
@@ -382,19 +404,27 @@ class SettingsStore {
   }
 
   Future<bool> setSnoozeHours(int hours) {
-    final untilIso = hours > 0 ? DateTime.now().add(Duration(hours: hours)).toUtc().toIso8601String() : null;
-    return saveAlertsSlice({'snooze': {'untilIso': untilIso, 'criticalBypass': true}});
+    final untilIso = hours > 0
+        ? DateTime.now().add(Duration(hours: hours)).toUtc().toIso8601String()
+        : null;
+    return saveAlertsSlice({
+      'snooze': {'untilIso': untilIso, 'criticalBypass': true}
+    });
   }
 
   Future<bool> saveContacts(UserContactsSettings next) async {
     contactsNotifier.value = next;
-    final res = await ApiService.putJson('/api/me/contacts', {'contacts': next.toJson()});
+    final res = await ApiService.putJson(
+        '/api/me/contacts', {'contacts': next.toJson()});
     if (res != null) {
-      final cMap = res['contacts'] is Map ? Map<String, dynamic>.from(res['contacts'] as Map) : next.toJson();
+      final cMap = res['contacts'] is Map
+          ? Map<String, dynamic>.from(res['contacts'] as Map)
+          : next.toJson();
       final aMap = res['dispatcherAvailability'] is Map
           ? Map<String, dynamic>.from(res['dispatcherAvailability'] as Map)
           : null;
-      contactsNotifier.value = UserContactsSettings.fromJson(cMap, availJson: aMap);
+      contactsNotifier.value =
+          UserContactsSettings.fromJson(cMap, availJson: aMap);
       await _saveContactsCache(res);
       return true;
     }
@@ -414,7 +444,8 @@ class SettingsStore {
     int? riskLevel,
   }) async {
     final sim = DateTime.now();
-    final target = DateTime(sim.year, sim.month, sim.day, quietTime ? 2 : 14, 0);
+    final target =
+        DateTime(sim.year, sim.month, sim.day, quietTime ? 2 : 14, 0);
     final body = <String, dynamic>{
       'source': source,
       'event': event,
@@ -447,7 +478,8 @@ class SettingsStore {
   Future<bool> saveAdminDispatchers(Map<String, dynamic> payload) async {
     final res = await ApiService.putJson('/api/admin/dispatchers', payload);
     if (res != null && res['dispatchers'] is Map) {
-      adminDispatchersNotifier.value = Map<String, dynamic>.from(res['dispatchers'] as Map);
+      adminDispatchersNotifier.value =
+          Map<String, dynamic>.from(res['dispatchers'] as Map);
       return true;
     }
     return false;

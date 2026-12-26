@@ -45,7 +45,8 @@ Future<void> _runPostFrameStartup({
   Future<void> Function()? initPush,
 }) async {
   try {
-    await (requestNotificationPermissions ?? () => NotificationService.instance.requestPermissions())();
+    await (requestNotificationPermissions ??
+        () => NotificationService.instance.requestPermissions())();
   } catch (e) {
     debugPrint("Notification permission request fallback: $e");
   }
@@ -72,7 +73,8 @@ Future<void> bootstrapApp({
   await Future.wait([
     () async {
       try {
-        await (initDatabase ?? () async => await DatabaseService.instance.database)();
+        await (initDatabase ??
+            () async => await DatabaseService.instance.database)();
       } catch (e) {
         debugPrint("Database initialization fallback: $e");
       }
@@ -86,7 +88,9 @@ Future<void> bootstrapApp({
     }(),
     () async {
       try {
-        await (initAlertProfile ?? () => AlertProfileService.instance.initialize(syncFromBackend: false))();
+        await (initAlertProfile ??
+            () => AlertProfileService.instance
+                .initialize(syncFromBackend: false))();
       } catch (e) {
         debugPrint("Alert profile initialization fallback: $e");
       }
@@ -99,13 +103,16 @@ Future<void> bootstrapApp({
   await Future.wait([
     () async {
       try {
-        await (initNotifications ?? () => NotificationService.instance.initialize(requestPermissions: false))();
+        await (initNotifications ??
+            () => NotificationService.instance
+                .initialize(requestPermissions: false))();
       } catch (e) {
         debugPrint("Notification initialization fallback: $e");
       }
     }(),
     () async {
-      showOnboarding = await (checkShowOnboarding ?? shouldShowOnboardingOnStartup)();
+      showOnboarding =
+          await (checkShowOnboarding ?? shouldShowOnboardingOnStartup)();
     }(),
   ]);
 
@@ -114,7 +121,8 @@ Future<void> bootstrapApp({
 
   // Defer OS notification permission dialogs and FCM push setup until after first frame.
   final postFrame = schedulePostFrame ??
-      (callback) => WidgetsBinding.instance.addPostFrameCallback((_) => callback());
+      (callback) =>
+          WidgetsBinding.instance.addPostFrameCallback((_) => callback());
   postFrame(() {
     unawaited(
       _runPostFrameStartup(
@@ -225,7 +233,8 @@ class MainNavigationShell extends StatefulWidget {
   State<MainNavigationShell> createState() => _MainNavigationShellState();
 }
 
-class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsBindingObserver {
+class _MainNavigationShellState extends State<MainNavigationShell>
+    with WidgetsBindingObserver {
   late int _currentIndex;
   late final ValueNotifier<bool> _isAlertsTabActiveNotifier;
   late final AlertStore _alertStore;
@@ -235,7 +244,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
   late final List<Widget> _screens;
   bool _isAlarmRouteOpen = false;
   bool _isHandlingDeepLink = false;
-  final ValueNotifier<MapFocusRequest?> _mapFocusNotifier = ValueNotifier<MapFocusRequest?>(null);
+  final ValueNotifier<MapFocusRequest?> _mapFocusNotifier =
+      ValueNotifier<MapFocusRequest?>(null);
   int _mapFocusSeq = 0;
 
   @override
@@ -281,9 +291,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
     ];
 
     NotificationService.instance.activeAlarm.addListener(_onActiveAlarmChanged);
-    NotificationService.instance.openAlertsTabSignal.addListener(_onOpenAlertsTab);
-    NotificationService.instance.pendingAlertDeepLink.addListener(_onPendingAlertDeepLink);
-    NotificationService.instance.foregroundPushRefreshSignal.addListener(_onForegroundPushRefresh);
+    NotificationService.instance.openAlertsTabSignal
+        .addListener(_onOpenAlertsTab);
+    NotificationService.instance.pendingAlertDeepLink
+        .addListener(_onPendingAlertDeepLink);
+    NotificationService.instance.foregroundPushRefreshSignal
+        .addListener(_onForegroundPushRefresh);
     ApiService.catalogRevision.addListener(_onCatalogUpdated);
     UpdateService.instance.availableUpdate.addListener(_onUpdateAvailable);
     AuthService.instance.authMessageNotifier.addListener(_onAuthMessageChanged);
@@ -347,13 +360,18 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    NotificationService.instance.activeAlarm.removeListener(_onActiveAlarmChanged);
-    NotificationService.instance.openAlertsTabSignal.removeListener(_onOpenAlertsTab);
-    NotificationService.instance.pendingAlertDeepLink.removeListener(_onPendingAlertDeepLink);
-    NotificationService.instance.foregroundPushRefreshSignal.removeListener(_onForegroundPushRefresh);
+    NotificationService.instance.activeAlarm
+        .removeListener(_onActiveAlarmChanged);
+    NotificationService.instance.openAlertsTabSignal
+        .removeListener(_onOpenAlertsTab);
+    NotificationService.instance.pendingAlertDeepLink
+        .removeListener(_onPendingAlertDeepLink);
+    NotificationService.instance.foregroundPushRefreshSignal
+        .removeListener(_onForegroundPushRefresh);
     ApiService.catalogRevision.removeListener(_onCatalogUpdated);
     UpdateService.instance.availableUpdate.removeListener(_onUpdateAvailable);
-    AuthService.instance.authMessageNotifier.removeListener(_onAuthMessageChanged);
+    AuthService.instance.authMessageNotifier
+        .removeListener(_onAuthMessageChanged);
     if (_ownsAlertStore) {
       _alertStore.dispose();
     } else {
@@ -425,7 +443,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
         _focusAlertOnMap(resolvedAlert, facilities);
         return;
       }
-      final navigator = appNavigatorKey.currentState ?? Navigator.maybeOf(context);
+      final navigator =
+          appNavigatorKey.currentState ?? Navigator.maybeOf(context);
       if (navigator != null) {
         await openAlertDetail(
           context: context,
@@ -440,7 +459,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
       }
     } finally {
       _isHandlingDeepLink = false;
-      if (mounted && NotificationService.instance.pendingAlertDeepLink.value != null) {
+      if (mounted &&
+          NotificationService.instance.pendingAlertDeepLink.value != null) {
         _onPendingAlertDeepLink();
       }
     }
@@ -457,7 +477,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
-        backgroundColor: isError ? MissionControlTheme.alertRed : MissionControlTheme.surfaceCard,
+        backgroundColor: isError
+            ? MissionControlTheme.alertRed
+            : MissionControlTheme.surfaceCard,
         duration: Duration(seconds: isError ? 6 : 3),
         content: Text(
           msg,
@@ -535,7 +557,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
         content: Text('Update v${update.version} available'),
         action: SnackBarAction(
           label: 'INSTALL',
-          onPressed: () => UpdateService.instance.downloadAndInstallUpdate(update),
+          onPressed: () =>
+              UpdateService.instance.downloadAndInstallUpdate(update),
         ),
       ),
     );
@@ -545,26 +568,27 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
     final alarm = NotificationService.instance.activeAlarm.value;
     if (alarm == null || !mounted || _isAlarmRouteOpen) return;
 
-    final navigator = appNavigatorKey.currentState ?? Navigator.maybeOf(context);
+    final navigator =
+        appNavigatorKey.currentState ?? Navigator.maybeOf(context);
     if (navigator == null) return;
 
     _isAlarmRouteOpen = true;
     navigator
         .push<void>(
-          MaterialPageRoute<void>(
-            settings: const RouteSettings(name: AlarmOverlayScreen.routeName),
-            fullscreenDialog: true,
-            builder: (_) => AlarmOverlayScreen(
-              alarmEvent: alarm,
-              alertStore: _alertStore,
-              onViewAlertOnMap: _focusAlertOnMap,
-              onViewFacilityOnMap: _focusFacilityOnMap,
-            ),
-          ),
-        )
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: AlarmOverlayScreen.routeName),
+        fullscreenDialog: true,
+        builder: (_) => AlarmOverlayScreen(
+          alarmEvent: alarm,
+          alertStore: _alertStore,
+          onViewAlertOnMap: _focusAlertOnMap,
+          onViewFacilityOnMap: _focusFacilityOnMap,
+        ),
+      ),
+    )
         .whenComplete(() {
-          _isAlarmRouteOpen = false;
-        });
+      _isAlarmRouteOpen = false;
+    });
   }
 
   @override
@@ -584,9 +608,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
               onDestinationSelected: _setCurrentIndex,
               labelType: NavigationRailLabelType.all,
               backgroundColor: MissionControlTheme.surfaceDark,
-              indicatorColor: MissionControlTheme.accentBlue.withValues(alpha: 0.2),
-              selectedIconTheme: const IconThemeData(color: MissionControlTheme.accentBlue),
-              unselectedIconTheme: const IconThemeData(color: MissionControlTheme.textDim),
+              indicatorColor:
+                  MissionControlTheme.accentBlue.withValues(alpha: 0.2),
+              selectedIconTheme:
+                  const IconThemeData(color: MissionControlTheme.accentBlue),
+              unselectedIconTheme:
+                  const IconThemeData(color: MissionControlTheme.textDim),
               selectedLabelTextStyle: const TextStyle(
                 color: MissionControlTheme.accentBlue,
                 fontSize: 11,
@@ -668,7 +695,8 @@ class ActiveAlertsListScreen extends StatefulWidget {
   final AlertStore? alertStore;
   final ValueListenable<bool>? isActiveTab;
   final FacilityStore? facilityStore;
-  final void Function(HazardAlert alert, List<Facility> facilities)? onViewAlertOnMap;
+  final void Function(HazardAlert alert, List<Facility> facilities)?
+      onViewAlertOnMap;
   final void Function(Facility facility)? onViewFacilityOnMap;
   @visibleForTesting
   final VoidCallback? onAlertsListBuilt;
@@ -691,7 +719,8 @@ class ActiveAlertsListScreen extends StatefulWidget {
   State<ActiveAlertsListScreen> createState() => _ActiveAlertsListScreenState();
 }
 
-class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with WidgetsBindingObserver {
+class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
+    with WidgetsBindingObserver {
   late final AlertStore _alertStore;
   late final bool _ownsAlertStore;
   late final FacilityStore _facilityStore;
@@ -742,7 +771,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
   void initState() {
     super.initState();
     final lifecycleState = WidgetsBinding.instance.lifecycleState;
-    _isAppResumed = lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
+    _isAppResumed =
+        lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     widget.isActiveTab?.addListener(_onTabActiveChanged);
 
@@ -856,7 +886,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
 
   void _syncAlertMemoization({bool force = false}) {
     final currentAlerts = _alertStore.activeAlerts;
-    if (!force && _hasMemoizedAlerts && _sameAlertList(_lastSourceAlerts, currentAlerts)) {
+    if (!force &&
+        _hasMemoizedAlerts &&
+        _sameAlertList(_lastSourceAlerts, currentAlerts)) {
       return;
     }
     _hasMemoizedAlerts = true;
@@ -950,7 +982,11 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
         _historyAuthError = false;
       });
     } else {
-      if (_historyLoadingMore || !_historyHasMore || _historyNextCursor == null) return;
+      if (_historyLoadingMore ||
+          !_historyHasMore ||
+          _historyNextCursor == null) {
+        return;
+      }
       setState(() {
         _historyLoadingMore = true;
       });
@@ -972,11 +1008,13 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
         final page = result.page!;
         _historyError = null;
         _historyAuthError = false;
-        _historyEntries = reset ? page.items : [..._historyEntries, ...page.items];
+        _historyEntries =
+            reset ? page.items : [..._historyEntries, ...page.items];
         _historyNextCursor = page.nextCursor;
         _historyHasMore = page.hasMore;
       } else {
-        _historyError = result.errorMessage ?? 'Unable to load delivery history.';
+        _historyError =
+            result.errorMessage ?? 'Unable to load delivery history.';
         _historyAuthError = result.isAuthError;
       }
     });
@@ -993,7 +1031,20 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
   }
 
   String _formatHistoryTime(DateTime ts) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ];
     final mon = months[(ts.month - 1).clamp(0, 11)];
     final hh = ts.hour.toString().padLeft(2, '0');
     final mm = ts.minute.toString().padLeft(2, '0');
@@ -1020,7 +1071,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
               decoration: BoxDecoration(
-                color: !_showHistoryTab ? MissionControlTheme.accentBlue : Colors.transparent,
+                color: !_showHistoryTab
+                    ? MissionControlTheme.accentBlue
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -1028,7 +1081,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: !_showHistoryTab ? Colors.white : MissionControlTheme.textMuted,
+                  color: !_showHistoryTab
+                      ? Colors.white
+                      : MissionControlTheme.textMuted,
                 ),
               ),
             ),
@@ -1040,7 +1095,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
               decoration: BoxDecoration(
-                color: _showHistoryTab ? MissionControlTheme.accentBlue : Colors.transparent,
+                color: _showHistoryTab
+                    ? MissionControlTheme.accentBlue
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -1048,7 +1105,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: _showHistoryTab ? Colors.white : MissionControlTheme.textMuted,
+                  color: _showHistoryTab
+                      ? Colors.white
+                      : MissionControlTheme.textMuted,
                 ),
               ),
             ),
@@ -1103,8 +1162,10 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
   }
 
   Widget _buildHistoryEntryCard(NotificationHistoryEntry entry) {
-    final isExpanded = _expandedHistoryIds.contains(entry.id) || entry.hasFailure;
-    final outcomeColor = _historyStatusColor(entry.isResolution ? 'resolved' : entry.status);
+    final isExpanded =
+        _expandedHistoryIds.contains(entry.id) || entry.hasFailure;
+    final outcomeColor =
+        _historyStatusColor(entry.isResolution ? 'resolved' : entry.status);
 
     return Card(
       key: Key('history_card_${entry.id}'),
@@ -1167,15 +1228,20 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                 children: entry.isResolution
                     ? [
                         _buildHistoryBadge(
-                          entry.resolutionType == 'cancelled' ? 'Cancelled Early' : 'Expired',
+                          entry.resolutionType == 'cancelled'
+                              ? 'Cancelled Early'
+                              : 'Expired',
                           MissionControlTheme.textMuted,
                         ),
                       ]
                     : entry.channels
-                        .map((c) => _buildHistoryBadge(c.badgeLabel, _historyStatusColor(c.status)))
+                        .map((c) => _buildHistoryBadge(
+                            c.badgeLabel, _historyStatusColor(c.status)))
                         .toList(),
               ),
-              if (isExpanded && !entry.isResolution && entry.channels.isNotEmpty) ...[
+              if (isExpanded &&
+                  !entry.isResolution &&
+                  entry.channels.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 const Divider(color: MissionControlTheme.borderDark, height: 1),
                 const SizedBox(height: 8),
@@ -1184,8 +1250,11 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                   final detail = ch.isFailed
                       ? (ch.error ?? 'Delivery failed')
                       : (ch.isSuppressed
-                          ? (ch.reason ?? 'Suppressed by active mobile alert profile')
-                          : (ch.durationMs != null ? 'Sent in ${ch.durationMs}ms' : 'Sent'));
+                          ? (ch.reason ??
+                              'Suppressed by active mobile alert profile')
+                          : (ch.durationMs != null
+                              ? 'Sent in ${ch.durationMs}ms'
+                              : 'Sent'));
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Row(
@@ -1196,18 +1265,22 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                           child: Container(
                             width: 6,
                             height: 6,
-                            decoration: BoxDecoration(color: chColor, shape: BoxShape.circle),
+                            decoration: BoxDecoration(
+                                color: chColor, shape: BoxShape.circle),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: RichText(
                             text: TextSpan(
-                              style: const TextStyle(fontSize: 12, color: MissionControlTheme.textMain),
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: MissionControlTheme.textMain),
                               children: [
                                 TextSpan(
                                   text: '${ch.displayName}: ',
-                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600),
                                 ),
                                 TextSpan(
                                   text: detail,
@@ -1234,7 +1307,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                   entry.resolutionType == 'cancelled'
                       ? 'Cancelled early by issuing agency at ${_formatHistoryTime(entry.timestamp)}'
                       : 'Expired at ${_formatHistoryTime(entry.timestamp)}',
-                  style: const TextStyle(fontSize: 12, color: MissionControlTheme.textDim),
+                  style: const TextStyle(
+                      fontSize: 12, color: MissionControlTheme.textDim),
                 ),
               ],
             ],
@@ -1288,20 +1362,25 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                     backgroundColor: Colors.transparent,
                     shape: StadiumBorder(
                       side: BorderSide(
-                        color: selected ? MissionControlTheme.accentBlue : MissionControlTheme.borderDark,
+                        color: selected
+                            ? MissionControlTheme.accentBlue
+                            : MissionControlTheme.borderDark,
                       ),
                     ),
                     labelStyle: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : MissionControlTheme.textMuted,
+                      color: selected
+                          ? Colors.white
+                          : MissionControlTheme.textMuted,
                     ),
                   ),
                 );
               }),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                child: VerticalDivider(color: MissionControlTheme.borderDark, width: 1),
+                child: VerticalDivider(
+                    color: MissionControlTheme.borderDark, width: 1),
               ),
               ...channelFilters.map((pair) {
                 final selected = _historyChannelFilter == pair.$1;
@@ -1320,13 +1399,17 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                     backgroundColor: Colors.transparent,
                     shape: StadiumBorder(
                       side: BorderSide(
-                        color: selected ? MissionControlTheme.accentBlue : MissionControlTheme.borderDark,
+                        color: selected
+                            ? MissionControlTheme.accentBlue
+                            : MissionControlTheme.borderDark,
                       ),
                     ),
                     labelStyle: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : MissionControlTheme.textMuted,
+                      color: selected
+                          ? Colors.white
+                          : MissionControlTheme.textMuted,
                     ),
                   ),
                 );
@@ -1345,7 +1428,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
-                              _historyAuthError ? Icons.lock_outline : Icons.cloud_off,
+                              _historyAuthError
+                                  ? Icons.lock_outline
+                                  : Icons.cloud_off,
                               size: 44,
                               color: _historyAuthError
                                   ? MissionControlTheme.alertRed
@@ -1355,11 +1440,14 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                             Text(
                               _historyError!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: MissionControlTheme.textMuted, fontSize: 13),
+                              style: const TextStyle(
+                                  color: MissionControlTheme.textMuted,
+                                  fontSize: 13),
                             ),
                             const SizedBox(height: 14),
                             ElevatedButton.icon(
-                              onPressed: () => _loadNotificationHistory(reset: true),
+                              onPressed: () =>
+                                  _loadNotificationHistory(reset: true),
                               icon: const Icon(Icons.refresh, size: 18),
                               label: const Text('Retry'),
                             ),
@@ -1374,42 +1462,55 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.history, size: 42, color: MissionControlTheme.textDim),
+                                Icon(Icons.history,
+                                    size: 42,
+                                    color: MissionControlTheme.textDim),
                                 SizedBox(height: 10),
                                 Text(
                                   'No delivery history found',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold),
                                 ),
                                 SizedBox(height: 4),
                                 Text(
                                   'Past 7 days of dispatches and resolved alerts will appear here.',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 12, color: MissionControlTheme.textMuted),
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: MissionControlTheme.textMuted),
                                 ),
                               ],
                             ),
                           ),
                         )
                       : RefreshIndicator(
-                          onRefresh: () => _loadNotificationHistory(reset: true),
+                          onRefresh: () =>
+                              _loadNotificationHistory(reset: true),
                           child: ListView.builder(
                             padding: const EdgeInsets.fromLTRB(12, 6, 12, 20),
-                            itemCount: _historyEntries.length + (_historyHasMore ? 1 : 0),
+                            itemCount: _historyEntries.length +
+                                (_historyHasMore ? 1 : 0),
                             itemBuilder: (context, index) {
                               if (index >= _historyEntries.length) {
                                 return Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8),
                                   child: Center(
                                     child: OutlinedButton(
                                       onPressed: _historyLoadingMore
                                           ? null
-                                          : () => _loadNotificationHistory(reset: false),
-                                      child: Text(_historyLoadingMore ? 'Loading...' : 'Load More'),
+                                          : () => _loadNotificationHistory(
+                                              reset: false),
+                                      child: Text(_historyLoadingMore
+                                          ? 'Loading...'
+                                          : 'Load More'),
                                     ),
                                   ),
                                 );
                               }
-                              return _buildHistoryEntryCard(_historyEntries[index]);
+                              return _buildHistoryEntryCard(
+                                  _historyEntries[index]);
                             },
                           ),
                         ),
@@ -1477,7 +1578,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                 if (isSyncing) {
                   statusText = 'Syncing live feeds...';
                 } else if (lastSynced != null) {
-                  statusText = 'Live sync · Updated ${_formatRelativeAge(lastSynced)}';
+                  statusText =
+                      'Live sync · Updated ${_formatRelativeAge(lastSynced)}';
                 } else {
                   statusText = 'Live sync · Ready';
                 }
@@ -1510,7 +1612,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
 
   Widget _buildSyncFailedView(AlertFetchResult result) {
     final bool isAuth = result.isAuthError;
-    final Color iconColor = isAuth ? MissionControlTheme.alertRed : MissionControlTheme.alertAmber;
+    final Color iconColor =
+        isAuth ? MissionControlTheme.alertRed : MissionControlTheme.alertAmber;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -1531,7 +1634,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
             Text(
               result.errorMessage ?? "Unable to reach alert server.",
               textAlign: TextAlign.center,
-              style: const TextStyle(color: MissionControlTheme.textMuted, fontSize: 13),
+              style: const TextStyle(
+                  color: MissionControlTheme.textMuted, fontSize: 13),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -1583,7 +1687,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
             children: [
               InkWell(
                 key: const Key('recent_resolutions_toggle'),
-                onTap: () => setState(() => _resolutionsExpanded = !_resolutionsExpanded),
+                onTap: () => setState(
+                    () => _resolutionsExpanded = !_resolutionsExpanded),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
@@ -1605,7 +1710,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                         ),
                       ),
                       Icon(
-                        _resolutionsExpanded ? Icons.expand_less : Icons.expand_more,
+                        _resolutionsExpanded
+                            ? Icons.expand_less
+                            : Icons.expand_more,
                         color: MissionControlTheme.textMuted,
                       ),
                     ],
@@ -1639,7 +1746,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                     decoration: BoxDecoration(
                       color: MissionControlTheme.surfaceCardStitch,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: MissionControlTheme.borderHairline),
+                      border:
+                          Border.all(color: MissionControlTheme.borderHairline),
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(9),
@@ -1668,11 +1776,13 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                             ),
                             const SizedBox(height: 6),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: badgeColor.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: badgeColor.withValues(alpha: 0.4)),
+                                border: Border.all(
+                                    color: badgeColor.withValues(alpha: 0.4)),
                               ),
                               child: Text(
                                 badgeLabel,
@@ -1745,7 +1855,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
             children: [
               InkWell(
                 key: const Key('recently_expired_toggle'),
-                onTap: () => setState(() => _expiredExpanded = !_expiredExpanded),
+                onTap: () =>
+                    setState(() => _expiredExpanded = !_expiredExpanded),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
@@ -1774,7 +1885,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                         ),
                       ),
                       Icon(
-                        _expiredExpanded ? Icons.expand_less : Icons.expand_more,
+                        _expiredExpanded
+                            ? Icons.expand_less
+                            : Icons.expand_more,
                         color: MissionControlTheme.textMuted,
                       ),
                     ],
@@ -1795,7 +1908,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                       );
                     },
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
                       child: Row(
                         children: [
                           Expanded(
@@ -1828,11 +1942,13 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: MissionControlTheme.bgDark,
                               borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: MissionControlTheme.borderDark),
+                              border: Border.all(
+                                  color: MissionControlTheme.borderDark),
                             ),
                             child: const Text(
                               'EXPIRED',
@@ -1919,18 +2035,22 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
 
     final severityOrder = ['extreme', 'severe', 'moderate', 'minor', 'unknown'];
     final activeSeverities = severityOrder
-        .where((sev) => (severityCounts[sev] ?? 0) > 0 || _selectedSeverity == sev)
+        .where(
+            (sev) => (severityCounts[sev] ?? 0) > 0 || _selectedSeverity == sev)
         .toList();
-    final activeSources = (_selectedSource != null && !_activeSources.contains(_selectedSource))
-        ? [..._activeSources, _selectedSource!]
-        : _activeSources;
+    final activeSources =
+        (_selectedSource != null && !_activeSources.contains(_selectedSource))
+            ? [..._activeSources, _selectedSource!]
+            : _activeSources;
 
     final query = _searchQuery.trim().toLowerCase();
     final filteredAlerts = sortedAlerts.where((a) {
-      if (_selectedSeverity != null && a.severity.trim().toLowerCase() != _selectedSeverity) {
+      if (_selectedSeverity != null &&
+          a.severity.trim().toLowerCase() != _selectedSeverity) {
         return false;
       }
-      if (_selectedSource != null && a.sourceFeed.trim().toLowerCase() != _selectedSource) {
+      if (_selectedSource != null &&
+          a.sourceFeed.trim().toLowerCase() != _selectedSource) {
         return false;
       }
       if (query.isEmpty) return true;
@@ -1959,11 +2079,14 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
             onChanged: (val) => setState(() => _searchQuery = val),
             decoration: InputDecoration(
               hintText: 'Search hazards, areas, or feeds...',
-              hintStyle: const TextStyle(color: MissionControlTheme.textDim, fontSize: 13),
-              prefixIcon: const Icon(Icons.search, color: MissionControlTheme.textDim, size: 20),
+              hintStyle: const TextStyle(
+                  color: MissionControlTheme.textDim, fontSize: 13),
+              prefixIcon: const Icon(Icons.search,
+                  color: MissionControlTheme.textDim, size: 20),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.close, size: 18, color: MissionControlTheme.textMuted),
+                      icon: const Icon(Icons.close,
+                          size: 18, color: MissionControlTheme.textMuted),
                       onPressed: () {
                         _searchController.clear();
                         setState(() => _searchQuery = '');
@@ -1972,18 +2095,22 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                   : null,
               filled: true,
               fillColor: MissionControlTheme.surfaceDark,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: MissionControlTheme.borderDark),
+                borderSide:
+                    const BorderSide(color: MissionControlTheme.borderDark),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: MissionControlTheme.borderDark),
+                borderSide:
+                    const BorderSide(color: MissionControlTheme.borderDark),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: MissionControlTheme.accentBlue),
+                borderSide:
+                    const BorderSide(color: MissionControlTheme.accentBlue),
               ),
             ),
           ),
@@ -2020,7 +2147,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                   labelStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: isAllSelected ? Colors.white : MissionControlTheme.textMuted,
+                    color: isAllSelected
+                        ? Colors.white
+                        : MissionControlTheme.textMuted,
                   ),
                 ),
               ),
@@ -2061,7 +2190,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                     labelStyle: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: isSelected ? Colors.white : MissionControlTheme.textMuted,
+                      color: isSelected
+                          ? Colors.white
+                          : MissionControlTheme.textMuted,
                     ),
                   ),
                 );
@@ -2089,13 +2220,16 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                           const SizedBox(height: 10),
                           const Text(
                             'No matching hazards',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 4),
                           const Text(
                             'Try adjusting your search or filter selection.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: MissionControlTheme.textMuted),
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: MissionControlTheme.textMuted),
                           ),
                           const SizedBox(height: 12),
                           TextButton(
@@ -2131,7 +2265,6 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                         clockTickListenable: _clockTickNotifier,
                         nowProvider: () => _alertStore.now,
                         onTap: () {
-
                           openAlertDetail(
                             context: context,
                             alert: a,
@@ -2186,12 +2319,14 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                       padding: const EdgeInsets.all(24),
                       children: [
                         const SizedBox(height: 48),
-                        const Icon(Icons.history, size: 44, color: MissionControlTheme.alertAmber),
+                        const Icon(Icons.history,
+                            size: 44, color: MissionControlTheme.alertAmber),
                         const SizedBox(height: 12),
                         const Text(
                           "No Cached Active Alerts",
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -2199,7 +2334,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                               ? "Last verified: ${result.formattedLastSyncedAt}. Live status is currently unverified."
                               : "Live status is currently unverified.",
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: MissionControlTheme.textDim, fontSize: 13),
+                          style: const TextStyle(
+                              color: MissionControlTheme.textDim, fontSize: 13),
                         ),
                         if (_recentResolutions.isNotEmpty) ...[
                           const SizedBox(height: 24),
@@ -2208,7 +2344,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                         if (_recentlyExpired.isNotEmpty) ...[
                           const SizedBox(height: 24),
                           _buildRecentlyExpiredSection(),
-                        ],                      ],
+                        ],
+                      ],
                     ),
                   )
                 : _buildAlertsList(),
@@ -2219,7 +2356,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
 
     // Live sync succeeded, but one or more upstream feeds are degraded
     if (result.isFeedDegraded) {
-      final affectedSummary = result.feedStatus?.affectedSummary ?? 'monitored feeds';
+      final affectedSummary =
+          result.feedStatus?.affectedSummary ?? 'monitored feeds';
       final lastVerified = result.formattedLastSyncedAt;
       return Column(
         children: [
@@ -2242,10 +2380,12 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                               width: 60,
                               height: 60,
                               decoration: BoxDecoration(
-                                color: MissionControlTheme.alertAmber.withValues(alpha: 0.14),
+                                color: MissionControlTheme.alertAmber
+                                    .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: MissionControlTheme.alertAmber.withValues(alpha: 0.45),
+                                  color: MissionControlTheme.alertAmber
+                                      .withValues(alpha: 0.45),
                                 ),
                               ),
                               child: const Icon(
@@ -2257,13 +2397,16 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                             const SizedBox(height: 16),
                             const Text(
                               "Status Unverified",
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                  fontSize: 18, fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(height: 6),
                             Text(
                               "No active alerts reported by healthy feeds. Coverage for $affectedSummary is currently degraded.${lastVerified != null ? ' Last verified: $lastVerified.' : ''}",
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: MissionControlTheme.textMuted, fontSize: 13),
+                              style: const TextStyle(
+                                  color: MissionControlTheme.textMuted,
+                                  fontSize: 13),
                             ),
                           ],
                         ),
@@ -2288,13 +2431,18 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.check_circle_outline, size: 48, color: MissionControlTheme.safeGreen),
+                            Icon(Icons.check_circle_outline,
+                                size: 48, color: MissionControlTheme.safeGreen),
                             SizedBox(height: 12),
-                            Text("All Clear", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            Text("All Clear",
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold)),
                             SizedBox(height: 4),
                             Text(
                               "No active weather, seismic, or fire alerts.",
-                              style: TextStyle(color: MissionControlTheme.textDim, fontSize: 13),
+                              style: TextStyle(
+                                  color: MissionControlTheme.textDim,
+                                  fontSize: 13),
                             ),
                           ],
                         ),
@@ -2307,18 +2455,22 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                         padding: const EdgeInsets.all(16),
                         children: [
                           const SizedBox(height: 36),
-                          const Icon(Icons.check_circle_outline, size: 48, color: MissionControlTheme.safeGreen),
+                          const Icon(Icons.check_circle_outline,
+                              size: 48, color: MissionControlTheme.safeGreen),
                           const SizedBox(height: 12),
                           const Text(
                             "All Clear",
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                                fontSize: 18, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 4),
                           const Text(
                             "No active weather, seismic, or fire alerts.",
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: MissionControlTheme.textDim, fontSize: 13),
+                            style: TextStyle(
+                                color: MissionControlTheme.textDim,
+                                fontSize: 13),
                           ),
                           if (_recentResolutions.isNotEmpty) ...[
                             const SizedBox(height: 24),
@@ -2329,7 +2481,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                             _buildRecentlyExpiredSection(),
                           ],
                         ],
-                      ),                    ))
+                      ),
+                    ))
               : _buildAlertsList(),
         ),
       ],
@@ -2345,12 +2498,16 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
             Icon(
               _showHistoryTab ? Icons.history : Icons.crisis_alert,
               size: 20,
-              color: _showHistoryTab ? MissionControlTheme.accentBlue : MissionControlTheme.alertRed,
+              color: _showHistoryTab
+                  ? MissionControlTheme.accentBlue
+                  : MissionControlTheme.alertRed,
             ),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-                _showHistoryTab ? "DELIVERY HISTORY" : "ACTIVE HAZARDS (${_alerts.length})",
+                _showHistoryTab
+                    ? "DELIVERY HISTORY"
+                    : "ACTIVE HAZARDS (${_alerts.length})",
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -2360,7 +2517,9 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
           _buildSegmentedModeToggle(),
           IconButton(
             icon: const Icon(Icons.refresh, size: 20),
-            tooltip: _showHistoryTab ? "Refresh Delivery History" : "Refresh Active Hazards",
+            tooltip: _showHistoryTab
+                ? "Refresh Delivery History"
+                : "Refresh Active Hazards",
             onPressed: _loadData,
           ),
         ],

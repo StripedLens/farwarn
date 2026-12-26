@@ -77,7 +77,8 @@ extension AlertTierKeyX on AlertTierKey {
     }
   }
 
-  static AlertTierKey fromWire(String? raw, {AlertTierKey fallback = AlertTierKey.standard}) {
+  static AlertTierKey fromWire(String? raw,
+      {AlertTierKey fallback = AlertTierKey.standard}) {
     return tryParseWire(raw) ?? fallback;
   }
 }
@@ -128,7 +129,8 @@ class BundledToneCatalog {
       id: 'eas_attention',
       label: 'Attention Tone',
       category: 'Alarm',
-      description: 'Clear dual-tone alert chime for critical tracked-location warnings',
+      description:
+          'Clear dual-tone alert chime for critical tracked-location warnings',
     ),
     BundledTone(
       id: 'klaxon_pulse',
@@ -183,13 +185,21 @@ class EventRoutingCatalog {
       label: 'NWS Severe Convective',
       subtitle: 'Tornado, Severe Thunderstorm, Extreme Wind, Special Weather',
       events: [
-        EventOverrideSpec(key: 'nws:Tornado Emergency', label: 'Tornado Emergency'),
+        EventOverrideSpec(
+            key: 'nws:Tornado Emergency', label: 'Tornado Emergency'),
         EventOverrideSpec(key: 'nws:Tornado Warning', label: 'Tornado Warning'),
         EventOverrideSpec(key: 'nws:Tornado Watch', label: 'Tornado Watch'),
-        EventOverrideSpec(key: 'nws:Severe Thunderstorm Warning', label: 'Severe Thunderstorm Warning'),
-        EventOverrideSpec(key: 'nws:Severe Thunderstorm Watch', label: 'Severe Thunderstorm Watch'),
-        EventOverrideSpec(key: 'nws:Extreme Wind Warning', label: 'Extreme Wind Warning'),
-        EventOverrideSpec(key: 'nws:Special Weather Statement', label: 'Special Weather Statement'),
+        EventOverrideSpec(
+            key: 'nws:Severe Thunderstorm Warning',
+            label: 'Severe Thunderstorm Warning'),
+        EventOverrideSpec(
+            key: 'nws:Severe Thunderstorm Watch',
+            label: 'Severe Thunderstorm Watch'),
+        EventOverrideSpec(
+            key: 'nws:Extreme Wind Warning', label: 'Extreme Wind Warning'),
+        EventOverrideSpec(
+            key: 'nws:Special Weather Statement',
+            label: 'Special Weather Statement'),
       ],
     ),
     EventCategorySpec(
@@ -197,11 +207,15 @@ class EventRoutingCatalog {
       label: 'NWS Tropical & Hurricane',
       subtitle: 'Hurricane, Storm Surge, Tropical Storm warnings & watches',
       events: [
-        EventOverrideSpec(key: 'nws:Hurricane Warning', label: 'Hurricane Warning'),
-        EventOverrideSpec(key: 'nws:Storm Surge Warning', label: 'Storm Surge Warning'),
-        EventOverrideSpec(key: 'nws:Tropical Storm Warning', label: 'Tropical Storm Warning'),
+        EventOverrideSpec(
+            key: 'nws:Hurricane Warning', label: 'Hurricane Warning'),
+        EventOverrideSpec(
+            key: 'nws:Storm Surge Warning', label: 'Storm Surge Warning'),
+        EventOverrideSpec(
+            key: 'nws:Tropical Storm Warning', label: 'Tropical Storm Warning'),
         EventOverrideSpec(key: 'nws:Hurricane Watch', label: 'Hurricane Watch'),
-        EventOverrideSpec(key: 'nws:Tropical Storm Watch', label: 'Tropical Storm Watch'),
+        EventOverrideSpec(
+            key: 'nws:Tropical Storm Watch', label: 'Tropical Storm Watch'),
       ],
     ),
     EventCategorySpec(
@@ -209,10 +223,13 @@ class EventRoutingCatalog {
       label: 'NWS Flooding & Hydrology',
       subtitle: 'Flash Flood, River Flood, Coastal Flood warnings & watches',
       events: [
-        EventOverrideSpec(key: 'nws:Flash Flood Emergency', label: 'Flash Flood Emergency'),
-        EventOverrideSpec(key: 'nws:Flash Flood Warning', label: 'Flash Flood Warning'),
+        EventOverrideSpec(
+            key: 'nws:Flash Flood Emergency', label: 'Flash Flood Emergency'),
+        EventOverrideSpec(
+            key: 'nws:Flash Flood Warning', label: 'Flash Flood Warning'),
         EventOverrideSpec(key: 'nws:Flood Warning', label: 'Flood Warning'),
-        EventOverrideSpec(key: 'nws:Flash Flood Watch', label: 'Flash Flood Watch'),
+        EventOverrideSpec(
+            key: 'nws:Flash Flood Watch', label: 'Flash Flood Watch'),
         EventOverrideSpec(key: 'nws:Flood Advisory', label: 'Flood Advisory'),
       ],
     ),
@@ -221,10 +238,15 @@ class EventRoutingCatalog {
       label: 'NWS Winter Weather',
       subtitle: 'Blizzard, Ice Storm, Winter Storm, Freeze',
       events: [
-        EventOverrideSpec(key: 'nws:Blizzard Warning', label: 'Blizzard Warning'),
-        EventOverrideSpec(key: 'nws:Ice Storm Warning', label: 'Ice Storm Warning'),
-        EventOverrideSpec(key: 'nws:Winter Storm Warning', label: 'Winter Storm Warning'),
-        EventOverrideSpec(key: 'nws:Winter Weather Advisory', label: 'Winter Weather Advisory'),
+        EventOverrideSpec(
+            key: 'nws:Blizzard Warning', label: 'Blizzard Warning'),
+        EventOverrideSpec(
+            key: 'nws:Ice Storm Warning', label: 'Ice Storm Warning'),
+        EventOverrideSpec(
+            key: 'nws:Winter Storm Warning', label: 'Winter Storm Warning'),
+        EventOverrideSpec(
+            key: 'nws:Winter Weather Advisory',
+            label: 'Winter Weather Advisory'),
         EventOverrideSpec(key: 'nws:Freeze Warning', label: 'Freeze Warning'),
       ],
     ),
@@ -233,10 +255,13 @@ class EventRoutingCatalog {
       label: 'NWS Fire, Wind & Heat',
       subtitle: 'Red Flag, High Wind, Excessive Heat',
       events: [
-        EventOverrideSpec(key: 'nws:Red Flag Warning', label: 'Red Flag Warning'),
-        EventOverrideSpec(key: 'nws:High Wind Warning', label: 'High Wind Warning'),
+        EventOverrideSpec(
+            key: 'nws:Red Flag Warning', label: 'Red Flag Warning'),
+        EventOverrideSpec(
+            key: 'nws:High Wind Warning', label: 'High Wind Warning'),
         EventOverrideSpec(key: 'nws:Wind Advisory', label: 'Wind Advisory'),
-        EventOverrideSpec(key: 'nws:Excessive Heat Warning', label: 'Excessive Heat Warning'),
+        EventOverrideSpec(
+            key: 'nws:Excessive Heat Warning', label: 'Excessive Heat Warning'),
       ],
     ),
     EventCategorySpec(
@@ -244,8 +269,10 @@ class EventRoutingCatalog {
       label: 'NWS Marine & Other',
       subtitle: 'Special Marine, Dense Fog, Misc Advisories',
       events: [
-        EventOverrideSpec(key: 'nws:Special Marine Warning', label: 'Special Marine Warning'),
-        EventOverrideSpec(key: 'nws:Dense Fog Advisory', label: 'Dense Fog Advisory'),
+        EventOverrideSpec(
+            key: 'nws:Special Marine Warning', label: 'Special Marine Warning'),
+        EventOverrideSpec(
+            key: 'nws:Dense Fog Advisory', label: 'Dense Fog Advisory'),
       ],
     ),
     EventCategorySpec(
@@ -265,9 +292,12 @@ class EventRoutingCatalog {
       label: 'NOAA WPC Excessive Rainfall',
       subtitle: 'Flash flood rainfall risk outlooks',
       events: [
-        EventOverrideSpec(key: 'wpc_ero:HIGH', label: 'Excessive Rainfall High (Level 4)'),
-        EventOverrideSpec(key: 'wpc_ero:MDT', label: 'Excessive Rainfall Moderate (Level 3)'),
-        EventOverrideSpec(key: 'wpc_ero:SLGT', label: 'Excessive Rainfall Slight (Level 2)'),
+        EventOverrideSpec(
+            key: 'wpc_ero:HIGH', label: 'Excessive Rainfall High (Level 4)'),
+        EventOverrideSpec(
+            key: 'wpc_ero:MDT', label: 'Excessive Rainfall Moderate (Level 3)'),
+        EventOverrideSpec(
+            key: 'wpc_ero:SLGT', label: 'Excessive Rainfall Slight (Level 2)'),
       ],
     ),
     EventCategorySpec(
@@ -376,7 +406,8 @@ class AlertTierConfig {
       bypassDnd: bypassDnd ?? this.bypassDnd,
       soundType: soundType ?? this.soundType,
       soundId: soundId ?? this.soundId,
-      customSoundUri: clearCustomSoundUri ? null : (customSoundUri ?? this.customSoundUri),
+      customSoundUri:
+          clearCustomSoundUri ? null : (customSoundUri ?? this.customSoundUri),
       alarmTimeoutSec: (alarmTimeoutSec ?? this.alarmTimeoutSec).clamp(10, 300),
     );
   }
@@ -393,13 +424,15 @@ class AlertTierConfig {
         'alarmTimeoutSec': alarmTimeoutSec,
       };
 
-  factory AlertTierConfig.fromJson(Map<String, dynamic> json, AlertTierConfig fallback) {
-    AlertDeliveryMode parseMode(dynamic v) =>
-        v == 'alarm'
-            ? AlertDeliveryMode.alarm
-            : (v == 'silent'
-                ? AlertDeliveryMode.silent
-                : (v == 'notification' ? AlertDeliveryMode.notification : fallback.mode));
+  factory AlertTierConfig.fromJson(
+      Map<String, dynamic> json, AlertTierConfig fallback) {
+    AlertDeliveryMode parseMode(dynamic v) => v == 'alarm'
+        ? AlertDeliveryMode.alarm
+        : (v == 'silent'
+            ? AlertDeliveryMode.silent
+            : (v == 'notification'
+                ? AlertDeliveryMode.notification
+                : fallback.mode));
     VibratePattern parseVibrate(dynamic v) {
       if (v == 'none') return VibratePattern.none;
       if (v == 'once') return VibratePattern.once;
@@ -426,9 +459,13 @@ class AlertTierConfig {
       label: json['label']?.toString() ?? fallback.label,
       mode: parseMode(json['mode']),
       vibrate: parseVibrate(json['vibrate']),
-      overrideSilent: json['overrideSilent'] is bool ? json['overrideSilent'] as bool : fallback.overrideSilent,
+      overrideSilent: json['overrideSilent'] is bool
+          ? json['overrideSilent'] as bool
+          : fallback.overrideSilent,
       overrideVolume: vol,
-      bypassDnd: json['bypassDnd'] is bool ? json['bypassDnd'] as bool : fallback.bypassDnd,
+      bypassDnd: json['bypassDnd'] is bool
+          ? json['bypassDnd'] as bool
+          : fallback.bypassDnd,
       soundType: parseSoundType(json['soundType']),
       soundId: json['soundId']?.toString() ?? fallback.soundId,
       alarmTimeoutSec: timeout,
@@ -550,12 +587,14 @@ class MobileAlertProfile {
   /// preserving user routing rules, custom sounds, and timeouts.
   MobileAlertProfile applyPreset(AlertProfilePreset preset) {
     final defaults = MobileAlertProfile.defaults();
-    AlertTierConfig baseFor(AlertTierKey key) => tiers[key] ?? defaults.tiers[key]!;
+    AlertTierConfig baseFor(AlertTierKey key) =>
+        tiers[key] ?? defaults.tiers[key]!;
 
     final nextTiers = Map<AlertTierKey, AlertTierConfig>.from(tiers);
     switch (preset) {
       case AlertProfilePreset.quiet:
-        nextTiers[AlertTierKey.critical] = baseFor(AlertTierKey.critical).copyWith(
+        nextTiers[AlertTierKey.critical] =
+            baseFor(AlertTierKey.critical).copyWith(
           mode: AlertDeliveryMode.notification,
           vibrate: VibratePattern.once,
           overrideSilent: false,
@@ -567,7 +606,8 @@ class MobileAlertProfile {
           overrideSilent: false,
           bypassDnd: false,
         );
-        nextTiers[AlertTierKey.standard] = baseFor(AlertTierKey.standard).copyWith(
+        nextTiers[AlertTierKey.standard] =
+            baseFor(AlertTierKey.standard).copyWith(
           mode: AlertDeliveryMode.notification,
           vibrate: VibratePattern.none,
           overrideSilent: false,
@@ -581,7 +621,8 @@ class MobileAlertProfile {
         );
         break;
       case AlertProfilePreset.balanced:
-        nextTiers[AlertTierKey.critical] = baseFor(AlertTierKey.critical).copyWith(
+        nextTiers[AlertTierKey.critical] =
+            baseFor(AlertTierKey.critical).copyWith(
           mode: AlertDeliveryMode.alarm,
           vibrate: VibratePattern.constant,
           overrideSilent: true,
@@ -593,7 +634,8 @@ class MobileAlertProfile {
           overrideSilent: false,
           bypassDnd: false,
         );
-        nextTiers[AlertTierKey.standard] = baseFor(AlertTierKey.standard).copyWith(
+        nextTiers[AlertTierKey.standard] =
+            baseFor(AlertTierKey.standard).copyWith(
           mode: AlertDeliveryMode.notification,
           vibrate: VibratePattern.once,
           overrideSilent: false,
@@ -607,7 +649,8 @@ class MobileAlertProfile {
         );
         break;
       case AlertProfilePreset.highPriority:
-        nextTiers[AlertTierKey.critical] = baseFor(AlertTierKey.critical).copyWith(
+        nextTiers[AlertTierKey.critical] =
+            baseFor(AlertTierKey.critical).copyWith(
           mode: AlertDeliveryMode.alarm,
           vibrate: VibratePattern.constant,
           overrideSilent: true,
@@ -619,7 +662,8 @@ class MobileAlertProfile {
           overrideSilent: true,
           bypassDnd: true,
         );
-        nextTiers[AlertTierKey.standard] = baseFor(AlertTierKey.standard).copyWith(
+        nextTiers[AlertTierKey.standard] =
+            baseFor(AlertTierKey.standard).copyWith(
           mode: AlertDeliveryMode.notification,
           vibrate: VibratePattern.once,
           overrideSilent: false,
@@ -679,8 +723,10 @@ class MobileAlertProfile {
     return MobileAlertProfile(
       version: version,
       tiers: tiers ?? Map<AlertTierKey, AlertTierConfig>.from(this.tiers),
-      categoryDefaults: categoryDefaults ?? Map<String, AlertTierKey>.from(this.categoryDefaults),
-      eventOverrides: eventOverrides ?? Map<String, AlertTierKey>.from(this.eventOverrides),
+      categoryDefaults: categoryDefaults ??
+          Map<String, AlertTierKey>.from(this.categoryDefaults),
+      eventOverrides:
+          eventOverrides ?? Map<String, AlertTierKey>.from(this.eventOverrides),
       stepDownFollowUps: stepDownFollowUps ?? this.stepDownFollowUps,
     );
   }
@@ -688,13 +734,16 @@ class MobileAlertProfile {
   Map<String, dynamic> toJson() => {
         'version': version,
         'tiers': {
-          for (final entry in tiers.entries) entry.key.wire: entry.value.toJson(),
+          for (final entry in tiers.entries)
+            entry.key.wire: entry.value.toJson(),
         },
         'categoryDefaults': {
-          for (final entry in categoryDefaults.entries) entry.key: entry.value.wire,
+          for (final entry in categoryDefaults.entries)
+            entry.key: entry.value.wire,
         },
         'eventOverrides': {
-          for (final entry in eventOverrides.entries) entry.key: entry.value.wire,
+          for (final entry in eventOverrides.entries)
+            entry.key: entry.value.wire,
         },
         'stepDownFollowUps': stepDownFollowUps,
       };
@@ -704,14 +753,21 @@ class MobileAlertProfile {
     if (json == null) return defaults;
 
     final parsedTiers = <AlertTierKey, AlertTierConfig>{};
-    final rawTiers = json['tiers'] is Map ? Map<String, dynamic>.from(json['tiers'] as Map) : <String, dynamic>{};
+    final rawTiers = json['tiers'] is Map
+        ? Map<String, dynamic>.from(json['tiers'] as Map)
+        : <String, dynamic>{};
     const legacyKeyMap = {
       AlertTierKey.subtle: 'low',
       AlertTierKey.standard: 'medium',
       AlertTierKey.urgent: 'high',
       AlertTierKey.critical: 'extreme',
     };
-    for (final key in [AlertTierKey.subtle, AlertTierKey.standard, AlertTierKey.urgent, AlertTierKey.critical]) {
+    for (final key in [
+      AlertTierKey.subtle,
+      AlertTierKey.standard,
+      AlertTierKey.urgent,
+      AlertTierKey.critical
+    ]) {
       final fb = defaults.tiers[key]!;
       final raw = rawTiers[key.wire] ?? rawTiers[legacyKeyMap[key]];
       parsedTiers[key] = raw is Map
@@ -719,7 +775,8 @@ class MobileAlertProfile {
           : fb;
     }
 
-    final parsedCats = Map<String, AlertTierKey>.from(defaults.categoryDefaults);
+    final parsedCats =
+        Map<String, AlertTierKey>.from(defaults.categoryDefaults);
     if (json['categoryDefaults'] is Map) {
       final rawCats = json['categoryDefaults'] as Map;
       final hasExplicitWpcEro = rawCats.containsKey('wpc_ero');
@@ -727,7 +784,8 @@ class MobileAlertProfile {
         final rawKey = k.toString();
         if (rawKey == 'wpc' && hasExplicitWpcEro) return;
         final normalizedKey = rawKey == 'wpc' ? 'wpc_ero' : rawKey;
-        parsedCats[normalizedKey] = AlertTierKeyX.fromWire(v?.toString(), fallback: AlertTierKey.standard);
+        parsedCats[normalizedKey] = AlertTierKeyX.fromWire(v?.toString(),
+            fallback: AlertTierKey.standard);
       });
     }
 
@@ -739,9 +797,11 @@ class MobileAlertProfile {
         if (rawKey.startsWith('wpc:')) {
           final migratedKey = 'wpc_ero:${rawKey.substring(4)}';
           if (rawOverrides.containsKey(migratedKey)) return;
-          parsedOverrides[migratedKey] = AlertTierKeyX.fromWire(v?.toString(), fallback: AlertTierKey.standard);
+          parsedOverrides[migratedKey] = AlertTierKeyX.fromWire(v?.toString(),
+              fallback: AlertTierKey.standard);
         } else {
-          parsedOverrides[rawKey] = AlertTierKeyX.fromWire(v?.toString(), fallback: AlertTierKey.standard);
+          parsedOverrides[rawKey] = AlertTierKeyX.fromWire(v?.toString(),
+              fallback: AlertTierKey.standard);
         }
       });
     } else {
@@ -753,7 +813,9 @@ class MobileAlertProfile {
       tiers: parsedTiers,
       categoryDefaults: parsedCats,
       eventOverrides: parsedOverrides,
-      stepDownFollowUps: json['stepDownFollowUps'] is bool ? json['stepDownFollowUps'] as bool : true,
+      stepDownFollowUps: json['stepDownFollowUps'] is bool
+          ? json['stepDownFollowUps'] as bool
+          : true,
     );
   }
 
@@ -802,11 +864,15 @@ class MobileAlertProfile {
     final overridePrefix = src == 'wpc' ? 'wpc_ero' : src;
     final evName = alert.event.trim();
     final candidates = <String>[
-      if (overridePrefix.isNotEmpty && evName.isNotEmpty) '$overridePrefix:$evName',
+      if (overridePrefix.isNotEmpty && evName.isNotEmpty)
+        '$overridePrefix:$evName',
       if (overridePrefix.isNotEmpty && (alert.riskCode ?? '').isNotEmpty)
         '$overridePrefix:${alert.riskCode!.toUpperCase()}',
-      if (src.isNotEmpty && src != overridePrefix && evName.isNotEmpty) '$src:$evName',
-      if (src.isNotEmpty && src != overridePrefix && (alert.riskCode ?? '').isNotEmpty)
+      if (src.isNotEmpty && src != overridePrefix && evName.isNotEmpty)
+        '$src:$evName',
+      if (src.isNotEmpty &&
+          src != overridePrefix &&
+          (alert.riskCode ?? '').isNotEmpty)
         '$src:${alert.riskCode!.toUpperCase()}',
       if (evName.isNotEmpty) evName,
     ];
@@ -819,20 +885,24 @@ class MobileAlertProfile {
       }
     }
 
-    resolvedKey ??= categoryDefaults[classifyCategory(alert)] ?? AlertTierKey.standard;
+    resolvedKey ??=
+        categoryDefaults[classifyCategory(alert)] ?? AlertTierKey.standard;
 
     if (resolvedKey == AlertTierKey.off) {
-      return const ResolvedAlertTier(tierKey: AlertTierKey.off, tierConfig: null);
+      return const ResolvedAlertTier(
+          tierKey: AlertTierKey.off, tierConfig: null);
     }
 
     final dtype = (dispatchType ?? alert.dispatchType).toLowerCase();
-    if (stepDownFollowUps && (dtype == 'all_clear' || dtype == 'all-clear' || dtype == 'ended')) {
+    if (stepDownFollowUps &&
+        (dtype == 'all_clear' || dtype == 'all-clear' || dtype == 'ended')) {
       resolvedKey = AlertTierKey.subtle;
     }
 
     return ResolvedAlertTier(
       tierKey: resolvedKey,
-      tierConfig: tiers[resolvedKey] ?? MobileAlertProfile.defaults().tiers[resolvedKey],
+      tierConfig: tiers[resolvedKey] ??
+          MobileAlertProfile.defaults().tiers[resolvedKey],
     );
   }
 }

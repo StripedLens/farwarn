@@ -37,7 +37,9 @@ HazardAlert _alert({
 }
 
 void main() {
-  test('normalizeHazardKey and stableHazardNotificationId produce deterministic non-zero IDs', () {
+  test(
+      'normalizeHazardKey and stableHazardNotificationId produce deterministic non-zero IDs',
+      () {
     final k1 = normalizeHazardKey('NEW: Tornado Warning');
     final k2 = normalizeHazardKey('Tornado Warning');
     expect(k1, k2);
@@ -46,23 +48,52 @@ void main() {
     expect(stableHazardNotificationId(k1), stableHazardNotificationId(k2));
   });
 
-  test('resolveHazardIconResource maps hazard families to distinct drawables', () {
-    expect(resolveHazardIconResource(_alert(id: '1', event: 'Tornado Warning')), 'ic_hazard_tornado');
-    expect(resolveHazardIconResource(_alert(id: '2', event: 'Flash Flood Warning')), 'ic_hazard_flood');
-    expect(resolveHazardIconResource(_alert(id: '3', event: 'Lake Wind Advisory')), 'ic_hazard_wind');
-    expect(resolveHazardIconResource(_alert(id: '4', event: 'Wildfire', source: 'nifc')), 'ic_hazard_fire');
-    expect(resolveHazardIconResource(_alert(id: '5', event: 'Earthquake M4.2', source: 'usgs')), 'ic_hazard_quake');
-    expect(resolveHazardIconResource(_alert(id: '6', event: 'Tornado Warning', dispatchType: 'all-clear')), 'ic_hazard_allclear');
+  test('resolveHazardIconResource maps hazard families to distinct drawables',
+      () {
+    expect(resolveHazardIconResource(_alert(id: '1', event: 'Tornado Warning')),
+        'ic_hazard_tornado');
+    expect(
+        resolveHazardIconResource(
+            _alert(id: '2', event: 'Flash Flood Warning')),
+        'ic_hazard_flood');
+    expect(
+        resolveHazardIconResource(_alert(id: '3', event: 'Lake Wind Advisory')),
+        'ic_hazard_wind');
+    expect(
+        resolveHazardIconResource(
+            _alert(id: '4', event: 'Wildfire', source: 'nifc')),
+        'ic_hazard_fire');
+    expect(
+        resolveHazardIconResource(
+            _alert(id: '5', event: 'Earthquake M4.2', source: 'usgs')),
+        'ic_hazard_quake');
+    expect(
+        resolveHazardIconResource(_alert(
+            id: '6', event: 'Tornado Warning', dispatchType: 'all-clear')),
+        'ic_hazard_allclear');
   });
 
-  test('normalizeHeadlineCase converts ALL-CAPS NWS text while preserving acronyms', () {
-    final clean = normalizeHeadlineCase('LAKE WIND ADVISORY IN EFFECT FROM 1 PM EST TO 10 PM EST');
+  test(
+      'normalizeHeadlineCase converts ALL-CAPS NWS text while preserving acronyms',
+      () {
+    final clean = normalizeHeadlineCase(
+        'LAKE WIND ADVISORY IN EFFECT FROM 1 PM EST TO 10 PM EST');
     expect(clean, 'Lake wind advisory in effect from 1 pm EST to 10 pm EST');
   });
 
-  test('consolidateAlertsByHazard merges overlapping zones and formatExpandedBigText lists facilities', () {
-    final a1 = _alert(id: 'a1', event: 'Lake Wind Advisory', facs: ['f1'], expires: DateTime(2026, 12, 24, 16, 0));
-    final a2 = _alert(id: 'a2', event: 'Lake Wind Advisory', facs: ['f2'], expires: DateTime(2026, 12, 24, 19, 0));
+  test(
+      'consolidateAlertsByHazard merges overlapping zones and formatExpandedBigText lists facilities',
+      () {
+    final a1 = _alert(
+        id: 'a1',
+        event: 'Lake Wind Advisory',
+        facs: ['f1'],
+        expires: DateTime(2026, 12, 24, 16, 0));
+    final a2 = _alert(
+        id: 'a2',
+        event: 'Lake Wind Advisory',
+        facs: ['f2'],
+        expires: DateTime(2026, 12, 24, 19, 0));
     final groups = consolidateAlertsByHazard([a1, a2]);
     expect(groups.length, 1);
     expect(groups.first.zoneCount, 2);
@@ -72,8 +103,14 @@ void main() {
     final big = formatExpandedBigText(
       group: groups.first,
       facilitiesById: const {
-        'f1': Facility(id: 'f1', name: 'Columbia HQ', lat: 34.0, lon: -81.0, state: 'SC'),
-        'f2': Facility(id: 'f2', name: 'Charleston Port', lat: 32.8, lon: -79.9, state: 'SC'),
+        'f1': Facility(
+            id: 'f1', name: 'Columbia HQ', lat: 34.0, lon: -81.0, state: 'SC'),
+        'f2': Facility(
+            id: 'f2',
+            name: 'Charleston Port',
+            lat: 32.8,
+            lon: -79.9,
+            state: 'SC'),
       },
       fallbackFacilityNames: const [],
       now: DateTime(2026, 12, 24, 14, 0),
@@ -82,7 +119,8 @@ void main() {
     expect(big, contains('Columbia HQ (SC)'));
     expect(big, contains('Charleston Port (SC)'));
     expect(big, contains('2 overlapping zones consolidated'));
-    expect(resolveLevelAccentColor(AlertTierKey.critical, 'new').toARGB32(), 0xFFEF4444);
+    expect(resolveLevelAccentColor(AlertTierKey.critical, 'new').toARGB32(),
+        0xFFEF4444);
   });
 
   group('DatabaseService.getFacilitiesByIds', () {
@@ -96,7 +134,8 @@ void main() {
     setUp(() async {
       DatabaseService.getFacilitiesOverride = null;
       DatabaseService.getFacilitiesByIdsOverride = null;
-      testDb = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+      testDb =
+          await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
       await DatabaseService.instance.setDatabaseForTesting(testDb);
     });
 
@@ -107,7 +146,9 @@ void main() {
       await testDb.close();
     });
 
-    test('returns empty map immediately for empty input without opening or querying SQLite', () async {
+    test(
+        'returns empty map immediately for empty input without opening or querying SQLite',
+        () async {
       await DatabaseService.instance.setDatabaseForTesting(null);
       var byIdsCalls = 0;
       var fullCalls = 0;
@@ -120,8 +161,10 @@ void main() {
         throw StateError('Should not be called for empty IDs');
       };
 
-      final emptyResult = await DatabaseService.instance.getFacilitiesByIds(<String>{});
-      final blankOnlyResult = await DatabaseService.instance.getFacilitiesByIds(<String>{''});
+      final emptyResult =
+          await DatabaseService.instance.getFacilitiesByIds(<String>{});
+      final blankOnlyResult =
+          await DatabaseService.instance.getFacilitiesByIds(<String>{''});
 
       expect(emptyResult, isEmpty);
       expect(blankOnlyResult, isEmpty);
@@ -129,19 +172,27 @@ void main() {
       expect(fullCalls, 0);
     });
 
-    test('EXPLAIN QUERY PLAN uses sqlite_autoindex_facilities_1 with no scan or temp B-tree', () async {
+    test(
+        'EXPLAIN QUERY PLAN uses sqlite_autoindex_facilities_1 with no scan or temp B-tree',
+        () async {
       final planRows = await testDb.rawQuery(
         'EXPLAIN QUERY PLAN SELECT * FROM facilities WHERE id IN (?, ?, ?)',
         ['fac-1', 'fac-2', 'fac-3'],
       );
-      final details = planRows.map((row) => row['detail']?.toString() ?? '').join(' | ');
+      final details =
+          planRows.map((row) => row['detail']?.toString() ?? '').join(' | ');
 
-      expect(details, contains('SEARCH facilities USING INDEX sqlite_autoindex_facilities_1 (id=?)'));
+      expect(
+          details,
+          contains(
+              'SEARCH facilities USING INDEX sqlite_autoindex_facilities_1 (id=?)'));
       expect(details.toUpperCase(), isNot(contains('SCAN facilities')));
       expect(details.toUpperCase(), isNot(contains('USE TEMP B-TREE')));
     });
 
-    test('chunks inputs exceeding 500 IDs and matches getFacilities() records exactly', () async {
+    test(
+        'chunks inputs exceeding 500 IDs and matches getFacilities() records exactly',
+        () async {
       final catalogFacilities = List<Facility>.generate(
         1250,
         (i) => Facility(
@@ -175,13 +226,15 @@ void main() {
       );
 
       final requestedIds = <String>{
-        for (var i = 0; i < 650; i++) 'fac-${(i * 2).clamp(0, 1249).toString().padLeft(4, '0')}',
+        for (var i = 0; i < 650; i++)
+          'fac-${(i * 2).clamp(0, 1249).toString().padLeft(4, '0')}',
         'non-existent-id',
       };
       // Ensure strictly > 500 unique valid IDs so chunking (> 500) is exercised.
       expect(requestedIds.length, greaterThan(500));
 
-      final byId = await DatabaseService.instance.getFacilitiesByIds(requestedIds);
+      final byId =
+          await DatabaseService.instance.getFacilitiesByIds(requestedIds);
       final allFacilities = await DatabaseService.instance.getFacilities();
       final allById = {for (final f in allFacilities) f.id: f};
 
@@ -203,25 +256,60 @@ void main() {
       final group = consolidateAlertsByHazard([alert]).first;
       final now = DateTime(2026, 12, 24, 14, 0);
 
-      final namesIndexed = group.facilityIds.map((id) => byId[id]?.name ?? '').where((n) => n.isNotEmpty).toList();
-      final namesFull = group.facilityIds.map((id) => allById[id]?.name ?? '').where((n) => n.isNotEmpty).toList();
+      final namesIndexed = group.facilityIds
+          .map((id) => byId[id]?.name ?? '')
+          .where((n) => n.isNotEmpty)
+          .toList();
+      final namesFull = group.facilityIds
+          .map((id) => allById[id]?.name ?? '')
+          .where((n) => n.isNotEmpty)
+          .toList();
 
       expect(
-        formatCollapsedBody(group: group, facilityNames: namesIndexed, fallbackHeadline: alert.headline ?? ''),
-        formatCollapsedBody(group: group, facilityNames: namesFull, fallbackHeadline: alert.headline ?? ''),
+        formatCollapsedBody(
+            group: group,
+            facilityNames: namesIndexed,
+            fallbackHeadline: alert.headline ?? ''),
+        formatCollapsedBody(
+            group: group,
+            facilityNames: namesFull,
+            fallbackHeadline: alert.headline ?? ''),
       );
       expect(
-        formatExpandedBigText(group: group, facilitiesById: byId, fallbackFacilityNames: namesIndexed, now: now),
-        formatExpandedBigText(group: group, facilitiesById: allById, fallbackFacilityNames: namesFull, now: now),
+        formatExpandedBigText(
+            group: group,
+            facilitiesById: byId,
+            fallbackFacilityNames: namesIndexed,
+            now: now),
+        formatExpandedBigText(
+            group: group,
+            facilitiesById: allById,
+            fallbackFacilityNames: namesFull,
+            now: now),
       );
     });
 
-    test('supports getFacilitiesByIdsOverride and falls back to filtering getFacilitiesOverride', () async {
-      const f1 = Facility(id: 'f1', name: 'Site One', lat: 34.0, lon: -81.0, state: 'SC', county: 'Richland');
-      const f2 = Facility(id: 'f2', name: 'Site Two', lat: 35.0, lon: -80.0, state: 'NC', county: 'Mecklenburg');
+    test(
+        'supports getFacilitiesByIdsOverride and falls back to filtering getFacilitiesOverride',
+        () async {
+      const f1 = Facility(
+          id: 'f1',
+          name: 'Site One',
+          lat: 34.0,
+          lon: -81.0,
+          state: 'SC',
+          county: 'Richland');
+      const f2 = Facility(
+          id: 'f2',
+          name: 'Site Two',
+          lat: 35.0,
+          lon: -80.0,
+          state: 'NC',
+          county: 'Mecklenburg');
 
       DatabaseService.getFacilitiesOverride = () async => const [f1, f2];
-      final filtered = await DatabaseService.instance.getFacilitiesByIds({'f2'});
+      final filtered =
+          await DatabaseService.instance.getFacilitiesByIds({'f2'});
       expect(filtered.keys.toList(), ['f2']);
       expect(filtered['f2']?.name, 'Site Two');
 
@@ -230,7 +318,8 @@ void main() {
         overrideIds = ids;
         return const {'f1': f1};
       };
-      final direct = await DatabaseService.instance.getFacilitiesByIds({'f1', ''});
+      final direct =
+          await DatabaseService.instance.getFacilitiesByIds({'f1', ''});
       expect(overrideIds, {'f1'});
       expect(direct.keys.toList(), ['f1']);
     });
@@ -240,14 +329,19 @@ void main() {
     setUpAll(() {
       TestWidgetsFlutterBinding.ensureInitialized();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global'), (call) async => null);
+          .setMockMethodCallHandler(
+              const MethodChannel('xyz.luan/audioplayers.global'),
+              (call) async => null);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'), (call) async {
+          .setMockMethodCallHandler(
+              const MethodChannel('xyz.luan/audioplayers'), (call) async {
         if (call.method == 'create' && call.arguments is Map) {
           final playerId = (call.arguments as Map)['playerId']?.toString();
           if (playerId != null) {
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-                .setMockMethodCallHandler(MethodChannel('xyz.luan/audioplayers/events/$playerId'), (c) async => null);
+                .setMockMethodCallHandler(
+                    MethodChannel('xyz.luan/audioplayers/events/$playerId'),
+                    (c) async => null);
           }
         }
         return null;
@@ -255,7 +349,9 @@ void main() {
     });
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({'seen_alert_ids_v1': <String>['already-seen']});
+      SharedPreferences.setMockInitialValues({
+        'seen_alert_ids_v1': <String>['already-seen']
+      });
       DatabaseService.getFacilitiesOverride = null;
       DatabaseService.getFacilitiesByIdsOverride = null;
       NotificationService.instance.onNotificationResolvedForTesting = null;
@@ -268,17 +364,29 @@ void main() {
       await NotificationService.instance.stopAudio();
     });
 
-    test('notifyNewAlerts executes at most one getFacilitiesByIds call for a 5-group burst covering only notified IDs', () async {
+    test(
+        'notifyNewAlerts executes at most one getFacilitiesByIds call for a 5-group burst covering only notified IDs',
+        () async {
       var fullScanCalls = 0;
       final byIdCalls = <Set<String>>[];
 
       const facilities = <String, Facility>{
-        'f1': Facility(id: 'f1', name: 'Alpha Plant', lat: 34.0, lon: -81.0, state: 'SC'),
-        'f2': Facility(id: 'f2', name: 'Bravo Depot', lat: 34.1, lon: -81.1, state: 'SC'),
-        'f3': Facility(id: 'f3', name: 'Charlie Hub', lat: 34.2, lon: -81.2, state: 'SC'),
-        'f4': Facility(id: 'f4', name: 'Delta Yard', lat: 34.3, lon: -81.3, state: 'SC'),
-        'f5': Facility(id: 'f5', name: 'Echo Tower', lat: 34.4, lon: -81.4, state: 'SC'),
-        'f6': Facility(id: 'f6', name: 'Foxtrot Excluded', lat: 34.5, lon: -81.5, state: 'SC'),
+        'f1': Facility(
+            id: 'f1', name: 'Alpha Plant', lat: 34.0, lon: -81.0, state: 'SC'),
+        'f2': Facility(
+            id: 'f2', name: 'Bravo Depot', lat: 34.1, lon: -81.1, state: 'SC'),
+        'f3': Facility(
+            id: 'f3', name: 'Charlie Hub', lat: 34.2, lon: -81.2, state: 'SC'),
+        'f4': Facility(
+            id: 'f4', name: 'Delta Yard', lat: 34.3, lon: -81.3, state: 'SC'),
+        'f5': Facility(
+            id: 'f5', name: 'Echo Tower', lat: 34.4, lon: -81.4, state: 'SC'),
+        'f6': Facility(
+            id: 'f6',
+            name: 'Foxtrot Excluded',
+            lat: 34.5,
+            lon: -81.5,
+            state: 'SC'),
       };
 
       DatabaseService.getFacilitiesOverride = () async {
@@ -325,7 +433,9 @@ void main() {
       expect(resolvedNames.containsKey('Air Quality Alert'), isFalse);
     });
 
-    test('notifyNewAlerts skips database when notified groups have no facility IDs and recovers on DB error', () async {
+    test(
+        'notifyNewAlerts skips database when notified groups have no facility IDs and recovers on DB error',
+        () async {
       var byIdCalls = 0;
       DatabaseService.getFacilitiesByIdsOverride = (ids) async {
         byIdCalls++;
@@ -358,7 +468,9 @@ void main() {
       expect(notifiedEvents, ['Wind Advisory', 'Flood Advisory']);
     });
 
-    test('handleCompactPushMessage performs zero lookups when facs is empty and one targeted lookup when populated', () async {
+    test(
+        'handleCompactPushMessage performs zero lookups when facs is empty and one targeted lookup when populated',
+        () async {
       var fullScanCalls = 0;
       final byIdCalls = <Set<String>>[];
 
@@ -369,7 +481,12 @@ void main() {
       DatabaseService.getFacilitiesByIdsOverride = (ids) async {
         byIdCalls.add(Set<String>.from(ids));
         return const {
-          'fac-10': Facility(id: 'fac-10', name: 'Columbia HQ', lat: 34.0, lon: -81.0, state: 'SC'),
+          'fac-10': Facility(
+              id: 'fac-10',
+              name: 'Columbia HQ',
+              lat: 34.0,
+              lon: -81.0,
+              state: 'SC'),
         };
       };
 

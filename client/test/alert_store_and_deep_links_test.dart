@@ -31,15 +31,73 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final Uint8List _transparentPng = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _MemoryTileProvider extends TileProvider {
@@ -107,21 +165,27 @@ void main() {
 
   setUpAll(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global'), (call) async => null);
+        .setMockMethodCallHandler(
+            const MethodChannel('xyz.luan/audioplayers.global'),
+            (call) async => null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'), (call) async {
+        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'),
+            (call) async {
       if (call.method == 'create' && call.arguments is Map) {
         final playerId = (call.arguments as Map)['playerId']?.toString();
         if (playerId != null) {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(MethodChannel('xyz.luan/audioplayers/events/$playerId'), (c) async => null);
+              .setMockMethodCallHandler(
+                  MethodChannel('xyz.luan/audioplayers/events/$playerId'),
+                  (c) async => null);
         }
       }
       return null;
     });
 
     sqfliteFfiInit();
-    testDb = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    testDb =
+        await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
     await DatabaseService.instance.setDatabaseForTesting(testDb);
   });
 
@@ -153,7 +217,9 @@ void main() {
   });
 
   group('Expiry filtering in DatabaseService, ApiService, and AlertStore', () {
-    test('DatabaseService.getCachedAlerts excludes expired rows by default and getCachedAlertById finds by ID', () async {
+    test(
+        'DatabaseService.getCachedAlerts excludes expired rows by default and getCachedAlertById finds by ID',
+        () async {
       final now = DateTime.utc(2026, 12, 22, 18, 0);
       final activeAlert = _makeAlert(
         id: 'active-1',
@@ -176,14 +242,18 @@ void main() {
       final cached = await DatabaseService.instance.getCachedAlerts(now: now);
       expect(cached.map((a) => a.id).toList(), ['active-1']);
 
-      final allCached = await DatabaseService.instance.getCachedAlerts(now: now, includeExpired: true);
+      final allCached = await DatabaseService.instance
+          .getCachedAlerts(now: now, includeExpired: true);
       expect(allCached.length, 2);
 
-      final byId = await DatabaseService.instance.getCachedAlertById('active-1');
+      final byId =
+          await DatabaseService.instance.getCachedAlertById('active-1');
       expect(byId?.instruction, 'Take shelter in a basement or interior room.');
     });
 
-    test('ApiService.fetchAlerts filters expired alerts from live HTTP 200 payload', () async {
+    test(
+        'ApiService.fetchAlerts filters expired alerts from live HTTP 200 payload',
+        () async {
       final now = DateTime.utc(2026, 12, 22, 18, 0);
       final mockClient = MockClient((_) async {
         return http.Response(
@@ -193,7 +263,8 @@ void main() {
                 'id': 'live-active',
                 'event': 'Flash Flood Warning',
                 'severity': 'Severe',
-                'effective': now.subtract(const Duration(minutes: 10)).toIso8601String(),
+                'effective':
+                    now.subtract(const Duration(minutes: 10)).toIso8601String(),
                 'expires': now.add(const Duration(hours: 1)).toIso8601String(),
                 'sourceFeed': 'nws',
               },
@@ -201,8 +272,10 @@ void main() {
                 'id': 'live-expired',
                 'event': 'Wind Advisory',
                 'severity': 'Moderate',
-                'effective': now.subtract(const Duration(hours: 4)).toIso8601String(),
-                'expires': now.subtract(const Duration(minutes: 5)).toIso8601String(),
+                'effective':
+                    now.subtract(const Duration(hours: 4)).toIso8601String(),
+                'expires':
+                    now.subtract(const Duration(minutes: 5)).toIso8601String(),
                 'sourceFeed': 'nws',
               },
             ],
@@ -227,7 +300,9 @@ void main() {
       expect(saved.map((a) => a.id).toList(), ['live-active']);
     });
 
-    test('AlertStore.sweepExpired moves newly expired alerts into recentlyExpiredAlerts', () async {
+    test(
+        'AlertStore.sweepExpired moves newly expired alerts into recentlyExpiredAlerts',
+        () async {
       var currentTime = DateTime.utc(2026, 12, 22, 18, 0);
       final expiringSoon = _makeAlert(
         id: 'exp-soon',
@@ -263,12 +338,15 @@ void main() {
 
       expect(swept, 1);
       expect(store.activeAlerts.map((a) => a.id).toList(), ['still-active']);
-      expect(store.recentlyExpiredAlerts.map((a) => a.id).toList(), ['exp-soon']);
+      expect(
+          store.recentlyExpiredAlerts.map((a) => a.id).toList(), ['exp-soon']);
     });
   });
 
   group('Shared AlertStore startup deduplication and lifecycle polling', () {
-    testWidgets('MainNavigationShell issues exactly one GET /api/alerts shared across all tabs', (tester) async {
+    testWidgets(
+        'MainNavigationShell issues exactly one GET /api/alerts shared across all tabs',
+        (tester) async {
       var fetchCount = 0;
       final now = DateTime.now().toUtc();
       final activeAlert = _makeAlert(
@@ -320,7 +398,9 @@ void main() {
       expect(find.text('1 ALERT'), findsOneWidget);
     });
 
-    testWidgets('MainNavigationShell pauses polling in background and refreshes on resume', (tester) async {
+    testWidgets(
+        'MainNavigationShell pauses polling in background and refreshes on resume',
+        (tester) async {
       var fetchCount = 0;
       final now = DateTime.now().toUtc();
       final store = AlertStore(
@@ -374,7 +454,8 @@ void main() {
       expect(fetchCount, 3);
     });
 
-    testWidgets('Foreground push message triggers AlertStore refresh', (tester) async {
+    testWidgets('Foreground push message triggers AlertStore refresh',
+        (tester) async {
       var fetchCount = 0;
       final now = DateTime.now().toUtc();
       final store = AlertStore(
@@ -423,7 +504,9 @@ void main() {
   });
 
   group('ActiveAlertsListScreen freshness strip and Recently Expired tray', () {
-    testWidgets('renders Live sync strip, countdown badges, and expandable Recently Expired card', (tester) async {
+    testWidgets(
+        'renders Live sync strip, countdown badges, and expandable Recently Expired card',
+        (tester) async {
       var currentTime = DateTime.utc(2026, 12, 22, 18, 0, 12);
       final syncedAt = DateTime.utc(2026, 12, 22, 18, 0, 0);
 
@@ -439,7 +522,8 @@ void main() {
       final flood = _makeAlert(
         id: 'fld-1',
         event: 'Flash Flood Warning',
-        headline: 'NWS: Flash Flood Warning for Tarrant County until 6:00 PM CDT',
+        headline:
+            'NWS: Flash Flood Warning for Tarrant County until 6:00 PM CDT',
         severity: 'Moderate',
         effective: currentTime.subtract(const Duration(minutes: 10)),
         expires: currentTime.add(const Duration(hours: 1, minutes: 43)),
@@ -491,7 +575,8 @@ void main() {
 
       // Recently Expired card is collapsed by default
       expect(find.text('Recently Expired (1)'), findsOneWidget);
-      expect(find.text('Hidden from active count · Tap to review'), findsOneWidget);
+      expect(find.text('Hidden from active count · Tap to review'),
+          findsOneWidget);
       expect(find.text('Severe Thunderstorm Watch'), findsNothing);
 
       // Tapping expands it and shows the expired alert
@@ -502,7 +587,9 @@ void main() {
       expect(find.text('EXPIRED'), findsOneWidget);
     });
 
-    testWidgets('foreground clock ticks update all three relative-time labels without rebuilding _buildAlertsList or re-sorting', (tester) async {
+    testWidgets(
+        'foreground clock ticks update all three relative-time labels without rebuilding _buildAlertsList or re-sorting',
+        (tester) async {
       var currentTime = DateTime.utc(2026, 12, 22, 18, 0, 10);
       final syncedAt = DateTime.utc(2026, 12, 22, 18, 0, 0);
 
@@ -582,7 +669,9 @@ void main() {
       expect(alertsMemoizations, memoizationsBeforeTicks);
     });
 
-    testWidgets('switching away from Alerts tab or pausing app stops clock ticker with zero _buildAlertsList rebuilds and updates immediately on return', (tester) async {
+    testWidgets(
+        'switching away from Alerts tab or pausing app stops clock ticker with zero _buildAlertsList rebuilds and updates immediately on return',
+        (tester) async {
       var currentTime = DateTime.utc(2026, 12, 22, 18, 0, 10);
       final syncedAt = DateTime.utc(2026, 12, 22, 18, 0, 0);
 
@@ -669,7 +758,9 @@ void main() {
       expect(alertsListBuilds, initialBuilds);
     });
 
-    testWidgets('MainNavigationShell pauses ActiveAlertsListScreen clock ticker on other tabs and refreshes immediately on Alerts tab return', (tester) async {
+    testWidgets(
+        'MainNavigationShell pauses ActiveAlertsListScreen clock ticker on other tabs and refreshes immediately on Alerts tab return',
+        (tester) async {
       var currentTime = DateTime.utc(2026, 12, 22, 18, 0, 10);
       final syncedAt = DateTime.utc(2026, 12, 22, 18, 0, 0);
 
@@ -730,7 +821,9 @@ void main() {
       expect(find.text('Expires in 26m'), findsOneWidget);
     });
 
-    testWidgets('searching by facility name uses cached map and refreshes when ApiService.catalogRevision updates', (tester) async {
+    testWidgets(
+        'searching by facility name uses cached map and refreshes when ApiService.catalogRevision updates',
+        (tester) async {
       final now = DateTime.utc(2026, 12, 22, 18, 0, 0);
       var facilities = <Facility>[
         const Facility(
@@ -793,7 +886,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Search by initial facility name
-      await tester.enterText(find.byKey(const Key('alerts_search_field')), 'fort worth');
+      await tester.enterText(
+          find.byKey(const Key('alerts_search_field')), 'fort worth');
       await tester.pumpAndSettle();
 
       expect(find.text('Flash Flood Warning'), findsOneWidget);
@@ -821,7 +915,8 @@ void main() {
       ApiService.catalogRevision.value++;
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('alerts_search_field')), 'aurora telemetry');
+      await tester.enterText(
+          find.byKey(const Key('alerts_search_field')), 'aurora telemetry');
       await tester.pumpAndSettle();
 
       expect(find.text('Tornado Warning'), findsOneWidget);
@@ -829,15 +924,21 @@ void main() {
     });
   });
 
-  group('Hydrated deep links (cold-start, warm-start, local notification, and AlarmOverlayScreen)', () {
-    testWidgets('cold-start push tap queued before MainNavigationShell mounts opens hydrated AlertDetailScreen', (tester) async {
+  group(
+      'Hydrated deep links (cold-start, warm-start, local notification, and AlarmOverlayScreen)',
+      () {
+    testWidgets(
+        'cold-start push tap queued before MainNavigationShell mounts opens hydrated AlertDetailScreen',
+        (tester) async {
       final now = DateTime.now().toUtc();
       final hydratedTornado = _makeAlert(
         id: 'cold-aid-42',
         event: 'Tornado Warning',
         headline: 'Tornado Warning for Dallas County',
-        description: 'At 415 PM CDT, a severe thunderstorm capable of producing a tornado was located over Dallas.',
-        instruction: 'TAKE COVER NOW! Move to a basement or an interior room on the lowest floor of a sturdy building.',
+        description:
+            'At 415 PM CDT, a severe thunderstorm capable of producing a tornado was located over Dallas.',
+        instruction:
+            'TAKE COVER NOW! Move to a basement or an interior room on the lowest floor of a sturdy building.',
         effective: now.subtract(const Duration(minutes: 5)),
         expires: now.add(const Duration(minutes: 40)),
         affectedFacilityIds: const ['fac-1'],
@@ -862,7 +963,8 @@ void main() {
         'src': 'nws',
         'facs': 'fac-1',
       });
-      expect(NotificationService.instance.pendingAlertDeepLink.value?.alertId, 'cold-aid-42');
+      expect(NotificationService.instance.pendingAlertDeepLink.value?.alertId,
+          'cold-aid-42');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -880,19 +982,26 @@ void main() {
       // Pending link consumed and AlertDetailScreen pushed with full description + instruction
       expect(NotificationService.instance.pendingAlertDeepLink.value, isNull);
       expect(find.byType(AlertDetailScreen), findsOneWidget);
-      expect(find.textContaining('severe thunderstorm capable of producing a tornado'), findsOneWidget);
+      expect(
+          find.textContaining(
+              'severe thunderstorm capable of producing a tornado'),
+          findsOneWidget);
       expect(find.textContaining('TAKE COVER NOW!'), findsOneWidget);
       expect(find.text('Dallas Command Center'), findsOneWidget);
     });
 
-    testWidgets('local notification tap with JSON payload opens hydrated AlertDetailScreen on warm start', (tester) async {
+    testWidgets(
+        'local notification tap with JSON payload opens hydrated AlertDetailScreen on warm start',
+        (tester) async {
       final now = DateTime.now().toUtc();
       final hydratedFlood = _makeAlert(
         id: 'local-aid-99',
         event: 'Flash Flood Emergency',
         headline: 'Flash Flood Emergency for Tarrant County',
-        description: 'Life-threatening flash flooding is occurring across Tarrant County.',
-        instruction: 'Move to higher ground immediately. Do not drive into flooded roadways.',
+        description:
+            'Life-threatening flash flooding is occurring across Tarrant County.',
+        instruction:
+            'Move to higher ground immediately. Do not drive into flooded roadways.',
         effective: now.subtract(const Duration(minutes: 5)),
         expires: now.add(const Duration(hours: 2)),
         affectedFacilityIds: const ['fac-2'],
@@ -923,7 +1032,8 @@ void main() {
 
       NotificationService.instance.handleNotificationResponse(
         NotificationResponse(
-          notificationResponseType: NotificationResponseType.selectedNotification,
+          notificationResponseType:
+              NotificationResponseType.selectedNotification,
           payload: jsonEncode({
             'aid': 'local-aid-99',
             'ev': 'Flash Flood Emergency',
@@ -936,12 +1046,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byType(AlertDetailScreen), findsOneWidget);
-      expect(find.textContaining('Life-threatening flash flooding'), findsOneWidget);
-      expect(find.textContaining('Move to higher ground immediately.'), findsOneWidget);
+      expect(find.textContaining('Life-threatening flash flooding'),
+          findsOneWidget);
+      expect(find.textContaining('Move to higher ground immediately.'),
+          findsOneWidget);
       expect(find.text('Fort Worth Hub'), findsOneWidget);
     });
 
-    testWidgets('AlarmOverlayScreen hydrates compact push stub and shows retry banner when offline', (tester) async {
+    testWidgets(
+        'AlarmOverlayScreen hydrates compact push stub and shows retry banner when offline',
+        (tester) async {
       final now = DateTime.now().toUtc();
       final compactStub = NotificationService.buildCompactAlertFromPushData({
         'aid': 'alarm-aid-7',
@@ -958,8 +1072,10 @@ void main() {
         id: 'alarm-aid-7',
         event: 'Tornado Warning',
         headline: 'Compact push headline for Dallas County',
-        description: 'Confirmed tornado 5 miles southwest of Dallas moving northeast at 35 mph.',
-        instruction: 'Take shelter now in an interior hallway or storm shelter.',
+        description:
+            'Confirmed tornado 5 miles southwest of Dallas moving northeast at 35 mph.',
+        instruction:
+            'Take shelter now in an interior hallway or storm shelter.',
         effective: now.subtract(const Duration(minutes: 2)),
         expires: now.add(const Duration(minutes: 30)),
         affectedFacilityIds: const ['fac-1'],
@@ -986,7 +1102,8 @@ void main() {
       );
       addTearDown(store.dispose);
 
-      final tierConfig = MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
+      final tierConfig =
+          MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
       final alarmEvent = ActiveAlarmEvent(
         alert: compactStub,
         tierKey: AlertTierKey.critical,
@@ -1011,8 +1128,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDetailScreen), findsOneWidget);
-      expect(find.text('Compact push headline for Dallas County'), findsOneWidget);
-      expect(find.text('Full alert details unavailable offline'), findsOneWidget);
+      expect(
+          find.text('Compact push headline for Dallas County'), findsOneWidget);
+      expect(
+          find.text('Full alert details unavailable offline'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
 
       // Restore connectivity and tap Retry -> hydrates full description & instruction in place
@@ -1021,13 +1140,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Full alert details unavailable offline'), findsNothing);
-      expect(find.textContaining('Confirmed tornado 5 miles southwest of Dallas'), findsOneWidget);
-      expect(find.textContaining('Take shelter now in an interior hallway'), findsOneWidget);
+      expect(
+          find.textContaining('Confirmed tornado 5 miles southwest of Dallas'),
+          findsOneWidget);
+      expect(find.textContaining('Take shelter now in an interior hallway'),
+          findsOneWidget);
     });
   });
 
   group('FacilityStore and MainNavigationShell scan deduplication', () {
-    test('FacilityStore coalesces concurrent refresh(), reloads on catalogRevision, and unsubscribes on dispose', () async {
+    test(
+        'FacilityStore coalesces concurrent refresh(), reloads on catalogRevision, and unsubscribes on dispose',
+        () async {
       final revision = ValueNotifier<int>(0);
       addTearDown(revision.dispose);
 
@@ -1072,7 +1196,9 @@ void main() {
       expect(loadCalls, 2);
     });
 
-    testWidgets('MainNavigationShell cold launch calls getFacilities once and fetchAlerts once across all 3 tabs', (tester) async {
+    testWidgets(
+        'MainNavigationShell cold launch calls getFacilities once and fetchAlerts once across all 3 tabs',
+        (tester) async {
       var getFacilitiesCalls = 0;
       var fetchAlertsCalls = 0;
 
@@ -1117,7 +1243,9 @@ void main() {
       expect(fetchAlertsCalls, 1);
     });
 
-    testWidgets('FacilityListScreen._syncCatalogNow triggers 1 getFacilities scan and 1 fetchAlerts refresh after syncCatalog succeeds', (tester) async {
+    testWidgets(
+        'FacilityListScreen._syncCatalogNow triggers 1 getFacilities scan and 1 fetchAlerts refresh after syncCatalog succeeds',
+        (tester) async {
       var getFacilitiesCalls = 0;
       var fetchAlertsCalls = 0;
       var currentFacilities = <Facility>[];
@@ -1164,13 +1292,16 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.text('Facility catalog synced successfully.'), findsOneWidget);
+      expect(
+          find.text('Facility catalog synced successfully.'), findsOneWidget);
       expect(find.text('Dallas Command Center'), findsOneWidget);
       expect(getFacilitiesCalls, 1);
       expect(fetchAlertsCalls, 1);
     });
 
-    testWidgets('MainNavigationShell._onPendingAlertDeepLink reuses loaded FacilityStore without extra DB scan', (tester) async {
+    testWidgets(
+        'MainNavigationShell._onPendingAlertDeepLink reuses loaded FacilityStore without extra DB scan',
+        (tester) async {
       final now = DateTime.utc(2026, 12, 22, 18, 0);
       final alert = _makeAlert(
         id: 'deep-link-fac-reuse',
@@ -1212,7 +1343,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(getFacilitiesCalls, 1);
 
-      NotificationService.instance.pendingAlertDeepLink.value = PendingAlertDeepLink(
+      NotificationService.instance.pendingAlertDeepLink.value =
+          PendingAlertDeepLink(
         alertId: alert.id,
         fallbackAlert: alert,
       );
@@ -1250,10 +1382,14 @@ void main() {
       if (navRailFinder.evaluate().isNotEmpty) {
         return tester.widget<NavigationRail>(navRailFinder).selectedIndex ?? -1;
       }
-      return tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).currentIndex;
+      return tester
+          .widget<BottomNavigationBar>(find.byType(BottomNavigationBar))
+          .currentIndex;
     }
 
-    testWidgets('push deep link AlertDetailScreen wires View on Map and facility tap to Map tab', (tester) async {
+    testWidgets(
+        'push deep link AlertDetailScreen wires View on Map and facility tap to Map tab',
+        (tester) async {
       final now = DateTime.now().toUtc();
       final mapController = MapController();
       final hydratedAlert = _makeAlert(
@@ -1265,7 +1401,8 @@ void main() {
         effective: now.subtract(const Duration(minutes: 5)),
         expires: now.add(const Duration(minutes: 40)),
         affectedFacilityIds: const ['fac-1'],
-        geometry: boxPolygon(minLon: -97.6, minLat: 35.0, maxLon: -97.2, maxLat: 35.4),
+        geometry: boxPolygon(
+            minLon: -97.6, minLat: 35.0, maxLon: -97.2, maxLat: 35.4),
       );
 
       final store = AlertStore(
@@ -1302,12 +1439,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byType(AlertDetailScreen), findsOneWidget);
-      expect(find.byKey(const Key('alert_detail_appbar_map_button')), findsOneWidget);
+      expect(find.byKey(const Key('alert_detail_appbar_map_button')),
+          findsOneWidget);
       expect(find.byKey(const Key('alert_detail_view_on_map')), findsOneWidget);
       expect(find.text('Dallas Command Center'), findsOneWidget);
 
       // Tap View on Map -> closes detail screen, switches to Map tab, frames polygon
-      await tester.ensureVisible(find.byKey(const Key('alert_detail_view_on_map')));
+      await tester
+          .ensureVisible(find.byKey(const Key('alert_detail_view_on_map')));
       await tester.tap(find.byKey(const Key('alert_detail_view_on_map')));
       await tester.pumpAndSettle();
 
@@ -1328,7 +1467,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDetailScreen), findsOneWidget);
-      final facilityTile = find.widgetWithText(ListTile, 'Dallas Command Center');
+      final facilityTile =
+          find.widgetWithText(ListTile, 'Dallas Command Center');
       expect(facilityTile, findsOneWidget);
       await tester.ensureVisible(facilityTile);
       await tester.tap(facilityTile);
@@ -1340,7 +1480,9 @@ void main() {
       expect(mapController.camera.center.longitude, closeTo(-96.80, 0.05));
     });
 
-    testWidgets('Recently Expired AlertDetailScreen shows EXPIRED badge and supports map and facility navigation', (tester) async {
+    testWidgets(
+        'Recently Expired AlertDetailScreen shows EXPIRED badge and supports map and facility navigation',
+        (tester) async {
       final now = DateTime.now().toUtc();
       final mapController = MapController();
 
@@ -1361,7 +1503,8 @@ void main() {
         effective: now.subtract(const Duration(hours: 2)),
         expires: now.subtract(const Duration(minutes: 15)),
         affectedFacilityIds: const ['fac-2'],
-        geometry: boxPolygon(minLon: -96.1, minLat: 35.9, maxLon: -95.7, maxLat: 36.3),
+        geometry: boxPolygon(
+            minLon: -96.1, minLat: 35.9, maxLon: -95.7, maxLat: 36.3),
       );
 
       final store = AlertStore(
@@ -1397,7 +1540,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDetailScreen), findsOneWidget);
-      expect(find.byKey(const Key('alert_detail_expired_badge')), findsOneWidget);
+      expect(
+          find.byKey(const Key('alert_detail_expired_badge')), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const Key('alert_detail_expired_badge')),
@@ -1405,7 +1549,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('alert_detail_appbar_map_button')), findsOneWidget);
+      expect(find.byKey(const Key('alert_detail_appbar_map_button')),
+          findsOneWidget);
       expect(find.byKey(const Key('alert_detail_view_on_map')), findsOneWidget);
 
       // Tap AppBar map icon -> closes detail screen, switches to Map tab, focuses expired polygon
@@ -1435,7 +1580,9 @@ void main() {
       expect(mapController.camera.center.longitude, closeTo(-97.33, 0.05));
     });
 
-    testWidgets('AlarmOverlayScreen offline retry passes hydrated HazardAlert geometry to MapScreen', (tester) async {
+    testWidgets(
+        'AlarmOverlayScreen offline retry passes hydrated HazardAlert geometry to MapScreen',
+        (tester) async {
       final now = DateTime.now().toUtc();
       final mapController = MapController();
 
@@ -1455,12 +1602,14 @@ void main() {
         id: 'alarm-hydrate-geo-1',
         event: 'Tornado Warning',
         headline: 'Compact push headline',
-        description: 'Confirmed tornado moving northeast with full radar polygon.',
+        description:
+            'Confirmed tornado moving northeast with full radar polygon.',
         instruction: 'Take shelter immediately.',
         effective: now.subtract(const Duration(minutes: 2)),
         expires: now.add(const Duration(minutes: 30)),
         affectedFacilityIds: const ['fac-1'],
-        geometry: boxPolygon(minLon: -105.1, minLat: 39.3, maxLon: -104.7, maxLat: 39.7),
+        geometry: boxPolygon(
+            minLon: -105.1, minLat: 39.3, maxLon: -104.7, maxLat: 39.7),
       );
 
       var isOnline = false;
@@ -1500,7 +1649,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // Trigger active alarm so MainNavigationShell pushes AlarmOverlayScreen with shared callbacks
-      final tierConfig = MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
+      final tierConfig =
+          MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
       NotificationService.instance.activeAlarm.value = ActiveAlarmEvent(
         alert: compactStub,
         tierKey: AlertTierKey.critical,
@@ -1514,24 +1664,29 @@ void main() {
       final detailsButton = find.text('Silence & View Full Alert Details');
       await tester.ensureVisible(detailsButton);
       await tester.tap(detailsButton);
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDetailScreen), findsOneWidget);
-      expect(find.text('Full alert details unavailable offline'), findsOneWidget);
+      expect(
+          find.text('Full alert details unavailable offline'), findsOneWidget);
 
       // Restore connectivity and retry hydration
       isOnline = true;
       await tester.tap(find.text('Retry'));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       expect(find.text('Full alert details unavailable offline'), findsNothing);
-      expect(find.textContaining('Confirmed tornado moving northeast'), findsOneWidget);
+      expect(find.textContaining('Confirmed tornado moving northeast'),
+          findsOneWidget);
 
       // Tap View on Map -> MapScreen must frame the newly hydrated polygon (39.5, -104.9),
       // NOT the pre-hydration stub fallback facility (32.78, -96.80).
-      await tester.ensureVisible(find.byKey(const Key('alert_detail_view_on_map')));
+      await tester
+          .ensureVisible(find.byKey(const Key('alert_detail_view_on_map')));
       await tester.tap(find.byKey(const Key('alert_detail_view_on_map')));
       await tester.pumpAndSettle();
 

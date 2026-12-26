@@ -27,12 +27,14 @@ class MissionControlTheme {
   // Stitch semantic surface & border tokens (project 9548209150740247586)
   static const Color canvas = bgDark; // #0A0D14
   static const Color surface = surfaceDark; // #121824
-  static const Color surfaceCardStitch = AppThemeTokens.bgSurfaceCard; // #161E2E
+  static const Color surfaceCardStitch =
+      AppThemeTokens.bgSurfaceCard; // #161E2E
   static const Color surfaceElevated = surfaceCard; // #1A2333
   static const Color shadeBg = AppThemeTokens.bgShade; // #111318
   static const Color shadeCard = AppThemeTokens.bgShadeCard; // #1E222B
 
-  static const Color borderHairline = AppThemeTokens.bgBorderHairline; // #1F293D
+  static const Color borderHairline =
+      AppThemeTokens.bgBorderHairline; // #1F293D
   static const Color borderStrong = borderDark; // #26334A
 
   // Stitch semantic text tokens
@@ -47,31 +49,42 @@ class MissionControlTheme {
 
   static const Color healthy = AppThemeTokens.accentHealthy; // #10B981
   static const Color healthySoft = AppThemeTokens.accentHealthySoft; // #064E3B
-  static const Color onHealthySoft = AppThemeTokens.accentHealthySoftFg; // #6EE7B7
+  static const Color onHealthySoft =
+      AppThemeTokens.accentHealthySoftFg; // #6EE7B7
 
   // Stitch urgency tier tokens (solid, soft background, on-soft foreground)
   static const Color urgencyExtreme = alertRed; // #EF4444
-  static const Color urgencyExtremeSoft = AppThemeTokens.urgencyExtremeSoft; // #450A0A
-  static const Color onUrgencyExtremeSoft = AppThemeTokens.urgencyExtremeSoftFg; // #FCA5A5
+  static const Color urgencyExtremeSoft =
+      AppThemeTokens.urgencyExtremeSoft; // #450A0A
+  static const Color onUrgencyExtremeSoft =
+      AppThemeTokens.urgencyExtremeSoftFg; // #FCA5A5
 
   static const Color urgencyHigh = AppThemeTokens.urgencyHigh; // #EA580C
-  static const Color urgencyHighSoft = AppThemeTokens.urgencyHighSoft; // #431407
-  static const Color onUrgencyHighSoft = AppThemeTokens.urgencyHighSoftFg; // #FDBA74
+  static const Color urgencyHighSoft =
+      AppThemeTokens.urgencyHighSoft; // #431407
+  static const Color onUrgencyHighSoft =
+      AppThemeTokens.urgencyHighSoftFg; // #FDBA74
 
   static const Color urgencyMedium = alertYellow; // #EAB308
-  static const Color urgencyMediumSoft = AppThemeTokens.urgencyMediumSoft; // #422006
-  static const Color onUrgencyMediumSoft = AppThemeTokens.urgencyMediumSoftFg; // #FDE047
+  static const Color urgencyMediumSoft =
+      AppThemeTokens.urgencyMediumSoft; // #422006
+  static const Color onUrgencyMediumSoft =
+      AppThemeTokens.urgencyMediumSoftFg; // #FDE047
 
   static const Color urgencyLow = accentBlue; // #3B82F6
   static const Color urgencyLowSoft = AppThemeTokens.urgencyLowSoft; // #172554
-  static const Color onUrgencyLowSoft = AppThemeTokens.urgencyLowSoftFg; // #93C5FD
+  static const Color onUrgencyLowSoft =
+      AppThemeTokens.urgencyLowSoftFg; // #93C5FD
 
   static const Color urgencySubtle = AppThemeTokens.urgencySubtle; // #64748B
-  static const Color urgencySubtleSoft = AppThemeTokens.urgencySubtleSoft; // #1E293B
-  static const Color onUrgencySubtleSoft = AppThemeTokens.urgencySubtleSoftFg; // #CBD5E1
+  static const Color urgencySubtleSoft =
+      AppThemeTokens.urgencySubtleSoft; // #1E293B
+  static const Color onUrgencySubtleSoft =
+      AppThemeTokens.urgencySubtleSoftFg; // #CBD5E1
 
   static const Color urgencyOff = AppThemeTokens.urgencyOff; // #334155
-  static const Color urgencyOffSoft = AppThemeTokens.urgencySubtleSoft; // #1E293B
+  static const Color urgencyOffSoft =
+      AppThemeTokens.urgencySubtleSoft; // #1E293B
   static const Color onUrgencyOffSoft = textSecondary; // #94A3B8
 
   static const List<String> monoFontFallback = [

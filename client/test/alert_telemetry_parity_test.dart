@@ -34,7 +34,8 @@ HazardAlert _sampleVerifiedTornado({bool feedStale = true}) {
     headline: 'Tornado Warning issued for Dallas County',
     areaDesc: 'Dallas County, TX',
     description: 'Confirmed large tornado on the ground moving northeast.',
-    instruction: 'TAKE COVER NOW! Move to an interior room on the lowest floor.',
+    instruction:
+        'TAKE COVER NOW! Move to an interior room on the lowest floor.',
     severity: 'Extreme',
     certainty: 'Observed',
     urgency: 'Immediate',
@@ -63,11 +64,13 @@ void main() {
 
   setUpAll(() {
     sqfliteFfiInit();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
       const MethodChannel('xyz.luan/audioplayers'),
       (call) async => null,
     );
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
       const MethodChannel('xyz.luan/audioplayers.global'),
       (call) async => null,
     );
@@ -79,7 +82,9 @@ void main() {
   });
 
   group('HazardAlert & AlertResolution models + SQLite v4 -> v5 migration', () {
-    test('HazardAlert parses and serializes telemetry, isBasinWide, and stale fields', () {
+    test(
+        'HazardAlert parses and serializes telemetry, isBasinWide, and stale fields',
+        () {
       final json = {
         'id': 'tor-1',
         'event': 'Tornado Warning',
@@ -137,7 +142,9 @@ void main() {
       expect(r2.resolvedAt.millisecondsSinceEpoch, epochMs);
     });
 
-    test('Additive SQLite migration v4 -> v5 preserves facilities and persists telemetry & resolutions', () async {
+    test(
+        'Additive SQLite migration v4 -> v5 preserves facilities and persists telemetry & resolutions',
+        () async {
       final db = await databaseFactoryFfiNoIsolate.openDatabase(
         inMemoryDatabasePath,
         options: OpenDatabaseOptions(
@@ -215,10 +222,12 @@ void main() {
         await db.execute('ALTER TABLE cached_alerts ADD COLUMN telemetry TEXT');
       }
       if (!colNames.contains('isBasinWide')) {
-        await db.execute('ALTER TABLE cached_alerts ADD COLUMN isBasinWide INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE cached_alerts ADD COLUMN isBasinWide INTEGER DEFAULT 0');
       }
 
-      await DatabaseService.instance.setDatabaseForTesting(db, createSchema: false);
+      await DatabaseService.instance
+          .setDatabaseForTesting(db, createSchema: false);
 
       // Existing facility & alert survived
       final facs = await DatabaseService.instance.getFacilities();
@@ -245,7 +254,8 @@ void main() {
           affectedFacilityIds: const ['fac-legacy'],
         ),
       ]);
-      final cachedRes = await DatabaseService.instance.getCachedRecentResolutions();
+      final cachedRes =
+          await DatabaseService.instance.getCachedRecentResolutions();
       expect(cachedRes.length, 1);
       expect(cachedRes.first.event, 'Severe Thunderstorm Warning');
       expect(cachedRes.first.isCancelled, isTrue);
@@ -254,8 +264,12 @@ void main() {
     });
   });
 
-  group('ApiService & AlertStore recentResolutions + timezone/formatter helpers', () {
-    test('ApiService.fetchAlerts parses recentResolutions and telemetry from /api/alerts', () async {
+  group(
+      'ApiService & AlertStore recentResolutions + timezone/formatter helpers',
+      () {
+    test(
+        'ApiService.fetchAlerts parses recentResolutions and telemetry from /api/alerts',
+        () async {
       SharedPreferences.setMockInitialValues({});
       final db = await databaseFactoryFfiNoIsolate.openDatabase(
         inMemoryDatabasePath,
@@ -272,7 +286,8 @@ void main() {
                 'id': 'tor-api-1',
                 'event': 'Tornado Warning',
                 'severity': 'Extreme',
-                'expires': now.add(const Duration(minutes: 25)).toIso8601String(),
+                'expires':
+                    now.add(const Duration(minutes: 25)).toIso8601String(),
                 'affectedFacilityIds': ['fac-1'],
                 'feedStale': true,
                 'feedUnreachableMins': 12,
@@ -290,7 +305,9 @@ void main() {
                 'event': 'Flash Flood Warning',
                 'areaDesc': 'Dallas County',
                 'resolutionType': 'cancelled',
-                'resolvedAt': now.subtract(const Duration(minutes: 5)).millisecondsSinceEpoch,
+                'resolvedAt': now
+                    .subtract(const Duration(minutes: 5))
+                    .millisecondsSinceEpoch,
                 'affectedFacilityIds': ['fac-1'],
               }
             ],
@@ -315,7 +332,9 @@ void main() {
       await db.close();
     });
 
-    test('Timezone formatters and notification formatter include timezone and telemetry', () {
+    test(
+        'Timezone formatters and notification formatter include timezone and telemetry',
+        () {
       final dt = DateTime.utc(2026, 6, 15, 21, 15);
       final tz = localTimeZoneAbbr(dt);
       expect(tz, isNotEmpty);
@@ -325,7 +344,8 @@ void main() {
 
       expect(formatTelemetryLabel('maxHailSize'), 'Max Hail Size');
       expect(formatTelemetryLabel('maxWindGust'), 'Max Wind Gust');
-      expect(formatTelemetryLabel('tornadoClassification'), 'Tornado Verification');
+      expect(formatTelemetryLabel('tornadoClassification'),
+          'Tornado Verification');
 
       final tor = _sampleVerifiedTornado();
       final group = ConsolidatedHazardNotification(
@@ -340,7 +360,12 @@ void main() {
       final bigText = formatExpandedBigText(
         group: group,
         facilitiesById: {
-          'fac-1': const Facility(id: 'fac-1', name: 'Dallas Hub', lat: 32.78, lon: -96.80, state: 'TX'),
+          'fac-1': const Facility(
+              id: 'fac-1',
+              name: 'Dallas Hub',
+              lat: 32.78,
+              lon: -96.80,
+              state: 'TX'),
         },
         fallbackFacilityNames: const ['Dallas Hub'],
       );
@@ -351,7 +376,9 @@ void main() {
     });
   });
 
-  group('Mobile widget parity: ActiveAlertsListScreen, AlertDetailScreen, AlarmOverlayScreen', () {
+  group(
+      'Mobile widget parity: ActiveAlertsListScreen, AlertDetailScreen, AlarmOverlayScreen',
+      () {
     testWidgets(
       'ActiveAlertsListScreen shows tornado badge, hail/wind chips, stale pill, and collapsible Recent All-Clear Resolutions',
       (tester) async {
@@ -367,7 +394,12 @@ void main() {
         );
 
         DatabaseService.getFacilitiesOverride = () async => [
-              const Facility(id: 'fac-1', name: 'Dallas South Hub', lat: 32.78, lon: -96.80, state: 'TX'),
+              const Facility(
+                  id: 'fac-1',
+                  name: 'Dallas South Hub',
+                  lat: 32.78,
+                  lon: -96.80,
+                  state: 'TX'),
             ];
 
         final store = AlertStore(
@@ -393,13 +425,15 @@ void main() {
         expect(find.textContaining('Hail: 2.75"'), findsOneWidget);
         expect(find.textContaining('Wind: 80 mph'), findsOneWidget);
         expect(find.textContaining('Cached (12m offline)'), findsOneWidget);
-        expect(find.byKey(const Key('recent_resolutions_card')), findsOneWidget);
+        expect(
+            find.byKey(const Key('recent_resolutions_card')), findsOneWidget);
         expect(find.text('Recent All-Clear Resolutions (1)'), findsOneWidget);
         expect(find.text('Cancelled Early by Issuing Agency'), findsOneWidget);
         expect(find.textContaining('Acknowledge'), findsNothing);
 
         // Collapse resolutions section
-        await tester.ensureVisible(find.byKey(const Key('recent_resolutions_toggle')));
+        await tester
+            .ensureVisible(find.byKey(const Key('recent_resolutions_toggle')));
         await tester.tap(find.byKey(const Key('recent_resolutions_toggle')));
         await tester.pumpAndSettle();
         expect(find.text('Cancelled Early by Issuing Agency'), findsNothing);
@@ -422,7 +456,8 @@ void main() {
           },
         );
         addTearDown(() {
-          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
+          tester.binding.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
         });
 
         final tor = _sampleVerifiedTornado(feedStale: true);
@@ -434,7 +469,12 @@ void main() {
             home: AlertDetailScreen(
               alert: tor,
               facilities: const [
-                Facility(id: 'fac-1', name: 'Dallas South Hub', lat: 32.78, lon: -96.80, state: 'TX'),
+                Facility(
+                    id: 'fac-1',
+                    name: 'Dallas South Hub',
+                    lat: 32.78,
+                    lon: -96.80,
+                    state: 'TX'),
               ],
             ),
           ),
@@ -442,7 +482,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('VERIFIED: SPOTTED ON GROUND'), findsOneWidget);
-        expect(find.textContaining('Cached Feed · 12m offline'), findsOneWidget);
+        expect(
+            find.textContaining('Cached Feed · 12m offline'), findsOneWidget);
         expect(find.text('Observation Telemetry'), findsOneWidget);
         expect(find.text('Max Hail Size'), findsOneWidget);
         expect(find.text('Max Wind Gust'), findsOneWidget);
@@ -460,11 +501,14 @@ void main() {
       },
     );
 
-    testWidgets('AlarmOverlayScreen renders tornado badge, hail/wind chips, stale banner, and timezone', (tester) async {
+    testWidgets(
+        'AlarmOverlayScreen renders tornado badge, hail/wind chips, stale banner, and timezone',
+        (tester) async {
       final tor = _sampleVerifiedTornado(feedStale: true);
       final tz = localTimeZoneAbbr(tor.expires);
 
-      final tierConfig = MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
+      final tierConfig =
+          MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
       final alarmEvent = ActiveAlarmEvent(
         alert: tor,
         tierKey: AlertTierKey.critical,
@@ -477,7 +521,12 @@ void main() {
           home: AlarmOverlayScreen(
             alarmEvent: alarmEvent,
             loadFacilities: () async => [
-              const Facility(id: 'fac-1', name: 'Dallas South Hub', lat: 32.78, lon: -96.80, state: 'TX'),
+              const Facility(
+                  id: 'fac-1',
+                  name: 'Dallas South Hub',
+                  lat: 32.78,
+                  lon: -96.80,
+                  state: 'TX'),
             ],
           ),
         ),

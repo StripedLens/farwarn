@@ -30,13 +30,79 @@ class ConsolidatedHazardNotification {
 }
 
 const Set<String> _preservedAcronyms = {
-  'NWS', 'NOAA', 'SPC', 'WPC', 'NHC', 'USGS', 'NIFC', 'IPAWS', 'FEMA', 'SWPC',
-  'EST', 'EDT', 'CST', 'CDT', 'MST', 'MDT', 'PST', 'PDT', 'UTC', 'AKST', 'HST',
-  'MPH', 'KT', 'AQI', 'PM2.5', 'PM10', 'USA', 'US',
-  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'IA', 'IL',
-  'KS', 'KY', 'LA', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT',
-  'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'PA', 'RI',
-  'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY',
+  'NWS',
+  'NOAA',
+  'SPC',
+  'WPC',
+  'NHC',
+  'USGS',
+  'NIFC',
+  'IPAWS',
+  'FEMA',
+  'SWPC',
+  'EST',
+  'EDT',
+  'CST',
+  'CDT',
+  'MST',
+  'MDT',
+  'PST',
+  'PDT',
+  'UTC',
+  'AKST',
+  'HST',
+  'MPH',
+  'KT',
+  'AQI',
+  'PM2.5',
+  'PM10',
+  'USA',
+  'US',
+  'AL',
+  'AK',
+  'AZ',
+  'AR',
+  'CA',
+  'CO',
+  'CT',
+  'DE',
+  'FL',
+  'GA',
+  'IA',
+  'IL',
+  'KS',
+  'KY',
+  'LA',
+  'MD',
+  'MA',
+  'MI',
+  'MN',
+  'MS',
+  'MO',
+  'MT',
+  'NE',
+  'NV',
+  'NH',
+  'NJ',
+  'NM',
+  'NY',
+  'NC',
+  'ND',
+  'OH',
+  'OK',
+  'PA',
+  'RI',
+  'SC',
+  'SD',
+  'TN',
+  'TX',
+  'UT',
+  'VT',
+  'VA',
+  'WA',
+  'WV',
+  'WI',
+  'WY',
 };
 
 /// Deterministic slug matching server `normalizeHazardTag(eventName)`.
@@ -44,10 +110,15 @@ String normalizeHazardKey(String eventName) {
   final cleaned = eventName
       .trim()
       .toLowerCase()
-      .replaceFirst(RegExp(r'^(new|extended|all-clear|cancelled|hazard alert|reminder):?\s*'), '')
+      .replaceFirst(
+          RegExp(
+              r'^(new|extended|all-clear|cancelled|hazard alert|reminder):?\s*'),
+          '')
       .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
       .replaceAll(RegExp(r'^_+|_+$'), '');
-  final slug = cleaned.isEmpty ? 'alert' : (cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned);
+  final slug = cleaned.isEmpty
+      ? 'alert'
+      : (cleaned.length > 40 ? cleaned.substring(0, 40) : cleaned);
   return 'hazard_$slug';
 }
 
@@ -69,13 +140,22 @@ String resolveHazardIconResource(HazardAlert alert) {
   }
   final ev = alert.event.toLowerCase();
   final src = alert.sourceFeed.toLowerCase();
-  if (ev.contains('tornado') || ev.contains('funnel') || ev.contains('severe thunderstorm')) {
+  if (ev.contains('tornado') ||
+      ev.contains('funnel') ||
+      ev.contains('severe thunderstorm')) {
     return 'ic_hazard_tornado';
   }
-  if (ev.contains('tsunami') || ev.contains('flood') || ev.contains('tide') || ev.contains('surge')) {
+  if (ev.contains('tsunami') ||
+      ev.contains('flood') ||
+      ev.contains('tide') ||
+      ev.contains('surge')) {
     return 'ic_hazard_flood';
   }
-  if (ev.contains('hurricane') || ev.contains('tropical') || ev.contains('cyclone') || ev.contains('disturbance') || src == 'nhc') {
+  if (ev.contains('hurricane') ||
+      ev.contains('tropical') ||
+      ev.contains('cyclone') ||
+      ev.contains('disturbance') ||
+      src == 'nhc') {
     return 'ic_hazard_tropical';
   }
   if (ev.contains('fire') || ev.contains('red flag') || src == 'nifc') {
@@ -84,7 +164,12 @@ String resolveHazardIconResource(HazardAlert alert) {
   if (ev.contains('earthquake') || ev.contains('seismic') || src == 'usgs') {
     return 'ic_hazard_quake';
   }
-  if (ev.contains('blizzard') || ev.contains('winter') || ev.contains('ice') || ev.contains('freeze') || ev.contains('frost') || ev.contains('snow')) {
+  if (ev.contains('blizzard') ||
+      ev.contains('winter') ||
+      ev.contains('ice') ||
+      ev.contains('freeze') ||
+      ev.contains('frost') ||
+      ev.contains('snow')) {
     return 'ic_hazard_winter';
   }
   if (ev.contains('wind') || ev.contains('gale') || ev.contains('marine')) {
@@ -93,7 +178,12 @@ String resolveHazardIconResource(HazardAlert alert) {
   if (ev.contains('rainfall') || ev.contains('rain') || src == 'wpc') {
     return 'ic_hazard_rain';
   }
-  if (ev.contains('air') || ev.contains('smoke') || ev.contains('heat') || ev.contains('geomagnetic') || src == 'airnow' || src == 'space') {
+  if (ev.contains('air') ||
+      ev.contains('smoke') ||
+      ev.contains('heat') ||
+      ev.contains('geomagnetic') ||
+      src == 'airnow' ||
+      src == 'space') {
     return 'ic_hazard_air';
   }
   return 'ic_stat_region_alerts';
@@ -143,7 +233,8 @@ String normalizeHeadlineCase(String raw) {
 }
 
 /// Groups overlapping zone alerts sharing the same normalized hazard key.
-List<ConsolidatedHazardNotification> consolidateAlertsByHazard(List<HazardAlert> alerts) {
+List<ConsolidatedHazardNotification> consolidateAlertsByHazard(
+    List<HazardAlert> alerts) {
   final grouped = <String, List<HazardAlert>>{};
   for (final alert in alerts) {
     final key = normalizeHazardKey(alert.event);
@@ -164,7 +255,8 @@ List<ConsolidatedHazardNotification> consolidateAlertsByHazard(List<HazardAlert>
       facSet.addAll(a.affectedFacilityIds.where((id) => id.isNotEmpty));
       if (a.isExtreme && !primary.isExtreme) {
         primary = a;
-      } else if ((a.headline?.length ?? 0) > (primary.headline?.length ?? 0) && primary.isExtreme == a.isExtreme) {
+      } else if ((a.headline?.length ?? 0) > (primary.headline?.length ?? 0) &&
+          primary.isExtreme == a.isExtreme) {
         primary = a;
       }
     }
@@ -189,7 +281,8 @@ String _localTzAbbr(DateTime d) {
 
 String _formatClockTime(DateTime d, {bool includeZone = false}) {
   final local = d.toLocal();
-  final h = local.hour == 0 ? 12 : (local.hour > 12 ? local.hour - 12 : local.hour);
+  final h =
+      local.hour == 0 ? 12 : (local.hour > 12 ? local.hour - 12 : local.hour);
   final p = local.hour >= 12 ? 'PM' : 'AM';
   final base = local.minute == 0
       ? '$h $p'
@@ -220,7 +313,10 @@ String _formatRemaining(DateTime end, DateTime now) {
 String _resolveFacilityLabel(String id, Map<String, Facility> facById) {
   final fac = facById[id];
   if (fac == null) return id;
-  final locParts = [fac.county, fac.state].where((s) => s != null && s.trim().isNotEmpty).map((s) => s!.trim()).toList();
+  final locParts = [fac.county, fac.state]
+      .where((s) => s != null && s.trim().isNotEmpty)
+      .map((s) => s!.trim())
+      .toList();
   return locParts.isEmpty ? fac.name : '${fac.name} (${locParts.join(', ')})';
 }
 
@@ -235,7 +331,8 @@ String formatCollapsedBody({
       : (facilityNames.length > 2
           ? '${facilityNames.take(2).join(', ')} +${facilityNames.length - 2} more'
           : facilityNames.join(', '));
-  final untilText = 'Until ${_formatClockTime(group.latestExpires, includeZone: true)}';
+  final untilText =
+      'Until ${_formatClockTime(group.latestExpires, includeZone: true)}';
   final prefix = [if (facSummary.isNotEmpty) facSummary, untilText].join(' · ');
   final cleanHeadline = normalizeHeadlineCase(fallbackHeadline);
   if (cleanHeadline.isEmpty) return prefix;
@@ -254,7 +351,9 @@ String formatExpandedBigText({
   final primary = group.primaryAlert;
 
   final facLabels = group.facilityIds.isNotEmpty
-      ? group.facilityIds.map((id) => _resolveFacilityLabel(id, facilitiesById)).toList()
+      ? group.facilityIds
+          .map((id) => _resolveFacilityLabel(id, facilitiesById))
+          .toList()
       : fallbackFacilityNames;
 
   if (facLabels.isNotEmpty) {
@@ -268,7 +367,8 @@ String formatExpandedBigText({
     lines.add('');
   }
 
-  lines.add('Window: ${_formatShortWindow(group.earliestEffective, group.latestExpires)} (${_formatRemaining(group.latestExpires, refNow)})');
+  lines.add(
+      'Window: ${_formatShortWindow(group.earliestEffective, group.latestExpires)} (${_formatRemaining(group.latestExpires, refNow)})');
 
   if (primary.isTornadoEmergency) {
     lines.add('Verification: TORNADO EMERGENCY');
@@ -280,7 +380,8 @@ String formatExpandedBigText({
 
   final telemParts = <String>[];
   if (primary.maxHailSize != null) {
-    final hailLabel = primary.hailLabel != null ? ' (${primary.hailLabel})' : '';
+    final hailLabel =
+        primary.hailLabel != null ? ' (${primary.hailLabel})' : '';
     telemParts.add('Max Hail: ${primary.maxHailSize}$hailLabel');
   }
   if (primary.maxWindGust != null) {
@@ -292,7 +393,8 @@ String formatExpandedBigText({
 
   final area = (primary.areaDesc ?? '').trim();
   if (area.isNotEmpty) {
-    final zoneSuffix = group.zoneCount > 1 ? ' (${group.zoneCount} zones consolidated)' : '';
+    final zoneSuffix =
+        group.zoneCount > 1 ? ' (${group.zoneCount} zones consolidated)' : '';
     lines.add('Area: ${normalizeHeadlineCase(area)}$zoneSuffix');
   } else if (group.zoneCount > 1) {
     lines.add('Zones: ${group.zoneCount} overlapping zones consolidated');
@@ -306,7 +408,8 @@ String formatExpandedBigText({
 
   final instr = (primary.instruction ?? '').trim();
   if (instr.isNotEmpty) {
-    final shortInstr = normalizeHeadlineCase(instr.length > 220 ? '${instr.substring(0, 217)}...' : instr);
+    final shortInstr = normalizeHeadlineCase(
+        instr.length > 220 ? '${instr.substring(0, 217)}...' : instr);
     lines.add('Action: $shortInstr');
   }
 

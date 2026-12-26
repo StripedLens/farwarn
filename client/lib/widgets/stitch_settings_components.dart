@@ -251,11 +251,13 @@ Future<void> showStitchTierPickerSheet({
                 ),
               ),
             ),
-            const Divider(color: MissionControlTheme.borderHairline, height: 16),
+            const Divider(
+                color: MissionControlTheme.borderHairline, height: 16),
             if (allowInherit)
               ListTile(
                 dense: true,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
                 leading: const Icon(
                   Icons.subdirectory_arrow_right,
                   color: MissionControlTheme.textSecondary,
@@ -266,7 +268,8 @@ Future<void> showStitchTierPickerSheet({
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 trailing: current == null
-                    ? const Icon(Icons.check, color: MissionControlTheme.primary, size: 18)
+                    ? const Icon(Icons.check,
+                        color: MissionControlTheme.primary, size: 18)
                     : null,
                 onTap: () {
                   Navigator.pop(ctx);
@@ -399,7 +402,8 @@ class StitchSecretBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = status.configured ? StitchPillTone.healthy : StitchPillTone.warning;
+    final tone =
+        status.configured ? StitchPillTone.healthy : StitchPillTone.warning;
     return StitchStatusPill(
       label: status.displayLabel,
       tone: tone,
@@ -465,7 +469,8 @@ class StitchHelpButton extends StatelessWidget {
                   ),
                   const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.close, size: 18, color: MissionControlTheme.textSecondary),
+                    icon: const Icon(Icons.close,
+                        size: 18, color: MissionControlTheme.textSecondary),
                     tooltip: 'Close guide',
                     visualDensity: VisualDensity.compact,
                     onPressed: () => Navigator.pop(ctx),
@@ -497,8 +502,10 @@ class StitchHelpButton extends StatelessWidget {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: MissionControlTheme.canvas,
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-                    border: Border.all(color: MissionControlTheme.borderHairline),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusMd),
+                    border:
+                        Border.all(color: MissionControlTheme.borderHairline),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -533,7 +540,8 @@ class StitchHelpButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tooltipText = description.isNotEmpty ? '$title: $description' : 'Learn about $title';
+    final tooltipText =
+        description.isNotEmpty ? '$title: $description' : 'Learn about $title';
     return Semantics(
       button: true,
       label: 'More information about $title',
@@ -605,7 +613,8 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
         decoration: BoxDecoration(
           color: MissionControlTheme.primarySoft,
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-          border: Border.all(color: MissionControlTheme.primary.withValues(alpha: 0.45)),
+          border: Border.all(
+              color: MissionControlTheme.primary.withValues(alpha: 0.45)),
         ),
         child: const Row(
           children: [
@@ -645,9 +654,15 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
             : (passed ? 'Connection verified.' : 'Test failed.'));
     final checkedAgo = formatCheckedAgo(result!['checkedAt']);
 
-    final bg = passed ? MissionControlTheme.healthySoft : MissionControlTheme.urgencyExtremeSoft;
-    final border = passed ? MissionControlTheme.healthy : MissionControlTheme.urgencyExtreme;
-    final fg = passed ? MissionControlTheme.onHealthySoft : MissionControlTheme.onUrgencyExtremeSoft;
+    final bg = passed
+        ? MissionControlTheme.healthySoft
+        : MissionControlTheme.urgencyExtremeSoft;
+    final border = passed
+        ? MissionControlTheme.healthy
+        : MissionControlTheme.urgencyExtreme;
+    final fg = passed
+        ? MissionControlTheme.onHealthySoft
+        : MissionControlTheme.onUrgencyExtremeSoft;
 
     final parts = <String>[
       if (latencyText.isNotEmpty) latencyText,
@@ -698,7 +713,8 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
               onPressed: onConfigure,
               child: Text(
                 configureLabel,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -707,4 +723,3 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
     );
   }
 }
-

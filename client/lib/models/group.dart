@@ -16,10 +16,16 @@ class FacilityGroup {
 
   factory FacilityGroup.fromMap(Map<String, dynamic> map) {
     List<String> parsedFacilities = [];
-    if (map['facilityIds'] is String && (map['facilityIds'] as String).isNotEmpty) {
-      parsedFacilities = (map['facilityIds'] as String).split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (map['facilityIds'] is String &&
+        (map['facilityIds'] as String).isNotEmpty) {
+      parsedFacilities = (map['facilityIds'] as String)
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     } else if (map['facilityIds'] is List) {
-      parsedFacilities = (map['facilityIds'] as List).map((e) => e.toString()).toList();
+      parsedFacilities =
+          (map['facilityIds'] as List).map((e) => e.toString()).toList();
     }
 
     return FacilityGroup(
@@ -30,7 +36,8 @@ class FacilityGroup {
     );
   }
 
-  factory FacilityGroup.fromJson(Map<String, dynamic> json) => FacilityGroup.fromMap(json);
+  factory FacilityGroup.fromJson(Map<String, dynamic> json) =>
+      FacilityGroup.fromMap(json);
 
   Map<String, dynamic> toMap() {
     return {

@@ -28,10 +28,11 @@ Future<void> showFacilityDetailSheet({
   final hasThreat = sortedAlerts.isNotEmpty;
   final Color statusColor = hasThreat
       ? MissionControlTheme.alertRed
-      : (isLiveSync ? MissionControlTheme.safeGreen : MissionControlTheme.alertAmber);
-  final String statusText = hasThreat
-      ? 'THREAT DETECTED'
-      : (isLiveSync ? 'NOMINAL' : 'UNVERIFIED');
+      : (isLiveSync
+          ? MissionControlTheme.safeGreen
+          : MissionControlTheme.alertAmber);
+  final String statusText =
+      hasThreat ? 'THREAT DETECTED' : (isLiveSync ? 'NOMINAL' : 'UNVERIFIED');
 
   return showModalBottomSheet<void>(
     context: context,
@@ -81,7 +82,8 @@ Future<void> showFacilityDetailSheet({
                               color: MissionControlTheme.textMain,
                             ),
                           ),
-                          if (facility.code != null && facility.code!.trim().isNotEmpty) ...[
+                          if (facility.code != null &&
+                              facility.code!.trim().isNotEmpty) ...[
                             const SizedBox(height: 2),
                             Text(
                               'Code: ${facility.code}',
@@ -96,7 +98,8 @@ Future<void> showFacilityDetailSheet({
                     ),
                     const SizedBox(width: 10),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(4),
@@ -116,9 +119,12 @@ Future<void> showFacilityDetailSheet({
                 const SizedBox(height: 8),
                 Text(
                   "Coords: ${facility.lat.toStringAsFixed(4)}, ${facility.lon.toStringAsFixed(4)} | State: ${facility.state} ${facility.county != null ? '(${facility.county})' : ''}",
-                  style: const TextStyle(fontSize: 12, color: MissionControlTheme.textMuted),
+                  style: const TextStyle(
+                      fontSize: 12, color: MissionControlTheme.textMuted),
                 ),
-                if (onViewOnMap != null || onEdit != null || onDelete != null) ...[
+                if (onViewOnMap != null ||
+                    onEdit != null ||
+                    onDelete != null) ...[
                   const SizedBox(height: 12),
                   if (onViewOnMap != null)
                     SizedBox(
@@ -129,7 +135,8 @@ Future<void> showFacilityDetailSheet({
                         label: const Text('View on Map'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: MissionControlTheme.accentBlue,
-                          side: const BorderSide(color: MissionControlTheme.accentBlue),
+                          side: const BorderSide(
+                              color: MissionControlTheme.accentBlue),
                           padding: const EdgeInsets.symmetric(vertical: 10),
                         ),
                         onPressed: () {
@@ -138,7 +145,8 @@ Future<void> showFacilityDetailSheet({
                         },
                       ),
                     ),
-                  if (onViewOnMap != null && (onEdit != null || onDelete != null))
+                  if (onViewOnMap != null &&
+                      (onEdit != null || onDelete != null))
                     const SizedBox(height: 8),
                   if (onEdit != null || onDelete != null)
                     Row(
@@ -151,8 +159,10 @@ Future<void> showFacilityDetailSheet({
                               label: const Text('Edit'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: MissionControlTheme.textMain,
-                                side: const BorderSide(color: MissionControlTheme.borderDark),
-                                padding: const EdgeInsets.symmetric(vertical: 9),
+                                side: const BorderSide(
+                                    color: MissionControlTheme.borderDark),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 9),
                               ),
                               onPressed: () {
                                 Navigator.of(sheetContext).pop();
@@ -160,7 +170,8 @@ Future<void> showFacilityDetailSheet({
                               },
                             ),
                           ),
-                        if (onEdit != null && onDelete != null) const SizedBox(width: 8),
+                        if (onEdit != null && onDelete != null)
+                          const SizedBox(width: 8),
                         if (onDelete != null)
                           Expanded(
                             child: OutlinedButton.icon(
@@ -169,8 +180,10 @@ Future<void> showFacilityDetailSheet({
                               label: const Text('Delete'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: MissionControlTheme.alertRed,
-                                side: const BorderSide(color: MissionControlTheme.alertRed),
-                                padding: const EdgeInsets.symmetric(vertical: 9),
+                                side: const BorderSide(
+                                    color: MissionControlTheme.alertRed),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 9),
                               ),
                               onPressed: () {
                                 Navigator.of(sheetContext).pop();
@@ -181,7 +194,8 @@ Future<void> showFacilityDetailSheet({
                       ],
                     ),
                 ],
-                const Divider(color: MissionControlTheme.borderDark, height: 24),
+                const Divider(
+                    color: MissionControlTheme.borderDark, height: 24),
                 Text(
                   'Active Threats (${sortedAlerts.length})',
                   style: const TextStyle(

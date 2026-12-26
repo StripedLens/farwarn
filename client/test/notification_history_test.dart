@@ -26,7 +26,8 @@ void main() {
   });
 
   group('NotificationHistory models', () {
-    test('parses dispatch, partial failure, suppressed, and resolution entries', () {
+    test('parses dispatch, partial failure, suppressed, and resolution entries',
+        () {
       final page = NotificationHistoryPage.fromJson({
         'total': 3,
         'limit': 25,
@@ -49,7 +50,11 @@ void main() {
             'status': 'partial',
             'channels': [
               {'channel': 'push', 'status': 'sent', 'durationMs': 42},
-              {'channel': 'email', 'status': 'failed', 'error': 'SMTP 535 auth failed'},
+              {
+                'channel': 'email',
+                'status': 'failed',
+                'error': 'SMTP 535 auth failed'
+              },
             ],
           },
           {
@@ -65,7 +70,11 @@ void main() {
             'locationNames': ['Bravo Depot'],
             'status': 'suppressed',
             'channels': [
-              {'channel': 'fcm', 'status': 'suppressed', 'reason': 'Mobile profile tier off'},
+              {
+                'channel': 'fcm',
+                'status': 'suppressed',
+                'reason': 'Mobile profile tier off'
+              },
             ],
           },
           {
@@ -173,7 +182,8 @@ void main() {
     });
 
     test('returns isAuthError on 401 response', () async {
-      final mockClient = MockClient((_) async => http.Response('Unauthorized', 401));
+      final mockClient =
+          MockClient((_) async => http.Response('Unauthorized', 401));
 
       final res = await ApiService.fetchNotificationHistory(
         client: mockClient,
@@ -224,7 +234,8 @@ void main() {
             isEnterpriseWide: false,
             status: 'partial',
             channels: const [
-              ChannelDeliveryOutcome(channel: 'push', status: 'sent', durationMs: 44),
+              ChannelDeliveryOutcome(
+                  channel: 'push', status: 'sent', durationMs: 44),
               ChannelDeliveryOutcome(
                 channel: 'email',
                 status: 'failed',
@@ -328,7 +339,10 @@ void main() {
         // Tap card to expand error detail
         await tester.tap(find.text('Tornado Warning'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('SMTP 535 authentication failed', findRichText: true), findsOneWidget);
+        expect(
+            find.textContaining('SMTP 535 authentication failed',
+                findRichText: true),
+            findsOneWidget);
 
         // Filter by Failed status chip
         await tester.tap(find.byKey(const Key('history_status_chip_failed')));

@@ -72,14 +72,16 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+        padding: EdgeInsets.fromLTRB(
+            20, 16, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const Icon(Icons.fact_check_outlined, color: MissionControlTheme.accentBlue),
+                const Icon(Icons.fact_check_outlined,
+                    color: MissionControlTheme.accentBlue),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
@@ -102,7 +104,9 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                 isDense: true,
               ),
               items: _events
-                  .map((e) => DropdownMenuItem(value: e.$1, child: Text(e.$2, style: const TextStyle(fontSize: 13))))
+                  .map((e) => DropdownMenuItem(
+                      value: e.$1,
+                      child: Text(e.$2, style: const TextStyle(fontSize: 13))))
                   .toList(),
               onChanged: (v) {
                 if (v != null) setState(() => _selectedEvent = v);
@@ -120,9 +124,12 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                       isDense: true,
                     ),
                     items: const [
-                      DropdownMenuItem(value: 'new', child: Text('Initial Alert')),
-                      DropdownMenuItem(value: 'extended', child: Text('Extension')),
-                      DropdownMenuItem(value: 'all-clear', child: Text('All-Clear / Ended')),
+                      DropdownMenuItem(
+                          value: 'new', child: Text('Initial Alert')),
+                      DropdownMenuItem(
+                          value: 'extended', child: Text('Extension')),
+                      DropdownMenuItem(
+                          value: 'all-clear', child: Text('All-Clear / Ended')),
                     ],
                     onChanged: (v) {
                       if (v != null) setState(() => _dispatchType = v);
@@ -134,8 +141,10 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                   child: SwitchListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Quiet Hours', style: TextStyle(fontSize: 12)),
-                    subtitle: Text(_quietTime ? '2:00 AM' : '2:00 PM', style: const TextStyle(fontSize: 11)),
+                    title: const Text('Quiet Hours',
+                        style: TextStyle(fontSize: 12)),
+                    subtitle: Text(_quietTime ? '2:00 AM' : '2:00 PM',
+                        style: const TextStyle(fontSize: 11)),
                     value: _quietTime,
                     onChanged: (v) => setState(() => _quietTime = v),
                   ),
@@ -145,25 +154,35 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
             const SizedBox(height: 14),
             ElevatedButton.icon(
               icon: _running
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.play_arrow),
               label: Text(_running ? 'Checking...' : 'Run Check'),
               onPressed: _running ? null : _runCheck,
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: MissionControlTheme.alertRed, fontSize: 12)),
+              Text(_error!,
+                  style: const TextStyle(
+                      color: MissionControlTheme.alertRed, fontSize: 12)),
             ],
             if (_result != null) ...[
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: (_result!.willNotify ? MissionControlTheme.safeGreen : MissionControlTheme.textDim)
+                  color: (_result!.willNotify
+                          ? MissionControlTheme.safeGreen
+                          : MissionControlTheme.textDim)
                       .withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: _result!.willNotify ? MissionControlTheme.safeGreen : MissionControlTheme.borderDark,
+                    color: _result!.willNotify
+                        ? MissionControlTheme.safeGreen
+                        : MissionControlTheme.borderDark,
                   ),
                 ),
                 child: Column(
@@ -172,9 +191,13 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                     Row(
                       children: [
                         Icon(
-                          _result!.willNotify ? Icons.notifications_active : Icons.notifications_off,
+                          _result!.willNotify
+                              ? Icons.notifications_active
+                              : Icons.notifications_off,
                           size: 18,
-                          color: _result!.willNotify ? MissionControlTheme.safeGreen : MissionControlTheme.textMuted,
+                          color: _result!.willNotify
+                              ? MissionControlTheme.safeGreen
+                              : MissionControlTheme.textMuted,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -182,7 +205,8 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                             _result!.willNotify
                                 ? 'Will Notify • ${_result!.effectiveLevel.toUpperCase()}'
                                 : 'Will Not Notify',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 14),
                           ),
                         ),
                       ],
@@ -191,15 +215,19 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                       const SizedBox(height: 4),
                       const Text(
                         'Stepped down by Quiet Hours policy.',
-                        style: TextStyle(fontSize: 12, color: MissionControlTheme.alertYellow),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: MissionControlTheme.alertYellow),
                       ),
                     ],
                     const SizedBox(height: 6),
                     Text(
                       _result!.willNotify
                           ? 'Channels: ${_result!.channels.join(', ')}'
-                          : (_result!.blockingReason ?? 'Suppressed by current alert rules.'),
-                      style: const TextStyle(fontSize: 12, color: MissionControlTheme.textMuted),
+                          : (_result!.blockingReason ??
+                              'Suppressed by current alert rules.'),
+                      style: const TextStyle(
+                          fontSize: 12, color: MissionControlTheme.textMuted),
                     ),
                   ],
                 ),

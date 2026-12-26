@@ -70,7 +70,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final Set<String> _expandedFeeds = {'nws'};
 
   static const Map<String, List<String>> _feedCategoryMap = {
-    'nws': ['nws_severe', 'nws_flood', 'nws_tropical', 'nws_winter', 'nws_fire_wind'],
+    'nws': [
+      'nws_severe',
+      'nws_flood',
+      'nws_tropical',
+      'nws_winter',
+      'nws_fire_wind'
+    ],
     'usgs': ['usgs'],
     'nhc': ['nhc'],
     'nifc': ['nifc'],
@@ -114,7 +120,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {}
     try {
       count = await DatabaseService.instance.getFacilityCount();
-      lastSyncTime = await DatabaseService.instance.getMetaValue('last_sync_time');
+      lastSyncTime =
+          await DatabaseService.instance.getMetaValue('last_sync_time');
     } catch (_) {}
 
     if (mounted) {
@@ -124,15 +131,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _cachedFacilitiesCount = count;
         if (lastSyncTime != null) {
           final dt = DateTime.tryParse(lastSyncTime);
-          _lastSync = dt != null ? dt.toLocal().toString().split('.')[0] : lastSyncTime;
+          _lastSync =
+              dt != null ? dt.toLocal().toString().split('.')[0] : lastSyncTime;
         }
       });
     }
   }
 
-  Future<bool> _persistConnectionSettings({required bool showSuccessSnackBar}) async {
+  Future<bool> _persistConnectionSettings(
+      {required bool showSuccessSnackBar}) async {
     final urlText = _urlController.text.trim();
-    final validationError = ApiService.validateBaseUrl(urlText, allowEmpty: true);
+    final validationError =
+        ApiService.validateBaseUrl(urlText, allowEmpty: true);
     if (validationError != null) {
       if (mounted) {
         setState(() {
@@ -176,23 +186,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       if (activeTab == 0) {
         await _persistConnectionSettings(showSuccessSnackBar: false);
-        await AlertProfileService.instance.updateProfile(AlertProfileService.instance.profile);
+        await AlertProfileService.instance
+            .updateProfile(AlertProfileService.instance.profile);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Alert preferences saved.')),
           );
         }
       } else if (activeTab == 1) {
-        final ok = await SettingsStore.instance.saveContacts(SettingsStore.instance.contactsNotifier.value);
+        final ok = await SettingsStore.instance
+            .saveContacts(SettingsStore.instance.contactsNotifier.value);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(ok ? 'Contact methods saved.' : 'Could not save contact methods.')),
+            SnackBar(
+                content: Text(ok
+                    ? 'Contact methods saved.'
+                    : 'Could not save contact methods.')),
           );
         }
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Admin configuration changes save per card.')),
+            const SnackBar(
+                content: Text('Admin configuration changes save per card.')),
           );
         }
       }
@@ -244,7 +260,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     setState(() => _isSigningIn = true);
     try {
-      final signInFn = widget.onSignInWithGoogle ?? AuthService.instance.signInWithGoogle;
+      final signInFn =
+          widget.onSignInWithGoogle ?? AuthService.instance.signInWithGoogle;
       await signInFn();
     } finally {
       if (mounted) {
@@ -310,26 +327,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
 
     final syncCatalogFn = widget.onSyncCatalog ?? ApiService.syncCatalog;
-    final syncProfileFn = widget.onSyncAlertProfile ?? AlertProfileService.instance.syncFromServer;
-    final registerPushFn = widget.onRegisterPushToken ?? PushService.instance.registerCurrentToken;
+    final syncProfileFn = widget.onSyncAlertProfile ??
+        AlertProfileService.instance.syncFromServer;
+    final registerPushFn =
+        widget.onRegisterPushToken ?? PushService.instance.registerCurrentToken;
 
     final catalogSynced = await syncCatalogFn();
     final profileSynced = catalogSynced ? await syncProfileFn() : false;
-    final pushApplicable = widget.onRegisterPushToken != null || (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
-    final pushRegistered = (catalogSynced && pushApplicable) ? await registerPushFn() : true;
+    final pushApplicable = widget.onRegisterPushToken != null ||
+        (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
+    final pushRegistered =
+        (catalogSynced && pushApplicable) ? await registerPushFn() : true;
 
     int count = _cachedFacilitiesCount;
     String? lastSyncTime;
     try {
       count = await DatabaseService.instance.getFacilityCount();
-      lastSyncTime = await DatabaseService.instance.getMetaValue('last_sync_time');
+      lastSyncTime =
+          await DatabaseService.instance.getMetaValue('last_sync_time');
     } catch (_) {}
 
     if (mounted) {
       final warnings = <String>[];
       if (catalogSynced) {
         if (!profileSynced) warnings.add('alert profile sync failed');
-        if (pushApplicable && !pushRegistered) warnings.add('push token registration failed');
+        if (pushApplicable && !pushRegistered) {
+          warnings.add('push token registration failed');
+        }
       }
 
       setState(() {
@@ -337,16 +361,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _cachedFacilitiesCount = count;
         if (lastSyncTime != null) {
           final dt = DateTime.tryParse(lastSyncTime);
-          _lastSync = dt != null ? dt.toLocal().toString().split('.')[0] : lastSyncTime;
+          _lastSync =
+              dt != null ? dt.toLocal().toString().split('.')[0] : lastSyncTime;
         }
         if (!catalogSynced) {
           _syncStatusIsError = true;
           _syncStatusIsWarning = false;
-          _syncStatus = 'Catalog sync failed. Check your server URL, network connection, or credentials.';
+          _syncStatus =
+              'Catalog sync failed. Check your server URL, network connection, or credentials.';
         } else if (warnings.isNotEmpty) {
           _syncStatusIsError = false;
           _syncStatusIsWarning = true;
-          _syncStatus = 'Synced $count facilities, but ${warnings.join(' and ')}.';
+          _syncStatus =
+              'Synced $count facilities, but ${warnings.join(' and ')}.';
         } else {
           _syncStatusIsError = false;
           _syncStatusIsWarning = false;
@@ -477,16 +504,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                 ),
               ),
-              onPressed: _isSavingHeader ? null : () => _handleHeaderSave(activeTab),
+              onPressed:
+                  _isSavingHeader ? null : () => _handleHeaderSave(activeTab),
               child: _isSavingHeader
                   ? const SizedBox(
                       width: 14,
                       height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
                     )
                   : const Text(
                       'Save',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
             ),
           ),
@@ -519,7 +549,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: Colors.transparent,
                   child: InkWell(
                     key: Key('settings_tab_${tabs[i].toLowerCase()}'),
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusMd),
                     onTap: () => setState(() => _selectedTab = i),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 7),
@@ -527,7 +558,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         color: activeTab == i
                             ? MissionControlTheme.primarySoft
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                        borderRadius:
+                            BorderRadius.circular(AppThemeTokens.radiusMd),
                         border: Border.all(
                           color: activeTab == i
                               ? MissionControlTheme.primary
@@ -541,7 +573,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: activeTab == i ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: activeTab == i
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: activeTab == i
                               ? MissionControlTheme.onPrimarySoft
                               : MissionControlTheme.textSecondary,
@@ -557,7 +591,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildAlertsTab(BuildContext context, AuthUserProfile? user, bool isAdmin) {
+  Widget _buildAlertsTab(
+      BuildContext context, AuthUserProfile? user, bool isAdmin) {
     final textTheme = Theme.of(context).textTheme;
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
@@ -569,8 +604,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(width: 4),
             const StitchHelpButton(
               title: 'Account & Catalog Sync',
-              description: 'Sign in with your account and sync your tracked locations and alert rules for offline access.',
-              helpText: 'Tap Sync Mission Catalog Now after adding or editing tracked locations on the web.',
+              description:
+                  'Sign in with your account and sync your tracked locations and alert rules for offline access.',
+              helpText:
+                  'Tap Sync Mission Catalog Now after adding or editing tracked locations on the web.',
             ),
           ],
         ),
@@ -620,11 +657,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black87),
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.black87),
                               )
                             : const Icon(Icons.login),
                         label: Text(
-                          _isSigningIn ? 'OPENING SIGN-IN...' : 'SIGN IN WITH GOOGLE / GMAIL',
+                          _isSigningIn
+                              ? 'OPENING SIGN-IN...'
+                              : 'SIGN IN WITH GOOGLE / GMAIL',
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.white,
@@ -676,15 +716,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: MissionControlTheme.healthy),
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: MissionControlTheme.healthy),
                     icon: _isSyncing
                         ? const SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.sync, size: 18),
-                    label: Text(_isSyncing ? "Synchronizing..." : "Sync Mission Catalog Now"),
+                    label: Text(_isSyncing
+                        ? "Synchronizing..."
+                        : "Sync Mission Catalog Now"),
                     onPressed: _isSyncing ? null : _syncCatalogNow,
                   ),
                 ),
@@ -723,9 +767,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onExpansionChanged: (expanded) {
                 setState(() => _advancedExpanded = expanded);
               },
-              leading: const Icon(Icons.dns_outlined, color: MissionControlTheme.textSecondary, size: 20),
-              title: Text("Advanced Server Configuration", style: textTheme.labelLarge),
-              subtitle: Text("Server URL and Admin Access Key", style: textTheme.bodySmall),
+              leading: const Icon(Icons.dns_outlined,
+                  color: MissionControlTheme.textSecondary, size: 20),
+              title: Text("Advanced Server Configuration",
+                  style: textTheme.labelLarge),
+              subtitle: Text("Server URL and Admin Access Key",
+                  style: textTheme.bodySmall),
               childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
               children: [
                 TextField(
@@ -735,7 +782,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: (value) {
                     if (_urlError != null) {
                       setState(() {
-                        _urlError = ApiService.validateBaseUrl(value, allowEmpty: true);
+                        _urlError =
+                            ApiService.validateBaseUrl(value, allowEmpty: true);
                       });
                     }
                   },
@@ -774,10 +822,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     suffixIcon: IconButton(
                       tooltip: _obscureToken ? 'Show token' : 'Hide token',
                       icon: Icon(
-                        _obscureToken ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        _obscureToken
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
                         size: 20,
                       ),
-                      onPressed: () => setState(() => _obscureToken = !_obscureToken),
+                      onPressed: () =>
+                          setState(() => _obscureToken = !_obscureToken),
                     ),
                   ),
                 ),
@@ -808,8 +859,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.notifications_active, color: MissionControlTheme.urgencyExtreme),
-                title: Text("Alert Levels & Quiet Hours", style: textTheme.titleSmall),
+                leading: const Icon(Icons.notifications_active,
+                    color: MissionControlTheme.urgencyExtreme),
+                title: Text("Alert Levels & Quiet Hours",
+                    style: textTheme.titleSmall),
                 subtitle: Text(
                   "4-level profiles (Critical/Urgent/Standard/Subtle), Quiet Hours, Snooze & All-Clear",
                   style: textTheme.bodySmall,
@@ -820,9 +873,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   MaterialPageRoute(builder: (_) => const AlertTiersScreen()),
                 ),
               ),
-              const Divider(height: 1, color: MissionControlTheme.borderHairline),
+              const Divider(
+                  height: 1, color: MissionControlTheme.borderHairline),
               ListTile(
-                leading: const Icon(Icons.contact_phone_outlined, color: MissionControlTheme.healthy),
+                leading: const Icon(Icons.contact_phone_outlined,
+                    color: MissionControlTheme.healthy),
                 title: Text("Contact Methods", style: textTheme.titleSmall),
                 subtitle: Text(
                   "Connected App (Always On), Email, Telegram, WhatsApp & Signal",
@@ -831,10 +886,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => setState(() => _selectedTab = 1),
               ),
-              const Divider(height: 1, color: MissionControlTheme.borderHairline),
+              const Divider(
+                  height: 1, color: MissionControlTheme.borderHairline),
               ListTile(
-                leading: const Icon(Icons.alt_route, color: MissionControlTheme.primary),
-                title: Text("Per-Event Alert Routing", style: textTheme.titleSmall),
+                leading: const Icon(Icons.alt_route,
+                    color: MissionControlTheme.primary),
+                title: Text("Per-Event Alert Routing",
+                    style: textTheme.titleSmall),
                 subtitle: Text(
                   "Search and override specific hazard events (Tornado, SPC, Flood, etc.)",
                   style: textTheme.bodySmall,
@@ -846,14 +904,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               if (isAdmin) ...[
-                const Divider(height: 1, color: MissionControlTheme.borderHairline),
+                const Divider(
+                    height: 1, color: MissionControlTheme.borderHairline),
                 ListTile(
-                  leading: const Icon(Icons.rss_feed, color: MissionControlTheme.urgencyMedium),
+                  leading: const Icon(Icons.rss_feed,
+                      color: MissionControlTheme.urgencyMedium),
                   title: Row(
                     children: [
                       Text("Feed Endpoints", style: textTheme.titleSmall),
                       const SizedBox(width: 8),
-                      const StitchStatusPill(label: 'ADMIN', tone: StitchPillTone.warning),
+                      const StitchStatusPill(
+                          label: 'ADMIN', tone: StitchPillTone.warning),
                     ],
                   ),
                   subtitle: Text(
@@ -863,14 +924,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => setState(() => _selectedTab = 2),
                 ),
-                const Divider(height: 1, color: MissionControlTheme.borderHairline),
+                const Divider(
+                    height: 1, color: MissionControlTheme.borderHairline),
                 ListTile(
-                  leading: const Icon(Icons.hub_outlined, color: MissionControlTheme.urgencyHigh),
+                  leading: const Icon(Icons.hub_outlined,
+                      color: MissionControlTheme.urgencyHigh),
                   title: Row(
                     children: [
                       Text("Dispatchers", style: textTheme.titleSmall),
                       const SizedBox(width: 8),
-                      const StitchStatusPill(label: 'ADMIN', tone: StitchPillTone.warning),
+                      const StitchStatusPill(
+                          label: 'ADMIN', tone: StitchPillTone.warning),
                     ],
                   ),
                   subtitle: Text(
@@ -881,7 +945,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => setState(() => _selectedTab = 3),
                 ),
               ],
-              const Divider(height: 1, color: MissionControlTheme.borderHairline),
+              const Divider(
+                  height: 1, color: MissionControlTheme.borderHairline),
               ValueListenableBuilder<bool>(
                 valueListenable: PushService.instance.devicePushEnabled,
                 builder: (_, pushEnabled, __) => ValueListenableBuilder<String>(
@@ -890,24 +955,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     valueListenable: PushService.instance.deviceLabel,
                     builder: (_, devLabel, __) => ListTile(
                       dense: true,
-                      leading: const Icon(Icons.phonelink_ring, size: 18, color: MissionControlTheme.textSubtle),
-                      title: Text("Push Wakeup ($devLabel): $status", style: textTheme.bodySmall),
+                      leading: const Icon(Icons.phonelink_ring,
+                          size: 18, color: MissionControlTheme.textSubtle),
+                      title: Text("Push Wakeup ($devLabel): $status",
+                          style: textTheme.bodySmall),
                       subtitle: Text(
-                        pushEnabled ? "Only affects this device" : "Paused on this device only",
-                        style: textTheme.labelSmall?.copyWith(color: MissionControlTheme.textDim),
+                        pushEnabled
+                            ? "Only affects this device"
+                            : "Paused on this device only",
+                        style: textTheme.labelSmall
+                            ?.copyWith(color: MissionControlTheme.textDim),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (pushEnabled)
                             TextButton(
-                              onPressed: () => PushService.instance.registerCurrentToken(),
-                              child: Text("Retry", style: textTheme.labelSmall?.copyWith(color: MissionControlTheme.primary)),
+                              onPressed: () =>
+                                  PushService.instance.registerCurrentToken(),
+                              child: Text("Retry",
+                                  style: textTheme.labelSmall?.copyWith(
+                                      color: MissionControlTheme.primary)),
                             ),
                           Switch(
                             key: const Key('settings_device_push_switch'),
                             value: pushEnabled,
-                            onChanged: (v) => PushService.instance.setDevicePushEnabled(v),
+                            onChanged: (v) =>
+                                PushService.instance.setDevicePushEnabled(v),
                           ),
                         ],
                       ),
@@ -925,14 +999,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? const SizedBox(
                                 width: 14,
                                 height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.send_to_mobile, size: 16),
                         label: Text(
-                          _testingPushTier == 'urgent' ? 'Sending...' : 'Test Push (Urgent)',
-                          style: textTheme.labelSmall?.copyWith(color: MissionControlTheme.textPrimary),
+                          _testingPushTier == 'urgent'
+                              ? 'Sending...'
+                              : 'Test Push (Urgent)',
+                          style: textTheme.labelSmall?.copyWith(
+                              color: MissionControlTheme.textPrimary),
                         ),
-                        onPressed: _testingPushTier != null ? null : () => _handleTestPush('urgent'),
+                        onPressed: _testingPushTier != null
+                            ? null
+                            : () => _handleTestPush('urgent'),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -947,12 +1027,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   color: MissionControlTheme.urgencyExtreme,
                                 ),
                               )
-                            : const Icon(Icons.alarm, size: 16, color: MissionControlTheme.urgencyExtreme),
+                            : const Icon(Icons.alarm,
+                                size: 16,
+                                color: MissionControlTheme.urgencyExtreme),
                         label: Text(
-                          _testingPushTier == 'critical' ? 'Sending...' : 'Test Critical Alarm',
-                          style: textTheme.labelSmall?.copyWith(color: MissionControlTheme.textPrimary),
+                          _testingPushTier == 'critical'
+                              ? 'Sending...'
+                              : 'Test Critical Alarm',
+                          style: textTheme.labelSmall?.copyWith(
+                              color: MissionControlTheme.textPrimary),
                         ),
-                        onPressed: _testingPushTier != null ? null : () => _handleTestPush('critical'),
+                        onPressed: _testingPushTier != null
+                            ? null
+                            : () => _handleTestPush('critical'),
                       ),
                     ),
                   ],
@@ -994,8 +1081,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Row(
                         children: [
                           Icon(
-                            update != null ? Icons.system_update : Icons.check_circle_outline,
-                            color: update != null ? MissionControlTheme.alertYellow : MissionControlTheme.healthy,
+                            update != null
+                                ? Icons.system_update
+                                : Icons.check_circle_outline,
+                            color: update != null
+                                ? MissionControlTheme.alertYellow
+                                : MissionControlTheme.healthy,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -1008,26 +1099,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       : "Region Alerts v${UpdateService.currentVersion}",
                                   style: textTheme.labelMedium,
                                 ),
-                                if (msg.isNotEmpty) Text(msg, style: textTheme.bodySmall),
+                                if (msg.isNotEmpty)
+                                  Text(msg, style: textTheme.bodySmall),
                               ],
                             ),
                           ),
                           TextButton(
-                            onPressed: progress != null ? null : () => UpdateService.instance.checkForUpdate(),
+                            onPressed: progress != null
+                                ? null
+                                : () => UpdateService.instance.checkForUpdate(),
                             child: const Text("Check"),
                           ),
                         ],
                       ),
                       if (progress != null) ...[
                         const SizedBox(height: 8),
-                        LinearProgressIndicator(value: progress > 0 ? progress : null),
+                        LinearProgressIndicator(
+                            value: progress > 0 ? progress : null),
                       ],
                       if (update != null && progress == null) ...[
                         const SizedBox(height: 8),
                         ElevatedButton.icon(
                           icon: const Icon(Icons.download, size: 18),
                           label: Text("DOWNLOAD & INSTALL v${update.version}"),
-                          onPressed: () => UpdateService.instance.downloadAndInstallUpdate(update),
+                          onPressed: () => UpdateService.instance
+                              .downloadAndInstallUpdate(update),
                         ),
                       ],
                     ],
@@ -1046,7 +1142,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(width: 4),
             const StitchHelpButton(
               title: 'Audio Alert Verification',
-              description: 'Plays a sample alert tone on this device speaker so you can confirm volume and sound output.',
+              description:
+                  'Plays a sample alert tone on this device speaker so you can confirm volume and sound output.',
               helpText: 'Use Silence at any time to stop the local test tone.',
             ),
           ],
@@ -1065,17 +1162,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Text(
                   "Verify device speaker output for high-priority alert tones.",
-                  style: textTheme.bodySmall?.copyWith(color: MissionControlTheme.textSecondary),
+                  style: textTheme.bodySmall
+                      ?.copyWith(color: MissionControlTheme.textSecondary),
                 ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
                       child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: MissionControlTheme.urgencyExtreme),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                MissionControlTheme.urgencyExtreme),
                         icon: const Icon(Icons.volume_up, size: 18),
                         label: const Text("Test Alert Tone"),
-                        onPressed: () => NotificationService.instance.playEmergencySiren(),
+                        onPressed: () =>
+                            NotificationService.instance.playEmergencySiren(),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1129,8 +1230,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       SizedBox(width: 4),
                       StitchHelpButton(
                         title: 'Alert Feeds & Rules',
-                        description: 'Choose which of the 12 weather and hazard feeds trigger alerts for your tracked locations and set default urgency levels.',
-                        helpText: 'Tap the info icon on any feed to read a plain-language guide to what it monitors.',
+                        description:
+                            'Choose which of the 12 weather and hazard feeds trigger alerts for your tracked locations and set default urgency levels.',
+                        helpText:
+                            'Tap the info icon on any feed to read a plain-language guide to what it monitors.',
                       ),
                     ],
                   ),
@@ -1162,13 +1265,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                   child: Text(
                     allExpanded ? 'Collapse All' : 'Expand All',
-                    style: const TextStyle(fontSize: 12, color: MissionControlTheme.primary),
+                    style: const TextStyle(
+                        fontSize: 12, color: MissionControlTheme.primary),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            for (final feed in AlertingFeedSpec.all) _buildCollapsibleFeedCard(context, feed, profile),
+            for (final feed in AlertingFeedSpec.all)
+              _buildCollapsibleFeedCard(context, feed, profile),
           ],
         );
       },
@@ -1182,10 +1287,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ) {
     final catIds = _feedCategoryMap[feed.id] ?? [feed.id];
     final primaryCatId = catIds.first;
-    final primaryTier = profile.categoryDefaults[primaryCatId] ?? feed.defaultLevel;
-    final isEnabled = catIds.any((id) => (profile.categoryDefaults[id] ?? feed.defaultLevel) != AlertTierKey.off);
+    final primaryTier =
+        profile.categoryDefaults[primaryCatId] ?? feed.defaultLevel;
+    final isEnabled = catIds.any((id) =>
+        (profile.categoryDefaults[id] ?? feed.defaultLevel) !=
+        AlertTierKey.off);
     final isExpanded = _expandedFeeds.contains(feed.id);
-    final accentColor = isEnabled ? MissionControlTheme.tierColor(primaryTier) : MissionControlTheme.textSubtle;
+    final accentColor = isEnabled
+        ? MissionControlTheme.tierColor(primaryTier)
+        : MissionControlTheme.textSubtle;
 
     final categories = EventRoutingCatalog.categories
         .where((c) => catIds.contains(c.id))
@@ -1197,7 +1307,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         color: MissionControlTheme.surfaceCardStitch,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
         border: Border.all(
-          color: isExpanded ? MissionControlTheme.borderStrong : MissionControlTheme.borderHairline,
+          color: isExpanded
+              ? MissionControlTheme.borderStrong
+              : MissionControlTheme.borderHairline,
         ),
       ),
       child: Column(
@@ -1224,9 +1336,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: isEnabled,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       onChanged: (on) async {
-                        final targetTier = on ? feed.defaultLevel : AlertTierKey.off;
+                        final targetTier =
+                            on ? feed.defaultLevel : AlertTierKey.off;
                         for (final id in catIds) {
-                          await AlertProfileService.instance.updateCategoryDefault(id, targetTier);
+                          await AlertProfileService.instance
+                              .updateCategoryDefault(id, targetTier);
                         }
                       },
                     ),
@@ -1239,8 +1353,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: isEnabled
                           ? MissionControlTheme.tierSoftBg(primaryTier)
                           : MissionControlTheme.canvas,
-                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-                      border: Border.all(color: accentColor.withValues(alpha: 0.45)),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusMd),
+                      border: Border.all(
+                          color: accentColor.withValues(alpha: 0.45)),
                     ),
                     child: Icon(
                       resolveFeedMaterialIcon(feed.id),
@@ -1274,10 +1390,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             const SizedBox(width: 2),
                             Builder(
                               builder: (_) {
-                                final guide = SettingsStore.instance.feedCatalogNotifier.value.feedGuide(feed.id);
+                                final guide = SettingsStore
+                                    .instance.feedCatalogNotifier.value
+                                    .feedGuide(feed.id);
                                 return StitchHelpButton(
-                                  title: guide?.plainLabel.isNotEmpty == true ? guide!.plainLabel : feed.label,
-                                  description: guide?.description.isNotEmpty == true
+                                  title: guide?.plainLabel.isNotEmpty == true
+                                      ? guide!.plainLabel
+                                      : feed.label,
+                                  description: guide?.description.isNotEmpty ==
+                                          true
                                       ? guide!.description
                                       : 'Monitors ${feed.label} updates for your tracked locations.',
                                   helpText: guide?.helpText,
@@ -1309,7 +1430,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           allowInherit: false,
                           onSelect: (tier) {
                             if (tier == null) return;
-                            AlertProfileService.instance.updateCategoryDefault(primaryCatId, tier);
+                            AlertProfileService.instance
+                                .updateCategoryDefault(primaryCatId, tier);
                           },
                         );
                       },
@@ -1363,17 +1485,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           const SizedBox(width: 8),
                           StitchSeverityPickerPill(
-                            tier: profile.categoryDefaults[cat.id] ?? feed.defaultLevel,
+                            tier: profile.categoryDefaults[cat.id] ??
+                                feed.defaultLevel,
                             compact: true,
                             onTap: () {
                               showStitchTierPickerSheet(
                                 context: context,
                                 title: '${cat.label} — Level',
-                                current: profile.categoryDefaults[cat.id] ?? feed.defaultLevel,
+                                current: profile.categoryDefaults[cat.id] ??
+                                    feed.defaultLevel,
                                 allowInherit: false,
                                 onSelect: (tier) {
                                   if (tier == null) return;
-                                  AlertProfileService.instance.updateCategoryDefault(cat.id, tier);
+                                  AlertProfileService.instance
+                                      .updateCategoryDefault(cat.id, tier);
                                 },
                               );
                             },
@@ -1395,7 +1520,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Expanded(
                         child: StitchParamTile(
                           label: 'Default Tier',
-                          value: StitchSeverityPickerPill.tierLabel(feed.defaultLevel),
+                          value: StitchSeverityPickerPill.tierLabel(
+                              feed.defaultLevel),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1432,7 +1558,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.bedtime_outlined, size: 18, color: MissionControlTheme.primary),
+                  const Icon(Icons.bedtime_outlined,
+                      size: 18, color: MissionControlTheme.primary),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Row(
@@ -1448,8 +1575,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         SizedBox(width: 4),
                         StitchHelpButton(
                           title: 'Quiet Hours & Snooze',
-                          description: 'Temporarily quiet non-urgent notifications overnight or pause routine alerts for a few hours.',
-                          helpText: 'Levels listed under Bypass continue to alert normally during your quiet window.',
+                          description:
+                              'Temporarily quiet non-urgent notifications overnight or pause routine alerts for a few hours.',
+                          helpText:
+                              'Levels listed under Bypass continue to alert normally during your quiet window.',
                         ),
                       ],
                     ),
@@ -1457,21 +1586,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Switch(
                     value: qh.enabled,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onChanged: (v) => SettingsStore.instance.updateQuietHours(qh.copyWith(enabled: v)),
+                    onChanged: (v) => SettingsStore.instance
+                        .updateQuietHours(qh.copyWith(enabled: v)),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: StitchParamTile(label: 'Window', value: '${qh.startTime}–${qh.endTime}')),
+                  Expanded(
+                      child: StitchParamTile(
+                          label: 'Window',
+                          value: '${qh.startTime}–${qh.endTime}')),
                   const SizedBox(width: 8),
                   Expanded(
                     child: StitchParamTile(
                       label: 'Bypass',
                       value: qh.bypassLevels.isEmpty
                           ? 'None'
-                          : qh.bypassLevels.map((l) => l.displayName).join(', '),
+                          : qh.bypassLevels
+                              .map((l) => l.displayName)
+                              .join(', '),
                     ),
                   ),
                 ],

@@ -84,7 +84,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, _ResetScope.entireProfile),
-            style: TextButton.styleFrom(foregroundColor: MissionControlTheme.alertRed),
+            style: TextButton.styleFrom(
+                foregroundColor: MissionControlTheme.alertRed),
             child: const Text('Reset Entire Profile'),
           ),
           ElevatedButton(
@@ -102,7 +103,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
     final bool synced;
     if (isFullReset) {
       synced = await AlertProfileService.instance.resetToDefaults();
-      await NotificationService.instance.syncAndroidChannels(AlertProfileService.instance.profile);
+      await NotificationService.instance
+          .syncAndroidChannels(AlertProfileService.instance.profile);
     } else {
       synced = await AlertProfileService.instance.resetRoutingOnly();
     }
@@ -128,15 +130,18 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
           isFullReset
               ? 'Entire alert profile reset to defaults'
               : 'Routing reset to defaults (tier sounds kept)',
-          style: const TextStyle(color: MissionControlTheme.textMain, fontSize: 13),
+          style: const TextStyle(
+              color: MissionControlTheme.textMain, fontSize: 13),
         ),
         action: SnackBarAction(
           label: 'UNDO',
           textColor: MissionControlTheme.accentBlue,
           onPressed: () async {
-            final restored = await AlertProfileService.instance.updateProfile(previousProfile);
+            final restored = await AlertProfileService.instance
+                .updateProfile(previousProfile);
             if (isFullReset) {
-              await NotificationService.instance.syncAndroidChannels(previousProfile);
+              await NotificationService.instance
+                  .syncAndroidChannels(previousProfile);
             }
             if (!restored && mounted) {
               _notifyIfSyncFailed(false);
@@ -151,18 +156,22 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
     if (!synced && mounted) {
       showProfileSyncFailureSnackBar(
         context,
-        onRetry: () => AlertProfileService.instance.updateProfile(AlertProfileService.instance.profile),
+        onRetry: () => AlertProfileService.instance
+            .updateProfile(AlertProfileService.instance.profile),
       );
     }
   }
 
-  Future<void> _updateCategoryDefault(String categoryId, AlertTierKey tierKey) async {
-    final synced = await AlertProfileService.instance.updateCategoryDefault(categoryId, tierKey);
+  Future<void> _updateCategoryDefault(
+      String categoryId, AlertTierKey tierKey) async {
+    final synced = await AlertProfileService.instance
+        .updateCategoryDefault(categoryId, tierKey);
     _notifyIfSyncFailed(synced);
   }
 
   Future<void> _setEventOverride(String eventKey, AlertTierKey? tierKey) async {
-    final synced = await AlertProfileService.instance.setEventOverride(eventKey, tierKey);
+    final synced =
+        await AlertProfileService.instance.setEventOverride(eventKey, tierKey);
     _notifyIfSyncFailed(synced);
   }
 
@@ -203,8 +212,10 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
           var totalMatchingChildEvents = 0;
 
           for (final cat in EventRoutingCatalog.categories) {
-            final catTier = profile.categoryDefaults[cat.id] ?? AlertTierKey.standard;
-            final catMatchesQuery = q.isEmpty || cat.label.toLowerCase().contains(q);
+            final catTier =
+                profile.categoryDefaults[cat.id] ?? AlertTierKey.standard;
+            final catMatchesQuery =
+                q.isEmpty || cat.label.toLowerCase().contains(q);
 
             if (cat.events.isEmpty) {
               if (catMatchesQuery && _matchesFilterTier(catTier, false)) {
@@ -218,7 +229,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
             }
 
             final matchingEvents = cat.events.where((ev) {
-              final matchesEventQuery = catMatchesQuery || ev.label.toLowerCase().contains(q);
+              final matchesEventQuery =
+                  catMatchesQuery || ev.label.toLowerCase().contains(q);
               if (!matchesEventQuery) return false;
               final effectiveTier = profile.eventOverrides[ev.key] ?? catTier;
               final isOverridden = profile.eventOverrides.containsKey(ev.key);
@@ -254,7 +266,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                             },
                           )
                         : null,
-                    hintText: 'Search hazard categories or events (e.g. Tornado, SPC)...',
+                    hintText:
+                        'Search hazard categories or events (e.g. Tornado, SPC)...',
                     isDense: true,
                     filled: true,
                     fillColor: MissionControlTheme.surfaceDark,
@@ -265,7 +278,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
               ),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 child: Row(
                   children: [
                     for (final entry in const [
@@ -278,7 +292,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
-                          label: Text(entry.$2, style: const TextStyle(fontSize: 12)),
+                          label: Text(entry.$2,
+                              style: const TextStyle(fontSize: 12)),
                           selected: _filter == entry.$1,
                           onSelected: (_) => setState(() => _filter = entry.$1),
                         ),
@@ -322,7 +337,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                               const SizedBox(height: 16),
                               OutlinedButton.icon(
                                 onPressed: _clearFilters,
-                                icon: const Icon(Icons.filter_alt_off, size: 16),
+                                icon:
+                                    const Icon(Icons.filter_alt_off, size: 16),
                                 label: const Text('Clear Filters'),
                               ),
                             ],
@@ -331,11 +347,15 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                       )
                     : ListView.builder(
                         padding: const EdgeInsets.all(12),
-                        itemCount: entries.length + (q.isNotEmpty && totalEventsInMatchedCategories > 0 ? 1 : 0),
+                        itemCount: entries.length +
+                            (q.isNotEmpty && totalEventsInMatchedCategories > 0
+                                ? 1
+                                : 0),
                         itemBuilder: (context, idx) {
                           if (idx == entries.length) {
                             return Padding(
-                              padding: const EdgeInsets.only(top: 6, bottom: 20),
+                              padding:
+                                  const EdgeInsets.only(top: 6, bottom: 20),
                               child: Text(
                                 "Showing $totalMatchingChildEvents of $totalEventsInMatchedCategories events matching '${_search.trim()}'",
                                 textAlign: TextAlign.center,
@@ -350,56 +370,88 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                           final cat = entry.category;
                           final catTier = entry.categoryTier;
                           final visibleEvents = entry.matchingEvents;
-                          final catalog = SettingsStore.instance.feedCatalogNotifier.value;
+                          final catalog =
+                              SettingsStore.instance.feedCatalogNotifier.value;
                           final catGuide = catalog.feedGuide(cat.id);
                           return Card(
                             color: MissionControlTheme.surfaceCardStitch,
                             margin: const EdgeInsets.only(bottom: 8),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-                              side: const BorderSide(color: MissionControlTheme.borderHairline),
+                              borderRadius: BorderRadius.circular(
+                                  AppThemeTokens.radiusXl),
+                              side: const BorderSide(
+                                  color: MissionControlTheme.borderHairline),
                             ),
                             child: cat.events.isEmpty
                                 ? ListTile(
                                     title: Row(
                                       children: [
                                         Flexible(
-                                          child: Text(cat.label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                          child: Text(cat.label,
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13)),
                                         ),
                                         const SizedBox(width: 4),
                                         StitchHelpButton(
-                                          title: catGuide?.plainLabel.isNotEmpty == true ? catGuide!.plainLabel : cat.label,
-                                          description: catGuide?.description.isNotEmpty == true ? catGuide!.description : cat.subtitle,
+                                          title:
+                                              catGuide?.plainLabel.isNotEmpty ==
+                                                      true
+                                                  ? catGuide!.plainLabel
+                                                  : cat.label,
+                                          description: catGuide?.description
+                                                      .isNotEmpty ==
+                                                  true
+                                              ? catGuide!.description
+                                              : cat.subtitle,
                                           helpText: catGuide?.helpText,
                                         ),
                                       ],
                                     ),
-                                    subtitle: Text(cat.subtitle, style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim)),
+                                    subtitle: Text(cat.subtitle,
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            color:
+                                                MissionControlTheme.textDim)),
                                     trailing: _tierPill(catTier, () {
                                       _pickTierSheet(
                                         title: '${cat.label} — Default Tier',
                                         current: catTier,
                                         allowInherit: false,
                                         onSelect: (t) {
-                                          if (t != null) _updateCategoryDefault(cat.id, t);
+                                          if (t != null) {
+                                            _updateCategoryDefault(cat.id, t);
+                                          }
                                         },
                                       );
                                     }),
                                   )
                                 : ExpansionTile(
-                                    key: ValueKey('${cat.id}_expanded_$isFiltering'),
+                                    key: ValueKey(
+                                        '${cat.id}_expanded_$isFiltering'),
                                     initiallyExpanded: isFiltering,
                                     shape: const Border(),
                                     collapsedShape: const Border(),
                                     title: Row(
                                       children: [
                                         Flexible(
-                                          child: Text(cat.label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                          child: Text(cat.label,
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13)),
                                         ),
                                         const SizedBox(width: 4),
                                         StitchHelpButton(
-                                          title: catGuide?.plainLabel.isNotEmpty == true ? catGuide!.plainLabel : cat.label,
-                                          description: catGuide?.description.isNotEmpty == true ? catGuide!.description : cat.subtitle,
+                                          title:
+                                              catGuide?.plainLabel.isNotEmpty ==
+                                                      true
+                                                  ? catGuide!.plainLabel
+                                                  : cat.label,
+                                          description: catGuide?.description
+                                                      .isNotEmpty ==
+                                                  true
+                                              ? catGuide!.description
+                                              : cat.subtitle,
                                           helpText: catGuide?.helpText,
                                         ),
                                       ],
@@ -408,15 +460,20 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                       isFiltering
                                           ? '${visibleEvents.length} matching ${visibleEvents.length == 1 ? 'event' : 'events'}'
                                           : cat.subtitle,
-                                      style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          color: MissionControlTheme.textDim),
                                     ),
                                     trailing: _tierPill(catTier, () {
                                       _pickTierSheet(
-                                        title: '${cat.label} — Category Default',
+                                        title:
+                                            '${cat.label} — Category Default',
                                         current: catTier,
                                         allowInherit: false,
                                         onSelect: (t) {
-                                          if (t != null) _updateCategoryDefault(cat.id, t);
+                                          if (t != null) {
+                                            _updateCategoryDefault(cat.id, t);
+                                          }
                                         },
                                       );
                                     }),
@@ -424,19 +481,31 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                       for (final ev in visibleEvents)
                                         Builder(
                                           builder: (_) {
-                                            final evGuide = catalog.eventGuide(ev.key);
+                                            final evGuide =
+                                                catalog.eventGuide(ev.key);
                                             return ListTile(
                                               dense: true,
-                                              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                                              contentPadding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 20),
                                               title: Row(
                                                 children: [
                                                   Flexible(
-                                                    child: Text(ev.label, style: const TextStyle(fontSize: 13)),
+                                                    child: Text(ev.label,
+                                                        style: const TextStyle(
+                                                            fontSize: 13)),
                                                   ),
                                                   const SizedBox(width: 4),
                                                   StitchHelpButton(
-                                                    title: evGuide?.plainLabel.isNotEmpty == true ? evGuide!.plainLabel : ev.label,
-                                                    description: evGuide?.description.isNotEmpty == true
+                                                    title: evGuide?.plainLabel
+                                                                .isNotEmpty ==
+                                                            true
+                                                        ? evGuide!.plainLabel
+                                                        : ev.label,
+                                                    description: evGuide
+                                                                ?.description
+                                                                .isNotEmpty ==
+                                                            true
                                                         ? evGuide!.description
                                                         : 'Controls the alert level for ${ev.label} notices at your tracked locations.',
                                                     helpText: evGuide?.helpText,
@@ -444,22 +513,33 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                                 ],
                                               ),
                                               subtitle: Text(
-                                                profile.eventOverrides.containsKey(ev.key)
+                                                profile.eventOverrides
+                                                        .containsKey(ev.key)
                                                     ? 'Custom override'
                                                     : 'Inherits ${catTier.displayName}',
-                                                style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+                                                style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: MissionControlTheme
+                                                        .textDim),
                                               ),
                                               trailing: _tierPill(
-                                                profile.eventOverrides[ev.key] ?? catTier,
+                                                profile.eventOverrides[
+                                                        ev.key] ??
+                                                    catTier,
                                                 () {
                                                   _pickTierSheet(
                                                     title: ev.label,
-                                                    current: profile.eventOverrides[ev.key],
+                                                    current: profile
+                                                        .eventOverrides[ev.key],
                                                     allowInherit: true,
-                                                    onSelect: (t) => _setEventOverride(ev.key, t),
+                                                    onSelect: (t) =>
+                                                        _setEventOverride(
+                                                            ev.key, t),
                                                   );
                                                 },
-                                                isOverride: profile.eventOverrides.containsKey(ev.key),
+                                                isOverride: profile
+                                                    .eventOverrides
+                                                    .containsKey(ev.key),
                                               ),
                                             );
                                           },
@@ -477,7 +557,8 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
     );
   }
 
-  Widget _tierPill(AlertTierKey key, VoidCallback onTap, {bool isOverride = false}) {
+  Widget _tierPill(AlertTierKey key, VoidCallback onTap,
+      {bool isOverride = false}) {
     return StitchSeverityPickerPill(
       tier: key,
       onTap: onTap,

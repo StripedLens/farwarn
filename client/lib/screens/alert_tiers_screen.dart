@@ -80,7 +80,8 @@ class AlertTiersScreen extends StatefulWidget {
   State<AlertTiersScreen> createState() => _AlertTiersScreenState();
 }
 
-class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBindingObserver {
+class _AlertTiersScreenState extends State<AlertTiersScreen>
+    with WidgetsBindingObserver {
   DeviceAlertPermissions _perms = const DeviceAlertPermissions();
   AlertTierKey? _testingTier;
   final Map<AlertTierKey, double> _draftVolumes = {};
@@ -116,7 +117,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
   }
 
   void _onSirenChanged() {
-    if (!NotificationService.instance.isSirenPlaying.value && _testingTier != null && mounted) {
+    if (!NotificationService.instance.isSirenPlaying.value &&
+        _testingTier != null &&
+        mounted) {
       setState(() => _testingTier = null);
     }
   }
@@ -128,13 +131,15 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
 
   Future<bool> _saveTier(AlertTierKey key, AlertTierConfig updated) async {
     final synced = await AlertProfileService.instance.updateTier(key, updated);
-    await NotificationService.instance.syncAndroidChannels(AlertProfileService.instance.profile);
+    await NotificationService.instance
+        .syncAndroidChannels(AlertProfileService.instance.profile);
     if (!synced && mounted) {
       showProfileSyncFailureSnackBar(
         context,
         onRetry: () => SettingsStore.instance.hasPendingAlertPatches
             ? SettingsStore.instance.flushPendingAlertPatches()
-            : AlertProfileService.instance.updateProfile(AlertProfileService.instance.profile),
+            : AlertProfileService.instance
+                .updateProfile(AlertProfileService.instance.profile),
       );
     }
     return synced;
@@ -143,11 +148,13 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
   Future<bool> _applyPreset(AlertProfilePreset preset) async {
     final next = AlertProfileService.instance.profile.applyPreset(preset);
     final synced = await AlertProfileService.instance.updateProfile(next);
-    await NotificationService.instance.syncAndroidChannels(AlertProfileService.instance.profile);
+    await NotificationService.instance
+        .syncAndroidChannels(AlertProfileService.instance.profile);
     if (!synced && mounted) {
       showProfileSyncFailureSnackBar(
         context,
-        onRetry: () => AlertProfileService.instance.updateProfile(AlertProfileService.instance.profile),
+        onRetry: () => AlertProfileService.instance
+            .updateProfile(AlertProfileService.instance.profile),
       );
     }
     return synced;
@@ -182,7 +189,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
     if (parts.length != 2) return fallback;
     final h = int.tryParse(parts[0]);
     final m = int.tryParse(parts[1]);
-    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+      return fallback;
+    }
     return TimeOfDay(hour: h, minute: m);
   }
 
@@ -190,16 +199,21 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
     return '${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _pickQuietTime(QuietHoursConfig qh, {required bool isStart}) async {
+  Future<void> _pickQuietTime(QuietHoursConfig qh,
+      {required bool isStart}) async {
     final initial = _parseTimeOfDay(
       isStart ? qh.startTime : qh.endTime,
-      isStart ? const TimeOfDay(hour: 22, minute: 0) : const TimeOfDay(hour: 7, minute: 0),
+      isStart
+          ? const TimeOfDay(hour: 22, minute: 0)
+          : const TimeOfDay(hour: 7, minute: 0),
     );
     final picked = await showTimePicker(context: context, initialTime: initial);
     if (picked == null) return;
     final formatted = _toWireTime(picked);
     await SettingsStore.instance.updateQuietHours(
-      isStart ? qh.copyWith(startTime: formatted) : qh.copyWith(endTime: formatted),
+      isStart
+          ? qh.copyWith(startTime: formatted)
+          : qh.copyWith(endTime: formatted),
     );
   }
 
@@ -210,7 +224,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
       backgroundColor: MissionControlTheme.surfaceCardStitch,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppThemeTokens.radiusXl)),
+        borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppThemeTokens.radiusXl)),
       ),
       builder: (sheetContext) {
         return SafeArea(
@@ -237,14 +252,16 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, size: 20, color: MissionControlTheme.textSecondary),
+                        icon: const Icon(Icons.close,
+                            size: 20, color: MissionControlTheme.textSecondary),
                         onPressed: () => Navigator.of(sheetContext).pop(),
                         tooltip: 'Close',
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: MissionControlTheme.borderHairline),
+                const Divider(
+                    height: 1, color: MissionControlTheme.borderHairline),
                 Flexible(
                   child: ListView.builder(
                     shrinkWrap: true,
@@ -266,14 +283,16 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                           opt.label,
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                            fontWeight:
+                                isSelected ? FontWeight.w600 : FontWeight.w400,
                             color: isSelected
                                 ? MissionControlTheme.textPrimary
                                 : MissionControlTheme.textSecondary,
                           ),
                         ),
                         trailing: isSelected
-                            ? const Icon(Icons.check, size: 18, color: MissionControlTheme.primary)
+                            ? const Icon(Icons.check,
+                                size: 18, color: MissionControlTheme.primary)
                             : null,
                         onTap: () => Navigator.of(sheetContext).pop(opt.value),
                       );
@@ -295,10 +314,12 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
     final detected = DeviceTimeZoneDetector.detect();
     if (detected == null || detected.isEmpty) {
       if (mounted) {
-        final fallbackLabel = labelForTimeZone(SettingsStore.instance.timeZoneNotifier.value);
+        final fallbackLabel =
+            labelForTimeZone(SettingsStore.instance.timeZoneNotifier.value);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Unable to detect a supported device timezone. Keeping $fallbackLabel.'),
+            content: Text(
+                'Unable to detect a supported device timezone. Keeping $fallbackLabel.'),
           ),
         );
       }
@@ -327,7 +348,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
     if (pickedUri != null && pickedUri.isNotEmpty) {
       final synced = await _saveTier(
         key,
-        tier.copyWith(soundType: SoundSourceType.custom, customSoundUri: pickedUri),
+        tier.copyWith(
+            soundType: SoundSourceType.custom, customSoundUri: pickedUri),
       );
       if (synced && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -400,7 +422,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                 color: MissionControlTheme.surfaceCardStitch,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-                  side: const BorderSide(color: MissionControlTheme.borderHairline),
+                  side: const BorderSide(
+                      color: MissionControlTheme.borderHairline),
                 ),
                 child: ListTile(
                   leading: Container(
@@ -408,20 +431,26 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                     height: 36,
                     decoration: BoxDecoration(
                       color: MissionControlTheme.primarySoft,
-                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusLg),
                     ),
-                    child: const Icon(Icons.alt_route, size: 20, color: MissionControlTheme.primary),
+                    child: const Icon(Icons.alt_route,
+                        size: 20, color: MissionControlTheme.primary),
                   ),
-                  title: const Text('Configure Per-Event Alert Tiers', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  title: const Text('Configure Per-Event Alert Tiers',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
                   subtitle: Text(
                     '${profile.categoryDefaults.length} categories • ${profile.eventOverrides.length} event overrides',
-                    style: const TextStyle(fontSize: 12, color: MissionControlTheme.textDim),
+                    style: const TextStyle(
+                        fontSize: 12, color: MissionControlTheme.textDim),
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const EventRoutingScreen()),
+                      MaterialPageRoute(
+                          builder: (_) => const EventRoutingScreen()),
                     );
                   },
                 ),
@@ -431,11 +460,20 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                 padding: EdgeInsets.symmetric(horizontal: 4),
                 child: Text(
                   'Customize Tiers',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: MissionControlTheme.textDim, letterSpacing: 0.4),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: MissionControlTheme.textDim,
+                      letterSpacing: 0.4),
                 ),
               ),
               const SizedBox(height: 8),
-              for (final key in [AlertTierKey.critical, AlertTierKey.urgent, AlertTierKey.standard, AlertTierKey.subtle])
+              for (final key in [
+                AlertTierKey.critical,
+                AlertTierKey.urgent,
+                AlertTierKey.standard,
+                AlertTierKey.subtle
+              ])
                 _buildTierCard(key, profile.tiers[key]!),
               const SizedBox(height: 12),
               _buildFourLineSummaryCard(profile),
@@ -445,17 +483,23 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                 builder: (_, rollup, __) => Card(
                   color: MissionControlTheme.surfaceCardStitch,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-                    side: const BorderSide(color: MissionControlTheme.borderHairline),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusXl),
+                    side: const BorderSide(
+                        color: MissionControlTheme.borderHairline),
                   ),
                   child: SwitchListTile(
-                    title: const Text('Collapse 100%-Impacted Groups', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    title: const Text('Collapse 100%-Impacted Groups',
+                        style: TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w600)),
                     subtitle: const Text(
                       'Display rollup only — any impacted site always triggers an alert.',
-                      style: TextStyle(fontSize: 12, color: MissionControlTheme.textDim),
+                      style: TextStyle(
+                          fontSize: 12, color: MissionControlTheme.textDim),
                     ),
                     value: rollup,
-                    onChanged: (v) => SettingsStore.instance.updateDisplayRollup(v),
+                    onChanged: (v) =>
+                        SettingsStore.instance.updateDisplayRollup(v),
                   ),
                 ),
               ),
@@ -487,13 +531,17 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
           builder: (_, lastSyncedAt, __) {
             final isPending = syncState == SettingsSyncState.pendingSync;
             final isSyncing = syncState == SettingsSyncState.syncing;
-            final accentColor = isPending ? MissionControlTheme.alertAmber : MissionControlTheme.primary;
+            final accentColor = isPending
+                ? MissionControlTheme.alertAmber
+                : MissionControlTheme.primary;
             final iconData = isPending
                 ? Icons.cloud_off_outlined
                 : (isSyncing ? Icons.sync : Icons.cloud_done_outlined);
             final statusText = isPending
                 ? 'Pending sync · Saved on this device'
-                : (isSyncing ? 'Syncing to account...' : _formatSyncTimestamp(lastSyncedAt));
+                : (isSyncing
+                    ? 'Syncing to account...'
+                    : _formatSyncTimestamp(lastSyncedAt));
 
             return Container(
               key: const Key('alert_tiers_sync_status_bar'),
@@ -517,25 +565,33 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: isPending ? MissionControlTheme.alertAmber : MissionControlTheme.textSecondary,
+                        color: isPending
+                            ? MissionControlTheme.alertAmber
+                            : MissionControlTheme.textSecondary,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Material(
                     color: MissionControlTheme.surfaceElevated,
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusMd),
                     child: InkWell(
                       key: const Key('alert_tiers_sync_now_button'),
-                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusMd),
                       onTap: isSyncing
                           ? null
                           : () {
-                              final isAdmin = AuthService.instance.currentUser?.role == 'admin';
-                              unawaited(SettingsStore.instance.syncAll(isAdmin: isAdmin));
+                              final isAdmin =
+                                  AuthService.instance.currentUser?.role ==
+                                      'admin';
+                              unawaited(SettingsStore.instance
+                                  .syncAll(isAdmin: isAdmin));
                             },
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -567,12 +623,18 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
     return ValueListenableBuilder<UserContactsSettings>(
       valueListenable: SettingsStore.instance.contactsNotifier,
       builder: (_, contacts, __) {
-        final levels = [AlertTierKey.critical, AlertTierKey.urgent, AlertTierKey.standard, AlertTierKey.subtle];
+        final levels = [
+          AlertTierKey.critical,
+          AlertTierKey.urgent,
+          AlertTierKey.standard,
+          AlertTierKey.subtle
+        ];
         return Card(
           color: MissionControlTheme.surfaceCardStitch,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            side: BorderSide(color: MissionControlTheme.primary.withValues(alpha: 0.4)),
+            side: BorderSide(
+                color: MissionControlTheme.primary.withValues(alpha: 0.4)),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -586,18 +648,27 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         children: [
                           Text(
                             'LIVE ROUTING SUMMARY',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: MissionControlTheme.textSubtle, letterSpacing: 0.9),
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: MissionControlTheme.textSubtle,
+                                letterSpacing: 0.9),
                           ),
                           SizedBox(width: 4),
                           StitchHelpButton(
                             title: 'Live Routing Summary',
-                            description: 'Shows which delivery channels receive alerts at each urgency level for your tracked locations.',
-                            helpText: 'Critical, Urgent, Standard, and Notice levels each route to the app plus any external channels you enable.',
+                            description:
+                                'Shows which delivery channels receive alerts at each urgency level for your tracked locations.',
+                            helpText:
+                                'Critical, Urgent, Standard, and Notice levels each route to the app plus any external channels you enable.',
                           ),
                         ],
                       ),
                     ),
-                    StitchStatusPill(label: '4-level', tone: StitchPillTone.primary, monospace: true),
+                    StitchStatusPill(
+                        label: '4-level',
+                        tone: StitchPillTone.primary,
+                        monospace: true),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -629,7 +700,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         Expanded(
                           child: Text(
                             _summaryChannelsFor(lvl, contacts),
-                            style: MissionControlTheme.monoStyle(fontSize: 11, color: MissionControlTheme.textSecondary),
+                            style: MissionControlTheme.monoStyle(
+                                fontSize: 11,
+                                color: MissionControlTheme.textSecondary),
                           ),
                         ),
                       ],
@@ -674,7 +747,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
           children: [
             Row(
               children: [
-                const Icon(Icons.smartphone, size: 18, color: MissionControlTheme.textSecondary),
+                const Icon(Icons.smartphone,
+                    size: 18, color: MissionControlTheme.textSecondary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: ValueListenableBuilder<String>(
@@ -682,21 +756,24 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                     builder: (_, label, __) => Text(
                       label,
                       key: const Key('this_device_label'),
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
                 IconButton(
                   key: const Key('edit_device_label_button'),
-                  icon: const Icon(Icons.edit, size: 18, color: MissionControlTheme.textSecondary),
+                  icon: const Icon(Icons.edit,
+                      size: 18, color: MissionControlTheme.textSecondary),
                   tooltip: 'Edit device name',
                   visualDensity: VisualDensity.compact,
                   onPressed: _showEditDeviceLabelDialog,
                 ),
               ],
             ),
-            const Divider(height: 16, color: MissionControlTheme.borderHairline),
+            const Divider(
+                height: 16, color: MissionControlTheme.borderHairline),
             ValueListenableBuilder<bool>(
               valueListenable: PushService.instance.devicePushEnabled,
               builder: (_, enabled, __) => ValueListenableBuilder<String>(
@@ -709,13 +786,16 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         children: [
                           const Text(
                             'Push Notifications on This Device',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                            style: TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.w500),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '$status • Only affects this device',
                             key: const Key('this_device_push_status'),
-                            style: const TextStyle(fontSize: 12, color: MissionControlTheme.textDim),
+                            style: const TextStyle(
+                                fontSize: 12,
+                                color: MissionControlTheme.textDim),
                           ),
                         ],
                       ),
@@ -724,7 +804,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                     Switch(
                       key: const Key('this_device_push_switch'),
                       value: enabled,
-                      onChanged: (v) => PushService.instance.setDevicePushEnabled(v),
+                      onChanged: (v) =>
+                          PushService.instance.setDevicePushEnabled(v),
                     ),
                   ],
                 ),
@@ -773,15 +854,18 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         color: Colors.transparent,
                         child: InkWell(
                           key: Key('preset_${preset.name}'),
-                          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                          borderRadius:
+                              BorderRadius.circular(AppThemeTokens.radiusMd),
                           onTap: () => _applyPreset(preset),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 8, horizontal: 6),
                             decoration: BoxDecoration(
                               color: activePreset == preset
                                   ? MissionControlTheme.primary
                                   : Colors.transparent,
-                              borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                              borderRadius: BorderRadius.circular(
+                                  AppThemeTokens.radiusMd),
                             ),
                             child: Text(
                               preset.label,
@@ -790,7 +874,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
-                                fontWeight: activePreset == preset ? FontWeight.w700 : FontWeight.w500,
+                                fontWeight: activePreset == preset
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                                 color: activePreset == preset
                                     ? Colors.white
                                     : MissionControlTheme.textSecondary,
@@ -807,9 +893,13 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
             Text(
               caption,
               key: const Key('preset_caption_text'),
-              style: const TextStyle(fontSize: 12, color: MissionControlTheme.textDim, height: 1.35),
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: MissionControlTheme.textDim,
+                  height: 1.35),
             ),
-            const Divider(height: 22, color: MissionControlTheme.borderHairline),
+            const Divider(
+                height: 22, color: MissionControlTheme.borderHairline),
             ValueListenableBuilder<QuietHoursConfig>(
               valueListenable: SettingsStore.instance.quietHoursNotifier,
               builder: (_, qh, __) {
@@ -822,13 +912,15 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                           child: Text(
                             'Quiet Hours (${_formatTimeLabel(qh.startTime)} – ${_formatTimeLabel(qh.endTime)})',
                             key: const Key('quiet_hours_window_label'),
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                            style: const TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.w500),
                           ),
                         ),
                         Switch(
                           key: const Key('quiet_hours_switch'),
                           value: qh.enabled,
-                          onChanged: (v) => SettingsStore.instance.updateQuietHours(qh.copyWith(enabled: v)),
+                          onChanged: (v) => SettingsStore.instance
+                              .updateQuietHours(qh.copyWith(enabled: v)),
                         ),
                       ],
                     ),
@@ -840,21 +932,27 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         children: [
                           ActionChip(
                             key: const Key('quiet_hours_start_chip'),
-                            avatar: const Icon(Icons.bedtime_outlined, size: 15),
-                            label: Text('Start: ${_formatTimeLabel(qh.startTime)}', style: const TextStyle(fontSize: 11)),
+                            avatar:
+                                const Icon(Icons.bedtime_outlined, size: 15),
+                            label: Text(
+                                'Start: ${_formatTimeLabel(qh.startTime)}',
+                                style: const TextStyle(fontSize: 11)),
                             onPressed: () => _pickQuietTime(qh, isStart: true),
                           ),
                           ActionChip(
                             key: const Key('quiet_hours_end_chip'),
-                            avatar: const Icon(Icons.wb_sunny_outlined, size: 15),
-                            label: Text('End: ${_formatTimeLabel(qh.endTime)}', style: const TextStyle(fontSize: 11)),
+                            avatar:
+                                const Icon(Icons.wb_sunny_outlined, size: 15),
+                            label: Text('End: ${_formatTimeLabel(qh.endTime)}',
+                                style: const TextStyle(fontSize: 11)),
                             onPressed: () => _pickQuietTime(qh, isStart: false),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
                       ValueListenableBuilder<String>(
-                        valueListenable: SettingsStore.instance.timeZoneNotifier,
+                        valueListenable:
+                            SettingsStore.instance.timeZoneNotifier,
                         builder: (_, currentTz, __) {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -871,35 +969,47 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                               Material(
                                 color: Colors.transparent,
                                 child: InkWell(
-                                  key: const Key('quiet_hours_timezone_selector'),
-                                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-                                  onTap: () => _pickQuietHoursTimeZone(currentTz),
+                                  key: const Key(
+                                      'quiet_hours_timezone_selector'),
+                                  borderRadius: BorderRadius.circular(
+                                      AppThemeTokens.radiusMd),
+                                  onTap: () =>
+                                      _pickQuietHoursTimeZone(currentTz),
                                   child: Container(
                                     width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 10),
                                     decoration: BoxDecoration(
                                       color: MissionControlTheme.canvas,
-                                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-                                      border: Border.all(color: MissionControlTheme.borderStrong),
+                                      borderRadius: BorderRadius.circular(
+                                          AppThemeTokens.radiusMd),
+                                      border: Border.all(
+                                          color:
+                                              MissionControlTheme.borderStrong),
                                     ),
                                     child: Row(
                                       children: [
                                         const Icon(
                                           Icons.public,
                                           size: 18,
-                                          color: MissionControlTheme.textSecondary,
+                                          color:
+                                              MissionControlTheme.textSecondary,
                                         ),
                                         const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
                                             labelForTimeZone(currentTz),
-                                            key: const Key('quiet_hours_timezone_value'),
+                                            key: const Key(
+                                                'quiet_hours_timezone_value'),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               fontSize: 13,
-                                              color: MissionControlTheme.textPrimary,
-                                              fontFeatures: [FontFeature.tabularFigures()],
+                                              color: MissionControlTheme
+                                                  .textPrimary,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures()
+                                              ],
                                             ),
                                           ),
                                         ),
@@ -907,7 +1017,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                                         const Icon(
                                           Icons.expand_more,
                                           size: 18,
-                                          color: MissionControlTheme.textSecondary,
+                                          color:
+                                              MissionControlTheme.textSecondary,
                                         ),
                                       ],
                                     ),
@@ -918,15 +1029,22 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                               Material(
                                 color: Colors.transparent,
                                 child: InkWell(
-                                  key: const Key('quiet_hours_use_device_timezone_button'),
-                                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                                  key: const Key(
+                                      'quiet_hours_use_device_timezone_button'),
+                                  borderRadius: BorderRadius.circular(
+                                      AppThemeTokens.radiusMd),
                                   onTap: _useDeviceTimeZone,
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 6),
                                     decoration: BoxDecoration(
-                                      color: MissionControlTheme.surfaceElevated,
-                                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-                                      border: Border.all(color: MissionControlTheme.borderStrong),
+                                      color:
+                                          MissionControlTheme.surfaceElevated,
+                                      borderRadius: BorderRadius.circular(
+                                          AppThemeTokens.radiusMd),
+                                      border: Border.all(
+                                          color:
+                                              MissionControlTheme.borderStrong),
                                     ),
                                     child: const Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -934,7 +1052,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                                         Icon(
                                           Icons.my_location,
                                           size: 15,
-                                          color: MissionControlTheme.onPrimarySoft,
+                                          color:
+                                              MissionControlTheme.onPrimarySoft,
                                         ),
                                         SizedBox(width: 6),
                                         Text(
@@ -942,7 +1061,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w500,
-                                            color: MissionControlTheme.onPrimarySoft,
+                                            color: MissionControlTheme
+                                                .onPrimarySoft,
                                           ),
                                         ),
                                       ],
@@ -963,45 +1083,73 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                           );
                         },
                       ),
-                      const Divider(height: 22, color: MissionControlTheme.borderHairline),
+                      const Divider(
+                          height: 22,
+                          color: MissionControlTheme.borderHairline),
                       const Text(
                         'Levels allowed to bypass Quiet Hours',
-                        style: TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+                        style: TextStyle(
+                            fontSize: 11, color: MissionControlTheme.textDim),
                       ),
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
-                        children: [AlertTierKey.critical, AlertTierKey.urgent, AlertTierKey.standard, AlertTierKey.subtle].map((lvl) {
+                        children: [
+                          AlertTierKey.critical,
+                          AlertTierKey.urgent,
+                          AlertTierKey.standard,
+                          AlertTierKey.subtle
+                        ].map((lvl) {
                           final selected = qh.bypassLevels.contains(lvl);
                           return FilterChip(
-                            label: Text(lvl.displayName, style: const TextStyle(fontSize: 11)),
+                            label: Text(lvl.displayName,
+                                style: const TextStyle(fontSize: 11)),
                             selected: selected,
                             onSelected: (on) {
-                              final next = List<AlertTierKey>.from(qh.bypassLevels);
+                              final next =
+                                  List<AlertTierKey>.from(qh.bypassLevels);
                               if (on && !next.contains(lvl)) next.add(lvl);
                               if (!on) next.remove(lvl);
-                              SettingsStore.instance.updateQuietHours(qh.copyWith(bypassLevels: next));
+                              SettingsStore.instance.updateQuietHours(
+                                  qh.copyWith(bypassLevels: next));
                             },
                           );
                         }).toList(),
                       ),
                       const SizedBox(height: 8),
                       ValueListenableBuilder<String?>(
-                        valueListenable: SettingsStore.instance.snoozeUntilIsoNotifier,
+                        valueListenable:
+                            SettingsStore.instance.snoozeUntilIsoNotifier,
                         builder: (_, untilIso, __) {
-                          final until = untilIso != null ? DateTime.tryParse(untilIso) : null;
-                          final active = until != null && until.isAfter(DateTime.now());
+                          final until = untilIso != null
+                              ? DateTime.tryParse(untilIso)
+                              : null;
+                          final active =
+                              until != null && until.isAfter(DateTime.now());
                           return Wrap(
                             spacing: 6,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              const Text('Snooze:', style: TextStyle(fontSize: 11, color: MissionControlTheme.textDim)),
-                              ActionChip(label: const Text('1h', style: TextStyle(fontSize: 11)), onPressed: () => SettingsStore.instance.setSnoozeHours(1)),
-                              ActionChip(label: const Text('4h', style: TextStyle(fontSize: 11)), onPressed: () => SettingsStore.instance.setSnoozeHours(4)),
+                              const Text('Snooze:',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: MissionControlTheme.textDim)),
                               ActionChip(
-                                label: Text(active ? 'Clear' : 'Off', style: const TextStyle(fontSize: 11)),
-                                onPressed: () => SettingsStore.instance.setSnoozeHours(0),
+                                  label: const Text('1h',
+                                      style: TextStyle(fontSize: 11)),
+                                  onPressed: () =>
+                                      SettingsStore.instance.setSnoozeHours(1)),
+                              ActionChip(
+                                  label: const Text('4h',
+                                      style: TextStyle(fontSize: 11)),
+                                  onPressed: () =>
+                                      SettingsStore.instance.setSnoozeHours(4)),
+                              ActionChip(
+                                label: Text(active ? 'Clear' : 'Off',
+                                    style: const TextStyle(fontSize: 11)),
+                                onPressed: () =>
+                                    SettingsStore.instance.setSnoozeHours(0),
                               ),
                             ],
                           );
@@ -1036,13 +1184,19 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text('All-Clear Notifications', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                          Text('All-Clear Notifications',
+                              style: TextStyle(
+                                  fontSize: 14, fontWeight: FontWeight.bold)),
                           StitchHelpButton(
                             title: 'All-Clear Notifications',
-                            description: 'Controls how you are notified when an active weather or hazard alert for a tracked location expires or ends.',
-                            helpText: 'Use Uniform to apply one alert level to all ended notices, or Per Level to step down based on the original urgency.',
+                            description:
+                                'Controls how you are notified when an active weather or hazard alert for a tracked location expires or ends.',
+                            helpText:
+                                'Use Uniform to apply one alert level to all ended notices, or Per Level to step down based on the original urgency.',
                           ),
-                          StitchStatusPill(label: 'Synced to account', tone: StitchPillTone.primary),
+                          StitchStatusPill(
+                              label: 'Synced to account',
+                              tone: StitchPillTone.primary),
                         ],
                       ),
                     ),
@@ -1050,11 +1204,20 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                       value: ac.mode,
                       underline: const SizedBox.shrink(),
                       items: const [
-                        DropdownMenuItem(value: 'uniform', child: Text('Uniform', style: TextStyle(fontSize: 12))),
-                        DropdownMenuItem(value: 'per_level', child: Text('Per Level', style: TextStyle(fontSize: 12))),
+                        DropdownMenuItem(
+                            value: 'uniform',
+                            child: Text('Uniform',
+                                style: TextStyle(fontSize: 12))),
+                        DropdownMenuItem(
+                            value: 'per_level',
+                            child: Text('Per Level',
+                                style: TextStyle(fontSize: 12))),
                       ],
                       onChanged: (m) {
-                        if (m != null) SettingsStore.instance.updateAllClear(ac.copyWith(mode: m));
+                        if (m != null) {
+                          SettingsStore.instance
+                              .updateAllClear(ac.copyWith(mode: m));
+                        }
                       },
                     ),
                   ],
@@ -1069,30 +1232,47 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                       isDense: true,
                     ),
                     items: AlertTierKey.values
-                        .map((k) => DropdownMenuItem(value: k, child: Text(k.displayName)))
+                        .map((k) => DropdownMenuItem(
+                            value: k, child: Text(k.displayName)))
                         .toList(),
                     onChanged: (k) {
-                      if (k != null) SettingsStore.instance.updateAllClear(ac.copyWith(defaultLevel: k));
+                      if (k != null) {
+                        SettingsStore.instance
+                            .updateAllClear(ac.copyWith(defaultLevel: k));
+                      }
                     },
                   ),
                 ] else ...[
                   const SizedBox(height: 6),
-                  for (final src in [AlertTierKey.critical, AlertTierKey.urgent, AlertTierKey.standard, AlertTierKey.subtle])
+                  for (final src in [
+                    AlertTierKey.critical,
+                    AlertTierKey.urgent,
+                    AlertTierKey.standard,
+                    AlertTierKey.subtle
+                  ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Row(
                         children: [
-                          Expanded(child: Text('When ${src.displayName} ends', style: const TextStyle(fontSize: 12))),
+                          Expanded(
+                              child: Text('When ${src.displayName} ends',
+                                  style: const TextStyle(fontSize: 12))),
                           DropdownButton<AlertTierKey>(
                             value: ac.perLevel[src] ?? ac.defaultLevel,
                             underline: const SizedBox.shrink(),
                             items: AlertTierKey.values
-                                .map((k) => DropdownMenuItem(value: k, child: Text(k.displayName, style: const TextStyle(fontSize: 12))))
+                                .map((k) => DropdownMenuItem(
+                                    value: k,
+                                    child: Text(k.displayName,
+                                        style: const TextStyle(fontSize: 12))))
                                 .toList(),
                             onChanged: (k) {
                               if (k == null) return;
-                              final next = Map<AlertTierKey, AlertTierKey>.from(ac.perLevel)..[src] = k;
-                              SettingsStore.instance.updateAllClear(ac.copyWith(perLevel: next));
+                              final next = Map<AlertTierKey, AlertTierKey>.from(
+                                  ac.perLevel)
+                                ..[src] = k;
+                              SettingsStore.instance
+                                  .updateAllClear(ac.copyWith(perLevel: next));
                             },
                           ),
                         ],
@@ -1123,13 +1303,17 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
           children: [
             Row(
               children: [
-                const Icon(Icons.verified_user_outlined, size: 18, color: MissionControlTheme.accentBlue),
+                const Icon(Icons.verified_user_outlined,
+                    size: 18, color: MissionControlTheme.accentBlue),
                 const SizedBox(width: 8),
                 const Expanded(
-                  child: Text('Notification Permissions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  child: Text('Notification Permissions',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 ),
                 const SizedBox(width: 6),
-                const StitchStatusPill(label: 'This device only', tone: StitchPillTone.neutral),
+                const StitchStatusPill(
+                    label: 'This device only', tone: StitchPillTone.neutral),
                 IconButton(
                   icon: const Icon(Icons.refresh, size: 18),
                   visualDensity: VisualDensity.compact,
@@ -1144,19 +1328,24 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
               runSpacing: 6,
               children: [
                 _permChip('Notifications', _perms.notifications, () async {
-                  final granted = await NotificationService.instance.requestPermissions();
+                  final granted =
+                      await NotificationService.instance.requestPermissions();
                   if (!granted) {
                     await NativeAlarmBridge.openAppNotificationSettings();
                   }
                   await _refreshPermissions();
                 }),
                 if (isAndroid) ...[
-                  _permChip('DND Override', _perms.dndOverride, NativeAlarmBridge.openDndSettings),
-                  _permChip('Lock-Screen Alarm', _perms.fullScreenIntent, NativeAlarmBridge.openFullScreenIntentSettings),
+                  _permChip('DND Override', _perms.dndOverride,
+                      NativeAlarmBridge.openDndSettings),
+                  _permChip('Lock-Screen Alarm', _perms.fullScreenIntent,
+                      NativeAlarmBridge.openFullScreenIntentSettings),
                 ],
                 if (isIos)
                   _permChip(
-                    _perms.criticalAlerts ? 'Critical Alerts' : 'Time-Sensitive Fallback',
+                    _perms.criticalAlerts
+                        ? 'Critical Alerts'
+                        : 'Time-Sensitive Fallback',
                     _perms.criticalAlerts,
                     NativeAlarmBridge.openDndSettings,
                   ),
@@ -1173,7 +1362,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
       avatar: Icon(
         granted ? Icons.check_circle : Icons.warning_amber,
         size: 16,
-        color: granted ? MissionControlTheme.safeGreen : MissionControlTheme.alertYellow,
+        color: granted
+            ? MissionControlTheme.safeGreen
+            : MissionControlTheme.alertYellow,
       ),
       label: Text(label, style: const TextStyle(fontSize: 11)),
       onPressed: onTap,
@@ -1183,7 +1374,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
   Widget _buildTierCard(AlertTierKey key, AlertTierConfig tier) {
     final color = MissionControlTheme.tierColor(key);
     final isTesting = _testingTier == key;
-    final displayVolume = (_draftVolumes[key] ?? tier.overrideVolume).clamp(0.1, 1.0);
+    final displayVolume =
+        (_draftVolumes[key] ?? tier.overrideVolume).clamp(0.1, 1.0);
     final dropdownValue = tier.soundType == SoundSourceType.bundled
         ? tier.soundId
         : '__${tier.soundType.name}__';
@@ -1216,7 +1408,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
               border: Border.all(color: color.withValues(alpha: 0.6)),
             ),
             child: Icon(
-              tier.mode == AlertDeliveryMode.alarm ? Icons.alarm : Icons.notifications_active,
+              tier.mode == AlertDeliveryMode.alarm
+                  ? Icons.alarm
+                  : Icons.notifications_active,
               size: 16,
               color: MissionControlTheme.tierSoftFg(key),
             ),
@@ -1226,16 +1420,22 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
               Expanded(
                 child: Text(
                   '${tier.label.toUpperCase()} TIER',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: MissionControlTheme.tierSoftFg(key), fontSize: 14),
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: MissionControlTheme.tierSoftFg(key),
+                      fontSize: 14),
                 ),
               ),
               StitchHelpButton(
                 title: '${tier.label} Tier',
-                description: 'Customize delivery mode, vibration, Do Not Disturb override, and tone for ${tier.label.toLowerCase()}-level location alerts.',
-                helpText: 'Changes sync across your account and update this device\'s notification behavior.',
+                description:
+                    'Customize delivery mode, vibration, Do Not Disturb override, and tone for ${tier.label.toLowerCase()}-level location alerts.',
+                helpText:
+                    'Changes sync across your account and update this device\'s notification behavior.',
               ),
               const SizedBox(width: 6),
-              const StitchStatusPill(label: 'Synced to account', tone: StitchPillTone.primary),
+              const StitchStatusPill(
+                  label: 'Synced to account', tone: StitchPillTone.primary),
             ],
           ),
           subtitle: Text(
@@ -1243,194 +1443,250 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
             'Vibrate: ${tier.vibrate.name} • '
             '${tier.overrideSilent ? "Override ${(displayVolume * 100).round()}%" : "Respects Silent"} • '
             '${tier.bypassDnd ? "Bypass DND" : "Respects DND"}',
-            style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+            style: const TextStyle(
+                fontSize: 11, color: MissionControlTheme.textDim),
           ),
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        children: [
-          const Divider(),
-          // 1. Delivery Mode
-          Row(
-            children: [
-              const Expanded(child: Text('Delivery Mode', style: TextStyle(fontSize: 13))),
-              SegmentedButton<AlertDeliveryMode>(
-                segments: const [
-                  ButtonSegment(value: AlertDeliveryMode.silent, label: Text('Silent', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: AlertDeliveryMode.notification, label: Text('Notify', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: AlertDeliveryMode.alarm, label: Text('Alarm', style: TextStyle(fontSize: 11))),
-                ],
-                selected: {tier.mode},
-                onSelectionChanged: (s) => _saveTier(key, tier.copyWith(mode: s.first)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // 2. Vibrate Pattern
-          Row(
-            children: [
-              const Expanded(child: Text('Vibration', style: TextStyle(fontSize: 13))),
-              SegmentedButton<VibratePattern>(
-                segments: const [
-                  ButtonSegment(value: VibratePattern.none, label: Text('None', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: VibratePattern.once, label: Text('Once', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: VibratePattern.constant, label: Text('Constant', style: TextStyle(fontSize: 11))),
-                ],
-                selected: {tier.vibrate},
-                onSelectionChanged: (s) => _saveTier(key, tier.copyWith(vibrate: s.first)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          // 3. Override Silent & Volume
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Override Silent Mode & Volume', style: TextStyle(fontSize: 13)),
-            subtitle: const Text('Plays on Alarm stream even if ringer/notification volume is muted', style: TextStyle(fontSize: 11, color: MissionControlTheme.textDim)),
-            value: tier.overrideSilent,
-            onChanged: (v) => _saveTier(key, tier.copyWith(overrideSilent: v)),
-          ),
-          if (tier.overrideSilent)
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          children: [
+            const Divider(),
+            // 1. Delivery Mode
             Row(
               children: [
-                const Icon(Icons.volume_up, size: 18, color: MissionControlTheme.textDim),
+                const Expanded(
+                    child:
+                        Text('Delivery Mode', style: TextStyle(fontSize: 13))),
+                SegmentedButton<AlertDeliveryMode>(
+                  segments: const [
+                    ButtonSegment(
+                        value: AlertDeliveryMode.silent,
+                        label: Text('Silent', style: TextStyle(fontSize: 11))),
+                    ButtonSegment(
+                        value: AlertDeliveryMode.notification,
+                        label: Text('Notify', style: TextStyle(fontSize: 11))),
+                    ButtonSegment(
+                        value: AlertDeliveryMode.alarm,
+                        label: Text('Alarm', style: TextStyle(fontSize: 11))),
+                  ],
+                  selected: {tier.mode},
+                  onSelectionChanged: (s) =>
+                      _saveTier(key, tier.copyWith(mode: s.first)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // 2. Vibrate Pattern
+            Row(
+              children: [
+                const Expanded(
+                    child: Text('Vibration', style: TextStyle(fontSize: 13))),
+                SegmentedButton<VibratePattern>(
+                  segments: const [
+                    ButtonSegment(
+                        value: VibratePattern.none,
+                        label: Text('None', style: TextStyle(fontSize: 11))),
+                    ButtonSegment(
+                        value: VibratePattern.once,
+                        label: Text('Once', style: TextStyle(fontSize: 11))),
+                    ButtonSegment(
+                        value: VibratePattern.constant,
+                        label:
+                            Text('Constant', style: TextStyle(fontSize: 11))),
+                  ],
+                  selected: {tier.vibrate},
+                  onSelectionChanged: (s) =>
+                      _saveTier(key, tier.copyWith(vibrate: s.first)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            // 3. Override Silent & Volume
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Override Silent Mode & Volume',
+                  style: TextStyle(fontSize: 13)),
+              subtitle: const Text(
+                  'Plays on Alarm stream even if ringer/notification volume is muted',
+                  style: TextStyle(
+                      fontSize: 11, color: MissionControlTheme.textDim)),
+              value: tier.overrideSilent,
+              onChanged: (v) =>
+                  _saveTier(key, tier.copyWith(overrideSilent: v)),
+            ),
+            if (tier.overrideSilent)
+              Row(
+                children: [
+                  const Icon(Icons.volume_up,
+                      size: 18, color: MissionControlTheme.textDim),
+                  Expanded(
+                    child: Slider(
+                      value: displayVolume,
+                      min: 0.1,
+                      max: 1.0,
+                      divisions: 9,
+                      label: '${(displayVolume * 100).round()}%',
+                      onChanged: (v) => setState(() => _draftVolumes[key] = v),
+                      onChangeEnd: (v) async {
+                        setState(() => _draftVolumes[key] = v);
+                        await _saveTier(key, tier.copyWith(overrideVolume: v));
+                        if (mounted && _draftVolumes[key] == v) {
+                          setState(() => _draftVolumes.remove(key));
+                        }
+                      },
+                    ),
+                  ),
+                  Text('${(displayVolume * 100).round()}%',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            // 4. Bypass DND
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Bypass Do Not Disturb (DND)',
+                  style: TextStyle(fontSize: 13)),
+              value: tier.bypassDnd,
+              onChanged: (v) => _saveTier(key, tier.copyWith(bypassDnd: v)),
+            ),
+            // 5. Sound Selector
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Text('Sound', style: TextStyle(fontSize: 13)),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Slider(
-                    value: displayVolume,
-                    min: 0.1,
-                    max: 1.0,
-                    divisions: 9,
-                    label: '${(displayVolume * 100).round()}%',
-                    onChanged: (v) => setState(() => _draftVolumes[key] = v),
-                    onChangeEnd: (v) async {
-                      setState(() => _draftVolumes[key] = v);
-                      await _saveTier(key, tier.copyWith(overrideVolume: v));
-                      if (mounted && _draftVolumes[key] == v) {
-                        setState(() => _draftVolumes.remove(key));
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey(
+                        'sound_${key.wire}_${dropdownValue}_${tier.customSoundUri ?? ''}'),
+                    initialValue: dropdownValue,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final tone in BundledToneCatalog.all)
+                        DropdownMenuItem(
+                          value: tone.id,
+                          child: Text('[${tone.category}] ${tone.label}',
+                              style: const TextStyle(fontSize: 12)),
+                        ),
+                      const DropdownMenuItem(
+                          value: '__system__',
+                          child: Text('System Default',
+                              style: TextStyle(fontSize: 12))),
+                      DropdownMenuItem(
+                        value: '__custom__',
+                        child: Text(
+                          customSoundLabel,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      const DropdownMenuItem(
+                          value: '__none__',
+                          child: Text('Silent (No Sound)',
+                              style: TextStyle(fontSize: 12))),
+                    ],
+                    onChanged: (val) async {
+                      if (val == null) return;
+                      if (val == '__system__') {
+                        await _saveTier(key,
+                            tier.copyWith(soundType: SoundSourceType.system));
+                      } else if (val == '__none__') {
+                        await _saveTier(key,
+                            tier.copyWith(soundType: SoundSourceType.none));
+                      } else if (val == '__custom__') {
+                        await _pickCustomSound(key, tier);
+                      } else {
+                        await _saveTier(
+                            key,
+                            tier.copyWith(
+                                soundType: SoundSourceType.bundled,
+                                soundId: val));
                       }
                     },
                   ),
                 ),
-                Text('${(displayVolume * 100).round()}%', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ],
             ),
-          // 4. Bypass DND
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Bypass Do Not Disturb (DND)', style: TextStyle(fontSize: 13)),
-            value: tier.bypassDnd,
-            onChanged: (v) => _saveTier(key, tier.copyWith(bypassDnd: v)),
-          ),
-          // 5. Sound Selector
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              const Text('Sound', style: TextStyle(fontSize: 13)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('sound_${key.wire}_${dropdownValue}_${tier.customSoundUri ?? ''}'),
-                  initialValue: dropdownValue,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final tone in BundledToneCatalog.all)
-                      DropdownMenuItem(
-                        value: tone.id,
-                        child: Text('[${tone.category}] ${tone.label}', style: const TextStyle(fontSize: 12)),
-                      ),
-                    const DropdownMenuItem(value: '__system__', child: Text('System Default', style: TextStyle(fontSize: 12))),
-                    DropdownMenuItem(
-                      value: '__custom__',
-                      child: Text(
-                        customSoundLabel,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                    const DropdownMenuItem(value: '__none__', child: Text('Silent (No Sound)', style: TextStyle(fontSize: 12))),
-                  ],
-                  onChanged: (val) async {
-                    if (val == null) return;
-                    if (val == '__system__') {
-                      await _saveTier(key, tier.copyWith(soundType: SoundSourceType.system));
-                    } else if (val == '__none__') {
-                      await _saveTier(key, tier.copyWith(soundType: SoundSourceType.none));
-                    } else if (val == '__custom__') {
-                      await _pickCustomSound(key, tier);
-                    } else {
-                      await _saveTier(key, tier.copyWith(soundType: SoundSourceType.bundled, soundId: val));
-                    }
-                  },
-                ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'This device only · Fallback: ${BundledToneCatalog.byId(tier.soundId).label}',
+                style: const TextStyle(
+                    fontSize: 11.5, color: MissionControlTheme.textDim),
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'This device only · Fallback: ${BundledToneCatalog.byId(tier.soundId).label}',
-              style: const TextStyle(fontSize: 11.5, color: MissionControlTheme.textDim),
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              OutlinedButton.icon(
-                icon: const Icon(Icons.library_music, size: 16),
-                label: const Text('Pick Custom Sound', style: TextStyle(fontSize: 12)),
-                onPressed: () => _pickCustomSound(key, tier),
-              ),
-              if (!kIsWeb && Platform.isAndroid)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.settings_applications, size: 16),
-                  label: const Text('Device Notification Settings', style: TextStyle(fontSize: 12)),
-                  onPressed: () => NativeAlarmBridge.openChannelSettings(NotificationService.channelIdForTier(key)),
-                ),
-            ],
-          ),
-          // 6. Alarm Auto-Stop Timeout
-          if (tier.mode == AlertDeliveryMode.alarm) ...[
-            const SizedBox(height: 10),
-            Row(
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                const Expanded(child: Text('Alarm Auto-Stop Timeout', style: TextStyle(fontSize: 13))),
-                DropdownButton<int>(
-                  value: [30, 60, 120, 300].contains(tier.alarmTimeoutSec) ? tier.alarmTimeoutSec : 60,
-                  items: const [
-                    DropdownMenuItem(value: 30, child: Text('30 sec')),
-                    DropdownMenuItem(value: 60, child: Text('60 sec')),
-                    DropdownMenuItem(value: 120, child: Text('2 min')),
-                    DropdownMenuItem(value: 300, child: Text('5 min')),
-                  ],
-                  onChanged: (sec) {
-                    if (sec != null) _saveTier(key, tier.copyWith(alarmTimeoutSec: sec));
-                  },
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.library_music, size: 16),
+                  label: const Text('Pick Custom Sound',
+                      style: TextStyle(fontSize: 12)),
+                  onPressed: () => _pickCustomSound(key, tier),
                 ),
+                if (!kIsWeb && Platform.isAndroid)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.settings_applications, size: 16),
+                    label: const Text('Device Notification Settings',
+                        style: TextStyle(fontSize: 12)),
+                    onPressed: () => NativeAlarmBridge.openChannelSettings(
+                        NotificationService.channelIdForTier(key)),
+                  ),
               ],
+            ),
+            // 6. Alarm Auto-Stop Timeout
+            if (tier.mode == AlertDeliveryMode.alarm) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Expanded(
+                      child: Text('Alarm Auto-Stop Timeout',
+                          style: TextStyle(fontSize: 13))),
+                  DropdownButton<int>(
+                    value: [30, 60, 120, 300].contains(tier.alarmTimeoutSec)
+                        ? tier.alarmTimeoutSec
+                        : 60,
+                    items: const [
+                      DropdownMenuItem(value: 30, child: Text('30 sec')),
+                      DropdownMenuItem(value: 60, child: Text('60 sec')),
+                      DropdownMenuItem(value: 120, child: Text('2 min')),
+                      DropdownMenuItem(value: 300, child: Text('5 min')),
+                    ],
+                    onChanged: (sec) {
+                      if (sec != null) {
+                        _saveTier(key, tier.copyWith(alarmTimeoutSec: sec));
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            // 7. Test Tier Button
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                icon: Icon(isTesting ? Icons.stop : Icons.play_arrow, size: 18),
+                label: Text(isTesting
+                    ? 'STOP TEST'
+                    : 'TEST ${tier.label.toUpperCase()} TIER'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      isTesting ? MissionControlTheme.alertRed : color,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => _toggleTest(key, tier),
+              ),
             ),
           ],
-          const SizedBox(height: 10),
-          // 7. Test Tier Button
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              icon: Icon(isTesting ? Icons.stop : Icons.play_arrow, size: 18),
-              label: Text(isTesting ? 'STOP TEST' : 'TEST ${tier.label.toUpperCase()} TIER'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isTesting ? MissionControlTheme.alertRed : color,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => _toggleTest(key, tier),
-            ),
-          ),
-        ],
-      ),
+        ),
       ),
     );
   }

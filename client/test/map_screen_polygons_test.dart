@@ -20,15 +20,73 @@ import 'package:region_alerts_client/utils/triage_helpers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final Uint8List _transparentPng = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _MemoryTileProvider extends TileProvider {
@@ -121,7 +179,9 @@ void main() {
   });
 
   group('Point geometry and hit-testing helpers', () {
-    test('extractPointForAlert parses valid Point [lon, lat] and skips malformed entries', () {
+    test(
+        'extractPointForAlert parses valid Point [lon, lat] and skips malformed entries',
+        () {
       final valid = _alertWithGeometry(
         id: 'eq-1',
         severity: 'Severe',
@@ -147,13 +207,34 @@ void main() {
           ],
         },
         {'type': 'Point', 'coordinates': 'not-a-list'},
-        {'type': 'Point', 'coordinates': [-81.25]},
-        {'type': 'Point', 'coordinates': ['bad-lon', 33.95]},
-        {'type': 'Point', 'coordinates': [-81.25, 'bad-lat']},
-        {'type': 'Point', 'coordinates': [double.nan, 33.95]},
-        {'type': 'Point', 'coordinates': [-81.25, double.infinity]},
-        {'type': 'Point', 'coordinates': [-181.0, 33.95]},
-        {'type': 'Point', 'coordinates': [-81.25, 95.0]},
+        {
+          'type': 'Point',
+          'coordinates': [-81.25]
+        },
+        {
+          'type': 'Point',
+          'coordinates': ['bad-lon', 33.95]
+        },
+        {
+          'type': 'Point',
+          'coordinates': [-81.25, 'bad-lat']
+        },
+        {
+          'type': 'Point',
+          'coordinates': [double.nan, 33.95]
+        },
+        {
+          'type': 'Point',
+          'coordinates': [-81.25, double.infinity]
+        },
+        {
+          'type': 'Point',
+          'coordinates': [-181.0, 33.95]
+        },
+        {
+          'type': 'Point',
+          'coordinates': [-81.25, 95.0]
+        },
       ];
 
       for (int i = 0; i < invalidCases.length; i++) {
@@ -162,34 +243,57 @@ void main() {
           severity: 'Minor',
           geometry: invalidCases[i],
         );
-        expect(extractPointForAlert(bad), isNull, reason: 'Case $i should return null');
+        expect(extractPointForAlert(bad), isNull,
+            reason: 'Case $i should return null');
       }
     });
 
     test('pointHazardIcon maps feed categories to distinct Material icons', () {
       expect(
-        pointHazardIcon(_alertWithGeometry(id: '1', severity: 'Severe', sourceFeed: 'usgs', event: 'M4.5 Earthquake')),
+        pointHazardIcon(_alertWithGeometry(
+            id: '1',
+            severity: 'Severe',
+            sourceFeed: 'usgs',
+            event: 'M4.5 Earthquake')),
         Icons.monitor_heart,
       );
       expect(
-        pointHazardIcon(_alertWithGeometry(id: '2', severity: 'Extreme', sourceFeed: 'tsunami', event: 'Tsunami Warning')),
+        pointHazardIcon(_alertWithGeometry(
+            id: '2',
+            severity: 'Extreme',
+            sourceFeed: 'tsunami',
+            event: 'Tsunami Warning')),
         Icons.tsunami,
       );
       expect(
-        pointHazardIcon(_alertWithGeometry(id: '3', severity: 'Moderate', sourceFeed: 'nifc', event: 'Wildfire Incident')),
+        pointHazardIcon(_alertWithGeometry(
+            id: '3',
+            severity: 'Moderate',
+            sourceFeed: 'nifc',
+            event: 'Wildfire Incident')),
         Icons.local_fire_department,
       );
       expect(
-        pointHazardIcon(_alertWithGeometry(id: '4', severity: 'Minor', sourceFeed: 'gdelt', event: 'Local Utility Outage')),
+        pointHazardIcon(_alertWithGeometry(
+            id: '4',
+            severity: 'Minor',
+            sourceFeed: 'gdelt',
+            event: 'Local Utility Outage')),
         Icons.newspaper,
       );
       expect(
-        pointHazardIcon(_alertWithGeometry(id: '5', severity: 'Minor', sourceFeed: 'rivers', event: 'River Flood Stage')),
+        pointHazardIcon(_alertWithGeometry(
+            id: '5',
+            severity: 'Minor',
+            sourceFeed: 'rivers',
+            event: 'River Flood Stage')),
         Icons.waves,
       );
     });
 
-    test('findAlertsAtPoint matches nearby point alerts and overlapping polygons in priority order', () {
+    test(
+        'findAlertsAtPoint matches nearby point alerts and overlapping polygons in priority order',
+        () {
       final polygonModerate = _alertWithGeometry(
         id: 'poly-mod',
         severity: 'Moderate',
@@ -238,7 +342,9 @@ void main() {
   });
 
   group('MapScreen GeoJSON polygon parsing, colors, and z-order', () {
-    testWidgets('renders single Polygon with outer ring and interior holes sorted by severity descending', (tester) async {
+    testWidgets(
+        'renders single Polygon with outer ring and interior holes sorted by severity descending',
+        (tester) async {
       final polygons = await _pumpAndGetPolygons(tester, [
         _alertWithGeometry(
           id: 'poly-with-holes',
@@ -305,12 +411,15 @@ void main() {
         LatLng(34.2, -80.8),
         LatLng(34.2, -81.2),
       ]);
-      expect(withHoles.color, MissionControlTheme.alertRed.withValues(alpha: 0.22));
+      expect(withHoles.color,
+          MissionControlTheme.alertRed.withValues(alpha: 0.22));
       expect(withHoles.borderColor, MissionControlTheme.alertRed);
       expect(withHoles.borderStrokeWidth, 2.0);
     });
 
-    testWidgets('renders MultiPolygon with multiple rings and skips invalid polygon entries', (tester) async {
+    testWidgets(
+        'renders MultiPolygon with multiple rings and skips invalid polygon entries',
+        (tester) async {
       final polygons = await _pumpAndGetPolygons(tester, [
         _alertWithGeometry(
           id: 'multi-poly',
@@ -359,7 +468,8 @@ void main() {
         LatLng(33.65, -81.45),
         LatLng(33.75, -81.45),
       ]);
-      expect(polygons[0].color, severityColor('Severe').withValues(alpha: 0.22));
+      expect(
+          polygons[0].color, severityColor('Severe').withValues(alpha: 0.22));
       expect(polygons[0].borderColor, severityColor('Severe'));
       expect(polygons[0].borderStrokeWidth, 2.0);
 
@@ -369,12 +479,15 @@ void main() {
         LatLng(34.2, -80.4),
       ]);
       expect(polygons[1].holePointsList, isNull);
-      expect(polygons[1].color, severityColor('Severe').withValues(alpha: 0.22));
+      expect(
+          polygons[1].color, severityColor('Severe').withValues(alpha: 0.22));
       expect(polygons[1].borderColor, severityColor('Severe'));
       expect(polygons[1].borderStrokeWidth, 2.0);
     });
 
-    testWidgets('applies severityColor() across all 5 severity tiers and sorts Unknown first to Extreme last', (tester) async {
+    testWidgets(
+        'applies severityColor() across all 5 severity tiers and sorts Unknown first to Extreme last',
+        (tester) async {
       final triangle = [
         [
           [-81.5, 33.5],
@@ -413,7 +526,13 @@ void main() {
 
       expect(polygons.length, 5);
 
-      final expectedSeverities = ['Unknown', 'Minor', 'Moderate', 'Severe', 'Extreme'];
+      final expectedSeverities = [
+        'Unknown',
+        'Minor',
+        'Moderate',
+        'Severe',
+        'Extreme'
+      ];
       for (int i = 0; i < expectedSeverities.length; i++) {
         final expectedColor = severityColor(expectedSeverities[i]);
         expect(polygons[i].borderColor, expectedColor);
@@ -422,7 +541,9 @@ void main() {
       }
     });
 
-    testWidgets('ignores malformed coordinates and empty rings while rendering valid alerts', (tester) async {
+    testWidgets(
+        'ignores malformed coordinates and empty rings while rendering valid alerts',
+        (tester) async {
       final polygons = await _pumpAndGetPolygons(tester, [
         _alertWithGeometry(
           id: 'empty-rings',
@@ -432,7 +553,10 @@ void main() {
         _alertWithGeometry(
           id: 'non-list-outer',
           severity: 'Extreme',
-          geometry: {'type': 'Polygon', 'coordinates': ['bad-ring']},
+          geometry: {
+            'type': 'Polygon',
+            'coordinates': ['bad-ring']
+          },
         ),
         _alertWithGeometry(
           id: 'malformed-tuple-type',
@@ -486,7 +610,9 @@ void main() {
       expect(polygons.single.borderColor, MissionControlTheme.alertYellow);
     });
 
-    testWidgets('renders remaining valid polygons in MultiPolygon when one entry has a malformed coordinate tuple', (tester) async {
+    testWidgets(
+        'renders remaining valid polygons in MultiPolygon when one entry has a malformed coordinate tuple',
+        (tester) async {
       final polygons = await _pumpAndGetPolygons(tester, [
         _alertWithGeometry(
           id: 'multi-partial-bad-tuple',
@@ -520,55 +646,76 @@ void main() {
       ]);
       expect(polygons.single.holePointsList, isNull);
       expect(polygons.single.borderColor, severityColor('Severe'));
-      expect(polygons.single.color, severityColor('Severe').withValues(alpha: 0.22));
+      expect(polygons.single.color,
+          severityColor('Severe').withValues(alpha: 0.22));
       expect(polygons.single.borderStrokeWidth, 2.0);
     });
   });
 
-  group('MapScreen point hazard markers, layer hierarchy, and 44dp facility markers', () {
-    testWidgets('mounts PolygonLayer, point hazard MarkerLayer, and facility MarkerLayer in z-order', (tester) async {
+  group(
+      'MapScreen point hazard markers, layer hierarchy, and 44dp facility markers',
+      () {
+    testWidgets(
+        'mounts PolygonLayer, point hazard MarkerLayer, and facility MarkerLayer in z-order',
+        (tester) async {
       await _pumpMap(tester, [
         _alertWithGeometry(
           id: 'eq-severe',
           severity: 'Severe',
           sourceFeed: 'usgs',
           event: 'M4.8 Earthquake',
-          geometry: {'type': 'Point', 'coordinates': [-81.2, 33.9]},
+          geometry: {
+            'type': 'Point',
+            'coordinates': [-81.2, 33.9]
+          },
         ),
         _alertWithGeometry(
           id: 'tsunami-extreme',
           severity: 'Extreme',
           sourceFeed: 'tsunami',
           event: 'Tsunami Warning',
-          geometry: {'type': 'Point', 'coordinates': [-80.8, 33.7]},
+          geometry: {
+            'type': 'Point',
+            'coordinates': [-80.8, 33.7]
+          },
         ),
         _alertWithGeometry(
           id: 'gdelt-minor',
           severity: 'Minor',
           sourceFeed: 'gdelt',
           event: 'Local Utility Outage',
-          geometry: {'type': 'Point', 'coordinates': [-81.4, 33.6]},
+          geometry: {
+            'type': 'Point',
+            'coordinates': [-81.4, 33.6]
+          },
         ),
         _alertWithGeometry(
           id: 'bad-point',
           severity: 'Extreme',
           sourceFeed: 'usgs',
           event: 'Malformed Quake',
-          geometry: {'type': 'Point', 'coordinates': ['bad', 33.6]},
+          geometry: {
+            'type': 'Point',
+            'coordinates': ['bad', 33.6]
+          },
         ),
       ]);
 
       final flutterMap = tester.widget<FlutterMap>(find.byType(FlutterMap));
-      final polygonIndex = flutterMap.children.indexWhere((w) => w is PolygonLayer);
-      final pointLayerIndex = flutterMap.children.indexWhere((w) => w.key == const Key('map_point_hazard_layer'));
-      final facilityLayerIndex = flutterMap.children.indexWhere((w) => w.key == const Key('map_facility_layer'));
+      final polygonIndex =
+          flutterMap.children.indexWhere((w) => w is PolygonLayer);
+      final pointLayerIndex = flutterMap.children
+          .indexWhere((w) => w.key == const Key('map_point_hazard_layer'));
+      final facilityLayerIndex = flutterMap.children
+          .indexWhere((w) => w.key == const Key('map_facility_layer'));
 
       expect(polygonIndex, greaterThanOrEqualTo(0));
       expect(pointLayerIndex, greaterThan(polygonIndex));
       expect(facilityLayerIndex, greaterThan(pointLayerIndex));
 
       // Verify point markers are 44x44 and sorted by severityRank descending (Minor -> Severe -> Extreme)
-      final pointLayer = tester.widget<MarkerLayer>(find.byKey(const Key('map_point_hazard_layer')));
+      final pointLayer = tester
+          .widget<MarkerLayer>(find.byKey(const Key('map_point_hazard_layer')));
       expect(pointLayer.markers.length, 3);
       expect(
         pointLayer.markers.map((m) => m.point).toList(),
@@ -600,7 +747,9 @@ void main() {
       );
     });
 
-    testWidgets('orders nominal facility markers before threatened red markers with 44x44 hit targets', (tester) async {
+    testWidgets(
+        'orders nominal facility markers before threatened red markers with 44x44 hit targets',
+        (tester) async {
       const threatenedAlpha = Facility(
         id: 'fac-alpha',
         name: 'Alpha Threatened Hub',
@@ -630,13 +779,17 @@ void main() {
             id: 'threat-1',
             severity: 'Extreme',
             affectedFacilityIds: const ['fac-alpha'],
-            geometry: {'type': 'Point', 'coordinates': [-81.15, 33.85]},
+            geometry: {
+              'type': 'Point',
+              'coordinates': [-81.15, 33.85]
+            },
           ),
         ],
         facilities: const [threatenedAlpha, nominalBravo, nominalCharlie],
       );
 
-      final facilityLayer = tester.widget<MarkerLayer>(find.byKey(const Key('map_facility_layer')));
+      final facilityLayer = tester
+          .widget<MarkerLayer>(find.byKey(const Key('map_facility_layer')));
       expect(facilityLayer.markers.length, 3);
 
       // Nominal facilities (Bravo, Charlie) paint first; threatened Alpha paints last on top
@@ -654,7 +807,9 @@ void main() {
       }
     });
 
-    testWidgets('tapping an isolated point hazard marker opens AlertDetailScreen', (tester) async {
+    testWidgets(
+        'tapping an isolated point hazard marker opens AlertDetailScreen',
+        (tester) async {
       final controller = MapController();
       final focusNotifier = ValueNotifier<MapFocusRequest?>(null);
       addTearDown(focusNotifier.dispose);
@@ -665,7 +820,10 @@ void main() {
         sourceFeed: 'usgs',
         event: 'M5.1 Earthquake',
         affectedFacilityIds: const [],
-        geometry: {'type': 'Point', 'coordinates': [-81.30, 33.90]},
+        geometry: {
+          'type': 'Point',
+          'coordinates': [-81.30, 33.90]
+        },
       );
 
       await _pumpMap(
@@ -689,7 +847,9 @@ void main() {
       expect(find.text('M5.1 Earthquake'), findsWidgets);
     });
 
-    testWidgets('tapping a point hazard marker overlapping a polygon opens priority-sorted picker sheet', (tester) async {
+    testWidgets(
+        'tapping a point hazard marker overlapping a polygon opens priority-sorted picker sheet',
+        (tester) async {
       final controller = MapController();
 
       final polyAlert = _alertWithGeometry(
@@ -715,7 +875,10 @@ void main() {
         sourceFeed: 'tsunami',
         event: 'Tsunami Warning',
         affectedFacilityIds: const [],
-        geometry: {'type': 'Point', 'coordinates': [-81.0, 34.0]},
+        geometry: {
+          'type': 'Point',
+          'coordinates': [-81.0, 34.0]
+        },
       );
 
       await _pumpMap(

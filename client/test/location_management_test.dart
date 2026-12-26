@@ -33,7 +33,8 @@ void main() {
 
   setUpAll(() async {
     sqfliteFfiInit();
-    testDb = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    testDb =
+        await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
     await DatabaseService.instance.setDatabaseForTesting(testDb);
   });
 
@@ -98,7 +99,9 @@ void main() {
   });
 
   group('ApiService location management endpoints', () {
-    test('geocodeAddress sends POST /api/geocode/batch payload and parses match', () async {
+    test(
+        'geocodeAddress sends POST /api/geocode/batch payload and parses match',
+        () async {
       late http.Request captured;
       final client = MockClient((req) async {
         captured = req;
@@ -131,7 +134,8 @@ void main() {
       );
 
       expect(captured.method, 'POST');
-      expect(captured.url.toString(), 'https://alerts.example.com/api/geocode/batch');
+      expect(captured.url.toString(),
+          'https://alerts.example.com/api/geocode/batch');
       final sent = jsonDecode(captured.body) as Map<String, dynamic>;
       expect(sent['addresses'], [
         {
@@ -145,10 +149,12 @@ void main() {
       expect(result.success, isTrue);
       expect(result.lat, closeTo(32.7357, 0.0001));
       expect(result.lon, closeTo(-79.9311, 0.0001));
-      expect(result.matchedAddress, '1200 HARBOR VIEW RD, CHARLESTON, SC, 29412');
+      expect(
+          result.matchedAddress, '1200 HARBOR VIEW RD, CHARLESTON, SC, 29412');
     });
 
-    test('geocodeAddress returns manual fallback guidance when no match found', () async {
+    test('geocodeAddress returns manual fallback guidance when no match found',
+        () async {
       final client = MockClient((req) async {
         return http.Response(jsonEncode({'success': true, 'matches': {}}), 200);
       });
@@ -164,7 +170,8 @@ void main() {
       expect(result.errorMessage, contains('manually'));
     });
 
-    test('resolveZones calls GET /api/zones/resolve and parses NWS zone fields', () async {
+    test('resolveZones calls GET /api/zones/resolve and parses NWS zone fields',
+        () async {
       late http.Request captured;
       final client = MockClient((req) async {
         captured = req;
@@ -202,7 +209,9 @@ void main() {
       expect(zone.radarStation, 'KCLX');
     });
 
-    test('upsertFacility posts facility JSON and maps HTTP 403 permission error', () async {
+    test(
+        'upsertFacility posts facility JSON and maps HTTP 403 permission error',
+        () async {
       late http.Request captured;
       final okClient = MockClient((req) async {
         captured = req;
@@ -230,12 +239,16 @@ void main() {
 
       expect(okResult.success, isTrue);
       expect(captured.method, 'POST');
-      expect(captured.url.toString(), 'https://alerts.example.com/api/facilities');
+      expect(
+          captured.url.toString(), 'https://alerts.example.com/api/facilities');
       expect(jsonDecode(captured.body), payload);
 
       final forbiddenClient = MockClient((req) async {
         return http.Response(
-          jsonEncode({'error': 'forbidden', 'message': 'You can only modify your own locations.'}),
+          jsonEncode({
+            'error': 'forbidden',
+            'message': 'You can only modify your own locations.'
+          }),
           403,
         );
       });
@@ -250,14 +263,17 @@ void main() {
       expect(forbiddenResult.success, isFalse);
       expect(forbiddenResult.statusCode, 403);
       expect(forbiddenResult.isForbidden, isTrue);
-      expect(forbiddenResult.errorMessage, 'You can only modify your own locations.');
+      expect(forbiddenResult.errorMessage,
+          'You can only modify your own locations.');
     });
 
-    test('deleteFacility sends DELETE /api/facilities/:id and handles HTTP 403', () async {
+    test('deleteFacility sends DELETE /api/facilities/:id and handles HTTP 403',
+        () async {
       late http.Request captured;
       final okClient = MockClient((req) async {
         captured = req;
-        return http.Response(jsonEncode({'success': true, 'deletedId': 'loc-123'}), 200);
+        return http.Response(
+            jsonEncode({'success': true, 'deletedId': 'loc-123'}), 200);
       });
 
       final okResult = await ApiService.deleteFacility(
@@ -269,11 +285,15 @@ void main() {
 
       expect(okResult.success, isTrue);
       expect(captured.method, 'DELETE');
-      expect(captured.url.toString(), 'https://alerts.example.com/api/facilities/loc-123');
+      expect(captured.url.toString(),
+          'https://alerts.example.com/api/facilities/loc-123');
 
       final forbiddenClient = MockClient((req) async {
         return http.Response(
-          jsonEncode({'error': 'forbidden', 'message': 'You can only delete your own locations.'}),
+          jsonEncode({
+            'error': 'forbidden',
+            'message': 'You can only delete your own locations.'
+          }),
           403,
         );
       });
@@ -288,7 +308,8 @@ void main() {
       expect(forbiddenResult.success, isFalse);
       expect(forbiddenResult.statusCode, 403);
       expect(forbiddenResult.isForbidden, isTrue);
-      expect(forbiddenResult.errorMessage, 'You can only delete your own locations.');
+      expect(forbiddenResult.errorMessage,
+          'You can only delete your own locations.');
     });
   });
 
@@ -300,7 +321,9 @@ void main() {
           lastSyncedAt: DateTime.now().toUtc(),
         );
 
-    testWidgets('signed-in empty state shows Add Location CTA and creates a location end to end', (tester) async {
+    testWidgets(
+        'signed-in empty state shows Add Location CTA and creates a location end to end',
+        (tester) async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'ops@regionalerts.org',
         name: 'Ops User',
@@ -308,7 +331,8 @@ void main() {
       );
 
       final cachedFacilities = <Facility>[];
-      DatabaseService.getFacilitiesOverride = () async => List<Facility>.from(cachedFacilities);
+      DatabaseService.getFacilitiesOverride =
+          () async => List<Facility>.from(cachedFacilities);
       DatabaseService.getGroupsOverride = () async => const [
             FacilityGroup(id: 'grp-default', name: 'My Locations'),
             FacilityGroup(id: 'grp-coastal', name: 'Coastal Facilities'),
@@ -331,7 +355,8 @@ void main() {
       };
 
       bool resolvedZonesCalled = false;
-      ApiService.resolveZonesOverride = ({required double lat, required double lon}) async {
+      ApiService.resolveZonesOverride =
+          ({required double lat, required double lon}) async {
         resolvedZonesCalled = true;
         return const ZoneResolutionResult(
           wfo: 'CHS',
@@ -367,33 +392,48 @@ void main() {
       await tester.pumpAndSettle();
 
       // Empty state shows Add Location beside Sync Catalog Now, plus top-bar Add button
-      expect(find.byKey(const Key('empty_state_add_location_button')), findsOneWidget);
-      expect(find.byKey(const Key('empty_state_sync_catalog_button')), findsOneWidget);
+      expect(find.byKey(const Key('empty_state_add_location_button')),
+          findsOneWidget);
+      expect(find.byKey(const Key('empty_state_sync_catalog_button')),
+          findsOneWidget);
       expect(find.byKey(const Key('facility_list_add_button')), findsOneWidget);
 
       // Tap Add Location CTA
-      await tester.tap(find.byKey(const Key('empty_state_add_location_button')));
+      await tester
+          .tap(find.byKey(const Key('empty_state_add_location_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Add Location'), findsWidgets);
 
       // Fill name and structured address
-      await tester.enterText(find.byKey(const Key('location_name_field')), 'Charleston Warehouse');
-      await tester.enterText(find.byKey(const Key('location_street_field')), '1200 Harbor View Rd');
-      await tester.enterText(find.byKey(const Key('location_city_field')), 'Charleston');
-      await tester.enterText(find.byKey(const Key('location_state_field')), 'SC');
-      await tester.enterText(find.byKey(const Key('location_zip_field')), '29412');
+      await tester.enterText(
+          find.byKey(const Key('location_name_field')), 'Charleston Warehouse');
+      await tester.enterText(find.byKey(const Key('location_street_field')),
+          '1200 Harbor View Rd');
+      await tester.enterText(
+          find.byKey(const Key('location_city_field')), 'Charleston');
+      await tester.enterText(
+          find.byKey(const Key('location_state_field')), 'SC');
+      await tester.enterText(
+          find.byKey(const Key('location_zip_field')), '29412');
 
       // Tap Look Up Address -> populates coords and green matched confirmation card
-      await tester.ensureVisible(find.byKey(const Key('location_lookup_button')));
+      await tester
+          .ensureVisible(find.byKey(const Key('location_lookup_button')));
       await tester.tap(find.byKey(const Key('location_lookup_button')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('location_geocode_match_card')), findsOneWidget);
-      expect(find.textContaining('Matched: 1200 Harbor View Rd, Charleston, SC 29412'), findsOneWidget);
+      expect(
+          find.byKey(const Key('location_geocode_match_card')), findsOneWidget);
+      expect(
+          find.textContaining(
+              'Matched: 1200 Harbor View Rd, Charleston, SC 29412'),
+          findsOneWidget);
 
-      final latField = tester.widget<TextField>(find.byKey(const Key('location_lat_field')));
-      final lonField = tester.widget<TextField>(find.byKey(const Key('location_lon_field')));
+      final latField =
+          tester.widget<TextField>(find.byKey(const Key('location_lat_field')));
+      final lonField =
+          tester.widget<TextField>(find.byKey(const Key('location_lon_field')));
       expect(latField.controller?.text, '32.73570');
       expect(lonField.controller?.text, '-79.93110');
 
@@ -412,7 +452,9 @@ void main() {
       expect(find.text('Charleston Warehouse'), findsOneWidget);
     });
 
-    testWidgets('validates empty name and invalid coordinates, supports geocode failure manual fallback, and keeps sheet open on HTTP 403', (tester) async {
+    testWidgets(
+        'validates empty name and invalid coordinates, supports geocode failure manual fallback, and keeps sheet open on HTTP 403',
+        (tester) async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'ops@regionalerts.org',
         name: 'Ops User',
@@ -429,10 +471,12 @@ void main() {
       }) async {
         return const GeocodeLookupResult(
           success: false,
-          errorMessage: 'No matching address found. Enter latitude and longitude manually.',
+          errorMessage:
+              'No matching address found. Enter latitude and longitude manually.',
         );
       };
-      ApiService.resolveZonesOverride = ({required double lat, required double lon}) async => null;
+      ApiService.resolveZonesOverride =
+          ({required double lat, required double lon}) async => null;
 
       bool shouldReturn403 = true;
       Map<String, dynamic>? savedPayload;
@@ -473,27 +517,37 @@ void main() {
       expect(find.text('Location name is required.'), findsOneWidget);
 
       // 2. Invalid latitude validation
-      await tester.enterText(find.byKey(const Key('location_name_field')), 'Rural Park');
-      await tester.enterText(find.byKey(const Key('location_lat_field')), '95.5');
-      await tester.enterText(find.byKey(const Key('location_lon_field')), '-80.0');
+      await tester.enterText(
+          find.byKey(const Key('location_name_field')), 'Rural Park');
+      await tester.enterText(
+          find.byKey(const Key('location_lat_field')), '95.5');
+      await tester.enterText(
+          find.byKey(const Key('location_lon_field')), '-80.0');
       await tester.tap(find.byKey(const Key('location_save_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Enter a valid latitude between -90 and 90.'), findsOneWidget);
+      expect(find.text('Enter a valid latitude between -90 and 90.'),
+          findsOneWidget);
 
       // 3. Geocode failure shows error card, user falls back to manual coordinates
-      await tester.enterText(find.byKey(const Key('location_street_field')), 'Unlisted Forest Rd');
-      await tester.ensureVisible(find.byKey(const Key('location_lookup_button')));
+      await tester.enterText(
+          find.byKey(const Key('location_street_field')), 'Unlisted Forest Rd');
+      await tester
+          .ensureVisible(find.byKey(const Key('location_lookup_button')));
       await tester.tap(find.byKey(const Key('location_lookup_button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('location_geocode_error_card')), findsOneWidget);
+      expect(
+          find.byKey(const Key('location_geocode_error_card')), findsOneWidget);
 
-      await tester.enterText(find.byKey(const Key('location_lat_field')), '33.8500');
-      await tester.enterText(find.byKey(const Key('location_lon_field')), '-80.7800');
+      await tester.enterText(
+          find.byKey(const Key('location_lat_field')), '33.8500');
+      await tester.enterText(
+          find.byKey(const Key('location_lon_field')), '-80.7800');
 
       // 4. HTTP 403 displays actionable error without closing sheet
       await tester.tap(find.byKey(const Key('location_save_button')));
       await tester.pumpAndSettle();
-      expect(find.text('You can only modify your own locations.'), findsOneWidget);
+      expect(
+          find.text('You can only modify your own locations.'), findsOneWidget);
       expect(find.byType(LocationFormSheet), findsOneWidget);
 
       // 5. Retry after resolving permission succeeds with manual coordinates
@@ -507,7 +561,9 @@ void main() {
       expect(find.byType(LocationFormSheet), findsNothing);
     });
 
-    testWidgets('signed-out submit shows inline sign-in prompt without calling server', (tester) async {
+    testWidgets(
+        'signed-out submit shows inline sign-in prompt without calling server',
+        (tester) async {
       bool upsertCalled = false;
       DatabaseService.getGroupsOverride = () async => const [];
       ApiService.upsertFacilityOverride = (_) async {
@@ -532,19 +588,26 @@ void main() {
       await tester.tap(find.text('Open Form'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('location_name_field')), 'Home');
-      await tester.enterText(find.byKey(const Key('location_lat_field')), '32.78');
-      await tester.enterText(find.byKey(const Key('location_lon_field')), '-79.93');
+      await tester.enterText(
+          find.byKey(const Key('location_name_field')), 'Home');
+      await tester.enterText(
+          find.byKey(const Key('location_lat_field')), '32.78');
+      await tester.enterText(
+          find.byKey(const Key('location_lon_field')), '-79.93');
       await tester.tap(find.byKey(const Key('location_save_button')));
       await tester.pumpAndSettle();
 
       expect(upsertCalled, isFalse);
-      expect(find.text('Sign in required before saving locations.'), findsOneWidget);
-      expect(find.byKey(const Key('location_signin_prompt_button')), findsOneWidget);
+      expect(find.text('Sign in required before saving locations.'),
+          findsOneWidget);
+      expect(find.byKey(const Key('location_signin_prompt_button')),
+          findsOneWidget);
       expect(find.byType(LocationFormSheet), findsOneWidget);
     });
 
-    testWidgets('FacilityDetailSheet Edit pre-fills form and persists changes; Delete confirms and removes card', (tester) async {
+    testWidgets(
+        'FacilityDetailSheet Edit pre-fills form and persists changes; Delete confirms and removes card',
+        (tester) async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'ops@regionalerts.org',
         name: 'Ops User',
@@ -569,7 +632,8 @@ void main() {
         ),
       ];
 
-      DatabaseService.getFacilitiesOverride = () async => List<Facility>.from(facilities);
+      DatabaseService.getFacilitiesOverride =
+          () async => List<Facility>.from(facilities);
       DatabaseService.getGroupsOverride = () async => const [
             FacilityGroup(id: 'grp-default', name: 'My Locations'),
             FacilityGroup(id: 'grp-coastal', name: 'Coastal Facilities'),
@@ -608,23 +672,29 @@ void main() {
       // Open detail sheet and tap Edit
       await tester.tap(find.text('Savannah Port Terminal'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('facility_sheet_edit_button')), findsOneWidget);
-      expect(find.byKey(const Key('facility_sheet_delete_button')), findsOneWidget);
+      expect(
+          find.byKey(const Key('facility_sheet_edit_button')), findsOneWidget);
+      expect(find.byKey(const Key('facility_sheet_delete_button')),
+          findsOneWidget);
 
       await tester.tap(find.byKey(const Key('facility_sheet_edit_button')));
       await tester.pumpAndSettle();
 
       // Verify Edit pre-fill
       expect(find.text('Edit Location'), findsOneWidget);
-      final nameField = tester.widget<TextField>(find.byKey(const Key('location_name_field')));
-      final streetField = tester.widget<TextField>(find.byKey(const Key('location_street_field')));
-      final codeField = tester.widget<TextField>(find.byKey(const Key('location_code_field')));
+      final nameField = tester
+          .widget<TextField>(find.byKey(const Key('location_name_field')));
+      final streetField = tester
+          .widget<TextField>(find.byKey(const Key('location_street_field')));
+      final codeField = tester
+          .widget<TextField>(find.byKey(const Key('location_code_field')));
       expect(nameField.controller?.text, 'Savannah Port Terminal');
       expect(streetField.controller?.text, '2 Main St');
       expect(codeField.controller?.text, 'SAV-01');
 
       // Update name and save
-      await tester.enterText(find.byKey(const Key('location_name_field')), 'Savannah Terminal East');
+      await tester.enterText(find.byKey(const Key('location_name_field')),
+          'Savannah Terminal East');
       await tester.tap(find.byKey(const Key('location_save_button')));
       await tester.pumpAndSettle();
 
