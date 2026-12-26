@@ -1,3 +1,10 @@
-# Require explicit maintainer review for CI workflows and secret-scanning configuration
+# Require explicit maintainer review for CI workflows, rulesets, Git hooks, ignore files, and security/verification guardrails
+/.github/CODEOWNERS @theamazingaustin
+/.github/rulesets/ @theamazingaustin
 /.github/workflows/ @theamazingaustin
 /.gitleaks.toml @theamazingaustin
+/.husky/ @theamazingaustin
+/.gitignore @theamazingaustin
+/.dockerignore @theamazingaustin
+/scripts/verify.mjs @theamazingaustin
+/scripts/scan-secrets.mjs @theamazingaustin

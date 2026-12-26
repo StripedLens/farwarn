@@ -1,0 +1,59 @@
+name: Ruleset Validation & Drift Check
+
+on:
+  schedule:
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/rulesets/**"
+      - ".github/workflows/ruleset-drift-check.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/rulesets/**"
+      - ".github/workflows/ruleset-drift-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate-rulesets:
+    name: Validate Ruleset Templates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Validate .github/rulesets/*.json templates
+        run: node scripts/verify.mjs --validate-rulesets
+
+  ruleset-drift-check:
+    name: Check Live GitHub Ruleset Drift
+    runs-on: ubuntu-latest
+    needs: validate-rulesets
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Compare checked-in rulesets against live GitHub rulesets (read-only)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: node scripts/verify.mjs --check-ruleset-drift
