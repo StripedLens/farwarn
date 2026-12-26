@@ -12,7 +12,12 @@ import { fileURLToPath } from "node:url";
 
 import { SqliteStorageAdapter } from "../src/storage/sqlite.js";
 import { backupSqlite } from "../../scripts/backup-sqlite.mjs";
-import { buildWranglerGetArgs, buildWranglerListArgs, exportKvNamespace } from "../../scripts/backup-kv.mjs";
+import {
+  buildWranglerGetArgs,
+  buildWranglerListArgs,
+  exportKvNamespace,
+  parseArgs as parseKvArgs
+} from "../../scripts/backup-kv.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -193,4 +198,81 @@ test("backup-kv.mjs: invokes Wrangler v4 kv key list and kv key get and writes J
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("backup-sqlite.mjs: enforces 0o600 permissions on new and overwritten snapshots on POSIX", async () => {
+  if (process.platform === "win32") return;
+
+  const tmpDir = createTempDir("nws-backup-sqlite-perms-");
+  const sourcePath = path.join(tmpDir, "region_alerts.db");
+  const outputPath = path.join(tmpDir, "restricted_backup.db");
+
+  let liveDb;
+  try {
+    liveDb = new DatabaseSync(sourcePath);
+    const storage = new SqliteStorageAdapter(liveDb);
+    await storage.put("SYSTEM_CONFIG", JSON.stringify({ ok: true }));
+
+    // New snapshot file should be owner-only (0o600)
+    backupSqlite({ sourcePath, outputPath });
+    assert.equal(fs.statSync(outputPath).mode & 0o777, 0o600);
+
+    // Widen existing file permissions and verify overwrite tightens back to 0o600
+    fs.chmodSync(outputPath, 0o644);
+    assert.equal(fs.statSync(outputPath).mode & 0o777, 0o644);
+
+    backupSqlite({ sourcePath, outputPath });
+    assert.equal(fs.statSync(outputPath).mode & 0o777, 0o600);
+  } finally {
+    if (liveDb) liveDb.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("backup-kv.mjs: enforces 0o600 permissions on new and overwritten exports on POSIX", () => {
+  if (process.platform === "win32") return;
+
+  const tmpDir = createTempDir("nws-backup-kv-perms-");
+  const outputPath = path.join(tmpDir, "kv_backup.json");
+
+  const mockRunner = (args) => {
+    if (args[3] === "list") return JSON.stringify([{ name: "SYSTEM_CONFIG" }]);
+    if (args[3] === "get") return JSON.stringify({ secret: true });
+    throw new Error(`Unexpected wrangler args: ${args.join(" ")}`);
+  };
+
+  try {
+    // New export file should be owner-only (0o600)
+    exportKvNamespace({ outputPath, runWrangler: mockRunner });
+    assert.equal(fs.statSync(outputPath).mode & 0o777, 0o600);
+
+    // Widen existing file permissions and verify overwrite tightens back to 0o600
+    fs.chmodSync(outputPath, 0o644);
+    assert.equal(fs.statSync(outputPath).mode & 0o777, 0o644);
+
+    exportKvNamespace({ outputPath, runWrangler: mockRunner });
+    assert.equal(fs.statSync(outputPath).mode & 0o777, 0o600);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("backup-kv.mjs: parseArgs defaults outputPath to data/backups/ and preserves explicit overrides", () => {
+  const fakeCwd = path.resolve(os.tmpdir(), "farwarn-kv-parse-args");
+
+  const defaultOpts = parseKvArgs([], fakeCwd);
+  assert.equal(path.dirname(defaultOpts.outputPath), path.resolve(fakeCwd, "data", "backups"));
+  assert.match(path.basename(defaultOpts.outputPath), /^kv_backup_\d{8}_\d{6}\.json$/);
+
+  const shortFlagOpts = parseKvArgs(["-o", "custom/short.json"], fakeCwd);
+  assert.equal(shortFlagOpts.outputPath, path.resolve(fakeCwd, "custom/short.json"));
+
+  const outEqualsOpts = parseKvArgs(["--out=custom/out.json"], fakeCwd);
+  assert.equal(outEqualsOpts.outputPath, path.resolve(fakeCwd, "custom/out.json"));
+
+  const outputFlagOpts = parseKvArgs(["--output", "custom/output.json"], fakeCwd);
+  assert.equal(outputFlagOpts.outputPath, path.resolve(fakeCwd, "custom/output.json"));
+
+  const positionalOpts = parseKvArgs(["custom/positional.json"], fakeCwd);
+  assert.equal(positionalOpts.outputPath, path.resolve(fakeCwd, "custom/positional.json"));
 });

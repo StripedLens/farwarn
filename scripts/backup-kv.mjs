@@ -88,7 +88,7 @@ export function parseArgs(argv = process.argv.slice(2), cwd = process.cwd()) {
   }
 
   if (!opts.outputPath) {
-    opts.outputPath = path.resolve(cwd, `kv_backup_${formatTimestamp()}.json`);
+    opts.outputPath = path.resolve(cwd, "data", "backups", `kv_backup_${formatTimestamp()}.json`);
   }
 
   return opts;
@@ -194,7 +194,19 @@ export function exportKvNamespace({
   const resolvedOutput = outputPath ? path.resolve(outputPath) : null;
   if (resolvedOutput) {
     fs.mkdirSync(path.dirname(resolvedOutput), { recursive: true });
-    fs.writeFileSync(resolvedOutput, `${JSON.stringify(bundle, null, 2)}\n`, "utf8");
+    const serialized = `${JSON.stringify(bundle, null, 2)}\n`;
+    try {
+      fs.writeFileSync(resolvedOutput, serialized, { encoding: "utf8", mode: 0o600 });
+    } catch {
+      fs.writeFileSync(resolvedOutput, serialized, "utf8");
+    }
+    if (process.platform !== "win32") {
+      try {
+        fs.chmodSync(resolvedOutput, 0o600);
+      } catch {
+        /* ignore on filesystems without POSIX mode support */
+      }
+    }
   }
 
   return {
@@ -217,7 +229,7 @@ Options:
       --remote                Read from remote Cloudflare KV (default)
       --local                 Read from local Wrangler preview KV
       --cwd <dir>             Directory containing wrangler.toml (default: server/)
-  -o, --out <path>            Destination JSON bundle (default: ./kv_backup_<UTC_TIMESTAMP>.json)
+  -o, --out <path>            Destination JSON bundle (default: ./data/backups/kv_backup_<UTC_TIMESTAMP>.json)
   -h, --help                  Show this help message
 `);
 }

@@ -99,6 +99,14 @@ export function backupSqlite({ sourcePath = resolveDefaultSourcePath(), outputPa
     srcDb.close();
     srcDb = null;
 
+    if (process.platform !== "win32") {
+      try {
+        fs.chmodSync(tmpPath, 0o600);
+      } catch {
+        /* ignore on filesystems without POSIX mode support */
+      }
+    }
+
     let integrity = "skipped";
     if (verifyIntegrity) {
       verifyDb = new DatabaseSync(tmpPath, { readOnly: true });
