@@ -192,12 +192,13 @@ import { MemoryStorageAdapter } from "../src/storage/memory.js";
 import { SqliteStorageAdapter } from "../src/storage/sqlite.js";
 import {
   computeToggledSilencedGroups,
-  ensureWorkspaceIntegrity,
-  filterAlertsForUser,
-  getVisibleFacilitiesForUser,
-  isGroupEffectivelySilenced,
   createDefaultUserPrefs,
   deleteUserRecord,
+  ensureWorkspaceIntegrity,
+  filterAlertsForUser,
+  getUsersRegistry,
+  getVisibleFacilitiesForUser,
+  isGroupEffectivelySilenced,
   normalizeUserRole,
   sanitizeIncomingUserPrefs,
   saveUserRecord
@@ -1782,10 +1783,14 @@ test("Optimization: scheduled delta-writing consolidates HAZARD_TELEMETRY and sk
   };
 
   try {
-    // 1. Initial run: must write HAZARD_TELEMETRY once and HAZARD_DISPATCH_STATE once
+    // 1. Initial run: must write USERS_REGISTRY (empty cache), HAZARD_TELEMETRY, and HAZARD_DISPATCH_STATE once each
     putCount = 0;
     await worker.scheduled({}, env, {});
-    assert.equal(putCount, 2, "Initial scheduled run must write HAZARD_TELEMETRY and HAZARD_DISPATCH_STATE once each");
+    assert.equal(
+      putCount,
+      3,
+      "Initial scheduled run must write USERS_REGISTRY, HAZARD_TELEMETRY, and HAZARD_DISPATCH_STATE once each"
+    );
 
     const telemetry1 = await rawStorage.get("HAZARD_TELEMETRY", "json");
     assert.ok(telemetry1);
@@ -24999,6 +25004,218 @@ test("USERS_REGISTRY decoupling: saveUserRecord stores compact metadata in USERS
   assert.equal(adminUsersList.length, 1);
   assert.equal(adminUsersList[0].uid, "u_compact");
   assert.equal(adminUsersList[0].approvedBy, "admin_1");
+});
+
+test("USERS_REGISTRY fallback: reads USER:* keys with bounded concurrency 8 and persists compact registry", async () => {
+  const store = new Map();
+  for (let i = 0; i < 20; i++) {
+    const uid = `u_conc_${i}`;
+    store.set(
+      `USER:${uid}`,
+      JSON.stringify({
+        uid,
+        email: `${uid}@example.com`,
+        name: `User ${i}`,
+        role: i === 0 ? "admin" : "user",
+        status: "approved",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        prefs: { silencedGroupIds: [`grp_${i}`] }
+      })
+    );
+  }
+
+  let inFlight = 0;
+  let peakInFlight = 0;
+  let listCalls = 0;
+  const puts = [];
+  const storage = {
+    async get(key, type) {
+      if (key.startsWith("USER:")) {
+        inFlight++;
+        if (inFlight > peakInFlight) peakInFlight = inFlight;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        inFlight--;
+      }
+      const raw = store.get(key);
+      if (raw === undefined) return null;
+      return type === "json" ? JSON.parse(raw) : raw;
+    },
+    async put(key, value) {
+      puts.push(key);
+      store.set(key, value);
+    },
+    async list({ prefix = "" } = {}) {
+      listCalls++;
+      const keys = [];
+      for (const k of store.keys()) {
+        if (k.startsWith(prefix)) keys.push({ name: k });
+      }
+      return { keys, list_complete: true };
+    }
+  };
+
+  const registry = await getUsersRegistry(storage);
+  assert.equal(Object.keys(registry).length, 20);
+  assert.equal(peakInFlight, 8, `Expected peak concurrency of 8, got ${peakInFlight}`);
+  assert.equal(listCalls, 1);
+  assert.deepEqual(puts, ["USERS_REGISTRY"]);
+  assert.equal(registry.u_conc_0.role, "admin");
+  assert.equal(registry.u_conc_0.prefs, undefined, "Fallback migration must project compact entries");
+
+  // Subsequent lookup uses persisted USERS_REGISTRY without listing again
+  const cached = await getUsersRegistry(storage);
+  assert.equal(Object.keys(cached).length, 20);
+  assert.equal(listCalls, 1);
+  assert.deepEqual(puts, ["USERS_REGISTRY"]);
+});
+
+test("USERS_REGISTRY fallback: persists empty {} cache for empty workspaces and reuses it on repeat calls", async () => {
+  const store = new Map();
+  let listCalls = 0;
+  const reads = [];
+  const puts = [];
+  const storage = {
+    async get(key, type) {
+      reads.push(key);
+      const raw = store.get(key);
+      if (raw === undefined) return null;
+      return type === "json" ? JSON.parse(raw) : raw;
+    },
+    async put(key, value) {
+      puts.push({ key, value });
+      store.set(key, value);
+    },
+    async list() {
+      listCalls++;
+      return { keys: [] };
+    }
+  };
+
+  const first = await getUsersRegistry(storage);
+  assert.deepEqual(first, {});
+  assert.equal(listCalls, 1);
+  assert.deepEqual(puts, [{ key: "USERS_REGISTRY", value: "{}" }]);
+
+  reads.length = 0;
+  puts.length = 0;
+  const second = await getUsersRegistry(storage);
+  assert.deepEqual(second, {});
+  assert.equal(listCalls, 1, "Repeat empty lookup must not call storage.list");
+  assert.deepEqual(reads, ["USERS_REGISTRY"]);
+  assert.deepEqual(puts, []);
+
+  // Also treat null or missing keys from storage.list as empty and persist {}
+  const nullListStore = new Map();
+  let nullListCalls = 0;
+  const nullListStorage = {
+    async get(key, type) {
+      const raw = nullListStore.get(key);
+      if (raw === undefined) return null;
+      return type === "json" ? JSON.parse(raw) : raw;
+    },
+    async put(key, value) {
+      nullListStore.set(key, value);
+    },
+    async list() {
+      nullListCalls++;
+      return null;
+    }
+  };
+  assert.deepEqual(await getUsersRegistry(nullListStorage), {});
+  assert.equal(nullListStore.get("USERS_REGISTRY"), "{}");
+  assert.deepEqual(await getUsersRegistry(nullListStorage), {});
+  assert.equal(nullListCalls, 1);
+});
+
+test("USERS_REGISTRY fallback: skips persisting USERS_REGISTRY when any storage.get rejects", async () => {
+  const store = new Map([
+    [
+      "USER:u_ok_1",
+      JSON.stringify({ uid: "u_ok_1", email: "ok1@example.com", name: "OK 1", role: "user", status: "approved" })
+    ],
+    [
+      "USER:u_ok_2",
+      JSON.stringify({ uid: "u_ok_2", email: "ok2@example.com", name: "OK 2", role: "user", status: "approved" })
+    ]
+  ]);
+  const puts = [];
+  const storage = {
+    async get(key, type) {
+      if (key === "USER:u_fail") {
+        throw new Error("Simulated transient KV read failure");
+      }
+      const raw = store.get(key);
+      if (raw === undefined) return null;
+      return type === "json" ? JSON.parse(raw) : raw;
+    },
+    async put(key, value) {
+      puts.push(key);
+      store.set(key, value);
+    },
+    async list() {
+      return { keys: [{ name: "USER:u_ok_1" }, { name: "USER:u_fail" }, { name: "USER:u_ok_2" }] };
+    }
+  };
+
+  const registry = await getUsersRegistry(storage);
+  assert.deepEqual(Object.keys(registry).sort(), ["u_ok_1", "u_ok_2"]);
+  assert.deepEqual(puts, [], "Partial read failure must not persist incomplete USERS_REGISTRY");
+  assert.equal(store.has("USERS_REGISTRY"), false);
+});
+
+test("USERS_REGISTRY fallback: paginates cursor-based storage.list and skips caching truncated lists without cursor", async () => {
+  const store = new Map([
+    ["USER:u_p1", JSON.stringify({ uid: "u_p1", email: "p1@example.com", role: "user", status: "approved" })],
+    ["USER:u_p2", JSON.stringify({ uid: "u_p2", email: "p2@example.com", role: "user", status: "approved" })]
+  ]);
+  const cursorsSeen = [];
+  const puts = [];
+  const paginatedStorage = {
+    async get(key, type) {
+      const raw = store.get(key);
+      if (raw === undefined) return null;
+      return type === "json" ? JSON.parse(raw) : raw;
+    },
+    async put(key, value) {
+      puts.push(key);
+      store.set(key, value);
+    },
+    async list(opts = {}) {
+      cursorsSeen.push(opts.cursor ?? null);
+      if (!opts.cursor) {
+        return { keys: [{ name: "USER:u_p1" }], list_complete: false, cursor: "page_2" };
+      }
+      return { keys: [{ name: "USER:u_p2" }], list_complete: true };
+    }
+  };
+
+  const paginated = await getUsersRegistry(paginatedStorage);
+  assert.deepEqual(cursorsSeen, [null, "page_2"]);
+  assert.deepEqual(Object.keys(paginated).sort(), ["u_p1", "u_p2"]);
+  assert.deepEqual(puts, ["USERS_REGISTRY"]);
+
+  // Truncated list (list_complete: false without cursor) must not persist USERS_REGISTRY
+  const truncatedStore = new Map([
+    ["USER:u_p1", JSON.stringify({ uid: "u_p1", email: "p1@example.com", role: "user", status: "approved" })]
+  ]);
+  const truncatedPuts = [];
+  const truncatedStorage = {
+    async get(key, type) {
+      const raw = truncatedStore.get(key);
+      if (raw === undefined) return null;
+      return type === "json" ? JSON.parse(raw) : raw;
+    },
+    async put(key) {
+      truncatedPuts.push(key);
+    },
+    async list() {
+      return { keys: [{ name: "USER:u_p1" }], list_complete: false };
+    }
+  };
+
+  const truncated = await getUsersRegistry(truncatedStorage);
+  assert.deepEqual(Object.keys(truncated), ["u_p1"]);
+  assert.deepEqual(truncatedPuts, [], "Truncated list without cursor must not cache USERS_REGISTRY");
 });
 
 test("USERS_REGISTRY decoupling: POST /api/me/groups/:groupId/silence performs 1 handler read (GROUPS), 1 write (USER:<uid>), and 0 USERS_REGISTRY ops", async () => {

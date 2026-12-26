@@ -3,6 +3,7 @@
 // consolidated USERS_REGISTRY sync, and tree-based group silence computation.
 
 import { bumpAlertsCacheWorkspaceVersion } from "./alerts-cache.js";
+import { runWithConcurrency } from "./concurrency.js";
 import { DEFAULT_CONFIG, DEFAULT_MOBILE_ALERT_PROFILE, sanitizeMobileAlertProfile } from "./config.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 
@@ -235,25 +236,60 @@ export function toUsersRegistryEntry(userRecord) {
   return entry;
 }
 
+const USERS_REGISTRY_FALLBACK_CONCURRENCY = 8;
+
 /**
  * Loads consolidated USERS_REGISTRY (1 KV read), migrating standalone USER:* keys if absent.
  */
 export async function getUsersRegistry(storage) {
-  let reg = await storage.get(KV_KEYS.USERS_REGISTRY, "json");
+  const reg = await storage.get(KV_KEYS.USERS_REGISTRY, "json");
   if (reg && typeof reg === "object" && !Array.isArray(reg)) {
     return reg;
   }
 
   // Fallback migration from individual USER:* keys
   const migrated = {};
-  const list = await storage.list({ prefix: KV_KEYS.USER_PREFIX });
-  for (const k of list.keys || []) {
-    const u = await storage.get(k.name, "json");
+  const keys = [];
+  let cursor;
+  let listComplete = true;
+  const seenCursors = new Set();
+
+  while (true) {
+    const listOpts = cursor ? { prefix: KV_KEYS.USER_PREFIX, cursor } : { prefix: KV_KEYS.USER_PREFIX };
+    const page = await storage.list(listOpts);
+    if (Array.isArray(page?.keys)) {
+      for (const k of page.keys) {
+        if (k?.name) keys.push(k);
+      }
+    }
+    if (page?.list_complete === false) {
+      if (!page.cursor || seenCursors.has(page.cursor)) {
+        listComplete = false;
+        break;
+      }
+      seenCursors.add(page.cursor);
+      cursor = page.cursor;
+      continue;
+    }
+    break;
+  }
+
+  const results = await runWithConcurrency(keys, USERS_REGISTRY_FALLBACK_CONCURRENCY, (k) =>
+    storage.get(k.name, "json")
+  );
+  let hasReadError = false;
+  for (const res of results) {
+    if (res.status === "rejected") {
+      hasReadError = true;
+      continue;
+    }
+    const u = res.value;
     if (u && u.uid) {
       migrated[u.uid] = toUsersRegistryEntry(u);
     }
   }
-  if (Object.keys(migrated).length > 0) {
+
+  if (!hasReadError && listComplete) {
     await storage.put(KV_KEYS.USERS_REGISTRY, JSON.stringify(migrated));
     bumpAlertsCacheWorkspaceVersion();
     usersRegistryMutationVersion++;
