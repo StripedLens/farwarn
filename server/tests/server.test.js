@@ -186,6 +186,7 @@ import worker, {
   ZONE_CACHE_MAX_ENTRIES,
   ZONE_CACHE_TTL_MS
 } from "../src/index.js";
+import { probeFeedEndpoint, testDispatcherGateway } from "../src/settings-tests.js";
 import { createSingleFlightScheduler, DEFAULT_CRON_INTERVAL_MS, resolveCronIntervalMs } from "../src/standalone.js";
 import { KvStorageAdapter } from "../src/storage/kv.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
@@ -13985,6 +13986,137 @@ test("Outbound Pinning: fetchPinnedWithTimeout uses pinned lookup, rejects 3xx r
   } finally {
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Outbound Pinning: fetchPinnedWithTimeout fails closed in Node.js without lookup, while preserving mocked-fetch and non-Node fallbacks", async () => {
+  const http = await import("node:http");
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+
+  const origFetch = globalThis.fetch;
+  const origVersions = process.versions;
+
+  try {
+    // 1. Native Node.js fetch without options.lookup must fail closed
+    await assert.rejects(
+      () => fetchPinnedWithTimeout(`http://127.0.0.1:${port}/ok`, { method: "GET" }, 500),
+      (err) => err instanceof TypeError && /pinned lookup/i.test(err.message)
+    );
+
+    // 2. Mocked globalThis.fetch continues to fall back to fetchWithTimeout
+    let mockCalls = 0;
+    globalThis.fetch = async (url, init) => {
+      mockCalls++;
+      return new Response(JSON.stringify({ mocked: true, url: String(url), method: init?.method }), { status: 200 });
+    };
+    const mockedRes = await fetchPinnedWithTimeout("https://example.test/mocked", { method: "GET" }, 500);
+    assert.equal(mockedRes.status, 200);
+    assert.equal(mockCalls, 1);
+    const mockedBody = await mockedRes.json();
+    assert.equal(mockedBody.mocked, true);
+
+    // 3. Non-Node runtimes (e.g., Cloudflare Workers) keep falling back to fetchWithTimeout
+    globalThis.fetch = origFetch;
+    Object.defineProperty(process, "versions", { value: {}, configurable: true });
+    const workerRes = await fetchPinnedWithTimeout(`http://127.0.0.1:${port}/ok`, { method: "GET" }, 1000);
+    assert.equal(workerRes.status, 200);
+    const workerBody = await workerRes.json();
+    assert.equal(workerBody.ok, true);
+  } finally {
+    globalThis.fetch = origFetch;
+    Object.defineProperty(process, "versions", { value: origVersions, configurable: true });
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Outbound Pinning: probeFeedEndpoint('ipaws') and testDispatcherGateway('signal') pin DNS lookup and block rebinding to 127.0.0.1", async () => {
+  const dns = (await import("node:dns")).default;
+  const dnsPromises = (await import("node:dns/promises")).default;
+  const http = await import("node:http");
+
+  const rebindHost = "rebind-probe-canary.invalid";
+
+  let loopbackHttpConnections = 0;
+  const httpListener = http.createServer((req, res) => {
+    loopbackHttpConnections++;
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((resolve) => httpListener.listen(0, "127.0.0.1", resolve));
+  const httpPort = httpListener.address().port;
+
+  const origDnsLookup = dns.lookup;
+  const origDnsPromisesLookup = dnsPromises.lookup;
+  const origTimeoutOverride = globalThis.__FETCH_TIMEOUT_OVERRIDE_MS;
+
+  let dnsLookupCalls = 0;
+  const makeRebindingRecords = () => {
+    dnsLookupCalls++;
+    if (dnsLookupCalls === 1) {
+      return [{ address: "198.51.100.10", family: 4 }];
+    }
+    return [{ address: "127.0.0.1", family: 4 }];
+  };
+
+  dnsPromises.lookup = async (hostname, options) => {
+    if (String(hostname).toLowerCase() === rebindHost) {
+      const records = makeRebindingRecords();
+      return options?.all ? records : records[0];
+    }
+    return await origDnsPromisesLookup(hostname, options);
+  };
+
+  dns.lookup = (hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback;
+    const opts = typeof options === "object" && options !== null ? options : {};
+    if (String(hostname).toLowerCase() === rebindHost) {
+      const records = makeRebindingRecords();
+      if (opts.all) {
+        process.nextTick(() => cb(null, records));
+      } else {
+        process.nextTick(() => cb(null, records[0].address, records[0].family));
+      }
+      return;
+    }
+    return origDnsLookup(hostname, options, callback);
+  };
+
+  try {
+    globalThis.__FETCH_TIMEOUT_OVERRIDE_MS = 150;
+
+    // 1. Custom IPAWS feed probe
+    dnsLookupCalls = 0;
+    const ipawsProbe = await probeFeedEndpoint(
+      "ipaws",
+      { ipaws: { feedUrl: `https://${rebindHost}:${httpPort}/cap.xml` } },
+      {}
+    );
+    assert.equal(ipawsProbe.body.success, false, "IPAWS probe must not succeed via DNS rebinding to loopback");
+    assert.equal(dnsLookupCalls, 1, "IPAWS probe must perform exactly 1 DNS lookup and pin the result");
+    assert.equal(loopbackHttpConnections, 0, "IPAWS probe must make 0 connections to loopback");
+
+    // 2. Signal dispatcher gateway probe
+    dnsLookupCalls = 0;
+    const signalProbe = await testDispatcherGateway(
+      "signal",
+      { signal: { enabled: true, apiUrl: `http://${rebindHost}:${httpPort}`, senderNumber: "+15550100" } },
+      {}
+    );
+    assert.equal(signalProbe.body.success, false, "Signal probe must not succeed via DNS rebinding to loopback");
+    assert.equal(dnsLookupCalls, 1, "Signal probe must perform exactly 1 DNS lookup and pin the result");
+    assert.equal(loopbackHttpConnections, 0, "Signal probe must make 0 connections to loopback");
+  } finally {
+    dns.lookup = origDnsLookup;
+    dnsPromises.lookup = origDnsPromisesLookup;
+    globalThis.__FETCH_TIMEOUT_OVERRIDE_MS = origTimeoutOverride;
+    httpListener.closeAllConnections?.();
+    await new Promise((resolve) => httpListener.close(resolve));
   }
 });
 

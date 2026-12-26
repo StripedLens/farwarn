@@ -256,17 +256,15 @@ export async function probeFeedEndpoint(feedId, sysFeeds = {}, env = {}) {
         });
         hostLabel = pinned.hostname;
         res = await fetchPinnedWithTimeout(
-          pinned.url,
-          { method: "HEAD", headers: { "User-Agent": userAgent }, redirect: "error" },
-          FEED_PROBE_TIMEOUT_MS,
-          pinned
+          pinned.href,
+          { method: "HEAD", headers: { "User-Agent": userAgent }, redirect: "error", lookup: pinned.lookup },
+          FEED_PROBE_TIMEOUT_MS
         );
         if (res.status === 405 || res.status === 501) {
           res = await fetchPinnedWithTimeout(
-            pinned.url,
-            { method: "GET", headers: { "User-Agent": userAgent }, redirect: "error" },
-            FEED_PROBE_TIMEOUT_MS,
-            pinned
+            pinned.href,
+            { method: "GET", headers: { "User-Agent": userAgent }, redirect: "error", lookup: pinned.lookup },
+            FEED_PROBE_TIMEOUT_MS
           );
         }
       } else {
@@ -574,10 +572,9 @@ export async function testDispatcherGateway(dispatcherId, sysDispatchers = {}, e
       });
       const headers = apiToken ? { Authorization: `Bearer ${apiToken}` } : {};
       const res = await fetchPinnedWithTimeout(
-        pinned.url,
-        { method: "GET", headers, redirect: "error" },
-        DISPATCHER_PROBE_TIMEOUT_MS,
-        pinned
+        pinned.href,
+        { method: "GET", headers, redirect: "error", lookup: pinned.lookup },
+        DISPATCHER_PROBE_TIMEOUT_MS
       );
       if (!res.ok) {
         return buildResult({
