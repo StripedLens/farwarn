@@ -1459,6 +1459,11 @@ test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.to
     /(?:GITLEAKS_CONFIG:\s*\.gitleaks\.toml|--config\s+\.gitleaks\.toml)/,
     "secret-scan.yml must use .gitleaks.toml"
   );
+  assert.match(
+    secretScan,
+    /--log-opts=(?:"HEAD"|'HEAD'|HEAD)(?:\s|$)/,
+    'secret-scan.yml must scope gitleaks git to HEAD history (--log-opts="HEAD") so unrelated remote branches cannot break other PRs'
+  );
   assert.match(secretScan, /run:\s*npm run lint:secrets/, "secret-scan.yml must run npm run lint:secrets");
 
   const ci = fs.readFileSync(ciPath, "utf8");
