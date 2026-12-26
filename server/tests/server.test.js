@@ -129,7 +129,6 @@ import {
   formatAbbreviatedTimeWindow,
   getLocalClockParts,
   isInQuietHours,
-  isReminderSlotDue,
   parseTimeToMinutes
 } from "../src/engine/time.js";
 import { fetchAirNowAqi } from "../src/feeds/airnow.js";
@@ -5773,35 +5772,6 @@ test("Auth Brute-Force: expired or malformed persisted AUTH_FAIL records safely 
 // 19. SCHEDULED REMINDER CADENCE & QUIET HOURS TESTS
 // ==========================================
 
-test("Reminder Removal: isReminderSlotDue always returns reminders_removed for daytime windows", () => {
-  const config = {
-    repeatIntervalHours: 4,
-    timeZone: "America/New_York",
-    reminderWindow: { enabled: true, startTime: "08:00", endTime: "20:00", sendFinalAtEndTime: true }
-  };
-  const slot = isReminderSlotDue(new Date("2026-10-10T12:00:00Z"), config);
-  assert.equal(slot.isDue, false);
-  assert.equal(slot.reason, "reminders_removed");
-});
-
-test("Reminder Removal: isReminderSlotDue always returns reminders_removed for overnight windows", () => {
-  const overnightConfig = {
-    repeatIntervalHours: 4,
-    timeZone: "America/New_York",
-    reminderWindow: { enabled: true, startTime: "20:00", endTime: "08:00", sendFinalAtEndTime: true }
-  };
-  const slot = isReminderSlotDue(new Date("2026-10-11T00:00:00Z"), overnightConfig);
-  assert.equal(slot.isDue, false);
-  assert.equal(slot.reason, "reminders_removed");
-});
-
-test("Reminder Removal: repeatIntervalHours: -1 also returns reminders_removed", () => {
-  const disabledConfig = { repeatIntervalHours: -1, timeZone: "America/New_York" };
-  const res = isReminderSlotDue(new Date("2026-10-10T12:00:00Z"), disabledConfig);
-  assert.equal(res.isDue, false);
-  assert.equal(res.reason, "reminders_removed");
-});
-
 test("Time Helpers: getLocalClockParts extracts local clock parts and falls back to UTC on invalid timezones", () => {
   const sampleDate = new Date("2026-10-10T12:35:00Z");
 
@@ -5829,7 +5799,7 @@ test("Time Helpers: getLocalClockParts extracts local clock parts and falls back
   });
 });
 
-test("Time Helpers: parseTimeToMinutes handles exact, snapped, wrapped, and malformed inputs", () => {
+test("Time Helpers: parseTimeToMinutes handles exact, wrapped, and malformed inputs", () => {
   // Exact parsing (default, used by isInQuietHours and daily disturbance reminders)
   assert.equal(parseTimeToMinutes("08:00", 540), 480);
   assert.equal(parseTimeToMinutes("08:03", 540), 483);
@@ -5838,12 +5808,6 @@ test("Time Helpers: parseTimeToMinutes handles exact, snapped, wrapped, and malf
   // Hour wrapping modulo 24
   assert.equal(parseTimeToMinutes("24:00", 540), 0);
   assert.equal(parseTimeToMinutes("25:15", 540), 75);
-
-  // 5-minute snapping (used by isReminderSlotDue, preserving Math.round((m % 60) / 5) * 5)
-  assert.equal(parseTimeToMinutes("08:02", 480, { snapMinutes: 5 }), 480);
-  assert.equal(parseTimeToMinutes("08:03", 480, { snapMinutes: 5 }), 485);
-  assert.equal(parseTimeToMinutes("08:58", 480, { snapMinutes: 5 }), 540);
-  assert.equal(parseTimeToMinutes("08:62", 480, { snapMinutes: 5 }), 480);
 
   // Malformed and non-string inputs safely return defaultMinutes (e.g. 9 * 60 = 540)
   assert.equal(parseTimeToMinutes(null, 540), 540);
