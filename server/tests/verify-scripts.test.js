@@ -1464,6 +1464,11 @@ test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.to
   assert.match(ci, /run:\s*npm run verify/, "ci.yml must run npm run verify");
   assert.match(
     ci,
+    /run:\s*npx --workspace server wrangler deploy --dry-run --config wrangler\.example\.toml\s*$/m,
+    "ci.yml must run the credential-free Cloudflare Worker dry-run bundle check"
+  );
+  assert.match(
+    ci,
     /git diff --exit-code -- web\/app\.js server\/src\/ui\.js/,
     "ci.yml must check generated UI files for uncommitted drift"
   );

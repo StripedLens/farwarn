@@ -66,6 +66,9 @@ npm run check:ui
 
 # Run all discovered Node.js test suites (server/tests/ and web/tests/)
 npm test
+
+# Validate the Cloudflare Worker bundle without credentials
+npx --workspace server wrangler deploy --dry-run --config wrangler.example.toml
 ```
 
 For full local pre-push verification beyond `.github/workflows/ci.yml` — including Biome strict lint/format checks (`npm run lint`, `npm run format:check`), secret scanning (`npm run lint:secrets`), UI/DOM/CSS/outbound-fetch audits, API docs audit (`npm run audit:api-docs`), and env docs parity (`npm run check:env-docs`) — run from the repository root:
