@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseEnvContent, loadEnvFile } from "../../scripts/env-utils.mjs";
 import { parseArgs, buildNodeTestArgs } from "../../scripts/run-tests.mjs";
@@ -1517,7 +1518,8 @@ test("ruleset-drift-check.yml: enforces read-only permissions, SHA-pinned action
   }
 
   assert.match(workflow, /node scripts\/verify\.mjs --validate-rulesets/);
-  assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift/);
+  assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift --warn-only/);
+  assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift\s*$/m);
 });
 
 test("validateRulesetTemplates: validates repository HEAD templates and CLI --validate-rulesets mode", () => {
@@ -1628,4 +1630,62 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
     driftedSummary,
     /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581897 --input \.github\/rulesets\/block-pr-assets\.json/
   );
+});
+
+test("verify.mjs --check-ruleset-drift: fails strictly by default and warns without failing under --warn-only", async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url?.startsWith("/repos/StripedLens/farwarn/rulesets")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify([
+          { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" }
+        ])
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const runAsync = (args) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [VERIFY_SCRIPT, ...args], {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          GITHUB_REPOSITORY: "StripedLens/farwarn",
+          GITHUB_API_URL: baseUrl,
+          GITHUB_TOKEN: "test-readonly-token",
+          GITHUB_STEP_SUMMARY: ""
+        },
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+      });
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ status: code, stdout, stderr }));
+    });
+
+  try {
+    const strictResult = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(strictResult.status, 1);
+    assert.match(strictResult.stderr, /::error::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
+
+    const warnOnlyResult = await runAsync(["--check-ruleset-drift", "--warn-only"]);
+    assert.equal(warnOnlyResult.status, 0);
+    assert.match(warnOnlyResult.stderr, /::warning::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
+    assert.match(warnOnlyResult.stdout, /Drift detected \(1 missing, 0 inactive\)/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

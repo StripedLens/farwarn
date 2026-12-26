@@ -774,7 +774,7 @@ function writeStepSummary(markdown) {
   }
 }
 
-async function runRulesetDriftCheckCli(rootDir) {
+async function runRulesetDriftCheckCli(rootDir, { warnOnly = false } = {}) {
   const repo = process.env.GITHUB_REPOSITORY || DEFAULT_RULESET_REPO;
   const validation = validateRulesetTemplates(rootDir, { requireDir: true });
   if (validation.errors.length > 0) {
@@ -795,8 +795,15 @@ async function runRulesetDriftCheckCli(rootDir) {
       apiError: err.message
     });
     writeStepSummary(summary);
-    console.error(`::error::Ruleset drift check failed to query repos/${repo}/rulesets: ${err.message}`);
+    const annotationLevel = warnOnly ? "warning" : "error";
+    console.error(`::${annotationLevel}::Ruleset drift check failed to query repos/${repo}/rulesets: ${err.message}`);
     console.error(summary);
+    if (warnOnly) {
+      console.warn(
+        "\x1b[33m⚠ Ruleset drift check encountered an API error in --warn-only mode; exiting 0 for non-blocking PR feedback.\x1b[0m"
+      );
+      return;
+    }
     process.exit(1);
   }
 
@@ -810,10 +817,11 @@ async function runRulesetDriftCheckCli(rootDir) {
   console.log(summary);
 
   if (!evaluation.ok) {
+    const annotationLevel = warnOnly ? "warning" : "error";
     for (const row of evaluation.results) {
       if (row.status === "missing") {
         console.error(
-          `::error::Checked-in ruleset "${row.name}" (${row.file}) is missing on ${repo}. Apply it with: gh api --method POST repos/${repo}/rulesets --input ${row.file}`
+          `::${annotationLevel}::Checked-in ruleset "${row.name}" (${row.file}) is missing on ${repo}. Apply it with: gh api --method POST repos/${repo}/rulesets --input ${row.file}`
         );
       } else if (row.status === "inactive") {
         const updateCmd =
@@ -821,9 +829,15 @@ async function runRulesetDriftCheckCli(rootDir) {
             ? `gh api --method PUT repos/${repo}/rulesets/${row.liveId} --input ${row.file}`
             : `gh api --method POST repos/${repo}/rulesets --input ${row.file}`;
         console.error(
-          `::error::Checked-in ruleset "${row.name}" (${row.file}) has live enforcement "${row.liveEnforcement}" instead of "active". Re-enable it with: ${updateCmd}`
+          `::${annotationLevel}::Checked-in ruleset "${row.name}" (${row.file}) has live enforcement "${row.liveEnforcement}" instead of "active". Re-enable it with: ${updateCmd}`
         );
       }
+    }
+    if (warnOnly) {
+      console.warn(
+        "\x1b[33m⚠ Ruleset drift detected in --warn-only mode; exiting 0 so pull requests are not blocked prior to maintainer activation.\x1b[0m"
+      );
+      return;
     }
     process.exit(1);
   }
@@ -853,7 +867,8 @@ function main() {
   }
 
   if (cliArgs.includes("--check-ruleset-drift")) {
-    runRulesetDriftCheckCli(ROOT).catch((err) => {
+    const warnOnly = cliArgs.includes("--warn-only");
+    runRulesetDriftCheckCli(ROOT, { warnOnly }).catch((err) => {
       console.error(`\x1b[31m✖ Ruleset drift check failed: ${err.message}\x1b[0m`);
       process.exit(1);
     });
