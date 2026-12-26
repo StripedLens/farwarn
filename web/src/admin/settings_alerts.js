@@ -3,17 +3,26 @@
 // 12-Feed Collapsible Hazard Cards (no map-only layers, no reminders),
 // Quiet Hours 24h timeline + per-level bypass toggles, Snooze, and Uniform/Per-Level All-Clear.
 
+import { ALERT_TIER_ORDER, ALERT_TIERS } from "../core/alert_tiers.js";
 import { escapeHtml, showToast } from "../core/utils.js";
 
 export const LEVEL_META = Object.freeze({
-  critical: { label: "Critical", color: "var(--accent-red)", cls: "s4-lvl-critical" },
-  urgent: { label: "Urgent", color: "var(--urgency-high)", cls: "s4-lvl-urgent" },
-  standard: { label: "Standard", color: "var(--accent-yellow)", cls: "s4-lvl-standard" },
-  subtle: { label: "Notice", color: "var(--urgency-subtle)", cls: "s4-lvl-subtle" },
+  critical: {
+    label: ALERT_TIERS.critical.label,
+    color: ALERT_TIERS.critical.color,
+    cls: ALERT_TIERS.critical.settingsCls
+  },
+  urgent: { label: ALERT_TIERS.urgent.label, color: ALERT_TIERS.urgent.color, cls: ALERT_TIERS.urgent.settingsCls },
+  standard: {
+    label: ALERT_TIERS.standard.label,
+    color: ALERT_TIERS.standard.color,
+    cls: ALERT_TIERS.standard.settingsCls
+  },
+  subtle: { label: ALERT_TIERS.subtle.label, color: ALERT_TIERS.subtle.color, cls: ALERT_TIERS.subtle.settingsCls },
   off: { label: "Off", color: "var(--urgency-off)", cls: "s4-lvl-off" }
 });
 
-export const LEVEL_ORDER = ["critical", "urgent", "standard", "subtle"];
+export const LEVEL_ORDER = [...ALERT_TIER_ORDER];
 
 export const DEFAULT_SOUND_CATALOG = Object.freeze([
   { id: "eas_attention", label: "Attention Tone" },

@@ -7,21 +7,21 @@
 
 ## 1. Build & Inline Pipeline
 
-The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 12 lazy JavaScript chunks with zero external asset hops.
+The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 13 lazy JavaScript chunks with zero external asset hops.
 
 ```text
-web/src/main.js (+ 38 ES modules)
+web/src/main.js (+ 39 ES modules)
         │
         ▼  scripts/build-ui.mjs  (esbuild: format: "esm", splitting: true,
         │                         chunkNames: "assets/[name]-[hash]", ES2022,
         │                         minify: true, banner.js; sourcemaps opt-in via
         │                         DEBUG_SOURCEMAPS=1|true|yes, deletes stale
         │                         web/app.js.map & web/assets/*.js.map when disabled)
-   web/app.js  +  12 lazy chunks in web/assets/*.js
+   web/app.js  +  13 lazy chunks in web/assets/*.js
         │
         ▼  scripts/sync-ui.mjs   (minifies web/style.css via esbuild.transform; inlines
         │                         web/index.html, minified CSS, web/app.js,
-        │                         12 web/assets/*.js chunks into UI_JS_CHUNKS, and
+        │                         13 web/assets/*.js chunks into UI_JS_CHUNKS, and
         │                         docs/pipeline_explorer.html + computes SHA-256 ETags)
  server/src/ui.js  (9 exports: HTML_PAGE, CSS_PAGE, JS_PAGE, UI_JS_CHUNKS,
                     PIPELINE_EXPLORER_PAGE, HTML_PAGE_ETAG, CSS_PAGE_ETAG,
@@ -32,7 +32,7 @@ web/src/main.js (+ 38 ES modules)
 
 | Command | Script | What It Does |
 | :--- | :--- | :--- |
-| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 12 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, `web/style.css`, `web/app.js`, the 12 `web/assets/` chunks, and [`docs/pipeline_explorer.html`](pipeline_explorer.html) (served at `/pipeline`) into [`server/src/ui.js`](../server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`). |
+| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 13 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, `web/style.css`, `web/app.js`, the 13 `web/assets/` chunks, and [`docs/pipeline_explorer.html`](pipeline_explorer.html) (served at `/pipeline`) into [`server/src/ui.js`](../server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`). |
 | `npm test` | `node --test ...` | Runs all 40 Node.js test suites: 13 server/doc-sync/audit-script suites in `server/tests/` and all 27 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
 | `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Atomic check: `sync-ui.mjs` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → `node --test` suite → optional local `graft/` graph rebuild on demand (gitignored, not checked into git). |
 | `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
@@ -41,7 +41,7 @@ web/src/main.js (+ 38 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 39 ES Modules)
+## 2. Module Layout (`web/src/`, 40 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -52,10 +52,11 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`, `ALL_FEED_PROVIDERS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 14 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 15 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
+| [`web/src/core/alert_tiers.js`](../web/src/core/alert_tiers.js) | Shared operational alert tier taxonomy (`ALERT_TIERS`, `ALERT_TIER_ORDER`, `resolveAlertTier`, `getAlertTierInfo`) mapping CAP severities (`extreme`, `severe`, `moderate`, `minor`) to unified `Critical`, `Urgent`, `Standard`, and `Notice` labels across sidebar cards, detail modals, delivery history, and settings. |
 | [`web/src/core/state.js`](../web/src/core/state.js) | Central plain-object reactive `state` store (auth token/user, facilities, groups, alerts, map instance, layer groups, flight/radar state, dock mode) and `getDefaultLayerDockMode()`. |
 | [`web/src/core/api.js`](../web/src/core/api.js) | Centralized HTTP client: `ApiError`, `parseErrorResponse`, `formatApiError`, and `apiRequest`. |
 | [`web/src/core/delegation.js`](../web/src/core/delegation.js) | Document-level DOM event delegation (`initDomEventDelegation`) dispatching `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, and `data-keydown-action` attributes with zero inline HTML event handlers. |

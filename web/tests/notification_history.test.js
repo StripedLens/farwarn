@@ -12,6 +12,7 @@ import {
   historyState,
   resetHistoryStateForTesting,
   buildHistoryQueryString,
+  renderSeverityTag,
   loadNotificationHistory,
   onHistoryFilterChange,
   toggleHistoryRow,
@@ -201,6 +202,15 @@ test("loadNotificationHistory renders sent, failed, suppressed, and resolved rec
     assert.ok(tbodyHtml.includes("Push Suppressed"));
     assert.ok(tbodyHtml.includes("Cancelled Early"));
     assert.ok(
+      tbodyHtml.includes('<span class="history-severity-tag history-severity-severe">URGENT</span>'),
+      "Severe history entry must render unified URGENT badge"
+    );
+    assert.ok(
+      tbodyHtml.includes('<span class="history-severity-tag history-severity-minor">NOTICE</span>'),
+      "Minor history entry must render unified NOTICE badge"
+    );
+    assert.ok(!tbodyHtml.includes(">SEVERE<"), "history table must not render raw SEVERE badge text");
+    assert.ok(
       !tbodyHtml.toLowerCase().includes("acknowledg"),
       "rendered table must not contain acknowledgment controls"
     );
@@ -238,4 +248,19 @@ test("loadNotificationHistory renders sent, failed, suppressed, and resolved rec
     globalThis.fetch = origFetch;
     state.currentFacilities = origFacilities;
   }
+});
+
+test("renderSeverityTag maps all four CAP severities to unified operational tier badges", () => {
+  assert.equal(
+    renderSeverityTag("Extreme"),
+    '<span class="history-severity-tag history-severity-extreme">CRITICAL</span>'
+  );
+  assert.equal(renderSeverityTag("Severe"), '<span class="history-severity-tag history-severity-severe">URGENT</span>');
+  assert.equal(
+    renderSeverityTag("Moderate"),
+    '<span class="history-severity-tag history-severity-moderate">STANDARD</span>'
+  );
+  assert.equal(renderSeverityTag("Minor"), '<span class="history-severity-tag history-severity-minor">NOTICE</span>');
+  assert.equal(renderSeverityTag(""), "");
+  assert.equal(renderSeverityTag("Unknown"), "");
 });
