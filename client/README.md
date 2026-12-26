@@ -159,7 +159,46 @@ flutter test
   3. `ANDROID_KEY_ALIAS` — Signing key alias inside the keystore.
   4. `ANDROID_KEY_PASSWORD` — Signing key password for `ANDROID_KEY_ALIAS`.
   5. `ANDROID_GOOGLE_SERVICES_JSON_BASE64` — Base64-encoded contents of `client/android/app/google-services.json` (for example: `base64 -w0 client/android/app/google-services.json` on Linux or `base64 -i client/android/app/google-services.json | tr -d '\n'` on macOS).
-  The release workflow checks that all five secrets are populated in its first step, verifies the decoded `client/android/app/google-services.json` is valid non-empty JSON, and verifies the decoded keystore with `keytool -list` before building the release APK.
+  The release workflow runs `flutter pub get`, `flutter analyze`, and `flutter test` in an isolated secret-free `verify` job before the downstream `build-and-sign` job checks that all five secrets are populated, decodes `client/android/app/google-services.json` and `client/android/release.keystore` with `0600` permissions, runs staged keystore validation (base64 decode, keystore format, store password, key alias, and private key decryption with `ANDROID_KEY_PASSWORD`), builds and verifies the signed APK, and removes both secret files in an `if: always()` cleanup step.
+- **Verify keystore secrets locally before updating GitHub Actions**: Export `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` in your shell and run the same staged checks used by `.github/workflows/release-android-apk.yml`:
+  ```bash
+  # 1. Verify keystore format (JKS/PKCS12) and ANDROID_KEYSTORE_PASSWORD
+  keytool -list \
+    -keystore client/android/release.keystore \
+    -storepass:env ANDROID_KEYSTORE_PASSWORD
+
+  # 2. Verify ANDROID_KEY_ALIAS exists in the keystore
+  keytool -list \
+    -keystore client/android/release.keystore \
+    -storepass:env ANDROID_KEYSTORE_PASSWORD \
+    -alias "$ANDROID_KEY_ALIAS"
+
+  # 3. Verify ANDROID_KEY_ALIAS is a private key entry and ANDROID_KEY_PASSWORD decrypts it (Java 17+)
+  cat <<'EOF' > /tmp/VerifyKeystore.java
+  import java.io.File;
+  import java.security.Key;
+  import java.security.KeyStore;
+  import java.security.PrivateKey;
+  public class VerifyKeystore {
+    public static void main(String[] args) throws Exception {
+      KeyStore ks = KeyStore.getInstance(
+        new File(args[0]),
+        System.getenv("ANDROID_KEYSTORE_PASSWORD").toCharArray()
+      );
+      String alias = System.getenv("ANDROID_KEY_ALIAS");
+      if (!ks.containsAlias(alias) || !ks.isKeyEntry(alias)) {
+        throw new IllegalStateException("ANDROID_KEY_ALIAS is missing or not a private key entry");
+      }
+      Key key = ks.getKey(alias, System.getenv("ANDROID_KEY_PASSWORD").toCharArray());
+      if (!(key instanceof PrivateKey)) {
+        throw new IllegalStateException("Recovered key is not a PrivateKey");
+      }
+      System.out.println("Validated Android release keystore (type=" + ks.getType() + "): private key unlocked.");
+    }
+  }
+  EOF
+  java /tmp/VerifyKeystore.java client/android/release.keystore && rm -f /tmp/VerifyKeystore.java
+  ```
 - **Keystore rotation / lost credentials**: If the credentials for an existing `ANDROID_KEYSTORE_BASE64` are lost, generate a new release keystore and update all four GitHub Actions secrets together. Note that devices with an existing APK signed by the previous key will require a fresh install.
 - **Local unsigned / debug testing**: For local development without `release.keystore`, use `flutter run -d android` or `flutter build apk --debug`.
 
