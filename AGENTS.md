@@ -104,5 +104,5 @@ docker build -t nws-mission-control-alerts:ci .
 ## Key Guardrails
 
 - **Generated UI files**: Do **not** edit `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, or `server/src/ui.js` directly. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html`, then run `npm run build:ui` and commit the regenerated outputs.
-- **Strict checks**: Do not disable lint rules in `client/analysis_options.yaml`, suppress analyzer warnings, or skip tests to make CI pass. Run `npm run verify` locally (which includes Biome checks and `npm run lint:secrets`) in addition to the `.github/workflows/ci.yml` parity steps.
+- **Strict checks**: Do not disable lint rules in `biome.json` or `client/analysis_options.yaml`, suppress analyzer warnings, or skip tests to make CI pass. Run `npm run lint` and `npm run verify` locally (which includes Biome checks and `npm run lint:secrets`) in addition to the `.github/workflows/ci.yml` parity steps.
 - **Workflows**: Keep `.github/workflows/ci.yml` free of top-level `paths` filters so both `server-and-web` and `flutter-client` status checks always report on pull requests.

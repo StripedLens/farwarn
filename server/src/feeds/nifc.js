@@ -175,7 +175,7 @@ async function fetchNifcPerimeterFeatures(bbox, { partition = null, throwOnHttpE
   return { ok: true, status: res.status, features: Array.isArray(data.features) ? data.features : [] };
 }
 
-export async function fetchNifcWildfireFeatures(env, config, facilities = []) {
+export async function fetchNifcWildfireFeatures(_env, config, facilities = []) {
   if (config?.feeds?.nifc?.enabled === false || !facilities || facilities.length === 0) {
     return createFeedResult([], { status: "ok" });
   }

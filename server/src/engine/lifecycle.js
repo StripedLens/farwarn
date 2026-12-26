@@ -29,7 +29,7 @@ function parseTimestampMs(value) {
 function parsePercent(val) {
   if (val === null || val === undefined) return null;
   const n = typeof val === "number" ? val : parseInt(String(val), 10);
-  return isNaN(n) ? null : n;
+  return Number.isNaN(n) ? null : n;
 }
 
 /**

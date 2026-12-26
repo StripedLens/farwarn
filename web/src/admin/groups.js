@@ -26,7 +26,6 @@ const TREE_BASE_OFFSET_PX = 14;
 
 let draggedItemType = null;
 let draggedItemId = null;
-let activeGroupMenuId = null;
 let activeDropResolution = null;
 let touchDragData = null;
 let otherUsersSectionExpanded = false;
@@ -52,10 +51,15 @@ export function hideGroupMenus() {
     d.style.top = "";
     d.style.bottom = "";
   });
-  document.querySelectorAll(".group-menu-container.menu-active").forEach((el) => el.classList.remove("menu-active"));
-  document.querySelectorAll(".group-tree-row.menu-active").forEach((el) => el.classList.remove("menu-active"));
-  document.querySelectorAll(".group-tree-branch.menu-active").forEach((el) => el.classList.remove("menu-active"));
-  activeGroupMenuId = null;
+  document.querySelectorAll(".group-menu-container.menu-active").forEach((el) => {
+    el.classList.remove("menu-active");
+  });
+  document.querySelectorAll(".group-tree-row.menu-active").forEach((el) => {
+    el.classList.remove("menu-active");
+  });
+  document.querySelectorAll(".group-tree-branch.menu-active").forEach((el) => {
+    el.classList.remove("menu-active");
+  });
 }
 
 export function toggleGroupMenu(e, groupId) {
@@ -66,7 +70,6 @@ export function toggleGroupMenu(e, groupId) {
   hideGroupMenus();
   if (!wasShown) {
     dropdown.classList.add("show");
-    activeGroupMenuId = groupId;
 
     const container = dropdown.closest(".group-menu-container");
     const row = dropdown.closest(".group-tree-row");
@@ -393,15 +396,21 @@ export function resolveHierarchyDropTarget({
 function clearDropVisuals(container = null) {
   const root = container || document;
   if (typeof root?.querySelectorAll === "function") {
-    root.querySelectorAll(".group-drop-guide").forEach((el) => el.remove?.());
-    root.querySelectorAll(".group-tree-row.drop-target-nest").forEach((el) => el.classList.remove("drop-target-nest"));
+    root.querySelectorAll(".group-drop-guide").forEach((el) => {
+      el.remove?.();
+    });
+    root.querySelectorAll(".group-tree-row.drop-target-nest").forEach((el) => {
+      el.classList.remove("drop-target-nest");
+    });
   }
 }
 
 function clearAllDragState(container = null) {
   clearDropVisuals(container);
   if (typeof document?.querySelectorAll === "function") {
-    document.querySelectorAll(".dragging").forEach((el) => el.classList.remove("dragging"));
+    document.querySelectorAll(".dragging").forEach((el) => {
+      el.classList.remove("dragging");
+    });
   }
   draggedItemType = null;
   draggedItemId = null;
@@ -455,9 +464,9 @@ function getHoveredRowContext(targetEl, container) {
 function renderDropGuide(container, resolution, anchorEl) {
   if (!container) return;
   if (typeof container.querySelectorAll === "function") {
-    container
-      .querySelectorAll(".group-tree-row.drop-target-nest")
-      .forEach((el) => el.classList.remove("drop-target-nest"));
+    container.querySelectorAll(".group-tree-row.drop-target-nest").forEach((el) => {
+      el.classList.remove("drop-target-nest");
+    });
   }
 
   if (!resolution || !resolution.valid) {
@@ -760,7 +769,9 @@ export function onTouchDragEnd(e) {
 }
 
 export function openAddFacilityToGroup(groupId) {
-  document.querySelectorAll(".group-menu-dropdown.show").forEach((el) => el.classList.remove("show"));
+  document.querySelectorAll(".group-menu-dropdown.show").forEach((el) => {
+    el.classList.remove("show");
+  });
   if (typeof window.openAddFacilityModal === "function") {
     window.openAddFacilityModal(groupId);
   }

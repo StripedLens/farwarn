@@ -30,7 +30,7 @@ export async function fetchUsgsEarthquakes(config, facilities = []) {
   for (const feat of features) {
     const props = feat.properties || {};
     const mag = Number(props.mag);
-    if (isNaN(mag)) continue;
+    if (Number.isNaN(mag)) continue;
 
     const isGlobalMatch = globalEnabled && mag >= globalMinMag;
     const isRegCandidate = mag >= minMag;
@@ -46,7 +46,7 @@ export async function fetchUsgsEarthquakes(config, facilities = []) {
     const lon = Number(coords[0]);
     const lat = Number(coords[1]);
     const depthKm = Number(coords[2] || GMPE_CONSTANTS.defaultDepthKm);
-    if (isNaN(lat) || isNaN(lon)) continue;
+    if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
 
     // Filter to US / North America geographic boundaries for regional facility alerts
     const isNorthAmerica =

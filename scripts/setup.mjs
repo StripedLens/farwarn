@@ -343,12 +343,13 @@ async function main() {
             const projects = parsedProjects.result || [];
             if (projects.length > 0 && !firebaseProjectId) {
               console.log("\nAvailable Firebase Projects:");
-              projects.forEach((p, idx) =>
-                console.log(`  [${idx + 1}] ${p.projectId} (${p.displayName || p.projectId})`)
-              );
+              projects.forEach((p, idx) => {
+                console.log(`  [${idx + 1}] ${p.projectId} (${p.displayName || p.projectId})`);
+              });
               const pick = await promptWithDefault(rl, "Select project number or type a new Project ID", "1");
               const pickIdx = Number(pick) - 1;
-              firebaseProjectId = !isNaN(pickIdx) && projects[pickIdx] ? projects[pickIdx].projectId : pick.trim();
+              firebaseProjectId =
+                !Number.isNaN(pickIdx) && projects[pickIdx] ? projects[pickIdx].projectId : pick.trim();
             } else if (!firebaseProjectId) {
               firebaseProjectId = await promptWithDefault(rl, "Enter new or existing Firebase Project ID", "");
             }

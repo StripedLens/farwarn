@@ -55,13 +55,7 @@ import {
   validateGroupHierarchy
 } from "./engine/rollup.js";
 import { getFacilityCoords } from "./engine/spatial.js";
-import {
-  formatAbbreviatedTimeWindow,
-  getLocalClockParts,
-  isInQuietHours,
-  parseTimeToMinutes,
-  resolveSimulatedPeriodTimestamp
-} from "./engine/time.js";
+import { formatAbbreviatedTimeWindow, isInQuietHours, resolveSimulatedPeriodTimestamp } from "./engine/time.js";
 import { fetchAirNowAqi } from "./feeds/airnow.js";
 import { fetchAircraft, parseLookups } from "./feeds/flights.js";
 import { fetchGdeltIncidents, fetchRawGdeltArticles, resolveEffectiveGdeltKeywords } from "./feeds/gdelt.js";
@@ -87,7 +81,6 @@ import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSyntax } from "./security/outbound.js";
 import {
-  CONTACT_METHODS,
   getSystemDispatchers,
   getSystemFeeds,
   getUserAlerts,
@@ -611,12 +604,6 @@ function conditionalCachedResponse(req, body, etag, env = {}) {
   return new Response(body, { status: 200, headers });
 }
 
-async function conditionalJsonResponse(req, data, env = {}) {
-  const body = JSON.stringify(data);
-  const etag = await computePayloadEtag(body);
-  return conditionalCachedResponse(req, body, etag, env);
-}
-
 function jsonResponse(data, status = 200, env = {}, extraHeaders = {}) {
   const telemetry = getTelemetrySnapshot();
   return new Response(JSON.stringify(data), {
@@ -790,7 +777,6 @@ async function runScopeLifecycleAndDispatch({
   const prefetchedRecords = new Map();
   if (persistRecordsToKv) {
     const missingKeysToPrefetch = new Set();
-    const suppressedRecordWrites = new Map();
 
     for (const alert of scopeAlerts) {
       if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
@@ -900,7 +886,7 @@ async function runScopeLifecycleAndDispatch({
         const parsePct = (val) => {
           if (val === null || val === undefined) return null;
           const n = typeof val === "number" ? val : parseInt(String(val), 10);
-          return isNaN(n) ? null : n;
+          return Number.isNaN(n) ? null : n;
         };
         const prev48 = parsePct(record.prob48h ?? record.genesisPercent48h);
         const curr48 = parsePct(alert.prob48h ?? alert.genesisPercent48h);
@@ -1528,10 +1514,7 @@ export default {
 
         if (req.method === "GET" && path.startsWith("/assets/")) {
           const chunkKey = path.slice(1);
-          const chunk =
-            path.endsWith(".js") && Object.prototype.hasOwnProperty.call(UI_JS_CHUNKS, chunkKey)
-              ? UI_JS_CHUNKS[chunkKey]
-              : null;
+          const chunk = path.endsWith(".js") && Object.hasOwn(UI_JS_CHUNKS, chunkKey) ? UI_JS_CHUNKS[chunkKey] : null;
           if (!chunk) {
             return new Response("Not Found", {
               status: 404,
@@ -2047,7 +2030,7 @@ export default {
           const hasPoint = rawLat !== null && rawLon !== null && rawLat.trim() !== "" && rawLon.trim() !== "";
           const lat = hasPoint ? Number(rawLat) : undefined;
           const lon = hasPoint ? Number(rawLon) : undefined;
-          if (hasPoint && (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)) {
+          if (hasPoint && (Number.isNaN(lat) || Number.isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)) {
             return jsonResponse({ error: "bad_request", message: "Invalid lat/lon" }, 400, env);
           }
           if (!hasPoint && lookups.length === 0) {
@@ -3619,8 +3602,8 @@ export default {
         // --- PAST TORNADO WARNINGS (PAST 24-72 HOURS) (/api/tornadoes/past) ---
         if (path === "/api/tornadoes/past" && req.method === "GET") {
           const now = Date.now();
-          const parsedHours = parseInt(url.searchParams.get("hours"));
-          const hoursParam = !isNaN(parsedHours) ? Math.max(1, Math.min(72, parsedHours)) : 72;
+          const parsedHours = parseInt(url.searchParams.get("hours"), 10);
+          const hoursParam = !Number.isNaN(parsedHours) ? Math.max(1, Math.min(72, parsedHours)) : 72;
 
           // In-memory cache for 2 minutes to serve clients instantly while preventing NWS API rate limits
           if (pastTornadoesCache.data && now - pastTornadoesCache.timestamp < 120000) {
@@ -3789,7 +3772,7 @@ export default {
 
             const centerLat = Number(storm.position?.lat ?? storm.lat);
             const centerLon = Number(storm.position?.lon ?? storm.lon);
-            if (isNaN(centerLat) || isNaN(centerLon)) continue;
+            if (Number.isNaN(centerLat) || Number.isNaN(centerLon)) continue;
 
             const baseWaypoints = Array.isArray(storm.waypoints) && storm.waypoints.length > 0 ? storm.waypoints : null;
 
@@ -3825,7 +3808,7 @@ export default {
                 const wp = waypoints[i];
                 const stepLat = Number(wp.lat);
                 const stepLon = Number(wp.lon);
-                if (isNaN(stepLat) || isNaN(stepLon)) continue;
+                if (Number.isNaN(stepLat) || Number.isNaN(stepLon)) continue;
 
                 const spreadFactor = i === 0 ? 0 : Math.pow(i, 1.25) * 0.22;
                 const ptLat = Math.round((stepLat + seed.latDrift * spreadFactor) * 1000) / 1000;
@@ -5256,7 +5239,7 @@ export default {
   },
 
   // --- CRON ORCHESTRATOR (Every 5 minutes) ---
-  async scheduled(event, env, ctx) {
+  async scheduled(event, env, _ctx) {
     const loopStartTime = Date.now();
     try {
       const storage = getStorage(env);
@@ -5331,9 +5314,13 @@ export default {
             currentTelemetry.userDispatchRecords !== undefined)
       );
       const initialFeedState = currentTelemetry?.feedState ?? currentDispatchState?.feedState ?? null;
-      const feedState = initialFeedState
-        ? structuredClone(initialFeedState)
-        : (globalThis.__feedState = globalThis.__feedState || {});
+      let feedState;
+      if (initialFeedState) {
+        feedState = structuredClone(initialFeedState);
+      } else {
+        globalThis.__feedState = globalThis.__feedState || {};
+        feedState = globalThis.__feedState;
+      }
       const initialDispatchRecords = currentTelemetry?.dispatchRecords ?? currentDispatchState?.dispatchRecords ?? {};
       const initialUserDispatchRecords =
         currentTelemetry?.userDispatchRecords ?? currentDispatchState?.userDispatchRecords ?? {};
@@ -6142,7 +6129,7 @@ export default {
   },
 
   // --- CLOUDFLARE QUEUES CONSUMER (Per-User Isolated Dispatch) ---
-  async queue(batch, rawEnv, ctx) {
+  async queue(batch, rawEnv, _ctx) {
     const env = rawEnv || {};
     const messages = Array.isArray(batch?.messages) ? batch.messages : [];
     if (messages.length === 0) return;

@@ -16,10 +16,14 @@ class MockClassList {
     this._set = new Set();
   }
   add(...names) {
-    names.forEach((n) => n && this._set.add(n));
+    names.forEach((n) => {
+      if (n) this._set.add(n);
+    });
   }
   remove(...names) {
-    names.forEach((n) => this._set.delete(n));
+    names.forEach((n) => {
+      this._set.delete(n);
+    });
   }
   contains(name) {
     return this._set.has(name);
@@ -172,7 +176,6 @@ const {
   resolveFacilityZones,
   resolveFacilityZonesBatch,
   queueResolveFacilityZones,
-  enrichFacilitiesBatchWithProgress,
   enrichAllFacilitiesNow,
   importCsv,
   confirmCsvImport

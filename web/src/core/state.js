@@ -154,24 +154,24 @@ export const state = {
 // Initialize persistent user preferences from localStorage
 if (typeof localStorage !== "undefined") {
   const rad = Number(localStorage.getItem("facility_radius_miles") || 1.0);
-  if (!isNaN(rad) && rad >= 0.5 && rad <= 20.0) {
+  if (!Number.isNaN(rad) && rad >= 0.5 && rad <= 20.0) {
     state.facilityRadiusMiles = rad;
   }
 
   const dot = Number(localStorage.getItem("facility_dot_radius") || 7);
-  if (!isNaN(dot) && dot >= 3 && dot <= 24) {
+  if (!Number.isNaN(dot) && dot >= 3 && dot <= 24) {
     state.facilityDotRadius = dot;
   }
 
   state.spotlightMaskEnabled = localStorage.getItem("spotlight_mask_enabled") === "true";
 
   const spotOp = Number(localStorage.getItem("spotlight_opacity"));
-  if (!isNaN(spotOp) && spotOp >= 0.1 && spotOp <= 1.0) {
+  if (!Number.isNaN(spotOp) && spotOp >= 0.1 && spotOp <= 1.0) {
     state.spotlightOpacity = spotOp;
   }
 
   const eqMag = Number(localStorage.getItem("map_eq_min_mag"));
-  if (!isNaN(eqMag) && eqMag >= 2.0 && eqMag <= 7.0) {
+  if (!Number.isNaN(eqMag) && eqMag >= 2.0 && eqMag <= 7.0) {
     state.mapEarthquakeMinMag = eqMag;
   }
 
@@ -181,7 +181,7 @@ if (typeof localStorage !== "undefined") {
   state.layerDockMode = dockMode;
 
   const flRadius = Number(localStorage.getItem("flight_radius_nm"));
-  if (!isNaN(flRadius) && flRadius >= 25 && flRadius <= 250) {
+  if (!Number.isNaN(flRadius) && flRadius >= 25 && flRadius <= 250) {
     state.flights.radiusNm = flRadius;
   }
   state.flights.autoRefresh = localStorage.getItem("flight_auto_refresh") !== "false";

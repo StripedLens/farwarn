@@ -53,6 +53,7 @@ export function minifyHtml(rawHtml) {
     })
     .trim();
 
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: NUL sentinel delimits protected HTML blocks during minification
   return minified.replace(/\u0000HTML_PROTECTED_BLOCK_(\d+)\u0000/g, (_, idx) => protectedBlocks[Number(idx)]);
 }
 

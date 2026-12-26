@@ -58,7 +58,7 @@ export function parseNdbcLatestObsTable(rawText) {
     let observedAt = null;
     if (yyyy && mm && dd && hh && mn) {
       const iso = `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}T${hh.padStart(2, "0")}:${mn.padStart(2, "0")}:00Z`;
-      if (!isNaN(Date.parse(iso))) observedAt = iso;
+      if (!Number.isNaN(Date.parse(iso))) observedAt = iso;
     }
 
     const wdirDeg = parseNum(cols[idx.WDIR]);

@@ -46,7 +46,7 @@ export function parseLookups(raw) {
 export function normalizeAircraft(ac) {
   const lat = Number(ac.lat ?? ac.lastPosition?.lat);
   const lon = Number(ac.lon ?? ac.lastPosition?.lon);
-  if (!ac.hex || isNaN(lat) || isNaN(lon)) return null;
+  if (!ac.hex || Number.isNaN(lat) || Number.isNaN(lon)) return null;
   const callsign = String(ac.flight || "")
     .trim()
     .toUpperCase();
@@ -63,7 +63,7 @@ export function normalizeAircraft(ac) {
     airline: airlineMatch ? airlineMatch[1] : "",
     lat,
     lon,
-    altitude: isNaN(altitude) ? null : altitude,
+    altitude: Number.isNaN(altitude) ? null : altitude,
     onGround,
     speedKts: ac.gs != null ? Math.round(Number(ac.gs)) : null,
     track: ac.track != null ? Number(ac.track) : ac.true_heading != null ? Number(ac.true_heading) : null,
@@ -82,7 +82,7 @@ export function normalizeOpenSkyState(state) {
   const hex = String(state[0]).toLowerCase();
   const lon = Number(state[5]);
   const lat = Number(state[6]);
-  if (isNaN(lat) || isNaN(lon)) return null;
+  if (Number.isNaN(lat) || Number.isNaN(lon)) return null;
 
   const callsign = String(state[1] || "")
     .trim()
@@ -124,7 +124,7 @@ export function normalizeFlightradar(id, val) {
   if (!Array.isArray(val) || val.length < 10) return null;
   const lat = Number(val[1]);
   const lon = Number(val[2]);
-  if (isNaN(lat) || isNaN(lon)) return null;
+  if (Number.isNaN(lat) || Number.isNaN(lon)) return null;
 
   const hex = String(val[0] || id).toLowerCase();
   const track = val[3] != null ? Number(val[3]) : null;
@@ -253,7 +253,7 @@ async function fetchPointAircraft(lat, lon, radiusNm) {
       }
       if (list.length > 0) return { list, provider: "flightradar24" };
     }
-  } catch (err) {
+  } catch {
     // try next provider
   }
 
@@ -265,7 +265,7 @@ async function fetchPointAircraft(lat, lon, radiusNm) {
       const list = data.states.map(normalizeOpenSkyState).filter(Boolean);
       if (list.length > 0) return { list, provider: "opensky" };
     }
-  } catch (err) {
+  } catch {
     // try next provider
   }
 

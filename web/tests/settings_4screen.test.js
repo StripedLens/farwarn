@@ -172,8 +172,7 @@ function findUnlabeledFormControls(html) {
   const unlabeled = [];
   let labelDepth = 0;
   const tokenRegex = /<(\/?)(label|input|select|textarea)\b([^>]*)>/gi;
-  let match;
-  while ((match = tokenRegex.exec(html)) !== null) {
+  for (let match = tokenRegex.exec(html); match !== null; match = tokenRegex.exec(html)) {
     const isClosing = match[1] === "/";
     const tag = match[2].toLowerCase();
     const attrs = match[3] || "";

@@ -11,10 +11,14 @@ class MockClassList {
     this._set = new Set(String(initial).split(/\s+/).filter(Boolean));
   }
   add(...cls) {
-    cls.forEach((c) => c && this._set.add(c));
+    cls.forEach((c) => {
+      if (c) this._set.add(c);
+    });
   }
   remove(...cls) {
-    cls.forEach((c) => this._set.delete(c));
+    cls.forEach((c) => {
+      this._set.delete(c);
+    });
   }
   toggle(c, force) {
     if (force === undefined) {

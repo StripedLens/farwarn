@@ -581,8 +581,12 @@ async function completeAuthenticatedBootstrap(user) {
   if (lockout) lockout.style.display = "none";
 
   const isAdmin = user.role === "admin";
-  document.querySelectorAll(".admin-only").forEach((el) => (el.style.display = isAdmin ? "" : "none"));
-  document.querySelectorAll(".user-only").forEach((el) => (el.style.display = isAdmin ? "none" : ""));
+  document.querySelectorAll(".admin-only").forEach((el) => {
+    el.style.display = isAdmin ? "" : "none";
+  });
+  document.querySelectorAll(".user-only").forEach((el) => {
+    el.style.display = isAdmin ? "none" : "";
+  });
   if (typeof window !== "undefined" && typeof window.renderDiagnosticsTelemetry === "function") {
     window.renderDiagnosticsTelemetry();
   }

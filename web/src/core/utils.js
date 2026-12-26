@@ -16,6 +16,7 @@ export function escapeHtml(str) {
 
 export function sanitizeHttpUrl(rawUrl) {
   if (typeof rawUrl !== "string") return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally strips leading/trailing ASCII control characters before URL parsing
   const cleaned = rawUrl.replace(/^[\u0000-\u0020\u007f]+|[\u0000-\u0020\u007f]+$/g, "");
   if (!cleaned) return null;
   try {
@@ -179,8 +180,8 @@ export function formatAbbreviatedTimeWindow(alert) {
   const endRaw = alert.expires || alert.ends;
   const startDate = startRaw ? new Date(startRaw) : null;
   const endDate = endRaw ? new Date(endRaw) : null;
-  const validStart = startDate && !isNaN(startDate.getTime()) ? startDate : null;
-  const validEnd = endDate && !isNaN(endDate.getTime()) ? endDate : null;
+  const validStart = startDate && !Number.isNaN(startDate.getTime()) ? startDate : null;
+  const validEnd = endDate && !Number.isNaN(endDate.getTime()) ? endDate : null;
   if (!validStart && !validEnd) return "";
 
   const tz = getLocalTimeZoneAbbr(validEnd || validStart);

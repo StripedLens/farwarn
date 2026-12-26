@@ -31,10 +31,14 @@ function createStubElement(tagName, { attrs = {}, dataset = {}, children = [], c
     innerText: "",
     classList: {
       add(...cls) {
-        cls.forEach((c) => classSet.add(c));
+        cls.forEach((c) => {
+          classSet.add(c);
+        });
       },
       remove(...cls) {
-        cls.forEach((c) => classSet.delete(c));
+        cls.forEach((c) => {
+          classSet.delete(c);
+        });
       },
       contains(c) {
         return classSet.has(c);
@@ -210,12 +214,10 @@ const {
 const { bindAlertSidebarDelegation } = await import("../src/alerts/alerts.js");
 const { buildMultiAlertPopupHtml } = await import("../src/map/polygons.js");
 const { buildClusterPopupHtml } = await import("../src/map/facilities.js");
-const { bindPopupDelegation, bindLayerDockDelegation, bindBasemapPopoverDelegation } = await import(
-  "../src/map/map.js"
-);
+await import("../src/map/map.js");
 const { renderZoneBadgesHtml, bindFacilitiesTableDelegation, bindZoneDetailDelegation, openZoneCodeDetail } =
   await import("../src/admin/facilities.js");
-const { buildFlightPopupContent, bindFlightPanelDelegation } = await import("../src/radar/flights.js");
+const { buildFlightPopupContent } = await import("../src/radar/flights.js");
 const { bindDelegatedContainer, initDomEventDelegation } = await import("../src/core/delegation.js");
 
 // ---------------------------------------------------------------------------

@@ -211,8 +211,7 @@ export function scanContentForSecrets(relPath, content, options = {}) {
 
     for (const rule of SECRET_RULES) {
       rule.regex.lastIndex = 0;
-      let match;
-      while ((match = rule.regex.exec(lineText)) !== null) {
+      for (let match = rule.regex.exec(lineText); match !== null; match = rule.regex.exec(lineText)) {
         let matchedValue = match[0];
         if (Array.isArray(rule.captureGroups)) {
           if (normalized === ".env.example") {
@@ -238,8 +237,11 @@ export function scanContentForSecrets(relPath, content, options = {}) {
 
     if (isWranglerTemplate) {
       WRANGLER_KV_ID_RULE.regex.lastIndex = 0;
-      let match;
-      while ((match = WRANGLER_KV_ID_RULE.regex.exec(lineText)) !== null) {
+      for (
+        let match = WRANGLER_KV_ID_RULE.regex.exec(lineText);
+        match !== null;
+        match = WRANGLER_KV_ID_RULE.regex.exec(lineText)
+      ) {
         const kvId = match[1];
         if (ALLOWLISTED_SECRET_VALUES.has(kvId)) {
           continue;
@@ -256,8 +258,11 @@ export function scanContentForSecrets(relPath, content, options = {}) {
 
     const domainScanLine = lineText.includes("\\.") ? lineText.replace(/\\\./g, ".") : lineText;
     DOMAIN_CANDIDATE_REGEX.lastIndex = 0;
-    let domainMatch;
-    while ((domainMatch = DOMAIN_CANDIDATE_REGEX.exec(domainScanLine)) !== null) {
+    for (
+      let domainMatch = DOMAIN_CANDIDATE_REGEX.exec(domainScanLine);
+      domainMatch !== null;
+      domainMatch = DOMAIN_CANDIDATE_REGEX.exec(domainScanLine)
+    ) {
       const candidate = domainMatch[1];
       if (isBlockedDomain(candidate, blockedDomainHashes)) {
         findings.push({
@@ -483,7 +488,7 @@ function main() {
     console.log(
       `\n\x1b[32m✔ Complete verification passed in ${duration}s (UI Sync Checked, UI Audits Passed, API Docs Audited, Env Docs Checked, Hygiene Audited, Tests Passed, ${graftStatus}).\x1b[0m\n`
     );
-  } catch (err) {
+  } catch {
     console.error("\n\x1b[31m✖ Verification failed.\x1b[0m\n");
     process.exit(1);
   }

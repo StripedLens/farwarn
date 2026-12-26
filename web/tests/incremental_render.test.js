@@ -21,10 +21,14 @@ class MockClassList {
     this._set = new Set(String(initial).split(/\s+/).filter(Boolean));
   }
   add(...cls) {
-    cls.forEach((c) => c && this._set.add(c));
+    cls.forEach((c) => {
+      if (c) this._set.add(c);
+    });
   }
   remove(...cls) {
-    cls.forEach((c) => this._set.delete(c));
+    cls.forEach((c) => {
+      this._set.delete(c);
+    });
   }
   contains(c) {
     return this._set.has(c);
@@ -429,7 +433,6 @@ function setupMapAndGroups(zoom = 8) {
   Object.assign(state.layerGroups, groups);
 
   // Simple equirectangular projection scaled by 2^zoom for deterministic pixel coordinates
-  const scale = Math.pow(2, zoom) * 0.5;
   state.mapInstance = {
     _zoom: zoom,
     getZoom() {
@@ -569,7 +572,9 @@ test("Unchanged 60-second polls skip rebuilds and update only sync timestamp", a
   const initialFeedBarWrites = feedBarEl._innerHTMLWrites;
 
   // Reset counters before unchanged second poll (2 minutes later)
-  Object.values(groups).forEach((g) => g.resetStats());
+  Object.values(groups).forEach((g) => {
+    g.resetStats();
+  });
   lastRunIso = new Date(Date.now() - 180_000).toISOString();
 
   await loadActiveAlerts();

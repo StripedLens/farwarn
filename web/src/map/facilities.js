@@ -298,7 +298,7 @@ export function renderFacilityMarkers() {
     if (f.isSilenced) continue;
     const lat = Number(f.lat ?? f.latitude);
     const lon = Number(f.lon ?? f.longitude);
-    if (isNaN(lat) || isNaN(lon)) continue;
+    if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
 
     const activeThreats = facilityAlertsIndex.get(String(f.id)) || EMPTY_ALERTS;
 
@@ -572,7 +572,7 @@ export function renderFacilityMarkers() {
 
 export function setFacilityDotRadius(val) {
   let r = Number(val);
-  if (isNaN(r)) r = 7;
+  if (Number.isNaN(r)) r = 7;
   r = Math.max(3, Math.min(24, r));
   state.facilityDotRadius = r;
   localStorage.setItem("facility_dot_radius", String(r));
@@ -748,7 +748,7 @@ export function findFacilityMatchingAddressCandidate(cand) {
 
     // Coordinate + house number identity check (~40m tolerance)
     const fCoords = getFacilityCoords(fac);
-    if (fCoords && !isNaN(Number(cand.lat)) && !isNaN(Number(cand.lon))) {
+    if (fCoords && !Number.isNaN(Number(cand.lat)) && !Number.isNaN(Number(cand.lon))) {
       const dLat = Math.abs(fCoords.lat - Number(cand.lat));
       const dLon = Math.abs(fCoords.lon - Number(cand.lon));
       if (dLat < 0.0004 && dLon < 0.0004) {
@@ -1207,7 +1207,7 @@ export function selectMapTopSearchResult(idx) {
 
   const lat = Number(item.lat);
   const lon = Number(item.lon);
-  if (isNaN(lat) || isNaN(lon)) return;
+  if (Number.isNaN(lat) || Number.isNaN(lon)) return;
 
   if (item.type === "facility") {
     if (input) input.value = item.name;

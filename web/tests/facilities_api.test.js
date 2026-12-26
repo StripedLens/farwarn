@@ -23,10 +23,14 @@ class MockClassList {
     this._set = new Set();
   }
   add(...names) {
-    names.forEach((n) => n && this._set.add(n));
+    names.forEach((n) => {
+      if (n) this._set.add(n);
+    });
   }
   remove(...names) {
-    names.forEach((n) => this._set.delete(n));
+    names.forEach((n) => {
+      this._set.delete(n);
+    });
   }
   contains(name) {
     return this._set.has(name);
@@ -498,10 +502,9 @@ test("importCsv displays parsed server error payload via formatApiError when POS
     throw new Error(`Unexpected fetch: ${method} ${s}`);
   };
 
-  let onloadPromise = null;
   globalThis.FileReader = class MockFileReader {
     readAsText() {
-      onloadPromise = this.onload({ target: { result: csvText } });
+      this.onload({ target: { result: csvText } });
     }
   };
 
