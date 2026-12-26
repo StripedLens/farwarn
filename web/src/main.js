@@ -150,7 +150,9 @@ import {
   updateFooterClock,
   updateFooterTelemetry,
   renderDiagnosticsTelemetry,
-  fetchTelemetryStats
+  fetchTelemetryStats,
+  toggleHeaderMenu,
+  closeMobileNavDrawer
 } from "./core/nav.js";
 
 // ==========================================================================
@@ -282,6 +284,8 @@ window.closeSitRepModal = closeSitRepModal;
 window.submitSitRepEmail = submitSitRepEmail;
 
 // Navigation
+window.toggleHeaderMenu = toggleHeaderMenu;
+window.closeMobileNavDrawer = closeMobileNavDrawer;
 window.updateFooterTelemetry = updateFooterTelemetry;
 window.renderDiagnosticsTelemetry = renderDiagnosticsTelemetry;
 window.fetchTelemetryStats = fetchTelemetryStats;

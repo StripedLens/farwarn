@@ -723,6 +723,12 @@ export function setLayerDockMode(mode) {
   hideFlyouts();
   renderLayerDock();
   saveUserMapSettings();
+  if (typeof window !== "undefined" && window.innerWidth > 900) {
+    const headerToggle = document.getElementById("btn-toggle-layer-dock");
+    if (headerToggle) {
+      headerToggle.setAttribute("aria-expanded", mode === "drawer" ? "true" : "false");
+    }
+  }
 }
 
 export function toggleMobileLayerSheet(forceState) {
@@ -893,7 +899,6 @@ export function selectBasemap(name) {
 
 export function toggleLayerDockMode() {
   if (isMobileViewport()) {
-    toggleMobileLayerSheet();
     return;
   }
   const next = state.layerDockMode === "drawer" ? "icon-rail" : "drawer";
@@ -1772,12 +1777,7 @@ export function initLayerDock() {
     if (state.activeFlyout && !e.target.closest("#map-layer-dock")) {
       hideFlyouts();
     }
-    if (
-      isMobileViewport() &&
-      state.mobileLayerSheetOpen &&
-      !e.target.closest("#map-layer-dock") &&
-      !e.target.closest("#btn-toggle-layer-dock")
-    ) {
+    if (isMobileViewport() && state.mobileLayerSheetOpen && !e.target.closest("#map-layer-dock")) {
       toggleMobileLayerSheet(false);
     }
   });

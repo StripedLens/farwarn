@@ -43,42 +43,47 @@
       background: rgba(17, 24, 39, 0.95);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
-      padding: 12px 20px;
+      padding: 10px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      z-index: 10;
+      z-index: 25;
       gap: 16px;
+      flex-shrink: 0;
     }
 
     .header-title {
       display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
     }
 
     .badge-live {
       background: rgba(16, 185, 129, 0.15);
       color: var(--accent-green);
       border: 1px solid var(--accent-green);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
-      letter-spacing: 0.05em;
+      padding: 4px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+      display: block;
+      text-align: center;
     }
 
     .badge-user-control {
       background: rgba(56, 189, 248, 0.15);
       color: #38bdf8;
       border: 1px solid rgba(56, 189, 248, 0.4);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
-      letter-spacing: 0.05em;
-      display: inline-flex;
+      padding: 4px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.04em;
+      display: flex;
       align-items: center;
+      justify-content: center;
       gap: 4px;
     }
 
@@ -86,16 +91,17 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-shrink: 0;
     }
 
     .search-input {
       background: rgba(0, 0, 0, 0.4);
       border: 1px solid var(--border);
       color: var(--text-main);
-      padding: 6px 12px;
+      padding: 8px 10px;
       border-radius: 6px;
-      font-size: 12px;
-      width: 220px;
+      font-size: 11.5px;
+      width: 100%;
       outline: none;
       transition: border-color 0.2s;
     }
@@ -108,13 +114,16 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       color: var(--text-main);
-      padding: 6px 12px;
+      padding: 7px 12px;
       border-radius: 6px;
       font-size: 12px;
+      font-weight: 500;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
       transition: all 0.2s;
     }
 
@@ -135,8 +144,92 @@
       color: #fbbf24;
     }
 
+    .workspace-shell {
+      flex: 1;
+      display: flex;
+      position: relative;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Collapsible Left Utility Sidebar */
+    .utility-sidebar {
+      width: 260px;
+      flex: 0 0 260px;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(12px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 14px;
+      overflow-y: auto;
+      z-index: 20;
+    }
+
+    .utility-sidebar.collapsed {
+      display: none;
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .sidebar-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-section-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+    }
+
+    .sidebar-actions .btn-control {
+      width: 100%;
+      justify-content: flex-start;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 15;
+    }
+
+    @media (max-width: 900px) {
+      .utility-sidebar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        box-shadow: 8px 0 28px rgba(0, 0, 0, 0.65);
+      }
+      .sidebar-backdrop.open {
+        display: block;
+      }
+    }
+
     #viewport-container {
       flex: 1;
+      min-width: 0;
       position: relative;
       overflow: hidden;
       cursor: grab;
@@ -303,34 +396,30 @@
       border-color: rgba(245, 158, 11, 0.4);
     }
 
-    /* Floating Legend */
+    /* Sidebar Legend Card */
     .legend-card {
-      position: absolute;
-      bottom: 20px;
-      left: 20px;
-      background: rgba(17, 24, 39, 0.92);
-      backdrop-filter: blur(10px);
+      background: rgba(17, 24, 39, 0.72);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 14px 18px;
+      padding: 12px;
       font-size: 11px;
-      z-index: 5;
       display: flex;
       flex-direction: column;
       gap: 7px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
     }
 
     .legend-item {
       display: flex;
       align-items: center;
       gap: 8px;
+      line-height: 1.3;
     }
 
     .legend-color {
       width: 12px;
       height: 12px;
       border-radius: 3px;
+      flex-shrink: 0;
     }
 
     .legend-color-dashed {
@@ -348,35 +437,58 @@
         <h2 style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">Alert Pipeline & Ingestion Explorer</h2>
         <div style="font-size: 11px; color: var(--text-dim);">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
       </div>
-      <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
-      <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
     </div>
 
     <div class="controls-bar">
       <a href="/" class="btn-control" style="text-decoration: none; color: var(--text-main);" title="Return to Region Alerts Mission Control">← Mission Control</a>
-      <input type="text" id="search-box" class="search-input" placeholder="Search endpoint, hazard, trigger...">
-      <button class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
-      <button class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
-      <button class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
+      <button type="button" class="btn-control" id="btn-toggle-sidebar" aria-expanded="false" aria-controls="utility-sidebar">☰ Controls &amp; Legend</button>
     </div>
   </header>
 
-  <div id="viewport-container">
-    <svg id="canvas">
-      <g id="transform-group">
-        <g id="edges-layer"></g>
-        <g id="nodes-layer"></g>
-      </g>
-    </svg>
+  <div class="workspace-shell">
+    <aside id="utility-sidebar" class="utility-sidebar collapsed" aria-label="Controls and Legend" aria-hidden="true">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Controls &amp; Legend</span>
+        <button type="button" class="drawer-close" id="btn-close-sidebar" aria-label="Close controls and legend sidebar">✕</button>
+      </div>
 
-    <div class="legend-card">
-      <div style="font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">VISUAL STAGE & CONTROL LEGEND</div>
-      <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+      <div class="sidebar-section">
+        <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
+        <span class="badge-user-control">👤 USER INPUTS &amp; TOGGLES INDICATED</span>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="sidebar-section-label" for="search-box">Search Pipeline</label>
+        <input type="text" id="search-box" class="search-input" placeholder="Search endpoint, hazard, trigger...">
+      </div>
+
+      <div class="sidebar-section sidebar-actions">
+        <span class="sidebar-section-label">Filters &amp; View</span>
+        <button type="button" class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
+        <button type="button" class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
+        <button type="button" class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
+      </div>
+
+      <div class="legend-card">
+        <div style="font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">VISUAL STAGE &amp; CONTROL LEGEND</div>
+        <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px; flex-shrink: 0;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration &amp; Filter Gate</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+      </div>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <div id="viewport-container">
+      <svg id="canvas">
+        <g id="transform-group">
+          <g id="edges-layer"></g>
+          <g id="nodes-layer"></g>
+        </g>
+      </svg>
     </div>
   </div>
 
@@ -679,18 +791,72 @@
     const ROW_HEIGHT = 68;
     const NODE_WIDTH = 240;
     const NODE_HEIGHT = 52;
+    const GRAPH_MIN_X = COL_X[0];
+    const GRAPH_MAX_X = COL_X[COL_X.length - 1] + NODE_WIDTH;
+    const GRAPH_CONTENT_WIDTH = GRAPH_MAX_X - GRAPH_MIN_X;
+    const SIDEBAR_COLLAPSE_BREAKPOINT = 1280;
 
-    let scale = 0.85;
-    let panX = 40;
+    let scale = 0.82;
+    let panX = 0;
     let panY = 20;
     let isPanning = false;
+    let didPanDrag = false;
     let startX, startY;
+    let dragOriginX = 0;
+    let dragOriginY = 0;
     let userControlsOnlyFilter = false;
+    let sidebarOpen = false;
 
     const svg = document.getElementById("canvas");
     const transformGroup = document.getElementById("transform-group");
     const nodesLayer = document.getElementById("nodes-layer");
     const edgesLayer = document.getElementById("edges-layer");
+    const utilitySidebar = document.getElementById("utility-sidebar");
+    const sidebarBackdrop = document.getElementById("sidebar-backdrop");
+    const btnToggleSidebar = document.getElementById("btn-toggle-sidebar");
+    const btnCloseSidebar = document.getElementById("btn-close-sidebar");
+
+    function computeHorizontalFit(viewportWidth) {
+      const safeWidth = Math.max(320, viewportWidth || window.innerWidth || 1280);
+      const padX = 24;
+      const availableWidth = Math.max(280, safeWidth - padX * 2);
+      const fitScale = Math.max(0.35, Math.min(1, availableWidth / GRAPH_CONTENT_WIDTH));
+      const renderedWidth = GRAPH_CONTENT_WIDTH * fitScale;
+      const fitPanX = (safeWidth - renderedWidth) / 2 - GRAPH_MIN_X * fitScale;
+      return { scale: fitScale, panX: fitPanX, panY: 20 };
+    }
+
+    function fitGraphToViewport() {
+      const rect = container.getBoundingClientRect();
+      const viewportWidth = rect && rect.width > 0 ? rect.width : window.innerWidth;
+      const fit = computeHorizontalFit(viewportWidth);
+      scale = fit.scale;
+      panX = fit.panX;
+      panY = fit.panY;
+      updateTransform();
+    }
+
+    function setSidebarOpen(nextOpen, { fit = true, restoreFocus = false } = {}) {
+      sidebarOpen = Boolean(nextOpen);
+      if (utilitySidebar) {
+        utilitySidebar.classList.toggle("collapsed", !sidebarOpen);
+        utilitySidebar.setAttribute("aria-hidden", sidebarOpen ? "false" : "true");
+      }
+      if (sidebarBackdrop) {
+        sidebarBackdrop.classList.toggle("open", sidebarOpen);
+        sidebarBackdrop.setAttribute("aria-hidden", sidebarOpen ? "false" : "true");
+      }
+      if (btnToggleSidebar) {
+        btnToggleSidebar.setAttribute("aria-expanded", sidebarOpen ? "true" : "false");
+        btnToggleSidebar.classList.toggle("active", sidebarOpen);
+      }
+      if (fit) {
+        fitGraphToViewport();
+      }
+      if (!sidebarOpen && restoreFocus && btnToggleSidebar) {
+        btnToggleSidebar.focus();
+      }
+    }
 
     function renderGraph() {
       nodesLayer.innerHTML = "";
@@ -726,7 +892,7 @@
         g.setAttribute("class", `node-group${n.isUserControlled ? " is-user-controlled" : ""}`);
         g.setAttribute("id", `node-${n.id}`);
         g.setAttribute("transform", `translate(${x}, ${y})`);
-        g.onclick = () => selectNode(n.id);
+        g.addEventListener("click", () => selectNode(n.id));
 
         const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         rect.setAttribute("class", "node-rect");
@@ -797,18 +963,36 @@
     container.addEventListener("mousedown", (e) => {
       if (e.target.closest(".node-group")) return;
       isPanning = true;
+      didPanDrag = false;
+      dragOriginX = e.clientX;
+      dragOriginY = e.clientY;
       startX = e.clientX - panX;
       startY = e.clientY - panY;
     });
 
     window.addEventListener("mousemove", (e) => {
       if (!isPanning) return;
+      if (Math.abs(e.clientX - dragOriginX) > 4 || Math.abs(e.clientY - dragOriginY) > 4) {
+        didPanDrag = true;
+      }
       panX = e.clientX - startX;
       panY = e.clientY - startY;
       updateTransform();
     });
 
-    window.addEventListener("mouseup", () => isPanning = false);
+    window.addEventListener("mouseup", () => {
+      isPanning = false;
+    });
+
+    container.addEventListener("click", (e) => {
+      if (didPanDrag) {
+        didPanDrag = false;
+        return;
+      }
+      if (!e.target.closest(".node-group") && sidebarOpen) {
+        setSidebarOpen(false);
+      }
+    });
 
     container.addEventListener("wheel", (e) => {
       e.preventDefault();
@@ -826,10 +1010,7 @@
     }, { passive: false });
 
     function resetZoom() {
-      scale = 0.85;
-      panX = 40;
-      panY = 20;
-      updateTransform();
+      fitGraphToViewport();
     }
 
     function toggleUserControlledOnly(btn) {
@@ -986,9 +1167,32 @@
     document.getElementById("btn-reset-zoom")?.addEventListener("click", () => resetZoom());
     document.getElementById("btn-clear-highlights")?.addEventListener("click", () => clearHighlights());
     document.getElementById("btn-drawer-close")?.addEventListener("click", () => closeDrawer());
+    btnToggleSidebar?.addEventListener("click", () => setSidebarOpen(!sidebarOpen));
+    btnCloseSidebar?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
+    sidebarBackdrop?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
 
-    // Initial Render
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const detailDrawer = document.getElementById("detail-drawer");
+      if (detailDrawer && detailDrawer.classList.contains("open")) {
+        e.preventDefault();
+        closeDrawer();
+        return;
+      }
+      if (sidebarOpen) {
+        e.preventDefault();
+        setSidebarOpen(false, { restoreFocus: true });
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      fitGraphToViewport();
+    });
+
+    // Initial Render (collapsed by default at 1280px and below)
+    setSidebarOpen(window.innerWidth > SIDEBAR_COLLAPSE_BREAKPOINT, { fit: false });
     renderGraph();
+    fitGraphToViewport();
   </script>
 </body>
 </html>

@@ -27,6 +27,8 @@ function parseMaybeNumber(val) {
 
 const CLICK_ACTIONS = {
   // Static web/index.html & Auth actions
+  toggleHeaderMenu: () => window.toggleHeaderMenu?.(),
+  closeMobileNavDrawer: () => window.closeMobileNavDrawer?.(),
   toggleLayerDockMode: () => window.toggleLayerDockMode?.(),
   switchMobileMapView: (el) => window.switchMobileMapView?.(el.dataset.actionArg),
   expandMapTopSearch: () => window.expandMapTopSearch?.(),
