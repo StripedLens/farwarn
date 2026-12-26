@@ -1,0 +1,46 @@
+# Default-deny Docker build context: exclude everything unless explicitly allowlisted below.
+# Keeps .git, client/, docs/, mcp/, data/, node_modules/, test suites, local secrets, and
+# untracked files out of Docker builds and prevents unrelated edits from busting layer caches.
+*
+
+# Root & server manifests required for reproducible `npm ci --workspaces=false`
+!package.json
+!package-lock.json
+!server/package.json
+
+# Server runtime source
+!server/src/
+!server/src/**
+
+# Web UI inputs required by scripts/build-ui.mjs and scripts/sync-ui.mjs
+# (web/pipeline_explorer.html is used as the fallback when docs/ is excluded)
+!web/index.html
+!web/style.css
+!web/pipeline_explorer.html
+!web/app.js
+!web/assets/
+!web/assets/**
+!web/src/
+!web/src/**
+
+# Design token source required by scripts/sync-ui.mjs and scripts/generate-tokens.mjs
+!shared/design-tokens.json
+
+# Build and runtime scripts referenced by Dockerfile
+!scripts/sync-ui.mjs
+!scripts/generate-tokens.mjs
+!scripts/build-ui.mjs
+!scripts/backup-sqlite.mjs
+
+# Defense in depth: block secrets, local databases, and build artifacts inside allowlisted trees
+**/.env
+**/.env.*
+**/.dev.vars
+**/.dev.vars.*
+**/*.tmp
+**/*.map
+**/*.db
+**/*.sqlite*
+**/*.key
+**/*.pem
+**/.DS_Store

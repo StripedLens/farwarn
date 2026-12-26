@@ -1,0 +1,4 @@
+id,name,groupId,address,city,state,zip,county,lat,lon,wfo,countyFips,zoneUgc,fireZone,radarStation,importedAt
+FAC-001,North Operations Center,Region 01 - North Operations,100 Sample Industrial Pkwy,Springfield,SC,29000,Sample County,34.10,-79.80,CAE,SCC041,SCZ039,SCZ039,KCAE,2026-10-08T16:00:00.000Z
+FAC-002,Central Operations Hub,Region 02 - Central Operations,200 Example Commerce Blvd,Midtown,SC,29001,Central County,34.00,-81.00,CAE,SCC079,SCZ028,SCZ028,KCAE,2026-10-08T16:00:00.000Z
+FAC-003,Coastal Logistics Facility,Region 03 - Coastal Operations,300 Demo Harbor Way,Bayview,SC,29002,Coastal County,32.80,-79.90,CHS,SCC019,SCZ050,SCZ050,KCLX,2026-10-08T16:00:00.000Z

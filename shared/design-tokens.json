@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.0.0",
+  "description": "Canonical cross-platform design tokens for NWS Mission Control Alerts (Web CSS & Flutter AppTheme).",
+  "colors": {
+    "dark": {
+      "bgDark": {
+        "value": "#0a0d14",
+        "cssVar": "--bg-primary",
+        "shared": true,
+        "description": "Primary application canvas background"
+      },
+      "surfaceDark": {
+        "value": "#121824",
+        "cssVar": "--bg-surface",
+        "shared": true,
+        "description": "Primary surface background (app bars, panels, drawers)"
+      },
+      "surfaceCard": {
+        "value": "#1a2333",
+        "cssVar": "--bg-surface-elevated",
+        "shared": true,
+        "description": "Elevated card and container background"
+      },
+      "borderDark": {
+        "value": "#26334a",
+        "cssVar": "--bg-border",
+        "shared": true,
+        "description": "Subtle structural border and divider color"
+      },
+      "accentBlue": {
+        "value": "#3b82f6",
+        "cssVar": "--accent-blue",
+        "shared": true,
+        "description": "Primary interactive accent blue"
+      },
+      "accentBlueHover": {
+        "value": "#2563eb",
+        "cssVar": "--accent-blue-hover",
+        "shared": false,
+        "description": "Hover and pressed state for primary blue accent"
+      },
+      "alertRed": {
+        "value": "#ef4444",
+        "cssVar": "--accent-red",
+        "shared": true,
+        "description": "Extreme / critical hazard alert color"
+      },
+      "alertOrange": {
+        "value": "#f97316",
+        "cssVar": "--accent-orange",
+        "shared": true,
+        "description": "High severity hazard alert color"
+      },
+      "alertAmber": {
+        "value": "#f59e0b",
+        "cssVar": "--accent-amber",
+        "shared": false,
+        "description": "Warning / degraded status amber color"
+      },
+      "alertYellow": {
+        "value": "#eab308",
+        "cssVar": "--accent-yellow",
+        "shared": true,
+        "description": "Medium severity hazard advisory color"
+      },
+      "safeGreen": {
+        "value": "#22c55e",
+        "cssVar": "--accent-green",
+        "shared": true,
+        "description": "Nominal / healthy / active status green"
+      },
+      "textMain": {
+        "value": "#f1f5f9",
+        "cssVar": "--text-main",
+        "shared": true,
+        "description": "Primary high-contrast foreground text"
+      },
+      "textMuted": {
+        "value": "#94a3b8",
+        "cssVar": "--text-muted",
+        "shared": true,
+        "description": "Secondary labels and metadata text"
+      },
+      "textDim": {
+        "value": "#7f8ea3",
+        "cssVar": "--text-dim",
+        "shared": true,
+        "description": "Tertiary captions and helper hints (WCAG AA >= 4.5:1 on surfaceCard and surfaceDark)"
+      },
+      "bgSurfaceCard": {
+        "value": "#161e2e",
+        "cssVar": "--bg-surface-card",
+        "shared": false,
+        "description": "Primary card container surface between --bg-surface and --bg-surface-elevated"
+      },
+      "bgBorderHairline": {
+        "value": "#1f293d",
+        "cssVar": "--bg-border-hairline",
+        "shared": false,
+        "description": "Hairline subtle divider and card border"
+      },
+      "bgShade": {
+        "value": "#111318",
+        "cssVar": "--bg-shade",
+        "shared": false,
+        "description": "High-contrast dark alert shade ground"
+      },
+      "bgShadeCard": {
+        "value": "#1e222b",
+        "cssVar": "--bg-shade-card",
+        "shared": false,
+        "description": "High-contrast dark alert card surface"
+      },
+      "accentBlueSoft": {
+        "value": "#172554",
+        "cssVar": "--accent-blue-soft",
+        "shared": false,
+        "description": "Soft tinted primary blue surface"
+      },
+      "accentBlueSoftFg": {
+        "value": "#93c5fd",
+        "cssVar": "--accent-blue-soft-fg",
+        "shared": false,
+        "description": "Foreground text on soft primary blue surface"
+      },
+      "accentHealthy": {
+        "value": "#10b981",
+        "cssVar": "--accent-healthy",
+        "shared": false,
+        "description": "Emerald healthy/active status border and accent"
+      },
+      "accentHealthySoft": {
+        "value": "#064e3b",
+        "cssVar": "--accent-healthy-soft",
+        "shared": false,
+        "description": "Soft tinted emerald healthy badge background"
+      },
+      "accentHealthySoftFg": {
+        "value": "#6ee7b7",
+        "cssVar": "--accent-healthy-soft-fg",
+        "shared": false,
+        "description": "Foreground text on soft emerald healthy badge"
+      },
+      "urgencyExtremeSoft": {
+        "value": "#450a0a",
+        "cssVar": "--urgency-extreme-soft",
+        "shared": false,
+        "description": "Soft tinted extreme/critical urgency pill background"
+      },
+      "urgencyExtremeSoftFg": {
+        "value": "#fca5a5",
+        "cssVar": "--urgency-extreme-soft-fg",
+        "shared": false,
+        "description": "Foreground text on soft extreme/critical urgency pill"
+      },
+      "urgencyHigh": {
+        "value": "#ea580c",
+        "cssVar": "--urgency-high",
+        "shared": false,
+        "description": "High/urgent tier accent and border"
+      },
+      "urgencyHighSoft": {
+        "value": "#431407",
+        "cssVar": "--urgency-high-soft",
+        "shared": false,
+        "description": "Soft tinted high/urgent pill background"
+      },
+      "urgencyHighSoftFg": {
+        "value": "#fdba74",
+        "cssVar": "--urgency-high-soft-fg",
+        "shared": false,
+        "description": "Foreground text on soft high/urgent pill"
+      },
+      "urgencyMediumSoft": {
+        "value": "#422006",
+        "cssVar": "--urgency-medium-soft",
+        "shared": false,
+        "description": "Soft tinted medium/standard pill background"
+      },
+      "urgencyMediumSoftFg": {
+        "value": "#fde047",
+        "cssVar": "--urgency-medium-soft-fg",
+        "shared": false,
+        "description": "Foreground text on soft medium/standard pill"
+      },
+      "urgencyLowSoft": {
+        "value": "#172554",
+        "cssVar": "--urgency-low-soft",
+        "shared": false,
+        "description": "Soft tinted low urgency pill background"
+      },
+      "urgencyLowSoftFg": {
+        "value": "#93c5fd",
+        "cssVar": "--urgency-low-soft-fg",
+        "shared": false,
+        "description": "Foreground text on soft low urgency pill"
+      },
+      "urgencySubtle": {
+        "value": "#64748b",
+        "cssVar": "--urgency-subtle",
+        "shared": false,
+        "description": "Subtle/notice urgency tier accent and border"
+      },
+      "urgencySubtleSoft": {
+        "value": "#1e293b",
+        "cssVar": "--urgency-subtle-soft",
+        "shared": false,
+        "description": "Soft tinted subtle/notice pill background"
+      },
+      "urgencySubtleSoftFg": {
+        "value": "#cbd5e1",
+        "cssVar": "--urgency-subtle-soft-fg",
+        "shared": false,
+        "description": "Foreground text on soft subtle/notice pill"
+      },
+      "urgencyOff": {
+        "value": "#334155",
+        "cssVar": "--urgency-off",
+        "shared": false,
+        "description": "Disabled/off urgency tier track and pill surface"
+      }
+    }
+  },
+  "typography": {
+    "fontMono": "\"JetBrains Mono\", \"SFMono-Regular\", Consolas, \"Liberation Mono\", Menlo, monospace",
+    "fontSans": "\"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
+    "flutterFontFamily": "Roboto",
+    "minFontSizePx": 12,
+    "scale": {
+      "xs": 12,
+      "sm": 13,
+      "md": 14,
+      "lg": 16,
+      "xl": 18,
+      "headlineSm": 20,
+      "headlineMd": 24
+    }
+  },
+  "spacing": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24
+  },
+  "radii": {
+    "sm": 4,
+    "md": 6,
+    "lg": 8,
+    "xl": 12,
+    "pill": 9999
+  },
+  "controlSizes": {
+    "minTouchTarget": 44,
+    "toggleTrackWidth": 44,
+    "toggleTrackHeight": 24,
+    "toggleThumbSize": 18
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notification_accent_default">#3B82F6</color>
+    <color name="ic_launcher_background">#0A0D14</color>
+    <color name="brand_crimson_light">#C4122E</color>
+    <color name="brand_crimson_dark">#9E0B22</color>
+</resources>

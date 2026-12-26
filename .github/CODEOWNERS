@@ -1,0 +1,3 @@
+# Require explicit maintainer review for CI workflows and secret-scanning configuration
+/.github/workflows/ @theamazingaustin
+/.gitleaks.toml @theamazingaustin

@@ -1,0 +1,108 @@
+# AGENTS.md — Agent & Local Verification Instructions
+
+This repository is a monorepo containing the Node.js / Cloudflare Workers backend (`server/`), Web Command Center (`web/`), MCP server (`mcp/`), and cross-platform Flutter client (`client/`).
+
+## Prerequisites & Dependency Installation
+
+- **Node.js**: `>= 22.5.0` (required for native `node:sqlite`, `node:test`, and Web Crypto).
+- **Flutter / Dart (`client/`)**: Dart `>= 3.2.0 < 4.0.0`, Flutter `>= 3.16.0` (`stable` channel).
+- **Install development & build dependencies** before linting, formatting, building UI assets, or running verification:
+  - **Local development**: `npm install` installs workspace dependencies and automatically sets up Husky pre-commit hooks via the `prepare` script.
+  - **CI & clean local parity**: `npm ci` performs a clean, reproducible install from `package-lock.json` across workspaces (including `wrangler` in `server/` for dry-run bundle checks and deployments).
+  - **Docker / root-only tooling**: `npm ci --workspaces=false` matches the reproducible Docker build in `Dockerfile` and installs root build/lint tooling (including `esbuild`, which is strictly required by `scripts/sync-ui.mjs`).
+
+```bash
+npm install
+```
+
+## Build, Verification & Release Commands
+
+Run all commands from the repository root:
+
+| Command | Purpose |
+| :--- | :--- |
+| `npm run verify` | Runs the full local verification pipeline (`scripts/verify.mjs`): Biome strict lint & format checks (`npm run lint`, `npm run format:check`), non-mutating UI sync check (`scripts/sync-ui.mjs --check`), handler, DOM ID, CSS, and outbound-fetch audits, API docs audit (`npm run audit:api-docs`), env docs parity check (`npm run check:env-docs`), repository hygiene & secret scan (`npm run lint:secrets`), all Node.js test suites (`scripts/run-tests.mjs`), and optional local `graft` rebuild if installed (skipped cleanly when `graft` is absent). |
+| `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across `server/src/`, `server/tests/`, `web/src/`, `web/tests/`, `scripts/`, and `mcp/` (excluding generated `web/app.js` and `server/src/ui.js`). |
+| `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode; exits non-zero on formatting drift. |
+| `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts (`*.tmp`, `client/android/local.properties`, `server/wrangler.toml`, `.env`, `.dev.vars`, keystores, etc.). |
+| `npm test` | Runs all discovered Node.js test suites (`server/tests/` and `web/tests/`) via `scripts/run-tests.mjs`. |
+| `npm run build:ui` | Runs `scripts/sync-ui.mjs`: regenerates design tokens (`web/style.css` token block and `client/lib/design_tokens.g.dart`), bundles `web/src/main.js` -> `web/app.js`, syncs `docs/pipeline_explorer.html` -> `web/pipeline_explorer.html`, minifies `web/style.css` with `esbuild`, and writes `server/src/ui.js` with SHA-256 ETags. Exits non-zero without modifying `server/src/ui.js` if `esbuild` is missing or bundling/minification fails. |
+| `npm run check:ui` | Runs `scripts/sync-ui.mjs --check`: verifies in non-mutating mode that all five generated outputs (`web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, and `server/src/ui.js`) are in sync without modifying disk files. |
+| `npm run version:bump` | Runs `scripts/bump-version.mjs` to increment `version.json`, update version references (`web/index.html`, `web/app.js`, `web/src/constants.js`), and run `scripts/sync-ui.mjs`. Exits non-zero if UI sync fails. Commit the resulting changes before releasing. |
+| `npx --workspace server wrangler deploy --dry-run --config wrangler.example.toml` | Validates the Cloudflare Worker bundle locally without credentials. |
+| `npm run deploy` | Local Worker deployment (`scripts/deploy.mjs`). Verifies `server/wrangler.toml` exists, requires a **clean git working tree**, runs `npm run verify`, and then invokes `npx wrangler deploy`. Does **not** bump version files. |
+| `npm --workspace server run deploy` | Runs `server/package.json`'s `predeploy` hook (`npm test`) before executing `wrangler deploy`. |
+
+### Pre-Commit Guardrails (Husky)
+
+On `git commit`, `.husky/pre-commit` automatically runs:
+1. `lint-staged` — runs Biome strict lint and format checks on staged JavaScript/ESM files.
+2. `node scripts/scan-secrets.mjs --staged` — scans staged paths and diffs and rejects plaintext credentials (such as `CLOUDFLARE_API_TOKEN` assignments, `cfat_` tokens, API keys, and private keys), `*.tmp` files, `client/android/local.properties`, and other forbidden local artifacts.
+
+## Secrets & Local Configuration
+
+- Never commit plaintext credentials or `server/wrangler.toml`.
+- For Cloudflare Workers production secrets, use `wrangler secret put <SECRET_NAME>`.
+- For standalone Node.js / Docker configuration, use gitignored `.env` (bootstrapped from `.env.example`).
+
+## Generated Files
+
+- Do **not** edit generated outputs directly: `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, and `server/src/ui.js`. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html` and regenerate with `npm run build:ui`.
+- `web/app.js` and `server/src/ui.js` are excluded from Biome in `biome.json`.
+
+## Local Verification Commands (CI Parity)
+
+Before pushing changes or opening a pull request, run the exact verification commands executed by `.github/workflows/ci.yml` as well as full local verification (`npm run verify`):
+
+### 1. Server & Web (Node 22)
+
+```bash
+# Install dependencies cleanly (npm ci --workspaces=false also works for Docker parity)
+npm ci
+
+# Verify all five generated UI outputs (web/style.css, client/lib/design_tokens.g.dart,
+# web/app.js, web/pipeline_explorer.html, server/src/ui.js) are in sync without mutating files
+npm run check:ui
+
+# Run all discovered Node.js test suites (server/tests/ and web/tests/)
+npm test
+```
+
+For full local pre-push verification beyond `.github/workflows/ci.yml` — including Biome strict lint/format checks (`npm run lint`, `npm run format:check`), secret scanning (`npm run lint:secrets`), UI/DOM/CSS/outbound-fetch audits, API docs audit (`npm run audit:api-docs`), and env docs parity (`npm run check:env-docs`) — run from the repository root:
+
+```bash
+npm run verify
+```
+
+### 2. Flutter Client (`client/`)
+
+```bash
+cd client
+
+# Fetch Dart/Flutter dependencies
+flutter pub get
+
+# Run strict static analysis (must exit 0 with zero issues)
+flutter analyze
+
+# Run all Flutter unit and widget tests
+flutter test
+```
+
+### 3. Docker Image Build
+
+```bash
+docker build -t nws-mission-control-alerts:ci .
+```
+
+### Guidelines
+
+- `flutter analyze` fails on analyzer **errors**, **warnings**, and **info** diagnostics (strict parity with CI).
+- Do not disable lint rules in `client/analysis_options.yaml`, suppress analyzer warnings, or mask non-zero exit codes from `flutter analyze` or `flutter test`.
+- `flutter test` runs the full unit and widget test suite in `client/test/`.
+
+## Key Guardrails
+
+- **Generated UI files**: Do **not** edit `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, or `server/src/ui.js` directly. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html`, then run `npm run build:ui` and commit the regenerated outputs.
+- **Strict checks**: Do not disable lint rules in `client/analysis_options.yaml`, suppress analyzer warnings, or skip tests to make CI pass. Run `npm run verify` locally (which includes Biome checks and `npm run lint:secrets`) in addition to the `.github/workflows/ci.yml` parity steps.
+- **Workflows**: Keep `.github/workflows/ci.yml` free of top-level `paths` filters so both `server-and-web` and `flutter-client` status checks always report on pull requests.

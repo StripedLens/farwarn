@@ -1,0 +1,710 @@
+// client/lib/widgets/stitch_settings_components.dart
+// Shared Stitch Design (project 9548209150740247586) UI primitives for
+// unified 4-screen mobile settings: status pills, soft-tinted severity pickers,
+// monospace parameter tiles, and write-only secret indicators.
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import '../design_tokens.g.dart';
+import '../models/alert_tier.dart';
+import '../models/unified_settings.dart';
+import '../theme.dart';
+
+enum StitchPillTone { healthy, primary, warning, error, neutral }
+
+class StitchScopeBadge extends StatelessWidget {
+  final bool synced;
+
+  const StitchScopeBadge.synced({super.key}) : synced = true;
+  const StitchScopeBadge.local({super.key}) : synced = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return StitchStatusPill(
+      label: synced ? 'Synced across devices' : 'This device only',
+      tone: synced ? StitchPillTone.primary : StitchPillTone.neutral,
+    );
+  }
+}
+
+class StitchStatusPill extends StatelessWidget {
+  final String label;
+  final StitchPillTone tone;
+  final bool monospace;
+  final bool showDot;
+
+  const StitchStatusPill({
+    super.key,
+    required this.label,
+    this.tone = StitchPillTone.neutral,
+    this.monospace = false,
+    this.showDot = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color bg, Color border, Color fg) = switch (tone) {
+      StitchPillTone.healthy => (
+          MissionControlTheme.healthySoft,
+          MissionControlTheme.healthy,
+          MissionControlTheme.onHealthySoft,
+        ),
+      StitchPillTone.primary => (
+          MissionControlTheme.primarySoft,
+          MissionControlTheme.primary,
+          MissionControlTheme.onPrimarySoft,
+        ),
+      StitchPillTone.warning => (
+          MissionControlTheme.urgencyMediumSoft,
+          MissionControlTheme.urgencyMedium,
+          MissionControlTheme.onUrgencyMediumSoft,
+        ),
+      StitchPillTone.error => (
+          MissionControlTheme.urgencyExtremeSoft,
+          MissionControlTheme.urgencyExtreme,
+          MissionControlTheme.onUrgencyExtremeSoft,
+        ),
+      StitchPillTone.neutral => (
+          MissionControlTheme.urgencySubtleSoft,
+          MissionControlTheme.borderStrong,
+          MissionControlTheme.onUrgencySubtleSoft,
+        ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusPill),
+        border: Border.all(color: border, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showDot) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: border, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: monospace
+                ? MissionControlTheme.monoStyle(
+                    fontSize: 11,
+                    color: fg,
+                    fontWeight: FontWeight.w600,
+                  )
+                : TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                    letterSpacing: 0.2,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Soft-tinted severity tier dropdown pill with colored urgency dot,
+/// matching Stitch `Mobile: Unified 4-Screen Settings`.
+class StitchSeverityPickerPill extends StatelessWidget {
+  final AlertTierKey tier;
+  final VoidCallback onTap;
+  final bool compact;
+  final String? customLabel;
+
+  const StitchSeverityPickerPill({
+    super.key,
+    required this.tier,
+    required this.onTap,
+    this.compact = false,
+    this.customLabel,
+  });
+
+  static String tierLabel(AlertTierKey key) {
+    switch (key) {
+      case AlertTierKey.critical:
+        return 'Critical';
+      case AlertTierKey.urgent:
+        return 'Urgent';
+      case AlertTierKey.standard:
+        return 'Standard';
+      case AlertTierKey.subtle:
+        return 'Notice';
+      case AlertTierKey.off:
+        return 'Off';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dotColor = MissionControlTheme.tierColor(tier);
+    final bgColor = MissionControlTheme.tierSoftBg(tier);
+    final fgColor = MissionControlTheme.tierSoftFg(tier);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+        child: Container(
+          constraints: BoxConstraints(minWidth: compact ? 96 : 112),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 10,
+            vertical: compact ? 5 : 6,
+          ),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+            border: Border.all(color: dotColor, width: 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    customLabel ?? tierLabel(tier),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: fgColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.expand_more, size: 16, color: fgColor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens a Stitch-styled bottom sheet to pick a severity tier.
+Future<void> showStitchTierPickerSheet({
+  required BuildContext context,
+  required String title,
+  required AlertTierKey? current,
+  required bool allowInherit,
+  required ValueChanged<AlertTierKey?> onSelect,
+}) async {
+  const descriptions = <AlertTierKey, String>{
+    AlertTierKey.critical: 'Alarm · bypasses quiet hours',
+    AlertTierKey.urgent: 'High priority · push & external channels',
+    AlertTierKey.standard: 'Normal · standard alert routing',
+    AlertTierKey.subtle: 'Passive · quiet log & subtle notice',
+    AlertTierKey.off: 'Muted · no notifications dispatched',
+  };
+
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: MissionControlTheme.surfaceElevated,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      side: BorderSide(color: MissionControlTheme.borderStrong),
+    ),
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: MissionControlTheme.borderStrong,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: MissionControlTheme.textPrimary,
+                ),
+              ),
+            ),
+            const Divider(color: MissionControlTheme.borderHairline, height: 16),
+            if (allowInherit)
+              ListTile(
+                dense: true,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                leading: const Icon(
+                  Icons.subdirectory_arrow_right,
+                  color: MissionControlTheme.textSecondary,
+                  size: 18,
+                ),
+                title: const Text(
+                  'Inherit Category Default',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                trailing: current == null
+                    ? const Icon(Icons.check, color: MissionControlTheme.primary, size: 18)
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSelect(null);
+                },
+              ),
+            for (final key in const [
+              AlertTierKey.critical,
+              AlertTierKey.urgent,
+              AlertTierKey.standard,
+              AlertTierKey.subtle,
+              AlertTierKey.off,
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: ListTile(
+                  dense: true,
+                  tileColor: current == key
+                      ? MissionControlTheme.tierSoftBg(key)
+                      : MissionControlTheme.canvas,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(
+                      color: current == key
+                          ? MissionControlTheme.tierColor(key)
+                          : MissionControlTheme.borderHairline,
+                    ),
+                  ),
+                  leading: Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: MissionControlTheme.tierColor(key),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  title: Text(
+                    key.displayName,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: current == key
+                          ? MissionControlTheme.tierSoftFg(key)
+                          : MissionControlTheme.textPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    descriptions[key] ?? '',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: MissionControlTheme.textSecondary,
+                    ),
+                  ),
+                  trailing: current == key
+                      ? Icon(
+                          Icons.check,
+                          size: 18,
+                          color: MissionControlTheme.tierSoftFg(key),
+                        )
+                      : null,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onSelect(key);
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Compact canvas-surfaced parameter tile for 2-column / 3-column grids inside feed cards.
+class StitchParamTile extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const StitchParamTile({
+    super.key,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: MissionControlTheme.canvas,
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+        border: Border.all(color: MissionControlTheme.borderHairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: MissionControlTheme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: MissionControlTheme.monoStyle(
+              fontSize: 12,
+              color: MissionControlTheme.textPrimary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Write-only secret status pill matching Stitch admin feeds/dispatchers screens.
+class StitchSecretBadge extends StatelessWidget {
+  final SecretStatus status;
+
+  const StitchSecretBadge({super.key, required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = status.configured ? StitchPillTone.healthy : StitchPillTone.warning;
+    return StitchStatusPill(
+      label: status.displayLabel,
+      tone: tone,
+      monospace: status.configured && status.source != 'env',
+    );
+  }
+}
+
+/// Shared contextual help trigger combining a [Tooltip] for quick hover/long-press
+/// preview and an accessible bottom-sheet info dialog displaying plain-language
+/// catalog guides across all mobile settings screens.
+class StitchHelpButton extends StatelessWidget {
+  final String title;
+  final String description;
+  final String? helpText;
+  final String? badgeLabel;
+
+  const StitchHelpButton({
+    super.key,
+    required this.title,
+    required this.description,
+    this.helpText,
+    this.badgeLabel,
+  });
+
+  static Future<void> showGuideSheet({
+    required BuildContext context,
+    required String title,
+    required String description,
+    String? helpText,
+    String? badgeLabel,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: MissionControlTheme.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        side: BorderSide(color: MissionControlTheme.borderStrong),
+      ),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: MissionControlTheme.borderStrong,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  StitchStatusPill(
+                    label: badgeLabel ?? 'Catalog Plain-Language Guide',
+                    tone: StitchPillTone.primary,
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18, color: MissionControlTheme.textSecondary),
+                    tooltip: 'Close guide',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: MissionControlTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                description,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: MissionControlTheme.textSecondary,
+                ),
+              ),
+              if (helpText != null && helpText.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: MissionControlTheme.canvas,
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                    border: Border.all(color: MissionControlTheme.borderHairline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Threshold & Details',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: MissionControlTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        helpText.trim(),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: MissionControlTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tooltipText = description.isNotEmpty ? '$title: $description' : 'Learn about $title';
+    return Semantics(
+      button: true,
+      label: 'More information about $title',
+      child: Tooltip(
+        message: tooltipText,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => showGuideSheet(
+            context: context,
+            title: title,
+            description: description,
+            helpText: helpText,
+            badgeLabel: badgeLabel,
+          ),
+          child: const Padding(
+            padding: EdgeInsets.all(2),
+            child: Icon(
+              Icons.info_outline,
+              size: 16,
+              color: MissionControlTheme.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Persistent inline Passed / Failed / Testing diagnostic strip rendered inside
+/// Admin Feeds, Admin Dispatchers, and User Contact Methods cards.
+class StitchTestDiagnosticStrip extends StatelessWidget {
+  final Map<String, dynamic>? result;
+  final bool isTesting;
+  final VoidCallback? onConfigure;
+  final String configureLabel;
+
+  const StitchTestDiagnosticStrip({
+    super.key,
+    required this.result,
+    this.isTesting = false,
+    this.onConfigure,
+    this.configureLabel = 'Configure',
+  });
+
+  static String formatCheckedAgo(dynamic rawCheckedAt) {
+    if (rawCheckedAt == null) return '';
+    DateTime? dt;
+    if (rawCheckedAt is int) {
+      dt = DateTime.fromMillisecondsSinceEpoch(rawCheckedAt);
+    } else if (rawCheckedAt is String && rawCheckedAt.isNotEmpty) {
+      dt = DateTime.tryParse(rawCheckedAt);
+    }
+    if (dt == null) return '';
+    final diffSec = DateTime.now().difference(dt).inSeconds;
+    if (diffSec < 45) return 'Checked just now';
+    final diffMin = (diffSec / 60).round();
+    if (diffMin < 60) return 'Checked ${diffMin}m ago';
+    final diffHr = (diffMin / 60).round();
+    if (diffHr < 24) return 'Checked ${diffHr}h ago';
+    return 'Checked ${(diffHr / 24).round()}d ago';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (isTesting) {
+      return Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: MissionControlTheme.primarySoft,
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          border: Border.all(color: MissionControlTheme.primary.withValues(alpha: 0.45)),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: MissionControlTheme.onPrimarySoft,
+              ),
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Testing… · Verifying live connectivity',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MissionControlTheme.onPrimarySoft,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (result == null) return const SizedBox.shrink();
+
+    final passed = result!['success'] == true;
+    final latencyRaw = result!['latencyMs'];
+    final latencyText = latencyRaw is num ? '${latencyRaw.round()} ms' : '';
+    final message = (result!['message']?.toString().trim().isNotEmpty == true)
+        ? result!['message'].toString().trim()
+        : (result!['error']?.toString().trim().isNotEmpty == true
+            ? result!['error'].toString().trim()
+            : (passed ? 'Connection verified.' : 'Test failed.'));
+    final checkedAgo = formatCheckedAgo(result!['checkedAt']);
+
+    final bg = passed ? MissionControlTheme.healthySoft : MissionControlTheme.urgencyExtremeSoft;
+    final border = passed ? MissionControlTheme.healthy : MissionControlTheme.urgencyExtreme;
+    final fg = passed ? MissionControlTheme.onHealthySoft : MissionControlTheme.onUrgencyExtremeSoft;
+
+    final parts = <String>[
+      if (latencyText.isNotEmpty) latencyText,
+      message,
+      if (checkedAgo.isNotEmpty) checkedAgo,
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+        border: Border.all(color: border.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(
+            passed ? Icons.check_circle_outline : Icons.error_outline,
+            size: 16,
+            color: fg,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: RichText(
+              text: TextSpan(
+                style: TextStyle(fontSize: 12, color: fg, height: 1.35),
+                children: [
+                  TextSpan(
+                    text: passed ? 'Passed' : 'Failed',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: ' · ${parts.join(' · ')}'),
+                ],
+              ),
+            ),
+          ),
+          if (!passed && onConfigure != null) ...[
+            const SizedBox(width: 8),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: fg,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onConfigure,
+              child: Text(
+                configureLabel,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+

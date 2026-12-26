@@ -1,0 +1,116 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+prebeta-archive/
+
+# Environment Variables & Local Secrets (CRITICAL)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Cloudflare Wrangler Runtime, Local Config & Cache
+.wrangler/
+server/wrangler.toml
+dist/
+*.map
+*.tmp
+
+# Test Coverage & Browser Trace Artifacts
+coverage/
+.nyc_output/
+playwright-report/
+*.har
+
+# Agent, Tooling & Audit Caches
+.agent/
+.agents/
+.impeccable/
+scratch/
+graft/
+
+pr-assets/
+PRODUCT.md
+skills-lock.json
+
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# System & OS Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor & IDE Workspaces
+.idea/
+.vscode/
+*.code-workspace
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Database files
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# Credentials, Firebase Configs & Private Keys (CRITICAL)
+service-account.json
+*-service-account.json
+client/android/app/google-services.json
+
+google-services.json
+GoogleService-Info.plist
+firebase_options.dart
+*.p8
+*.p12
+*.pem
+*.key
+*.keystore
+*.jks
+
+# System Data Backups & Exports
+region-alerts-system-backup-*.json
+*backup*.json
+*.tar.gz
+
+# Flutter & Dart Build Artifacts
+.dart_tool/
+.packages
+build/
+client/build/
+client/.dart_tool/
+client/.flutter-plugins
+client/.flutter-plugins-dependencies
+client/windows/flutter/ephemeral/
+client/linux/flutter/ephemeral/
+client/macos/Flutter/ephemeral/
+client/android/local.properties
+client/ios/Flutter/Generated.xcconfig
+client/ios/Flutter/flutter_export_environment.sh
+client/ios/Flutter/ephemeral/
+client/ios/Pods/
+client/ios/.symlinks/
+*.apk
+*.aab
+*.ipa
+
+# Local Compatibility
+code/
+
+# Temp User Testing Data & Backups (CRITICAL - DO NOT COMMIT)
+Temp-User/
+
+
+

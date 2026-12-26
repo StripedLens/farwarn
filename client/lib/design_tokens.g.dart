@@ -1,0 +1,75 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND.
+// Source: shared/design-tokens.json (run `npm run build:ui` to regenerate).
+
+import 'dart:ui';
+
+abstract final class AppThemeTokens {
+  // Dark theme color tokens
+  static const Color bgDark = Color(0xFF0A0D14);
+  static const Color surfaceDark = Color(0xFF121824);
+  static const Color surfaceCard = Color(0xFF1A2333);
+  static const Color borderDark = Color(0xFF26334A);
+  static const Color accentBlue = Color(0xFF3B82F6);
+  static const Color accentBlueHover = Color(0xFF2563EB);
+  static const Color alertRed = Color(0xFFEF4444);
+  static const Color alertOrange = Color(0xFFF97316);
+  static const Color alertAmber = Color(0xFFF59E0B);
+  static const Color alertYellow = Color(0xFFEAB308);
+  static const Color safeGreen = Color(0xFF22C55E);
+  static const Color textMain = Color(0xFFF1F5F9);
+  static const Color textMuted = Color(0xFF94A3B8);
+  static const Color textDim = Color(0xFF7F8EA3);
+  static const Color bgSurfaceCard = Color(0xFF161E2E);
+  static const Color bgBorderHairline = Color(0xFF1F293D);
+  static const Color bgShade = Color(0xFF111318);
+  static const Color bgShadeCard = Color(0xFF1E222B);
+  static const Color accentBlueSoft = Color(0xFF172554);
+  static const Color accentBlueSoftFg = Color(0xFF93C5FD);
+  static const Color accentHealthy = Color(0xFF10B981);
+  static const Color accentHealthySoft = Color(0xFF064E3B);
+  static const Color accentHealthySoftFg = Color(0xFF6EE7B7);
+  static const Color urgencyExtremeSoft = Color(0xFF450A0A);
+  static const Color urgencyExtremeSoftFg = Color(0xFFFCA5A5);
+  static const Color urgencyHigh = Color(0xFFEA580C);
+  static const Color urgencyHighSoft = Color(0xFF431407);
+  static const Color urgencyHighSoftFg = Color(0xFFFDBA74);
+  static const Color urgencyMediumSoft = Color(0xFF422006);
+  static const Color urgencyMediumSoftFg = Color(0xFFFDE047);
+  static const Color urgencyLowSoft = Color(0xFF172554);
+  static const Color urgencyLowSoftFg = Color(0xFF93C5FD);
+  static const Color urgencySubtle = Color(0xFF64748B);
+  static const Color urgencySubtleSoft = Color(0xFF1E293B);
+  static const Color urgencySubtleSoftFg = Color(0xFFCBD5E1);
+  static const Color urgencyOff = Color(0xFF334155);
+
+  // Typography tokens
+  static const String fontFamily = 'Roboto';
+  static const double minFontSize = 12.0;
+  static const double fontSizeXs = 12.0;
+  static const double fontSizeSm = 13.0;
+  static const double fontSizeMd = 14.0;
+  static const double fontSizeLg = 16.0;
+  static const double fontSizeXl = 18.0;
+  static const double fontSizeHeadlineSm = 20.0;
+  static const double fontSizeHeadlineMd = 24.0;
+
+  // Spacing tokens
+  static const double spaceXs = 4.0;
+  static const double spaceSm = 8.0;
+  static const double spaceMd = 12.0;
+  static const double spaceLg = 16.0;
+  static const double spaceXl = 24.0;
+
+  // Border radius tokens
+  static const double radiusSm = 4.0;
+  static const double radiusMd = 6.0;
+  static const double radiusLg = 8.0;
+  static const double radiusXl = 12.0;
+  static const double radiusPill = 9999.0;
+
+  // Control size tokens
+  static const double minTouchTarget = 44.0;
+  static const double toggleTrackWidth = 44.0;
+  static const double toggleTrackHeight = 24.0;
+  static const double toggleThumbSize = 18.0;
+}

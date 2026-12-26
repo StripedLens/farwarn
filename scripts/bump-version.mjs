@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+// scripts/bump-version.mjs
+// Automated version incrementing: starts at 1.1, increments by 0.1 (.1) per deploy/push
+
+import fs from "node:fs";
+import path from "node:path";
+import { execSync } from "node:child_process";
+
+const ROOT_DIR = process.cwd();
+const VERSION_FILE = path.join(ROOT_DIR, "version.json");
+const HTML_FILE = path.join(ROOT_DIR, "web", "index.html");
+const JS_FILE = path.join(ROOT_DIR, "web", "app.js");
+
+export function bumpVersion(forceVersion = null) {
+  let versionConfig = { version: "1.1", initial: true };
+  if (fs.existsSync(VERSION_FILE)) {
+    try {
+      versionConfig = JSON.parse(fs.readFileSync(VERSION_FILE, "utf-8"));
+    } catch (_) {}
+  }
+
+  let targetVersion = versionConfig.version || "1.1";
+
+  if (forceVersion) {
+    targetVersion = forceVersion.trim().replace(/^v/i, "");
+    versionConfig.initial = false;
+  } else if (process.env.BUILD_VERSION) {
+    targetVersion = process.env.BUILD_VERSION.trim().replace(/^v/i, "");
+    versionConfig.initial = false;
+  } else if (versionConfig.initial) {
+    // First deployment/run preserves configured start version (1.1)
+    targetVersion = versionConfig.version || "1.1";
+    versionConfig.initial = false;
+  } else {
+    // Increment minor version by 1 (.1 at a time: 1.1 -> 1.2 -> 1.3 ... -> 1.9 -> 1.10)
+    // Preserves major version unless manually set to v2, etc.
+    const parts = String(versionConfig.version || "1.1").split(".");
+    const major = parts[0] || "1";
+    const minor = parseInt(parts[1] || "1", 10);
+    targetVersion = `${major}.${minor + 1}`;
+  }
+
+  versionConfig.version = targetVersion;
+  fs.writeFileSync(VERSION_FILE, JSON.stringify(versionConfig, null, 2) + "\n", "utf-8");
+  console.log(`\n🏷️  Application Version: v${targetVersion}`);
+
+  // Inject version into web/index.html
+  if (fs.existsSync(HTML_FILE)) {
+    let html = fs.readFileSync(HTML_FILE, "utf-8");
+    html = html.replace(/id="footer-version-badge"[^>]*>v[^<]*</g, `id="footer-version-badge">v${targetVersion}<`);
+    html = html.replace(/id="diag-version-badge"[^>]*>v[^<]*</g, `id="diag-version-badge">v${targetVersion}<`);
+    html = html.replace(/app\.js\?v=[^"']+/g, `app.js?v=${targetVersion}`);
+    html = html.replace(/style\.css\?v=[^"']+/g, `style.css?v=${targetVersion}`);
+    fs.writeFileSync(HTML_FILE, html, "utf-8");
+  }
+
+  // Inject version into web/app.js
+  if (fs.existsSync(JS_FILE)) {
+    let js = fs.readFileSync(JS_FILE, "utf-8");
+    if (js.includes("const APP_VERSION =")) {
+      js = js.replace(/const APP_VERSION = "[^"]*";/, `const APP_VERSION = "${targetVersion}";`);
+    } else {
+      js = `const APP_VERSION = "${targetVersion}";\n` + js;
+    }
+    fs.writeFileSync(JS_FILE, js, "utf-8");
+  }
+
+  // Inject version into web/src/constants.js if modular source exists
+  const CONSTANTS_FILE = path.join(ROOT_DIR, "web", "src", "constants.js");
+  if (fs.existsSync(CONSTANTS_FILE)) {
+    let c = fs.readFileSync(CONSTANTS_FILE, "utf-8");
+    if (c.includes("APP_VERSION =")) {
+      c = c.replace(/APP_VERSION = "[^"]*";/, `APP_VERSION = "${targetVersion}";`);
+      fs.writeFileSync(CONSTANTS_FILE, c, "utf-8");
+    }
+  }
+
+  // Synchronize compiled UI into server/src/ui.js
+  console.log("Synchronizing web assets into server/src/ui.js...");
+  try {
+    execSync("node scripts/sync-ui.mjs", { cwd: ROOT_DIR, stdio: "inherit" });
+  } catch (err) {
+    console.error("Failed to run sync-ui.mjs:", err.message);
+    throw err;
+  }
+
+  return targetVersion;
+}
+
+// Direct execution from CLI
+if (process.argv[1] && process.argv[1].endsWith("bump-version.mjs")) {
+  const setVersionIdx = process.argv.indexOf("--set-version");
+  const forceVersion = setVersionIdx !== -1 && process.argv[setVersionIdx + 1] ? process.argv[setVersionIdx + 1] : null;
+  try {
+    bumpVersion(forceVersion);
+  } catch (err) {
+    console.error("❌ Version bump failed:", err?.message || err);
+    process.exit(1);
+  }
+}
