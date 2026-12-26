@@ -447,8 +447,7 @@ flowchart TD
   * **River Flood Warning / Advisory Disambiguation:**
     * Description is parsed for river name and gauge station (`Congaree River At Carolina Eastman`). The headline is cleanly prefixed so concurrent river warnings in the same county are immediately distinguishable.
 * **Stable Event Key & Canonical `PRODUCT_ID` Deduplication (`extractNwsProductId`):**
-  * **VTEC Watches:** Unified nationwide across WFO offices $\rightarrow$ `nws:watch:<phenomena>:<etn>` (e.g. `nws:watch:TO:0679`).
-  * **VTEC Warnings/Advisories:** Unified per WFO and Event Tracking Number $\rightarrow$ `nws:<office>:<phenomena>:<significance>:<etn>`.
+  * **VTEC Alerts (Watches, Warnings, Advisories):** Scoped per WFO, phenomena, significance, and Event Tracking Number $\rightarrow$ `nws:<office>:<phenomena>:<significance>:<etn>` (e.g. `nws:KCHS:TO:A:0679`, `nws:PAFC:HW:A:0001`).
   * **Non-VTEC Bulletins (`SPS`, `FLS`, `ESF`, `RVS`, `AQA`):**
     1. **Canonical IEM/NWS `PRODUCT_ID`:** Constructed from `props.sent` UTC minute (`YYYYMMDDHHmm`), 4-char WFO (`CCCC`), 6-char WMO data designator (`TTAAii`), and 6-char AWIPS PIL (`AFOSPIL`) $\rightarrow$ `YYYYMMDDHHmm-CCCC-TTAAii-AFOSPIL` (e.g., `202610171830-KCHS-WWUS82-SPSCHS`). Automatically strips WMO `CCA`/`CCB` correction suffixes.
     2. **In-Batch Deduplication Key (`nonVtecEventKey`):** `nws:product:${productId}:${ugcSig}` (where `ugcSig` is the sorted UGC/SAME zone signature). Deduplicates multi-state border queries, multi-segment broadcasts, and same-minute WMO corrections while keeping simultaneous storm cells in different counties distinct.

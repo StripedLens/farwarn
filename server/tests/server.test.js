@@ -6766,7 +6766,7 @@ test("Hail & Wind: parseHailAndWindTelemetry parses fallback text bullets and co
   assert.equal(parsed2.hailLabel, "Quarter");
 });
 
-test("NWS VTEC: fetchNwsActiveAlerts unifies watch bulletins and generates stable IDs with hail telemetry", async () => {
+test("NWS VTEC: fetchNwsActiveAlerts scopes watch bulletins by forecast office and generates stable IDs with hail telemetry", async () => {
   const mockGeojson = {
     features: [
       {
@@ -6813,16 +6813,93 @@ test("NWS VTEC: fetchNwsActiveAlerts unifies watch bulletins and generates stabl
     ];
 
     const { matchedAlerts } = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
-    // Both KCHS and KCAE bulletins for Watch #0679 must merge into ONE unified alert!
-    assert.equal(matchedAlerts.length, 1);
-    const watchAlert = matchedAlerts[0];
-    assert.equal(watchAlert.id, "nws:watch:TO:0679");
-    assert.equal(watchAlert.affectedFacilityIds.length, 2);
-    assert.ok(watchAlert.affectedFacilityIds.includes("fac-1"));
-    assert.ok(watchAlert.affectedFacilityIds.includes("fac-2"));
-    assert.equal(watchAlert.hailSize, '2.00"');
-    assert.equal(watchAlert.hailLabel, "Hen Egg / Lime");
-    assert.ok(watchAlert.referencedIds.includes("https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.old-bulletin"));
+    // KCHS and KCAE bulletins for Watch #0679 must remain separate office-scoped alerts
+    assert.equal(matchedAlerts.length, 2);
+    const chsWatch = matchedAlerts.find((a) => a.id === "nws:KCHS:TO:A:0679");
+    const caeWatch = matchedAlerts.find((a) => a.id === "nws:KCAE:TO:A:0679");
+    assert.ok(chsWatch, "Expected office-scoped KCHS Tornado Watch alert");
+    assert.ok(caeWatch, "Expected office-scoped KCAE Tornado Watch alert");
+    assert.deepEqual(chsWatch.affectedFacilityIds, ["fac-1"]);
+    assert.deepEqual(caeWatch.affectedFacilityIds, ["fac-2"]);
+    assert.equal(chsWatch.hailSize, '2.00"');
+    assert.equal(chsWatch.hailLabel, "Hen Egg / Lime");
+    assert.equal(caeWatch.hailSize, '2.00"');
+    assert.equal(caeWatch.hailLabel, "Hen Egg / Lime");
+    assert.ok(caeWatch.referencedIds.includes("https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.old-bulletin"));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("NWS VTEC: concurrent watches from different WFOs with identical phenomenon and ETN do not collide", async () => {
+  const mockGeojson = {
+    features: [
+      {
+        id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.hw-pafc-0001",
+        properties: {
+          id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.hw-pafc-0001",
+          event: "High Wind Watch",
+          severity: "Moderate",
+          headline: "High Wind Watch issued by NWS Anchorage AK",
+          description: "Damaging winds up to 65 mph possible across Anchorage.",
+          sent: "2026-10-10T18:00:00Z",
+          onset: "2026-10-11T00:00:00Z",
+          ends: "2026-10-11T12:00:00Z",
+          parameters: {
+            VTEC: ["/O.NEW.PAFC.HW.A.0001.261011T0000Z-261011T1200Z/"]
+          },
+          geocode: { UGC: ["AKZ101"] }
+        }
+      },
+      {
+        id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.hw-phfo-0001",
+        properties: {
+          id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.hw-phfo-0001",
+          event: "High Wind Watch",
+          severity: "Moderate",
+          headline: "High Wind Watch issued by NWS Honolulu HI",
+          description: "Strong trade winds up to 60 mph possible across Honolulu.",
+          sent: "2026-10-10T19:00:00Z",
+          onset: "2026-10-11T02:00:00Z",
+          ends: "2026-10-11T18:00:00Z",
+          parameters: {
+            VTEC: ["/O.NEW.PHFO.HW.A.0001.261011T0200Z-261011T1800Z/"]
+          },
+          geocode: { UGC: ["HIZ002"] }
+        }
+      }
+    ]
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => mockGeojson
+  });
+
+  try {
+    const facilities = [
+      { id: "fac-anc", zoneUgc: "AKZ101", state: "AK" },
+      { id: "fac-hnl", zoneUgc: "HIZ002", state: "HI" }
+    ];
+
+    const { matchedAlerts } = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(matchedAlerts.length, 2);
+
+    const pafcAlert = matchedAlerts.find((a) => a.id === "nws:PAFC:HW:A:0001");
+    const phfoAlert = matchedAlerts.find((a) => a.id === "nws:PHFO:HW:A:0001");
+    assert.ok(pafcAlert, "Expected PAFC High Wind Watch alert nws:PAFC:HW:A:0001");
+    assert.ok(phfoAlert, "Expected PHFO High Wind Watch alert nws:PHFO:HW:A:0001");
+
+    assert.deepEqual(pafcAlert.affectedFacilityIds, ["fac-anc"]);
+    assert.equal(pafcAlert.headline, "High Wind Watch issued by NWS Anchorage AK");
+    assert.equal(pafcAlert.description, "Damaging winds up to 65 mph possible across Anchorage.");
+    assert.equal(pafcAlert.expires, "2026-10-11T12:00:00Z");
+
+    assert.deepEqual(phfoAlert.affectedFacilityIds, ["fac-hnl"]);
+    assert.equal(phfoAlert.headline, "High Wind Watch issued by NWS Honolulu HI");
+    assert.equal(phfoAlert.description, "Strong trade winds up to 60 mph possible across Honolulu.");
+    assert.equal(phfoAlert.expires, "2026-10-11T18:00:00Z");
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -7522,7 +7599,7 @@ test("Scheduled: 45-minute freshness guard prevents redundant repeat reminders i
 
   const now = Date.now();
   // Simulate active alert with dispatch record sent 15 minutes ago (less than 45 min freshness threshold)
-  const alertId = "nws:watch:TO:0679";
+  const alertId = "nws:KCHS:TO:A:0679";
   const recentAlert = {
     id: alertId,
     event: "Tornado Watch",
@@ -7564,7 +7641,7 @@ test("Scheduled: Geographic contraction triggers partial cancellation for cleare
   await mem.put("GROUPS", JSON.stringify([{ id: "grp-1", name: "Region", facilityIds: ["fac-1", "fac-2"] }]));
 
   const now = Date.now();
-  const alertId = "nws:watch:TO:0679";
+  const alertId = "nws:KCHS:TO:A:0679";
 
   // Previously, both fac-1 and fac-2 were notified
   const prevRecord = {
@@ -21797,8 +21874,8 @@ test("NWS Multi-VTEC: fetchNwsActiveAlerts retains UPG+NEW upgrades, records sup
     assert.equal(warning.vtecAction, "NEW");
     assert.equal(warning.vtec, "/O.NEW.KBMX.TO.W.0045.261010T2200Z-261010T2245Z/");
     assert.ok(
-      Array.isArray(warning.referencedIds) && warning.referencedIds.includes("nws:watch:TO:0123"),
-      `Expected superseded Watch key nws:watch:TO:0123 in referencedIds, got: ${JSON.stringify(warning.referencedIds)}`
+      Array.isArray(warning.referencedIds) && warning.referencedIds.includes("nws:KBMX:TO:A:0123"),
+      `Expected superseded Watch key nws:KBMX:TO:A:0123 in referencedIds, got: ${JSON.stringify(warning.referencedIds)}`
     );
     assert.deepEqual(warning.affectedFacilityIds, ["FAC-BHM"]);
   } finally {
