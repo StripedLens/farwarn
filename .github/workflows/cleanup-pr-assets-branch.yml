@@ -27,6 +27,7 @@ jobs:
   delete-pr-assets-branch:
     name: Verify Reachability & Auto-Delete pr-assets Refs
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:

@@ -98,8 +98,8 @@ The Web Command Center is authored as **39 modular ES modules** under [`web/src/
 | `npm run deploy` | Runs terminal deployment & version bump (`scripts/deploy.mjs`) |
 | `npm start` | Syncs UI and launches standalone Node.js server (`server/src/standalone.js`) |
 
-### Automation Utilities (`scripts/`, 20 files)
-`build-ui.mjs`, `sync-ui.mjs`, `generate-tokens.mjs`, `run-tests.mjs`, `verify.mjs`, `scan-secrets.mjs`, `setup.mjs`, `deploy.mjs`, `bump-version.mjs`, `check-config.mjs`, `env-utils.mjs`, `backup-sqlite.mjs`, `backup-kv.mjs`, `audit-handlers.mjs`, `audit-utils.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-api-docs.mjs`, `audit-outbound-fetch.mjs`, and `generate-alert-tones.mjs`. See [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md#8-automated-testing-verification--versioning) for standalone script usage and Flutter testing (`cd client && flutter test`).
+### Automation Utilities (`scripts/`, 21 files)
+`build-ui.mjs`, `sync-ui.mjs`, `generate-tokens.mjs`, `run-tests.mjs`, `verify.mjs`, `scan-secrets.mjs`, `setup.mjs`, `deploy.mjs`, `bump-version.mjs`, `check-config.mjs`, `env-utils.mjs`, `backup-sqlite.mjs`, `backup-kv.mjs`, `audit-handlers.mjs`, `audit-utils.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-api-docs.mjs`, `audit-outbound-fetch.mjs`, `audit-workflow-timeouts.mjs`, and `generate-alert-tones.mjs`. See [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md#8-automated-testing-verification--versioning) for standalone script usage and Flutter testing (`cd client && flutter test`).
 
 ---
 

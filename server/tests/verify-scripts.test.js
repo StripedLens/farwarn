@@ -50,6 +50,7 @@ function createVerifyFixture({
   handlerAuditCode = "process.exit(0);\n",
   domAuditCode = "process.exit(0);\n",
   cssAuditCode = "process.exit(0);\n",
+  workflowTimeoutAuditCode = "console.log('workflow timeouts ok');\n",
   extraTests = {}
 } = {}) {
   const dir = createTempDir("nws-verify-fixture-");
@@ -59,6 +60,7 @@ function createVerifyFixture({
   writeFile(dir, "scripts/audit-css.mjs", cssAuditCode);
   writeFile(dir, "scripts/audit-api-docs.mjs", "console.log('api docs ok');\n");
   writeFile(dir, "scripts/audit-outbound-fetch.mjs", "console.log('outbound fetch ok');\n");
+  writeFile(dir, "scripts/audit-workflow-timeouts.mjs", workflowTimeoutAuditCode);
   writeFile(dir, "scripts/check-config.mjs", "console.log('env docs ok');\n");
   writeFile(dir, "scripts/audit-utils.mjs", fs.readFileSync(AUDIT_UTILS_SCRIPT, "utf8"));
   writeFile(dir, "scripts/run-tests.mjs", fs.readFileSync(RUN_TESTS_SCRIPT, "utf8"));
@@ -262,6 +264,19 @@ test("audit-css.mjs: exits 1 with file and line numbers on duplicate top-level o
 test("verify.mjs: fails with exit 1 when audit-css.mjs fails", () => {
   const tmpDir = createVerifyFixture({
     cssAuditCode: "console.error('duplicate CSS selector'); process.exit(1);\n"
+  });
+  try {
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, { ...process.env, PATH: path.dirname(process.execPath) });
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /Verification failed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: fails with exit 1 when audit-workflow-timeouts.mjs fails", () => {
+  const tmpDir = createVerifyFixture({
+    workflowTimeoutAuditCode: "console.error('missing timeout-minutes'); process.exit(1);\n"
   });
   try {
     const result = runNodeScript(VERIFY_SCRIPT, tmpDir, { ...process.env, PATH: path.dirname(process.execPath) });
