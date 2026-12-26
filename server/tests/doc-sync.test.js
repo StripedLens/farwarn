@@ -2739,14 +2739,28 @@ function agentsDocDocumentsCommand(agentsText, command) {
   return agentsText.split(/\r?\n/).some((line) => line.trim() === command);
 }
 
+function hasFloatingStableFlutterSetup(workflowText) {
+  const text = String(workflowText || "");
+  return /^\s*channel:\s*["']?stable["']?\s*$/m.test(text) && !/^\s*flutter-version:/m.test(text);
+}
+
 /**
  * Validates that AGENTS.md has a single H1 heading, unique H2 and H3 headings,
  * valid Markdown tables with no orphaned pipe rows or duplicate command rows
  * (ignoring fenced code blocks), no `--no-fatal-infos` command, CI parity with
- * .github/workflows/ci.yml and package.json `verify` (when provided), and that
- * .github/workflows/release-android-apk.yml enforces strict `flutter analyze`.
+ * .github/workflows/ci.yml and package.json `verify` (when provided), strict
+ * `flutter analyze` in .github/workflows/release-android-apk.yml, a concrete
+ * semantic version in `client/.fvmrc`, and no floating `channel: stable`
+ * Flutter setup in CI/release workflows.
  */
-export function validateAgentsAndFlutterAnalyzeParity({ agentsDoc, releaseAndroidWorkflow, ciWorkflow, packageJson }) {
+export function validateAgentsAndFlutterAnalyzeParity({
+  agentsDoc,
+  releaseAndroidWorkflow,
+  ciWorkflow,
+  packageJson,
+  fvmrc,
+  setupFlutterAction
+}) {
   const errors = [];
   const agentsText = String(agentsDoc || "");
   const workflowText = String(releaseAndroidWorkflow || "");
@@ -2867,12 +2881,65 @@ export function validateAgentsAndFlutterAnalyzeParity({ agentsDoc, releaseAndroi
     );
   }
 
+  if (hasFloatingStableFlutterSetup(workflowText)) {
+    errors.push(
+      '.github/workflows/release-android-apk.yml: must not use floating "channel: stable" without a pinned Flutter version; use ./.github/actions/setup-flutter.'
+    );
+  }
+
   if (typeof ciWorkflow === "string") {
+    if (hasFloatingStableFlutterSetup(ciWorkflow)) {
+      errors.push(
+        '.github/workflows/ci.yml: must not use floating "channel: stable" without a pinned Flutter version; use ./.github/actions/setup-flutter.'
+      );
+    }
     const ciCommands = extractWorkflowRunCommands(ciWorkflow);
     for (const cmd of ciCommands) {
       if (!agentsDocDocumentsCommand(agentsText, cmd)) {
         errors.push(`AGENTS.md: missing CI parity command "${cmd}" executed by .github/workflows/ci.yml`);
       }
+    }
+  }
+
+  if (fvmrc !== undefined) {
+    let parsedFvmrc = null;
+    try {
+      parsedFvmrc = typeof fvmrc === "string" ? JSON.parse(fvmrc) : fvmrc;
+    } catch (err) {
+      errors.push(`client/.fvmrc: invalid JSON (${err.message})`);
+    }
+    if (parsedFvmrc !== null) {
+      const pinnedVersion = parsedFvmrc?.flutter;
+      if (typeof pinnedVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(pinnedVersion)) {
+        errors.push(
+          `client/.fvmrc: "flutter" must specify a concrete semantic version (e.g. "3.50.1"), got ${JSON.stringify(pinnedVersion)}`
+        );
+      }
+    }
+  }
+
+  if (setupFlutterAction !== undefined) {
+    const actionText = String(setupFlutterAction || "");
+    if (!/uses:\s*\.\/\.github\/actions\/setup-flutter\b/.test(workflowText)) {
+      errors.push(".github/workflows/release-android-apk.yml: must use ./.github/actions/setup-flutter.");
+    }
+    if (typeof ciWorkflow === "string" && !/uses:\s*\.\/\.github\/actions\/setup-flutter\b/.test(ciWorkflow)) {
+      errors.push(".github/workflows/ci.yml: must use ./.github/actions/setup-flutter.");
+    }
+    if (!/client\/\.fvmrc/.test(actionText)) {
+      errors.push(".github/actions/setup-flutter/action.yml: must read pinned version from client/.fvmrc.");
+    }
+    if (!/uses:\s*subosito\/flutter-action@[0-9a-f]{40}\b/.test(actionText)) {
+      errors.push(".github/actions/setup-flutter/action.yml: must pin subosito/flutter-action by full commit SHA.");
+    }
+    if (
+      !/^\s*channel:\s*stable\s*$/m.test(actionText) ||
+      !/^\s*flutter-version:/m.test(actionText) ||
+      !/^\s*cache:\s*true\s*$/m.test(actionText)
+    ) {
+      errors.push(
+        ".github/actions/setup-flutter/action.yml: must configure subosito/flutter-action with channel: stable, flutter-version, and cache: true."
+      );
     }
   }
 
@@ -2886,7 +2953,7 @@ export function validateAgentsAndFlutterAnalyzeParity({ agentsDoc, releaseAndroi
   return errors;
 }
 
-test("Doc-Sync: AGENTS.md has single H1, unique H2/H3s, valid deduplicated tables, CI parity, no --no-fatal-infos, and release-android-apk.yml runs strict flutter analyze", () => {
+test("Doc-Sync: AGENTS.md has single H1, unique H2/H3s, valid deduplicated tables, CI parity, no --no-fatal-infos, pinned client/.fvmrc, and strict flutter analyze", () => {
   const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
   const releaseAndroidWorkflow = fs.readFileSync(
     path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
@@ -2894,12 +2961,19 @@ test("Doc-Sync: AGENTS.md has single H1, unique H2/H3s, valid deduplicated table
   );
   const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
   const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  const fvmrc = fs.readFileSync(path.join(REPO_ROOT, "client", ".fvmrc"), "utf8");
+  const setupFlutterAction = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "actions", "setup-flutter", "action.yml"),
+    "utf8"
+  );
 
   const errors = validateAgentsAndFlutterAnalyzeParity({
     agentsDoc,
     releaseAndroidWorkflow,
     ciWorkflow,
-    packageJson
+    packageJson,
+    fvmrc,
+    setupFlutterAction
   });
   assert.deepEqual(errors, [], `AGENTS.md / Flutter analyze parity errors:\n${errors.join("\n")}`);
 });
@@ -3061,6 +3135,53 @@ test("Doc-Sync (Negative): split tables, duplicate table commands, duplicate H3 
       `Expected missing CI/verify parity error for ${missingCmd}, got: ${errors.join("; ")}`
     );
   }
+});
+
+test("Doc-Sync (Negative): non-semver client/.fvmrc or floating channel: stable Flutter setup fails", () => {
+  const minimalAgentsDoc = "# AGENTS.md\n\nRun `flutter analyze`.\n";
+  const unpinnedReleaseWorkflow = [
+    "      - name: Set up Flutter",
+    "        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc",
+    "        with:",
+    "          channel: stable",
+    "          cache: true",
+    "      - name: Analyze Flutter client",
+    "        run: flutter analyze"
+  ].join("\n");
+  const unpinnedCiWorkflow = [
+    "      - name: Set up Flutter",
+    "        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc",
+    "        with:",
+    "          channel: stable",
+    "          cache: true",
+    "      - name: Analyze Flutter client",
+    "        run: flutter analyze"
+  ].join("\n");
+
+  const errors = validateAgentsAndFlutterAnalyzeParity({
+    agentsDoc: minimalAgentsDoc,
+    releaseAndroidWorkflow: unpinnedReleaseWorkflow,
+    ciWorkflow: unpinnedCiWorkflow,
+    fvmrc: JSON.stringify({ flutter: "stable" }),
+    setupFlutterAction: "runs:\n  using: composite\n  steps: []\n"
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("client/.fvmrc") && e.includes("concrete semantic version")),
+    `Expected non-semver client/.fvmrc error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes(".github/workflows/ci.yml") && e.includes("floating")),
+    `Expected ci.yml floating channel error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes(".github/workflows/release-android-apk.yml") && e.includes("floating")),
+    `Expected release-android-apk.yml floating channel error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes(".github/actions/setup-flutter")),
+    `Expected composite setup-flutter error, got: ${errors.join("; ")}`
+  );
 });
 
 test("Doc-Sync: every Mermaid edge endpoint across repo markdown docs references a declared node", () => {
