@@ -600,7 +600,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   Text(
                                     _googleAuthEnabled
                                         ? 'Uses your authorized Google account and automatically syncs your facility catalog.'
-                                        : 'Google Sign-In is not configured on this server. Use an Admin Key or Bearer Token below.',
+                                        : 'Google Sign-In is not configured on this server. Use an administrator key or sign-in token below.',
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(fontSize: 12, color: MissionControlTheme.textDim),
                                   ),
@@ -629,8 +629,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           controller: _tokenController,
                                           obscureText: _obscureToken,
                                           decoration: InputDecoration(
-                                            labelText: 'X-Admin-Key or Bearer Token',
-                                            hintText: 'Enter X-Admin-Key or JWT...',
+                                            labelText: 'Administrator key or sign-in token',
+                                            hintText: 'Enter administrator key or sign-in token...',
                                             filled: true,
                                             fillColor: MissionControlTheme.surfaceDark,
                                             border: const OutlineInputBorder(),

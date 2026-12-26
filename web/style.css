@@ -8983,26 +8983,10 @@ input[type="range"].mini-slider {
   margin: 0;
 }
 
-.s4-endpoint-pill {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
+.s4-scope-label {
+  font-size: var(--font-size-md);
+  font-weight: 400;
   color: var(--text-muted);
-  background: var(--bg-primary);
-  border: 1px solid var(--bg-border);
-  border-radius: var(--radius-md);
-  padding: 3px 8px;
-}
-
-.s4-storage-pill {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--accent-healthy-soft-fg);
-  background: var(--accent-healthy-soft);
-  border: 1px solid var(--accent-healthy);
-  border-radius: var(--radius-pill);
-  padding: 3px 9px;
 }
 
 .s4-header-actions {
@@ -9075,10 +9059,6 @@ input[type="range"].mini-slider {
     grid-template-columns: 1fr;
   }
   .s4-nav {
-    display: none;
-  }
-  .s4-endpoint-pill,
-  .s4-storage-pill {
     display: none;
   }
 }

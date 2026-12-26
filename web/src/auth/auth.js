@@ -209,7 +209,7 @@ export async function submitAdminKey(e) {
     .replace(/^["']|["']$/g, "")
     .trim();
   if (!key) {
-    showLoginError("Please enter your Master Admin API Key.");
+    showLoginError("Please enter your administrator key.");
     return;
   }
   await runAuthAction("btn-submit-admin-key", "Authorizing...", async () => {
@@ -231,7 +231,7 @@ export async function submitAuthToken(e) {
     .replace(/^["']|["']$/g, "")
     .trim();
   if (!token) {
-    showLoginError("Please enter your Firebase ID Token or Bearer Token.");
+    showLoginError("Please enter your sign-in token.");
     return;
   }
   await runAuthAction("btn-submit-auth-token", "Connecting...", async () => {

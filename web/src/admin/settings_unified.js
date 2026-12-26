@@ -41,32 +41,28 @@ const s4 = {
 
 const TAB_META = Object.freeze({
   alerts: {
-    endpoint: "PUT /api/me/alerts",
-    storageKey: "Key: user-alerts · Independent",
+    scopeLabel: "Personal settings",
     saveLabel: "Save Alerts",
-    railTitle: "Isolated Storage",
-    railNote: "Editing Alerts never overwrites Dispatch or System keys."
+    railTitle: "Independent Saving",
+    railNote: "Changes to Alerts save on their own without affecting Dispatch or System settings."
   },
   contacts: {
-    endpoint: "PUT /api/me/contacts",
-    storageKey: "Key: user-contacts · Independent",
+    scopeLabel: "Personal settings",
     saveLabel: "Save Dispatch",
     railTitle: "Personal Routing",
     railNote: "Controls where matching alerts are delivered outside the app."
   },
   feeds: {
-    endpoint: "Admin · system-feeds",
-    storageKey: "Key: system-feeds · Independent",
+    scopeLabel: "System settings",
     saveLabel: "Save Feed Endpoints",
-    railTitle: "Write-Only Secrets",
-    railNote: "Credentials are never echoed back after saving."
+    railTitle: "Protected Credentials",
+    railNote: "Saved credentials are hidden and never shown again after saving."
   },
   dispatchers: {
-    endpoint: "Admin · system-dispatchers",
-    storageKey: "Key: system-dispatchers · Independent",
+    scopeLabel: "System settings",
     saveLabel: "Save Dispatchers",
     railTitle: "Outbound Security",
-    railNote: "HTTPS-only, no redirects, no private/localhost IPs, strict TLS."
+    railNote: "Only verified secure web addresses are allowed; private network links and redirects are blocked."
   }
 });
 
@@ -471,8 +467,7 @@ export function render4ScreenSettings() {
         <div class="s4-header-brand">
           <span class="s4-brand-icon">${NAV_ICONS.radar}</span>
           <h2 class="s4-header-title">Settings</h2>
-          <span class="s4-endpoint-pill">${meta.endpoint}</span>
-          <span class="s4-storage-pill">${meta.storageKey}</span>
+          <span class="s4-scope-label">${meta.scopeLabel}</span>
         </div>
         <div class="s4-header-actions">
           ${buildHeaderActionsHtml(dirtyCount, meta)}

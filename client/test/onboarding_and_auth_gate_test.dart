@@ -275,7 +275,10 @@ void main() {
       await tester.tap(find.text('Sign in with Admin Key or Token'));
       await tester.pumpAndSettle();
 
-      expect(find.text('X-Admin-Key or Bearer Token'), findsOneWidget);
+      expect(find.text('Administrator key or sign-in token'), findsOneWidget);
+      expect(find.textContaining('X-Admin-Key'), findsNothing);
+      expect(find.textContaining('Bearer Token'), findsNothing);
+      expect(find.textContaining('JWT'), findsNothing);
       expect(find.text('Connect & Sync'), findsOneWidget);
     });
 
@@ -310,7 +313,7 @@ void main() {
       await tester.tap(find.text('Sign in with Admin Key or Token'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.widgetWithText(TextField, 'X-Admin-Key or Bearer Token'), 'my-admin-key');
+      await tester.enterText(find.widgetWithText(TextField, 'Administrator key or sign-in token'), 'my-admin-key');
       await tester.ensureVisible(find.text('Connect & Sync'));
       await tester.tap(find.text('Connect & Sync'));
       await tester.pump();
@@ -404,14 +407,14 @@ void main() {
 
       // Raw API URL and token inputs are collapsed by default
       expect(find.text('API Base URL'), findsNothing);
-      expect(find.text('Master Admin Key or User Bearer Token'), findsNothing);
+      expect(find.text('Administrator key or sign-in token'), findsNothing);
 
       // Expanding Advanced Server Configuration reveals them
       await tester.tap(find.text('Advanced Server Configuration'));
       await tester.pumpAndSettle();
 
       expect(find.text('API Base URL'), findsOneWidget);
-      expect(find.text('Master Admin Key or User Bearer Token'), findsOneWidget);
+      expect(find.text('Administrator key or sign-in token'), findsOneWidget);
     });
   });
 

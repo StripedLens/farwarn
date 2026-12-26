@@ -533,9 +533,9 @@
         </button>
 
         <details style="font-size: 11px; color: var(--text-dim); cursor: pointer; margin-top: 10px;">
-          <summary style="margin-bottom: 6px;">Developer / CLI Bearer Token</summary>
+          <summary style="margin-bottom: 6px;">Sign-in token</summary>
           <form id="team-token-form" data-submit-action="submitAuthToken">
-            <textarea id="input-auth-token" rows="2" placeholder="Paste existing Firebase ID Token (JWT)..." style="width: 100%; font-family: var(--font-mono); font-size: 11px; resize: none;"></textarea>
+            <textarea id="input-auth-token" rows="2" placeholder="Paste sign-in token..." style="width: 100%; font-family: var(--font-mono); font-size: 11px; resize: none;"></textarea>
             <button type="submit" id="btn-submit-auth-token" class="btn-secondary" style="width: 100%; margin-top: 4px; padding: 4px 8px; font-size: 11px;">Connect with Token</button>
           </form>
         </details>
@@ -545,11 +545,11 @@
       <div id="tab-content-admin" style="display: none;">
         <form id="admin-key-form" data-submit-action="submitAdminKey">
           <label style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 6px;">
-            Master Admin API Key:
-            <input type="password" id="input-admin-key" placeholder="Enter X-Admin-Key..." style="width: 100%; margin-top: 4px; font-family: var(--font-mono); font-size: 13px;">
+            Administrator key:
+            <input type="password" id="input-admin-key" placeholder="Enter administrator key..." style="width: 100%; margin-top: 4px; font-family: var(--font-mono); font-size: 13px;">
           </label>
           <p style="font-size: 11px; color: var(--text-dim); line-height: 1.4; margin-top: 6px;">
-            Bypasses user gate for system operators & automation CLI. Enforces rate limits against brute force.
+            For system administrators and automated tools. Repeated failed attempts are temporarily locked.
           </p>
           <button type="submit" id="btn-submit-admin-key" class="btn-primary" style="width: 100%; margin-top: 10px;">Authorize as Administrator</button>
         </form>

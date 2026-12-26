@@ -322,6 +322,45 @@ export function resolveClientIp(req, env = {}, ctx = {}) {
   );
 }
 
+export const AUTH_ERROR_MESSAGES = Object.freeze({
+  invalidAdminKey: "The administrator key was not recognized. Check the key and try again.",
+  unauthorized: "Sign-in is required to continue. Please sign in and try again.",
+  sessionExpired: "Your sign-in session has expired. Please sign in again.",
+  invalidToken: "Your sign-in token is not valid. Please sign in again.",
+  clockSkew:
+    "Your sign-in session could not be verified because the device clock may be out of sync. Check your clock and sign in again.",
+  verificationUnavailable:
+    "Sign-in verification is temporarily unavailable. Please try again shortly or contact your administrator.",
+  mobileBadRequest: "The sign-in request could not be read. Please start sign-in again from the app.",
+  mobileSessionInvalid:
+    "Your mobile sign-in session is missing or expired. Please start sign-in again from the Region Alerts app.",
+  mobileGoogleNotConfigured:
+    "Google sign-in is not configured on this server. Contact your administrator or sign in with an administrator key.",
+  mobileHandshakeFailed: "Sign-in could not be completed. Please return to the app and sign in again.",
+  mobileCodeInFlight: "This sign-in attempt is already being completed. Please wait a moment or try signing in again.",
+  mobileCodeUsedOrInvalid:
+    "This sign-in session is invalid or has already been used. Please sign in again from the app.",
+  mobileCodeExpired: "Your sign-in session has expired. Please sign in again from the app.",
+  mobileStateMismatch: "Sign-in verification did not match your session. Please sign in again from the app.",
+  mobileVerifierFailed: "Sign-in verification failed. Please return to the app and sign in again.",
+  mobileSetupSignInRequired: "Please sign in again before completing mobile setup.",
+  mobileSetupInvalid: "Sign-in setup details were invalid. Please start sign-in again from the app."
+});
+
+export function translateTokenVerifierError(err) {
+  const raw = String(err?.message || "");
+  if (raw.includes("Token has expired")) {
+    return AUTH_ERROR_MESSAGES.sessionExpired;
+  }
+  if (raw.includes("FIREBASE_PROJECT_ID") || raw.includes("Failed to fetch Google JWKS")) {
+    return AUTH_ERROR_MESSAGES.verificationUnavailable;
+  }
+  if (raw.includes("issued-at timestamp")) {
+    return AUTH_ERROR_MESSAGES.clockSkew;
+  }
+  return AUTH_ERROR_MESSAGES.invalidToken;
+}
+
 /**
  * Authenticates request and enforces the Admin Approval Gate.
  * Returns { ok: true, user } or { ok: false, status, error, message }.
@@ -360,7 +399,7 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
           ok: false,
           status: 401,
           error: "invalid_admin_key",
-          message: "Invalid X-Admin-Key provided."
+          message: AUTH_ERROR_MESSAGES.invalidAdminKey
         };
       }
     }
@@ -382,7 +421,7 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
       ok: false,
       status: 401,
       error: "invalid_admin_key",
-      message: "Invalid X-Admin-Key provided."
+      message: AUTH_ERROR_MESSAGES.invalidAdminKey
     };
   }
 
@@ -392,7 +431,7 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
       ok: false,
       status: 401,
       error: "unauthorized",
-      message: "Missing or invalid Authorization header"
+      message: AUTH_ERROR_MESSAGES.unauthorized
     };
   }
 
@@ -414,15 +453,17 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
       const projectId = env.FIREBASE_PROJECT_ID;
       decodedUser = await verifyFirebaseIdToken(idToken, projectId);
     } catch (err) {
+      const rawMessage = String(err?.message || "");
+      console.warn("[auth] Token verification failed:", rawMessage || err);
       // Do not count normal 1-hour JWT expiration from background tabs/apps as brute-force
-      if (!String(err.message || "").includes("Token has expired")) {
+      if (!rawMessage.includes("Token has expired")) {
         await recordAuthFailure(storage, clientIp);
       }
       return {
         ok: false,
         status: 401,
         error: "invalid_token",
-        message: err.message
+        message: translateTokenVerifierError(err)
       };
     }
   }

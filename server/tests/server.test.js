@@ -10726,6 +10726,7 @@ test("Mobile Auth PKCE: single-use authorization code exchange verifies S256 ver
   assert.equal(wrongVerifierRes.status, 400);
   const wrongVerifierData = await wrongVerifierRes.json();
   assert.equal(wrongVerifierData.error, "invalid_grant");
+  assert.doesNotMatch(wrongVerifierData.message, /PKCE|code_verifier/i);
   assert.equal(wrongVerifierData.token, undefined);
 
   // 5. Reject mismatched state
@@ -10745,6 +10746,7 @@ test("Mobile Auth PKCE: single-use authorization code exchange verifies S256 ver
   assert.equal(wrongStateRes.status, 400);
   const wrongStateData = await wrongStateRes.json();
   assert.equal(wrongStateData.error, "invalid_state");
+  assert.doesNotMatch(wrongStateData.message, /OAuth|PKCE|code_verifier/i);
 
   // 6. Valid exchange returns tokens in JSON body and consumes code atomically
   const okRes = await worker.fetch(
@@ -10821,7 +10823,77 @@ test("Mobile Auth PKCE: single-use authorization code exchange verifies S256 ver
   assert.equal(expRes.status, 400);
   const expData = await expRes.json();
   assert.equal(expData.error, "expired_code");
+  assert.doesNotMatch(expData.message, /PKCE|code_verifier|OAuth/i);
   assert.equal(await storage.get("MOBILE_AUTH_CODE:expired_test_code_12345678901234567890", "json"), null);
+});
+
+test("Auth Gate: returns plain operator messages without protocol jargon while preserving error codes", async () => {
+  const storage = new MemoryStorageAdapter();
+  const env = { ADMIN_API_KEY: "super_secret_key", FIREBASE_PROJECT_ID: "test-project" };
+
+  // 1. Invalid admin key
+  const badKeyRes = await authenticateAndAuthorize(
+    new Request("http://localhost/api/me", {
+      headers: { "x-admin-key": "wrong-key", "cf-connecting-ip": "203.0.113.210" }
+    }),
+    env,
+    storage
+  );
+  assert.equal(badKeyRes.ok, false);
+  assert.equal(badKeyRes.status, 401);
+  assert.equal(badKeyRes.error, "invalid_admin_key");
+  assert.doesNotMatch(badKeyRes.message, /X-Admin-Key|JWT|Authorization/i);
+  assert.match(badKeyRes.message, /administrator key/i);
+
+  // 2. Missing auth header
+  const missingAuthRes = await authenticateAndAuthorize(
+    new Request("http://localhost/api/me", {
+      headers: { "cf-connecting-ip": "203.0.113.211" }
+    }),
+    env,
+    storage
+  );
+  assert.equal(missingAuthRes.ok, false);
+  assert.equal(missingAuthRes.status, 401);
+  assert.equal(missingAuthRes.error, "unauthorized");
+  assert.doesNotMatch(missingAuthRes.message, /Authorization header|Bearer|JWT/i);
+  assert.match(missingAuthRes.message, /sign in/i);
+
+  // 3. Malformed bearer token
+  const badJwtRes = await authenticateAndAuthorize(
+    new Request("http://localhost/api/me", {
+      headers: { Authorization: "Bearer not-a-jwt", "cf-connecting-ip": "203.0.113.212" }
+    }),
+    env,
+    storage
+  );
+  assert.equal(badJwtRes.ok, false);
+  assert.equal(badJwtRes.status, 401);
+  assert.equal(badJwtRes.error, "invalid_token");
+  assert.doesNotMatch(badJwtRes.message, /JWT|expected 3 parts|kid/i);
+  assert.match(badJwtRes.message, /sign in again/i);
+
+  // 4. Expired bearer token
+  const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const expiredToken = `${enc({ alg: "RS256", kid: "k1" })}.${enc({
+    sub: "u1",
+    aud: "test-project",
+    iss: "https://securetoken.google.com/test-project",
+    exp: Math.floor(Date.now() / 1000) - 600
+  })}.sig`;
+  const expiredRes = await authenticateAndAuthorize(
+    new Request("http://localhost/api/me", {
+      headers: { Authorization: `Bearer ${expiredToken}`, "cf-connecting-ip": "203.0.113.213" }
+    }),
+    env,
+    storage
+  );
+  assert.equal(expiredRes.ok, false);
+  assert.equal(expiredRes.status, 401);
+  assert.equal(expiredRes.error, "invalid_token");
+  assert.doesNotMatch(expiredRes.message, /JWT|Token has expired/i);
+  assert.match(expiredRes.message, /session has expired/i);
+  assert.match(expiredRes.message, /sign in again/i);
 });
 
 test("Mobile App Links: GET /.well-known/assetlinks.json and /auth/mobile/callback serve valid config and security headers", async () => {
