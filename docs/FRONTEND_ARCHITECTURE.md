@@ -33,7 +33,7 @@ web/src/main.js (+ 38 ES modules)
 | Command | Script | What It Does |
 | :--- | :--- | :--- |
 | `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 12 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, `web/style.css`, `web/app.js`, the 12 `web/assets/` chunks, and [`docs/pipeline_explorer.html`](pipeline_explorer.html) (served at `/pipeline`) into [`server/src/ui.js`](../server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`). |
-| `npm test` | `node --test ...` | Runs all 40 Node.js test suites: 13 server/doc-sync/audit-script suites in `server/tests/` and all 27 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
+| `npm test` | `node --test ...` | Runs all 42 Node.js test suites: 14 server/doc-sync/audit-script suites in `server/tests/` and all 28 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
 | `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Atomic check: `sync-ui.mjs` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → `node --test` suite → optional local `graft/` graph rebuild on demand (gitignored, not checked into git). |
 | `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
 
@@ -261,6 +261,7 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 | [`web/tests/sidebar_triage_modal_telemetry.test.js`](../web/tests/sidebar_triage_modal_telemetry.test.js) | Sidebar triage controls and modal telemetry formatting tests. |
 | [`web/tests/spotlight_canvas.test.js`](../web/tests/spotlight_canvas.test.js) | Persistent spotlight canvas layer rendering and culling tests. |
 | [`web/tests/tropical_format.test.js`](../web/tests/tropical_format.test.js) | Tropical disturbance probability and badge formatting tests. |
+| [`web/tests/viewport_alerts_render.test.js`](../web/tests/viewport_alerts_render.test.js) | Debounced viewport alert rendering, `geometryBBoxCache` reuse, incremental `viewportAlertRegistry` layer diffing, and antimeridian world-copy tests. |
 
 Run a single suite directly with `node --test web/tests/incremental_render.test.js`, or run the entire repository suite with `npm test` / `npm run verify`.
 
