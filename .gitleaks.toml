@@ -17,16 +17,13 @@ regex = '''\bid\s*=\s*"([a-fA-F0-9]{32})"'''
 keywords = ["kv_namespaces", "id"]
 
 [allowlist]
-description = "Allow documented placeholders, example templates, and synthetic test fixtures"
-paths = [
-  '''^\.env\.example$''',
-  '''^server/wrangler\.example\.toml$''',
-]
+description = "Allow documented placeholders and synthetic test fixtures"
 regexes = [
   '''HAZARD_KV_ID_PLACEHOLDER''',
   '''alerts@yourdomain\.com''',
   '''admin@yourdomain\.com''',
   '''AKIAIOSFODNN7EXAMPLE''',
+  '''wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY''',
   '''AIzaSy\.\.\.your_web_api_key_from_firebase_console''',
   '''AIzaSyD-testKey123''',
   '''-----BEGIN\s+PRIVATE\s+KEY-----\\n\$\{base64\}''',
@@ -36,6 +33,7 @@ regexes = [
   '''sk_live_1234567890''',
   '''re_secret_key_abcdef12345''',
   '''re_live_123456''',
+  '''re_123456789\.\.\.''',
   '''SG\.test_key_456''',
   '''tok_existing_123456''',
 ]
@@ -44,4 +42,5 @@ stopwords = [
   "alerts@yourdomain.com",
   "admin@yourdomain.com",
   "AKIAIOSFODNN7EXAMPLE",
+  "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
 ]

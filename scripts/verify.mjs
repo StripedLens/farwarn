@@ -215,9 +215,6 @@ export function scanContentForSecrets(relPath, content, options = {}) {
       while ((match = rule.regex.exec(lineText)) !== null) {
         let matchedValue = match[0];
         if (Array.isArray(rule.captureGroups)) {
-          if (normalized === ".env.example") {
-            continue;
-          }
           const captured = rule.captureGroups.map((groupIdx) => match[groupIdx]).find(Boolean) || "";
           if (isPlaceholderSecretValue(captured)) {
             continue;
