@@ -36,7 +36,7 @@ Run all commands from the repository root:
 ### Pre-Commit Guardrails (Husky)
 
 On `git commit`, `.husky/pre-commit` automatically runs:
-1. `lint-staged` — runs Biome strict lint and format checks on staged JavaScript/ESM files.
+1. `lint-staged` — runs Biome strict lint and format checks on staged JavaScript/ESM files and runs `dart format --output=none --set-exit-if-changed` on staged Dart files under `client/lib/` and `client/test/` (excluding generated `client/lib/design_tokens.g.dart` so Node-only contributors running `npm run build:ui` do not need a local Dart SDK).
 2. `node scripts/scan-secrets.mjs --staged` — scans staged paths and diffs and rejects plaintext credentials (such as `CLOUDFLARE_API_TOKEN` assignments, `cfat_` tokens, API keys, and private keys), `*.tmp` files, `client/android/local.properties`, and other forbidden local artifacts.
 
 ## Secrets & Local Configuration
@@ -81,6 +81,9 @@ cd client
 
 # Fetch Dart/Flutter dependencies
 flutter pub get
+
+# Check canonical Dart formatting (must exit 0; run `dart format lib test` to auto-format)
+dart format --output=none --set-exit-if-changed lib test
 
 # Run strict static analysis (must exit 0 with zero issues)
 flutter analyze

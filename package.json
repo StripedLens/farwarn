@@ -33,6 +33,9 @@
     "{server/src,server/tests,web/src,web/tests,scripts,mcp}/**/*.{js,mjs}": [
       "biome lint --error-on-warnings --no-errors-on-unmatched",
       "biome format --no-errors-on-unmatched"
+    ],
+    "client/{lib,test}/**/!(design_tokens.g).dart": [
+      "dart format --output=none --set-exit-if-changed"
     ]
   },
   "devDependencies": {
