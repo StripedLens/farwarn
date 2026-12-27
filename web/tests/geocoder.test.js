@@ -18,9 +18,8 @@ import {
 const { resetDom } = installGeocoderTestGlobals();
 
 const { state } = await import("../src/core/state.js");
-const { searchAddressCandidates, resetGeocoderState, getGeocoderStats, isAbortError } = await import(
-  "../src/core/geocoder.js"
-);
+const { normalizeAddressCandidate, searchAddressCandidates, resetGeocoderState, getGeocoderStats, isAbortError } =
+  await import("../src/core/geocoder.js");
 const { handleMapTopSearchInput, clearMapTopSearch } = await import("../src/map/facilities.js");
 const {
   geocodeAddressQuery,
