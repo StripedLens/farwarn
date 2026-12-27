@@ -3,7 +3,9 @@
 // Handles Law Enforcement Warnings (active shooter, lockdown), Civil Emergency Messages (CEM),
 // Shelter-in-Place orders, and OpenFEMA Disaster Declarations.
 
+import { isCountyCode, normalizeCountyName } from "../engine/county.js";
 import { extractFacilityStates } from "../engine/spatial.js";
+import { buildCountyFips5, expandCountyCodeVariants, matchesWordBoundary } from "../engine/states.js";
 import { fetchPinnedWithTimeout, fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 import { validateOutboundUrlPinned } from "../security/outbound.js";
 import { createFeedResult, summarizePartitionedResult } from "./result.js";
@@ -153,18 +155,40 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
           const decState = (dec.state || "").toUpperCase();
           if (!states.includes(decState)) continue;
 
-          // Find facilities in this state and matching county if designated
+          const lowerArea = typeof dec.designatedArea === "string" ? dec.designatedArea.toLowerCase() : "";
+          const isStatewide = lowerArea.includes("statewide") || lowerArea.includes("all counties");
+          const decFips5 = buildCountyFips5(dec.fipsStateCode, dec.fipsCountyCode);
+          const decCodeVariants = decFips5 ? expandCountyCodeVariants(decFips5) : null;
+          const normalizedArea = dec.designatedArea ? normalizeCountyName(dec.designatedArea) : "";
+
+          // Find facilities in this state and matching county FIPS or normalized county name
           const impactedFacilities = facilities.filter((f) => {
             if ((f.state || "").toUpperCase() !== decState) return false;
-            if (!dec.designatedArea) return true;
-            const lowerArea = dec.designatedArea.toLowerCase();
-            if (lowerArea.includes("statewide") || lowerArea.includes("all counties")) return true;
-            const area = lowerArea.replace(/county|parish|municipality/g, "").trim();
-            const facCounty = (f.county || "")
-              .toLowerCase()
-              .replace(/county|parish|municipality/g, "")
-              .trim();
-            return !facCounty || area.includes(facCounty) || facCounty.includes(area);
+            if (isStatewide) return true;
+            if (!dec.designatedArea && !decCodeVariants) return true;
+
+            if (decCodeVariants) {
+              const facCode = f.countyFips
+                ? String(f.countyFips)
+                : typeof f.county === "string" && isCountyCode(f.county)
+                  ? f.county
+                  : "";
+              if (facCode) {
+                for (const variant of expandCountyCodeVariants(facCode)) {
+                  if (decCodeVariants.has(variant)) return true;
+                }
+              }
+            }
+
+            if (normalizedArea.length < 3) return false;
+            const normalizedFacCounty = typeof f.county === "string" ? normalizeCountyName(f.county) : "";
+            if (normalizedFacCounty.length < 3) return false;
+
+            return (
+              normalizedArea === normalizedFacCounty ||
+              matchesWordBoundary(normalizedArea, normalizedFacCounty) ||
+              matchesWordBoundary(normalizedFacCounty, normalizedArea)
+            );
           });
 
           if (impactedFacilities.length === 0) continue;

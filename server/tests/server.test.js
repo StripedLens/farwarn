@@ -95,7 +95,8 @@ import {
   validateOutboundUrlPinned,
   validateOutboundUrlSyntax
 } from "../src/security/outbound.js";
-import { cleanCountyName, isCountyCode, lookupCountyNameFromCode } from "../src/engine/county.js";
+import { cleanCountyName, isCountyCode, lookupCountyNameFromCode, normalizeCountyName } from "../src/engine/county.js";
+import { buildCountyFips5, expandCountyCodeVariants } from "../src/engine/states.js";
 import {
   calculateEarthquakeFeltRadius,
   calculateWildfireBuffer,
@@ -26484,4 +26485,328 @@ test("Space Weather (SWPC): evaluates 4-hour freshness window in UTC on non-UTC 
     env: childEnv,
     stdio: "pipe"
   });
+});
+
+test("County & State Helpers: expandCountyCodeVariants, buildCountyFips5, isCountyCode, and normalizeCountyName cover all US county-equivalent formats", () => {
+  // 6-digit SAME, 5-digit FIPS, and 6-char UGC code recognition
+  assert.equal(isCountyCode("002020"), true);
+  assert.equal(isCountyCode("045079"), true);
+  assert.equal(isCountyCode("02020"), true);
+  assert.equal(isCountyCode("AKC020"), true);
+  assert.equal(lookupCountyNameFromCode("045079"), "Richland");
+
+  // Variant expansion across 5-digit FIPS, 6-digit SAME, sub-county SAME, and 6-char UGC
+  for (const code of ["AKC020", "02020", "002020"]) {
+    const variants = expandCountyCodeVariants(code);
+    assert.ok(variants.has("AKC020"), `${code} should expand to AKC020`);
+    assert.ok(variants.has("02020"), `${code} should expand to 02020`);
+    assert.ok(variants.has("002020"), `${code} should expand to 002020`);
+  }
+  const subCountyVariants = expandCountyCodeVariants("102020");
+  assert.ok(subCountyVariants.has("02020"));
+  assert.ok(subCountyVariants.has("002020"));
+  assert.ok(subCountyVariants.has("AKC020"));
+
+  // buildCountyFips5 combines state/county FIPS and rejects statewide "000" or invalid inputs
+  assert.equal(buildCountyFips5("02", "020"), "02020");
+  assert.equal(buildCountyFips5(2, 20), "02020");
+  assert.equal(buildCountyFips5("02", "000"), "");
+  assert.equal(buildCountyFips5("00", "020"), "");
+  assert.equal(buildCountyFips5("", "020"), "");
+
+  // cleanCountyName preserves case while stripping county-equivalent suffixes
+  assert.equal(cleanCountyName("Matanuska-Susitna Borough"), "Matanuska-Susitna");
+  assert.equal(cleanCountyName("Bethel Census Area"), "Bethel");
+  assert.equal(cleanCountyName("Juneau City and Borough"), "Juneau");
+  assert.equal(cleanCountyName("San Juan Municipio"), "San Juan");
+
+  // normalizeCountyName strips parentheses, punctuation, diacritics, and US county-equivalent terms
+  assert.equal(normalizeCountyName("Matanuska-Susitna (Borough)"), "matanuska susitna");
+  assert.equal(normalizeCountyName("Matanuska-Susitna Borough"), "matanuska susitna");
+  assert.equal(normalizeCountyName("Bethel (Census Area)"), "bethel");
+  assert.equal(normalizeCountyName("Bethel Census Area"), "bethel");
+  assert.equal(normalizeCountyName("Juneau (City and Borough)"), "juneau");
+  assert.equal(normalizeCountyName("City and Borough of Juneau"), "juneau");
+  assert.equal(normalizeCountyName("Anchorage (Municipality)"), "anchorage");
+  assert.equal(normalizeCountyName("Municipality of Anchorage"), "anchorage");
+  assert.equal(normalizeCountyName("Orleans (Parish)"), "orleans");
+  assert.equal(normalizeCountyName("San Juan (Municipio)"), "san juan");
+  assert.equal(normalizeCountyName("Mayagüez (Municipio)"), "mayaguez");
+  assert.equal(normalizeCountyName("Richland (County)"), "richland");
+  assert.equal(normalizeCountyName("(Borough)"), "");
+  assert.equal(normalizeCountyName("County"), "");
+});
+
+test("NWS Feeds: fetchNwsActiveAlerts matches non-polygon alerts across 5-digit FIPS, 6-digit SAME, and 6-char UGC without duplicating facilities", async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    const nowIso = new Date().toISOString();
+    const expiresIso = new Date(Date.now() + 3600 * 1000).toISOString();
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("api.weather.gov/alerts/active")) {
+        return new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                id: "urn:oid:test:nws-same-only",
+                type: "Feature",
+                geometry: null,
+                properties: {
+                  id: "urn:oid:test:nws-same-only",
+                  event: "Winter Weather Advisory",
+                  severity: "Moderate",
+                  urgency: "Expected",
+                  certainty: "Likely",
+                  headline: "Winter Weather Advisory for Anchorage",
+                  areaDesc: "Anchorage, AK",
+                  sent: nowIso,
+                  effective: nowIso,
+                  expires: expiresIso,
+                  geocode: {
+                    SAME: ["002020"]
+                  }
+                }
+              },
+              {
+                id: "urn:oid:test:nws-ugc-and-same",
+                type: "Feature",
+                geometry: null,
+                properties: {
+                  id: "urn:oid:test:nws-ugc-and-same",
+                  event: "Flood Watch",
+                  severity: "Severe",
+                  urgency: "Future",
+                  certainty: "Possible",
+                  headline: "Flood Watch for Anchorage",
+                  areaDesc: "Anchorage, AK",
+                  sent: nowIso,
+                  effective: nowIso,
+                  expires: expiresIso,
+                  geocode: {
+                    UGC: ["AKC020"],
+                    SAME: ["002020"]
+                  }
+                }
+              },
+              {
+                id: "urn:oid:test:nws-polygon-outside",
+                type: "Feature",
+                geometry: {
+                  type: "Polygon",
+                  coordinates: [
+                    [
+                      [-147.9, 64.7],
+                      [-147.5, 64.7],
+                      [-147.5, 64.9],
+                      [-147.9, 64.9],
+                      [-147.9, 64.7]
+                    ]
+                  ]
+                },
+                properties: {
+                  id: "urn:oid:test:nws-polygon-outside",
+                  event: "Severe Thunderstorm Warning",
+                  severity: "Severe",
+                  urgency: "Immediate",
+                  certainty: "Observed",
+                  headline: "Polygon warning far from Anchorage",
+                  areaDesc: "Anchorage, AK",
+                  sent: nowIso,
+                  effective: nowIso,
+                  expires: expiresIso,
+                  geocode: {
+                    UGC: ["AKC020"],
+                    SAME: ["002020"]
+                  }
+                }
+              }
+            ]
+          }),
+          { status: 200, headers: { "Content-Type": "application/geo+json" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const facilities = [
+      { id: "FAC-UGC", name: "Anchorage UGC", state: "AK", countyFips: "AKC020", lat: 61.2181, lon: -149.9003 },
+      { id: "FAC-FIPS5", name: "Anchorage FIPS5", state: "AK", countyFips: "02020", lat: 61.2181, lon: -149.9003 },
+      { id: "FAC-SAME6", name: "Anchorage SAME6", state: "AK", countyFips: "002020", lat: 61.2181, lon: -149.9003 },
+      { id: "FAC-OTHER", name: "Mat-Su Site", state: "AK", countyFips: "02170", lat: 61.5997, lon: -149.1128 }
+    ];
+
+    const { matchedAlerts } = await fetchNwsActiveAlerts({}, { nws: { bufferMiles: 2.0 } }, facilities);
+    const sameOnly = matchedAlerts.find((a) => a.event === "Winter Weather Advisory");
+    const ugcAndSame = matchedAlerts.find((a) => a.event === "Flood Watch");
+    const polygonOutside = matchedAlerts.find((a) => a.event === "Severe Thunderstorm Warning");
+
+    assert.ok(sameOnly, "SAME-only non-polygon alert should match");
+    assert.deepEqual([...sameOnly.affectedFacilityIds].sort(), ["FAC-FIPS5", "FAC-SAME6", "FAC-UGC"]);
+    assert.equal(sameOnly.affectedFacilityIds.length, 3, "Each matched facility should appear at most once");
+
+    assert.ok(ugcAndSame, "UGC+SAME non-polygon alert should match");
+    assert.deepEqual([...ugcAndSame.affectedFacilityIds].sort(), ["FAC-FIPS5", "FAC-SAME6", "FAC-UGC"]);
+    assert.equal(
+      ugcAndSame.affectedFacilityIds.length,
+      3,
+      "Each matched facility should appear at most once even when both UGC and SAME match"
+    );
+
+    assert.equal(
+      polygonOutside,
+      undefined,
+      "Polygon alert outside facility coordinates must not fall back to countyFips"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("FEMA IPAWS: fetchIpawsAlerts matches OpenFEMA Alaska descriptors, county FIPS variants, and rejects empty/short stripped names", async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("DisasterDeclarationsSummaries")) {
+        return new Response(
+          JSON.stringify({
+            DisasterDeclarationsSummaries: [
+              {
+                disasterNumber: 5101,
+                state: "AK",
+                declarationType: "DR",
+                declarationTitle: "Matanuska-Susitna Flooding",
+                declarationDate: "2026-10-01T10:00:00.000Z",
+                designatedArea: "Matanuska-Susitna (Borough)",
+                incidentType: "Flood"
+              },
+              {
+                disasterNumber: 5102,
+                state: "AK",
+                declarationType: "DR",
+                declarationTitle: "Bethel Severe Storm",
+                declarationDate: "2026-10-02T10:00:00.000Z",
+                designatedArea: "Bethel (Census Area)",
+                incidentType: "Severe Storm"
+              },
+              {
+                disasterNumber: 5103,
+                state: "AK",
+                declarationType: "EM",
+                declarationTitle: "Anchorage Emergency by FIPS",
+                declarationDate: "2026-10-03T10:00:00.000Z",
+                fipsStateCode: "02",
+                fipsCountyCode: "020",
+                designatedArea: "Unmatched Label (Municipality)",
+                incidentType: "Earthquake"
+              },
+              {
+                disasterNumber: 5104,
+                state: "AK",
+                declarationType: "EM",
+                declarationTitle: "Malformed Empty Descriptor",
+                declarationDate: "2026-10-04T10:00:00.000Z",
+                designatedArea: "(Borough)",
+                incidentType: "Flood"
+              },
+              {
+                disasterNumber: 5105,
+                state: "AK",
+                declarationType: "EM",
+                declarationTitle: "Short Descriptor Guard",
+                declarationDate: "2026-10-05T10:00:00.000Z",
+                designatedArea: "A (County)",
+                incidentType: "Flood"
+              },
+              {
+                disasterNumber: 5106,
+                state: "AK",
+                declarationType: "DR",
+                declarationTitle: "Alaska Statewide Storm",
+                declarationDate: "2026-10-06T10:00:00.000Z",
+                fipsStateCode: "02",
+                fipsCountyCode: "000",
+                designatedArea: "Statewide",
+                incidentType: "Severe Storm"
+              }
+            ]
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const facilities = [
+      {
+        id: "FAC-MATSU",
+        name: "Palmer Site",
+        state: "AK",
+        county: "Matanuska-Susitna Borough",
+        lat: 61.5997,
+        lon: -149.1128
+      },
+      {
+        id: "FAC-BETHEL",
+        name: "Bethel Hub",
+        state: "AK",
+        county: "Bethel Census Area",
+        lat: 60.7922,
+        lon: -161.7558
+      },
+      {
+        id: "FAC-ANC-FIPS5",
+        name: "Anchorage FIPS5",
+        state: "AK",
+        county: "Anchorage Municipality",
+        countyFips: "02020",
+        lat: 61.2181,
+        lon: -149.9003
+      },
+      {
+        id: "FAC-ANC-SAME6",
+        name: "Anchorage SAME6",
+        state: "AK",
+        county: "Anchorage Municipality",
+        countyFips: "002020",
+        lat: 61.2181,
+        lon: -149.9003
+      },
+      {
+        id: "FAC-ANC-UGC",
+        name: "Anchorage UGC",
+        state: "AK",
+        county: "Anchorage Municipality",
+        countyFips: "AKC020",
+        lat: 61.2181,
+        lon: -149.9003
+      }
+    ];
+
+    const alerts = await fetchIpawsAlerts({}, { ipaws: { enabled: true, includeOpenFema: true } }, facilities);
+    const byId = new Map(alerts.map((a) => [a.id, a]));
+
+    assert.deepEqual(byId.get("fema:dec:5101")?.affectedFacilityIds, ["FAC-MATSU"]);
+    assert.deepEqual(byId.get("fema:dec:5102")?.affectedFacilityIds, ["FAC-BETHEL"]);
+    assert.deepEqual([...(byId.get("fema:dec:5103")?.affectedFacilityIds || [])].sort(), [
+      "FAC-ANC-FIPS5",
+      "FAC-ANC-SAME6",
+      "FAC-ANC-UGC"
+    ]);
+    assert.equal(byId.get("fema:dec:5104"), undefined, "Empty stripped designatedArea must not falsely match");
+    assert.equal(
+      byId.get("fema:dec:5105"),
+      undefined,
+      "Short (<3 char) stripped designatedArea must not falsely match"
+    );
+    assert.deepEqual([...(byId.get("fema:dec:5106")?.affectedFacilityIds || [])].sort(), [
+      "FAC-ANC-FIPS5",
+      "FAC-ANC-SAME6",
+      "FAC-ANC-UGC",
+      "FAC-BETHEL",
+      "FAC-MATSU"
+    ]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
