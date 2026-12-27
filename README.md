@@ -117,7 +117,7 @@ The Web Command Center is authored as **41 modular ES modules** under [`web/src/
 │   │   │                       #   rivers, space, spc, tides, tsunami, usgs, wpc) + result.js
 │   │   ├── security/           # Outbound URL / SSRF protection (outbound.js)
 │   │   ├── storage/            # Cloudflare KV (kv.js), SQLite (sqlite.js), Memory (memory.js)
-│   │   └── *.js                # alerts-cache.js, concurrency.js, config.js, hazard-catalog.js, http.js, index.js, pipeline-metadata.js, settings-store.js, settings-tests.js, standalone.js, telemetry.js, ui-fonts.js, ui.js, users.js
+│   │   └── *.js                # alerts-cache.js, concurrency.js, config.js, hazard-catalog.js, http.js, index.js, pipeline-metadata.js, settings-store.js, settings-tests.js, standalone.js, telemetry.js, ui-fonts.js, ui.js, users.js, zones.js
 │   ├── tests/                  # Native node:test suites (14 files: server, csp-connect-src, jwt, doc-sync, audit-scripts, verify-scripts, backup-scripts, mcp-contract, web-auth-polling, standalone-config, notification-history, lifecycle, settings_4screen_live_tests, tornado-warning-normalization)
 │   └── wrangler.example.toml   # Cloudflare Worker template (bootstrapped to gitignored wrangler.toml)
 ├── web/                        # Web Command Center (see web/README.md)

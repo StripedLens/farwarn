@@ -458,11 +458,23 @@ export function bindZoneDetailDelegation(body) {
   });
 }
 
-export function renderZoneBadgesHtml(codes, fac = null) {
-  if (!codes) {
-    return `<span class="zone-badge loading">N/A</span>`;
+/** Warns when a location cannot be matched to NWS alerts that are issued by county or zone. */
+export function renderZoneStatusWarningHtml(fac) {
+  if (fac?.zoneCodesStatus === "pending") {
+    return `<span class="zone-badge missing" title="NWS watches and advisories may be missed for this location until its county and zone codes are found. FarWarn retries automatically.">⚠ Alert codes missing, retrying</span>`;
   }
-  const badges = [];
+  if (fac?.zoneCodesStatus === "unavailable") {
+    return `<span class="zone-badge missing" title="The National Weather Service has no county or zone for these coordinates, so watches and advisories cannot be matched. Check the coordinates.">⚠ No NWS codes here</span>`;
+  }
+  return "";
+}
+
+export function renderZoneBadgesHtml(codes, fac = null) {
+  const warning = renderZoneStatusWarningHtml(fac);
+  if (!codes) {
+    return warning || `<span class="zone-badge loading">N/A</span>`;
+  }
+  const badges = warning ? [warning] : [];
   const facId = fac?.id || "";
 
   if (codes.wfo) {
@@ -933,7 +945,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
             <td data-label="County">${escapeHtml(f.county || "—")}</td>
             <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: var(--font-size-xs);">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
             <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapeHtml(f.id)}">
-              ${cachedCodes ? renderZoneBadgesHtml(cachedCodes, f) : f.wfo || f.zoneUgc || f.countyFips ? renderZoneBadgesHtml(storedCodes, f) : `<span style="color: var(--text-dim); font-size: var(--font-size-xs);">—</span>`}
+              ${cachedCodes ? renderZoneBadgesHtml(cachedCodes, f) : f.wfo || f.zoneUgc || f.countyFips ? renderZoneBadgesHtml(storedCodes, f) : renderZoneStatusWarningHtml(f) || `<span style="color: var(--text-dim); font-size: var(--font-size-xs);">—</span>`}
             </td>
             <td data-label="Actions" style="text-align: right; white-space: nowrap;">
               ${
@@ -1374,10 +1386,16 @@ export async function addFacility(e) {
   };
 
   try {
-    await apiRequest("/api/facilities", {
+    const saved = await apiRequest("/api/facilities", {
       method: "POST",
       body: newFac
     });
+    if (saved?.missingZoneCodes?.length > 0) {
+      showToast(
+        "Location saved, but its NWS alert codes could not be found yet. Some watches may be missed until they are.",
+        "warning"
+      );
+    }
   } catch (err) {
     showToast(`Error: ${formatApiError(err)}`, "error");
     return;

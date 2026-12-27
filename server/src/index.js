@@ -127,6 +127,19 @@ import {
   sanitizeIncomingUserPrefs,
   saveUserRecord
 } from "./users.js";
+import {
+  applyZoneLookup,
+  buildNwsUserAgent,
+  FACILITY_ZONE_FIELDS,
+  getBoundedCacheEntry,
+  getFacilityZoneStatus,
+  lookupStatusOf,
+  lookupZoneCodes,
+  lookupZoneCodesForSave,
+  resolveSubmittedZoneFields,
+  retryMissingZoneCodes,
+  zoneCoordKey
+} from "./zones.js";
 
 let pastTornadoesCache = { timestamp: 0, data: null };
 let inflightPastTornadoesPromise = null;
@@ -138,70 +151,13 @@ export function _resetPastTornadoesCache() {
 
 export const MAX_GEOCODE_BATCH_SIZE = 500;
 export const MAX_ZONE_RESOLVE_BATCH_SIZE = 50;
-export const ZONE_CACHE_MAX_ENTRIES = 1000;
-export const COUNTY_NAME_CACHE_MAX_ENTRIES = 1000;
-export const ZONE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-
-const boundedCacheExpiries = new WeakMap();
-
-function getCacheExpiryMap(cache) {
-  let expiries = boundedCacheExpiries.get(cache);
-  if (!expiries) {
-    expiries = new Map();
-    boundedCacheExpiries.set(cache, expiries);
-  }
-  return expiries;
-}
-
-export function getBoundedCacheEntry(cache, key, now = Date.now()) {
-  if (!cache || !cache.has(key)) return undefined;
-  const expiries = getCacheExpiryMap(cache);
-  const expiresAt = expiries.get(key);
-  if (expiresAt !== undefined && expiresAt <= now) {
-    cache.delete(key);
-    expiries.delete(key);
-    return undefined;
-  }
-  const value = cache.get(key);
-  // Refresh LRU recency in Map insertion order
-  cache.delete(key);
-  cache.set(key, value);
-  return value;
-}
-
-export function setBoundedCacheEntry(
-  cache,
-  key,
-  value,
-  maxEntries = ZONE_CACHE_MAX_ENTRIES,
-  ttlMs = ZONE_CACHE_TTL_MS,
-  now = Date.now()
-) {
-  if (!cache || maxEntries <= 0) return;
-  const expiries = getCacheExpiryMap(cache);
-  if (cache.has(key)) {
-    cache.delete(key);
-    expiries.delete(key);
-  }
-  // Evict expired entries first if at capacity
-  if (cache.size >= maxEntries) {
-    for (const [k, exp] of expiries.entries()) {
-      if (exp <= now) {
-        cache.delete(k);
-        expiries.delete(k);
-      }
-    }
-  }
-  // Evict oldest (LRU) entries while still at or above capacity
-  while (cache.size >= maxEntries) {
-    const oldestKey = cache.keys().next().value;
-    if (oldestKey === undefined) break;
-    cache.delete(oldestKey);
-    expiries.delete(oldestKey);
-  }
-  cache.set(key, value);
-  expiries.set(key, now + ttlMs);
-}
+export {
+  COUNTY_NAME_CACHE_MAX_ENTRIES,
+  getBoundedCacheEntry,
+  setBoundedCacheEntry,
+  ZONE_CACHE_MAX_ENTRIES,
+  ZONE_CACHE_TTL_MS
+} from "./zones.js";
 
 export function isValidGeoCoord(lat, lon) {
   return (
@@ -4017,6 +3973,7 @@ export default {
                 ...f,
                 county,
                 countyFips,
+                zoneCodesStatus: getFacilityZoneStatus({ ...f, countyFips }),
                 ownerName: ownerRec?.name || ownerRec?.email || f.ownerName || null,
                 isSilenced: isGroupEffectivelySilenced(
                   f.groupId,
@@ -4035,8 +3992,35 @@ export default {
           if (req.method === "POST") {
             const body = await req.json();
             const incoming = Array.isArray(body) ? body : [body];
-            const { facilities: currentFacilities, groups: currentGroups } = await loadWorkspace();
+            let { facilities: currentFacilities, groups: currentGroups } = await loadWorkspace();
+
+            // Look up missing or outdated NWS codes first, then reload so the network wait
+            // does not widen the window for overwriting someone else's save.
+            const canEditFacility = (existing) =>
+              !existing || currentUser.isSysAdmin || existing.ownerUid === currentUser.uid;
+            const currentById = new Map(currentFacilities.map((f) => [f.id, f]));
+            const coordsToLookUp = [];
+            for (const f of incoming) {
+              if (!f || typeof f !== "object" || !f.id) continue;
+              const existing = currentById.get(f.id) || null;
+              const coords = getFacilityCoords(f) || (existing ? getFacilityCoords(existing) : null);
+              if (!coords || !canEditFacility(existing)) continue;
+              const planned = resolveSubmittedZoneFields(f, existing, coords);
+              const isKnownUnavailable = planned.zoneCodesStatus === "unavailable";
+              if (planned.zoneCodesStatus === "pending" || (planned.moved && !planned.county && !isKnownUnavailable)) {
+                coordsToLookUp.push(coords);
+              }
+            }
+            let zoneLookups = new Map();
+            if (coordsToLookUp.length > 0) {
+              zoneLookups = await lookupZoneCodesForSave(coordsToLookUp, {
+                userAgent: buildNwsUserAgent(await getConfig(storage), env)
+              });
+              ({ facilities: currentFacilities, groups: currentGroups } = await loadWorkspace());
+            }
+
             const facilityMap = new Map(currentFacilities.map((f) => [f.id, f]));
+            const missingZoneCodes = [];
             const groupsList = [...currentGroups];
             const groupMap = new Map(groupsList.map((g) => [g.id, g]));
             let groupsModified = false;
@@ -4049,7 +4033,7 @@ export default {
                 continue;
               }
               const existing = facilityMap.get(f.id) || null;
-              if (existing && !currentUser.isSysAdmin && existing.ownerUid !== currentUser.uid) {
+              if (!canEditFacility(existing)) {
                 return jsonResponse(
                   { error: "forbidden", message: "You can only modify your own locations." },
                   403,
@@ -4124,9 +4108,8 @@ export default {
               delete cleanFac.phone;
               delete cleanFac.isSilenced;
               delete cleanFac.ownerName;
-
-              const cacheKey = `zone:${Number(coords.lat).toFixed(4)},${Number(coords.lon).toFixed(4)}`;
-              const cachedCodes = getBoundedCacheEntry(globalThis.__zoneCache, cacheKey) || {};
+              delete cleanFac.zoneCodesStatus;
+              delete cleanFac.zoneCodesCheckedAt;
 
               const FACILITY_ZONE_CODE_REGEX = /^[A-Za-z0-9_-]{1,16}$/;
               const validateZoneCodeField = (rawValue, fieldName) => {
@@ -4149,7 +4132,7 @@ export default {
               };
 
               const validatedZoneFields = {};
-              for (const fieldName of ["wfo", "countyFips", "zoneUgc", "fireZone", "radarStation"]) {
+              for (const fieldName of FACILITY_ZONE_FIELDS) {
                 const check = validateZoneCodeField(f[fieldName], fieldName);
                 if (!check.valid) {
                   return jsonResponse({ error: "bad_request", message: check.message }, 400, env);
@@ -4157,34 +4140,26 @@ export default {
                 validatedZoneFields[fieldName] = check.value;
               }
 
-              // Keep county name and county code strictly separated
-              let countyVal = (f.county !== undefined ? f.county : existing?.county) || "";
-              let countyFipsVal = (
-                validatedZoneFields.countyFips ||
-                existing?.countyFips ||
-                cachedCodes.countyFips ||
-                ""
-              ).trim();
-
-              // If incoming countyVal is a county code (e.g. "SCC079"), normalize it
-              if (isCountyCode(countyVal)) {
-                if (!countyFipsVal) countyFipsVal = countyVal.toUpperCase();
-                countyVal = lookupCountyNameFromCode(countyVal) || "";
-              } else {
-                countyVal = cleanCountyName(countyVal);
-              }
-
-              // If countyVal is empty but county metadata is available, resolve to human-readable county name
-              if (!countyVal && cachedCodes.countyName) {
-                countyVal = cachedCodes.countyName;
-              } else if (!countyVal && cachedCodes.county && !isCountyCode(cachedCodes.county)) {
-                countyVal = cachedCodes.county;
-              } else if (!countyVal && countyFipsVal) {
-                countyVal =
-                  lookupCountyNameFromCode(countyFipsVal) ||
-                  getBoundedCacheEntry(globalThis.__countyNameCache, countyFipsVal) ||
+              const coordKey = zoneCoordKey(coords.lat, coords.lon);
+              const cachedCodes = getBoundedCacheEntry(globalThis.__zoneCache, coordKey);
+              const zoneLookup =
+                zoneLookups.get(coordKey) ||
+                (cachedCodes ? { status: lookupStatusOf(cachedCodes), codes: cachedCodes } : null);
+              const submittedZone = resolveSubmittedZoneFields({ ...f, ...validatedZoneFields }, existing, coords);
+              const { moved, ...zoneFields } = zoneLookup
+                ? applyZoneLookup(submittedZone, zoneLookup, {
+                    refreshState:
+                      submittedZone.moved &&
+                      (!f.state || String(f.state).toUpperCase() === String(existing?.state || "").toUpperCase())
+                  })
+                : submittedZone;
+              if (!zoneFields.county && zoneFields.countyFips) {
+                zoneFields.county =
+                  lookupCountyNameFromCode(zoneFields.countyFips) ||
+                  getBoundedCacheEntry(globalThis.__countyNameCache, zoneFields.countyFips) ||
                   "";
               }
+              if (zoneFields.zoneCodesStatus !== "ok") missingZoneCodes.push(f.id);
 
               facilityMap.set(f.id, {
                 ...(existing || {}),
@@ -4195,16 +4170,9 @@ export default {
                 lon: coords.lon,
                 address: f.address || existing?.address || "",
                 city: f.city || existing?.city || "",
-                state: f.state || existing?.state || "",
                 zip: f.zip || existing?.zip || "",
-                county: countyVal,
                 groupId: finalGroupId,
-                wfo: validatedZoneFields.wfo || existing?.wfo || cachedCodes.wfo || "",
-                countyFips: countyFipsVal,
-                zoneUgc: validatedZoneFields.zoneUgc || existing?.zoneUgc || cachedCodes.zoneUgc || "",
-                fireZone: validatedZoneFields.fireZone || existing?.fireZone || cachedCodes.fireZone || "",
-                radarStation:
-                  validatedZoneFields.radarStation || existing?.radarStation || cachedCodes.radarStation || "",
+                ...zoneFields,
                 importedAt: existing?.importedAt || f.importedAt || new Date().toISOString(),
                 updatedAt: new Date().toISOString()
               });
@@ -4221,7 +4189,8 @@ export default {
                 count: updated.length,
                 importedCount,
                 skippedCount: skipped.length,
-                skipped
+                skipped,
+                missingZoneCodes
               },
               200,
               env
@@ -4314,10 +4283,7 @@ export default {
           }
 
           const config = await getConfig(storage);
-          const contactEmail = config?.nws?.contactEmail || env.NWS_CONTACT_EMAIL || "";
-          const userAgent = contactEmail
-            ? `(RegionAlertsMissionControl/2.0, ${contactEmail})`
-            : env.NWS_USER_AGENT || `(RegionAlertsMissionControl/2.0, ops@alerts.local)`;
+          const userAgent = buildNwsUserAgent(config, env);
 
           let ioWaitMs = 0;
           let activeIoCount = 0;
@@ -4340,125 +4306,8 @@ export default {
 
           const resolveSingle = async (lLat, lLon) => {
             if (!isValidGeoCoord(lLat, lLon)) return null;
-            const cacheKey = `zone:${lLat.toFixed(4)},${lLon.toFixed(4)}`;
-            if (!globalThis.__zoneCache) globalThis.__zoneCache = new Map();
-            const cachedZone = getBoundedCacheEntry(globalThis.__zoneCache, cacheKey);
-            if (cachedZone !== undefined) {
-              return { ...cachedZone, cached: true };
-            }
-            if (!globalThis.__zoneInflight) globalThis.__zoneInflight = new Map();
-            const existingZoneLookup = globalThis.__zoneInflight.get(cacheKey);
-            if (existingZoneLookup) {
-              const shared = await trackIo(() => existingZoneLookup);
-              return shared ? { ...shared } : null;
-            }
-
-            const lookupPromise = (async () => {
-              try {
-                const res = await trackIo(() =>
-                  fetchWithTimeout(
-                    `https://api.weather.gov/points/${lLat.toFixed(4)},${lLon.toFixed(4)}`,
-                    { headers: { "User-Agent": userAgent, Accept: "application/geo+json" } },
-                    FETCH_TIMEOUTS.nws
-                  )
-                );
-                if (!res.ok) return null;
-                const data = await res.json();
-                const props = data.properties || {};
-                const countyUrl = props.county || "";
-                const countyCode = countyUrl ? countyUrl.split("/").pop() : "";
-                const zoneCode = props.forecastZone ? props.forecastZone.split("/").pop() : "";
-                const fireCode = props.fireWeatherZone ? props.fireWeatherZone.split("/").pop() : "";
-                const radarCode = props.radarStation || "";
-
-                // Resolve human-readable county name from NOAA zone metadata
-                let countyName = lookupCountyNameFromCode(countyCode) || "";
-                if (!countyName && countyCode) {
-                  if (!globalThis.__countyNameCache) globalThis.__countyNameCache = new Map();
-                  const cachedCountyName = getBoundedCacheEntry(globalThis.__countyNameCache, countyCode);
-                  if (cachedCountyName !== undefined) {
-                    countyName = cachedCountyName;
-                  } else if (countyUrl) {
-                    if (!globalThis.__countyNameInflight) globalThis.__countyNameInflight = new Map();
-                    const existingCountyLookup = globalThis.__countyNameInflight.get(countyCode);
-                    if (existingCountyLookup) {
-                      countyName = await trackIo(() => existingCountyLookup);
-                    } else {
-                      const countyPromise = (async () => {
-                        try {
-                          const cRes = await trackIo(() =>
-                            fetchWithTimeout(
-                              countyUrl,
-                              { headers: { "User-Agent": userAgent, Accept: "application/geo+json" } },
-                              FETCH_TIMEOUTS.nws
-                            )
-                          );
-                          if (cRes.ok) {
-                            const cData = await cRes.json();
-                            const rawName = cData.properties?.name || "";
-                            if (rawName) {
-                              const cleaned = cleanCountyName(rawName);
-                              setBoundedCacheEntry(
-                                globalThis.__countyNameCache,
-                                countyCode,
-                                cleaned,
-                                COUNTY_NAME_CACHE_MAX_ENTRIES,
-                                ZONE_CACHE_TTL_MS
-                              );
-                              return cleaned;
-                            }
-                          }
-                          return "";
-                        } catch {
-                          return "";
-                        }
-                      })();
-                      globalThis.__countyNameInflight.set(countyCode, countyPromise);
-                      try {
-                        countyName = await countyPromise;
-                      } finally {
-                        if (globalThis.__countyNameInflight.get(countyCode) === countyPromise) {
-                          globalThis.__countyNameInflight.delete(countyCode);
-                        }
-                      }
-                    }
-                  }
-                }
-
-                const codes = {
-                  wfo: props.cwa || "",
-                  countyFips: countyCode,
-                  county: countyName || countyCode,
-                  countyName: countyName || "",
-                  zoneUgc: zoneCode,
-                  zone: zoneCode,
-                  fireZone: fireCode,
-                  fire: fireCode,
-                  radarStation: radarCode,
-                  radar: radarCode
-                };
-                setBoundedCacheEntry(
-                  globalThis.__zoneCache,
-                  cacheKey,
-                  codes,
-                  ZONE_CACHE_MAX_ENTRIES,
-                  ZONE_CACHE_TTL_MS
-                );
-                return codes;
-              } catch {
-                return null;
-              }
-            })();
-
-            globalThis.__zoneInflight.set(cacheKey, lookupPromise);
-            try {
-              const resolved = await lookupPromise;
-              return resolved ? { ...resolved } : null;
-            } finally {
-              if (globalThis.__zoneInflight.get(cacheKey) === lookupPromise) {
-                globalThis.__zoneInflight.delete(cacheKey);
-              }
-            }
+            const { codes, cached } = await lookupZoneCodes(lLat, lLon, { userAgent, trackIo });
+            return codes && cached ? { ...codes, cached: true } : codes;
           };
 
           const calcCpuDuration = () => {
@@ -6043,6 +5892,18 @@ export default {
 
       if (pendingHistoryEntries.length > 0) {
         await appendNotificationHistory(storage, pendingHistoryEntries, { now });
+      }
+
+      // Runs last so a slow lookup never delays alerts; found codes apply from the next poll
+      if (config?.feeds?.nws?.enabled !== false && config?.nws?.enabled !== false) {
+        try {
+          const attempted = await retryMissingZoneCodes(storage, facilities, {
+            userAgent: buildNwsUserAgent(config, env)
+          });
+          if (attempted > 0) bumpAlertsCacheWorkspaceVersion();
+        } catch (err) {
+          console.warn("[ZONE_CODES] Retry failed:", err?.message || err);
+        }
       }
     } catch (err) {
       console.error("[Worker Scheduled Cron Error]", err);

@@ -823,27 +823,28 @@ test("Benchmark: before-and-after 100 and 500 facility enrichment reduces HTTP r
   const r100 = await runScenario(100);
   const r500 = await runScenario(500);
 
-  // Exact assertions for 100 facilities
+  // Exact assertions for 100 facilities. Each save reads one extra key (FACILITY_ZONE_CODES)
+  // because the seeded facilities start without zone codes.
   assert.equal(r100.baseline.zoneReqs, 100);
   assert.equal(r100.baseline.saveReqs, 4);
   assert.equal(r100.baseline.registryWrites, 4);
-  assert.equal(r100.baseline.saveReads, 12);
+  assert.equal(r100.baseline.saveReads, 16);
 
   assert.equal(r100.postFix.zoneReqs, 5);
   assert.equal(r100.postFix.saveReqs, 1);
   assert.equal(r100.postFix.registryWrites, 1);
-  assert.equal(r100.postFix.saveReads, 3);
+  assert.equal(r100.postFix.saveReads, 4);
 
   // Exact assertions for 500 facilities
   assert.equal(r500.baseline.zoneReqs, 500);
   assert.equal(r500.baseline.saveReqs, 20);
   assert.equal(r500.baseline.registryWrites, 20);
-  assert.equal(r500.baseline.saveReads, 60);
+  assert.equal(r500.baseline.saveReads, 80);
 
   assert.equal(r500.postFix.zoneReqs, 25);
   assert.equal(r500.postFix.saveReqs, 1);
   assert.equal(r500.postFix.registryWrites, 1);
-  assert.equal(r500.postFix.saveReads, 3);
+  assert.equal(r500.postFix.saveReads, 4);
 
   console.log(
     `[BENCHMARK 100] zoneReqs: ${r100.baseline.zoneReqs}->${r100.postFix.zoneReqs}, ` +

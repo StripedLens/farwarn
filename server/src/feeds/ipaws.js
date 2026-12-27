@@ -5,7 +5,7 @@
 
 import { isCountyCode, normalizeCountyName } from "../engine/county.js";
 import { extractFacilityStates } from "../engine/spatial.js";
-import { buildCountyFips5, expandCountyCodeVariants, matchesWordBoundary } from "../engine/states.js";
+import { buildCountyFips5, expandCountyCodeVariants, matchesWordBoundary, US_STATE_NAMES } from "../engine/states.js";
 import { fetchPinnedWithTimeout, fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 import { validateOutboundUrlPinned } from "../security/outbound.js";
 import { createFeedResult, summarizePartitionedResult } from "./result.js";
@@ -59,6 +59,43 @@ export function parseCapXmlAlerts(xmlText) {
   }
 
   return alerts;
+}
+
+const OPENFEMA_URL = "https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries";
+const OPENFEMA_FIELDS =
+  "disasterNumber,state,declarationType,declarationDate,declarationTitle,incidentType,designatedArea,fipsStateCode,fipsCountyCode";
+// OpenFEMA returns one row per county, so a single large disaster can exceed 100 rows.
+const OPENFEMA_PAGE_SIZE = 1000;
+const OPENFEMA_MAX_PAGES = 3;
+
+/**
+ * Fetches the last 7 days of declarations for the given states, following pages until complete.
+ */
+async function fetchOpenFemaDeclarations(states) {
+  const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString().split("T")[0];
+  const stateFilter = states.map((s) => `state eq '${s}'`).join(" or ");
+  const filter = encodeURIComponent(`declarationDate gt '${since}' and (${stateFilter})`);
+  const declarations = [];
+  for (let page = 0; page < OPENFEMA_MAX_PAGES; page++) {
+    const res = await fetchWithTimeout(
+      `${OPENFEMA_URL}?$filter=${filter}&$select=${OPENFEMA_FIELDS}&$orderby=declarationDate%20desc,id&$top=${OPENFEMA_PAGE_SIZE}&$skip=${page * OPENFEMA_PAGE_SIZE}`,
+      {
+        headers: { Accept: "application/json" },
+        redirect: "error"
+      },
+      FETCH_TIMEOUTS.ipaws
+    );
+    if (!res.ok) throw new Error(`OpenFEMA API error HTTP ${res.status}`);
+    const rows = (await res.json()).DisasterDeclarationsSummaries || [];
+    declarations.push(...rows);
+    if (rows.length < OPENFEMA_PAGE_SIZE) break;
+  }
+  return declarations;
+}
+
+function getFacilityCountyCode(facility) {
+  if (facility.countyFips) return String(facility.countyFips);
+  return typeof facility.county === "string" && isCountyCode(facility.county) ? facility.county : "";
 }
 
 /**
@@ -129,97 +166,107 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
   // 2. OpenFEMA Major Disaster & Emergency Declarations API (Free / Public Domain)
   if (config.ipaws?.includeOpenFema !== false) {
     try {
-      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString().split("T")[0];
-      const url = `https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries?$filter=declarationDate%20gt%20'${sevenDaysAgo}'&$orderby=declarationDate%20desc&$top=50`;
+      const femaStates = states.filter((s) => US_STATE_NAMES[s]);
+      const declarations = femaStates.length > 0 ? await fetchOpenFemaDeclarations(femaStates) : [];
+      succeededCount++;
 
-      const res = await fetchWithTimeout(
-        url,
-        {
-          headers: { Accept: "application/json" },
-          redirect: "error"
-        },
-        FETCH_TIMEOUTS.ipaws
-      );
-      if (!res.ok) {
-        failedPartitions.push("source:openfema");
-        errors.push(`OpenFEMA API error HTTP ${res.status}`);
-      } else {
-        succeededCount++;
-        const data = await res.json();
-        const declarations = data.DisasterDeclarationsSummaries || [];
+      // Group declarations by disasterNumber to avoid duplicates
+      const disasterMap = new Map();
+      const addToDisaster = (key, dec, matched, isCountyUnconfirmed) => {
+        if (matched.length === 0) return;
+        const existing = disasterMap.get(key);
+        if (existing) {
+          existing.affectedFacilityIds = Array.from(
+            new Set([...existing.affectedFacilityIds, ...matched.map((f) => f.id)])
+          );
+          return;
+        }
+        const decType = dec.declarationType === "DR" ? "Major Disaster Declaration" : "Federal Emergency Declaration";
+        const areaText = isCountyUnconfirmed
+          ? `Only some counties in ${dec.state} are designated, and this location's county is not known, so it may not be included.`
+          : `Designated areas include ${dec.designatedArea || dec.state}.`;
+        disasterMap.set(key, {
+          id: key,
+          source: "openfema",
+          feedPartition: "source:openfema",
+          event: `FEMA ${decType}: ${dec.declarationTitle || dec.incidentType}`,
+          headline: `${isCountyUnconfirmed ? "[County not confirmed] " : ""}${dec.declarationTitle} (Disaster #${dec.disasterNumber}) affecting ${dec.state}`,
+          description: `Federal assistance authorized for ${dec.incidentType}. ${areaText}`,
+          severity: dec.declarationType === "DR" ? "Extreme" : "Severe",
+          urgency: "Expected",
+          certainty: "Observed",
+          effective: dec.declarationDate || new Date().toISOString(),
+          expires: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+          affectedFacilityIds: matched.map((f) => f.id)
+        });
+      };
 
-        // Group declarations by disasterNumber to avoid duplicates
-        const disasterMap = new Map();
+      for (const dec of declarations) {
+        const decState = (dec.state || "").toUpperCase();
+        if (!states.includes(decState)) continue;
 
-        for (const dec of declarations) {
-          const decState = (dec.state || "").toUpperCase();
-          if (!states.includes(decState)) continue;
+        const lowerArea = typeof dec.designatedArea === "string" ? dec.designatedArea.toLowerCase() : "";
+        const decFips5 = buildCountyFips5(dec.fipsStateCode, dec.fipsCountyCode);
+        const decCodeVariants = decFips5 ? expandCountyCodeVariants(decFips5) : null;
+        const normalizedArea = dec.designatedArea ? normalizeCountyName(dec.designatedArea) : "";
+        const coversWholeState =
+          lowerArea.includes("statewide") ||
+          lowerArea.includes("all counties") ||
+          (!dec.designatedArea && !decCodeVariants);
 
-          const lowerArea = typeof dec.designatedArea === "string" ? dec.designatedArea.toLowerCase() : "";
-          const isStatewide = lowerArea.includes("statewide") || lowerArea.includes("all counties");
-          const decFips5 = buildCountyFips5(dec.fipsStateCode, dec.fipsCountyCode);
-          const decCodeVariants = decFips5 ? expandCountyCodeVariants(decFips5) : null;
-          const normalizedArea = dec.designatedArea ? normalizeCountyName(dec.designatedArea) : "";
+        const confirmed = [];
+        const unconfirmed = [];
+        for (const f of facilities) {
+          if ((f.state || "").toUpperCase().trim() !== decState) continue;
+          if (coversWholeState) {
+            confirmed.push(f);
+            continue;
+          }
 
-          // Find facilities in this state and matching county FIPS or normalized county name
-          const impactedFacilities = facilities.filter((f) => {
-            if ((f.state || "").toUpperCase() !== decState) return false;
-            if (isStatewide) return true;
-            if (!dec.designatedArea && !decCodeVariants) return true;
-
-            if (decCodeVariants) {
-              const facCode = f.countyFips
-                ? String(f.countyFips)
-                : typeof f.county === "string" && isCountyCode(f.county)
-                  ? f.county
-                  : "";
-              if (facCode) {
-                for (const variant of expandCountyCodeVariants(facCode)) {
-                  if (decCodeVariants.has(variant)) return true;
-                }
-              }
+          const facCode = getFacilityCountyCode(f);
+          if (facCode && decCodeVariants) {
+            let codeMatched = false;
+            for (const variant of expandCountyCodeVariants(facCode)) {
+              if (decCodeVariants.has(variant)) codeMatched = true;
             }
+            if (codeMatched) {
+              confirmed.push(f);
+              continue;
+            }
+          }
 
-            if (normalizedArea.length < 3) return false;
-            const normalizedFacCounty = typeof f.county === "string" ? normalizeCountyName(f.county) : "";
-            if (normalizedFacCounty.length < 3) return false;
-
-            return (
-              normalizedArea === normalizedFacCounty ||
-              matchesWordBoundary(normalizedArea, normalizedFacCounty) ||
-              matchesWordBoundary(normalizedFacCounty, normalizedArea)
-            );
-          });
-
-          if (impactedFacilities.length === 0) continue;
-
-          const key = `fema:dec:${dec.disasterNumber}`;
-          if (disasterMap.has(key)) {
-            const existing = disasterMap.get(key);
-            const merged = new Set([...existing.affectedFacilityIds, ...impactedFacilities.map((f) => f.id)]);
-            existing.affectedFacilityIds = Array.from(merged);
-          } else {
-            const decType =
-              dec.declarationType === "DR" ? "Major Disaster Declaration" : "Federal Emergency Declaration";
-            disasterMap.set(key, {
-              id: key,
-              source: "openfema",
-              feedPartition: "source:openfema",
-              event: `FEMA ${decType}: ${dec.declarationTitle || dec.incidentType}`,
-              headline: `${dec.declarationTitle} (Disaster #${dec.disasterNumber}) affecting ${dec.state}`,
-              description: `Federal assistance authorized for ${dec.incidentType}. Designated areas include ${dec.designatedArea || dec.state}.`,
-              severity: dec.declarationType === "DR" ? "Extreme" : "Severe",
-              urgency: "Expected",
-              certainty: "Observed",
-              effective: dec.declarationDate || new Date().toISOString(),
-              expires: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
-              affectedFacilityIds: impactedFacilities.map((f) => f.id)
-            });
+          const facCounty = typeof f.county === "string" ? normalizeCountyName(f.county) : "";
+          if (!facCode && !facCounty) {
+            // Better a labelled notice than silently missing a declaration for this location
+            unconfirmed.push(f);
+            continue;
+          }
+          if (normalizedArea.length < 3 || facCounty.length < 3) continue;
+          if (
+            normalizedArea === facCounty ||
+            matchesWordBoundary(normalizedArea, facCounty) ||
+            matchesWordBoundary(facCounty, normalizedArea)
+          ) {
+            confirmed.push(f);
           }
         }
 
-        activeAlerts.push(...Array.from(disasterMap.values()));
+        const key = `fema:dec:${dec.disasterNumber}`;
+        addToDisaster(key, dec, confirmed, false);
+        // Kept as a separate alert so confirmed locations never carry the "not confirmed" label
+        addToDisaster(`${key}:unconfirmed`, dec, unconfirmed, true);
       }
+
+      // A statewide row can arrive after county rows for the same disaster
+      for (const [key, alert] of disasterMap) {
+        const confirmedAlert = disasterMap.get(key.replace(/:unconfirmed$/, ""));
+        if (!key.endsWith(":unconfirmed") || !confirmedAlert) continue;
+        const confirmedIds = new Set(confirmedAlert.affectedFacilityIds);
+        alert.affectedFacilityIds = alert.affectedFacilityIds.filter((id) => !confirmedIds.has(id));
+        if (alert.affectedFacilityIds.length === 0) disasterMap.delete(key);
+      }
+
+      activeAlerts.push(...disasterMap.values());
     } catch (err) {
       failedPartitions.push("source:openfema");
       errors.push(err?.message || "OpenFEMA fetch failed");

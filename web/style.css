@@ -7244,6 +7244,13 @@ input[type="range"].mini-slider {
   box-shadow: var(--shadow-sm);
 }
 
+.zone-badge.missing {
+  color: var(--accent-orange-light);
+  border: 1px solid var(--accent-orange-light);
+  background: transparent;
+  white-space: normal;
+}
+
 .zone-badge.zone {
   color: var(--accent-purple-light);
   border: 1px solid var(--tint-blue-border);

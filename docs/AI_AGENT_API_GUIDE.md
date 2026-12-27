@@ -477,7 +477,7 @@ High-speed offline catalog synchronization returning the caller's visible facili
 ### 5. Facilities, Geocoding, NWS Zones & Organizational Groups
 
 #### `GET /api/facilities`
-Lists all facilities visible to the caller with normalized `county`, `countyFips`, `ownerName`, and `isSilenced` metadata.
+Lists all facilities visible to the caller with normalized `county`, `countyFips`, `ownerName`, `isSilenced`, and `zoneCodesStatus` metadata. `zoneCodesStatus` is `ok`, `pending` (county/zone codes are missing and are retried automatically; most NWS watches cannot be matched until then), or `unavailable` (NWS does not cover the coordinates).
 - **Auth**: `Authenticated`
 - **Response** (`200`): Array of facility objects.
 
@@ -486,6 +486,7 @@ Creates or updates one or more facilities. Supports either a single facility obj
 - **Auth**: `Authenticated` (cross-owner edits require `System Admin` via `ADMIN_API_KEY`; non-`System Admin` users, including Firebase `admin` users, can only modify their own locations and receive `403` otherwise)
 - **Server Sanitization & Group Rules**:
   - Contact fields (`contactName`, `contactPhone`, `contact`, and `phone`) as well as derived fields (`isSilenced`, `ownerName`) are **stripped** by the server before persistence.
+  - Missing `county`, `countyFips`, `zoneUgc`, `wfo`, `fireZone`, `radarStation`, and `state` values are looked up from the coordinates via NWS (up to 20 locations per request, within about 8 seconds; the rest are retried by the 5-minute cron). When coordinates change, codes that still match the stored ones are treated as outdated and looked up again.
   - Every facility must belong to a valid group owned by `ownerUid`. If `groupId` is omitted or invalid, the server assigns the facility to the owner's default group (creating one if needed).
 - **Request Body**:
 ```json
@@ -503,7 +504,7 @@ Creates or updates one or more facilities. Supports either a single facility obj
   }
 ]
 ```
-- **Response** (`200`): `{"success": true, "count": 12, "importedCount": 1, "skippedCount": 0, "skipped": []}` (where `skipped` contains `{ "id": ..., "reason": "missing_id" | "missing_coordinates" | "missing_name" }` entries for any invalid rows skipped during batch persistence).
+- **Response** (`200`): `{"success": true, "count": 12, "importedCount": 1, "skippedCount": 0, "skipped": [], "missingZoneCodes": []}` (where `missingZoneCodes` lists saved facility IDs that still lack NWS codes, and `skipped` contains `{ "id": ..., "reason": "missing_id" | "missing_coordinates" | "missing_name" }` entries for any invalid rows skipped during batch persistence).
 
 #### `DELETE /api/facilities`
 Bulk-deletes one or more facilities by ID.

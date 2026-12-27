@@ -8,6 +8,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 ## [Unreleased]
 
 ### Added
+- Location saves now look up missing or outdated NWS county/zone codes on the server (`server/src/zones.js`), the 5-minute cron retries any that fail, and the web and Flutter clients warn on locations that still lack codes.
 - Unified 4-screen Settings architecture, redesigned monochrome per-hazard notifications, 4-level + Off alert profiles (`critical`, `urgent`, `standard`, `subtle`, `off`), and updated Region Alerts brand logo across web and Flutter clients (commit `5fa73a2`).
 - Added shared test discovery runner (`scripts/run-tests.mjs`), untracked local `graft/` graph artifacts, and aligned standalone `.env`, Docker Compose, Wrangler configs, server payloads, MCP wrapper, and API/frontend/pipeline/Flutter docs across the 9 PR merges between `e6a142b` and `5a427e8` (`edb06d5`, `5759a37`, `793c35f`, `dff36e9`, `f7a490c`, `2cc3fa1`, `e31aa42`, `1a5d6c4`, `51272b6`).
 - Added verified disaster recovery backup scripts (`scripts/backup-sqlite.mjs` using Node 22 native `node:sqlite` `VACUUM INTO` and `scripts/backup-kv.mjs` using Wrangler v4 commands) alongside `server/tests/backup-scripts.test.js` and updated DR runbooks.
@@ -31,6 +32,8 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 - Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 server, 28 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
 
 ### Fixed
+- Locations added with only coordinates, or moved without new codes, no longer miss NWS watches or receive the old place's alerts.
+- OpenFEMA declarations are requested only for monitored states with paging, instead of the 50 most recent county rows nationwide, and locations with an unknown county get a `[County not confirmed]` notice instead of nothing.
 - Cleared IP auth failure counters only after full authorization succeeds (`server/src/auth/gate.js`).
 - Fixed post-merge doc-sync, verify-script parity, and test syntax issues (`5a427e8`, `ab4c943`, `631ed1e`), plus strict feed matching, unmapped county code preservation, NWS status filters, bounded feed pagination, and broken Mermaid references in `docs/ALERT_PIPELINE_REFERENCE.md`.
 
