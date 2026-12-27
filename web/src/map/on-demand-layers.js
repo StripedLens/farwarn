@@ -154,7 +154,7 @@ function buildBuoyPopupHtml(props) {
   const safeUrl = sanitizeHttpUrl(props.ndbcUrl);
 
   return `
-    <div style="min-width: 210px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
+    <div style="min-width: 210px; font-size: var(--font-size-xs); line-height: 1.45; color: #e2e8f0;">
       <div style="font-weight: 700; color: #22d3ee; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
         ⚓ NDBC Buoy ${stationId}
       </div>
@@ -185,7 +185,7 @@ function buildRiverPopupHtml(props) {
   const safeUrl = sanitizeHttpUrl(props.usgsUrl);
 
   return `
-    <div style="min-width: 215px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
+    <div style="min-width: 215px; font-size: var(--font-size-xs); line-height: 1.45; color: #e2e8f0;">
       <div style="font-weight: 700; color: #38bdf8; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
         🌊 ${siteName}
       </div>
@@ -220,7 +220,7 @@ function buildThermalHotspotPopupHtml(props) {
     : null;
 
   return `
-    <div style="min-width: 205px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
+    <div style="min-width: 205px; font-size: var(--font-size-xs); line-height: 1.45; color: #e2e8f0;">
       <div style="font-weight: 700; color: #fb923c; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
         🛰️ VIIRS Thermal Hotspot
       </div>
@@ -246,7 +246,7 @@ function buildTidePopupHtml(props) {
   const safeUrl = sanitizeHttpUrl(props.coopsUrl);
 
   return `
-    <div style="min-width: 225px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
+    <div style="min-width: 225px; font-size: var(--font-size-xs); line-height: 1.45; color: #e2e8f0;">
       <div style="font-weight: 700; color: #e2e8f0; margin-bottom: 2px;">
         ${stationId} ${stationName}
       </div>
@@ -254,8 +254,8 @@ function buildTidePopupHtml(props) {
         ${levelText}
       </div>
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1);">
-        <span style="font-size: 10.5px; color: #94a3b8;">Observed &bull; ${observedText}</span>
-        <span style="font-size: 10px; font-weight: 600; color: #4edea3; background: rgba(0,165,114,0.18); border: 1px solid rgba(78,222,163,0.35); padding: 2px 6px; border-radius: 4px; white-space: nowrap;">Map-only telemetry</span>
+        <span style="font-size: var(--font-size-xs); color: #94a3b8;">Observed &bull; ${observedText}</span>
+        <span style="font-size: var(--font-size-xs); font-weight: 600; color: #4edea3; background: rgba(0,165,114,0.18); border: 1px solid rgba(78,222,163,0.35); padding: 2px 6px; border-radius: 4px; white-space: nowrap;">Map-only telemetry</span>
       </div>
       ${
         safeUrl
@@ -276,7 +276,7 @@ function createTideMarker(lat, lon, props) {
   if (typeof L !== "undefined" && typeof L.divIcon === "function" && typeof L.marker === "function") {
     const icon = L.divIcon({
       className: "coops-tide-marker-icon",
-      html: `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:rgba(25,31,47,0.94);border:1px solid rgba(78,222,163,0.65);border-radius:999px;padding:2px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:#e2e8f0;box-shadow:0 2px 6px rgba(0,0,0,0.45);transform:translate(-50%,-50%);"><span style="width:7px;height:7px;border-radius:50%;background:#4edea3;display:inline-block;flex-shrink:0;"></span><span>${stationId} ${shortName}: <strong style="color:#4edea3;">${escapeHtml(levelText)}</strong></span></div>`,
+      html: `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:rgba(25,31,47,0.94);border:1px solid rgba(78,222,163,0.65);border-radius:999px;padding:2px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size: var(--font-size-xs);color:#e2e8f0;box-shadow:0 2px 6px rgba(0,0,0,0.45);transform:translate(-50%,-50%);"><span style="width:7px;height:7px;border-radius:50%;background:#4edea3;display:inline-block;flex-shrink:0;"></span><span>${stationId} ${shortName}: <strong style="color:#4edea3;">${escapeHtml(levelText)}</strong></span></div>`,
       iconSize: [0, 0],
       iconAnchor: [0, 0]
     });

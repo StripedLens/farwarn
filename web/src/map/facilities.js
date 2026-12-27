@@ -236,16 +236,16 @@ export function buildClusterPopupHtml(cluster, sortedClusterItems) {
               .slice(0, 3)
               .map(
                 (a) => `
-          <div style="font-size: 11px; color: #fca5a5; margin-top: 2px; cursor: pointer;" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}">
+          <div style="font-size: var(--font-size-xs); color: #fca5a5; margin-top: 2px; cursor: pointer;" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}">
             ⚠️ ${escapeHtml(a.event || "Active Alert")} <span style="color: var(--text-dim);">(${escapeHtml(a.severity || "Alert")})</span>
           </div>
         `
               )
               .join("") +
             (threats.length > 3
-              ? `<div style="font-size: 10px; color: #94a3b8;">+${threats.length - 3} more alert(s)</div>`
+              ? `<div style="font-size: var(--font-size-xs); color: #94a3b8;">+${threats.length - 3} more alert(s)</div>`
               : "")
-          : `<div style="font-size: 10.5px; color: #94a3b8;">${locStr ? escapeHtml(locStr) + " • " : ""}${clearLabel}</div>`;
+          : `<div style="font-size: var(--font-size-xs); color: #94a3b8;">${locStr ? escapeHtml(locStr) + " • " : ""}${clearLabel}</div>`;
       return `
       <div style="padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
         <div style="display: flex; align-items: center; gap: 6px;">
@@ -260,13 +260,13 @@ export function buildClusterPopupHtml(cluster, sortedClusterItems) {
 
   const headerStatusHtml =
     alertedTotal > 0
-      ? `<span style="font-size: 10px; font-weight: 700; color: #fca5a5; background: rgba(239,68,68,0.2); padding: 1px 6px; border-radius: 999px;">${alertedTotal} Alerted</span>`
+      ? `<span style="font-size: var(--font-size-xs); font-weight: 700; color: #fca5a5; background: rgba(239,68,68,0.2); padding: 1px 6px; border-radius: 999px;">${alertedTotal} Alerted</span>`
       : feedSummary.isDegraded
-        ? `<span style="font-size: 10px; font-weight: 700; color: #fbbf24; background: rgba(245,158,11,0.2); padding: 1px 6px; border-radius: 999px;">⚠️ Unverified</span>`
-        : `<span style="font-size: 10px; color: #4ade80;">All Clear</span>`;
+        ? `<span style="font-size: var(--font-size-xs); font-weight: 700; color: #fbbf24; background: rgba(245,158,11,0.2); padding: 1px 6px; border-radius: 999px;">⚠️ Unverified</span>`
+        : `<span style="font-size: var(--font-size-xs); color: #4ade80;">All Clear</span>`;
 
   const degradedNoticeHtml = feedSummary.isDegraded
-    ? `<div style="font-size: 10.5px; color: #fcd34d; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.4); border-radius: 4px; padding: 4px 6px; margin-bottom: 6px;">⚠️ Coverage degraded (${escapeHtml(feedSummary.namesText)} unreachable)</div>`
+    ? `<div style="font-size: var(--font-size-xs); color: #fcd34d; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.4); border-radius: 4px; padding: 4px 6px; margin-bottom: 6px;">⚠️ Coverage degraded (${escapeHtml(feedSummary.namesText)} unreachable)</div>`
     : "";
 
   return `
@@ -1175,10 +1175,10 @@ export function placeContextMenuPin(latlng) {
 
   const popupHtml = `
     <div style="font-family: Inter, system-ui, sans-serif; min-width: 190px; max-width: 260px; padding: 2px;">
-      <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #60a5fa; margin-bottom: 3px;">📍 Selected Location</div>
-      <div style="font-size: 11px; font-family: var(--font-mono, monospace); color: var(--text-main, #f8fafc);">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
+      <div style="font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #60a5fa; margin-bottom: 3px;">📍 Selected Location</div>
+      <div style="font-size: var(--font-size-xs); font-family: var(--font-mono, monospace); color: var(--text-main, #f8fafc);">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
       <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.2);">
-        <button type="button" class="btn-primary map-pin-add-btn" data-click-action="openFacilityModalFromMapPin" style="width: 100%; padding: 6px 10px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: var(--accent-blue, #3b82f6); color: #ffffff; border: none; cursor: pointer;">Add Location Here</button>
+        <button type="button" class="btn-primary map-pin-add-btn" data-click-action="openFacilityModalFromMapPin" style="width: 100%; padding: 6px 10px; font-size: var(--font-size-xs); font-weight: 600; border-radius: 6px; background: var(--accent-blue, #3b82f6); color: #ffffff; border: none; cursor: pointer;">Add Location Here</button>
       </div>
     </div>
   `;
@@ -1241,11 +1241,11 @@ export function selectMapTopSearchResult(idx) {
 
     const popupHtml = `
       <div style="font-family: Inter, system-ui, sans-serif; min-width: 190px; max-width: 260px; padding: 2px;">
-        <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #60a5fa; margin-bottom: 3px;">📍 Searched Location</div>
+        <div style="font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #60a5fa; margin-bottom: 3px;">📍 Searched Location</div>
         <div style="font-size: 12.5px; font-weight: 600; color: var(--text-main, #f8fafc); line-height: 1.35;">${escapeHtml(item.addressDisplay)}</div>
-        <div style="font-size: 10.5px; color: var(--text-dim, #94a3b8); margin-top: 4px;">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
+        <div style="font-size: var(--font-size-xs); color: var(--text-dim, #94a3b8); margin-top: 4px;">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
         <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(148, 163, 184, 0.2);">
-          <button type="button" class="btn-primary map-pin-add-btn" data-click-action="openFacilityModalFromMapPin" style="width: 100%; padding: 6px 10px; font-size: 11.5px; font-weight: 600; border-radius: 6px; background: var(--accent-blue, #3b82f6); color: #ffffff; border: none; cursor: pointer;">Add as Location</button>
+          <button type="button" class="btn-primary map-pin-add-btn" data-click-action="openFacilityModalFromMapPin" style="width: 100%; padding: 6px 10px; font-size: var(--font-size-xs); font-weight: 600; border-radius: 6px; background: var(--accent-blue, #3b82f6); color: #ffffff; border: none; cursor: pointer;">Add as Location</button>
         </div>
       </div>
     `;

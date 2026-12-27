@@ -544,7 +544,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                             Text(
                               'Sync',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: AppThemeTokens.fontSizeXs,
                                 fontWeight: FontWeight.w600,
                                 color: accentColor,
                               ),
@@ -586,7 +586,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         children: [
                           Text(
                             'LIVE ROUTING SUMMARY',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: MissionControlTheme.textSubtle, letterSpacing: 0.9),
+                            style: TextStyle(fontSize: AppThemeTokens.fontSizeXs, fontWeight: FontWeight.bold, color: MissionControlTheme.textSubtle, letterSpacing: 0.9),
                           ),
                           SizedBox(width: 4),
                           StitchHelpButton(
@@ -629,7 +629,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         Expanded(
                           child: Text(
                             _summaryChannelsFor(lvl, contacts),
-                            style: MissionControlTheme.monoStyle(fontSize: 11, color: MissionControlTheme.textSecondary),
+                            style: MissionControlTheme.monoStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textSecondary),
                           ),
                         ),
                       ],
@@ -841,13 +841,13 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                           ActionChip(
                             key: const Key('quiet_hours_start_chip'),
                             avatar: const Icon(Icons.bedtime_outlined, size: 15),
-                            label: Text('Start: ${_formatTimeLabel(qh.startTime)}', style: const TextStyle(fontSize: 11)),
+                            label: Text('Start: ${_formatTimeLabel(qh.startTime)}', style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs)),
                             onPressed: () => _pickQuietTime(qh, isStart: true),
                           ),
                           ActionChip(
                             key: const Key('quiet_hours_end_chip'),
                             avatar: const Icon(Icons.wb_sunny_outlined, size: 15),
-                            label: Text('End: ${_formatTimeLabel(qh.endTime)}', style: const TextStyle(fontSize: 11)),
+                            label: Text('End: ${_formatTimeLabel(qh.endTime)}', style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs)),
                             onPressed: () => _pickQuietTime(qh, isStart: false),
                           ),
                         ],
@@ -954,7 +954,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                               const Text(
                                 'Quiet Hours evaluate in this timezone across all devices.',
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: AppThemeTokens.fontSizeXs,
                                   color: MissionControlTheme.textDim,
                                   height: 1.35,
                                 ),
@@ -966,7 +966,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                       const Divider(height: 22, color: MissionControlTheme.borderHairline),
                       const Text(
                         'Levels allowed to bypass Quiet Hours',
-                        style: TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+                        style: TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim),
                       ),
                       const SizedBox(height: 6),
                       Wrap(
@@ -975,7 +975,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                         children: [AlertTierKey.critical, AlertTierKey.urgent, AlertTierKey.standard, AlertTierKey.subtle].map((lvl) {
                           final selected = qh.bypassLevels.contains(lvl);
                           return FilterChip(
-                            label: Text(lvl.displayName, style: const TextStyle(fontSize: 11)),
+                            label: Text(lvl.displayName, style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs)),
                             selected: selected,
                             onSelected: (on) {
                               final next = List<AlertTierKey>.from(qh.bypassLevels);
@@ -996,11 +996,11 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                             spacing: 6,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              const Text('Snooze:', style: TextStyle(fontSize: 11, color: MissionControlTheme.textDim)),
-                              ActionChip(label: const Text('1h', style: TextStyle(fontSize: 11)), onPressed: () => SettingsStore.instance.setSnoozeHours(1)),
-                              ActionChip(label: const Text('4h', style: TextStyle(fontSize: 11)), onPressed: () => SettingsStore.instance.setSnoozeHours(4)),
+                              const Text('Snooze:', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim)),
+                              ActionChip(label: const Text('1h', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs)), onPressed: () => SettingsStore.instance.setSnoozeHours(1)),
+                              ActionChip(label: const Text('4h', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs)), onPressed: () => SettingsStore.instance.setSnoozeHours(4)),
                               ActionChip(
-                                label: Text(active ? 'Clear' : 'Off', style: const TextStyle(fontSize: 11)),
+                                label: Text(active ? 'Clear' : 'Off', style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs)),
                                 onPressed: () => SettingsStore.instance.setSnoozeHours(0),
                               ),
                             ],
@@ -1175,7 +1175,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
         size: 16,
         color: granted ? MissionControlTheme.safeGreen : MissionControlTheme.alertYellow,
       ),
-      label: Text(label, style: const TextStyle(fontSize: 11)),
+      label: Text(label, style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs)),
       onPressed: onTap,
     );
   }
@@ -1243,7 +1243,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
             'Vibrate: ${tier.vibrate.name} • '
             '${tier.overrideSilent ? "Override ${(displayVolume * 100).round()}%" : "Respects Silent"} • '
             '${tier.bypassDnd ? "Bypass DND" : "Respects DND"}',
-            style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+            style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim),
           ),
         childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         children: [
@@ -1254,9 +1254,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
               const Expanded(child: Text('Delivery Mode', style: TextStyle(fontSize: 13))),
               SegmentedButton<AlertDeliveryMode>(
                 segments: const [
-                  ButtonSegment(value: AlertDeliveryMode.silent, label: Text('Silent', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: AlertDeliveryMode.notification, label: Text('Notify', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: AlertDeliveryMode.alarm, label: Text('Alarm', style: TextStyle(fontSize: 11))),
+                  ButtonSegment(value: AlertDeliveryMode.silent, label: Text('Silent', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs))),
+                  ButtonSegment(value: AlertDeliveryMode.notification, label: Text('Notify', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs))),
+                  ButtonSegment(value: AlertDeliveryMode.alarm, label: Text('Alarm', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs))),
                 ],
                 selected: {tier.mode},
                 onSelectionChanged: (s) => _saveTier(key, tier.copyWith(mode: s.first)),
@@ -1270,9 +1270,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
               const Expanded(child: Text('Vibration', style: TextStyle(fontSize: 13))),
               SegmentedButton<VibratePattern>(
                 segments: const [
-                  ButtonSegment(value: VibratePattern.none, label: Text('None', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: VibratePattern.once, label: Text('Once', style: TextStyle(fontSize: 11))),
-                  ButtonSegment(value: VibratePattern.constant, label: Text('Constant', style: TextStyle(fontSize: 11))),
+                  ButtonSegment(value: VibratePattern.none, label: Text('None', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs))),
+                  ButtonSegment(value: VibratePattern.once, label: Text('Once', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs))),
+                  ButtonSegment(value: VibratePattern.constant, label: Text('Constant', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs))),
                 ],
                 selected: {tier.vibrate},
                 onSelectionChanged: (s) => _saveTier(key, tier.copyWith(vibrate: s.first)),
@@ -1284,7 +1284,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Override Silent Mode & Volume', style: TextStyle(fontSize: 13)),
-            subtitle: const Text('Plays on Alarm stream even if ringer/notification volume is muted', style: TextStyle(fontSize: 11, color: MissionControlTheme.textDim)),
+            subtitle: const Text('Plays on Alarm stream even if ringer/notification volume is muted', style: TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim)),
             value: tier.overrideSilent,
             onChanged: (v) => _saveTier(key, tier.copyWith(overrideSilent: v)),
           ),
@@ -1373,7 +1373,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
             alignment: Alignment.centerLeft,
             child: Text(
               'This device only · Fallback: ${BundledToneCatalog.byId(tier.soundId).label}',
-              style: const TextStyle(fontSize: 11.5, color: MissionControlTheme.textDim),
+              style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim),
             ),
           ),
           const SizedBox(height: 8),

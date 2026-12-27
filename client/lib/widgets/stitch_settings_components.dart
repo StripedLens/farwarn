@@ -93,12 +93,12 @@ class StitchStatusPill extends StatelessWidget {
             label,
             style: monospace
                 ? MissionControlTheme.monoStyle(
-                    fontSize: 11,
+                    fontSize: AppThemeTokens.fontSizeXs,
                     color: fg,
                     fontWeight: FontWeight.w600,
                   )
                 : TextStyle(
-                    fontSize: 11,
+                    fontSize: AppThemeTokens.fontSizeXs,
                     fontWeight: FontWeight.w600,
                     color: fg,
                     letterSpacing: 0.2,
@@ -316,7 +316,7 @@ Future<void> showStitchTierPickerSheet({
                   subtitle: Text(
                     descriptions[key] ?? '',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       color: MissionControlTheme.textSecondary,
                     ),
                   ),
@@ -369,7 +369,7 @@ class StitchParamTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: AppThemeTokens.fontSizeXs,
               fontWeight: FontWeight.w600,
               color: MissionControlTheme.textSecondary,
             ),
@@ -506,7 +506,7 @@ class StitchHelpButton extends StatelessWidget {
                       const Text(
                         'Threshold & Details',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w700,
                           color: MissionControlTheme.textPrimary,
                         ),

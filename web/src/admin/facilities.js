@@ -534,7 +534,7 @@ export function renderZoneBadgesHtml(codes, fac = null) {
 
   return badges.length > 0
     ? `<div class="zone-badges-container">${badges.join("")}</div>`
-    : `<span style="color: var(--text-dim); font-size: 10px;">—</span>`;
+    : `<span style="color: var(--text-dim); font-size: var(--font-size-xs);">—</span>`;
 }
 
 export async function enrichFacilitiesBatchWithProgress(facilities, isImport = true, options = {}) {
@@ -838,7 +838,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
 
     if (!Array.isArray(state.currentFacilities) || state.currentFacilities.length === 0) {
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="${isFacilityGridEditMode ? 9 : 8}" style="text-align: center; color: var(--text-dim); padding: 18px;">No facilities registered yet. <button type="button" class="btn-primary" style="margin-left: 8px; font-size: 11px; font-weight: 700;" onclick="openAddFacilityModal()">➕ Add Facility</button> or import CSV.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${isFacilityGridEditMode ? 9 : 8}" style="text-align: center; color: var(--text-dim); padding: 18px;">No facilities registered yet. <button type="button" class="btn-primary" style="margin-left: 8px; font-size: var(--font-size-xs); font-weight: 700;" onclick="openAddFacilityModal()">➕ Add Facility</button> or import CSV.</td></tr>`;
       }
       return;
     }
@@ -874,14 +874,14 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
               return `
               <tr data-fac-id="${escapeHtml(f.id)}" style="opacity: 0.78;">
                 <td data-label="Select" style="text-align: center; width: 38px;" title="Owned by ${escapeHtml(f.ownerName || f.ownerUid)}">🔒</td>
-                <td data-label="ID" style="font-size: 11px; font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
-                <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: 10px; color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
+                <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
+                <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
                 <td data-label="Assigned Group">${assignedGroup ? `<span style="color: #60a5fa; font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
                 <td data-label="Address">${escapeHtml(combinedAddress)}</td>
                 <td data-label="County">${escapeHtml(f.county || "—")}</td>
-                <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: 11px;">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
+                <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: var(--font-size-xs);">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
                 <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapeHtml(f.id)}">${renderZoneBadgesHtml(cachedCodes, f)}</td>
-                <td data-label="Actions" style="text-align: right;"><span style="font-size: 10px; color: var(--text-dim);">Read-only</span></td>
+                <td data-label="Actions" style="text-align: right;"><span style="font-size: var(--font-size-xs); color: var(--text-dim);">Read-only</span></td>
               </tr>
             `;
             }
@@ -890,7 +890,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
               <td data-label="Select" style="text-align: center; width: 38px;">
                 <input type="checkbox" class="fac-select-cb" data-fac-id="${escapeHtml(f.id)}" onchange="updateSelectedFacilitiesCount()" />
               </td>
-              <td data-label="ID" style="font-size: 11px; font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
+              <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
               <td data-label="Facility Name"><input type="text" class="grid-edit-input fac-grid-name" value="${escapeHtml(f.name)}" /></td>
               <td data-label="Assigned Group">
                 <select class="grid-edit-select fac-grid-group">
@@ -908,15 +908,15 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
               <td data-label="County"><input type="text" class="grid-edit-input fac-grid-county" value="${escapeHtml(f.county || "")}" /></td>
               <td data-label="Coordinates (Lat, Lon)">
                 <div style="display: flex; gap: 4px;">
-                  <input type="number" step="any" class="grid-edit-input fac-grid-lat" value="${lat.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: 11px;" title="Latitude" />
-                  <input type="number" step="any" class="grid-edit-input fac-grid-lon" value="${lon.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: 11px;" title="Longitude" />
+                  <input type="number" step="any" class="grid-edit-input fac-grid-lat" value="${lat.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Latitude" />
+                  <input type="number" step="any" class="grid-edit-input fac-grid-lon" value="${lon.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Longitude" />
                 </div>
               </td>
               <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapeHtml(f.id)}">
                 ${renderZoneBadgesHtml(cachedCodes, f)}
               </td>
               <td data-label="Actions" style="text-align: right;">
-                <button type="button" class="btn-danger" style="padding: 2px 7px; font-size: 11px;" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility">🗑️</button>
+                <button type="button" class="btn-danger" style="padding: 2px 7px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility">🗑️</button>
               </td>
             </tr>
           `;
@@ -924,22 +924,22 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
 
           return `
           <tr data-fac-id="${escapeHtml(f.id)}">
-            <td data-label="ID" style="font-size: 11px; font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
-            <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: 10px; color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
-            <td data-label="Assigned Group">${assignedGroup ? `<span style="color: #60a5fa; font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>${f.isSilenced ? ` <span title="Group silenced for you" style="font-size: 11px; color: #fbbf24;">🔕</span>` : ""}` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
+            <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
+            <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
+            <td data-label="Assigned Group">${assignedGroup ? `<span style="color: #60a5fa; font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>${f.isSilenced ? ` <span title="Group silenced for you" style="font-size: var(--font-size-xs); color: #fbbf24;">🔕</span>` : ""}` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
             <td data-label="Address">${escapeHtml(combinedAddress)}</td>
             <td data-label="County">${escapeHtml(f.county || "—")}</td>
-            <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: 11px;">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
+            <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: var(--font-size-xs);">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
             <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapeHtml(f.id)}">
-              ${cachedCodes ? renderZoneBadgesHtml(cachedCodes, f) : f.wfo || f.zoneUgc || f.countyFips ? renderZoneBadgesHtml(storedCodes, f) : `<span style="color: var(--text-dim); font-size: 11px;">—</span>`}
+              ${cachedCodes ? renderZoneBadgesHtml(cachedCodes, f) : f.wfo || f.zoneUgc || f.countyFips ? renderZoneBadgesHtml(storedCodes, f) : `<span style="color: var(--text-dim); font-size: var(--font-size-xs);">—</span>`}
             </td>
             <td data-label="Actions" style="text-align: right; white-space: nowrap;">
               ${
                 isForeign
-                  ? `<span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: 11px; color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 2px 6px; border-radius: 4px;">🔒 Read-only</span>`
+                  ? `<span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 2px 6px; border-radius: 4px;">🔒 Read-only</span>`
                   : `<div style="display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end;">
-                    <button type="button" class="btn-secondary" style="padding: 3px 8px; font-size: 11px;" data-action="edit-facility" data-fac-id="${escapeHtml(f.id)}" title="Edit Facility">✏️ Edit</button>
-                    <button type="button" class="btn-danger" style="padding: 3px 8px; font-size: 11px;" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility">🗑️ Delete</button>
+                    <button type="button" class="btn-secondary" style="padding: 3px 8px; font-size: var(--font-size-xs);" data-action="edit-facility" data-fac-id="${escapeHtml(f.id)}" title="Edit Facility">✏️ Edit</button>
+                    <button type="button" class="btn-danger" style="padding: 3px 8px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility">🗑️ Delete</button>
                   </div>`
               }
             </td>
@@ -1172,7 +1172,7 @@ export function renderAddressSuggestions(items, query) {
       (item, idx) => `
     <div class="address-suggestion-item" data-idx="${idx}" onclick="selectAddressSuggestion(${idx})" style="padding: 8px 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px;">
       <div style="font-weight: 600; color: var(--text-main);">${escapeHtml(item.primaryDisplay || item.street)}</div>
-      <div style="font-size: 10.5px; color: var(--text-dim); margin-top: 2px;">${escapeHtml([item.city, item.state, item.zip].filter(Boolean).join(", "))} <span style="opacity: 0.6;">(${escapeHtml(item.source)})</span></div>
+      <div style="font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">${escapeHtml([item.city, item.state, item.zip].filter(Boolean).join(", "))} <span style="opacity: 0.6;">(${escapeHtml(item.source)})</span></div>
     </div>
   `
     )
@@ -2698,10 +2698,10 @@ export function showZoneBadgeHover(event, type, code, facId) {
       <div class="zone-tooltip-title">${meta.icon} ${escapeHtml(meta.title)}</div>
       <span class="zone-tooltip-chip" style="background: ${meta.bg}; color: ${meta.color}; border: 1px solid ${meta.border};">${escapeHtml(code)}</span>
     </div>
-    <div style="font-weight: 600; font-size: 11.5px; color: #f8fafc; margin-bottom: 4px;">${escapeHtml(formatted)}</div>
+    <div style="font-weight: 600; font-size: var(--font-size-xs); color: #f8fafc; margin-bottom: 4px;">${escapeHtml(formatted)}</div>
     <div class="zone-tooltip-desc">${escapeHtml(meta.desc)}</div>
     <div class="zone-tooltip-services">
-      <div style="font-size: 10px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; margin-bottom: 2px;">Services Utilizing This Code:</div>
+      <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-dim); text-transform: uppercase; margin-bottom: 2px;">Services Utilizing This Code:</div>
       ${meta.services
         .map(
           (s) => `
@@ -2770,7 +2770,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
   body.innerHTML = `
     <div class="zone-detail-code-banner" style="background: ${meta.bg}; border-color: ${meta.border};">
       <div>
-        <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: ${meta.color}; margin-bottom: 2px;">Active Operational Code</div>
+        <div style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 700; color: ${meta.color}; margin-bottom: 2px;">Active Operational Code</div>
         <div class="zone-detail-code-pill" style="color: ${meta.color};">${escapeHtml(code)}</div>
         <div style="font-size: 12.5px; font-weight: 600; color: #f8fafc; margin-top: 2px;">${escapeHtml(formatted)}</div>
       </div>
@@ -2818,7 +2818,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
       ${
         docUrl
           ? `
-        <a href="${escapeHtml(docUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 11.5px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none;">
+        <a href="${escapeHtml(docUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 6px 12px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none;">
           🌐 View on NOAA / weather.gov ↗
         </a>
       `

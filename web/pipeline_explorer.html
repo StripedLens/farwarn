@@ -20,6 +20,73 @@
       --text-main: #f8fafc;
       --text-muted: #94a3b8;
       --text-dim: #64748b;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-size-xs: 12px;
+    }
+
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("/fonts/inter-latin-400-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url("/fonts/inter-latin-500-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("/fonts/inter-latin-600-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("/fonts/inter-latin-700-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "JetBrains Mono";
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "JetBrains Mono";
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url("/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "JetBrains Mono";
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url("/fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "JetBrains Mono";
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url("/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
     }
 
     * {
@@ -31,7 +98,7 @@
     body {
       background-color: var(--bg-dark);
       color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: var(--font-sans);
       overflow: hidden;
       width: 100vw;
       height: 100vh;
@@ -61,7 +128,7 @@
       background: rgba(16, 185, 129, 0.15);
       color: var(--accent-green);
       border: 1px solid var(--accent-green);
-      font-size: 11px;
+      font-size: var(--font-size-xs);
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 999px;
@@ -72,7 +139,7 @@
       background: rgba(56, 189, 248, 0.15);
       color: #38bdf8;
       border: 1px solid rgba(56, 189, 248, 0.4);
-      font-size: 11px;
+      font-size: var(--font-size-xs);
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 999px;
@@ -240,7 +307,7 @@
     }
 
     .drawer-section h4 {
-      font-size: 11px;
+      font-size: var(--font-size-xs);
       font-weight: 700;
       color: var(--text-dim);
       text-transform: uppercase;
@@ -280,14 +347,14 @@
     }
 
     .user-control-banner-text {
-      font-size: 11.5px;
+      font-size: var(--font-size-xs);
       color: #fef3c7;
       line-height: 1.4;
     }
 
     .tag-pill {
       display: inline-block;
-      font-size: 11px;
+      font-size: var(--font-size-xs);
       padding: 3px 8px;
       border-radius: 4px;
       background: rgba(59, 130, 246, 0.15);
@@ -313,7 +380,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 14px 18px;
-      font-size: 11px;
+      font-size: var(--font-size-xs);
       z-index: 5;
       display: flex;
       flex-direction: column;
@@ -346,7 +413,7 @@
       <span style="font-size: 20px;">⚡</span>
       <div>
         <h2 style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">Alert Pipeline & Ingestion Explorer</h2>
-        <div style="font-size: 11px; color: var(--text-dim);">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
+        <div style="font-size: var(--font-size-xs); color: var(--text-dim);">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
       </div>
       <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
       <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
@@ -418,7 +485,7 @@
 
     <div class="drawer-section" id="section-dispatch">
       <h4>Dispatched Notification Envelope</h4>
-      <div id="drawer-dispatch" class="drawer-field" style="font-family: monospace; font-size: 11.5px; white-space: pre-wrap;">...</div>
+      <div id="drawer-dispatch" class="drawer-field" style="font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap;">...</div>
     </div>
   </div>
 
@@ -675,12 +742,12 @@
     ];
 
     // --- CANVAS RENDERING & PAN/ZOOM ENGINE ---
-    const COL_X = [60, 390, 700, 1010, 1320];
+    const COL_X = [40, 400, 760, 1120, 1480];
     const ROW_HEIGHT = 68;
-    const NODE_WIDTH = 240;
-    const NODE_HEIGHT = 52;
+    const NODE_WIDTH = 308;
+    const NODE_HEIGHT = 56;
 
-    let scale = 0.85;
+    let scale = 0.76;
     let panX = 40;
     let panY = 20;
     let isPanning = false;
@@ -746,9 +813,9 @@
 
         const sub = document.createElementNS("http://www.w3.org/2000/svg", "text");
         sub.setAttribute("x", 14);
-        sub.setAttribute("y", 39);
+        sub.setAttribute("y", 43);
         sub.setAttribute("fill", "#94a3b8");
-        sub.setAttribute("font-size", "10px");
+        sub.setAttribute("font-size", "12px");
         sub.textContent = n.sub;
 
         g.appendChild(rect);
@@ -758,22 +825,22 @@
         // Clear, bright, elegant User-Controlled indicator icon badge (👤 USER)
         if (n.isUserControlled) {
           const badgeG = document.createElementNS("http://www.w3.org/2000/svg", "g");
-          badgeG.setAttribute("transform", `translate(${NODE_WIDTH - 58}, 8)`);
+          badgeG.setAttribute("transform", `translate(${NODE_WIDTH - 76}, 6)`);
 
           const bRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-          bRect.setAttribute("width", 50);
-          bRect.setAttribute("height", 16);
+          bRect.setAttribute("width", 68);
+          bRect.setAttribute("height", 20);
           bRect.setAttribute("rx", 4);
           bRect.setAttribute("fill", "rgba(56, 189, 248, 0.15)");
           bRect.setAttribute("stroke", "#38bdf8");
           bRect.setAttribute("stroke-width", "1");
 
           const bText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-          bText.setAttribute("x", 25);
-          bText.setAttribute("y", 11.5);
+          bText.setAttribute("x", 34);
+          bText.setAttribute("y", 14);
           bText.setAttribute("text-anchor", "middle");
           bText.setAttribute("fill", "#38bdf8");
-          bText.setAttribute("font-size", "9px");
+          bText.setAttribute("font-size", "12px");
           bText.setAttribute("font-weight", "700");
           bText.textContent = "👤 USER";
 

@@ -9,6 +9,7 @@ import '../models/facility.dart';
 import '../services/alert_store.dart';
 import '../services/database_service.dart';
 import '../services/notification_service.dart';
+import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/stitch_alert_card.dart';
@@ -250,7 +251,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   child: Text(
                     '${tierLabel.toUpperCase()} ALARM',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.7,
                       color: _onSurface,
@@ -273,7 +274,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   child: Text(
                     sourceLabel,
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
                       color: _onPrimaryFixed,
@@ -329,7 +330,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                 child: Text(
                   severityText,
                   style: const TextStyle(
-                    fontSize: 11,
+                    fontSize: AppThemeTokens.fontSizeXs,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.6,
                     color: _primaryFixed,
@@ -447,7 +448,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                     child: const Text(
                       'IMPACT',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.6,
                         color: _secondary,

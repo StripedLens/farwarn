@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../models/alert.dart';
 import '../models/facility.dart';
+import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../utils/alert_navigation.dart';
 import '../utils/triage_helpers.dart';
@@ -86,7 +87,7 @@ Future<void> showFacilityDetailSheet({
                             Text(
                               'Code: ${facility.code}',
                               style: const TextStyle(
-                                fontSize: 11,
+                                fontSize: AppThemeTokens.fontSizeXs,
                                 color: MissionControlTheme.textDim,
                               ),
                             ),
@@ -105,7 +106,7 @@ Future<void> showFacilityDetailSheet({
                       child: Text(
                         statusText,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.bold,
                           color: statusColor,
                         ),

@@ -1172,7 +1172,7 @@ export function buildFlightPopupContent(ac) {
     }
     if (closestFac && minMiles < 100) {
       nearestFacHtml = `
-        <div style="grid-column: span 2; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.12); font-size: 11px; color: #94a3b8;">
+        <div style="grid-column: span 2; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.12); font-size: var(--font-size-xs); color: #94a3b8;">
           📍 <strong>${minMiles.toFixed(1)} mi</strong> from <span style="color: #38bdf8;">${escapeHtml(closestFac.name)}</span>
         </div>
       `;
@@ -1310,8 +1310,8 @@ export function updateFlightPanelUI() {
               <span style="color: ${altColor}; font-size: 12px;">✈️</span>
               <span>${escapeHtml(ac.callsign || ac.hex)}</span>
               ${ac.type ? `<span class="flight-item-type">${escapeHtml(ac.type)}</span>` : ""}
-              ${ac.emergency ? '<span style="color: #ef4444; font-weight: 800; font-size: 9px;">🚨 7700</span>' : ""}
-              ${ac.military ? '<span style="color: #f59e0b; font-weight: 800; font-size: 9px;">MIL</span>' : ""}
+              ${ac.emergency ? '<span style="color: #ef4444; font-weight: 800; font-size: var(--font-size-xs);">🚨 7700</span>' : ""}
+              ${ac.military ? '<span style="color: #f59e0b; font-weight: 800; font-size: var(--font-size-xs);">MIL</span>' : ""}
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
               <span class="flight-item-alt" style="color: ${altColor};">
@@ -1325,7 +1325,7 @@ export function updateFlightPanelUI() {
           })
           .join("")
       : `
-      <div style="color: var(--text-dim); text-align: center; padding: 16px; font-size: 11px;">
+      <div style="color: var(--text-dim); text-align: center; padding: 16px; font-size: var(--font-size-xs);">
         ${emptyMsg}
         ${!fState.showAll && (fState.searchChips.length > 0 || fState.textFilter) ? '<br><button class="btn-flight-action" style="margin-top: 6px;" data-click-action="resetFlightFilters">Reset Filters</button>' : ""}
       </div>
@@ -1462,15 +1462,15 @@ export function updateFlightPanelUI() {
     <!-- Body -->
     <div class="flight-panel-body">
       <div class="flight-mode-bar" style="background: rgba(15, 23, 42, 0.6); padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.15); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-        <label style="display: flex; align-items: center; gap: 7px; cursor: ${isZoomPast8 ? "not-allowed" : "pointer"}; font-size: 11.5px; font-weight: 700; color: #f1f5f9; user-select: none;">
+        <label style="display: flex; align-items: center; gap: 7px; cursor: ${isZoomPast8 ? "not-allowed" : "pointer"}; font-size: var(--font-size-xs); font-weight: 700; color: #f1f5f9; user-select: none;">
           <input type="checkbox" id="chk-flight-show-all" ${fState.showAll ? "checked" : ""} ${isZoomPast8 ? "disabled" : ""} data-change-action="toggleFlightShowAll" style="cursor: pointer; width: 15px; height: 15px; accent-color: #38bdf8;">
           <span>🌐 Show All Flights</span>
         </label>
         <div style="display: flex; align-items: center; gap: 6px;">
-          <span id="flight-zoom-hint" style="font-size: 10px; color: #f59e0b; display: ${isZoomPast8 ? "inline" : "none"}; font-weight: 600;" title="Zoom into level 8 or closer to view all flights">
+          <span id="flight-zoom-hint" style="font-size: var(--font-size-xs); color: #f59e0b; display: ${isZoomPast8 ? "inline" : "none"}; font-weight: 600;" title="Zoom into level 8 or closer to view all flights">
             ⚠️ Zoom in to level 8+
           </span>
-          <button type="button" class="btn-flight-action ${fState.settingsOpen ? "active" : ""}" id="btn-flight-mode-radius" data-click-action="toggleFlightSettingsTray" title="Configure coverage radius and display settings" style="padding: 2px 6px; font-size: 10.5px;">
+          <button type="button" class="btn-flight-action ${fState.settingsOpen ? "active" : ""}" id="btn-flight-mode-radius" data-click-action="toggleFlightSettingsTray" title="Configure coverage radius and display settings" style="padding: 2px 6px; font-size: var(--font-size-xs);">
             ⚙️ ${fState.radiusNm} NM
           </button>
         </div>
@@ -1478,23 +1478,23 @@ export function updateFlightPanelUI() {
 
       <div id="flight-settings-tray" style="display: ${fState.settingsOpen ? "flex" : "none"}; flex-direction: column; gap: 9px; background: rgba(8, 14, 26, 0.9); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px;">
         <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-          <span style="font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">⚙️ Flight Layer Settings</span>
-          <span style="font-size: 10.5px; color: #94a3b8; cursor: pointer;" data-click-action="toggleFlightSettingsTray">✕ Close</span>
+          <span style="font-size: var(--font-size-xs); font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">⚙️ Flight Layer Settings</span>
+          <span style="font-size: var(--font-size-xs); color: #94a3b8; cursor: pointer;" data-click-action="toggleFlightSettingsTray">✕ Close</span>
         </div>
         <div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 11px; font-weight: 600; color: #cbd5e1;">Coverage Radius:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: #cbd5e1;">Coverage Radius:</span>
             <span id="flight-panel-radius-badge" class="panel-badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8;">${fState.radiusNm} NM</span>
           </div>
           <input type="range" id="flight-panel-radius-slider" min="25" max="250" step="25" value="${fState.radiusNm}" data-input-action="setFlightRadius" class="mini-slider" style="width: 100%; accent-color: #38bdf8;">
-          <div style="display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text-dim); margin-top: 2px;">
+          <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
             <span>25 NM (Local)</span>
             <span>150 NM (Standard)</span>
             <span>250 NM (Max)</span>
           </div>
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06);">
-          <span style="font-size: 11px; font-weight: 600; color: #e2e8f0;">Auto-Refresh Airspace (10s):</span>
+          <span style="font-size: var(--font-size-xs); font-weight: 600; color: #e2e8f0;">Auto-Refresh Airspace (10s):</span>
           <label class="switch-toggle">
             <input type="checkbox" id="chk-flight-panel-refresh" ${fState.autoRefresh ? "checked" : ""} data-change-action="toggleFlightAutoRefreshChecked">
             <span class="switch-slider"></span>
@@ -1502,7 +1502,7 @@ export function updateFlightPanelUI() {
         </div>
       </div>
 
-      <div id="flight-all-mode-banner" style="display: ${fState.showAll ? "block" : "none"}; padding: 6px 10px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); font-size: 11px; color: #38bdf8; margin-bottom: 8px;">
+      <div id="flight-all-mode-banner" style="display: ${fState.showAll ? "block" : "none"}; padding: 6px 10px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); font-size: var(--font-size-xs); color: #38bdf8; margin-bottom: 8px;">
         <span>🌐 <strong>Show All Active:</strong> Displaying all flights in viewport. Uncheck above to search or filter specific flights.</span>
       </div>
 

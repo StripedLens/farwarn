@@ -375,7 +375,7 @@ export function renderTropicalOnMap(storms) {
                 window.registerHazardLayer(spec.hazardKey, layer);
               }
               layer.bindTooltip(
-                `<strong>${escapeHtml(s.name)} — 5-Day Cone of Uncertainty</strong><br><span style="color:#94a3b8;font-size:11px;">Official NOAA NHC probable path of center</span>`,
+                `<strong>${escapeHtml(s.name)} — 5-Day Cone of Uncertainty</strong><br><span style="color:#94a3b8;font-size: var(--font-size-xs);">Official NOAA NHC probable path of center</span>`,
                 { sticky: true }
               );
             }
@@ -814,7 +814,7 @@ export async function fetchAndRenderSpaghettiModels() {
         }).addTo(spGroup);
 
         layer.bindTooltip(
-          `<strong>🍝 ${escapeHtml(spec.model)} Model</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: 10px; color: #94a3b8;">${escapeHtml(spec.modelName)} &bull; IEM / NOAA ATCF</span>`,
+          `<strong>🍝 ${escapeHtml(spec.model)} Model</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: var(--font-size-xs); color: #94a3b8;">${escapeHtml(spec.modelName)} &bull; IEM / NOAA ATCF</span>`,
           { sticky: true }
         );
         layers.push(layer);

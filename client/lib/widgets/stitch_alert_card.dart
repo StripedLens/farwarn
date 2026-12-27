@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/alert.dart';
 import '../models/facility.dart';
+import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../utils/notification_formatter.dart';
 import '../utils/triage_helpers.dart';
@@ -180,7 +181,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
     final headline = normalizeHeadlineCase(alert.headline ?? alert.areaDesc ?? '');
     final accent = MissionControlTheme.severityUrgencyColor(alert.severity);
     final countdownStyle = MissionControlTheme.monoStyle(
-      fontSize: 11,
+      fontSize: AppThemeTokens.fontSizeXs,
       color: alert.isExtreme
           ? MissionControlTheme.severitySoftFg(alert.severity)
           : MissionControlTheme.textSecondary,
@@ -219,7 +220,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                           Text(
                             '$urgency · $source',
                             style: MissionControlTheme.monoStyle(
-                              fontSize: 11,
+                              fontSize: AppThemeTokens.fontSizeXs,
                               color: accent,
                               fontWeight: FontWeight.w700,
                             ),
@@ -281,7 +282,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                           Text(
                             facCountText,
                             style: MissionControlTheme.monoStyle(
-                              fontSize: 11,
+                              fontSize: AppThemeTokens.fontSizeXs,
                               color: MissionControlTheme.textSecondary,
                               fontWeight: FontWeight.w500,
                             ),
@@ -296,7 +297,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: MissionControlTheme.monoStyle(
-                                fontSize: 11,
+                                fontSize: AppThemeTokens.fontSizeXs,
                                 color: MissionControlTheme.textSubtle,
                                 fontWeight: FontWeight.w400,
                               ),
@@ -340,7 +341,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                                       ? 'Cached (${alert.feedUnreachableMins}m offline)'
                                       : 'Cached (offline)',
                                   style: MissionControlTheme.monoStyle(
-                                    fontSize: 11,
+                                    fontSize: AppThemeTokens.fontSizeXs,
                                     color: MissionControlTheme.onUrgencyMediumSoft,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -461,7 +462,7 @@ class StitchExpandedAlertCard extends StatelessWidget {
                   child: const Text(
                     'EXPIRED',
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
                       color: MissionControlTheme.alertAmber,

@@ -645,7 +645,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
 
       let alertsListHtml = "";
       if (!hasThreats && feedSummary.isDegraded) {
-        alertsListHtml = `<div style="margin: 4px 0 6px; padding: 5px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; font-size: 11px;">⚠️ Status unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded</div>`;
+        alertsListHtml = `<div style="margin: 4px 0 6px; padding: 5px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; font-size: var(--font-size-xs);">⚠️ Status unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded</div>`;
       } else if (hasThreats) {
         alertsListHtml = `
           <div class="facility-alerts-compact-list">
@@ -791,7 +791,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
           ${
             props.description
               ? `
-            <div style="margin-top: 4px; font-size: 11px; color: var(--text-muted); max-height: 90px; overflow-y: auto; white-space: pre-wrap; background: rgba(0,0,0,0.25); padding: 5px 7px; border-radius: 4px;">
+            <div style="margin-top: 4px; font-size: var(--font-size-xs); color: var(--text-muted); max-height: 90px; overflow-y: auto; white-space: pre-wrap; background: rgba(0,0,0,0.25); padding: 5px 7px; border-radius: 4px;">
               ${escapeHtml(props.description)}
             </div>
           `
@@ -817,7 +817,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
         </div>
         <div class="card-headline">
           <span id="trop-short-${domKey}">${escapeHtml(shortText)}</span>
-          ${isLong ? `<div id="trop-full-${domKey}" style="display: none; max-height: 200px; overflow-y: auto; padding: 6px 8px; background: rgba(0,0,0,0.3); border-radius: 4px; white-space: pre-wrap; font-size: 11px; line-height: 1.45; margin-top: 5px; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.08);">${escapeHtml(fullText)}</div>` : ""}
+          ${isLong ? `<div id="trop-full-${domKey}" style="display: none; max-height: 200px; overflow-y: auto; padding: 6px 8px; background: rgba(0,0,0,0.3); border-radius: 4px; white-space: pre-wrap; font-size: var(--font-size-xs); line-height: 1.45; margin-top: 5px; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.08);">${escapeHtml(fullText)}</div>` : ""}
         </div>
         <div class="card-meta">
           <span>Basin: <strong>${escapeHtml(d.basin)}</strong></span>
@@ -1284,7 +1284,7 @@ export function renderHazardPolygons(alerts) {
             const depth = spec.alert.depthKm ? ` &bull; Depth: ${spec.alert.depthKm} km` : "";
             const timeStr = spec.alert.time ? new Date(spec.alert.time).toLocaleTimeString() : "";
             layer.bindTooltip(
-              `<strong>M${mag.toFixed(1)} Earthquake</strong><br>${escapeHtml(place)}<br><span style="color:#94a3b8;font-size:10px;">${timeStr}${depth}</span>`,
+              `<strong>M${mag.toFixed(1)} Earthquake</strong><br>${escapeHtml(place)}<br><span style="color:#94a3b8;font-size: var(--font-size-xs);">${timeStr}${depth}</span>`,
               { sticky: true }
             );
           }

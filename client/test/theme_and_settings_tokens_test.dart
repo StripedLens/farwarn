@@ -101,8 +101,9 @@ void main() {
       expect(MissionControlTheme.severitySoftBg('Severe'), MissionControlTheme.urgencyHighSoft);
       expect(MissionControlTheme.severitySoftFg('Moderate'), MissionControlTheme.onUrgencyMediumSoft);
 
+      expect(AppThemeTokens.fontFamily, 'Inter');
       final mono = MissionControlTheme.monoStyle(fontSize: 12);
-      expect(mono.fontFamily, 'monospace');
+      expect(mono.fontFamily, 'JetBrains Mono');
       expect(mono.fontFeatures, contains(const FontFeature.tabularFigures()));
     });
 

@@ -374,7 +374,7 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                         ),
                                       ],
                                     ),
-                                    subtitle: Text(cat.subtitle, style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim)),
+                                    subtitle: Text(cat.subtitle, style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim)),
                                     trailing: _tierPill(catTier, () {
                                       _pickTierSheet(
                                         title: '${cat.label} — Default Tier',
@@ -408,7 +408,7 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                       isFiltering
                                           ? '${visibleEvents.length} matching ${visibleEvents.length == 1 ? 'event' : 'events'}'
                                           : cat.subtitle,
-                                      style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+                                      style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim),
                                     ),
                                     trailing: _tierPill(catTier, () {
                                       _pickTierSheet(
@@ -447,7 +447,7 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                                 profile.eventOverrides.containsKey(ev.key)
                                                     ? 'Custom override'
                                                     : 'Inherits ${catTier.displayName}',
-                                                style: const TextStyle(fontSize: 11, color: MissionControlTheme.textDim),
+                                                style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim),
                                               ),
                                               trailing: _tierPill(
                                                 profile.eventOverrides[ev.key] ?? catTier,
