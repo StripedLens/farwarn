@@ -8860,10 +8860,28 @@ input[type="range"].mini-slider {
   letter-spacing: 0.04em;
 }
 
-.history-severity-severe {
-  background: rgba(239, 68, 68, 0.18);
+.history-severity-extreme {
+  background: var(--urgency-extreme-soft);
   border: 1px solid rgba(239, 68, 68, 0.45);
-  color: #fca5a5;
+  color: var(--urgency-extreme-soft-fg);
+}
+
+.history-severity-severe {
+  background: var(--urgency-high-soft);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  color: var(--urgency-high-soft-fg);
+}
+
+.history-severity-moderate {
+  background: var(--urgency-medium-soft);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: var(--urgency-medium-soft-fg);
+}
+
+.history-severity-minor {
+  background: var(--urgency-subtle-soft);
+  border: 1px solid rgba(100, 116, 139, 0.45);
+  color: var(--urgency-subtle-soft-fg);
 }
 
 .history-col-location {

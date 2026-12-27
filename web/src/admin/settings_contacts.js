@@ -4,6 +4,7 @@
 // methods (Email, Telegram, WhatsApp, Signal) with per-level checkboxes and collapsed
 // "Disabled by admin" state when unavailable.
 
+import { ALERT_TIERS } from "../core/alert_tiers.js";
 import { escapeHtml } from "../core/utils.js";
 import { LEVEL_META, LEVEL_ORDER, renderHelpTrigger } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
@@ -16,10 +17,10 @@ const METHODS = [
 ];
 
 const LOCAL_OS_CHANNELS = [
-  { tier: "critical", text: "Critical · Attention Tone" },
-  { tier: "urgent", text: "Urgent · Heads-Up" },
-  { tier: "standard", text: "Standard · Double Ping" },
-  { tier: "subtle", text: "Notice · Silent Shade" }
+  { tier: "critical", text: `${ALERT_TIERS.critical.label} · Attention Tone` },
+  { tier: "urgent", text: `${ALERT_TIERS.urgent.label} · Heads-Up` },
+  { tier: "standard", text: `${ALERT_TIERS.standard.label} · Double Ping` },
+  { tier: "subtle", text: `${ALERT_TIERS.subtle.label} · Silent Shade` }
 ];
 
 const DEVICE_ICONS = Object.freeze({

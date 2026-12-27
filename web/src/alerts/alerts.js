@@ -25,6 +25,7 @@ import { isAlertDisabledOnMap, isTropicalDisabledOnMap } from "../map/map.js";
 import { focusAlert, handleMapPointClick, renderHazardPolygons } from "../map/polygons.js";
 import { renderFacilityMarkers } from "../map/facilities.js";
 import { loadTropicalModule, getLoadedTropicalModule } from "../core/lazy.js";
+import { getAlertTierInfo as getSharedAlertTierInfo } from "../core/alert_tiers.js";
 import { renderTelemetrySectionsHtml } from "./telemetry.js";
 
 let lastAlertsEtag = null;
@@ -1026,11 +1027,7 @@ export function bindAlertSidebarDelegation(container) {
 }
 
 function getAlertTierInfo(severity) {
-  const s = String(severity || "moderate").toLowerCase();
-  if (s === "extreme") return { tier: "CRITICAL", cls: "extreme" };
-  if (s === "severe") return { tier: "URGENT", cls: "severe" };
-  if (s === "moderate") return { tier: "STANDARD", cls: "moderate" };
-  return { tier: "NOTICE", cls: "minor" };
+  return getSharedAlertTierInfo(severity);
 }
 
 function getAlertSourceLabel(source) {
@@ -1653,7 +1650,7 @@ export function showAlertDetailModal(alertId) {
           }
           ${alert.headline ? `<p class="alert-detail-headline">${escapeHtml(alert.headline)}</p>` : ""}
           <div class="alert-detail-chips">
-            <span class="alert-meta-chip">Severity: <strong>${escapeHtml(alert.severity || "Unknown")}</strong></span>
+            <span class="alert-meta-chip">CAP Severity: <strong>${escapeHtml(alert.severity || "Unknown")}</strong></span>
             <span class="alert-meta-chip">Certainty: <strong>${escapeHtml(alert.certainty || "Unknown")}</strong></span>
             <span class="alert-meta-chip">Urgency: <strong>${escapeHtml(alert.urgency || "Unknown")}</strong></span>
           </div>

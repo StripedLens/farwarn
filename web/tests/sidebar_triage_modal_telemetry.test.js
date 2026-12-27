@@ -5,6 +5,13 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, "../..");
 
 class MockClassList {
   constructor(initial = "") {
@@ -226,6 +233,9 @@ const {
   focusFacilityFromDetailModal,
   resetAlertRenderState
 } = await import("../src/alerts/alerts.js");
+const { ALERT_TIERS, ALERT_TIER_ORDER, getAlertTierInfo, resolveAlertTier } = await import(
+  "../src/core/alert_tiers.js"
+);
 const { formatTelemetryLabel, formatTelemetryValue, partitionAlertTelemetry, renderTelemetrySectionsHtml } =
   await import("../src/alerts/telemetry.js");
 
@@ -335,6 +345,13 @@ test("renderAlertSidebar sorts inland & marine alerts severity-first and filters
     "marine:a-marine-ext",
     "marine:a-marine-mod"
   ]);
+
+  // Cards display unified operational tier labels (CRITICAL, URGENT, STANDARD, NOTICE)
+  assert.match(listEl.children[1].innerHTML, /class="alert-tier-label extreme">CRITICAL</);
+  assert.match(listEl.children[2].innerHTML, /class="alert-tier-label severe">URGENT</);
+  assert.match(listEl.children[3].innerHTML, /class="alert-tier-label minor">NOTICE</);
+  assert.match(listEl.children[5].innerHTML, /class="alert-tier-label extreme">CRITICAL</);
+  assert.match(listEl.children[6].innerHTML, /class="alert-tier-label moderate">STANDARD</);
 
   // Facility dropdown populated from tracked facilities with active alerts
   const facSelect = document.getElementById("alert-facility-filter");
@@ -481,6 +498,8 @@ test("showAlertDetailModal renders GDELT relatedArticles safely with zero [objec
   const contentHtml = document.getElementById("alert-detail-content").innerHTML;
 
   assert.doesNotMatch(contentHtml, /\[object Object\]/);
+  assert.match(contentHtml, /class="alert-tier-label severe">URGENT</);
+  assert.match(contentHtml, /CAP Severity: <strong>Severe<\/strong>/);
   assert.match(contentHtml, /Related Articles \(3\)/);
   assert.match(contentHtml, /https:\/\/greenvillenews\.example\/story\/substation-fault/);
   assert.match(contentHtml, /WYFF 4 Upstate/);
@@ -506,4 +525,38 @@ test("showAlertDetailModal renders GDELT relatedArticles safely with zero [objec
   focusFacilityFromDetailModal("fac-gvl");
   assert.equal(document.getElementById("modal-alert-detail").style.display, "none");
   assert.deepEqual(setViewArgs, [[34.8526, -82.394], 15, { animate: true }]);
+});
+
+test("shared alert tier taxonomy maps CAP severities to unified operational labels and matches web/index.html filter chips", () => {
+  assert.deepEqual([...ALERT_TIER_ORDER], ["critical", "urgent", "standard", "subtle"]);
+  assert.equal(ALERT_TIERS.critical.label, "Critical");
+  assert.equal(ALERT_TIERS.urgent.label, "Urgent");
+  assert.equal(ALERT_TIERS.standard.label, "Standard");
+  assert.equal(ALERT_TIERS.subtle.label, "Notice");
+
+  assert.deepEqual(getAlertTierInfo("Extreme"), {
+    tier: "CRITICAL",
+    cls: "extreme",
+    label: "Critical",
+    key: "critical"
+  });
+  assert.deepEqual(getAlertTierInfo("Severe"), { tier: "URGENT", cls: "severe", label: "Urgent", key: "urgent" });
+  assert.deepEqual(getAlertTierInfo("Moderate"), {
+    tier: "STANDARD",
+    cls: "moderate",
+    label: "Standard",
+    key: "standard"
+  });
+  assert.deepEqual(getAlertTierInfo("Minor"), { tier: "NOTICE", cls: "minor", label: "Notice", key: "subtle" });
+  assert.deepEqual(getAlertTierInfo(""), { tier: "STANDARD", cls: "moderate", label: "Standard", key: "standard" });
+  assert.deepEqual(getAlertTierInfo("Unknown"), { tier: "NOTICE", cls: "minor", label: "Notice", key: "subtle" });
+  assert.equal(resolveAlertTier(""), null);
+  assert.equal(resolveAlertTier("Unknown"), null);
+
+  const html = fs.readFileSync(path.join(REPO_ROOT, "web", "index.html"), "utf8");
+  assert.match(html, /data-severity="all"[^>]*aria-pressed="true"[^>]*>All<\/button>/);
+  assert.match(html, /data-severity="extreme"[^>]*aria-pressed="false"[^>]*>Critical<\/button>/);
+  assert.match(html, /data-severity="severe"[^>]*aria-pressed="false"[^>]*>Urgent<\/button>/);
+  assert.match(html, /data-severity="moderate"[^>]*aria-pressed="false"[^>]*>Standard<\/button>/);
+  assert.match(html, /data-severity="minor"[^>]*aria-pressed="false"[^>]*>Notice<\/button>/);
 });

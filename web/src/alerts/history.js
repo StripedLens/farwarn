@@ -5,6 +5,7 @@
 
 import { state } from "../core/state.js";
 import { apiRequest } from "../core/api.js";
+import { resolveAlertTier } from "../core/alert_tiers.js";
 import { escapeHtml } from "../core/utils.js";
 
 const PAGE_LIMIT = 25;
@@ -154,14 +155,10 @@ function renderOutcomeBadge(entry) {
   return `<span class="history-badge history-badge-suppressed"><span class="history-dot"></span>Suppressed (Mobile Tier Off)</span>`;
 }
 
-function renderSeverityTag(severity) {
-  const norm = String(severity || "")
-    .trim()
-    .toUpperCase();
-  if (norm === "EXTREME" || norm === "SEVERE") {
-    return `<span class="history-severity-tag history-severity-severe">${escapeHtml(norm)}</span>`;
-  }
-  return "";
+export function renderSeverityTag(severity) {
+  const tier = resolveAlertTier(severity);
+  if (!tier) return "";
+  return `<span class="history-severity-tag ${escapeHtml(tier.historyCls)}">${escapeHtml(tier.badge)}</span>`;
 }
 
 function renderExpandedDrawer(entry) {
