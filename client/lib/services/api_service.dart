@@ -15,6 +15,7 @@ import '../models/alert_tier.dart';
 import '../models/notification_history.dart';
 import 'auth_service.dart';
 import 'database_service.dart';
+import 'json_compute_workers.dart';
 import 'notification_service.dart';
 import 'secure_token_storage.dart';
 
@@ -419,7 +420,17 @@ class ApiService {
   }
 
   /// Syncs mission catalog into local SQLite
-  static Future<bool> syncCatalog() async {
+  static Future<bool> syncCatalog({
+    http.Client? client,
+    Future<Map<String, String>> Function()? headersBuilder,
+    String? baseUrlOverride,
+    Future<void> Function(
+      MissionCatalog catalog, {
+      List<Map<String, dynamic>>? facilityRows,
+      List<Map<String, dynamic>>? groupRows,
+    })? saveCatalog,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     if (syncCatalogOverride != null) {
       final synced = await syncCatalogOverride!();
       if (synced) {
@@ -428,11 +439,21 @@ class ApiService {
       return synced;
     }
     try {
-      final res = await _sendRequest('GET', '/api/sync/catalog', timeout: const Duration(seconds: 15));
+      final res = await _sendRequest(
+        'GET',
+        '/api/sync/catalog',
+        client: client,
+        headersBuilder: headersBuilder,
+        baseUrlOverride: baseUrlOverride,
+        timeout: timeout,
+      );
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        final catalog = MissionCatalog.fromJson(data);
-        await DatabaseService.instance.saveCatalog(catalog);
+        final prepared = await compute(parseCatalogSyncPayload, res.body);
+        await (saveCatalog ?? DatabaseService.instance.saveCatalog)(
+          prepared.catalog,
+          facilityRows: prepared.facilityRows,
+          groupRows: prepared.groupRows,
+        );
         catalogRevision.value++;
         return true;
       }
@@ -828,39 +849,23 @@ class ApiService {
         List<AlertResolution> parsedResolutions = const [];
         FeedStatusSnapshot? parsedFeedStatus;
         try {
-          final decoded = jsonDecode(res.body);
-          if (decoded is! Map) {
+          final workResult = await compute(
+            parseAlertsFetchPayload,
+            AlertsFetchWorkRequest(
+              responseBody: res.body,
+              referenceTime: referenceTime,
+            ),
+          );
+          if (workResult.hasParseError) {
             return await buildFallback(
               failureCategory: AlertFetchFailureKind.parse,
-              errorMessage: 'Received an invalid alert payload from the server.',
+              errorMessage: workResult.parseErrorMessage!,
               statusCode: res.statusCode,
             );
           }
-          final rawAlerts = decoded['alerts'];
-          if (rawAlerts != null && rawAlerts is! List) {
-            return await buildFallback(
-              failureCategory: AlertFetchFailureKind.parse,
-              errorMessage: 'Received an invalid alert list from the server.',
-              statusCode: res.statusCode,
-            );
-          }
-          parsed = (rawAlerts as List? ?? const [])
-              .map((a) => HazardAlert.fromJson(Map<String, dynamic>.from(a as Map)))
-              .where((a) => !a.isExpiredAt(referenceTime))
-              .toList();
-          final rawResolutions = decoded['recentResolutions'];
-          if (rawResolutions is List) {
-            parsedResolutions = rawResolutions
-                .whereType<Map>()
-                .map((r) => AlertResolution.fromJson(Map<String, dynamic>.from(r)))
-                .toList();
-          }
-          final rawFeedStatus = decoded['feedStatus'];
-          if (rawFeedStatus is Map) {
-            parsedFeedStatus = FeedStatusSnapshot.fromJson(
-              Map<String, dynamic>.from(rawFeedStatus),
-            );
-          }
+          parsed = workResult.alerts;
+          parsedResolutions = workResult.recentResolutions;
+          parsedFeedStatus = workResult.feedStatus;
         } on FormatException {
           return await buildFallback(
             failureCategory: AlertFetchFailureKind.parse,

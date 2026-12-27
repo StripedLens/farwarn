@@ -264,8 +264,32 @@ class AlertStore extends ChangeNotifier {
         a.feedStale == b.feedStale &&
         a.feedUnreachableMins == b.feedUnreachableMins &&
         _areStringListsEqual(a.affectedFacilityIds, b.affectedFacilityIds) &&
-        _areJsonValuesEqual(a.geometry, b.geometry) &&
-        _areJsonValuesEqual(a.telemetry, b.telemetry);
+        _areFieldPayloadsEqual(
+          a.geometry,
+          b.geometry,
+          a.geometryDigest,
+          b.geometryDigest,
+        ) &&
+        _areFieldPayloadsEqual(
+          a.telemetry,
+          b.telemetry,
+          a.telemetryDigest,
+          b.telemetryDigest,
+        );
+  }
+
+  static bool _areFieldPayloadsEqual(
+    Map<String, dynamic>? valueA,
+    Map<String, dynamic>? valueB,
+    String? digestA,
+    String? digestB,
+  ) {
+    if (digestA != null && digestB != null) {
+      return digestA == digestB;
+    }
+    if (identical(valueA, valueB)) return true;
+    if (valueA == null || valueB == null) return valueA == valueB;
+    return _areJsonValuesEqual(valueA, valueB);
   }
 
   static bool _areStringListsEqual(List<String> a, List<String> b) {

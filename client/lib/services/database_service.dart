@@ -13,6 +13,7 @@ import '../models/facility.dart';
 import '../models/alert.dart';
 import '../models/catalog.dart';
 import '../models/group.dart';
+import 'json_compute_workers.dart';
 
 class DatabaseService {
   static final DatabaseService instance = DatabaseService._internal();
@@ -170,7 +171,11 @@ class DatabaseService {
   }
 
   // --- CATALOG SYNC (High-performance SQLite batch operations for 10,000+ facilities) ---
-  Future<void> saveCatalog(MissionCatalog catalog) async {
+  Future<void> saveCatalog(
+    MissionCatalog catalog, {
+    List<Map<String, dynamic>>? facilityRows,
+    List<Map<String, dynamic>>? groupRows,
+  }) async {
     if (kIsWeb) {
       _webFacilities
         ..clear()
@@ -184,24 +189,27 @@ class DatabaseService {
       _webMeta['last_sync_time'] = DateTime.now().toIso8601String();
       return;
     }
+    final rowsToInsert =
+        facilityRows ?? catalog.facilities.map((f) => f.toMap()).toList(growable: false);
+    final groupRowsToInsert =
+        groupRows ?? catalog.groups.map((g) => g.toMap()).toList(growable: false);
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('facilities');
       const chunkSize = 500;
-      for (var i = 0; i < catalog.facilities.length; i += chunkSize) {
-        final end = (i + chunkSize < catalog.facilities.length) ? i + chunkSize : catalog.facilities.length;
-        final chunk = catalog.facilities.sublist(i, end);
+      for (var i = 0; i < rowsToInsert.length; i += chunkSize) {
+        final end = (i + chunkSize < rowsToInsert.length) ? i + chunkSize : rowsToInsert.length;
         final facBatch = txn.batch();
-        for (final f in chunk) {
-          facBatch.insert('facilities', f.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+        for (var j = i; j < end; j++) {
+          facBatch.insert('facilities', rowsToInsert[j], conflictAlgorithm: ConflictAlgorithm.replace);
         }
         await facBatch.commit(noResult: true);
       }
 
       await txn.delete('facility_groups');
       final groupBatch = txn.batch();
-      for (final g in catalog.groups) {
-        groupBatch.insert('facility_groups', g.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      for (final row in groupRowsToInsert) {
+        groupBatch.insert('facility_groups', row, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await groupBatch.commit(noResult: true);
 
@@ -332,16 +340,25 @@ class DatabaseService {
     bool includeExpired = false,
   }) async {
     final referenceTime = now ?? DateTime.now();
-    List<HazardAlert> alerts;
     if (kIsWeb) {
-      alerts = List<HazardAlert>.from(_webAlerts);
-    } else {
-      final db = await database;
-      final rows = await db.query('cached_alerts', orderBy: 'effective DESC');
-      alerts = rows.map((r) => HazardAlert.fromMap(r)).toList();
+      final alerts = List<HazardAlert>.from(_webAlerts);
+      if (includeExpired) return alerts;
+      return alerts.where((a) => !a.isExpiredAt(referenceTime)).toList();
     }
-    if (includeExpired) return alerts;
-    return alerts.where((a) => !a.isExpiredAt(referenceTime)).toList();
+    final db = await database;
+    final rows = await db.query('cached_alerts', orderBy: 'effective DESC');
+    if (rows.isEmpty) return <HazardAlert>[];
+    final sendableRows = rows
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList(growable: false);
+    return await compute(
+      decodeCachedAlertRows,
+      CachedAlertsWorkRequest(
+        rows: sendableRows,
+        referenceTime: referenceTime,
+        includeExpired: includeExpired,
+      ),
+    );
   }
 
   Future<HazardAlert?> getCachedAlertById(String id) async {
