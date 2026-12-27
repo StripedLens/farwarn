@@ -24,6 +24,7 @@
     "audit:api-docs": "node scripts/audit-api-docs.mjs",
     "check:config": "node scripts/check-config.mjs",
     "check:env-docs": "node scripts/check-config.mjs --docs-only",
+    "check:client-version": "node scripts/check-client-version.mjs",
     "dev:web": "npx serve web -p 3000",
     "setup": "node scripts/sync-ui.mjs && node scripts/setup.mjs",
     "deploy": "node scripts/deploy.mjs",

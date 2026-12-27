@@ -14,6 +14,11 @@ import {
   runBiomeChecks,
   validateRulesetTemplates
 } from "../../scripts/verify.mjs";
+import {
+  parsePubspecVersion,
+  parseUpdateServiceFallback,
+  checkClientVersionParity
+} from "../../scripts/check-client-version.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -30,6 +35,7 @@ const DESIGN_TOKENS_FILE = path.join(REPO_ROOT, "shared", "design-tokens.json");
 const BUMP_VERSION_SCRIPT = path.join(REPO_ROOT, "scripts", "bump-version.mjs");
 const DEPLOY_SCRIPT = path.join(REPO_ROOT, "scripts", "deploy.mjs");
 const CHECK_CONFIG_SCRIPT = path.join(REPO_ROOT, "scripts", "check-config.mjs");
+const CHECK_CLIENT_VERSION_SCRIPT = path.join(REPO_ROOT, "scripts", "check-client-version.mjs");
 
 function createTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -57,6 +63,7 @@ function createVerifyFixture({
   domAuditCode = "process.exit(0);\n",
   cssAuditCode = "process.exit(0);\n",
   workflowTimeoutAuditCode = "console.log('workflow timeouts ok');\n",
+  clientVersionCheckCode = "console.log('client version ok');\n",
   extraTests = {}
 } = {}) {
   const dir = createTempDir("nws-verify-fixture-");
@@ -68,6 +75,7 @@ function createVerifyFixture({
   writeFile(dir, "scripts/audit-outbound-fetch.mjs", "console.log('outbound fetch ok');\n");
   writeFile(dir, "scripts/audit-workflow-timeouts.mjs", workflowTimeoutAuditCode);
   writeFile(dir, "scripts/check-config.mjs", "console.log('env docs ok');\n");
+  writeFile(dir, "scripts/check-client-version.mjs", clientVersionCheckCode);
   writeFile(dir, "scripts/audit-utils.mjs", fs.readFileSync(AUDIT_UTILS_SCRIPT, "utf8"));
   writeFile(dir, "scripts/run-tests.mjs", fs.readFileSync(RUN_TESTS_SCRIPT, "utf8"));
   writeFile(
@@ -1939,4 +1947,127 @@ test("verify.mjs --check-ruleset-drift: fails strictly by default and warns with
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("check-client-version.mjs: passes on repository HEAD and parses valid pubspec/update_service metadata", () => {
+  const result = runNodeScript(CHECK_CLIENT_VERSION_SCRIPT, REPO_ROOT);
+  assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /Client version parity passed/);
+
+  const parsed = parsePubspecVersion("name: region_alerts_client\nversion: 2.0.3+4 # release\n");
+  assert.deepEqual(parsed, { raw: "2.0.3+4", version: "2.0.3", build: 4, tag: "v2.0.3" });
+
+  const fallback = parseUpdateServiceFallback(
+    "static const String currentVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.0.3');\n" +
+      "static const int currentBuildNumber = int.fromEnvironment('APP_BUILD', defaultValue: 4);\n"
+  );
+  assert.deepEqual(fallback, { version: "2.0.3", build: 4 });
+});
+
+test("check-client-version.mjs: rejects malformed pubspec.yaml, version/build drift, and ignores independent version.json", () => {
+  const tmpDir = createTempDir("nws-client-version-");
+  try {
+    writeFile(tmpDir, "version.json", JSON.stringify({ version: "9.999" }));
+    writeFile(tmpDir, "client/pubspec.yaml", "name: region_alerts_client\nversion: 2.1.0+7\n");
+    writeFile(
+      tmpDir,
+      "client/lib/services/update_service.dart",
+      "class UpdateService {\n" +
+        "  static const String currentVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.1.0');\n" +
+        "  static const int currentBuildNumber = int.fromEnvironment('APP_BUILD', defaultValue: 7);\n" +
+        "}\n"
+    );
+
+    const cleanResult = checkClientVersionParity(tmpDir);
+    assert.equal(cleanResult.ok, true, `Expected parity pass despite different version.json: ${cleanResult.errors}`);
+
+    // Drift in APP_VERSION and APP_BUILD
+    writeFile(
+      tmpDir,
+      "client/lib/services/update_service.dart",
+      "class UpdateService {\n" +
+        "  static const String currentVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.0.9');\n" +
+        "  static const int currentBuildNumber = int.fromEnvironment('APP_BUILD', defaultValue: 6);\n" +
+        "}\n"
+    );
+    const driftResult = runNodeScript(CHECK_CLIENT_VERSION_SCRIPT, tmpDir);
+    assert.equal(driftResult.status, 1);
+    assert.match(driftResult.stderr, /Version drift/);
+    assert.match(driftResult.stderr, /Build number drift/);
+
+    // Invalid pubspec syntax (missing +build or zero build)
+    assert.throws(() => parsePubspecVersion("version: 2.1.0\n"), /invalid version/i);
+    assert.throws(() => parsePubspecVersion("version: 2.1+3\n"), /invalid version/i);
+    assert.throws(() => parsePubspecVersion("version: 2.1.0+0\n"), /positive integer/i);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("verify.mjs: fails with exit 1 when check-client-version.mjs fails", () => {
+  const tmpDir = createVerifyFixture({
+    clientVersionCheckCode: "console.error('client version mismatch'); process.exit(1);\n"
+  });
+  try {
+    const result = runNodeScript(VERIFY_SCRIPT, tmpDir, { ...process.env, PATH: path.dirname(process.execPath) });
+    assert.equal(result.status, 1, `Expected exit 1, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+    assert.match(result.stderr, /Verification failed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("CI/Workflow guardrails: release-android-apk.yml is tag-gated, reads pubspec.yaml, and defaults workflow_dispatch to draft", () => {
+  const workflowPath = path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml");
+  const workflow = fs.readFileSync(workflowPath, "utf8");
+
+  assert.doesNotMatch(
+    workflow,
+    /^\s*branches:\s*\[?\s*main\s*\]?/m,
+    "release-android-apk.yml must not push-trigger on main"
+  );
+  assert.match(
+    workflow,
+    /push:\s*\r?\n\s+tags:\s*\r?\n\s+-\s*["']?v\*\.\*\.\*["']?/,
+    "must trigger on v*.*.* SemVer tags"
+  );
+  assert.match(workflow, /workflow_dispatch:\s*\r?\n\s+inputs:/, "workflow_dispatch must declare inputs");
+  assert.match(
+    workflow,
+    /draft:\s*\r?\n[\s\S]*?type:\s*boolean[\s\S]*?default:\s*true/,
+    "draft input must default to true"
+  );
+  assert.match(
+    workflow,
+    /prerelease:\s*\r?\n[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/,
+    "prerelease input must default to false"
+  );
+  assert.doesNotMatch(workflow, /GITHUB_RUN_NUMBER/, "must not compute versions from GITHUB_RUN_NUMBER");
+  assert.match(
+    workflow,
+    /GITHUB_REF_NAME:\s*\$\{\{\s*github\.ref_name\s*\}\}/,
+    "must pass github.ref_name for tag validation"
+  );
+  assert.match(
+    workflow,
+    /permissions:\s*\r?\n\s+contents:\s*read/,
+    "workflow-level permissions must remain contents: read"
+  );
+  assert.match(workflow, /--build-name="\$\{APP_VERSION\}"/, "must pass APP_VERSION to --build-name");
+  assert.match(workflow, /--build-number="\$\{APP_BUILD\}"/, "must pass APP_BUILD to --build-number");
+  assert.match(workflow, /--dart-define="APP_VERSION=\$\{APP_VERSION\}"/, "must pass APP_VERSION dart-define");
+  assert.match(workflow, /--dart-define="APP_BUILD=\$\{APP_BUILD\}"/, "must pass APP_BUILD dart-define");
+  assert.match(
+    workflow,
+    /draft:\s*\$\{\{\s*github\.event_name == 'workflow_dispatch' && inputs\.draft != false\s*\}\}/,
+    "action-gh-release must pass draft flag for workflow_dispatch"
+  );
+  assert.match(
+    workflow,
+    /prerelease:\s*\$\{\{\s*github\.event_name == 'workflow_dispatch' && inputs\.prerelease == true\s*\}\}/,
+    "action-gh-release must pass prerelease flag for workflow_dispatch"
+  );
+  assert.match(workflow, /^\s*run:\s*flutter analyze\s*$/m, "must preserve strict flutter analyze");
+  assert.match(workflow, /^\s*run:\s*flutter test\s*$/m, "must preserve flutter test");
+  assert.match(workflow, /actions\/attest-build-provenance@/, "must preserve build provenance attestation");
 });

@@ -93,13 +93,14 @@ The Web Command Center is authored as **39 modular ES modules** under [`web/src/
 | `npm run audit:api-docs` | Audits `/api/*` route documentation coverage and link hygiene via `scripts/audit-api-docs.mjs` |
 | `npm run check:config` | Validates `.env` and deployment readiness via `scripts/check-config.mjs` |
 | `npm run check:env-docs` | Verifies environment variable documentation parity against `server/src/` and `mcp/` via `scripts/check-config.mjs --docs-only` |
+| `npm run check:client-version` | Verifies `client/pubspec.yaml` SemVer + build syntax and parity with `client/lib/services/update_service.dart` fallback defaults via `scripts/check-client-version.mjs` |
 | `npm run dev:web` | Serves static `web/` directory on port `3000` (`npx serve web -p 3000`) |
 | `npm run setup` | Syncs UI and runs the interactive Cloudflare installer (`scripts/setup.mjs`) |
 | `npm run deploy` | Runs terminal deployment & version bump (`scripts/deploy.mjs`) |
 | `npm start` | Syncs UI and launches standalone Node.js server (`server/src/standalone.js`) |
 
 ### Automation Utilities (`scripts/`, 21 files)
-`build-ui.mjs`, `sync-ui.mjs`, `generate-tokens.mjs`, `run-tests.mjs`, `verify.mjs`, `scan-secrets.mjs`, `setup.mjs`, `deploy.mjs`, `bump-version.mjs`, `check-config.mjs`, `env-utils.mjs`, `backup-sqlite.mjs`, `backup-kv.mjs`, `audit-handlers.mjs`, `audit-utils.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-api-docs.mjs`, `audit-outbound-fetch.mjs`, `audit-workflow-timeouts.mjs`, and `generate-alert-tones.mjs`. See [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md#8-automated-testing-verification--versioning) for standalone script usage and Flutter testing (`cd client && flutter test`).
+`build-ui.mjs`, `sync-ui.mjs`, `generate-tokens.mjs`, `run-tests.mjs`, `verify.mjs`, `scan-secrets.mjs`, `setup.mjs`, `deploy.mjs`, `bump-version.mjs`, `check-config.mjs`, `check-client-version.mjs`, `env-utils.mjs`, `backup-sqlite.mjs`, `backup-kv.mjs`, `audit-handlers.mjs`, `audit-utils.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-api-docs.mjs`, `audit-outbound-fetch.mjs`, `audit-workflow-timeouts.mjs`, and `generate-alert-tones.mjs`. See [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md#8-automated-testing-verification--versioning) for standalone script usage and Flutter testing (`cd client && flutter test`).
 
 ---
 
