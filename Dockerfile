@@ -1,6 +1,6 @@
 # Multi-Hazard Disaster Early Warning System - Docker Container
 # Stage 1: Install build dependencies (esbuild) and bundle/embed UI assets
-FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ COPY scripts/ ./scripts/
 RUN node scripts/sync-ui.mjs
 
 # Stage 2: Minimal production runtime (Zero external runtime dependencies, native node:sqlite and Web Crypto)
-FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 LABEL maintainer="Region Alerts Team"
 LABEL description="Headless on-premise runner for Region Alerts Mission Control"
