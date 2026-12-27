@@ -1,3 +1,20 @@
-# Require explicit maintainer review for CI workflows and secret-scanning configuration
+# Require explicit maintainer review for CI workflows, rulesets, and repository guardrails
 /.github/workflows/ @theamazingaustin
+/.github/CODEOWNERS @theamazingaustin
+/.github/rulesets/ @theamazingaustin
+/.github/dependabot.yml @theamazingaustin
 /.gitleaks.toml @theamazingaustin
+
+# Pre-commit hooks, linter configs, and root script/lint-staged definitions
+/.husky/ @theamazingaustin
+/biome.json @theamazingaustin
+/client/analysis_options.yaml @theamazingaustin
+/package.json @theamazingaustin
+
+# Verification, secret-scanning, test runner, UI sync, config check, and audit scripts
+/scripts/verify.mjs @theamazingaustin
+/scripts/scan-secrets.mjs @theamazingaustin
+/scripts/run-tests.mjs @theamazingaustin
+/scripts/sync-ui.mjs @theamazingaustin
+/scripts/check-config.mjs @theamazingaustin
+/scripts/audit-*.mjs @theamazingaustin

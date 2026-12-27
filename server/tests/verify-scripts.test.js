@@ -1629,6 +1629,65 @@ test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.to
   );
 
   const codeowners = fs.readFileSync(codeownersPath, "utf8");
+  const codeownersEntries = codeowners
+    .split(/\r?\n/)
+    .map((line) => line.split("#")[0].trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [pattern, ...owners] = line.split(/\s+/);
+      return { pattern, owners };
+    });
+
+  const codeownersByPattern = new Map(codeownersEntries.map(({ pattern, owners }) => [pattern, owners]));
+  const requiredCodeownersPatterns = [
+    "/.github/workflows/",
+    "/.github/CODEOWNERS",
+    "/.github/rulesets/",
+    "/.github/dependabot.yml",
+    "/.gitleaks.toml",
+    "/.husky/",
+    "/biome.json",
+    "/client/analysis_options.yaml",
+    "/package.json",
+    "/scripts/verify.mjs",
+    "/scripts/scan-secrets.mjs",
+    "/scripts/run-tests.mjs",
+    "/scripts/sync-ui.mjs",
+    "/scripts/check-config.mjs",
+    "/scripts/audit-*.mjs"
+  ];
+
+  for (const requiredPattern of requiredCodeownersPatterns) {
+    const owners = codeownersByPattern.get(requiredPattern);
+    assert.ok(
+      Array.isArray(owners) && owners.some((owner) => /^@\S+/.test(owner)),
+      `CODEOWNERS must protect ${requiredPattern} with an active @ owner`
+    );
+  }
+
+  for (const { pattern, owners } of codeownersEntries) {
+    assert.ok(
+      owners.some((owner) => /^@\S+/.test(owner)),
+      `CODEOWNERS entry ${pattern} must specify at least one @ owner`
+    );
+    if (/[*?[\]]/.test(pattern)) {
+      continue;
+    }
+    const relativePath = pattern.replace(/^\/+/, "").replace(/\/+$/, "");
+    const resolvedPath = path.join(REPO_ROOT, relativePath);
+    assert.equal(
+      fs.existsSync(resolvedPath),
+      true,
+      `CODEOWNERS path ${pattern} must resolve to an existing file or directory`
+    );
+    if (pattern.endsWith("/")) {
+      assert.equal(
+        fs.statSync(resolvedPath).isDirectory(),
+        true,
+        `CODEOWNERS directory path ${pattern} must resolve to a directory`
+      );
+    }
+  }
   assert.match(codeowners, /^\/?\.github\/workflows\/\s+@\S+/m, "CODEOWNERS must protect .github/workflows/");
   assert.match(codeowners, /^\/?\.gitleaks\.toml\s+@\S+/m, "CODEOWNERS must protect .gitleaks.toml");
 
