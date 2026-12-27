@@ -172,7 +172,6 @@ const {
   resolveFacilityZones,
   resolveFacilityZonesBatch,
   queueResolveFacilityZones,
-  enrichFacilitiesBatchWithProgress,
   enrichAllFacilitiesNow,
   importCsv,
   confirmCsvImport

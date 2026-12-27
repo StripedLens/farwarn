@@ -575,27 +575,6 @@ export async function fetchNhcTropical(config, facilities = []) {
   const activeStorms = data.activeStorms || [];
   let evaluatedStorms = [];
 
-  // Compute facility cluster center
-  let centerLat = 33.8,
-    centerLon = -81.0;
-  if (facilities.length > 0) {
-    let sumLat = 0,
-      sumLon = 0,
-      count = 0;
-    for (const f of facilities) {
-      const coords = getFacilityCoords(f);
-      if (coords) {
-        sumLat += coords.lat;
-        sumLon += coords.lon;
-        count++;
-      }
-    }
-    if (count > 0) {
-      centerLat = sumLat / count;
-      centerLon = sumLon / count;
-    }
-  }
-
   const trackAtlantic = config.nhc?.trackAtlantic !== false;
   const trackEasternPacific = config.nhc?.trackEasternPacific !== false;
   const trackCentralPacific = config.nhc?.trackCentralPacific !== false;

@@ -483,7 +483,7 @@ function main() {
     console.log(
       `\n\x1b[32m✔ Complete verification passed in ${duration}s (UI Sync Checked, UI Audits Passed, API Docs Audited, Env Docs Checked, Hygiene Audited, Tests Passed, ${graftStatus}).\x1b[0m\n`
     );
-  } catch (err) {
+  } catch {
     console.error("\n\x1b[31m✖ Verification failed.\x1b[0m\n");
     process.exit(1);
   }

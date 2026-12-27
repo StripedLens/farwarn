@@ -2683,7 +2683,7 @@ export const ZONE_CODE_METADATA = {
   }
 };
 
-export function showZoneBadgeHover(event, type, code, facId) {
+export function showZoneBadgeHover(event, type, code, _facId) {
   const tooltip = document.getElementById("zone-code-tooltip");
   if (!tooltip) return;
   const meta = ZONE_CODE_METADATA[type];

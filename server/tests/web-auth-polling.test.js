@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { shouldInterceptAuthRequest, createAuthFetchWrapper } from "../../web/src/auth/interceptor.js";
 import { state } from "../../web/src/core/state.js";
 import { DIAGNOSTIC_LOGS } from "../../web/src/core/diagnostics.js";
-import { loadActiveAlerts, renderStaleFeedStatus, resetAlertsEtag } from "../../web/src/alerts/alerts.js";
+import { loadActiveAlerts, resetAlertsEtag } from "../../web/src/alerts/alerts.js";
 import {
   checkAuthAndLoad,
   refreshFirebaseTokenIfPossible,

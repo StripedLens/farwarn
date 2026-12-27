@@ -41,7 +41,6 @@ import { runWithConcurrency } from "../src/concurrency.js";
 import {
   buildUserEffectiveConfig,
   classifyAlertMobileCategory,
-  computeUnionIngestionConfig,
   DEFAULT_CONFIG,
   DEFAULT_MOBILE_ALERT_PROFILE,
   DUAL_PATH_FEED_KEYS,
@@ -49,7 +48,6 @@ import {
   getConfig,
   isAlertDisabledByConfig,
   isNotificationTriggerAllowed,
-  redactConfigSecrets,
   resolveAlertMobileTier,
   sanitizeMobileAlertProfile,
   syncFeedToggles
@@ -101,7 +99,6 @@ import {
   classifyHailDamageThreat,
   classifyTornadoDetection,
   getHailReferenceLabel,
-  isEarthquakeImpactful,
   normalizeHazardType,
   parseHailAndWindTelemetry
 } from "../src/engine/physics.js";
@@ -136,7 +133,6 @@ import { fetchAirNowAqi } from "../src/feeds/airnow.js";
 import {
   buildFacilityLocationIndex,
   buildGdeltQuery,
-  DEFAULT_GDELT_KEYWORDS,
   extractTitleStateContext,
   fetchGdeltIncidents,
   hasConflictingStateMention,
@@ -144,7 +140,7 @@ import {
   parseGoogleNewsRss,
   resolveEffectiveGdeltKeywords
 } from "../src/feeds/gdelt.js";
-import { CIVIL_EMERGENCY_CODES, fetchIpawsAlerts, parseCapXmlAlerts } from "../src/feeds/ipaws.js";
+import { fetchIpawsAlerts, parseCapXmlAlerts } from "../src/feeds/ipaws.js";
 import { _resetNdbcMapCache, fetchNdbcMapBuoys, parseNdbcLatestObsTable } from "../src/feeds/ndbc.js";
 import { fetchNhcTropical, parseKmlDisturbances } from "../src/feeds/nhc.js";
 import {
@@ -168,7 +164,7 @@ import { fetchSpcOutlooks } from "../src/feeds/spc.js";
 import { _resetTidesMapCache, _resetTidesStationCache, fetchCoOpsMapTides } from "../src/feeds/tides.js";
 import { fetchTsunamiAlerts, parseTsunamiAtomXml } from "../src/feeds/tsunami.js";
 import { fetchUsgsEarthquakes } from "../src/feeds/usgs.js";
-import { fetchWpcOutlooks, WPC_RISK_LEVELS } from "../src/feeds/wpc.js";
+import { fetchWpcOutlooks } from "../src/feeds/wpc.js";
 import { ALERT_SOUND_CATALOG, HAZARD_CATALOG } from "../src/hazard-catalog.js";
 import {
   cloudflareMetrics,
@@ -852,7 +848,6 @@ test("Hierarchy: severing cyclic parent links permits clean buildHierarchyIndex 
 // ==========================================
 test("Auth Gate: New user is pending_approval with 403 lockout", async () => {
   const storage = new MemoryStorageAdapter();
-  const env = { BOOTSTRAP_ADMIN_EMAIL: "admin@corp.local" };
 
   // Mock request with user token
   // Let's test with pre-seeded user record
@@ -1877,7 +1872,7 @@ test("Email Dispatch: Amazon SES v2 SigV4 request generation", async () => {
 
 test("Email Dispatch: Custom pluggable provider registration", async () => {
   let customCalled = false;
-  registerEmailProvider("mock-provider", async ({ from, to, subject }) => {
+  registerEmailProvider("mock-provider", async ({ to }) => {
     customCalled = true;
     return { ok: true, provider: "mock-provider", recipientCount: to.length };
   });
@@ -2295,7 +2290,7 @@ test("Email Dispatch: Amazon SES v2 includes sessionToken in SigV4 canonical hea
   let sentHeaders = null;
 
   try {
-    globalThis.fetch = async (url, options) => {
+    globalThis.fetch = async (_url, options) => {
       sentHeaders = options.headers;
       return new Response(JSON.stringify({ MessageId: "ses_msg_999" }), {
         status: 200,
@@ -4451,7 +4446,6 @@ test("Flights: normalizeAircraft handles altitude, emergency squawks, and milita
 });
 
 test("Flights: GET /api/flights rejects missing lat/lon and lookups with 400 bad_request", async () => {
-  const storage = new MemoryStorageAdapter();
   const env = { ADMIN_API_KEY: "test-admin-key" };
   const req = new Request("http://localhost/api/flights", {
     method: "GET",
@@ -4883,19 +4877,19 @@ test("Resilience: KvStorageAdapter gracefully absorbs 429 write, delete, and rea
   let kvThrewRead = false;
 
   const mockCappedKv = {
-    async get(key, type) {
+    async get(_key, _type) {
       kvThrewRead = true;
       const err = new Error("KV operation limit exceeded (HTTP 429)");
       err.status = 429;
       throw err;
     },
-    async put(key, value, opts) {
+    async put(_key, _value, _opts) {
       kvThrewWrite = true;
       const err = new Error("Daily KV write limit of 1000 reached (HTTP 429)");
       err.status = 429;
       throw err;
     },
-    async delete(key) {
+    async delete(_key) {
       kvThrewDelete = true;
       const err = new Error("Daily KV delete limit of 1000 reached (HTTP 429)");
       err.status = 429;
@@ -5566,7 +5560,7 @@ test("Scheduled & Dispatch: Disabled event types in service settings suppress re
 test("KvStorageAdapter: write deduplication skips redundant identical writes without TTL", async () => {
   let putCount = 0;
   const mockKv = {
-    async put(key, val) {
+    async put(_key, _val) {
       putCount++;
     },
     async get() {
@@ -5592,7 +5586,7 @@ test("KvStorageAdapter: write deduplication skips redundant identical writes wit
 test("Auth: clearAuthFailure skips KV delete when clientIp never had failed auth", async () => {
   let deleteCount = 0;
   const mockStorage = {
-    async delete(key) {
+    async delete(_key) {
       deleteCount++;
     },
     async get() {
@@ -5633,14 +5627,14 @@ test("Auth Brute-Force: 20 failed attempts from an attacker IP burns exactly 1 K
   let putCount = 0;
   let getCount = 0;
   const mockStorage = {
-    async put(key, val, opts) {
+    async put(_key, _val, _opts) {
       putCount++;
     },
-    async get(key) {
+    async get(_key) {
       getCount++;
       return null;
     },
-    async delete(key) {}
+    async delete(_key) {}
   };
 
   const attackerIp = "198.51.100.99";
@@ -7502,7 +7496,6 @@ test("SPC Outlooks: Day 1 convective cycle ID remains rock-solid across 0100Z up
 
 test("Scheduled: 45-minute freshness guard prevents redundant repeat reminders immediately after initial issuance", async () => {
   const mem = new MemoryStorageAdapter();
-  const env = { HAZARD_STORAGE: mem };
 
   // Set up facilities and group
   await mem.put(
@@ -7556,7 +7549,6 @@ test("Scheduled: 45-minute freshness guard prevents redundant repeat reminders i
 
 test("Scheduled: Geographic contraction triggers partial cancellation for cleared facilities while keeping continued facilities active", async () => {
   const mem = new MemoryStorageAdapter();
-  const env = { HAZARD_STORAGE: mem };
 
   const fac1 = { id: "fac-1", name: "Charleston", lat: 32.7, lon: -79.9, state: "SC", zoneUgc: "SCZ001" };
   const fac2 = { id: "fac-2", name: "Orangeburg", lat: 33.4, lon: -80.8, state: "SC", zoneUgc: "SCZ002" };
@@ -9711,7 +9703,6 @@ test("Security: non-admin push topics and email recipients are pinned server-sid
 
 test("Multi-User Scheduled Cron: Union ingestion polls once and fans out independently per user in consolidated KV", async () => {
   const storage = new MemoryStorageAdapter();
-  const env = { ALLOW_TEST_TOKENS: "true", HAZARD_STORAGE: storage, APP_URL: "https://alerts.local" };
 
   await storage.put(
     "SYSTEM_CONFIG",
@@ -11625,7 +11616,6 @@ test("Client Bootstrap Performance: checkAuthAndLoad runs 2 round-trips (6 reque
 
     // 4. Deep-linked ?tab=settings loads the unified 4-screen settings endpoints on demand;
     // ?tab=locations reuses startup data (0 extra requests)
-    const countAfterBootstrap = requestLog.length;
     globalThis.window.location.search = "?tab=settings";
     restoreUrlTab();
     await new Promise((r) => setTimeout(r, 20));
@@ -12506,7 +12496,6 @@ test("Channel Test Security: non-admin email tests reject arbitrary/comma-separa
 test("Telemetry API: reports storageMode for SQLite, KV, and Memory backends", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const { SqliteStorageAdapter } = await import("../src/storage/sqlite.js");
-  const { KvStorageAdapter } = await import("../src/storage/kv.js");
 
   const adminHeaders = { "X-Admin-Key": "admin-secret" };
 
@@ -13623,7 +13612,7 @@ test("Outbound Security: all four dynamic loopback paths fail safely with zero c
   let httpV6Hits = 0;
   let tcpHits = 0;
 
-  const httpV4Server = http.createServer((req, res) => {
+  const httpV4Server = http.createServer((_req, res) => {
     httpV4Hits++;
     res.writeHead(200);
     res.end("hit");
@@ -13634,7 +13623,7 @@ test("Outbound Security: all four dynamic loopback paths fail safely with zero c
   let httpV6Server = null;
   let httpV6Port = 18081;
   try {
-    httpV6Server = http.createServer((req, res) => {
+    httpV6Server = http.createServer((_req, res) => {
       httpV6Hits++;
       res.writeHead(200);
       res.end("hit");
@@ -13791,7 +13780,7 @@ test("Outbound Security: all four dynamic loopback paths fail safely with zero c
     let sesFetchCalls = 0;
     let capturedRedirect = null;
     try {
-      globalThis.fetch = async (url, opts) => {
+      globalThis.fetch = async (_url, opts) => {
         sesFetchCalls++;
         capturedRedirect = opts?.redirect;
         return new Response(JSON.stringify({ MessageId: "ok" }), { status: 200 });
@@ -14005,7 +13994,7 @@ test("Outbound Pinning: two-lookup DNS rebinding resolver cannot redirect SMTP, 
   const tcpPort = tcpListener.address().port;
 
   let loopbackHttpConnections = 0;
-  const httpListener = http.createServer((req, res) => {
+  const httpListener = http.createServer((_req, res) => {
     loopbackHttpConnections++;
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ ok: true }));
@@ -15760,7 +15749,7 @@ test("Frontend Polling: loadActiveAlerts sends If-None-Match, short-circuits on 
     resetAlertsEtag();
 
     let callNum = 0;
-    globalThis.fetch = async (url, opts = {}) => {
+    globalThis.fetch = async (_url, opts = {}) => {
       sentHeaders.push({ ...(opts.headers || {}) });
       callNum++;
       if (callNum === 1) {

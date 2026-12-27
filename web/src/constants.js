@@ -6,20 +6,6 @@ export const APP_VERSION = "2.125";
 
 export const MAX_DIAGNOSTIC_LOGS = 200;
 
-export const ALL_FEED_PROVIDERS = [
-  "nws",
-  "usgs",
-  "nhc",
-  "nifc",
-  "spc",
-  "airnow",
-  "space",
-  "ipaws",
-  "wpc",
-  "tsunami",
-  "gdelt"
-];
-
 import { state } from "./core/state.js";
 
 export const DROPDOWN_ALERT_CONFIG = {

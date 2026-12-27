@@ -56,10 +56,6 @@ export function loadHistoryModule() {
   return loadChunk("history", "Notification History", () => import("../alerts/history.js"));
 }
 
-export function loadFlightsModule() {
-  return loadChunk("flights", "Live Flights", () => import("../radar/flights.js"));
-}
-
 export function loadTropicalModule({ silent = false } = {}) {
   return loadChunk("tropical", "Tropical Storm Overlay", () => import("../radar/tropical.js"), { silent });
 }

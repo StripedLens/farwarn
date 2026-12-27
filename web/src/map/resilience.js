@@ -1,7 +1,6 @@
 // web/src/map/resilience.js
 // Map Resilience Status Bar, debounced tile error tracker, and Leaflet CDN fallback banner.
 
-import { state } from "../core/state.js";
 import { escapeHtml } from "../core/utils.js";
 import { logDiagnostic } from "../core/diagnostics.js";
 

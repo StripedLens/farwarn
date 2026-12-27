@@ -4,7 +4,7 @@
 import { state } from "../core/state.js";
 import { bindDelegatedContainer } from "../core/delegation.js";
 import { ALERT_TYPE_DEFINITIONS, DROPDOWN_ALERT_CONFIG } from "../constants.js";
-import { escapeHtml, showToast, isTierDisabled, isFeedMasterDisabled } from "../core/utils.js";
+import { escapeHtml, showToast, isFeedMasterDisabled } from "../core/utils.js";
 import { syncRadarControllers, formatRadarRetryCountdown } from "../radar/radar.js";
 import {
   createTileErrorTracker,
@@ -598,7 +598,19 @@ export function toggleMapLayer(key, forceState) {
   } else if (key === "flights") {
     if (nextState) {
       if (grp && !state.mapInstance.hasLayer(grp)) state.mapInstance.addLayer(grp);
-      if (typeof window.enableFlightTrackingLayer === "function") window.enableFlightTrackingLayer();
+      if (typeof window.enableFlightTrackingLayer === "function") {
+        window.enableFlightTrackingLayer();
+      } else {
+        import("../radar/flights.js")
+          .then((mod) => {
+            if (isLayerActive("flights")) {
+              mod?.enableFlightTrackingLayer?.();
+            }
+          })
+          .catch(() => {
+            // Non-blocking lazy chunk load failure
+          });
+      }
     } else {
       if (grp && state.mapInstance.hasLayer(grp)) state.mapInstance.removeLayer(grp);
       if (typeof window.disableFlightTrackingLayer === "function") window.disableFlightTrackingLayer();

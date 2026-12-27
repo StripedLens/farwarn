@@ -16,8 +16,6 @@ export const ALERTING_FEED_IDS = Object.freeze([
   "gdelt"
 ]);
 
-export const URGENCY_LEVELS = Object.freeze(["critical", "urgent", "standard", "subtle", "off"]);
-
 export const ACTIVE_URGENCY_LEVELS = Object.freeze(["critical", "urgent", "standard", "subtle"]);
 
 export const LEGACY_TIER_MAP = Object.freeze({
@@ -1140,27 +1138,3 @@ export const HAZARD_CATALOG = Object.freeze([
     ]
   }
 ]);
-
-export function getHazardCatalogFeed(feedId) {
-  return (
-    HAZARD_CATALOG.find(
-      (f) =>
-        f.id ===
-        String(feedId || "")
-          .toLowerCase()
-          .trim()
-    ) || null
-  );
-}
-
-export function getAllCatalogEventSpecs() {
-  const specs = [];
-  for (const feed of HAZARD_CATALOG) {
-    for (const cat of feed.categories) {
-      for (const ev of cat.events) {
-        specs.push({ ...ev, feedId: feed.id, categoryId: cat.id });
-      }
-    }
-  }
-  return specs;
-}

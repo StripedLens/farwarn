@@ -498,10 +498,9 @@ test("importCsv displays parsed server error payload via formatApiError when POS
     throw new Error(`Unexpected fetch: ${method} ${s}`);
   };
 
-  let onloadPromise = null;
   globalThis.FileReader = class MockFileReader {
     readAsText() {
-      onloadPromise = this.onload({ target: { result: csvText } });
+      this.onload({ target: { result: csvText } });
     }
   };
 

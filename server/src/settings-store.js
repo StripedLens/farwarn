@@ -799,13 +799,3 @@ export function normalizeDeviceList(devices = []) {
       enabled: d.enabled !== false
     }));
 }
-
-export async function syncUserContactsDevices(storage, uid = "system_admin", nextDevices = [], user = null) {
-  const current = await getUserContacts(storage, uid, user);
-  const next = {
-    ...current,
-    devices: normalizeDeviceList(nextDevices)
-  };
-  await storage.put(userContactsKey(uid), JSON.stringify(next));
-  return next;
-}

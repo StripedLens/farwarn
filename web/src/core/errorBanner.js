@@ -120,12 +120,3 @@ export function renderInlineError(
   }
   return banner;
 }
-
-/**
- * Remove a dedicated inline error container (e.g. #settings-load-error) once loading succeeds.
- */
-export function clearInlineError(containerOrId) {
-  if (typeof document === "undefined") return;
-  const el = typeof containerOrId === "string" ? document.getElementById(containerOrId) : containerOrId;
-  if (el) el.remove();
-}

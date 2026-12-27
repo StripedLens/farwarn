@@ -493,7 +493,7 @@ async function handleJsonRpcLine(line) {
   let message;
   try {
     message = JSON.parse(trimmed);
-  } catch (err) {
+  } catch {
     sendResponse(null, null, { code: -32700, message: "Parse error: invalid JSON" });
     return;
   }

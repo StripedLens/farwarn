@@ -2,7 +2,6 @@
 // Active hazard alerts polling, sidebar cards, feed diagnostics, SitRep emails & modals
 
 import { state } from "../core/state.js";
-import { API_BASE } from "../constants.js";
 import {
   escapeHtml,
   sanitizeHttpUrl,
@@ -11,8 +10,6 @@ import {
   formatAbbreviatedTimeWindow,
   formatTimeWithZone,
   formatDateTimeWithZone,
-  formatTelemetryLabel,
-  formatFeedTimeAgo,
   getDegradedFeedSummary
 } from "../core/utils.js";
 import {
