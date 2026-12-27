@@ -47,6 +47,7 @@ import {
 } from "./dispatch/history.js";
 import { sendTelegramMessage } from "./dispatch/telegram.js";
 import { cleanCountyName, isCountyCode, lookupCountyNameFromCode } from "./engine/county.js";
+import { evaluateAlertLifecycle, mergeAlertRecords } from "./engine/lifecycle.js";
 import { classifyTornadoDetection, normalizeHazardType } from "./engine/physics.js";
 import {
   buildHierarchyIndex,
@@ -58,7 +59,6 @@ import { getFacilityCoords } from "./engine/spatial.js";
 import {
   formatAbbreviatedTimeWindow,
   getLocalClockParts,
-  isInQuietHours,
   parseTimeToMinutes,
   resolveSimulatedPeriodTimestamp
 } from "./engine/time.js";
@@ -790,7 +790,6 @@ async function runScopeLifecycleAndDispatch({
   const prefetchedRecords = new Map();
   if (persistRecordsToKv) {
     const missingKeysToPrefetch = new Set();
-    const suppressedRecordWrites = new Map();
 
     for (const alert of scopeAlerts) {
       if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
@@ -828,6 +827,7 @@ async function runScopeLifecycleAndDispatch({
   }
 
   const suppressedRecordWrites = new Map();
+  const suppressedRecordAlerts = new Map();
 
   for (const alert of scopeAlerts) {
     if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
@@ -853,172 +853,34 @@ async function runScopeLifecycleAndDispatch({
       }
     }
 
-    if (!record) {
-      if (alert.isDisturbance) {
-        const distCfg = scopeConfig.nhc?.disturbances || {};
-        const isQuiet = distCfg.respectQuietHours !== false && isInQuietHours(now, scopeConfig);
-        if (isQuiet) {
-          console.log(`[DISTURBANCE SUPPRESSED] ${alert.name} brand new notice muted during nighttime quiet hours.`);
-        } else {
-          urgentItems.push({
-            alert,
-            dispatchType: "new",
-            affectedIds,
-            newlyAffectedIds: affectedIds,
-            recordKey,
-            record
-          });
-        }
-      } else {
-        urgentItems.push({
-          alert,
-          dispatchType: "new",
-          affectedIds,
-          newlyAffectedIds: affectedIds,
-          recordKey,
-          record
-        });
+    const { dispatchItems, endedAlerts, recordMutation, suppressed } = evaluateAlertLifecycle({
+      alert,
+      record,
+      scopeConfig,
+      scopeActiveHazardsByFac,
+      now,
+      recordKey
+    });
+
+    for (const entry of suppressed) {
+      if (entry.reason === "disturbance_quiet_hours") {
+        console.log(
+          `[DISTURBANCE SUPPRESSED] ${entry.alert.name} brand new notice muted during nighttime quiet hours.`
+        );
       }
-    } else {
-      const recordedExpires = record.expiresAt ? new Date(record.expiresAt).getTime() : 0;
-      const currentExpires = alert.expires ? new Date(alert.expires).getTime() : 0;
-      const isOfficialBulletin = alert.source === "nws" || alert.source === "nhc" || alert.source === "tsunami";
-      const isSubstantiallyExtended =
-        currentExpires > 0 && recordedExpires > 0 && currentExpires - recordedExpires >= 15 * 60 * 1000;
+    }
 
-      const prevNotified = new Set(record.notifiedFacilityIds || []);
-      const expanded = affectedIds.filter((id) => !prevNotified.has(id));
+    if (dispatchItems.length > 0) {
+      urgentItems.push(...dispatchItems);
+    }
 
-      const currentTorClass = alert.telemetry?.tornadoClassification || alert.tornadoClassification || null;
-      const prevTorClass = record?.tornadoClassification || null;
-      const isTornadoEscalation = currentTorClass === "Verified" && prevTorClass === "Radar";
+    if (endedAlerts.length > 0) {
+      localEndedAlerts.push(...endedAlerts);
+    }
 
-      if (alert.isDisturbance) {
-        const distCfg = scopeConfig.nhc?.disturbances || {};
-        const isQuiet = distCfg.respectQuietHours !== false && isInQuietHours(now, scopeConfig);
-        const deltaThreshold = Number(distCfg.deltaThreshold ?? 10);
-        const parsePct = (val) => {
-          if (val === null || val === undefined) return null;
-          const n = typeof val === "number" ? val : parseInt(String(val), 10);
-          return isNaN(n) ? null : n;
-        };
-        const prev48 = parsePct(record.prob48h ?? record.genesisPercent48h);
-        const curr48 = parsePct(alert.prob48h ?? alert.genesisPercent48h);
-        const prev7d = parsePct(record.prob7d ?? record.genesisPercent7d);
-        const curr7d = parsePct(alert.prob7d ?? alert.genesisPercent7d);
-
-        let isIncreased = false;
-        let isDecreased = false;
-        const changes = [];
-
-        if (distCfg.horizon48h?.enabled !== false && prev48 !== null && curr48 !== null) {
-          const diff48 = curr48 - prev48;
-          if (diff48 >= deltaThreshold && distCfg.horizon48h?.notifyOnIncrease !== false) {
-            isIncreased = true;
-            changes.push(`48h formation likelihood rose from ${prev48}% to ${curr48}% (+${diff48}%)`);
-          } else if (diff48 <= -deltaThreshold && distCfg.horizon48h?.notifyOnDecrease === true) {
-            isDecreased = true;
-            changes.push(`48h formation likelihood dropped from ${prev48}% to ${curr48}% (${diff48}%)`);
-          }
-        }
-
-        if (distCfg.horizon7d?.enabled !== false && prev7d !== null && curr7d !== null) {
-          const diff7d = curr7d - prev7d;
-          if (diff7d >= deltaThreshold && distCfg.horizon7d?.notifyOnIncrease !== false) {
-            isIncreased = true;
-            changes.push(`7d formation likelihood rose from ${prev7d}% to ${curr7d}% (+${diff7d}%)`);
-          } else if (diff7d <= -deltaThreshold && distCfg.horizon7d?.notifyOnDecrease === true) {
-            isDecreased = true;
-            changes.push(`7d formation likelihood dropped from ${prev7d}% to ${curr7d}% (${diff7d}%)`);
-          }
-        }
-
-        if (isIncreased && !isQuiet) {
-          urgentItems.push({
-            alert,
-            dispatchType: "increased",
-            deltaNotes: changes.join(" • "),
-            affectedIds,
-            newlyAffectedIds: affectedIds,
-            recordKey,
-            record
-          });
-        } else if (isDecreased && !isQuiet) {
-          urgentItems.push({
-            alert,
-            dispatchType: "decreased",
-            deltaNotes: changes.join(" • "),
-            affectedIds,
-            newlyAffectedIds: affectedIds,
-            recordKey,
-            record
-          });
-        }
-      } else if (isTornadoEscalation) {
-        urgentItems.push({
-          alert,
-          dispatchType: "new",
-          affectedIds,
-          newlyAffectedIds: affectedIds,
-          recordKey,
-          record
-        });
-      } else if (isOfficialBulletin && isSubstantiallyExtended) {
-        if (isNotificationTriggerAllowed(alert, "extended", scopeConfig)) {
-          urgentItems.push({
-            alert,
-            dispatchType: "extended",
-            affectedIds,
-            newlyAffectedIds: affectedIds,
-            recordKey,
-            record
-          });
-        } else {
-          suppressedRecordWrites.set(recordKey, {
-            ...record,
-            expiresAt: alert.expires || record?.expiresAt || null
-          });
-        }
-        if (expanded.length > 0 && !alert.isBasinWide) {
-          urgentItems.push({
-            alert,
-            dispatchType: "expansion",
-            affectedIds,
-            newlyAffectedIds: expanded,
-            recordKey,
-            record
-          });
-        }
-      } else if (expanded.length > 0 && !alert.isBasinWide) {
-        urgentItems.push({
-          alert,
-          dispatchType: "expansion",
-          affectedIds,
-          newlyAffectedIds: expanded,
-          recordKey,
-          record
-        });
-      }
-
-      const prevNotifiedFacs = new Set(record.notifiedFacilityIds || []);
-      const currentAffectedSet = new Set(affectedIds);
-      const hazardKey = normalizeHazardType(alert);
-      const contractedFacilityIds = Array.from(prevNotifiedFacs).filter((fid) => {
-        return !currentAffectedSet.has(fid) && !scopeActiveHazardsByFac.get(fid)?.has(hazardKey);
-      });
-
-      if (contractedFacilityIds.length > 0 && !alert.isBasinWide && !isAlertDisabledByConfig(alert, scopeConfig)) {
-        localEndedAlerts.push({
-          alert: { ...alert, id: `${alert.id}:partial:${now}` },
-          resolutionType: "cancelled",
-          resolvedAt: now,
-          affectedFacilityIds: contractedFacilityIds,
-          originalFacilityIds: contractedFacilityIds,
-          isCompletelyOngoing: false,
-          isPartialCancellation: true
-        });
-        record.notifiedFacilityIds = affectedIds;
-      }
+    if (recordMutation) {
+      suppressedRecordWrites.set(recordKey, recordMutation);
+      suppressedRecordAlerts.set(recordKey, alert);
     }
   }
 
@@ -1132,7 +994,15 @@ async function runScopeLifecycleAndDispatch({
   const alertsToDispatch = [];
   for (const item of urgentItems) alertsToDispatch.push(formatAlertEntry(item));
 
+  const setAlertRecordInMap = (alert, rec) => {
+    if (alert?.id) recordsMap[alert.id] = rec;
+    if (alert?.rawId) recordsMap[alert.rawId] = rec;
+    if (alert?.productId) recordsMap[alert.productId] = rec;
+    if (alert?.seriesKey) recordsMap[alert.seriesKey] = rec;
+  };
+
   let didDispatch = false;
+  let recordsMutated = false;
 
   if (alertsToDispatch.length > 0) {
     const dispatchLocIds = Array.from(new Set(alertsToDispatch.flatMap((i) => i.affectedFacilityIds || [])));
@@ -1165,25 +1035,7 @@ async function runScopeLifecycleAndDispatch({
     }
     for (const item of alertsToDispatch) {
       const prev = mergedRecordWrites.get(item.recordKey);
-      if (prev) {
-        const unionIds = Array.from(
-          new Set([...(prev.notifiedFacilityIds || []), ...(item.updatedRecord.notifiedFacilityIds || [])])
-        );
-        const latestExp =
-          new Date(item.updatedRecord.expiresAt || 0).getTime() >= new Date(prev.expiresAt || 0).getTime()
-            ? item.updatedRecord.expiresAt
-            : prev.expiresAt;
-        mergedRecordWrites.set(item.recordKey, {
-          ...prev,
-          ...item.updatedRecord,
-          firstSentAt: Math.min(prev.firstSentAt || Infinity, item.updatedRecord.firstSentAt || Infinity),
-          lastSentAt: Math.max(prev.lastSentAt || 0, item.updatedRecord.lastSentAt || 0),
-          expiresAt: latestExp,
-          notifiedFacilityIds: unionIds
-        });
-      } else {
-        mergedRecordWrites.set(item.recordKey, item.updatedRecord);
-      }
+      mergedRecordWrites.set(item.recordKey, prev ? mergeAlertRecords(prev, item.updatedRecord) : item.updatedRecord);
     }
 
     if (persistRecordsToKv && mergedRecordWrites.size > 0) {
@@ -1198,18 +1050,30 @@ async function runScopeLifecycleAndDispatch({
       }
     }
 
-    for (const item of alertsToDispatch) {
-      const mergedRec = mergedRecordWrites.get(item.recordKey) || item.updatedRecord;
-      if (item.alert?.id) recordsMap[item.alert.id] = mergedRec;
-      if (item.alert?.rawId) recordsMap[item.alert.rawId] = mergedRec;
-      if (item.alert?.productId) recordsMap[item.alert.productId] = mergedRec;
-      if (item.alert?.seriesKey) recordsMap[item.alert.seriesKey] = mergedRec;
+    for (const [k, rec] of suppressedRecordWrites.entries()) {
+      setAlertRecordInMap(suppressedRecordAlerts.get(k), mergedRecordWrites.get(k) || rec);
+      recordsMutated = true;
     }
-  } else if (persistRecordsToKv && suppressedRecordWrites.size > 0) {
-    const writeEntries = Array.from(suppressedRecordWrites.entries());
-    await runWithConcurrency(writeEntries, storageConcurrency, ([k, rec]) =>
-      storage.put(k, JSON.stringify(rec), { expirationTtl: 86400 })
-    );
+
+    for (const item of alertsToDispatch) {
+      setAlertRecordInMap(item.alert, mergedRecordWrites.get(item.recordKey) || item.updatedRecord);
+    }
+  } else if (suppressedRecordWrites.size > 0) {
+    if (persistRecordsToKv) {
+      const writeEntries = Array.from(suppressedRecordWrites.entries());
+      const putResults = await runWithConcurrency(writeEntries, storageConcurrency, ([k, rec]) =>
+        storage.put(k, JSON.stringify(rec), { expirationTtl: 86400 })
+      );
+      for (let i = 0; i < putResults.length; i++) {
+        if (putResults[i].status === "rejected") {
+          console.error(`[ALERT_RECORD Write Error] key=${writeEntries[i]?.[0]}:`, putResults[i].reason);
+        }
+      }
+    }
+    for (const [k, rec] of suppressedRecordWrites.entries()) {
+      setAlertRecordInMap(suppressedRecordAlerts.get(k), rec);
+    }
+    recordsMutated = true;
   }
 
   if (scopeConfig.notifyOnAlertEnded !== false && localEndedAlerts.length > 0) {
@@ -1328,7 +1192,7 @@ async function runScopeLifecycleAndDispatch({
     }
   }
 
-  return { didDispatch };
+  return { didDispatch, recordsMutated };
 }
 
 async function processUserDispatch({
@@ -6054,7 +5918,7 @@ export default {
             recordsMap: dispatchStatePayload.dispatchRecords,
             persistRecordsToKv: true
           });
-          if (scopeRes.didDispatch) {
+          if (scopeRes.didDispatch || scopeRes.recordsMutated) {
             dispatchRecordsChanged = true;
           }
         } catch (err) {

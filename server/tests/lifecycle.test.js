@@ -1228,3 +1228,376 @@ test("worker.scheduled (single-tenant): total channel failure skips ALERT_RECORD
     globalThis.fetch = origFetch;
   }
 });
+
+test("worker.scheduled: simultaneous extension and expansion dispatches disjoint facility sets for EXTENDED and EXPANDED WARNING AREA", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      notificationRules: {
+        "nws:Tornado Warning": { extended: true }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      { id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 },
+      { id: "FAC-2", name: "Plant Beta", state: "SC", zoneUgc: "SCZ008", lat: 34.85, lon: -82.39 }
+    ])
+  );
+
+  const nowMs = Date.now();
+  const initialExp = new Date(nowMs + 60 * 60 * 1000).toISOString();
+  const extendedExp = new Date(nowMs + 90 * 60 * 1000).toISOString();
+
+  await storage.put(
+    "ALERT_RECORD:nws:KGSP:TO:W:0101",
+    JSON.stringify({
+      firstSentAt: nowMs - 10 * 60 * 1000,
+      lastSentAt: nowMs - 10 * 60 * 1000,
+      expiresAt: initialExp,
+      notifiedFacilityIds: ["FAC-1"]
+    })
+  );
+
+  const sentTelegramMessages = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return new Response(
+        JSON.stringify({
+          features: [
+            {
+              id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.TOR_DISJOINT",
+              properties: {
+                id: "urn:oid:2.49.0.1.840.0.TOR_DISJOINT",
+                event: "Tornado Warning",
+                severity: "Extreme",
+                headline: "Tornado Warning extended and expanded",
+                expires: extendedExp,
+                geocode: { UGC: ["SCZ007", "SCZ008"] },
+                parameters: { VTEC: ["/O.EXT.KGSP.TO.W.0101.261009T1200Z-261009T1530Z/"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  try {
+    await worker.scheduled(
+      {},
+      { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" },
+      {}
+    );
+
+    const fullText = sentTelegramMessages.map((m) => m.text).join("\n");
+    const extIdx = fullText.indexOf("[EXTENDED]");
+    const expIdx = fullText.indexOf("[EXPANDED WARNING AREA]");
+    assert.ok(extIdx >= 0, "Expected [EXTENDED] section in Telegram dispatch");
+    assert.ok(expIdx > extIdx, "Expected [EXPANDED WARNING AREA] section after [EXTENDED]");
+
+    const extendedSection = fullText.slice(extIdx, expIdx);
+    const expansionSection = fullText.slice(expIdx);
+
+    assert.match(extendedSection, /Plant Alpha/, "EXTENDED notice must include previously notified Plant Alpha");
+    assert.doesNotMatch(extendedSection, /Plant Beta/, "EXTENDED notice must NOT include newly expanded Plant Beta");
+    assert.match(expansionSection, /Plant Beta/, "EXPANDED WARNING AREA notice must include newly expanded Plant Beta");
+    assert.doesNotMatch(
+      expansionSection,
+      /Plant Alpha/,
+      "EXPANDED WARNING AREA notice must NOT duplicate previously notified Plant Alpha"
+    );
+
+    const record = await storage.get("ALERT_RECORD:nws:KGSP:TO:W:0101", "json");
+    assert.deepEqual([...record.notifiedFacilityIds].sort(), ["FAC-1", "FAC-2"]);
+    assert.equal(record.expiresAt, extendedExp);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.scheduled: tsunami_gov official bulletin extension triggers EXTENDED on >= 15m growth and respects extended: false suppression", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: true },
+        gdelt: { enabled: false }
+      },
+      notificationRules: {
+        "tsunami:Tsunami Warning": { extended: true },
+        "tsunami:Tsunami Advisory": { extended: false }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      { id: "FAC-COAST", name: "Charleston Terminal", state: "SC", zoneUgc: "SCZ050", lat: 32.78, lon: -79.93 }
+    ])
+  );
+
+  const nowMs = Date.now();
+  const initialExp = new Date(nowMs + 60 * 60 * 1000).toISOString();
+  const extendedExp = new Date(nowMs + 90 * 60 * 1000).toISOString();
+
+  await storage.put(
+    "ALERT_RECORD:tsunami:NTWC-WARN-1",
+    JSON.stringify({
+      firstSentAt: nowMs - 15 * 60 * 1000,
+      lastSentAt: nowMs - 15 * 60 * 1000,
+      expiresAt: initialExp,
+      notifiedFacilityIds: ["FAC-COAST"]
+    })
+  );
+  await storage.put(
+    "ALERT_RECORD:tsunami:NTWC-ADV-2",
+    JSON.stringify({
+      firstSentAt: nowMs - 15 * 60 * 1000,
+      lastSentAt: nowMs - 15 * 60 * 1000,
+      expiresAt: initialExp,
+      notifiedFacilityIds: ["FAC-COAST"]
+    })
+  );
+
+  const paaXml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>tsunami:NTWC-WARN-1</id>
+    <title>Tsunami Warning</title>
+    <event>Tsunami Warning</event>
+    <severity>Extreme</severity>
+    <areaDesc>Coastal South Carolina</areaDesc>
+    <summary>Tsunami Warning extended for South Carolina coast.</summary>
+    <updated>${new Date(nowMs).toISOString()}</updated>
+    <expires>${extendedExp}</expires>
+  </entry>
+  <entry>
+    <id>tsunami:NTWC-ADV-2</id>
+    <title>Tsunami Advisory</title>
+    <event>Tsunami Advisory</event>
+    <severity>Severe</severity>
+    <areaDesc>Coastal South Carolina</areaDesc>
+    <summary>Tsunami Advisory extended for South Carolina coast.</summary>
+    <updated>${new Date(nowMs).toISOString()}</updated>
+    <expires>${extendedExp}</expires>
+  </entry>
+</feed>`;
+
+  const sentTelegramMessages = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("PAAQAtom.xml")) {
+      return new Response(paaXml, { status: 200, headers: { "Content-Type": "application/xml" } });
+    }
+    if (u.includes("PHEBAtom.xml")) {
+      return new Response('<?xml version="1.0" encoding="UTF-8"?><feed></feed>', {
+        status: 200,
+        headers: { "Content-Type": "application/xml" }
+      });
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    // Poll 1: Tsunami Warning triggers EXTENDED; Tsunami Advisory is suppressed but advances expiresAt
+    await worker.scheduled({}, env, {});
+
+    const fullText = sentTelegramMessages.map((m) => m.text).join("\n");
+    assert.match(fullText, /\[EXTENDED\].*Tsunami Warning/, "Expected EXTENDED dispatch for tsunami_gov Warning");
+    assert.match(fullText, /Charleston Terminal/, "Expected Charleston Terminal in tsunami_gov EXTENDED notice");
+    assert.doesNotMatch(fullText, /Tsunami Advisory/, "Suppressed Tsunami Advisory must not dispatch");
+
+    const warnRec = await storage.get("ALERT_RECORD:tsunami:NTWC-WARN-1", "json");
+    assert.equal(warnRec.expiresAt, extendedExp);
+
+    const advRec = await storage.get("ALERT_RECORD:tsunami:NTWC-ADV-2", "json");
+    assert.equal(advRec.expiresAt, extendedExp, "Suppressed tsunami_gov extension must advance expiresAt in KV");
+
+    const dispatchState = await storage.get("HAZARD_DISPATCH_STATE", "json");
+    assert.equal(
+      dispatchState?.dispatchRecords?.["tsunami:NTWC-ADV-2"]?.expiresAt,
+      extendedExp,
+      "Suppressed tsunami_gov extension must advance expiresAt in HAZARD_DISPATCH_STATE"
+    );
+
+    // Poll 2: identical XML must not re-dispatch
+    sentTelegramMessages.length = 0;
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegramMessages.length, 0, "Second poll must not re-dispatch extended tsunami_gov bulletin");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.scheduled: partial cancellation dispatches CANCELLED EARLY for contracted facilities and persists updated notifiedFacilityIds", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      { id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 },
+      { id: "FAC-2", name: "Plant Beta", state: "SC", zoneUgc: "SCZ008", lat: 34.85, lon: -82.39 }
+    ])
+  );
+
+  const nowMs = Date.now();
+  const activeExp = new Date(nowMs + 60 * 60 * 1000).toISOString();
+
+  // Seed existing record with both FAC-1 and FAC-2 previously notified
+  await storage.put(
+    "ALERT_RECORD:nws:KGSP:SV:W:0202",
+    JSON.stringify({
+      firstSentAt: nowMs - 10 * 60 * 1000,
+      lastSentAt: nowMs - 10 * 60 * 1000,
+      expiresAt: activeExp,
+      notifiedFacilityIds: ["FAC-1", "FAC-2"]
+    })
+  );
+
+  const sentTelegramMessages = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return new Response(
+        JSON.stringify({
+          features: [
+            {
+              id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.SVR_CONTRACT",
+              properties: {
+                id: "urn:oid:2.49.0.1.840.0.SVR_CONTRACT",
+                event: "Severe Thunderstorm Warning",
+                severity: "Severe",
+                headline: "Severe Thunderstorm Warning contracted to SCZ007 only",
+                expires: activeExp,
+                geocode: { UGC: ["SCZ007"] },
+                parameters: { VTEC: ["/O.CON.KGSP.SV.W.0202.261009T1200Z-261009T1500Z/"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    // Poll 1: FAC-2 contracts out of the polygon while FAC-1 remains active
+    await worker.scheduled({}, env, {});
+
+    const fullText = sentTelegramMessages.map((m) => m.text).join("\n");
+    assert.match(fullText, /\[CANCELLED EARLY\]/, "Expected CANCELLED EARLY dispatch for contracted facility");
+    assert.match(fullText, /Plant Beta/, "CANCELLED EARLY notice must include contracted Plant Beta");
+    assert.doesNotMatch(fullText, /Plant Alpha/, "CANCELLED EARLY notice must NOT include still-affected Plant Alpha");
+
+    const updatedRec = await storage.get("ALERT_RECORD:nws:KGSP:SV:W:0202", "json");
+    assert.deepEqual(
+      updatedRec.notifiedFacilityIds,
+      ["FAC-1"],
+      "Contraction must persist reduced notifiedFacilityIds in ALERT_RECORD"
+    );
+
+    const dispatchState = await storage.get("HAZARD_DISPATCH_STATE", "json");
+    assert.deepEqual(
+      dispatchState?.dispatchRecords?.["nws:KGSP:SV:W:0202"]?.notifiedFacilityIds,
+      ["FAC-1"],
+      "Contraction must persist reduced notifiedFacilityIds in HAZARD_DISPATCH_STATE"
+    );
+
+    // Poll 2: identical contracted feed must not re-send partial cancellation
+    sentTelegramMessages.length = 0;
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegramMessages.length, 0, "Second poll must not re-dispatch partial cancellation");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
