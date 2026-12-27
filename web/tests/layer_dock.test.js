@@ -184,8 +184,17 @@ test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 
     "Expected tides to render as a split flyout item in collapsed icon-rail mode"
   );
 
-  // 7 configurable/map-only layers wire right secondary button to toggleDockFlyout
-  const flyoutLayers = ["facilities", "pastTornadoes", "earthquakes", "rivers", "tides", "radar", "tropical"];
+  // 8 configurable/map-only layers wire right secondary button to toggleDockFlyout
+  const flyoutLayers = [
+    "facilities",
+    "pastTornadoes",
+    "earthquakes",
+    "thermalHotspots",
+    "rivers",
+    "tides",
+    "radar",
+    "tropical"
+  ];
   for (const key of flyoutLayers) {
     assert.ok(
       html.includes(`data-click-action="toggleDockFlyout" data-action-arg="${key}"`),
@@ -302,9 +311,11 @@ test("toggleMapLayer synchronizes flyout-toggle-<key>, drawer-toggle-<key>, and 
 
   state.mapInstance = mockMap;
   const radarGroup = { id: "radar" };
+  const thermalHotspotsGroup = { id: "thermalHotspots" };
   const tidesGroup = { id: "tides" };
   const buoyGroup = { id: "buoy", clearLayers: () => {} };
   state.layerGroups.radar = radarGroup;
+  state.layerGroups.thermalHotspots = thermalHotspotsGroup;
   state.layerGroups.tides = tidesGroup;
   state.layerGroups.buoy = buoyGroup;
 
@@ -327,19 +338,27 @@ test("toggleMapLayer synchronizes flyout-toggle-<key>, drawer-toggle-<key>, and 
   assert.equal(railPill.classList.contains("active"), false);
   assert.equal(state.radarEnabled, false);
 
-  // Verify tides and buoys synchronization between drawer toggle and rail button
-  for (const key of ["tides", "buoys"]) {
+  // Verify thermalHotspots, tides, and buoys synchronization across flyout/drawer toggles and rail buttons
+  for (const key of ["thermalHotspots", "tides", "buoys"]) {
     const railEl = createMockElement(`rail-btn-${key}`);
     const drawerEl = createMockElement(`drawer-toggle-${key}`, "input");
+    const flyoutEl = key === "buoys" ? null : createMockElement(`flyout-toggle-${key}`, "input");
     elements.set(`rail-btn-${key}`, railEl);
     elements.set(`drawer-toggle-${key}`, drawerEl);
+    if (flyoutEl) elements.set(`flyout-toggle-${key}`, flyoutEl);
 
     toggleMapLayer(key, true);
     assert.equal(drawerEl.checked, true, `Expected #drawer-toggle-${key} to be checked when enabled`);
+    if (flyoutEl) {
+      assert.equal(flyoutEl.checked, true, `Expected #flyout-toggle-${key} to be checked when enabled`);
+    }
     assert.equal(railEl.classList.contains("active"), true, `Expected #rail-btn-${key} to be active when enabled`);
 
     toggleMapLayer(key, false);
     assert.equal(drawerEl.checked, false, `Expected #drawer-toggle-${key} to be unchecked when disabled`);
+    if (flyoutEl) {
+      assert.equal(flyoutEl.checked, false, `Expected #flyout-toggle-${key} to be unchecked when disabled`);
+    }
     assert.equal(railEl.classList.contains("active"), false, `Expected #rail-btn-${key} to be inactive when disabled`);
   }
 });
@@ -378,13 +397,29 @@ test("all nine flyouts include Back and Close controls and mobile sheet renders 
     "facilities",
     "thermalHotspots",
     "rivers",
+    "tides",
     "earthquakes",
     "pastTornadoes"
   ];
-  for (const key of activeFlyouts) {
-    const startIdx = html.indexOf(`id="flyout-${key}"`);
-    assert.ok(startIdx >= 0, `Expected #flyout-${key} to be rendered`);
-    const slice = html.slice(startIdx, startIdx + 1400);
+  const renderedFlyoutMatches = [...html.matchAll(/<div\s+id="flyout-([^"]+)"\s+class="dock-flyout-popover"/g)];
+  const renderedFlyoutKeys = renderedFlyoutMatches.map((m) => m[1]);
+  assert.deepEqual(
+    [...renderedFlyoutKeys].sort(),
+    [...activeFlyouts].sort(),
+    "Expected activeFlyouts to cover every rendered .dock-flyout-popover"
+  );
+
+  for (let i = 0; i < renderedFlyoutMatches.length; i++) {
+    const match = renderedFlyoutMatches[i];
+    const key = match[1];
+    const startIdx = match.index;
+    const endIdx = i + 1 < renderedFlyoutMatches.length ? renderedFlyoutMatches[i + 1].index : html.length;
+    const slice = html.slice(startIdx, endIdx);
+    assert.match(
+      slice,
+      /class="[^"]*\bdock-flyout-header\b[^"]*"/,
+      `Expected #flyout-${key} to use standard .dock-flyout-header`
+    );
     assert.ok(
       slice.includes('data-click-action="hideFlyouts"'),
       `Expected #flyout-${key} to include Back button wired to hideFlyouts`

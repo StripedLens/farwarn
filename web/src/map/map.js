@@ -1326,7 +1326,13 @@ export function renderLayerDock() {
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
         <span class="dock-flyout-title" style="color: #fb923c;">🛰️ Thermal Hotspots (VIIRS · Map Only)</span>
-        <span class="dock-flyout-header-actions">${flyoutCloseBtn}</span>
+        <span class="dock-flyout-header-actions">
+          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Thermal Hotspots Layer">
+            <input type="checkbox" id="flyout-toggle-thermalHotspots" ${isLayerActive("thermalHotspots") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="thermalHotspots">
+            <span class="switch-slider"></span>
+          </label>
+          ${flyoutCloseBtn}
+        </span>
       </div>
       <div style="font-size: 11px; color: #94a3b8; line-height: 1.4;">Live NASA FIRMS / VIIRS 375m satellite thermal anomalies colored by Fire Radiative Power (MW). Map browsing only; does not generate alerts.</div>
       <div style="margin-top: 8px;">
@@ -1361,12 +1367,16 @@ export function renderLayerDock() {
 
     <!-- FLYOUT 10D: NOAA CO-OPS COASTAL TIDES (MAP-ONLY) -->
     <div id="flyout-tides" class="dock-flyout-popover" style="width: 280px; max-width: calc(100vw - 24px);">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-        <span style="font-size: 11px; font-weight: 700; color: #4edea3; text-transform: uppercase; letter-spacing: 0.5px;">🌊 Coastal Tides (CO-OPS · Map Only)</span>
-        <label class="switch-toggle" data-stop-propagation="true" title="Toggle Coastal Tides Layer">
-          <input type="checkbox" id="flyout-toggle-tides" ${isLayerActive("tides") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tides">
-          <span class="switch-slider"></span>
-        </label>
+      <div class="dock-flyout-header">
+        ${flyoutBackBtn}
+        <span class="dock-flyout-title" style="color: #4edea3;">🌊 Coastal Tides (CO-OPS · Map Only)</span>
+        <span class="dock-flyout-header-actions">
+          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Coastal Tides Layer">
+            <input type="checkbox" id="flyout-toggle-tides" ${isLayerActive("tides") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tides">
+            <span class="switch-slider"></span>
+          </label>
+          ${flyoutCloseBtn}
+        </span>
       </div>
       <div style="font-size: 11px; color: #94a3b8; line-height: 1.4;">On-demand coastal water level stations for map browsing only; does not generate alerts or notifications.</div>
       <div id="tides-map-status" style="font-size: 10.5px; color: #cbd5e1; margin-top: 6px; padding: 4px 6px; background: rgba(0,165,114,0.14); border-radius: 4px;">${isLayerActive("tides") ? `${state.mapTidesState?.count || 0} ${(state.mapTidesState?.count || 0) === 1 ? "station" : "stations"} in view` : "Toggle layer on to browse NOAA CO-OPS stations"}</div>
