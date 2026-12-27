@@ -1011,7 +1011,7 @@ class _MapScreenState extends State<MapScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
                             color: MissionControlTheme.surfaceDark.withValues(alpha: 0.94),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                             border: Border.all(
                               color: MissionControlTheme.alertAmber.withValues(alpha: 0.75),
                             ),
