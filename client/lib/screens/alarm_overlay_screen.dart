@@ -14,6 +14,8 @@ import '../utils/triage_helpers.dart';
 import '../widgets/stitch_alert_card.dart';
 import '../utils/alert_navigation.dart';
 
+import '../design_tokens.g.dart';
+
 class AlarmOverlayScreen extends StatefulWidget {
   static const String routeName = '/alarm-overlay';
 
@@ -226,7 +228,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: _primaryContainer.withValues(alpha: 0.20),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
         border: Border.all(color: _primaryContainer.withValues(alpha: 0.50)),
       ),
       child: SizedBox(
@@ -268,7 +270,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: _primaryContainer,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                   ),
                   child: Text(
                     sourceLabel,
@@ -310,7 +312,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: _errorContainer.withValues(alpha: 0.60),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
             border: Border.all(color: _primaryContainer.withValues(alpha: 0.40)),
           ),
           child: Row(
@@ -378,7 +380,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: _surfaceLow,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
         border: Border.all(color: _outlineVariant.withValues(alpha: 0.60)),
       ),
       child: Column(
@@ -442,7 +444,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: _secondaryContainer.withValues(alpha: 0.20),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                     ),
                     child: const Text(
                       'IMPACT',
@@ -520,7 +522,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   backgroundColor: _primaryContainer,
                   foregroundColor: _onPrimaryFixed,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
                   ),
                   elevation: 0,
                 ),
@@ -551,7 +553,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   foregroundColor: _onSurface,
                   side: const BorderSide(color: _outlineVariant),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
                   ),
                 ),
                 onPressed: () => _silenceAndOpenDetails(alert),

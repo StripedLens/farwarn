@@ -9,6 +9,8 @@ import { registerFlightsModule } from "../core/lazy.js";
 import { isLayerActive } from "../map/map.js";
 import { reportMapLayerError, clearMapLayerError } from "../map/resilience.js";
 
+import { getCssToken } from "../core/theme-tokens.js";
+
 const fState = state.flights;
 const POLL_INTERVAL_MS = 10000;
 const BLEND_DURATION_MS = 2200;
@@ -32,7 +34,7 @@ let isProgrammaticFollowPan = false;
 let savedScrollWheelZoom = null;
 
 function getAircraftSprite(color) {
-  const key = color || "#38bdf8";
+  const key = color || getCssToken("--accent-cyan");
   if (spriteCache.has(key)) return spriteCache.get(key);
   // 64x64 supersampled sprite (drawn at 22x22) for razor-sharp heading orientation
   const size = 64;
@@ -257,7 +259,7 @@ const FlightCanvasLayer =
             if (isSelected) {
               ctx.beginPath();
               ctx.arc(0, 0, 14, 0, Math.PI * 2);
-              ctx.strokeStyle = "#38bdf8";
+              ctx.strokeStyle = getCssToken("--accent-cyan");
               ctx.lineWidth = 2;
               ctx.stroke();
             }
@@ -1130,13 +1132,13 @@ export function getFilteredAndSortedFlights() {
 }
 
 export function getAltitudeColor(ac) {
-  if (ac.emergency) return "#ef4444";
-  if (ac.military) return "#f59e0b";
-  if (ac.onGround) return "#94a3b8";
+  if (ac.emergency) return getCssToken("--accent-red");
+  if (ac.military) return getCssToken("--accent-amber");
+  if (ac.onGround) return getCssToken("--text-muted");
   const alt = ac.altitude || 0;
-  if (alt < 10000) return "#22d3ee";
-  if (alt < 25000) return "#3b82f6";
-  return "#a855f7";
+  if (alt < 10000) return getCssToken("--accent-cyan");
+  if (alt < 25000) return getCssToken("--accent-blue");
+  return getCssToken("--accent-purple");
 }
 
 export function buildFlightPopupContent(ac) {
@@ -1152,7 +1154,7 @@ export function buildFlightPopupContent(ac) {
   const spdText = ac.speedKts != null ? `${ac.speedKts} kts (${Math.round(ac.speedKts * 1.15078)} mph)` : "Unknown";
   const trackText = ac.track != null ? `${ac.track}°` : "N/A";
   const squawkHtml = ac.emergency
-    ? `<span style="color: #ef4444; font-weight: 700;">🚨 ${escapeHtml(ac.squawk)} (EMERGENCY)</span>`
+    ? `<span style="color: var(--accent-red); font-weight: 700;">🚨 ${escapeHtml(ac.squawk)} (EMERGENCY)</span>`
     : escapeHtml(ac.squawk || "1200");
 
   let nearestFacHtml = "";
@@ -1172,8 +1174,8 @@ export function buildFlightPopupContent(ac) {
     }
     if (closestFac && minMiles < 100) {
       nearestFacHtml = `
-        <div style="grid-column: span 2; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.12); font-size: 11px; color: #94a3b8;">
-          📍 <strong>${minMiles.toFixed(1)} mi</strong> from <span style="color: #38bdf8;">${escapeHtml(closestFac.name)}</span>
+        <div style="grid-column: span 2; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.12); font-size: 11px; color: var(--text-muted);">
+          📍 <strong>${minMiles.toFixed(1)} mi</strong> from <span style="color: var(--accent-cyan);">${escapeHtml(closestFac.name)}</span>
         </div>
       `;
     }
@@ -1186,8 +1188,8 @@ export function buildFlightPopupContent(ac) {
           <div class="flight-popup-label" style="margin-bottom: 2px;">Flight / Callsign</div>
           <div class="flight-popup-callsign">${escapeHtml(ac.callsign || ac.hex)}</div>
         </div>
-        ${ac.military ? '<span class="panel-badge" style="background: rgba(245, 158, 11, 0.2); color: #f59e0b; border-color: rgba(245, 158, 11, 0.4);">MILITARY</span>' : ""}
-        ${ac.emergency ? '<span class="panel-badge" style="background: rgba(239, 68, 68, 0.25); color: #ef4444; border-color: #ef4444;">EMERGENCY</span>' : ""}
+        ${ac.military ? '<span class="panel-badge" style="background: rgba(245, 158, 11, 0.2); color: var(--accent-amber); border-color: rgba(245, 158, 11, 0.4);">MILITARY</span>' : ""}
+        ${ac.emergency ? '<span class="panel-badge" style="background: rgba(239, 68, 68, 0.25); color: var(--accent-red); border-color: var(--accent-red);">EMERGENCY</span>' : ""}
       </div>
       <div class="flight-popup-grid">
         <div>
@@ -1310,8 +1312,8 @@ export function updateFlightPanelUI() {
               <span style="color: ${altColor}; font-size: 12px;">✈️</span>
               <span>${escapeHtml(ac.callsign || ac.hex)}</span>
               ${ac.type ? `<span class="flight-item-type">${escapeHtml(ac.type)}</span>` : ""}
-              ${ac.emergency ? '<span style="color: #ef4444; font-weight: 800; font-size: 9px;">🚨 7700</span>' : ""}
-              ${ac.military ? '<span style="color: #f59e0b; font-weight: 800; font-size: 9px;">MIL</span>' : ""}
+              ${ac.emergency ? '<span style="color: var(--accent-red); font-weight: 800; font-size: 9px;">🚨 7700</span>' : ""}
+              ${ac.military ? '<span style="color: var(--accent-amber); font-weight: 800; font-size: 9px;">MIL</span>' : ""}
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
               <span class="flight-item-alt" style="color: ${altColor};">
@@ -1436,7 +1438,7 @@ export function updateFlightPanelUI() {
       <div class="flight-panel-title">
         <span class="flight-live-dot"></span>
         <span>LIVE FLIGHT RADAR</span>
-        <span class="panel-badge flight-panel-count-badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);">
+        <span class="panel-badge flight-panel-count-badge" style="background: rgba(56, 189, 248, 0.15); color: var(--accent-cyan); border-color: rgba(56, 189, 248, 0.35);">
           ${fState.showAll ? `${filtered.length} all / ${fState.rawCount} tracked` : `${filtered.length} matching / ${fState.rawCount} tracked`}
         </span>
       </div>
@@ -1462,12 +1464,12 @@ export function updateFlightPanelUI() {
     <!-- Body -->
     <div class="flight-panel-body">
       <div class="flight-mode-bar" style="background: rgba(15, 23, 42, 0.6); padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.15); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-        <label style="display: flex; align-items: center; gap: 7px; cursor: ${isZoomPast8 ? "not-allowed" : "pointer"}; font-size: 11.5px; font-weight: 700; color: #f1f5f9; user-select: none;">
-          <input type="checkbox" id="chk-flight-show-all" ${fState.showAll ? "checked" : ""} ${isZoomPast8 ? "disabled" : ""} data-change-action="toggleFlightShowAll" style="cursor: pointer; width: 15px; height: 15px; accent-color: #38bdf8;">
+        <label style="display: flex; align-items: center; gap: 7px; cursor: ${isZoomPast8 ? "not-allowed" : "pointer"}; font-size: 11.5px; font-weight: 700; color: var(--text-main); user-select: none;">
+          <input type="checkbox" id="chk-flight-show-all" ${fState.showAll ? "checked" : ""} ${isZoomPast8 ? "disabled" : ""} data-change-action="toggleFlightShowAll" style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--accent-cyan);">
           <span>🌐 Show All Flights</span>
         </label>
         <div style="display: flex; align-items: center; gap: 6px;">
-          <span id="flight-zoom-hint" style="font-size: 10px; color: #f59e0b; display: ${isZoomPast8 ? "inline" : "none"}; font-weight: 600;" title="Zoom into level 8 or closer to view all flights">
+          <span id="flight-zoom-hint" style="font-size: 10px; color: var(--accent-amber); display: ${isZoomPast8 ? "inline" : "none"}; font-weight: 600;" title="Zoom into level 8 or closer to view all flights">
             ⚠️ Zoom in to level 8+
           </span>
           <button type="button" class="btn-flight-action ${fState.settingsOpen ? "active" : ""}" id="btn-flight-mode-radius" data-click-action="toggleFlightSettingsTray" title="Configure coverage radius and display settings" style="padding: 2px 6px; font-size: 10.5px;">
@@ -1478,15 +1480,15 @@ export function updateFlightPanelUI() {
 
       <div id="flight-settings-tray" style="display: ${fState.settingsOpen ? "flex" : "none"}; flex-direction: column; gap: 9px; background: rgba(8, 14, 26, 0.9); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px;">
         <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-          <span style="font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">⚙️ Flight Layer Settings</span>
-          <span style="font-size: 10.5px; color: #94a3b8; cursor: pointer;" data-click-action="toggleFlightSettingsTray">✕ Close</span>
+          <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">⚙️ Flight Layer Settings</span>
+          <span style="font-size: 10.5px; color: var(--text-muted); cursor: pointer;" data-click-action="toggleFlightSettingsTray">✕ Close</span>
         </div>
         <div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 11px; font-weight: 600; color: #cbd5e1;">Coverage Radius:</span>
-            <span id="flight-panel-radius-badge" class="panel-badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8;">${fState.radiusNm} NM</span>
+            <span style="font-size: 11px; font-weight: 600; color: var(--text-slate-light);">Coverage Radius:</span>
+            <span id="flight-panel-radius-badge" class="panel-badge" style="background: rgba(56, 189, 248, 0.15); color: var(--accent-cyan);">${fState.radiusNm} NM</span>
           </div>
-          <input type="range" id="flight-panel-radius-slider" min="25" max="250" step="25" value="${fState.radiusNm}" data-input-action="setFlightRadius" class="mini-slider" style="width: 100%; accent-color: #38bdf8;">
+          <input type="range" id="flight-panel-radius-slider" min="25" max="250" step="25" value="${fState.radiusNm}" data-input-action="setFlightRadius" class="mini-slider" style="width: 100%; accent-color: var(--accent-cyan);">
           <div style="display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text-dim); margin-top: 2px;">
             <span>25 NM (Local)</span>
             <span>150 NM (Standard)</span>
@@ -1494,7 +1496,7 @@ export function updateFlightPanelUI() {
           </div>
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06);">
-          <span style="font-size: 11px; font-weight: 600; color: #e2e8f0;">Auto-Refresh Airspace (10s):</span>
+          <span style="font-size: 11px; font-weight: 600; color: var(--text-light);">Auto-Refresh Airspace (10s):</span>
           <label class="switch-toggle">
             <input type="checkbox" id="chk-flight-panel-refresh" ${fState.autoRefresh ? "checked" : ""} data-change-action="toggleFlightAutoRefreshChecked">
             <span class="switch-slider"></span>
@@ -1502,7 +1504,7 @@ export function updateFlightPanelUI() {
         </div>
       </div>
 
-      <div id="flight-all-mode-banner" style="display: ${fState.showAll ? "block" : "none"}; padding: 6px 10px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); font-size: 11px; color: #38bdf8; margin-bottom: 8px;">
+      <div id="flight-all-mode-banner" style="display: ${fState.showAll ? "block" : "none"}; padding: 6px 10px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); font-size: 11px; color: var(--accent-cyan); margin-bottom: 8px;">
         <span>🌐 <strong>Show All Active:</strong> Displaying all flights in viewport. Uncheck above to search or filter specific flights.</span>
       </div>
 

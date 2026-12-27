@@ -38,7 +38,7 @@ class MissionControlTheme {
   // Stitch semantic text tokens
   static const Color textPrimary = textMain; // #F1F5F9
   static const Color textSecondary = textMuted; // #94A3B8
-  static const Color textSubtle = AppThemeTokens.urgencySubtle; // #64748B
+  static const Color textSubtle = textDim; // #7F8EA3 (WCAG AA >= 4.5:1 on all dark surfaces)
 
   // Stitch primary & healthy semantic tokens
   static const Color primary = accentBlue; // #3B82F6
@@ -169,7 +169,7 @@ class MissionControlTheme {
       case AlertTierKey.subtle:
         return textDim;
       case AlertTierKey.off:
-        return const Color(0xFF475569);
+        return AppThemeTokens.borderLight;
     }
   }
 
@@ -312,7 +312,7 @@ class MissionControlTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: accentBlue,
-          foregroundColor: Colors.white,
+          foregroundColor: AppThemeTokens.textWhite,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
           ),

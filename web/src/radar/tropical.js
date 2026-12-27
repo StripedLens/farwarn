@@ -9,6 +9,8 @@ import { parseTropicalDisturbanceProbabilities, getTropicalPctColor } from "../c
 import { isTropicalDisabledOnMap, isLayerActive } from "../map/map.js";
 import { handleMapPointClick, unregisterHazardLayer } from "../map/polygons.js";
 
+import { getCssToken } from "../core/theme-tokens.js";
+
 export const tropicalLayerRegistry = new Map();
 const smoothedGeometryCache = new Map();
 const spaghettiLayerRegistry = new Map();
@@ -126,15 +128,35 @@ export function getHurricaneCategoryNumber(wp) {
 export function getHurricaneCategoryStyles(catNum) {
   const cat = String(catNum);
   if (cat === "5") {
-    return { color: "#a855f7", badgeBg: "#9333ea", glow: "rgba(168, 85, 247, 0.75)" };
+    return {
+      color: getCssToken("--accent-purple-vivid"),
+      badgeBg: getCssToken("--accent-purple-vivid"),
+      glow: "rgba(168, 85, 247, 0.75)"
+    };
   } else if (cat === "4") {
-    return { color: "#ef4444", badgeBg: "#dc2626", glow: "rgba(239, 68, 68, 0.75)" };
+    return {
+      color: getCssToken("--accent-red"),
+      badgeBg: getCssToken("--accent-red-dark"),
+      glow: "rgba(239, 68, 68, 0.75)"
+    };
   } else if (cat === "3") {
-    return { color: "#f87171", badgeBg: "#ea580c", glow: "rgba(248, 113, 113, 0.7)" };
+    return {
+      color: getCssToken("--accent-red-light"),
+      badgeBg: getCssToken("--urgency-high"),
+      glow: "rgba(248, 113, 113, 0.7)"
+    };
   } else if (cat === "2") {
-    return { color: "#ea580c", badgeBg: "#ea580c", glow: "rgba(234, 88, 12, 0.65)" };
+    return {
+      color: getCssToken("--urgency-high"),
+      badgeBg: getCssToken("--urgency-high"),
+      glow: "rgba(234, 88, 12, 0.65)"
+    };
   } else {
-    return { color: "#f97316", badgeBg: "#f97316", glow: "rgba(249, 115, 22, 0.6)" };
+    return {
+      color: getCssToken("--accent-orange"),
+      badgeBg: getCssToken("--accent-orange"),
+      glow: "rgba(249, 115, 22, 0.6)"
+    };
   }
 }
 
@@ -361,11 +383,11 @@ export function renderTropicalOnMap(storms) {
           const shiftedCone = cloneGeometryWithLonOffset(s.coneGeometry, offset);
           const coneLayer = L.geoJSON(shiftedCone, {
             style: {
-              color: "#b45309",
+              color: getCssToken("--accent-amber-dark"),
               weight: 2.4,
               opacity: 0.95,
               dashArray: "6, 4",
-              fillColor: "#f59e0b",
+              fillColor: getCssToken("--accent-amber"),
               fillOpacity: 0.28,
               lineCap: "round",
               lineJoin: "round"
@@ -375,7 +397,7 @@ export function renderTropicalOnMap(storms) {
                 window.registerHazardLayer(spec.hazardKey, layer);
               }
               layer.bindTooltip(
-                `<strong>${escapeHtml(s.name)} — 5-Day Cone of Uncertainty</strong><br><span style="color:#94a3b8;font-size:11px;">Official NOAA NHC probable path of center</span>`,
+                `<strong>${escapeHtml(s.name)} — 5-Day Cone of Uncertainty</strong><br><span style="color:var(--text-muted);font-size:11px;">Official NOAA NHC probable path of center</span>`,
                 { sticky: true }
               );
             }
@@ -390,8 +412,16 @@ export function renderTropicalOnMap(storms) {
         for (const wr of sortedRadii) {
           const is64 = wr.speedKts >= 64;
           const is50 = wr.speedKts === 50;
-          const fillColor = is64 ? "#b91c1c" : is50 ? "#ea580c" : "#eab308";
-          const strokeColor = is64 ? "#dc2626" : is50 ? "#f97316" : "#facc15";
+          const fillColor = is64
+            ? getCssToken("--accent-red-dark")
+            : is50
+              ? getCssToken("--urgency-high")
+              : getCssToken("--accent-yellow");
+          const strokeColor = is64
+            ? getCssToken("--accent-red-dark")
+            : is50
+              ? getCssToken("--accent-orange")
+              : getCssToken("--accent-yellow-light");
           const fillOp = is64 ? 0.36 : is50 ? 0.28 : 0.22;
           const label = is64
             ? "Hurricane Force Winds (64+ kts / 74+ mph)"
@@ -447,7 +477,7 @@ export function renderTropicalOnMap(storms) {
             const shiftedPastLine = cloneGeometryWithLonOffset(trackLineToRender, offset);
             const pastLineLayer = L.geoJSON(shiftedPastLine, {
               style: {
-                color: "#ea580c",
+                color: getCssToken("--urgency-high"),
                 weight: 2.2,
                 dashArray: "3, 4",
                 opacity: 0.75
@@ -485,7 +515,7 @@ export function renderTropicalOnMap(storms) {
               `
               <div class="tropical-waypoint-popup">
                 <div class="wp-head">
-                  <span class="wp-badge" style="background:#ea580c;">Past</span>
+                  <span class="wp-badge" style="background:var(--urgency-high);">Past</span>
                   <strong>${pastTitle}</strong>
                 </div>
                 <div class="wp-time">📅 ${escapeHtml(timeText)}</div>
@@ -511,7 +541,7 @@ export function renderTropicalOnMap(storms) {
           const shiftedTrack = cloneGeometryWithLonOffset(s.trackLine, offset);
           const trackLayer = L.geoJSON(shiftedTrack, {
             style: {
-              color: "#facc15",
+              color: getCssToken("--accent-yellow-light"),
               weight: 3.5,
               opacity: 0.95,
               lineCap: "round",
@@ -539,24 +569,24 @@ export function renderTropicalOnMap(storms) {
           const catNum = isHurricane ? getHurricaneCategoryNumber(wp) || "1" : "";
           const catStyles = isHurricane ? getHurricaneCategoryStyles(catNum) : null;
 
-          let stageColor = "#475569";
-          let stageBadgeBg = "#475569";
+          let stageColor = getCssToken("--border-light");
+          let stageBadgeBg = getCssToken("--border-light");
           let stageGlow = "rgba(71, 85, 105, 0.4)";
           if (isHurricane) {
             stageColor = catStyles.color;
             stageBadgeBg = catStyles.badgeBg;
             stageGlow = catStyles.glow;
           } else if (wp.stage === "S") {
-            stageColor = "#eab308";
-            stageBadgeBg = "#eab308";
+            stageColor = getCssToken("--accent-yellow");
+            stageBadgeBg = getCssToken("--accent-yellow");
             stageGlow = "rgba(234, 179, 8, 0.55)";
           } else if (wp.stage === "D") {
-            stageColor = "#0284c7";
-            stageBadgeBg = "#0284c7";
+            stageColor = getCssToken("--accent-cyan-dark");
+            stageBadgeBg = getCssToken("--accent-cyan-dark");
             stageGlow = "rgba(2, 132, 199, 0.5)";
           } else if (wp.stage === "L") {
-            stageColor = "#64748b";
-            stageBadgeBg = "#64748b";
+            stageColor = getCssToken("--urgency-subtle");
+            stageBadgeBg = getCssToken("--urgency-subtle");
             stageGlow = "rgba(100, 116, 139, 0.4)";
           }
 
@@ -583,8 +613,8 @@ export function renderTropicalOnMap(storms) {
                       <g class="hurricane-spinning-arms" style="transform-origin: 8px 7.5px; transform-box: view-box;">
                         <path d="M6.999 2.6A5.5 5.5 0 0 1 15 7.5a.5.5 0 0 0 1 0 6.5 6.5 0 1 0-13 0 5 5 0 0 0 6.001 4.9A5.5 5.5 0 0 1 1 7.5a.5.5 0 0 0-1 0 6.5 6.5 0 1 0 13 0 5 5 0 0 0-6.001-4.9" fill="${stageColor}"/>
                       </g>
-                      <circle cx="8" cy="7.5" r="4.3" fill="#0f172a" stroke="${stageColor}" stroke-width="0.9"/>
-                      <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill="#ffffff" stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(catNum)}</text>
+                      <circle cx="8" cy="7.5" r="4.3" fill=getCssToken("--bg-slate-deep") stroke="${stageColor}" stroke-width="0.9"/>
+                      <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill=getCssToken("--text-white") stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(catNum)}</text>
                     </svg>
                     ${timeShort ? `<span class="wp-time-tag">${escapeHtml(timeShort)}</span>` : ""}
                   </div>
@@ -596,7 +626,7 @@ export function renderTropicalOnMap(storms) {
                 className: "tropical-waypoint-marker",
                 html: `
                   <div class="tropical-wp-node" style="border-color: ${stageColor}; box-shadow: 0 0 10px ${stageGlow};">
-                    <span class="wp-stage-letter" style="color: #fff; font-weight: 800;">${escapeHtml(wp.stage || "•")}</span>
+                    <span class="wp-stage-letter" style="color: var(--text-white); font-weight: 800;">${escapeHtml(wp.stage || "•")}</span>
                     ${timeShort ? `<span class="wp-time-tag">${escapeHtml(timeShort)}</span>` : ""}
                   </div>
                 `,
@@ -668,7 +698,7 @@ export function renderTropicalOnMap(storms) {
               [arrowTip[0], arrowTip[1] + offset]
             ],
             {
-              color: "#38bdf8",
+              color: getCssToken("--accent-cyan"),
               weight: 3,
               dashArray: "4, 4",
               opacity: 0.95
@@ -701,8 +731,8 @@ export function renderTropicalOnMap(storms) {
               <g class="hurricane-spinning-arms" style="transform-origin: 8px 7.5px; transform-box: view-box;">
                 <path d="M6.999 2.6A5.5 5.5 0 0 1 15 7.5a.5.5 0 0 0 1 0 6.5 6.5 0 1 0-13 0 5 5 0 0 0 6.001 4.9A5.5 5.5 0 0 1 1 7.5a.5.5 0 0 0-1 0 6.5 6.5 0 1 0 13 0 5 5 0 0 0-6.001-4.9" fill="${currentCatStyles.color}"/>
               </g>
-              <circle cx="8" cy="7.5" r="4.3" fill="#0f172a" stroke="${currentCatStyles.color}" stroke-width="0.9"/>
-              <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill="#ffffff" stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(currentCatNum)}</text>
+              <circle cx="8" cy="7.5" r="4.3" fill=getCssToken("--bg-slate-deep") stroke="${currentCatStyles.color}" stroke-width="0.9"/>
+              <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill=getCssToken("--text-white") stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(currentCatNum)}</text>
             </svg>
           </div>
         `
@@ -762,7 +792,7 @@ export async function fetchAndRenderSpaghettiModels() {
         const feat = features[i];
         if (!feat?.geometry || feat.geometry.type !== "LineString") continue;
         const props = feat.properties || {};
-        const color = props.color || "#38bdf8";
+        const color = props.color || getCssToken("--accent-cyan");
         const model = props.model || "MODEL";
         const modelName = props.modelName || model;
         const stormName = props.stormName || "Storm";
@@ -814,7 +844,7 @@ export async function fetchAndRenderSpaghettiModels() {
         }).addTo(spGroup);
 
         layer.bindTooltip(
-          `<strong>🍝 ${escapeHtml(spec.model)} Model</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: 10px; color: #94a3b8;">${escapeHtml(spec.modelName)} &bull; IEM / NOAA ATCF</span>`,
+          `<strong>🍝 ${escapeHtml(spec.model)} Model</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: 10px; color: var(--text-muted);">${escapeHtml(spec.modelName)} &bull; IEM / NOAA ATCF</span>`,
           { sticky: true }
         );
         layers.push(layer);

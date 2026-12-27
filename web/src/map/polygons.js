@@ -24,6 +24,8 @@ import { isAlertDisabledOnMap, isTropicalDisabledOnMap, isLayerActive } from "./
 import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
 import { formatFacilityFullAddress } from "./facilities.js";
 
+import { getCssToken } from "../core/theme-tokens.js";
+
 // Interactive hazard geometry registry for map pulsing on popup hover/touch
 export const hazardLayersById = new Map();
 
@@ -645,7 +647,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
 
       let alertsListHtml = "";
       if (!hasThreats && feedSummary.isDegraded) {
-        alertsListHtml = `<div style="margin: 4px 0 6px; padding: 5px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; font-size: 11px;">⚠️ Status unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded</div>`;
+        alertsListHtml = `<div style="margin: 4px 0 6px; padding: 5px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: var(--accent-amber-light); font-size: 11px;">⚠️ Status unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded</div>`;
       } else if (hasThreats) {
         alertsListHtml = `
           <div class="facility-alerts-compact-list">
@@ -663,8 +665,8 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
                   ${a.headline ? `<div class="card-headline">${escapeHtml(a.headline)}</div>` : ""}
                   ${formatPopupStatusBadges(a)}
                   ${tw ? `<div class="card-meta"><span>⏱️ ${escapeHtml(tw)}</span></div>` : ""}
-                  ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: #06b6d4; font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
-                  ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: #f59e0b; font-weight: 600;">💨 Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
+                  ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: var(--accent-cyan-dark); font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
+                  ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: var(--accent-amber); font-weight: 600;">💨 Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
                   <div class="card-actions">
                     <button type="button" class="btn-detail-sm" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}" data-alert-id="${escapeHtml(a.id)}">Telemetry & Safety &raquo;</button>
                   </div>
@@ -687,7 +689,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
             : "Coordinates on Map");
       const assignedGroup = resolveFacilityGroup(f);
       const groupDisplayHtml = assignedGroup
-        ? `<strong style="color: #60a5fa;">📁 ${escapeHtml(assignedGroup.name)}</strong>`
+        ? `<strong style="color: var(--accent-blue-light);">📁 ${escapeHtml(assignedGroup.name)}</strong>`
         : `<strong>${escapeHtml(f.groupId || f.group || "Default Group")}</strong>`;
 
       facsHtml += `
@@ -745,8 +747,8 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
           <span>📍 ${a.isBasinWide ? "All Facilities (Basin-Wide)" : `${facCount} Facilities Impacted`}</span>
           ${exp ? `<span>⏱ Exp: ${escapeHtml(exp)}</span>` : ""}
         </div>
-        ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: #06b6d4; font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
-        ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: #f59e0b; font-weight: 600;">💨 Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
+        ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: var(--accent-cyan-dark); font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
+        ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: var(--accent-amber); font-weight: 600;">💨 Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
         <div class="card-actions">
           <button type="button" class="btn-detail-sm" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}" data-alert-id="${escapeHtml(a.id)}">Telemetry & Safety &raquo;</button>
         </div>
@@ -759,7 +761,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
     for (const t of matchedPastTornadoes) {
       const props = t.properties || {};
       const isVerified = Boolean(props.isVerified);
-      const color = isVerified ? "#f97316" : "#facc15";
+      const color = isVerified ? getCssToken("--accent-orange") : getCssToken("--accent-yellow-light");
       const title = props.event || (isVerified ? "Tornado Warning - Verified" : "Tornado Warning - Radar");
       const statusLabel = isVerified ? "Confirmed / Spotted on Ground" : "Radar Indicated Rotation";
       const timeStr = props.effective
@@ -779,7 +781,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
         <div class="multi-alert-card ${isVerified ? "severe" : "moderate"}"
              data-mouseenter-action="highlightHazardGeometry" data-mouseleave-action="unhighlightHazardGeometry" data-touchstart-action="highlightHazardGeometry" data-hover-arg="${escapeHtml(featId)}">
           <div class="card-top">
-            <span class="badge ${isVerified ? "severe" : "moderate"}" style="background: ${color}; color: #000; font-weight: 700;">${isVerified ? "VERIFIED" : "RADAR"}</span>
+            <span class="badge ${isVerified ? "severe" : "moderate"}" style="background: ${color}; color: var(--bg-black); font-weight: 700;">${isVerified ? "VERIFIED" : "RADAR"}</span>
             <strong class="item-name">🌪️ ${escapeHtml(title)}</strong>
           </div>
           <div class="card-headline">${escapeHtml(props.headline || statusLabel)}</div>
@@ -817,7 +819,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
         </div>
         <div class="card-headline">
           <span id="trop-short-${domKey}">${escapeHtml(shortText)}</span>
-          ${isLong ? `<div id="trop-full-${domKey}" style="display: none; max-height: 200px; overflow-y: auto; padding: 6px 8px; background: rgba(0,0,0,0.3); border-radius: 4px; white-space: pre-wrap; font-size: 11px; line-height: 1.45; margin-top: 5px; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.08);">${escapeHtml(fullText)}</div>` : ""}
+          ${isLong ? `<div id="trop-full-${domKey}" style="display: none; max-height: 200px; overflow-y: auto; padding: 6px 8px; background: rgba(0,0,0,0.3); border-radius: 4px; white-space: pre-wrap; font-size: 11px; line-height: 1.45; margin-top: 5px; color: var(--text-light); border: 1px solid rgba(255,255,255,0.08);">${escapeHtml(fullText)}</div>` : ""}
         </div>
         <div class="card-meta">
           <span>Basin: <strong>${escapeHtml(d.basin)}</strong></span>
@@ -1172,7 +1174,12 @@ export function renderHazardPolygons(alerts) {
       if (!alertOverlapsFacilityRadius(alert, state.facilityRadiusMiles, activeFacilities)) continue;
     }
 
-    const color = alert.severity === "Extreme" ? "#ef4444" : alert.severity === "Severe" ? "#f97316" : "#eab308";
+    const color =
+      alert.severity === "Extreme"
+        ? getCssToken("--accent-red")
+        : alert.severity === "Severe"
+          ? getCssToken("--accent-orange")
+          : getCssToken("--accent-yellow");
 
     let groupKey = "severe";
     let targetGroup = lg.severe;
@@ -1250,11 +1257,16 @@ export function renderHazardPolygons(alerts) {
           if (spec.src === "usgs") {
             const mag = Number(spec.alert.magnitude ?? 3.0);
             const r = Math.max(7, Math.min(22, 6 + (mag - 2) * 3));
-            const quakeColor = mag >= 5.0 ? "#ef4444" : mag >= 4.0 ? "#f97316" : "#eab308";
+            const quakeColor =
+              mag >= 5.0
+                ? getCssToken("--accent-red")
+                : mag >= 4.0
+                  ? getCssToken("--accent-orange")
+                  : getCssToken("--accent-yellow");
             return L.circleMarker(latlng, {
               radius: r,
               fillColor: quakeColor,
-              color: "#ffffff",
+              color: getCssToken("--text-white"),
               weight: 1.5,
               opacity: 1,
               fillOpacity: 0.85
@@ -1263,7 +1275,7 @@ export function renderHazardPolygons(alerts) {
           return L.circleMarker(latlng, {
             radius: 8,
             fillColor: spec.color,
-            color: "#ffffff",
+            color: getCssToken("--text-white"),
             weight: 1.5,
             opacity: 1,
             fillOpacity: 0.85
@@ -1284,7 +1296,7 @@ export function renderHazardPolygons(alerts) {
             const depth = spec.alert.depthKm ? ` &bull; Depth: ${spec.alert.depthKm} km` : "";
             const timeStr = spec.alert.time ? new Date(spec.alert.time).toLocaleTimeString() : "";
             layer.bindTooltip(
-              `<strong>M${mag.toFixed(1)} Earthquake</strong><br>${escapeHtml(place)}<br><span style="color:#94a3b8;font-size:10px;">${timeStr}${depth}</span>`,
+              `<strong>M${mag.toFixed(1)} Earthquake</strong><br>${escapeHtml(place)}<br><span style="color:var(--text-muted);font-size:10px;">${timeStr}${depth}</span>`,
               { sticky: true }
             );
           }
@@ -1554,20 +1566,20 @@ function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp) {
   const sev = (adaptedAlert.severity || "").toLowerCase();
   const ev = (adaptedAlert.event || "").toLowerCase();
 
-  let strokeColor = "#d97706";
-  let fillColor = "#eab308";
+  let strokeColor = getCssToken("--accent-amber-dark");
+  let fillColor = getCssToken("--accent-yellow");
   if (ev.includes("tornado warning") || ev.includes("flash flood warning") || sev === "extreme") {
-    strokeColor = "#dc2626";
-    fillColor = "#ef4444";
+    strokeColor = getCssToken("--accent-red-dark");
+    fillColor = getCssToken("--accent-red");
   } else if (ev.includes("flood warning")) {
-    strokeColor = "#15803d";
-    fillColor = "#22c55e";
+    strokeColor = getCssToken("--accent-green-dark");
+    fillColor = getCssToken("--accent-green");
   } else if (ev.includes("flood advisory") || ev.includes("flood watch")) {
-    strokeColor = "#047857";
-    fillColor = "#10b981";
+    strokeColor = getCssToken("--accent-healthy");
+    fillColor = getCssToken("--accent-healthy");
   } else if (sev === "severe" || ev.includes("severe thunderstorm warning")) {
-    strokeColor = "#ea580c";
-    fillColor = "#f97316";
+    strokeColor = getCssToken("--urgency-high");
+    fillColor = getCssToken("--accent-orange");
   }
 
   const lonOffsets = [0, -360, 360];
@@ -1579,7 +1591,7 @@ function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp) {
         return L.circleMarker(latlng, {
           radius: 7,
           fillColor: fillColor,
-          color: "#ffffff",
+          color: getCssToken("--text-white"),
           weight: 1.5,
           dashArray: "3, 3",
           opacity: 0.9,
@@ -1917,9 +1929,9 @@ export function renderPastTornadoes(data) {
     const isVerified = Boolean(props.isVerified);
     const featId = props.id || feat.id;
 
-    // Color scheme: Confirmed/Verified is Orange (#f97316), Radar indicated is Yellow (#facc15)
+    // Color scheme: Confirmed/Verified is Orange (--accent-orange), Radar indicated is Yellow (--accent-yellow-light)
     // "make the historical tornado tracks like all other polygons, filled, but with dotted line border, thinner like it was before."
-    const color = isVerified ? "#f97316" : "#facc15";
+    const color = isVerified ? getCssToken("--accent-orange") : getCssToken("--accent-yellow-light");
     const targetPane = isVerified ? "pastTornadoesVerifiedPane" : "pastTornadoesRadarPane";
 
     const lonOffsets = [0, -360, 360];

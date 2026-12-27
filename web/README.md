@@ -1,6 +1,6 @@
 # Web Command Center (`web/`)
 
-The Web Command Center is authored as **39 native ES modules** under [`src/`](src/) and compiled via `esbuild` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into [`app.js`](app.js) plus 12 lazy JavaScript chunks under [`assets/`](assets/).
+The Web Command Center is authored as **40 native ES modules** under [`src/`](src/) and compiled via `esbuild` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into [`app.js`](app.js) plus 12 lazy JavaScript chunks under [`assets/`](assets/).
 
 > **Do NOT edit `web/app.js`, `web/assets/`, or `server/src/ui.js` directly.**  
 > All three are auto-generated build artifacts and will be overwritten on the next build.
@@ -30,4 +30,4 @@ Before writing new UI or API code, reuse the shared primitives in `src/core/` an
 
 ## Full Architecture Guide
 
-See [**`docs/FRONTEND_ARCHITECTURE.md`**](../docs/FRONTEND_ARCHITECTURE.md) for the complete 39-module reference, `bootstrapApp()` lifecycle, `auth/interceptor.js` 401 refresh contract, `O(F)` spatial hash grid clustering, keyed sidebar reconciliation, mobile layer sheet/flyouts, and [`tests/`](tests/) documentation.
+See [**`docs/FRONTEND_ARCHITECTURE.md`**](../docs/FRONTEND_ARCHITECTURE.md) for the complete 40-module reference, `bootstrapApp()` lifecycle, `auth/interceptor.js` 401 refresh contract, `O(F)` spatial hash grid clustering, keyed sidebar reconciliation, mobile layer sheet/flyouts, and [`tests/`](tests/) documentation.

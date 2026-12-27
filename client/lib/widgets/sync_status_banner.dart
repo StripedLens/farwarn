@@ -7,6 +7,8 @@ import '../models/alert_fetch_result.dart';
 import '../screens/settings_screen.dart';
 import '../theme.dart';
 
+import '../design_tokens.g.dart';
+
 /// Persistent banner displayed when alert telemetry is degraded (upstream feeds
 /// unreachable), stale (cached fallback), or unavailable (sync failed / auth error).
 class AlertSyncStatusBanner extends StatefulWidget {
@@ -64,7 +66,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: accentColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(color: accentColor.withValues(alpha: 0.85)),
       ),
       child: Column(
@@ -156,7 +158,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
                       ),
                       child: Text(
                         feed.badgeLabel,
@@ -245,7 +247,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: accentColor.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(color: accentColor.withValues(alpha: 0.7)),
       ),
       child: Column(
@@ -344,7 +346,7 @@ void showProfileSyncFailureSnackBar(
       duration: const Duration(seconds: 6),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         side: const BorderSide(color: MissionControlTheme.alertAmber),
       ),
       content: const Row(

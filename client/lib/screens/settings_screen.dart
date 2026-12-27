@@ -218,7 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: MissionControlTheme.alertRed,
-              foregroundColor: Colors.white,
+              foregroundColor: AppThemeTokens.textWhite,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Sign Out'),
@@ -470,7 +470,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               key: const Key('settings_header_save_button'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: MissionControlTheme.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppThemeTokens.textWhite,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 minimumSize: const Size(56, 32),
                 shape: RoundedRectangleBorder(
@@ -482,7 +482,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? const SizedBox(
                       width: 14,
                       height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite),
                     )
                   : const Text(
                       'Save',
@@ -588,7 +588,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       const CircleAvatar(
                         backgroundColor: MissionControlTheme.primary,
-                        child: Icon(Icons.person, color: Colors.white),
+                        child: Icon(Icons.person, color: AppThemeTokens.textWhite),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -620,15 +620,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black87),
+                                child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.bgDark),
                               )
                             : const Icon(Icons.login),
                         label: Text(
                           _isSigningIn ? 'OPENING SIGN-IN...' : 'SIGN IN WITH GOOGLE / GMAIL',
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: Colors.black87,
+                          backgroundColor: AppThemeTokens.textWhite,
+                          foregroundColor: AppThemeTokens.bgDark,
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         onPressed: _isSigningIn ? null : _handleGoogleSignIn,
@@ -681,7 +681,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? const SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite),
                           )
                         : const Icon(Icons.sync, size: 18),
                     label: Text(_isSyncing ? "Synchronizing..." : "Sync Mission Catalog Now"),

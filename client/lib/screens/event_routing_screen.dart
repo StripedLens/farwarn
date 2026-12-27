@@ -121,7 +121,7 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 6),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
           side: const BorderSide(color: MissionControlTheme.borderDark),
         ),
         content: Text(

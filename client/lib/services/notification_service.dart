@@ -19,6 +19,8 @@ import 'alert_profile_service.dart';
 import 'database_service.dart';
 import 'native_alarm_bridge.dart';
 
+import '../design_tokens.g.dart';
+
 @pragma('vm:entry-point')
 void notificationBackgroundActionHandler(NotificationResponse response) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -689,7 +691,7 @@ class NotificationService {
         channelIdForTier(AlertTierKey.subtle),
         'Subtle Alerts',
         icon: 'ic_stat_region_alerts',
-        color: const Color(0xFF3B82F6),
+        color: AppThemeTokens.accentBlue,
         groupKey: hazardGroupKey,
         setAsGroupSummary: true,
         onlyAlertOnce: true,

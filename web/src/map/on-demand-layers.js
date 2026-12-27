@@ -11,6 +11,8 @@ import { escapeHtml, sanitizeHttpUrl, formatFeedTimeAgo } from "../core/utils.js
 import { logDiagnostic } from "../core/diagnostics.js";
 import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
 
+import { getCssToken } from "../core/theme-tokens.js";
+
 const VALID_THERMAL_HOURS = [24, 48, 168];
 const DEFAULT_DEBOUNCE_MS = 350;
 
@@ -102,25 +104,27 @@ function formatWindDirection(deg) {
 }
 
 function getBuoyWaveColor(waveHeightFt) {
-  if (!Number.isFinite(waveHeightFt)) return "#22d3ee";
-  if (waveHeightFt >= 12) return "#f97316";
-  if (waveHeightFt >= 6) return "#facc15";
-  return "#22d3ee";
+  if (!Number.isFinite(waveHeightFt)) return getCssToken("--accent-cyan");
+  if (waveHeightFt >= 12) return getCssToken("--accent-orange");
+  if (waveHeightFt >= 6) return getCssToken("--accent-yellow-light");
+  return getCssToken("--accent-cyan");
 }
 
 function getRiverGaugeColor(gaugeHeightFt) {
-  if (!Number.isFinite(gaugeHeightFt)) return "#38bdf8";
-  if (gaugeHeightFt >= 25) return "#f97316";
-  if (gaugeHeightFt >= 15) return "#facc15";
-  return "#38bdf8";
+  if (!Number.isFinite(gaugeHeightFt)) return getCssToken("--accent-cyan");
+  if (gaugeHeightFt >= 25) return getCssToken("--accent-orange");
+  if (gaugeHeightFt >= 15) return getCssToken("--accent-yellow-light");
+  return getCssToken("--accent-cyan");
 }
 
 function getHotspotStyle(frp) {
   const val = Number.isFinite(frp) ? frp : 0;
-  if (val >= 100) return { color: "#dc2626", fillColor: "#ef4444", radius: 8 };
-  if (val >= 35) return { color: "#ea580c", fillColor: "#f97316", radius: 6.5 };
-  if (val >= 10) return { color: "#d97706", fillColor: "#fb923c", radius: 5.5 };
-  return { color: "#ca8a04", fillColor: "#facc15", radius: 4.5 };
+  if (val >= 100) return { color: getCssToken("--accent-red-dark"), fillColor: getCssToken("--accent-red"), radius: 8 };
+  if (val >= 35)
+    return { color: getCssToken("--urgency-high"), fillColor: getCssToken("--accent-orange"), radius: 6.5 };
+  if (val >= 10)
+    return { color: getCssToken("--accent-amber-dark"), fillColor: getCssToken("--accent-orange-light"), radius: 5.5 };
+  return { color: getCssToken("--accent-yellow-dark"), fillColor: getCssToken("--accent-yellow-light"), radius: 4.5 };
 }
 
 function buildBuoyPopupHtml(props) {
@@ -154,22 +158,22 @@ function buildBuoyPopupHtml(props) {
   const safeUrl = sanitizeHttpUrl(props.ndbcUrl);
 
   return `
-    <div style="min-width: 210px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
-      <div style="font-weight: 700; color: #22d3ee; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
+    <div style="min-width: 210px; font-size: 11.5px; line-height: 1.45; color: var(--text-light);">
+      <div style="font-weight: 700; color: var(--accent-cyan); margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
         ⚓ NDBC Buoy ${stationId}
       </div>
       <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;">
-        <span style="color: #94a3b8;">Wave Height:</span><strong>${waveText}</strong>
-        <span style="color: #94a3b8;">Wind:</span><strong>${windText}</strong>
-        <span style="color: #94a3b8;">Water Temp:</span><strong>${waterTempText}</strong>
-        ${airTempText ? `<span style="color: #94a3b8;">Air Temp:</span><strong>${airTempText}</strong>` : ""}
-        ${pressureText ? `<span style="color: #94a3b8;">Pressure:</span><strong>${pressureText}</strong>` : ""}
-        <span style="color: #94a3b8;">Observed:</span><span>${observedText}</span>
+        <span style="color: var(--text-muted);">Wave Height:</span><strong>${waveText}</strong>
+        <span style="color: var(--text-muted);">Wind:</span><strong>${windText}</strong>
+        <span style="color: var(--text-muted);">Water Temp:</span><strong>${waterTempText}</strong>
+        ${airTempText ? `<span style="color: var(--text-muted);">Air Temp:</span><strong>${airTempText}</strong>` : ""}
+        ${pressureText ? `<span style="color: var(--text-muted);">Pressure:</span><strong>${pressureText}</strong>` : ""}
+        <span style="color: var(--text-muted);">Observed:</span><span>${observedText}</span>
       </div>
       ${
         safeUrl
           ? `<div style="margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.08);">
-              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: none; font-weight: 600;">View NOAA NDBC Station ↗</a>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">View NOAA NDBC Station ↗</a>
             </div>`
           : ""
       }
@@ -185,19 +189,19 @@ function buildRiverPopupHtml(props) {
   const safeUrl = sanitizeHttpUrl(props.usgsUrl);
 
   return `
-    <div style="min-width: 215px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
-      <div style="font-weight: 700; color: #38bdf8; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
+    <div style="min-width: 215px; font-size: 11.5px; line-height: 1.45; color: var(--text-light);">
+      <div style="font-weight: 700; color: var(--accent-cyan); margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
         🌊 ${siteName}
       </div>
       <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;">
-        <span style="color: #94a3b8;">Site ID:</span><span>${siteCode}</span>
-        <span style="color: #94a3b8;">Gauge Height:</span><strong>${gaugeText}</strong>
-        <span style="color: #94a3b8;">Observed:</span><span>${observedText}</span>
+        <span style="color: var(--text-muted);">Site ID:</span><span>${siteCode}</span>
+        <span style="color: var(--text-muted);">Gauge Height:</span><strong>${gaugeText}</strong>
+        <span style="color: var(--text-muted);">Observed:</span><span>${observedText}</span>
       </div>
       ${
         safeUrl
           ? `<div style="margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.08);">
-              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: #38bdf8; text-decoration: none; font-weight: 600;">Open USGS Water Data ↗</a>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">Open USGS Water Data ↗</a>
             </div>`
           : ""
       }
@@ -220,16 +224,16 @@ function buildThermalHotspotPopupHtml(props) {
     : null;
 
   return `
-    <div style="min-width: 205px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
-      <div style="font-weight: 700; color: #fb923c; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
+    <div style="min-width: 205px; font-size: 11.5px; line-height: 1.45; color: var(--text-light);">
+      <div style="font-weight: 700; color: var(--accent-orange-light); margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
         🛰️ VIIRS Thermal Hotspot
       </div>
       <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;">
-        <span style="color: #94a3b8;">Fire Power (FRP):</span><strong>${frpText}</strong>
-        <span style="color: #94a3b8;">Confidence:</span><strong>${confidence}</strong>
-        <span style="color: #94a3b8;">Age:</span><span>${ageText}</span>
-        <span style="color: #94a3b8;">Sensor:</span><span>${satellite} (${daynight})</span>
-        ${tempText ? `<span style="color: #94a3b8;">Brightness:</span><span>${tempText}</span>` : ""}
+        <span style="color: var(--text-muted);">Fire Power (FRP):</span><strong>${frpText}</strong>
+        <span style="color: var(--text-muted);">Confidence:</span><strong>${confidence}</strong>
+        <span style="color: var(--text-muted);">Age:</span><span>${ageText}</span>
+        <span style="color: var(--text-muted);">Sensor:</span><span>${satellite} (${daynight})</span>
+        ${tempText ? `<span style="color: var(--text-muted);">Brightness:</span><span>${tempText}</span>` : ""}
       </div>
     </div>
   `;
@@ -246,21 +250,21 @@ function buildTidePopupHtml(props) {
   const safeUrl = sanitizeHttpUrl(props.coopsUrl);
 
   return `
-    <div style="min-width: 225px; font-size: 11.5px; line-height: 1.45; color: #e2e8f0;">
-      <div style="font-weight: 700; color: #e2e8f0; margin-bottom: 2px;">
+    <div style="min-width: 225px; font-size: 11.5px; line-height: 1.45; color: var(--text-light);">
+      <div style="font-weight: 700; color: var(--text-light); margin-bottom: 2px;">
         ${stationId} ${stationName}
       </div>
-      <div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 600; color: #4edea3; margin-bottom: 8px;">
+      <div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 600; color: var(--accent-green-light); margin-bottom: 8px;">
         ${levelText}
       </div>
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1);">
-        <span style="font-size: 10.5px; color: #94a3b8;">Observed &bull; ${observedText}</span>
-        <span style="font-size: 10px; font-weight: 600; color: #4edea3; background: rgba(0,165,114,0.18); border: 1px solid rgba(78,222,163,0.35); padding: 2px 6px; border-radius: 4px; white-space: nowrap;">Map-only telemetry</span>
+        <span style="font-size: 10.5px; color: var(--text-muted);">Observed &bull; ${observedText}</span>
+        <span style="font-size: 10px; font-weight: 600; color: var(--accent-green-light); background: rgba(0,165,114,0.18); border: 1px solid rgba(78,222,163,0.35); padding: 2px 6px; border-radius: 4px; white-space: nowrap;">Map-only telemetry</span>
       </div>
       ${
         safeUrl
           ? `<div style="margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.08);">
-              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: #4edea3; text-decoration: none; font-weight: 600;">View NOAA CO-OPS Station ↗</a>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-green-light); text-decoration: none; font-weight: 600;">View NOAA CO-OPS Station ↗</a>
             </div>`
           : ""
       }
@@ -276,7 +280,7 @@ function createTideMarker(lat, lon, props) {
   if (typeof L !== "undefined" && typeof L.divIcon === "function" && typeof L.marker === "function") {
     const icon = L.divIcon({
       className: "coops-tide-marker-icon",
-      html: `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:rgba(25,31,47,0.94);border:1px solid rgba(78,222,163,0.65);border-radius:999px;padding:2px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:#e2e8f0;box-shadow:0 2px 6px rgba(0,0,0,0.45);transform:translate(-50%,-50%);"><span style="width:7px;height:7px;border-radius:50%;background:#4edea3;display:inline-block;flex-shrink:0;"></span><span>${stationId} ${shortName}: <strong style="color:#4edea3;">${escapeHtml(levelText)}</strong></span></div>`,
+      html: `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:rgba(25,31,47,0.94);border:1px solid rgba(78,222,163,0.65);border-radius:999px;padding:2px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--text-light);box-shadow:0 2px 6px rgba(0,0,0,0.45);transform:translate(-50%,-50%);"><span style="width:7px;height:7px;border-radius:50%;background:var(--accent-green-light);display:inline-block;flex-shrink:0;"></span><span>${stationId} ${shortName}: <strong style="color:var(--accent-green-light);">${escapeHtml(levelText)}</strong></span></div>`,
       iconSize: [0, 0],
       iconAnchor: [0, 0]
     });
@@ -285,9 +289,9 @@ function createTideMarker(lat, lon, props) {
   if (typeof L !== "undefined" && typeof L.circleMarker === "function") {
     return L.circleMarker([lat, lon], {
       radius: 6,
-      color: "#0f172a",
+      color: getCssToken("--bg-slate-deep"),
       weight: 1.5,
-      fillColor: "#4edea3",
+      fillColor: getCssToken("--accent-green-light"),
       fillOpacity: 0.9
     });
   }
@@ -299,7 +303,7 @@ function createBuoyMarker(lat, lon, props) {
   if (typeof L !== "undefined" && typeof L.divIcon === "function" && typeof L.marker === "function") {
     const icon = L.divIcon({
       className: "ndbc-buoy-marker-icon",
-      html: `<div style="width:12px;height:12px;transform:rotate(45deg);background:${color};border:2px solid #0f172a;box-shadow:0 0 6px rgba(34,211,238,0.65);border-radius:2px;"></div>`,
+      html: `<div style="width:12px;height:12px;transform:rotate(45deg);background:${color};border:2px solid var(--bg-slate-deep);box-shadow:0 0 6px rgba(34,211,238,0.65);border-radius:2px;"></div>`,
       iconSize: [14, 14],
       iconAnchor: [7, 7]
     });
@@ -308,7 +312,7 @@ function createBuoyMarker(lat, lon, props) {
   if (typeof L !== "undefined" && typeof L.circleMarker === "function") {
     return L.circleMarker([lat, lon], {
       radius: 6,
-      color: "#0f172a",
+      color: getCssToken("--bg-slate-deep"),
       weight: 1.5,
       fillColor: color,
       fillOpacity: 0.9
@@ -322,7 +326,7 @@ function createRiverMarker(lat, lon, props) {
   if (typeof L !== "undefined" && typeof L.circleMarker === "function") {
     return L.circleMarker([lat, lon], {
       radius: 6,
-      color: "#0f172a",
+      color: getCssToken("--bg-slate-deep"),
       weight: 1.5,
       fillColor: color,
       fillOpacity: 0.88

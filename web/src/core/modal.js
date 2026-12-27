@@ -1,3 +1,4 @@
+import { getCssToken } from "./theme-tokens.js";
 // web/src/core/modal.js
 // Shared modal lifecycle controller (open, close, Escape, backdrop) and progress-modal state machine.
 
@@ -397,28 +398,28 @@ export function setProgressStep(stepName, status, statusText = null, labelText =
     if (icon) icon.textContent = "✓";
     if (statusEl) {
       statusEl.textContent = statusText || "Completed";
-      statusEl.style.color = "#4ade80";
+      statusEl.style.color = getCssToken("--accent-green-light");
     }
   } else if (status === "warning") {
     row.classList.add("warning");
     if (icon) icon.textContent = "⚠";
     if (statusEl) {
       statusEl.textContent = statusText || "Completed with Warnings";
-      statusEl.style.color = "#fbbf24";
+      statusEl.style.color = getCssToken("--accent-amber-light");
     }
   } else if (status === "active") {
     row.classList.add("active");
     if (icon) icon.textContent = "⏳";
     if (statusEl) {
       statusEl.textContent = statusText || "In Progress";
-      statusEl.style.color = "#38bdf8";
+      statusEl.style.color = getCssToken("--accent-cyan");
     }
   } else if (status === "error") {
     row.classList.add("error");
     if (icon) icon.textContent = "❌";
     if (statusEl) {
       statusEl.textContent = statusText || "Failed";
-      statusEl.style.color = "#f87171";
+      statusEl.style.color = getCssToken("--accent-red-light");
     }
   } else {
     row.classList.add("pending");
@@ -479,7 +480,7 @@ export function openProgressModal({
     summaryEl.classList.remove("progress-summary-error", "progress-summary-warning");
     summaryEl.style.background = "rgba(34, 197, 94, 0.1)";
     summaryEl.style.borderColor = "rgba(34, 197, 94, 0.3)";
-    summaryEl.style.color = "#86efac";
+    summaryEl.style.color = getCssToken("--accent-healthy-soft-fg");
   }
 
   if (reportEl) {
@@ -492,12 +493,12 @@ export function openProgressModal({
   }
 
   if (barFill) {
-    barFill.style.background = "linear-gradient(90deg, #38bdf8, #22c55e)";
+    barFill.style.background = "linear-gradient(90deg, var(--accent-cyan), var(--accent-green))";
   }
 
   if (badge) {
     badge.style.background = "rgba(59, 130, 246, 0.2)";
-    badge.style.color = "#60a5fa";
+    badge.style.color = getCssToken("--accent-blue-light");
   }
 
   if (doneBtn) {
@@ -551,17 +552,17 @@ export function completeProgressModal({
   const isWarning = variant === "warning";
 
   if (barFill && isWarning) {
-    barFill.style.background = "linear-gradient(90deg, #f59e0b, #fbbf24)";
+    barFill.style.background = "linear-gradient(90deg, var(--accent-amber), var(--accent-amber-light))";
   }
 
   if (badge) {
     if (isWarning) {
       badge.style.background = "rgba(245, 158, 11, 0.18)";
-      badge.style.color = "#fbbf24";
+      badge.style.color = getCssToken("--accent-amber-light");
       badge.textContent = badgeText || "Completed with Warnings";
     } else {
       badge.style.background = "rgba(34, 197, 94, 0.2)";
-      badge.style.color = "#4ade80";
+      badge.style.color = getCssToken("--accent-green-light");
       if (badgeText) badge.textContent = badgeText;
     }
   }
@@ -572,11 +573,11 @@ export function completeProgressModal({
       summaryEl.classList.add("progress-summary-warning");
       summaryEl.style.background = "rgba(245, 158, 11, 0.12)";
       summaryEl.style.borderColor = "rgba(245, 158, 11, 0.42)";
-      summaryEl.style.color = "#fde68a";
+      summaryEl.style.color = getCssToken("--urgency-medium-soft-fg");
     } else {
       summaryEl.style.background = "rgba(34, 197, 94, 0.1)";
       summaryEl.style.borderColor = "rgba(34, 197, 94, 0.3)";
-      summaryEl.style.color = "#86efac";
+      summaryEl.style.color = getCssToken("--accent-healthy-soft-fg");
     }
     summaryEl.textContent = summaryText;
     summaryEl.style.display = "block";
@@ -607,19 +608,19 @@ export function failProgressModal({
   const badge = document.getElementById("import-progress-badge");
 
   if (barFill) {
-    barFill.style.background = "linear-gradient(90deg, #ef4444, #f97316)";
+    barFill.style.background = "linear-gradient(90deg, var(--accent-red), var(--accent-orange))";
   }
 
   if (badge) {
     badge.style.background = "rgba(239, 68, 68, 0.2)";
-    badge.style.color = "#f87171";
+    badge.style.color = getCssToken("--accent-red-light");
   }
 
   if (summaryEl) {
     summaryEl.classList.add("progress-summary-error");
     summaryEl.style.background = "rgba(239, 68, 68, 0.12)";
     summaryEl.style.borderColor = "rgba(239, 68, 68, 0.35)";
-    summaryEl.style.color = "#fca5a5";
+    summaryEl.style.color = getCssToken("--urgency-extreme-soft-fg");
     summaryEl.textContent = `❌ ${errorText}`;
     summaryEl.style.display = "block";
   }

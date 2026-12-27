@@ -159,7 +159,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: MissionControlTheme.alertAmber.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(color: MissionControlTheme.alertAmber.withValues(alpha: 0.7)),
       ),
       child: Row(
@@ -399,7 +399,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                                           ? MissionControlTheme.alertAmber
                                           : severityColor(alert.severity))
                                       .withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                                   border: alert.isExpired
                                       ? Border.all(
                                           color: MissionControlTheme.alertAmber.withValues(alpha: 0.45),
@@ -514,7 +514,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
         decoration: BoxDecoration(
           color: MissionControlTheme.surfaceDark,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
           border: Border.all(color: MissionControlTheme.borderDark),
         ),
         child: Column(

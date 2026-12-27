@@ -15,6 +15,8 @@ import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
 import { openModal, closeModal } from "../core/modal.js";
 
+import { getCssToken } from "../core/theme-tokens.js";
+
 export let isGroupEditMode = false;
 export let isGroupDirty = false;
 export let showGroupFacilities = false;
@@ -907,13 +909,13 @@ export function renderCurrentGroupTree() {
 }
 
 export function renderGroupTreeHtml(groups, facilities = []) {
-  if (!groups || groups.length === 0) return "<span style='color: var(--text-dim);'>No groups created yet.</span>";
+  if (!groups || groups.length === 0) return `<span style='color: var(--text-dim);'>No groups created yet.</span>`;
 
   const cyclicGroups = groups.filter((g) => g.isCyclic);
   let warningBanner = "";
   if (cyclicGroups.length > 0) {
     warningBanner = `
-      <div style="background: rgba(239, 68, 68, 0.15); border: 1px solid var(--accent-red); border-radius: 6px; padding: 12px; margin-bottom: 16px; color: #fca5a5;">
+      <div style="background: rgba(239, 68, 68, 0.15); border: 1px solid var(--accent-red); border-radius: 6px; padding: 12px; margin-bottom: 16px; color: ${getCssToken("--urgency-extreme-soft-fg")};">
         <strong>⚠️ Corrupted Group Hierarchy Detected:</strong> ${cyclicGroups.length} group(s) have circular parent loops. Please delete or reassign them below to restore valid tree hierarchy.
       </div>
     `;
@@ -1075,10 +1077,10 @@ export function renderGroupTreeHtml(groups, facilities = []) {
         const isInheritedSilence = isSilenced && !g.isDirectlySilenced;
 
         const cyclicBadge = g.isCyclic
-          ? `<span style="background: rgba(239,68,68,0.25); border: 1px solid #ef4444; color: #fca5a5; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">⚠️ CIRCLE: ${escapeHtml(g.cycleMessage)}</span>`
+          ? `<span style="background: rgba(239,68,68,0.25); border: 1px solid ${getCssToken("--accent-red")}; color: ${getCssToken("--urgency-extreme-soft-fg")}; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">⚠️ CIRCLE: ${escapeHtml(g.cycleMessage)}</span>`
           : "";
         const masterBadge = isMaster
-          ? `<span style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.35); color: #7dd3fc; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;">Workspace root</span>`
+          ? `<span style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.35); color: ${getCssToken("--accent-cyan-light")}; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;">Workspace root</span>`
           : "";
         const silenceBtnTitle = isSilenced
           ? isInheritedSilence
@@ -1086,8 +1088,8 @@ export function renderGroupTreeHtml(groups, facilities = []) {
             : "Silenced for your map & alerts — click to un-silence"
           : "Active on your map & alerts — click to silence for you only";
         const silenceBtnStyle = isSilenced
-          ? "background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; font-size: 11px; padding: 2px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;"
-          : "background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.35); color: #4ade80; font-size: 11px; padding: 2px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;";
+          ? `background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: ${getCssToken("--accent-amber-light")}; font-size: 11px; padding: 2px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;`
+          : `background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.35); color: ${getCssToken("--accent-green-light")}; font-size: 11px; padding: 2px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;`;
 
         let facilitiesHtml = "";
         if (showGroupFacilities && !isMaster) {
@@ -1119,7 +1121,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                      data-drag-id="${escapeHtml(f.id)}"`
                          : ""
                      }>
-                  ${canDragFac ? `<span style="cursor: grab; color: #f59e0b; font-size: 12px;">⠿</span>` : ""}
+                  ${canDragFac ? `<span style="cursor: grab; color: ${getCssToken("--accent-amber")}; font-size: 12px;">⠿</span>` : ""}
                   <span>🏢 ${escapeHtml(f.name)}</span>
                   <span style="color: var(--text-dim); font-size: 10px;">(${escapeHtml(f.id)})</span>
                   ${
@@ -1161,16 +1163,16 @@ export function renderGroupTreeHtml(groups, facilities = []) {
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 ${
                   isCollapsibleRoot
-                    ? `<button type="button" data-action="toggle-user-root-collapse" data-group-id="${escapeHtml(g.id)}" style="background: none; border: none; color: #38bdf8; cursor: pointer; font-size: 11px; padding: 0 4px;" title="${isRootCollapsed ? "Expand user groups & locations" : "Collapse user groups & locations"}">${isRootCollapsed ? "▶" : "▼"}</button>`
+                    ? `<button type="button" data-action="toggle-user-root-collapse" data-group-id="${escapeHtml(g.id)}" style="background: none; border: none; color: ${getCssToken("--accent-cyan")}; cursor: pointer; font-size: 11px; padding: 0 4px;" title="${isRootCollapsed ? "Expand user groups & locations" : "Collapse user groups & locations"}">${isRootCollapsed ? "▶" : "▼"}</button>`
                     : ""
                 }
                 ${
                   isMaster
-                    ? `<span style="color: #38bdf8; font-size: 13px;">🌐</span>`
+                    ? `<span style="color: ${getCssToken("--accent-cyan")}; font-size: 13px;">🌐</span>`
                     : isForeign
                       ? `<span style="color: var(--text-dim); font-size: 12px;" title="Read-only (owned by another user)">🔒</span>`
                       : canDragGroup
-                        ? `<span style="cursor: grab; color: #f59e0b; font-size: 12px;">⠿</span>`
+                        ? `<span style="cursor: grab; color: ${getCssToken("--accent-amber")}; font-size: 12px;">⠿</span>`
                         : ""
                 }
                 <span ${isCollapsibleRoot ? `data-action="toggle-user-root-collapse" data-group-id="${escapeHtml(g.id)}" style="cursor: pointer;"` : ""}>${isMaster ? "" : "📁 "}<strong>${escapeHtml(g.name)}</strong></span>
@@ -1231,7 +1233,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
   let html = `
     <div class="locations-section-my" style="margin-bottom: 12px;">
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; margin-bottom: 8px; border-bottom: 1px solid rgba(56, 189, 248, 0.25);">
-        <span style="font-weight: 700; font-size: 13px; color: #38bdf8; letter-spacing: 0.3px;">📍 My Locations</span>
+        <span style="font-weight: 700; font-size: 13px; color: ${getCssToken("--accent-cyan")}; letter-spacing: 0.3px;">📍 My Locations</span>
         <span style="font-size: 11px; color: var(--text-dim);">${myNonRootCount} group${myNonRootCount === 1 ? "" : "s"} · ${myFacCount} location${myFacCount === 1 ? "" : "s"}</span>
       </div>
       ${myTreeHtml || `<div style="padding: 8px 10px; color: var(--text-dim); font-size: 12px;">No groups created yet.</div>`}
@@ -1270,7 +1272,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
           <div style="margin-left: 8px; padding: 4px 0; display: flex; align-items: center; justify-content: space-between;">
             <div>
               📁 <strong>${escapeHtml(g.name)}</strong> <span style="color: var(--text-dim);">(${escapeHtml(g.id)} -> parent: ${escapeHtml(g.parentId)})</span>
-              <span style="background: rgba(239,68,68,0.25); border: 1px solid #ef4444; color: #fca5a5; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">⚠️ ${escapeHtml(g.cycleMessage || "Circular Loop")}</span>
+              <span style="background: rgba(239,68,68,0.25); border: 1px solid ${getCssToken("--accent-red")}; color: ${getCssToken("--urgency-extreme-soft-fg")}; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">⚠️ ${escapeHtml(g.cycleMessage || "Circular Loop")}</span>
             </div>
             <button type="button" data-action="delete-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}" style="padding: 1px 6px; font-size: 10px; margin-left: 8px;">Delete</button>
           </div>
@@ -1311,10 +1313,10 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                    data-drag-id="${escapeHtml(f.id)}"`
                        : ""
                    }>
-                ${canDragFac ? `<span style="cursor: grab; color: #f59e0b; font-size: 12px;">⠿</span>` : ""}
+                ${canDragFac ? `<span style="cursor: grab; color: ${getCssToken("--accent-amber")}; font-size: 12px;">⠿</span>` : ""}
                 <span>🏢 ${escapeHtml(f.name)}</span>
                 <span style="color: var(--text-dim); font-size: 10px;">(${escapeHtml(f.id)})</span>
-                ${canDragFac ? `<span style="font-size: 10px; color: #f59e0b; margin-left: auto;">⠿ Drag into group</span>` : isFacForeign ? `<span style="font-size: 10px; color: var(--text-dim); margin-left: auto;">🔒 Read-only</span>` : ""}
+                ${canDragFac ? `<span style="font-size: 10px; color: ${getCssToken("--accent-amber")}; margin-left: auto;">⠿ Drag into group</span>` : isFacForeign ? `<span style="font-size: 10px; color: var(--text-dim); margin-left: auto;">🔒 Read-only</span>` : ""}
               </div>
             `;
               })

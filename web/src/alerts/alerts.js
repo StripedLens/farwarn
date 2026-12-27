@@ -30,6 +30,8 @@ import { renderFacilityMarkers } from "../map/facilities.js";
 import { loadTropicalModule, getLoadedTropicalModule } from "../core/lazy.js";
 import { renderTelemetrySectionsHtml } from "./telemetry.js";
 
+import { getCssToken } from "../core/theme-tokens.js";
+
 let lastAlertsEtag = null;
 let lastAlertsUserKey = null;
 
@@ -446,25 +448,25 @@ export function renderStaleFeedStatus(kind, detail = "") {
 
   if (kind === "auth_expired") {
     if (el.dataset) el.dataset.feedState = "auth-expired";
-    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: #fca5a5; font-weight: 600;">Session expired — live updates paused</span> • <span style="text-decoration: underline; cursor: pointer;" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates." data-stop-propagation="true">Sign in to resume</span>`;
+    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Session expired — live updates paused</span> • <span style="text-decoration: underline; cursor: pointer;" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates." data-stop-propagation="true">Sign in to resume</span>`;
     return;
   }
 
   if (kind === "forbidden") {
     if (el.dataset) el.dataset.feedState = "forbidden";
-    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⛔</span> <span style="color: #fca5a5; font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⛔</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     return;
   }
 
   if (kind === "network_error") {
     if (el.dataset) el.dataset.feedState = "stale";
-    el.innerHTML = `<span style="color: var(--accent-yellow, #f59e0b); font-weight: bold;">⚠️</span> <span style="color: #fcd34d; font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     return;
   }
 
   if (el.dataset) el.dataset.feedState = "stale";
   const reasonLabel = detail ? escapeHtml(detail) : "Server error";
-  el.innerHTML = `<span style="color: var(--accent-yellow, #f59e0b); font-weight: bold;">⚠️</span> <span style="color: #fcd34d; font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+  el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
 }
 
 export function renderFeedStatusBar(feedStatus) {
@@ -494,7 +496,7 @@ export function renderFeedStatusBar(feedStatus) {
     if (lastFeedStatusSignature !== sig) {
       const staleNames = staleEntries.map(([k]) => k.toUpperCase()).join(", ");
       const maxMins = Math.max(...staleEntries.map(([, s]) => s.unreachableMins || 20));
-      el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: #fca5a5; font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+      el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
       lastFeedStatusSignature = sig;
     }
     return;
@@ -516,7 +518,7 @@ export function renderFeedStatusBar(feedStatus) {
     const degradedNames = degradedEntries.map(([k]) => k.toUpperCase()).join(", ");
     const maxMins = Math.max(...degradedEntries.map(([, s]) => s.unreachableMins || 0));
     const durationSuffix = maxMins > 0 ? ` (${maxMins}m)` : "";
-    el.innerHTML = `<span style="color: var(--accent-yellow, #f59e0b); font-weight: bold;">⚠️</span> <span style="color: #fcd34d; font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     lastFeedStatusSignature = sig;
     return;
   }
@@ -590,13 +592,15 @@ export function showFeedDiagnosticsModal() {
       ? `<span style="color: var(--accent-green); font-weight: 700;">● Active</span>`
       : isStale
         ? `<span style="color: var(--accent-red); font-weight: 700;">● Stale${durationTag}</span>`
-        : `<span style="color: var(--accent-yellow, #f59e0b); font-weight: 700;">● Degraded${durationTag}</span>`;
+        : `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: 700;">● Degraded${durationTag}</span>`;
     let notes = "Operational";
     if (!isOk) {
       const errText = info?.error ? escapeHtml(info.error) : "Unreachable";
       notes = unreachableMins !== null ? `Unreachable ${unreachableMins}m — ${errText}` : errText;
     }
-    const notesStyle = !isOk ? "font-size: 11.5px; color: #fca5a5;" : "font-size: 11.5px; color: var(--text-dim);";
+    const notesStyle = !isOk
+      ? "font-size: 11.5px; color: var(--urgency-extreme-soft-fg);"
+      : "font-size: 11.5px; color: var(--text-dim);";
 
     tableHtml += `
       <tr>
@@ -1227,12 +1231,12 @@ export function renderAlertSidebar(alerts) {
           signature: `empty_degraded:${feedSummary.signature}`,
           html: `
             <div style="margin: 12px 8px; padding: 14px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.55); text-align: center;">
-              <div style="color: #fbbf24; font-weight: 700; font-size: 13px; margin-bottom: 4px;">⚠️ Status Unverified — Coverage Degraded</div>
+              <div style="color: var(--accent-amber-light); font-weight: 700; font-size: 13px; margin-bottom: 4px;">⚠️ Status Unverified — Coverage Degraded</div>
               <div style="color: var(--text-muted); font-size: 12px; line-height: 1.4;">
                 No active alerts from healthy feeds. Coverage for <strong>${escapeHtml(feedSummary.namesText)}</strong> is currently degraded.
               </div>
               <div style="margin-top: 8px;">
-                <span style="color: #fbbf24; font-size: 11px; text-decoration: underline; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">View Feed Diagnostics</span>
+                <span style="color: var(--accent-amber-light); font-size: 11px; text-decoration: underline; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">View Feed Diagnostics</span>
               </div>
             </div>
           `
@@ -1415,7 +1419,7 @@ export function renderAlertSidebar(alerts) {
                   ${
                     isLong
                       ? `<span id="trop-full-${sideDomKey}" style="display: none;">${escapeHtml(fullText)}</span>
-                  <button type="button" id="trop-btn-${sideDomKey}" data-action="toggle-tropical-desc" data-dom-key="${escapeHtml(sideDomKey)}" style="background: none; border: none; color: #38bdf8; font-size: 10.5px; font-weight: 600; cursor: pointer; padding: 0 0 0 4px; text-decoration: underline;">Read More ▾</button>`
+                  <button type="button" id="trop-btn-${sideDomKey}" data-action="toggle-tropical-desc" data-dom-key="${escapeHtml(sideDomKey)}" style="background: none; border: none; color: var(--accent-cyan); font-size: 10.5px; font-weight: 600; cursor: pointer; padding: 0 0 0 4px; text-decoration: underline;">Read More ▾</button>`
                       : ""
                   }
                 </p>
@@ -2079,10 +2083,10 @@ export async function submitSitRepEmail() {
   });
 
   let htmlBody = `
-    <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; margin: 0 auto; line-height: 1.5;">
-      <h2 style="color: #ef4444; border-bottom: 2px solid #ef4444; padding-bottom: 8px;">🚨 REGION ALERTS MISSION CONTROL - SITUATION REPORT</h2>
-      <p style="font-size: 13px; color: #64748b;">Issued: <strong>${escapeHtml(nowStr)}</strong> | Threats: <strong>${state.currentAlerts.length}</strong> | Facilities: <strong>${facilities.length}</strong></p>
-      ${notes ? `<div style="background: #f1f5f9; border-left: 4px solid #3b82f6; padding: 10px; border-radius: 4px; margin-bottom: 14px; font-size: 13px;"><strong>Commander Notes:</strong> ${escapeHtml(notes)}</div>` : ""}
+    <div style="font-family: Arial, sans-serif; color: var(--bg-slate); max-width: 650px; margin: 0 auto; line-height: 1.5;">
+      <h2 style="color: var(--accent-red); border-bottom: 2px solid var(--accent-red); padding-bottom: 8px;">🚨 REGION ALERTS MISSION CONTROL - SITUATION REPORT</h2>
+      <p style="font-size: 13px; color: var(--text-dim);">Issued: <strong>${escapeHtml(nowStr)}</strong> | Threats: <strong>${state.currentAlerts.length}</strong> | Facilities: <strong>${facilities.length}</strong></p>
+      ${notes ? `<div style="background: var(--text-main); border-left: 4px solid var(--accent-blue); padding: 10px; border-radius: 4px; margin-bottom: 14px; font-size: 13px;"><strong>Commander Notes:</strong> ${escapeHtml(notes)}</div>` : ""}
       <div style="margin: 16px 0;">
   `;
 
@@ -2093,16 +2097,16 @@ export async function submitSitRepEmail() {
     const tornadoInfo = getTornadoVerificationInfo(a);
 
     htmlBody += `
-      <div style="border: 1px solid #e2e8f0; border-left: 4px solid #ef4444; border-radius: 6px; padding: 12px; margin-bottom: 10px; background: #f8fafc;">
-        <h4 style="margin: 0 0 6px 0; color: #0f172a;">${idx + 1}. ${escapeHtml(a.event)} <span style="font-size: 11px; background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px;">${sev}</span></h4>
-        <div style="font-size: 12px; color: #475569;">
-          ${tornadoInfo ? `<div style="color: ${tornadoInfo.cls === "is-verified" ? "#b91c1c" : "#c2410c"}; font-weight: 700;">${escapeHtml(tornadoInfo.label)}</div>` : ""}
-          ${a.feedStale ? `<div style="color: #b45309; font-weight: 600;">Cached Feed (${escapeHtml(String(a.feedUnreachableMins || 10))}m offline)</div>` : ""}
+      <div style="border: 1px solid var(--text-light); border-left: 4px solid var(--accent-red); border-radius: 6px; padding: 12px; margin-bottom: 10px; background: var(--text-bright);">
+        <h4 style="margin: 0 0 6px 0; color: var(--bg-slate-deep);">${idx + 1}. ${escapeHtml(a.event)} <span style="font-size: 11px; background: var(--urgency-extreme-soft-fg); color: var(--accent-red-dark); padding: 2px 6px; border-radius: 4px;">${sev}</span></h4>
+        <div style="font-size: 12px; color: var(--border-light);">
+          ${tornadoInfo ? `<div style="color: ${tornadoInfo.cls === "is-verified" ? getCssToken("--accent-red-dark") : getCssToken("--urgency-high")}; font-weight: 700;">${escapeHtml(tornadoInfo.label)}</div>` : ""}
+          ${a.feedStale ? `<div style="color: var(--accent-amber-dark); font-weight: 600;">Cached Feed (${escapeHtml(String(a.feedUnreachableMins || 10))}m offline)</div>` : ""}
           <div>Scope: <strong>${a.isBasinWide ? "Enterprise-Wide" : `${facCount} Facility/Facilities Impacted`}</strong></div>
           <div>Expires: <strong>${escapeHtml(exp)}</strong></div>
-          ${a.telemetry?.maxHailSize ? `<div style="color: #0284c7; font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</div>` : ""}
-          ${a.telemetry?.maxWindGust ? `<div style="color: #d97706; font-weight: 600;">💨 Max Wind: ${escapeHtml(a.telemetry.maxWindGust)}</div>` : ""}
-          ${a.headline ? `<div style="margin-top: 4px; color: #334155;">${escapeHtml(a.headline)}</div>` : ""}
+          ${a.telemetry?.maxHailSize ? `<div style="color: var(--accent-cyan-dark); font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</div>` : ""}
+          ${a.telemetry?.maxWindGust ? `<div style="color: var(--accent-amber-dark); font-weight: 600;">💨 Max Wind: ${escapeHtml(a.telemetry.maxWindGust)}</div>` : ""}
+          ${a.headline ? `<div style="margin-top: 4px; color: var(--border-muted);">${escapeHtml(a.headline)}</div>` : ""}
         </div>
       </div>
     `;
@@ -2110,7 +2114,7 @@ export async function submitSitRepEmail() {
 
   htmlBody += `
       </div>
-      <p style="font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+      <p style="font-size: 12px; color: var(--text-dim); border-top: 1px solid var(--text-light); padding-top: 10px;">
         Live Command Map: <a href="${origin}/">${origin}/</a>
       </p>
     </div>
