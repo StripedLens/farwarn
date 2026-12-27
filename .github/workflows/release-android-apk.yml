@@ -302,6 +302,9 @@ jobs:
             --dart-define="APP_BUILD=${APP_BUILD}"
 
       - name: Verify Android Release APK Signing
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           APK_PATH="client/build/app/outputs/flutter-apk/app-release.apk"
@@ -329,13 +332,26 @@ jobs:
           CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK_PATH")"
           echo "$CERT_OUTPUT"
 
-          if ! grep -q "Signer #1 certificate DN:" <<< "$CERT_OUTPUT"; then
+          # Older build-tools print "Signer #1 certificate DN:", newer ones "V2 Signer: certificate DN:".
+          if ! grep -qE "^(V[0-9.]+ )?Signer( #1)?:? certificate DN:" <<< "$CERT_OUTPUT"; then
             echo "::error::Release APK is missing a valid signing certificate."
             exit 1
           fi
 
           if grep -qiE "CN=Android Debug|O=Android Debug" <<< "$CERT_OUTPUT"; then
             echo "::error::Release APK is signed with an Android debug certificate. Refusing to publish."
+            exit 1
+          fi
+
+          # The certificate subject is readable by anyone who downloads the APK.
+          for secret in "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_PASSWORD"; do
+            if [ -n "$secret" ] && grep -qF -- "$secret" <<< "$CERT_OUTPUT"; then
+              echo "::error::Signing certificate contains a signing password. Refusing to publish."
+              exit 1
+            fi
+          done
+          if grep -qE "certificate DN:.*@" <<< "$CERT_OUTPUT"; then
+            echo "::error::Signing certificate contains an email address. Refusing to publish."
             exit 1
           fi
 
