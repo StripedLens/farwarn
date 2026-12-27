@@ -406,7 +406,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final urlFieldFinder = find.widgetWithText(TextField, 'API Base URL');
-      final tokenFieldFinder = find.widgetWithText(TextField, 'Master Admin Key or User Bearer Token');
+      final tokenFieldFinder = find.widgetWithText(TextField, 'Administrator key or sign-in token');
       expect(tester.widget<TextField>(urlFieldFinder).keyboardType, TextInputType.url);
       expect(tester.widget<TextField>(tokenFieldFinder).obscureText, isTrue);
 

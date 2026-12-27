@@ -363,16 +363,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return '${minutes}m';
   }
 
-  String _statusSlugForTab(int tab) {
+  String _sectionScopeLabelForTab(int tab) {
     switch (tab) {
-      case 1:
-        return 'user-contacts ✓';
       case 2:
-        return 'system-feeds ✓';
       case 3:
-        return 'system-dispatchers ✓';
+        return 'System';
       default:
-        return 'user-alerts ✓';
+        return 'Personal';
     }
   }
 
@@ -456,9 +453,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: StitchStatusPill(
-                  label: _statusSlugForTab(activeTab),
+                  label: _sectionScopeLabelForTab(activeTab),
                   tone: StitchPillTone.healthy,
-                  monospace: true,
+                  monospace: false,
                 ),
               ),
             ),
@@ -766,8 +763,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   obscureText: _obscureToken,
                   style: MissionControlTheme.monoStyle(fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: "Master Admin Key or User Bearer Token",
-                    hintText: "Enter Admin Access Key...",
+                    labelText: "Administrator key or sign-in token",
+                    hintText: "Enter administrator key or sign-in token...",
                     filled: true,
                     fillColor: MissionControlTheme.canvas,
                     border: const OutlineInputBorder(),

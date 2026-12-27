@@ -12,7 +12,7 @@ import {
   setCachedAlertsEntry
 } from "./alerts-cache.js";
 import { isFeedResultEnvelope } from "./feeds/result.js";
-import { authenticateAndAuthorize, constantTimeCompare } from "./auth/gate.js";
+import { AUTH_ERROR_MESSAGES, authenticateAndAuthorize, constantTimeCompare } from "./auth/gate.js";
 import { parseConcurrencyLimit, runWithConcurrency } from "./concurrency.js";
 import {
   buildFourSliceScopeConfig,
@@ -1625,7 +1625,7 @@ export default {
     async function completeWithUser(user) {
       try {
         if (!hasValidPkce) {
-          showErr("Missing or invalid PKCE login parameters. Please start sign-in from the Region Alerts mobile app.");
+          showErr(${JSON.stringify(AUTH_ERROR_MESSAGES.mobileSessionInvalid)});
           statusEl.textContent = "Sign-in session invalid.";
           return;
         }
@@ -1682,10 +1682,10 @@ export default {
     }
 
     if (!fbConfig.apiKey || !fbConfig.projectId) {
-      showErr("Firebase Web Auth is not configured on this server.");
+      showErr(${JSON.stringify(AUTH_ERROR_MESSAGES.mobileGoogleNotConfigured)});
       signInBtn.disabled = true;
     } else if (!hasValidPkce) {
-      showErr("Missing or invalid PKCE parameters. Please start sign-in from the Region Alerts mobile app.");
+      showErr(${JSON.stringify(AUTH_ERROR_MESSAGES.mobileSessionInvalid)});
       signInBtn.disabled = true;
     } else {
       const app = initializeApp(fbConfig);
@@ -1780,15 +1780,23 @@ export default {
           const noStoreHeaders = { "Cache-Control": "no-store", Pragma: "no-cache" };
           const body = await req.json().catch(() => null);
           if (!body || typeof body !== "object") {
-            return jsonResponse({ error: "bad_request", message: "Invalid JSON payload." }, 400, env, noStoreHeaders);
+            return jsonResponse(
+              { error: "bad_request", message: AUTH_ERROR_MESSAGES.mobileBadRequest },
+              400,
+              env,
+              noStoreHeaders
+            );
           }
           const code = typeof body.code === "string" ? body.code.trim() : "";
           const codeVerifier = typeof body.code_verifier === "string" ? body.code_verifier.trim() : "";
           const providedState = typeof body.state === "string" ? body.state.trim() : "";
 
           if (!code || !isValidPkceVerifier(codeVerifier)) {
+            console.warn(
+              "[auth/mobile/exchange] Rejected request: missing authorization code or invalid PKCE code_verifier"
+            );
             return jsonResponse(
-              { error: "invalid_grant", message: "Invalid authorization code or PKCE code_verifier." },
+              { error: "invalid_grant", message: AUTH_ERROR_MESSAGES.mobileHandshakeFailed },
               400,
               env,
               noStoreHeaders
@@ -1797,7 +1805,7 @@ export default {
 
           if (inFlightMobileAuthCodes.has(code)) {
             return jsonResponse(
-              { error: "invalid_grant", message: "Authorization code is already being processed." },
+              { error: "invalid_grant", message: AUTH_ERROR_MESSAGES.mobileCodeInFlight },
               400,
               env,
               noStoreHeaders
@@ -1810,7 +1818,7 @@ export default {
             const record = await storage.get(key, "json");
             if (!record) {
               return jsonResponse(
-                { error: "invalid_grant", message: "Authorization code is invalid, expired, or already used." },
+                { error: "invalid_grant", message: AUTH_ERROR_MESSAGES.mobileCodeUsedOrInvalid },
                 400,
                 env,
                 noStoreHeaders
@@ -1820,7 +1828,7 @@ export default {
             if (!record.expiresAt || Date.now() > Number(record.expiresAt)) {
               await storage.delete(key);
               return jsonResponse(
-                { error: "expired_code", message: "Authorization code has expired. Please sign in again." },
+                { error: "expired_code", message: AUTH_ERROR_MESSAGES.mobileCodeExpired },
                 400,
                 env,
                 noStoreHeaders
@@ -1828,8 +1836,9 @@ export default {
             }
 
             if (providedState && !constantTimeCompare(providedState, String(record.state || ""))) {
+              console.warn("[auth/mobile/exchange] Rejected request: OAuth state mismatch");
               return jsonResponse(
-                { error: "invalid_state", message: "OAuth state mismatch. Please sign in again." },
+                { error: "invalid_state", message: AUTH_ERROR_MESSAGES.mobileStateMismatch },
                 400,
                 env,
                 noStoreHeaders
@@ -1838,8 +1847,9 @@ export default {
 
             const expectedChallenge = await computePkceS256Challenge(codeVerifier);
             if (!constantTimeCompare(expectedChallenge, String(record.codeChallenge || ""))) {
+              console.warn("[auth/mobile/exchange] Rejected request: PKCE code_verifier verification failed");
               return jsonResponse(
-                { error: "invalid_grant", message: "PKCE code_verifier verification failed." },
+                { error: "invalid_grant", message: AUTH_ERROR_MESSAGES.mobileVerifierFailed },
                 400,
                 env,
                 noStoreHeaders
@@ -2004,7 +2014,7 @@ export default {
           const bearerToken = bearerMatch ? bearerMatch[1].trim() : "";
           if (!bearerToken) {
             return jsonResponse(
-              { error: "missing_bearer_token", message: "A verified Bearer ID token is required." },
+              { error: "missing_bearer_token", message: AUTH_ERROR_MESSAGES.mobileSetupSignInRequired },
               400,
               env,
               noStoreHeaders
@@ -2013,7 +2023,12 @@ export default {
 
           const body = await req.json().catch(() => null);
           if (!body || typeof body !== "object") {
-            return jsonResponse({ error: "bad_request", message: "Invalid JSON payload." }, 400, env, noStoreHeaders);
+            return jsonResponse(
+              { error: "bad_request", message: AUTH_ERROR_MESSAGES.mobileBadRequest },
+              400,
+              env,
+              noStoreHeaders
+            );
           }
 
           const codeChallenge = typeof body.code_challenge === "string" ? body.code_challenge.trim() : "";
@@ -2023,16 +2038,18 @@ export default {
           const refreshToken = typeof body.refreshToken === "string" ? body.refreshToken.trim() : "";
 
           if (codeChallengeMethod !== "S256" || !isValidPkceChallenge(codeChallenge)) {
+            console.warn("[auth/mobile/code] Rejected request: invalid S256 PKCE code_challenge");
             return jsonResponse(
-              { error: "invalid_request", message: "A valid S256 PKCE code_challenge is required." },
+              { error: "invalid_request", message: AUTH_ERROR_MESSAGES.mobileSetupInvalid },
               400,
               env,
               noStoreHeaders
             );
           }
           if (!isValidOAuthState(state)) {
+            console.warn("[auth/mobile/code] Rejected request: invalid OAuth state parameter");
             return jsonResponse(
-              { error: "invalid_request", message: "A valid OAuth state parameter is required." },
+              { error: "invalid_request", message: AUTH_ERROR_MESSAGES.mobileSetupInvalid },
               400,
               env,
               noStoreHeaders

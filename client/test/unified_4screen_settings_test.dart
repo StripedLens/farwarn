@@ -121,7 +121,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Settings'), findsOneWidget);
-      expect(find.text('user-alerts ✓'), findsOneWidget);
+      expect(find.text('Personal'), findsOneWidget);
+      expect(find.textContaining('user-alerts'), findsNothing);
       expect(find.byKey(const Key('settings_header_save_button')), findsOneWidget);
       expect(find.byKey(const Key('settings_tab_alerts')), findsOneWidget);
       expect(find.byKey(const Key('settings_tab_contacts')), findsOneWidget);
@@ -130,7 +131,8 @@ void main() {
 
       await tester.tap(find.byKey(const Key('settings_tab_contacts')));
       await tester.pumpAndSettle();
-      expect(find.text('user-contacts ✓'), findsOneWidget);
+      expect(find.text('Personal'), findsOneWidget);
+      expect(find.textContaining('user-contacts'), findsNothing);
       expect(find.text('Connected App'), findsOneWidget);
       expect(find.text('Always On'), findsOneWidget);
     });
@@ -157,12 +159,14 @@ void main() {
 
       await tester.tap(find.byKey(const Key('settings_tab_feeds')));
       await tester.pumpAndSettle();
-      expect(find.text('system-feeds ✓'), findsOneWidget);
+      expect(find.text('System'), findsOneWidget);
+      expect(find.textContaining('system-feeds'), findsNothing);
       expect(find.text('NOAA NWS Alerts'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('settings_tab_dispatch')));
       await tester.pumpAndSettle();
-      expect(find.text('system-dispatchers ✓'), findsOneWidget);
+      expect(find.text('System'), findsOneWidget);
+      expect(find.textContaining('system-dispatchers'), findsNothing);
       expect(find.text('Mobile Push'), findsOneWidget);
       expect(find.text('Always On'), findsOneWidget);
     });

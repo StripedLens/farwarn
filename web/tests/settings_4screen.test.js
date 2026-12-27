@@ -943,6 +943,24 @@ test("settings_unified targeted DOM patching, non-admin feedStatus, subcategory 
     state.currentUser = { uid: "u-admin", role: "admin", isSysAdmin: true };
     fetchCalls.length = 0;
     await unified.load4ScreenSettings();
+
+    // Verify all 4 Settings tabs use plain scope labels and sidebar copy without raw routes or storage key slugs
+    const tabExpectations = [
+      { tab: "alerts", scope: "Personal settings", railTitle: "Independent Saving" },
+      { tab: "contacts", scope: "Personal settings", railTitle: "Personal Routing" },
+      { tab: "feeds", scope: "System settings", railTitle: "Protected Credentials" },
+      { tab: "dispatchers", scope: "System settings", railTitle: "Outbound Security" }
+    ];
+    for (const { tab, scope, railTitle } of tabExpectations) {
+      unified.s4SwitchTab(tab);
+      assert.ok(rootEl.innerHTML.includes(`class="s4-scope-label">${scope}</span>`), `Tab ${tab} must show ${scope}`);
+      assert.ok(rootEl.innerHTML.includes(railTitle), `Tab ${tab} must show sidebar title ${railTitle}`);
+      assert.doesNotMatch(
+        rootEl.innerHTML,
+        /PUT \/api\/me\/|user-alerts|user-contacts|system-feeds|system-dispatchers|Isolated Storage|strict TLS/
+      );
+    }
+
     unified.s4SwitchTab("dispatchers");
     unified.s4UpdateDispatcherField("email.from", "unsaved@example.com");
     unified.s4UpdateDispatcherField("email.sesRegion", "us-west-2");
