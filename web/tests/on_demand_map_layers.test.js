@@ -676,3 +676,263 @@ test("loadAndRenderMapTides fetches /api/map/tides, renders observed MLLW popups
     resetTestEnv();
   }
 });
+
+// ---------------------------------------------------------------------------
+// 9. Consolidated helper: error retry callbacks across all four loaders
+// ---------------------------------------------------------------------------
+test("error retry callbacks recover buoys, rivers, tides, and thermalHotspots through the shared helper", async () => {
+  const cases = [
+    {
+      key: "buoys",
+      groupKey: "buoy",
+      stateKey: "mapBuoysState",
+      statusElId: null,
+      loader: loadAndRenderMapBuoys,
+      urlPattern: /\/api\/map\/buoys\?bbox=/,
+      successPayload: {
+        success: true,
+        features: [
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [-80.2, 28.5] },
+            properties: { stationId: "41009", waveHeightFt: 4.1 }
+          }
+        ]
+      }
+    },
+    {
+      key: "rivers",
+      groupKey: "river",
+      stateKey: "mapRiversState",
+      statusElId: "rivers-map-status",
+      loader: loadAndRenderMapRivers,
+      urlPattern: /\/api\/map\/rivers\?bbox=/,
+      successPayload: {
+        success: true,
+        zoomRequired: false,
+        features: [
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [-81.0, 33.9] },
+            properties: { siteCode: "02169500", siteName: "Congaree River", gaugeHeightFt: 8.2 }
+          }
+        ]
+      }
+    },
+    {
+      key: "tides",
+      groupKey: "tides",
+      stateKey: "mapTidesState",
+      statusElId: "tides-map-status",
+      loader: loadAndRenderMapTides,
+      urlPattern: /\/api\/map\/tides\?bbox=/,
+      successPayload: {
+        success: true,
+        features: [
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [-74.0, 40.7] },
+            properties: { stationId: "8518750", stationName: "The Battery, NY", waterLevelFt: 3.4, datum: "MLLW" }
+          }
+        ]
+      }
+    },
+    {
+      key: "thermalHotspots",
+      groupKey: "thermalHotspots",
+      stateKey: "mapThermalState",
+      statusElId: "thermal-map-status",
+      loader: loadAndRenderMapThermalHotspots,
+      urlPattern: /\/api\/map\/thermal-hotspots\?bbox=.*&hours=24$/,
+      successPayload: {
+        success: true,
+        features: [
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [-81.2, 28.8] },
+            properties: { frp: 22.5, confidence: "nominal", satellite: "VIIRS", daynight: "Day" }
+          }
+        ]
+      }
+    }
+  ];
+
+  const origFetch = globalThis.fetch;
+  try {
+    for (const c of cases) {
+      resetTestEnv();
+      state.mapInstance.addLayer(state.layerGroups[c.groupKey]);
+
+      let attempts = 0;
+      const requestedUrls = [];
+      globalThis.fetch = async (url) => {
+        attempts += 1;
+        requestedUrls.push(String(url));
+        if (attempts === 1) {
+          return {
+            ok: false,
+            status: 503,
+            statusText: "Service Unavailable",
+            headers: { get: () => "application/json" },
+            text: async () => JSON.stringify({ error: "Upstream unavailable" })
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify(c.successPayload)
+        };
+      };
+
+      await c.loader(true);
+      const errChip = getMapLayerErrors().find((e) => e.key === c.key);
+      assert.ok(errChip, `Expected error chip for ${c.key}`);
+      assert.equal(errChip.severity, "error");
+      assert.equal(errChip.statusText, "HTTP 503");
+      assert.equal(typeof errChip.onRetry, "function");
+      assert.equal(state[c.stateKey].loading, false);
+      if (c.statusElId) {
+        assert.equal(document.getElementById(c.statusElId).textContent, "Unavailable (HTTP 503)");
+      }
+
+      // Trigger retry callback and verify recovery
+      await errChip.onRetry();
+      assert.equal(attempts, 2, `Expected ${c.key} retry callback to re-fetch`);
+      assert.match(requestedUrls[1], c.urlPattern);
+      assert.equal(state.layerGroups[c.groupKey].layers.length, 1);
+      assert.equal(state[c.stateKey].count, 1);
+      assert.equal(state[c.stateKey].loading, false);
+      assert.equal(
+        getMapLayerErrors().find((e) => e.key === c.key),
+        undefined
+      );
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+    resetTestEnv();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 10. Consolidated helper: stale-response guards on error/deactivation & rivers zoom-out clear
+// ---------------------------------------------------------------------------
+test("stale errors and responses after superseding or deactivation are ignored, and rivers zoomRequired clears old markers", async () => {
+  resetTestEnv();
+  state.mapInstance.addLayer(state.layerGroups.river);
+  state.mapInstance.addLayer(state.layerGroups.tides);
+
+  const origFetch = globalThis.fetch;
+  try {
+    // 1. Rivers: render a gauge, then zoom out (zoomRequired: true) -> stale gauge marker must be cleared
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          success: true,
+          zoomRequired: false,
+          features: [
+            {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [-81.04, 33.99] },
+              properties: { siteCode: "02169500", siteName: "Congaree", gaugeHeightFt: 10.0 }
+            }
+          ]
+        })
+    });
+    await loadAndRenderMapRivers(true);
+    assert.equal(state.layerGroups.river.layers.length, 1);
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ success: true, zoomRequired: true, minZoom: 8, features: [] })
+    });
+    await loadAndRenderMapRivers(true);
+    assert.equal(state.layerGroups.river.layers.length, 0, "Old river markers must be cleared on zoomRequired");
+    assert.equal(state.mapRiversState.zoomRequired, true);
+
+    // 2. Stale rejection after superseding request must not overwrite newer success state or report error
+    let rejectFirst;
+    let resolveSecond;
+    let callIndex = 0;
+    globalThis.fetch = () => {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return new Promise((_resolve, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return new Promise((resolve) => {
+        resolveSecond = resolve;
+      });
+    };
+
+    const p1 = loadAndRenderMapTides(true);
+    const p2 = loadAndRenderMapTides(true);
+
+    resolveSecond({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          success: true,
+          features: [
+            {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [-74.01, 40.7] },
+              properties: { stationId: "8518750", stationName: "The Battery, NY", waterLevelFt: 4.2, datum: "MLLW" }
+            }
+          ]
+        })
+    });
+    await p2;
+    assert.equal(state.layerGroups.tides.layers.length, 1);
+    assert.equal(document.getElementById("tides-map-status").textContent, "1 station in view");
+    assert.equal(
+      getMapLayerErrors().find((e) => e.key === "tides"),
+      undefined
+    );
+
+    // First request rejects late -> must be ignored
+    rejectFirst(new Error("Network timeout"));
+    await p1;
+    assert.equal(state.layerGroups.tides.layers.length, 1);
+    assert.equal(document.getElementById("tides-map-status").textContent, "1 station in view");
+    assert.equal(
+      getMapLayerErrors().find((e) => e.key === "tides"),
+      undefined
+    );
+
+    // 3. Response resolving after layer is deactivated must be ignored
+    let resolveInactive;
+    globalThis.fetch = () =>
+      new Promise((resolve) => {
+        resolveInactive = resolve;
+      });
+    const pInactive = loadAndRenderMapTides(true);
+    toggleMapLayer("tides", false);
+    resolveInactive({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          success: true,
+          features: [
+            {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [-71.05, 42.35] },
+              properties: { stationId: "8443970", stationName: "Boston, MA", waterLevelFt: 9.1, datum: "MLLW" }
+            }
+          ]
+        })
+    });
+    const result = await pInactive;
+    assert.equal(result, null);
+    assert.equal(state.layerGroups.tides.layers.length, 0);
+    assert.equal(state.mapTidesState.count, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetTestEnv();
+  }
+});
