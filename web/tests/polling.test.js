@@ -94,10 +94,14 @@ function createMockDocument() {
     classList: {
       _set: new Set(),
       add(...cls) {
-        cls.forEach((c) => this._set.add(c));
+        cls.forEach((c) => {
+          this._set.add(c);
+        });
       },
       remove(...cls) {
-        cls.forEach((c) => this._set.delete(c));
+        cls.forEach((c) => {
+          this._set.delete(c);
+        });
       },
       contains(c) {
         return this._set.has(c);

@@ -131,8 +131,16 @@ test("web/src/admin/settings.js: exports only the 8 active helpers and executes 
       style: {},
       attrs: {},
       classList: {
-        add: (...c) => c.forEach((x) => classSet.add(x)),
-        remove: (...c) => c.forEach((x) => classSet.delete(x)),
+        add: (...c) => {
+          c.forEach((x) => {
+            classSet.add(x);
+          });
+        },
+        remove: (...c) => {
+          c.forEach((x) => {
+            classSet.delete(x);
+          });
+        },
         contains: (x) => classSet.has(x)
       },
       setAttribute(k, v) {

@@ -190,9 +190,8 @@ function parseServerRoutes(serverSource) {
 
   const routes = new Set();
   const ifRegex = /\bif\s*\(/g;
-  let match;
 
-  while ((match = ifRegex.exec(fetchSection)) !== null) {
+  for (let match = ifRegex.exec(fetchSection); match !== null; match = ifRegex.exec(fetchSection)) {
     const openParenIdx = match.index + match[0].length - 1;
     const paren = extractParenExpr(fetchSection, openParenIdx);
     if (!paren) continue;
@@ -260,9 +259,8 @@ function parseServerRoutes(serverSource) {
 function parseDocumentedRoutes(guideSource) {
   const routes = new Set();
   const headingRegex = /^#{2,6}\s+`(GET|POST|PUT|PATCH|DELETE)\s+(\/api\/[^\s`]+)`/gm;
-  let match;
 
-  while ((match = headingRegex.exec(guideSource)) !== null) {
+  for (let match = headingRegex.exec(guideSource); match !== null; match = headingRegex.exec(guideSource)) {
     const method = match[1];
     const normalizedPath = normalizeApiPath(match[2]);
     routes.add(`${method} ${normalizedPath}`);

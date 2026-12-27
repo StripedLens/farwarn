@@ -43,8 +43,7 @@ export function parseServerFeedProviders(serverSource) {
 
   const providers = new Set();
   const regex = /\bprovider\s*===\s*"([a-z0-9_-]+)"/g;
-  let match;
-  while ((match = regex.exec(block)) !== null) {
+  for (let match = regex.exec(block); match !== null; match = regex.exec(block)) {
     providers.add(match[1]);
   }
   return [...providers].sort();
@@ -271,8 +270,7 @@ async function sendMcpRequests(messages, envOverrides = {}) {
 
     child.stdout.on("data", (chunk) => {
       buffer += chunk.toString("utf8");
-      let newlineIdx;
-      while ((newlineIdx = buffer.indexOf("\n")) !== -1) {
+      for (let newlineIdx = buffer.indexOf("\n"); newlineIdx !== -1; newlineIdx = buffer.indexOf("\n")) {
         const line = buffer.slice(0, newlineIdx).trim();
         buffer = buffer.slice(newlineIdx + 1);
         if (!line) continue;

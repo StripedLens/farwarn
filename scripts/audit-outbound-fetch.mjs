@@ -116,8 +116,7 @@ export function scanServerFileForRawFetch(relPath, source) {
   const violations = [];
 
   RAW_FETCH_REGEX.lastIndex = 0;
-  let match;
-  while ((match = RAW_FETCH_REGEX.exec(sanitized)) !== null) {
+  for (let match = RAW_FETCH_REGEX.exec(sanitized); match !== null; match = RAW_FETCH_REGEX.exec(sanitized)) {
     const lineNum = getLineNumberAt(sanitized, match.index);
     const lineStart = sanitized.lastIndexOf("\n", match.index - 1) + 1;
     const linePrefix = sanitized.slice(lineStart, match.index);
@@ -156,8 +155,7 @@ export function scanMcpFileForUntimedFetch(relPath, source) {
   const violations = [];
 
   RAW_FETCH_REGEX.lastIndex = 0;
-  let match;
-  while ((match = RAW_FETCH_REGEX.exec(sanitized)) !== null) {
+  for (let match = RAW_FETCH_REGEX.exec(sanitized); match !== null; match = RAW_FETCH_REGEX.exec(sanitized)) {
     const lineNum = getLineNumberAt(sanitized, match.index);
     const lineStart = sanitized.lastIndexOf("\n", match.index - 1) + 1;
     const linePrefix = sanitized.slice(lineStart, match.index);

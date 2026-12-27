@@ -16,6 +16,7 @@ export function escapeHtml(str) {
 
 export function sanitizeHttpUrl(rawUrl) {
   if (typeof rawUrl !== "string") return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally strips leading/trailing ASCII control characters before URL parsing
   const cleaned = rawUrl.replace(/^[\u0000-\u0020\u007f]+|[\u0000-\u0020\u007f]+$/g, "");
   if (!cleaned) return null;
   try {

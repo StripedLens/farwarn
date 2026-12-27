@@ -128,7 +128,9 @@ export function closeDiagnosticsModal() {
 
 export function filterDiagLogs(filter, btn) {
   currentDiagFilter = filter;
-  document.querySelectorAll("#modal-diagnostics .scope-filter-pill").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll("#modal-diagnostics .scope-filter-pill").forEach((b) => {
+    b.classList.remove("active");
+  });
   if (btn) btn.classList.add("active");
   renderAllDiagnosticLogs();
 }

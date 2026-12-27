@@ -361,7 +361,7 @@ function createFcmDispatchTask(serviceAccount, pushChannel, notification, dataTo
     );
   }
 
-  const hasExplicitTopic = Boolean(pushChannel && Object.prototype.hasOwnProperty.call(pushChannel, "topic"));
+  const hasExplicitTopic = Boolean(pushChannel && Object.hasOwn(pushChannel, "topic"));
   const topic = hasExplicitTopic ? String(pushChannel.topic || "").trim() : "alerts-all";
 
   if (!topic) {

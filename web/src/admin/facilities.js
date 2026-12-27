@@ -1321,7 +1321,13 @@ export async function addFacility(e) {
     }
   }
 
-  if (!latVal || !lonVal || Number.isNaN(latVal) || Number.isNaN(lonVal) || (latVal === 0 && lonVal === 0)) {
+  if (
+    !latVal ||
+    !lonVal ||
+    Number.isNaN(Number(latVal)) ||
+    Number.isNaN(Number(lonVal)) ||
+    (latVal === 0 && lonVal === 0)
+  ) {
     showToast("Please enter a valid street address or Latitude and Longitude coordinates before saving.", "warning");
     return;
   }

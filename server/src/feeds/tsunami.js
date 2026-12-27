@@ -13,9 +13,8 @@ export function parseTsunamiAtomXml(xmlText) {
   if (!xmlText || typeof xmlText !== "string") return [];
   const entries = [];
   const entryRegex = /<(?:[a-zA-Z0-9_-]+:)?entry[\s\S]*?<\/(?:[a-zA-Z0-9_-]+:)?entry>/gi;
-  let match;
 
-  while ((match = entryRegex.exec(xmlText)) !== null) {
+  for (let match = entryRegex.exec(xmlText); match !== null; match = entryRegex.exec(xmlText)) {
     const entryBlock = match[0];
 
     const titleMatch = /<(?:[a-zA-Z0-9_-]+:)?title[^>]*>([\s\S]*?)<\/(?:[a-zA-Z0-9_-]+:)?title>/i.exec(entryBlock);

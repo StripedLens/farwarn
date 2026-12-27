@@ -26,10 +26,14 @@ function createStubElement(tagName, { id = "", attrs = {}, dataset = {}, value =
     style: {},
     classList: {
       add(...cls) {
-        cls.forEach((c) => classSet.add(c));
+        cls.forEach((c) => {
+          classSet.add(c);
+        });
       },
       remove(...cls) {
-        cls.forEach((c) => classSet.delete(c));
+        cls.forEach((c) => {
+          classSet.delete(c);
+        });
       },
       contains(c) {
         return classSet.has(c);

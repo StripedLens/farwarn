@@ -52,8 +52,7 @@ export function scanServerEnvKeys(serverSrcDirs) {
     for (const filePath of walkJsFiles(dir)) {
       const content = fs.readFileSync(filePath, "utf-8");
       ENV_ACCESS_REGEX.lastIndex = 0;
-      let match;
-      while ((match = ENV_ACCESS_REGEX.exec(content)) !== null) {
+      for (let match = ENV_ACCESS_REGEX.exec(content); match !== null; match = ENV_ACCESS_REGEX.exec(content)) {
         const key = match[1];
         if (!IGNORED_ENV_KEYS.has(key)) {
           keys.add(key);

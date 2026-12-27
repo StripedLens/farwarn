@@ -46,9 +46,6 @@
         "useMathMinMax": "off",
         "useOptionalChain": "off"
       },
-      "correctness": {
-        "useParseIntRadix": "off"
-      },
       "performance": {
         "useDomNodeTextContent": "off"
       },
@@ -56,12 +53,6 @@
         "useConst": "off",
         "useExponentiationOperator": "off",
         "useTemplate": "off"
-      },
-      "suspicious": {
-        "noAssignInExpressions": "off",
-        "noControlCharactersInRegex": "off",
-        "noPrototypeBuiltins": "off",
-        "useIterableCallbackReturn": "off"
       }
     }
   }

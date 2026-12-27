@@ -824,8 +824,7 @@ export function validateDocLinks(docContentsByPath, repoRoot = REPO_ROOT) {
     }
 
     let headingAnchors = null;
-    let match;
-    while ((match = linkRegex.exec(content)) !== null) {
+    for (let match = linkRegex.exec(content); match !== null; match = linkRegex.exec(content)) {
       const rawTarget = match[1].trim();
       if (
         rawTarget.startsWith("http://") ||
@@ -1503,9 +1502,13 @@ export function validateMermaidNodeReferences(docContentsByPath) {
   const directiveRegex = /^(?:flowchart|graph|classDef|class|style|linkStyle|click|direction|end)\b/i;
 
   for (const [relPath, content] of Object.entries(docContentsByPath)) {
-    let blockMatch;
     let diagramIndex = 0;
-    while ((blockMatch = mermaidBlockRegex.exec(String(content || ""))) !== null) {
+    const contentStr = String(content || "");
+    for (
+      let blockMatch = mermaidBlockRegex.exec(contentStr);
+      blockMatch !== null;
+      blockMatch = mermaidBlockRegex.exec(contentStr)
+    ) {
       diagramIndex++;
       const block = blockMatch[1];
       const lines = block.split(/\r?\n/);
@@ -1856,10 +1859,7 @@ test("Doc-Sync (Negative): reintroducing regionalerts defaults or debug-fallback
 
 test("Doc-Sync: web/README.md is included in loadRepoDocs() link and banned-string coverage", () => {
   const docs = loadRepoDocs();
-  assert.ok(
-    Object.prototype.hasOwnProperty.call(docs, "web/README.md"),
-    "Expected loadRepoDocs() to include web/README.md"
-  );
+  assert.ok(Object.hasOwn(docs, "web/README.md"), "Expected loadRepoDocs() to include web/README.md");
 });
 
 test("Doc-Sync: frontend docs match web/tests/ suites, server/src/ui.js exports, DEBUG_SOURCEMAPS, and durable bridge guidance", () => {

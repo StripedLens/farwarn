@@ -18694,8 +18694,12 @@ test("Workspace Integrity: repairs missing roots/defaults, unowned legacy record
   // Freeze caller inputs deeply to prove copy-on-write never mutates inputs in place
   const origGroupsSnapshot = structuredClone(inputGroups);
   const origFacsSnapshot = structuredClone(inputFacilities);
-  inputGroups.forEach((g) => Object.freeze(g));
-  inputFacilities.forEach((f) => Object.freeze(f));
+  inputGroups.forEach((g) => {
+    Object.freeze(g);
+  });
+  inputFacilities.forEach((f) => {
+    Object.freeze(f);
+  });
   Object.freeze(inputGroups);
   Object.freeze(inputFacilities);
 
@@ -19421,10 +19425,14 @@ test("Security: Web SPA renderers reject javascript:/data:/vbscript: links in si
       this.classList = {
         _s: new Set(),
         add(...c) {
-          c.forEach((x) => this._s.add(x));
+          c.forEach((x) => {
+            this._s.add(x);
+          });
         },
         remove(...c) {
-          c.forEach((x) => this._s.delete(x));
+          c.forEach((x) => {
+            this._s.delete(x);
+          });
         },
         contains(c) {
           return this._s.has(c);

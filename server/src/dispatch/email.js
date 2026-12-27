@@ -203,7 +203,9 @@ const sanitizeSmtpHeader = (str) =>
     .replace(/[\r\n\0]+/g, "")
     .trim();
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally rejects ASCII control characters in SMTP addresses/headers
 const SMTP_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: intentionally rejects ASCII control characters and envelope delimiters in SMTP addresses
 const SMTP_INVALID_ENVELOPE_RE = /[\s<>\x00-\x1f\x7f]/;
 
 function parseAndValidateSmtpAddress(rawValue, fieldName) {

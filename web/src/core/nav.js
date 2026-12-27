@@ -41,8 +41,12 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
     }
   }
 
-  document.querySelectorAll(".nav-tab").forEach((t) => t.classList.remove("active"));
-  document.querySelectorAll(".view-panel").forEach((p) => p.classList.remove("active"));
+  document.querySelectorAll(".nav-tab").forEach((t) => {
+    t.classList.remove("active");
+  });
+  document.querySelectorAll(".view-panel").forEach((p) => {
+    p.classList.remove("active");
+  });
   tab.classList.add("active");
   const targetEl = document.getElementById(targetView);
   if (targetEl) targetEl.classList.add("active");

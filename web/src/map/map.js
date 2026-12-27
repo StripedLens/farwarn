@@ -330,7 +330,9 @@ export function getDefaultMapSettingsFromConfig(cfg) {
       if (!Array.isArray(disabledMap[def.provider]) || disabledMap[def.provider].length === 0) {
         const allKeys = [];
         def.categories.forEach((cat) => {
-          cat.types.forEach((t) => allKeys.push(t.key));
+          cat.types.forEach((t) => {
+            allKeys.push(t.key);
+          });
         });
         disabledMap[def.provider] = allKeys;
       }

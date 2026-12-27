@@ -25,10 +25,14 @@ function createFakeElement(id = "", tagName = "DIV") {
     style: {},
     classList: {
       add(...cls) {
-        cls.forEach((c) => classes.add(c));
+        cls.forEach((c) => {
+          classes.add(c);
+        });
       },
       remove(...cls) {
-        cls.forEach((c) => classes.delete(c));
+        cls.forEach((c) => {
+          classes.delete(c);
+        });
       },
       contains(c) {
         return classes.has(c);

@@ -61,7 +61,9 @@ export function highlightHazardGeometry(id) {
 
 export function unhighlightHazardGeometry() {
   const pulsing = document.querySelectorAll(".geometry-pulse-highlight");
-  pulsing.forEach((el) => el.classList.remove("geometry-pulse-highlight"));
+  pulsing.forEach((el) => {
+    el.classList.remove("geometry-pulse-highlight");
+  });
 }
 
 function formatPopupStatusBadges(alert) {

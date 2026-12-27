@@ -633,7 +633,7 @@ export function getSeverityRank(severity) {
   const key = String(severity || "unknown")
     .trim()
     .toLowerCase();
-  return Object.prototype.hasOwnProperty.call(SEVERITY_PRIORITY, key) ? SEVERITY_PRIORITY[key] : 4;
+  return Object.hasOwn(SEVERITY_PRIORITY, key) ? SEVERITY_PRIORITY[key] : 4;
 }
 
 function getEffectiveTimestampMs(alert) {
@@ -892,7 +892,9 @@ export function resetAlertFilters() {
 
 export function filterAlertScope(scope, btn) {
   state.activeAlertScope = scope;
-  document.querySelectorAll(".scope-filter-pill").forEach((p) => p.classList.remove("active"));
+  document.querySelectorAll(".scope-filter-pill").forEach((p) => {
+    p.classList.remove("active");
+  });
   if (btn) btn.classList.add("active");
   renderAlertSidebar(state.currentAlerts);
 }

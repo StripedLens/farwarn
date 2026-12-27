@@ -21,10 +21,14 @@ class MockClassList {
     this._set = new Set(String(initial).split(/\s+/).filter(Boolean));
   }
   add(...cls) {
-    cls.forEach((c) => c && this._set.add(c));
+    cls.forEach((c) => {
+      if (c) this._set.add(c);
+    });
   }
   remove(...cls) {
-    cls.forEach((c) => this._set.delete(c));
+    cls.forEach((c) => {
+      this._set.delete(c);
+    });
   }
   contains(c) {
     return this._set.has(c);
@@ -568,7 +572,9 @@ test("Unchanged 60-second polls skip rebuilds and update only sync timestamp", a
   const initialFeedBarWrites = feedBarEl._innerHTMLWrites;
 
   // Reset counters before unchanged second poll (2 minutes later)
-  Object.values(groups).forEach((g) => g.resetStats());
+  Object.values(groups).forEach((g) => {
+    g.resetStats();
+  });
   lastRunIso = new Date(Date.now() - 180_000).toISOString();
 
   await loadActiveAlerts();

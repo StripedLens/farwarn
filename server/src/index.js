@@ -1380,10 +1380,7 @@ export default {
 
         if (req.method === "GET" && path.startsWith("/assets/")) {
           const chunkKey = path.slice(1);
-          const chunk =
-            path.endsWith(".js") && Object.prototype.hasOwnProperty.call(UI_JS_CHUNKS, chunkKey)
-              ? UI_JS_CHUNKS[chunkKey]
-              : null;
+          const chunk = path.endsWith(".js") && Object.hasOwn(UI_JS_CHUNKS, chunkKey) ? UI_JS_CHUNKS[chunkKey] : null;
           if (!chunk) {
             return new Response("Not Found", {
               status: 404,
@@ -3471,7 +3468,7 @@ export default {
         // --- PAST TORNADO WARNINGS (PAST 24-72 HOURS) (/api/tornadoes/past) ---
         if (path === "/api/tornadoes/past" && req.method === "GET") {
           const now = Date.now();
-          const parsedHours = parseInt(url.searchParams.get("hours"));
+          const parsedHours = parseInt(url.searchParams.get("hours"), 10);
           const hoursParam = !Number.isNaN(parsedHours) ? Math.max(1, Math.min(72, parsedHours)) : 72;
 
           // In-memory cache for 2 minutes to serve clients instantly while preventing NWS API rate limits
@@ -5183,9 +5180,13 @@ export default {
             currentTelemetry.userDispatchRecords !== undefined)
       );
       const initialFeedState = currentTelemetry?.feedState ?? currentDispatchState?.feedState ?? null;
-      const feedState = initialFeedState
-        ? structuredClone(initialFeedState)
-        : (globalThis.__feedState = globalThis.__feedState || {});
+      let feedState;
+      if (initialFeedState) {
+        feedState = structuredClone(initialFeedState);
+      } else {
+        globalThis.__feedState = globalThis.__feedState || {};
+        feedState = globalThis.__feedState;
+      }
       const initialDispatchRecords = currentTelemetry?.dispatchRecords ?? currentDispatchState?.dispatchRecords ?? {};
       const initialUserDispatchRecords =
         currentTelemetry?.userDispatchRecords ?? currentDispatchState?.userDispatchRecords ?? {};
