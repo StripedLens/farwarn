@@ -232,7 +232,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
   late final bool _ownsAlertStore;
   late final FacilityStore _facilityStore;
   late final bool _ownsFacilityStore;
-  late final List<Widget> _screens;
   bool _isAlarmRouteOpen = false;
   bool _isHandlingDeepLink = false;
   final ValueNotifier<MapFocusRequest?> _mapFocusNotifier = ValueNotifier<MapFocusRequest?>(null);
@@ -250,35 +249,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
     _ownsFacilityStore = widget.facilityStore == null;
     _facilityStore = widget.facilityStore ?? FacilityStore();
     FacilityStore.activeInstance = _facilityStore;
-
-    _screens = [
-      MapScreen(
-        onOpenSettings: _onOpenSettingsTab,
-        alertStore: _alertStore,
-        facilityStore: _facilityStore,
-        mapController: widget.mapController,
-        tileProvider: widget.mapTileProvider,
-        focusRequestListenable: _mapFocusNotifier,
-        onViewAlertOnMap: _focusAlertOnMap,
-        onViewFacilityOnMap: _focusFacilityOnMap,
-      ),
-      FacilityListScreen(
-        onOpenSettings: _onOpenSettingsTab,
-        alertStore: _alertStore,
-        facilityStore: _facilityStore,
-        onViewFacilityOnMap: _focusFacilityOnMap,
-        onViewAlertOnMap: _focusAlertOnMap,
-      ),
-      ActiveAlertsListScreen(
-        onOpenSettings: _onOpenSettingsTab,
-        alertStore: _alertStore,
-        isActiveTab: _isAlertsTabActiveNotifier,
-        facilityStore: _facilityStore,
-        onViewAlertOnMap: _focusAlertOnMap,
-        onViewFacilityOnMap: _focusFacilityOnMap,
-      ),
-      const SettingsScreen(),
-    ];
 
     NotificationService.instance.activeAlarm.addListener(_onActiveAlarmChanged);
     NotificationService.instance.openAlertsTabSignal.addListener(_onOpenAlertsTab);
@@ -572,7 +542,36 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
     final isWideLayout = MediaQuery.sizeOf(context).width >= 600;
     final content = IndexedStack(
       index: _currentIndex,
-      children: _screens,
+      children: [
+        MapScreen(
+          onOpenSettings: _onOpenSettingsTab,
+          alertStore: _alertStore,
+          facilityStore: _facilityStore,
+          isActive: _currentIndex == 0,
+          mapController: widget.mapController,
+          tileProvider: widget.mapTileProvider,
+          focusRequestListenable: _mapFocusNotifier,
+          onViewAlertOnMap: _focusAlertOnMap,
+          onViewFacilityOnMap: _focusFacilityOnMap,
+        ),
+        FacilityListScreen(
+          onOpenSettings: _onOpenSettingsTab,
+          alertStore: _alertStore,
+          facilityStore: _facilityStore,
+          isActive: _currentIndex == 1,
+          onViewFacilityOnMap: _focusFacilityOnMap,
+          onViewAlertOnMap: _focusAlertOnMap,
+        ),
+        ActiveAlertsListScreen(
+          onOpenSettings: _onOpenSettingsTab,
+          alertStore: _alertStore,
+          isActiveTab: _isAlertsTabActiveNotifier,
+          facilityStore: _facilityStore,
+          onViewAlertOnMap: _focusAlertOnMap,
+          onViewFacilityOnMap: _focusFacilityOnMap,
+        ),
+        const SettingsScreen(),
+      ],
     );
 
     if (isWideLayout) {
