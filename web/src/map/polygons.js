@@ -98,7 +98,7 @@ const geometryBBoxCache = new WeakMap();
 const affectedFacilitySetCache = new WeakMap();
 
 export function getGeometryBBox(geometry) {
-  if (!geometry || typeof geometry !== "object" || !geometry.coordinates) return null;
+  if (!geometry || typeof geometry !== "object") return null;
   if (geometryBBoxCache.has(geometry)) {
     return geometryBBoxCache.get(geometry);
   }
@@ -119,7 +119,18 @@ export function getGeometryBBox(geometry) {
     if (lon > maxLon) maxLon = lon;
   };
 
-  if (geometry.type === "Point") {
+  const walkCoords = (coords) => {
+    if (!Array.isArray(coords) || coords.length === 0) return;
+    if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+      extendCoord(coords);
+      return;
+    }
+    for (let i = 0; i < coords.length; i++) {
+      walkCoords(coords[i]);
+    }
+  };
+
+  if (geometry.type === "Point" && Array.isArray(geometry.coordinates)) {
     extendCoord(geometry.coordinates);
   } else if (geometry.type === "Polygon" && Array.isArray(geometry.coordinates)) {
     for (const ring of geometry.coordinates) {
@@ -138,6 +149,19 @@ export function getGeometryBBox(geometry) {
         }
       }
     }
+  } else if (geometry.type === "GeometryCollection" && Array.isArray(geometry.geometries)) {
+    for (const sub of geometry.geometries) {
+      const subBox = getGeometryBBox(sub);
+      if (!subBox) continue;
+      if (subBox.minLat < minLat) minLat = subBox.minLat;
+      if (subBox.maxLat > maxLat) maxLat = subBox.maxLat;
+      if (subBox.minLon < minLon) minLon = subBox.minLon;
+      if (subBox.maxLon > maxLon) maxLon = subBox.maxLon;
+    }
+  } else if (Array.isArray(geometry.coordinates)) {
+    walkCoords(geometry.coordinates);
+  } else {
+    return null;
   }
 
   const bbox = minLat === Infinity ? null : { minLat, maxLat, minLon, maxLon };
@@ -1371,6 +1395,59 @@ const US_STATE_BBOXES = {
 
 const nwsZoneGeometryCache = new Map();
 let viewportRenderSeq = 0;
+const VIEWPORT_ALERTS_DEBOUNCE_MS = 150;
+let viewportAlertsDebounceTimer = null;
+export const viewportAlertRegistry = new Map();
+
+export function cancelScheduledViewportAlertsRender() {
+  if (viewportAlertsDebounceTimer) {
+    clearTimeout(viewportAlertsDebounceTimer);
+    viewportAlertsDebounceTimer = null;
+  }
+}
+
+export function scheduleViewportAlertsRender(delayMs = VIEWPORT_ALERTS_DEBOUNCE_MS) {
+  cancelScheduledViewportAlertsRender();
+
+  if (!state.showViewportAllAlerts && !state.viewportAlertsUserEnabled) {
+    return;
+  }
+  if (state.mapInstance && typeof state.mapInstance.getZoom === "function" && state.mapInstance.getZoom() < 8) {
+    return;
+  }
+
+  viewportAlertsDebounceTimer = setTimeout(() => {
+    viewportAlertsDebounceTimer = null;
+    renderViewportAlerts();
+  }, delayMs);
+}
+
+function getPaddedBoundsRect(bounds, padRatio = 0.35) {
+  if (!bounds) return null;
+  const padBounds = typeof bounds.pad === "function" ? bounds.pad(padRatio) : bounds;
+  if (
+    typeof padBounds.getSouth !== "function" ||
+    typeof padBounds.getNorth !== "function" ||
+    typeof padBounds.getWest !== "function" ||
+    typeof padBounds.getEast !== "function"
+  ) {
+    return null;
+  }
+  return {
+    south: padBounds.getSouth(),
+    north: padBounds.getNorth(),
+    west: padBounds.getWest(),
+    east: padBounds.getEast()
+  };
+}
+
+export function getViewportLonOffsets(paddedRect) {
+  if (!paddedRect) return [0];
+  const offsets = [0];
+  if (paddedRect.west < -180) offsets.push(-360);
+  if (paddedRect.east > 180) offsets.push(360);
+  return offsets;
+}
 
 function getStatesIntersectingBounds(bounds) {
   if (!bounds) return [];
@@ -1388,34 +1465,27 @@ function getStatesIntersectingBounds(bounds) {
   return matched;
 }
 
-function geometryIntersectsBounds(geometry, bounds) {
-  if (!geometry || !geometry.coordinates || !bounds) return false;
-  let minLat = Infinity,
-    maxLat = -Infinity,
-    minLon = Infinity,
-    maxLon = -Infinity;
-  const walk = (coords) => {
-    if (!Array.isArray(coords)) return;
-    if (typeof coords[0] === "number" && typeof coords[1] === "number") {
-      const lon = coords[0];
-      const lat = coords[1];
-      if (lat < minLat) minLat = lat;
-      if (lat > maxLat) maxLat = lat;
-      if (lon < minLon) minLon = lon;
-      if (lon > maxLon) maxLon = lon;
-      return;
+export function geometryIntersectsBounds(geometry, boundsOrRect, lonOffsets = null) {
+  if (!geometry || !boundsOrRect) return false;
+  const bbox = getGeometryBBox(geometry);
+  if (!bbox) return false;
+  const rect =
+    typeof boundsOrRect.south === "number" &&
+    typeof boundsOrRect.north === "number" &&
+    typeof boundsOrRect.west === "number" &&
+    typeof boundsOrRect.east === "number"
+      ? boundsOrRect
+      : getPaddedBoundsRect(boundsOrRect);
+  if (!rect) return false;
+  if (bbox.maxLat < rect.south || bbox.minLat > rect.north) return false;
+  const offsets = Array.isArray(lonOffsets) && lonOffsets.length > 0 ? lonOffsets : getViewportLonOffsets(rect);
+  for (let i = 0; i < offsets.length; i++) {
+    const off = offsets[i];
+    if (bbox.maxLon + off >= rect.west && bbox.minLon + off <= rect.east) {
+      return true;
     }
-    for (const c of coords) walk(c);
-  };
-  walk(geometry.coordinates);
-  if (minLat === Infinity) return false;
-  const padBounds = bounds.pad ? bounds.pad(0.35) : bounds;
-  return (
-    maxLat >= padBounds.getSouth() &&
-    minLat <= padBounds.getNorth() &&
-    maxLon >= padBounds.getWest() &&
-    minLon <= padBounds.getEast()
-  );
+  }
+  return false;
 }
 
 async function resolveAlertZoneGeometry(feat) {
@@ -1552,7 +1622,7 @@ export async function fetchViewportAllAlerts() {
   return state.viewportAlertsCache.inFlight;
 }
 
-function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp) {
+function getViewportAlertColors(adaptedAlert) {
   const sev = (adaptedAlert.severity || "").toLowerCase();
   const ev = (adaptedAlert.event || "").toLowerCase();
 
@@ -1572,10 +1642,42 @@ function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp) {
     fillColor = "#f97316";
   }
 
-  const lonOffsets = [0, -360, 360];
-  for (const off of lonOffsets) {
+  return { strokeColor, fillColor };
+}
+
+function removeViewportAlertEntry(key, entry) {
+  if (!entry) return;
+  const targetGrp = entry.targetGroup || state.layerGroups.viewportAlerts;
+  if (targetGrp && typeof targetGrp.removeLayer === "function") {
+    for (const layer of entry.layers) {
+      targetGrp.removeLayer(layer);
+    }
+  }
+  if (!renderedFacilityAlertIds.has(entry.featId)) {
+    unregisterHazardLayer(entry.featId);
+  } else if (entry.registeredLayers && entry.registeredLayers.size > 0) {
+    const existingLayers = hazardLayersById.get(String(entry.featId));
+    if (Array.isArray(existingLayers)) {
+      const remaining = existingLayers.filter((l) => !entry.registeredLayers.has(l));
+      if (remaining.length > 0) {
+        hazardLayersById.set(String(entry.featId), remaining);
+      } else {
+        unregisterHazardLayer(entry.featId);
+      }
+    }
+  }
+  viewportAlertRegistry.delete(key);
+}
+
+function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp, lonOffsets = [0], colors = null) {
+  const { strokeColor, fillColor } = colors || getViewportAlertColors(adaptedAlert);
+  const activeOffsets = Array.isArray(lonOffsets) && lonOffsets.length > 0 ? lonOffsets : [0];
+  const layers = [];
+  const registeredLayers = new Set();
+
+  for (const off of activeOffsets) {
     const shiftedGeom = cloneGeometryWithLonOffset(feat.geometry, off);
-    L.geoJSON(shiftedGeom, {
+    const geoLayer = L.geoJSON(shiftedGeom, {
       interactive: true,
       pointToLayer: (_feature, latlng) => {
         return L.circleMarker(latlng, {
@@ -1598,25 +1700,69 @@ function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp) {
       },
       onEachFeature: (_feature, layer) => {
         registerHazardLayer(featId, layer);
+        registeredLayers.add(layer);
       }
     }).addTo(grp);
+    layers.push(geoLayer);
   }
+
+  return { layers, registeredLayers, strokeColor, fillColor };
+}
+
+function reconcileViewportAlertEntry(dedupKey, feat, featId, adaptedAlert, grp, lonOffsets, lonOffsetsKey) {
+  const colors = getViewportAlertColors(adaptedAlert);
+  const existing = viewportAlertRegistry.get(dedupKey);
+  const layersStillAttached =
+    existing &&
+    existing.targetGroup === grp &&
+    (typeof grp.hasLayer !== "function" || existing.layers.every((l) => grp.hasLayer(l)));
+
+  if (
+    existing &&
+    layersStillAttached &&
+    existing.featId === featId &&
+    existing.geometry === feat.geometry &&
+    existing.strokeColor === colors.strokeColor &&
+    existing.fillColor === colors.fillColor &&
+    existing.lonOffsetsKey === lonOffsetsKey
+  ) {
+    return existing;
+  }
+
+  if (existing) {
+    removeViewportAlertEntry(dedupKey, existing);
+  }
+
+  const created = drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp, lonOffsets, colors);
+  const entry = {
+    featId,
+    geometry: feat.geometry,
+    strokeColor: created.strokeColor,
+    fillColor: created.fillColor,
+    lonOffsetsKey,
+    layers: created.layers,
+    registeredLayers: created.registeredLayers,
+    targetGroup: grp
+  };
+  viewportAlertRegistry.set(dedupKey, entry);
+  return entry;
 }
 
 export async function renderViewportAlerts() {
   try {
+    cancelScheduledViewportAlertsRender();
     if (typeof L === "undefined" || !state.mapInstance) return;
     const grp = state.layerGroups.viewportAlerts;
     if (!grp) return;
 
     if (!state.showViewportAllAlerts && !state.viewportAlertsUserEnabled) {
-      grp.clearLayers();
+      clearViewportAlerts();
       return;
     }
 
     const zoom = state.mapInstance.getZoom ? state.mapInstance.getZoom() : 8;
     if (zoom < 8) {
-      grp.clearLayers();
+      clearViewportAlerts();
       if (typeof window.updateViewportAlertsZoomState === "function") {
         window.updateViewportAlertsZoomState(false);
       }
@@ -1632,16 +1778,19 @@ export async function renderViewportAlerts() {
     const features = await fetchViewportAllAlerts();
     if (seq !== viewportRenderSeq) return;
     if ((!state.showViewportAllAlerts && !state.viewportAlertsUserEnabled) || !features || features.length === 0) {
-      grp.clearLayers();
+      clearViewportAlerts();
       return;
     }
 
-    grp.clearLayers();
-
     const bounds = state.mapInstance.getBounds();
+    const paddedRect = getPaddedBoundsRect(bounds, 0.35);
+    const lonOffsets = getViewportLonOffsets(paddedRect);
+    const lonOffsetsKey = lonOffsets.join(",");
     const viewportStates = new Set(getStatesIntersectingBounds(bounds));
     const nowMs = Date.now();
     const seenVtecOrIds = new Set();
+    const desiredKeys = new Set();
+    const pendingZoneKeys = new Set();
     const pendingZoneFeatures = [];
 
     for (const feat of features) {
@@ -1688,9 +1837,10 @@ export async function renderViewportAlerts() {
         if (isAlertDisabledOnMap(adaptedAlert)) continue;
 
         if (feat.geometry) {
-          if (!geometryIntersectsBounds(feat.geometry, bounds)) continue;
+          if (!geometryIntersectsBounds(feat.geometry, paddedRect, lonOffsets)) continue;
           seenVtecOrIds.add(dedupKey);
-          drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp);
+          desiredKeys.add(dedupKey);
+          reconcileViewportAlertEntry(dedupKey, feat, featId, adaptedAlert, grp, lonOffsets, lonOffsetsKey);
         } else if (Array.isArray(props.affectedZones) && props.affectedZones.length > 0 && viewportStates.size > 0) {
           // Check if any UGC or zone URL belongs to a state intersecting the current viewport
           const ugcs = props.geocode?.UGC || [];
@@ -1702,7 +1852,8 @@ export async function renderViewportAlerts() {
             });
           if (inViewportState) {
             seenVtecOrIds.add(dedupKey);
-            pendingZoneFeatures.push({ feat, featId, adaptedAlert });
+            pendingZoneKeys.add(dedupKey);
+            pendingZoneFeatures.push({ dedupKey, feat, featId, adaptedAlert });
           }
         }
       } catch (featErr) {
@@ -1710,16 +1861,25 @@ export async function renderViewportAlerts() {
       }
     }
 
+    // Prune exited or filtered-out viewport alerts without tearing down retained layers
+    for (const [key, entry] of Array.from(viewportAlertRegistry.entries())) {
+      if (!desiredKeys.has(key) && !pendingZoneKeys.has(key)) {
+        removeViewportAlertEntry(key, entry);
+      }
+    }
+
     // Lazily resolve zone geometries for zone-based alerts in the current viewport
     if (pendingZoneFeatures.length > 0) {
       await Promise.all(
-        pendingZoneFeatures.slice(0, 20).map(async ({ feat, featId, adaptedAlert }) => {
+        pendingZoneFeatures.slice(0, 20).map(async ({ dedupKey, feat, featId, adaptedAlert }) => {
           try {
             const geom = await resolveAlertZoneGeometry(feat);
-            if (seq !== viewportRenderSeq || !geom) return;
+            if (seq !== viewportRenderSeq) return;
             if (!state.showViewportAllAlerts && !state.viewportAlertsUserEnabled) return;
-            if (geometryIntersectsBounds(geom, bounds)) {
-              drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp);
+            if (geom && geometryIntersectsBounds(geom, paddedRect, lonOffsets)) {
+              reconcileViewportAlertEntry(dedupKey, feat, featId, adaptedAlert, grp, lonOffsets, lonOffsetsKey);
+            } else if (viewportAlertRegistry.has(dedupKey)) {
+              removeViewportAlertEntry(dedupKey, viewportAlertRegistry.get(dedupKey));
             }
           } catch (zoneErr) {
             console.warn("Zone geometry resolution error:", zoneErr);
@@ -1733,7 +1893,13 @@ export async function renderViewportAlerts() {
 }
 
 export function clearViewportAlerts() {
+  cancelScheduledViewportAlertsRender();
+  viewportRenderSeq++;
   const grp = state.layerGroups.viewportAlerts;
+  for (const [key, entry] of Array.from(viewportAlertRegistry.entries())) {
+    removeViewportAlertEntry(key, entry);
+  }
+  viewportAlertRegistry.clear();
   if (grp) grp.clearLayers();
 }
 

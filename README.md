@@ -82,12 +82,12 @@ The Web Command Center is authored as **39 modular ES modules** under [`web/src/
 | `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode across authored JS/ESM files |
 | `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts |
 
-| `npm test` | Runs `scripts/run-tests.mjs` to automatically discover and execute all 40 Node.js test suites (14 in `server/tests/` and 26 Node-native frontend suites in `web/tests/`, including `web/tests/incremental_render.test.js`) via `node --test` |
+| `npm test` | Runs `scripts/run-tests.mjs` to automatically discover and execute all 41 Node.js test suites (14 in `server/tests/` and 27 Node-native frontend suites in `web/tests/`, including `web/tests/incremental_render.test.js`) via `node --test` |
 | `npm run test:bench` | Runs `scripts/run-tests.mjs --benchmarks` to execute `*.bench.js` microbenchmarks serially |
 | `npm run build:ui` | Runs `scripts/sync-ui.mjs` (design tokens + esbuild ESM code-splitting bundle + `web/assets/` chunks + pipeline explorer sync + CSS minification + inline `server/src/ui.js` with SHA-256 ETags and `UI_JS_CHUNKS`) |
 | `npm run check:ui` | Runs `scripts/sync-ui.mjs --check` (non-mutating check verifying all five generated UI outputs plus `web/assets/` chunks are in sync) |
 | `npm run version:bump` | Increments version in `version.json` via `scripts/bump-version.mjs` |
-| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, UI sync, UI wiring audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 40 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
+| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, UI sync, UI wiring audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 41 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
 
 | `npm run check` | Alias for `scripts/verify.mjs` |
 | `npm run audit:api-docs` | Audits `/api/*` route documentation coverage and link hygiene via `scripts/audit-api-docs.mjs` |
@@ -122,7 +122,7 @@ The Web Command Center is authored as **39 modular ES modules** under [`web/src/
 │   └── wrangler.example.toml   # Cloudflare Worker template (bootstrapped to gitignored wrangler.toml)
 ├── web/                        # Web Command Center (see web/README.md)
 │   ├── src/                    # 39 client ES modules (admin, alerts, auth, core, map, radar, constants.js, main.js)
-│   ├── tests/                  # 26 Node-native frontend test suites (admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, delegated_handlers_xss, design_tokens, facilities_api, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, settings_4screen, etc.)
+│   ├── tests/                  # 27 Node-native frontend test suites (admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, delegated_handlers_xss, design_tokens, facilities_api, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, settings_4screen, viewport_alerts_render, etc.)
 │   ├── assets/                 # 13 generated lazy ESM chunks — DO NOT EDIT (rebuild via npm run build:ui)
 │   ├── index.html / style.css  # SPA shell and styles
 │   └── app.js                  # Generated esbuild ESM entry bundle — DO NOT EDIT (rebuild via npm run build:ui)

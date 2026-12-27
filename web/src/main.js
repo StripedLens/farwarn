@@ -78,6 +78,7 @@ import {
   setPastTornadoesHours,
   togglePastTornadoesFilter,
   renderViewportAlerts,
+  scheduleViewportAlertsRender,
   clearViewportAlerts,
   toggleTropicalDesc
 } from "./map/polygons.js";
@@ -240,6 +241,7 @@ window.registerHazardLayer = registerHazardLayer;
 window.setPastTornadoesHours = setPastTornadoesHours;
 window.togglePastTornadoesFilter = togglePastTornadoesFilter;
 window.renderViewportAlerts = renderViewportAlerts;
+window.scheduleViewportAlertsRender = scheduleViewportAlertsRender;
 window.clearViewportAlerts = clearViewportAlerts;
 
 // Radar

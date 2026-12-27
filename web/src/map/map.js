@@ -1006,8 +1006,12 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
       if (grp && state.mapInstance && !state.mapInstance.hasLayer(grp)) {
         state.mapInstance.addLayer(grp);
       }
-      if (shouldRender && typeof window.renderViewportAlerts === "function") {
-        window.renderViewportAlerts();
+      if (shouldRender) {
+        if (typeof window.scheduleViewportAlertsRender === "function") {
+          window.scheduleViewportAlertsRender();
+        } else if (typeof window.renderViewportAlerts === "function") {
+          window.renderViewportAlerts();
+        }
       }
     } else {
       state.showViewportAllAlerts = false;
@@ -2674,7 +2678,9 @@ export function initMap() {
 
   map.on("moveend", () => {
     if (state.viewportAlertsUserEnabled && map.getZoom() >= 8) {
-      if (typeof window.renderViewportAlerts === "function") {
+      if (typeof window.scheduleViewportAlertsRender === "function") {
+        window.scheduleViewportAlertsRender();
+      } else if (typeof window.renderViewportAlerts === "function") {
         window.renderViewportAlerts();
       }
     }
