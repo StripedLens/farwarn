@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import '../models/unified_settings.dart';
 import '../services/settings_store.dart';
+import '../design_tokens.g.dart';
 import '../theme.dart';
 
 import '../design_tokens.g.dart';
@@ -137,7 +138,7 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Quiet Hours', style: TextStyle(fontSize: 12)),
-                    subtitle: Text(_quietTime ? '2:00 AM' : '2:00 PM', style: const TextStyle(fontSize: 11)),
+                    subtitle: Text(_quietTime ? '2:00 AM' : '2:00 PM', style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs)),
                     value: _quietTime,
                     onChanged: (v) => setState(() => _quietTime = v),
                   ),

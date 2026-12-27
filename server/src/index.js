@@ -110,6 +110,7 @@ import {
   PIPELINE_EXPLORER_PAGE_ETAG,
   UI_JS_CHUNKS
 } from "./ui.js";
+import UI_FONT_ASSETS from "./ui-fonts.js";
 import {
   computeToggledExternalGroups,
   computeToggledSilencedGroups,
@@ -573,6 +574,21 @@ function isEtagMatch(ifNoneMatchHeader, currentEtag) {
   const normalize = (tag) => tag.trim().replace(/^W\//i, "");
   const target = normalize(currentEtag);
   return trimmed.split(",").some((part) => normalize(part) === target);
+}
+
+const decodedFontCache = new Map();
+
+function decodeBase64Font(fontKey, bodyBase64) {
+  let bytes = decodedFontCache.get(fontKey);
+  if (!bytes) {
+    const binary = atob(bodyBase64);
+    bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    decodedFontCache.set(fontKey, bytes);
+  }
+  return bytes;
 }
 
 function staticAssetResponse(req, body, contentType, etag, extraHeaders = {}) {
@@ -1391,6 +1407,28 @@ export default {
             });
           }
           return staticAssetResponse(req, chunk.body, "application/javascript; charset=utf-8", chunk.etag);
+        }
+
+        if (req.method === "GET" && path.startsWith("/fonts/")) {
+          const fontKey = path.slice(1);
+          const fontAsset =
+            path.endsWith(".woff2") && Object.hasOwn(UI_FONT_ASSETS, fontKey) ? UI_FONT_ASSETS[fontKey] : null;
+          if (!fontAsset) {
+            return new Response("Not Found", {
+              status: 404,
+              headers: {
+                "Content-Type": "text/plain; charset=utf-8",
+                ...SECURITY_HEADERS
+              }
+            });
+          }
+          return staticAssetResponse(
+            req,
+            decodeBase64Font(fontKey, fontAsset.bodyBase64),
+            "font/woff2",
+            fontAsset.etag,
+            { "Cache-Control": "public, max-age=31536000, immutable" }
+          );
         }
 
         // --- INTERACTIVE PIPELINE EXPLORER ---

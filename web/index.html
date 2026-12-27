@@ -152,7 +152,7 @@
         <div class="sidebar-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
           <div class="sidebar-header-title-wrap">
             <h2>Active Hazard Feed</h2>
-            <div id="feed-status-bar" style="font-size: 11px; color: var(--text-dim); margin-top: 3px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics">Syncing feeds...</div>
+            <div id="feed-status-bar" style="font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 3px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics">Syncing feeds...</div>
           </div>
           <div class="sitrep-split-wrap" id="sitrep-split-wrap">
             <div class="sitrep-split-group" role="group" aria-label="Situation Report actions">
@@ -262,14 +262,14 @@
           <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
             <span>Hierarchical Alert Groups</span>
             <div style="display: flex; align-items: center; gap: 12px;">
-              <label class="compact-toggle-label" style="font-size: 11.5px; font-weight: 600; color: var(--text-main); display: flex; align-items: center; gap: 6px; cursor: pointer;">
+              <label class="compact-toggle-label" style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-main); display: flex; align-items: center; gap: 6px; cursor: pointer;">
                 <input type="checkbox" id="chk-show-group-facilities" data-change-action="toggleShowGroupFacilities">
                 <span>Show Facilities in Groups</span>
               </label>
-              <button type="button" id="btn-group-edit-mode" class="btn-secondary btn-icon-inline" style="font-size: 11px; padding: 4px 10px;" data-click-action="toggleGroupEditMode"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Hierarchy</span></button>
+              <button type="button" id="btn-group-edit-mode" class="btn-secondary btn-icon-inline" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="toggleGroupEditMode"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Hierarchy</span></button>
               <div id="group-edit-actions" style="display: none; gap: 6px;">
-                <button type="button" class="btn-primary btn-icon-inline" style="font-size: 11px; padding: 4px 10px; background: #f59e0b; border-color: #d97706; color: #000; font-weight: 700;" data-click-action="saveStagedGroups"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Changes</span></button>
-                <button type="button" class="btn-secondary" style="font-size: 11px; padding: 4px 10px;" data-click-action="cancelGroupEditMode">Cancel</button>
+                <button type="button" class="btn-primary btn-icon-inline" style="font-size: var(--font-size-xs); padding: 4px 10px; background: #f59e0b; border-color: #d97706; color: #000; font-weight: 700;" data-click-action="saveStagedGroups"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Changes</span></button>
+                <button type="button" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="cancelGroupEditMode">Cancel</button>
               </div>
             </div>
           </div>
@@ -290,7 +290,7 @@
         <!-- Section 2: Registered Facility Directory Table -->
         <div class="card">
           <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <span>Registered Facility Directory <span id="zone-resolution-pill" style="display: none; font-size: 11px; font-weight: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9999px; background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);"></span></span>
+            <span>Registered Facility Directory <span id="zone-resolution-pill" style="display: none; font-size: var(--font-size-xs); font-weight: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9999px; background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);"></span></span>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <button type="button" class="btn-primary btn-icon-inline" data-click-action="openAddFacilityModal" style="font-weight: 700; padding: 6px 14px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Add Facility</span></button>
               <button type="button" id="btn-toggle-facility-grid" class="btn-secondary btn-icon-inline" data-click-action="toggleFacilityGridEditMode" style="padding: 6px 12px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span></button>
@@ -513,7 +513,7 @@
     <div class="footer-left">
       <span class="footer-brand"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>FarWarn Mission Control</span></span>
       <span class="footer-version-tag" id="footer-version-badge">v2.125</span>
-      <span id="footer-server-time" style="color: var(--text-dim); margin-left: 8px; font-size: 11px; font-family: var(--font-mono);"></span>
+      <span id="footer-server-time" style="color: var(--text-dim); margin-left: 8px; font-size: var(--font-size-xs); font-family: var(--font-mono);"></span>
     </div>
     <div class="footer-right">
       <a href="/pipeline" target="_blank" rel="noopener" class="btn-footer-link" title="Open Interactive Alert Pipeline & Ingestion Explorer">
@@ -538,7 +538,7 @@
           <path d="M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z" fill="#FFFFFF"/>
         </svg>
         <h2 style="font-size: 18px; margin: 0 0 4px 0; letter-spacing: 0.04em;">FARWARN</h2>
-        <p style="font-size: 11px; color: var(--text-dim); margin: 0; letter-spacing: 0.14em; text-transform: uppercase;">Mission Control</p>
+        <p style="font-size: var(--font-size-xs); color: var(--text-dim); margin: 0; letter-spacing: 0.14em; text-transform: uppercase;">Mission Control</p>
       </div>
 
       <!-- Auth Tabs -->
@@ -571,7 +571,7 @@
 
       <!-- Tab 1: Team Sign-In (Google OAuth) -->
       <div id="tab-content-team">
-        <p style="font-size: 11.5px; color: var(--text-muted); margin: 0 0 12px 0; text-align: center;">
+        <p style="font-size: var(--font-size-xs); color: var(--text-muted); margin: 0 0 12px 0; text-align: center;">
           Sign in with Google to verify your email address.
         </p>
 
@@ -580,11 +580,11 @@
           <span>Continue with Google</span>
         </button>
 
-        <details style="font-size: 11px; color: var(--text-dim); cursor: pointer; margin-top: 10px;">
+        <details style="font-size: var(--font-size-xs); color: var(--text-dim); cursor: pointer; margin-top: 10px;">
           <summary style="margin-bottom: 6px;">Sign-in token</summary>
           <form id="team-token-form" data-submit-action="submitAuthToken">
-            <textarea id="input-auth-token" rows="2" placeholder="Paste sign-in token..." style="width: 100%; font-family: var(--font-mono); font-size: 11px; resize: none;"></textarea>
-            <button type="submit" id="btn-submit-auth-token" class="btn-secondary" style="width: 100%; margin-top: 4px; padding: 4px 8px; font-size: 11px;">Connect with Token</button>
+            <textarea id="input-auth-token" rows="2" placeholder="Paste sign-in token..." style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs); resize: none;"></textarea>
+            <button type="submit" id="btn-submit-auth-token" class="btn-secondary" style="width: 100%; margin-top: 4px; padding: 4px 8px; font-size: var(--font-size-xs);">Connect with Token</button>
           </form>
         </details>
       </div>
@@ -596,7 +596,7 @@
             Administrator key:
             <input type="password" id="input-admin-key" placeholder="Enter administrator key..." style="width: 100%; margin-top: 4px; font-family: var(--font-mono); font-size: 13px;">
           </label>
-          <p style="font-size: 11px; color: var(--text-dim); line-height: 1.4; margin-top: 6px;">
+          <p style="font-size: var(--font-size-xs); color: var(--text-dim); line-height: 1.4; margin-top: 6px;">
             For system administrators and automated tools. Repeated failed attempts are temporarily locked.
           </p>
           <button type="submit" id="btn-submit-admin-key" class="btn-primary" style="width: 100%; margin-top: 10px;">Authorize as Administrator</button>
@@ -657,7 +657,7 @@
           <!-- Line 1: Street Address, City, State inline -->
           <div class="form-row-grid three-cols" style="display: grid; grid-template-columns: 2fr 1fr 80px; gap: 10px; margin-bottom: 10px;">
             <div class="form-field-group address-autofill-wrapper" style="position: relative;">
-              <label for="fac-address" class="form-label">Street Address <span class="helper-hint" style="font-size: 10.5px; color: var(--text-dim);">(auto-suggests)</span></label>
+              <label for="fac-address" class="form-label">Street Address <span class="helper-hint" style="font-size: var(--font-size-xs); color: var(--text-dim);">(auto-suggests)</span></label>
               <div class="address-input-container" style="position: relative; display: flex; align-items: center;">
                 <input type="text" id="fac-address" placeholder="e.g. 100 Main St" autocomplete="off" class="address-typeahead-input" style="width: 100%;">
                 <span id="fac-address-spinner" class="address-spinner" style="display: none; position: absolute; right: 8px;">⏳</span>
@@ -686,39 +686,39 @@
               <input type="text" id="fac-county" placeholder="County" style="width: 100%;">
             </div>
             <div class="form-field-group">
-              <label for="fac-lat" class="form-label">Latitude <span class="helper-hint" style="font-size: 10px; color: var(--text-dim);">(auto)</span></label>
+              <label for="fac-lat" class="form-label">Latitude <span class="helper-hint" style="font-size: var(--font-size-xs); color: var(--text-dim);">(auto)</span></label>
               <input type="number" step="any" id="fac-lat" placeholder="Auto or enter" style="width: 100%;">
             </div>
             <div class="form-field-group">
-              <label for="fac-lon" class="form-label">Longitude <span class="helper-hint" style="font-size: 10px; color: var(--text-dim);">(auto)</span></label>
+              <label for="fac-lon" class="form-label">Longitude <span class="helper-hint" style="font-size: var(--font-size-xs); color: var(--text-dim);">(auto)</span></label>
               <input type="number" step="any" id="fac-lon" placeholder="Auto or enter" style="width: 100%;">
             </div>
           </div>
 
           <!-- Line 3: NWS Alert Zones & Operational Codes (Auto-Resolved) -->
           <div class="form-section-divider" style="margin: 12px 0 8px 0; border-bottom: 1px dashed var(--bg-border); padding-bottom: 4px;">
-            <span class="form-section-title" style="font-size: 11.5px; font-weight: 700; color: #a78bfa;">📡 NWS Alert Zones &amp; Operational Codes <span id="fac-nws-status" style="font-weight: 400; font-size: 10px; color: var(--text-dim);">(auto-resolves from coordinates)</span></span>
+            <span class="form-section-title" style="font-size: var(--font-size-xs); font-weight: 700; color: #a78bfa;">📡 NWS Alert Zones &amp; Operational Codes <span id="fac-nws-status" style="font-weight: 400; font-size: var(--font-size-xs); color: var(--text-dim);">(auto-resolves from coordinates)</span></span>
           </div>
           <div class="form-row-grid five-cols" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px;">
             <div class="form-field-group">
-              <label for="fac-wfo" class="form-label" style="font-size: 10.5px;">WFO Office</label>
-              <input type="text" id="fac-wfo" placeholder="e.g. CAE" maxlength="4" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+              <label for="fac-wfo" class="form-label" style="font-size: var(--font-size-xs);">WFO Office</label>
+              <input type="text" id="fac-wfo" placeholder="e.g. CAE" maxlength="4" style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs);">
             </div>
             <div class="form-field-group">
-              <label for="fac-county-fips" class="form-label" style="font-size: 10.5px;">County FIPS</label>
-              <input type="text" id="fac-county-fips" placeholder="SCC041" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+              <label for="fac-county-fips" class="form-label" style="font-size: var(--font-size-xs);">County FIPS</label>
+              <input type="text" id="fac-county-fips" placeholder="SCC041" style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs);">
             </div>
             <div class="form-field-group">
-              <label for="fac-zone-ugc" class="form-label" style="font-size: 10.5px;">Forecast Zone</label>
-              <input type="text" id="fac-zone-ugc" placeholder="SCZ031" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+              <label for="fac-zone-ugc" class="form-label" style="font-size: var(--font-size-xs);">Forecast Zone</label>
+              <input type="text" id="fac-zone-ugc" placeholder="SCZ031" style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs);">
             </div>
             <div class="form-field-group">
-              <label for="fac-fire-zone" class="form-label" style="font-size: 10.5px;">Fire Zone</label>
-              <input type="text" id="fac-fire-zone" placeholder="SCZ031" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+              <label for="fac-fire-zone" class="form-label" style="font-size: var(--font-size-xs);">Fire Zone</label>
+              <input type="text" id="fac-fire-zone" placeholder="SCZ031" style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs);">
             </div>
             <div class="form-field-group">
-              <label for="fac-radar" class="form-label" style="font-size: 10.5px;">Doppler Radar</label>
-              <input type="text" id="fac-radar" placeholder="KCAE" maxlength="4" style="width: 100%; font-family: var(--font-mono); font-size: 11px;">
+              <label for="fac-radar" class="form-label" style="font-size: var(--font-size-xs);">Doppler Radar</label>
+              <input type="text" id="fac-radar" placeholder="KCAE" maxlength="4" style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs);">
             </div>
           </div>
 
@@ -831,12 +831,12 @@
             <button class="scope-filter-pill" id="diag-filter-info" data-click-action="filterDiagLogs" data-action-arg="info">ℹ️ Info (<span id="diag-count-info">0</span>)</button>
           </div>
           <div style="display: flex; gap: 8px;">
-            <button type="button" class="btn-secondary" style="font-size: 11px; padding: 4px 10px;" data-click-action="copyDiagnosticsLogs">📋 Copy Logs</button>
-            <button type="button" class="btn-secondary" style="font-size: 11px; padding: 4px 10px;" data-click-action="clearDiagnosticsLogs">🗑️ Clear</button>
+            <button type="button" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="copyDiagnosticsLogs">📋 Copy Logs</button>
+            <button type="button" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="clearDiagnosticsLogs">🗑️ Clear</button>
           </div>
         </div>
         <!-- Log viewer terminal -->
-        <div id="diagnostics-log-terminal" style="flex: 1; background: #090d16; border: 1px solid var(--bg-border); border-radius: 6px; padding: 10px; font-family: var(--font-mono); font-size: 11px; overflow-y: auto; color: #94a3b8; display: flex; flex-direction: column; gap: 4px;">
+        <div id="diagnostics-log-terminal" style="flex: 1; background: #090d16; border: 1px solid var(--bg-border); border-radius: 6px; padding: 10px; font-family: var(--font-mono); font-size: var(--font-size-xs); overflow-y: auto; color: #94a3b8; display: flex; flex-direction: column; gap: 4px;">
         </div>
       </div>
     </div>
@@ -954,7 +954,7 @@
       <div class="modal-body import-progress-container" style="padding: 16px 20px; overflow-y: auto;">
         <!-- Overall Progress Track -->
         <div class="import-progress-step-text" id="import-progress-step-text" style="font-size: 13px; font-weight: 600; color: var(--text-main); margin-bottom: 4px;">Initializing import...</div>
-        <div class="import-progress-subtext" id="import-progress-subtext" style="font-size: 11.5px; color: var(--text-dim); margin-bottom: 8px;"></div>
+        <div class="import-progress-subtext" id="import-progress-subtext" style="font-size: var(--font-size-xs); color: var(--text-dim); margin-bottom: 8px;"></div>
         <div class="import-progress-track" style="height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; margin-bottom: 16px;">
           <div class="import-progress-fill" id="import-progress-bar-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); transition: width 0.3s ease;"></div>
         </div>
@@ -1021,7 +1021,7 @@
     <div class="modal-box" style="max-width: 580px; width: 92vw; max-height: 85vh; overflow-y: auto;">
       <div class="modal-header" style="display: flex; justify-content: space-between; align-items: flex-start;">
         <div>
-          <div id="zone-detail-category" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 700; color: var(--text-dim); margin-bottom: 2px;">Zone Telemetry Code</div>
+          <div id="zone-detail-category" style="font-size: var(--font-size-xs); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 700; color: var(--text-dim); margin-bottom: 2px;">Zone Telemetry Code</div>
           <h3 id="zone-detail-title" style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px;">
             <span id="zone-detail-icon">📡</span> <span id="zone-detail-name">Zone Code Details</span>
           </h3>
@@ -1052,7 +1052,7 @@
           <button type="button" class="btn-primary" data-click-action="exportAllSystemData" style="padding: 8px 18px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
             📥 Export All Settings &amp; Data (.json)
           </button>
-          <span id="export-status-label" style="font-size: 11px; color: var(--text-dim); flex: 1;">Instant JSON download containing all environment variables, group hierarchies, and facility registries.</span>
+          <span id="export-status-label" style="font-size: var(--font-size-xs); color: var(--text-dim); flex: 1;">Instant JSON download containing all environment variables, group hierarchies, and facility registries.</span>
         </div>
       </div>
       <div class="modal-footer">

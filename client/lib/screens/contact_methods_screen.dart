@@ -265,7 +265,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                         const Text(
                           'LOCAL OS CHANNELS',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: AppThemeTokens.fontSizeXs,
                             fontWeight: FontWeight.w600,
                             color: MissionControlTheme.textSubtle,
                             letterSpacing: 0.6,
@@ -301,7 +301,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                                     Text(
                                       StitchSeverityPickerPill.tierLabel(lvl),
                                       style: TextStyle(
-                                        fontSize: 11.5,
+                                        fontSize: AppThemeTokens.fontSizeXs,
                                         fontWeight: FontWeight.w600,
                                         color: fg,
                                       ),
@@ -322,7 +322,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                             Text(
                               'Registered Devices (${contacts.devices.length})',
                               style: MissionControlTheme.monoStyle(
-                                fontSize: 11.5,
+                                fontSize: AppThemeTokens.fontSizeXs,
                                 color: MissionControlTheme.textSecondary,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -388,7 +388,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                                         Text(
                                           '${contacts.devices[i]['platform'] ?? 'device'}',
                                           style: MissionControlTheme.monoStyle(
-                                            fontSize: 11,
+                                            fontSize: AppThemeTokens.fontSizeXs,
                                             color: MissionControlTheme.textSubtle,
                                           ),
                                         ),
@@ -458,7 +458,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                 Text(
                   'EXTERNAL CONTACT METHODS',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppThemeTokens.fontSizeXs,
                     fontWeight: FontWeight.w700,
                     color: MissionControlTheme.textSubtle,
                     letterSpacing: 0.8,
@@ -645,7 +645,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                     const Text(
                       'Send for urgency tiers',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: AppThemeTokens.fontSizeXs,
                         color: MissionControlTheme.textSecondary,
                         fontWeight: FontWeight.w600,
                       ),
@@ -687,7 +687,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                           Text(
                             StitchSeverityPickerPill.tierLabel(lvl),
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: AppThemeTokens.fontSizeXs,
                               fontWeight: FontWeight.w600,
                               color: selected ? softFg : MissionControlTheme.textSecondary,
                             ),

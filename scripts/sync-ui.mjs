@@ -62,6 +62,7 @@ async function main() {
   const WEB_DIR = path.join(ROOT_DIR, "web");
   const SERVER_DIR = path.join(ROOT_DIR, "server");
   const UI_JS_FILE = path.join(SERVER_DIR, "src", "ui.js");
+  const UI_FONTS_JS_FILE = path.join(SERVER_DIR, "src", "ui-fonts.js");
   const isCheck = process.argv.includes("--check");
   const driftedFiles = [];
 
@@ -204,6 +205,20 @@ async function main() {
 
   const jsChunksMap = expectedChunks !== null ? expectedChunks : readAssetChunksFromDisk();
 
+  function readFontAssetsFromDisk() {
+    const fontsDir = path.join(WEB_DIR, "fonts");
+    const result = new Map();
+    if (!fs.existsSync(fontsDir)) return result;
+    for (const entry of fs.readdirSync(fontsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".woff2")) continue;
+      const absPath = path.join(fontsDir, entry.name);
+      result.set(`fonts/${entry.name}`, fs.readFileSync(absPath));
+    }
+    return result;
+  }
+
+  const fontAssetsMap = readFontAssetsFromDisk();
+
   let pipelineHtml = "";
   if (fs.existsSync(pipelineDocsPath)) {
     pipelineHtml = fs.readFileSync(pipelineDocsPath, "utf-8").replace(/\r\n/g, "\n");
@@ -221,8 +236,8 @@ async function main() {
     pipelineHtml = fs.readFileSync(pipelineWebPath, "utf-8").replace(/\r\n/g, "\n");
   }
 
-  function computeStrongEtag(text) {
-    const digest = createHash("sha256").update(text, "utf8").digest("hex").slice(0, 32);
+  function computeStrongEtag(data) {
+    const digest = createHash("sha256").update(data).digest("hex").slice(0, 32);
     return `"${digest}"`;
   }
 
@@ -237,6 +252,15 @@ async function main() {
     uiJsChunksObj[key] = {
       body,
       etag: computeStrongEtag(body)
+    };
+  }
+
+  const uiFontAssetsObj = {};
+  for (const key of [...fontAssetsMap.keys()].sort()) {
+    const buf = fontAssetsMap.get(key);
+    uiFontAssetsObj[key] = {
+      bodyBase64: buf.toString("base64"),
+      etag: computeStrongEtag(buf)
     };
   }
 
@@ -255,10 +279,23 @@ async function main() {
     `export const PIPELINE_EXPLORER_PAGE = ${JSON.stringify(pipelineHtml)};\n`
   ].join("");
 
+  const fontsBanner = `// server/src/ui-fonts.js\n// Auto-synchronized from web/fonts/ by scripts/sync-ui.mjs.\n// Do NOT edit directly; update web/fonts/ and run npm run build:ui.\n\n`;
+  const fontsContent = `${fontsBanner}export default ${JSON.stringify(uiFontAssetsObj)};\n`;
+  const hasFontAssets = fontAssetsMap.size > 0;
+
   if (isCheck) {
     const currentUiJs = fs.existsSync(UI_JS_FILE) ? fs.readFileSync(UI_JS_FILE, "utf-8").replace(/\r\n/g, "\n") : null;
     if (currentUiJs !== content.replace(/\r\n/g, "\n")) {
       driftedFiles.push("server/src/ui.js");
+    }
+
+    if (hasFontAssets || fs.existsSync(UI_FONTS_JS_FILE)) {
+      const currentFontsJs = fs.existsSync(UI_FONTS_JS_FILE)
+        ? fs.readFileSync(UI_FONTS_JS_FILE, "utf-8").replace(/\r\n/g, "\n")
+        : null;
+      if (currentFontsJs !== fontsContent.replace(/\r\n/g, "\n")) {
+        driftedFiles.push("server/src/ui-fonts.js");
+      }
     }
 
     if (driftedFiles.length > 0) {
@@ -273,6 +310,9 @@ async function main() {
     console.log("✓ All generated UI files are in sync.");
   } else {
     fs.writeFileSync(UI_JS_FILE, content, "utf-8");
+    if (hasFontAssets || fs.existsSync(UI_FONTS_JS_FILE)) {
+      fs.writeFileSync(UI_FONTS_JS_FILE, fontsContent, "utf-8");
+    }
     console.log(`✓ Synchronized web/ into server/src/ui.js (${(content.length / 1024).toFixed(1)} KB)`);
   }
 }

@@ -20,6 +20,8 @@
 !web/app.js
 !web/assets/
 !web/assets/**
+!web/fonts/
+!web/fonts/**
 !web/src/
 !web/src/**
 

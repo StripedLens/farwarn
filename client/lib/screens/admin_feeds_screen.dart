@@ -295,7 +295,7 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
           subtitle: Text(
             '${feed.id} · ${_formatCadence(feed.cadenceMinutes)}',
             style: MissionControlTheme.monoStyle(
-              fontSize: 11.5,
+              fontSize: AppThemeTokens.fontSizeXs,
               color: MissionControlTheme.textSecondary,
             ),
           ),

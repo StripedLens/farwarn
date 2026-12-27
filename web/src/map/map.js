@@ -1057,9 +1057,9 @@ export function buildAlertDropdownHtml(provider, category) {
 
   return `
     <div style="margin-bottom: 7px;" class="map-filter-category-group map-filter-dropdown-group" data-provider="${provider}">
-      <div style="font-size: 10.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center;">
+      <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center;">
         <span class="map-filter-dropdown-title">${escapeHtml(labelText)}</span>
-        ${isMasterDisabled ? '<span class="endpoint-muted-badge" title="Notifications are disabled in Settings. This threshold controls Command Map display only." style="font-size: 9px; color: var(--accent-cyan); font-weight: 600; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);">(Map Only &bull; Alerts Muted)</span>' : ""}
+        ${isMasterDisabled ? '<span class="endpoint-muted-badge" title="Notifications are disabled in Settings. This threshold controls Command Map display only." style="font-size: var(--font-size-xs); color: var(--accent-cyan); font-weight: 600; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);">(Map Only &bull; Alerts Muted)</span>' : ""}
       </div>
       <div style="margin-top: 3px;">
         <select class="map-alert-threshold-select mini-select" data-provider="${provider}" data-change-action="setMapAlertThreshold" data-action-arg="${provider}" style="cursor: pointer;">
@@ -1092,16 +1092,16 @@ export function buildAlertCategoryCheckboxesHtml(provider, category) {
 
   return `
     <div style="margin-bottom: 7px;" class="map-filter-category-group">
-      <div style="font-size: 10.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center;">
+      <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center;">
         <span>${category.label}</span>
-        ${isMasterDisabled ? '<span class="endpoint-muted-badge" title="Notifications are disabled in Settings. Checking this box shows active hazards on the map only." style="font-size: 9px; color: var(--accent-cyan); font-weight: 600; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);">(Map Only &bull; Alerts Muted)</span>' : ""}
+        ${isMasterDisabled ? '<span class="endpoint-muted-badge" title="Notifications are disabled in Settings. Checking this box shows active hazards on the map only." style="font-size: var(--font-size-xs); color: var(--accent-cyan); font-weight: 600; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);">(Map Only &bull; Alerts Muted)</span>' : ""}
       </div>
       <div style="${layoutStyle} width: 100%; box-sizing: border-box;">
         ${category.types
           .map((t) => {
             const isDisabled = disabledList.some((dt) => dt.toLowerCase() === t.key.toLowerCase());
             return `
-            <label class="alert-type-label" title="${escapeHtml(t.label)}" style="font-size: 10px; padding: 2px 4px; display: flex; align-items: center; gap: 5px; min-width: 0; box-sizing: border-box; cursor: pointer;">
+            <label class="alert-type-label" title="${escapeHtml(t.label)}" style="font-size: var(--font-size-xs); padding: 2px 4px; display: flex; align-items: center; gap: 5px; min-width: 0; box-sizing: border-box; cursor: pointer;">
               <input type="checkbox" class="map-alert-type-cb" data-provider="${provider}" data-alert-type="${escapeHtml(t.key)}" ${!isDisabled ? "checked" : ""} data-change-action="toggleMapAlertType" data-action-arg="${provider}" data-action-arg2="${escapeHtml(t.key)}">
               <span style="min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(t.label)}</span>
             </label>
@@ -1172,23 +1172,23 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <div class="dock-flyout-title-stack">
           <div class="dock-flyout-title" style="color: var(--accent-cyan);">⚡ Alert &amp; Event Types</div>
-          <div style="font-size: 9.5px; color: var(--text-muted);">Saved to this browser &bull; Reset restores Settings defaults</div>
+          <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Saved to this browser &bull; Reset restores Settings defaults</div>
         </div>
         <span class="dock-flyout-header-actions">
-          <button type="button" class="btn-dock-mode" data-click-action="resetMapAlertFiltersToSettings" title="Revert to Settings page saved configuration" style="font-size: 10px; color: var(--accent-cyan);">↺ Reset</button>
+          <button type="button" class="btn-dock-mode" data-click-action="resetMapAlertFiltersToSettings" title="Revert to Settings page saved configuration" style="font-size: var(--font-size-xs); color: var(--accent-cyan);">↺ Reset</button>
           ${flyoutCloseBtn}
         </span>
       </div>
-      <input type="text" placeholder="Search alert types..." class="grid-edit-input" style="font-size: 11px; padding: 4px 8px; margin-bottom: 8px;" data-input-action="filterMapAlertTypeList">
+      <input type="text" placeholder="Search alert types..." class="grid-edit-input" style="font-size: var(--font-size-xs); padding: 4px 8px; margin-bottom: 8px;" data-input-action="filterMapAlertTypeList">
       <div class="map-filters-scroll-body" style="display: flex; flex-direction: column; gap: 8px;">
         ${ALERT_TYPE_DEFINITIONS.map(
           (def) => `
           <div id="map-filter-provider-${escapeHtml(def.provider)}" data-provider="${escapeHtml(def.provider)}" class="map-filter-provider-block" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px; padding: 6px 8px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span style="font-size: 11px; font-weight: 700; color: var(--text-light);">${def.icon} ${def.name}</span>
+              <span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-light);">${def.icon} ${def.name}</span>
               <div style="display: flex; gap: 3px;">
-                <button type="button" class="btn-dock-mode" style="font-size: 9px; padding: 1px 4px;" data-click-action="setAllMapAlertTypesForProvider" data-action-arg="${def.provider}" data-action-arg2="true">All</button>
-                <button type="button" class="btn-dock-mode" style="font-size: 9px; padding: 1px 4px;" data-click-action="setAllMapAlertTypesForProvider" data-action-arg="${def.provider}" data-action-arg2="false">None</button>
+                <button type="button" class="btn-dock-mode" style="font-size: var(--font-size-xs); padding: 1px 4px;" data-click-action="setAllMapAlertTypesForProvider" data-action-arg="${def.provider}" data-action-arg2="true">All</button>
+                <button type="button" class="btn-dock-mode" style="font-size: var(--font-size-xs); padding: 1px 4px;" data-click-action="setAllMapAlertTypesForProvider" data-action-arg="${def.provider}" data-action-arg2="false">None</button>
               </div>
             </div>
             ${def.categories.map((c) => buildAlertCategoryCheckboxesHtml(def.provider, c)).join("")}
@@ -1216,7 +1216,7 @@ export function renderLayerDock() {
         <p id="radar-fallback-notice" class="radar-fallback-notice" style="display: ${radarNoticeText ? "block" : "none"};">${escapeHtml(radarNoticeText)}</p>
         <div id="radar-playback-controls" class="${isRadarAnimated ? "" : "radar-playback-disabled"}">
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Playback Timeline:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Playback Timeline:</span>
             <span id="radar-timestamp" class="panel-badge radar-ts-badge">${escapeHtml(radarTimestampText)}</span>
           </div>
           <div class="radar-playback-compact-row" style="display: flex; align-items: center; gap: 8px;">
@@ -1227,7 +1227,7 @@ export function renderLayerDock() {
         <button type="button" id="radar-retry-btn" class="btn-primary radar-retry-btn" style="display: ${isRadarAnimated ? "none" : "block"};" data-click-action="retryAnimatedRadar">Retry Animated</button>
         <div class="radar-opacity-section">
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Radar Opacity:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Radar Opacity:</span>
             <span id="radar-opacity-val" class="panel-badge">${Math.round(state.radarOpacity * 100)}%</span>
           </div>
           <input type="range" id="radar-opacity-slider" min="10" max="100" value="${Math.round(state.radarOpacity * 100)}" data-input-action="setRadarOpacity" class="mini-slider" style="width: 100%;">
@@ -1251,8 +1251,8 @@ export function renderLayerDock() {
       <div style="display: flex; flex-direction: column; gap: 10px;">
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 2px 0;">
           <div>
-            <div style="font-size: 11.5px; font-weight: 600; color: var(--text-light);">🍝 Spaghetti Models:</div>
-            <div style="font-size: 9.5px; color: var(--text-muted);">ATCF ensemble tracks (IEM)</div>
+            <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🍝 Spaghetti Models:</div>
+            <div style="font-size: var(--font-size-xs); color: var(--text-muted);">ATCF ensemble tracks (IEM)</div>
           </div>
           <label class="switch-toggle" data-stop-propagation="true">
             <input type="checkbox" id="flyout-toggle-spaghetti" ${isLayerActive("spaghetti") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="spaghetti">
@@ -1260,7 +1260,7 @@ export function renderLayerDock() {
           </label>
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 2px 0; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 8px;">
-          <span style="font-size: 11.5px; font-weight: 600; color: var(--text-light);">Past Track Positions:</span>
+          <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">Past Track Positions:</span>
           <label class="switch-toggle">
             <input type="checkbox" id="chk-tropical-past" ${state.tropicalPastEnabled ? "checked" : ""} data-change-action="toggleTropicalPast">
             <span class="switch-slider"></span>
@@ -1268,13 +1268,13 @@ export function renderLayerDock() {
         </div>
         <div>
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">History Window:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">History Window:</span>
             <span id="tropical-past-days-badge" class="panel-badge" style="background: rgba(249, 115, 22, 0.2); color: var(--accent-orange-light); border-color: rgba(249, 115, 22, 0.4);">${pastText}</span>
           </div>
           <input type="range" id="tropical-past-days-slider" min="1" max="10" step="1" value="${state.tropicalPastDays}" data-input-action="setTropicalPastDays" class="mini-slider" style="width: 100%; accent-color: var(--accent-orange);">
         </div>
         <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
-          <button type="button" class="btn-secondary" style="width: 100%; font-size: 11px; padding: 6px 10px;" data-click-action="openAlertFiltersForProvider" data-action-arg="nhc" data-stop-propagation="true">⚡ Filter alert types</button>
+          <button type="button" class="btn-secondary" style="width: 100%; font-size: var(--font-size-xs); padding: 6px 10px;" data-click-action="openAlertFiltersForProvider" data-action-arg="nhc" data-stop-propagation="true">⚡ Filter alert types</button>
         </div>
       </div>
     </div>
@@ -1295,11 +1295,11 @@ export function renderLayerDock() {
       <div style="display: flex; flex-direction: column; gap: 10px;">
         <div>
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Location Dot Size:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Location Dot Size:</span>
             <span id="dot-size-val-badge" class="panel-badge">${state.facilityDotRadius} px</span>
           </div>
           <input type="range" id="facility-dot-slider" min="3" max="20" step="1" value="${state.facilityDotRadius}" data-input-action="setFacilityDotRadius" class="mini-slider" style="width: 100%;">
-          <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); margin-top: 2px;">
+          <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
             <span>Small (3px)</span>
             <span>Default (7px)</span>
             <span>Large (20px)</span>
@@ -1308,7 +1308,7 @@ export function renderLayerDock() {
 
         <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-            <span style="font-size: 11.5px; font-weight: 600; color: var(--text-light);">🎯 Asset Spotlight Mask:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🎯 Asset Spotlight Mask:</span>
             <label class="switch-toggle" data-stop-propagation="true">
               <input type="checkbox" id="flyout-toggle-spotlight" ${state.spotlightMaskEnabled ? "checked" : ""} data-change-action="toggleSpotlightMask">
               <span class="switch-slider"></span>
@@ -1316,14 +1316,14 @@ export function renderLayerDock() {
           </div>
           <div>
             <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Asset Radius:</span>
+              <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Asset Radius:</span>
               <span id="radius-val-badge" class="panel-badge">${state.facilityRadiusMiles.toFixed(1)} mi</span>
             </div>
             <input type="range" id="facility-radius-slider" min="0.5" max="20" step="0.5" value="${state.facilityRadiusMiles}" data-input-action="setFacilityRadius" class="mini-slider" style="width: 100%;">
           </div>
           <div style="margin-top: 6px;">
             <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Spotlight Opacity:</span>
+              <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Spotlight Opacity:</span>
               <span id="spotlight-opacity-badge" class="panel-badge spotlight-opacity-badge">${Math.round(state.spotlightOpacity * 100)}%</span>
             </div>
             <input type="range" id="spotlight-opacity-slider" class="spotlight-opacity-slider mini-slider" min="10" max="100" step="5" value="${Math.round(state.spotlightOpacity * 100)}" data-input-action="setSpotlightOpacity" style="width: 100%;">
@@ -1345,17 +1345,17 @@ export function renderLayerDock() {
           ${flyoutCloseBtn}
         </span>
       </div>
-      <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">Live NASA FIRMS / VIIRS 375m satellite thermal anomalies colored by Fire Radiative Power (MW). Map browsing only; does not generate alerts.</div>
+      <div style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.4;">Live NASA FIRMS / VIIRS 375m satellite thermal anomalies colored by Fire Radiative Power (MW). Map browsing only; does not generate alerts.</div>
       <div style="margin-top: 8px;">
-        <label style="font-size: 10.5px; color: var(--text-muted); display: block; margin-bottom: 4px;">Detection Window:</label>
-        <select id="thermal-hotspots-hours-select" style="width: 100%; font-size: 11px; padding: 4px 6px;" data-change-action="setThermalHotspotsHours" data-stop-propagation="true">
+        <label style="font-size: var(--font-size-xs); color: var(--text-muted); display: block; margin-bottom: 4px;">Detection Window:</label>
+        <select id="thermal-hotspots-hours-select" style="width: 100%; font-size: var(--font-size-xs); padding: 4px 6px;" data-change-action="setThermalHotspotsHours" data-stop-propagation="true">
           <option value="24" ${state.thermalHotspotsHours === 24 ? "selected" : ""}>Last 24 Hours</option>
           <option value="48" ${state.thermalHotspotsHours === 48 ? "selected" : ""}>Last 48 Hours</option>
           <option value="168" ${state.thermalHotspotsHours === 168 ? "selected" : ""}>Last 7 Days</option>
         </select>
       </div>
-      <div id="thermal-map-status" style="font-size: 10.5px; color: var(--text-slate-light); margin-top: 6px; padding: 4px 6px; background: rgba(249,115,22,0.12); border-radius: 4px;">${isLayerActive("thermalHotspots") ? `${state.mapThermalState?.count || 0} hotspots in view` : "Toggle layer on to browse thermal hotspots"}</div>
-      <button type="button" class="btn-secondary" style="width: 100%; font-size: 11px; padding: 6px 10px; margin-top: 6px;" data-click-action="refreshThermalHotspotsInView" data-stop-propagation="true">↻ Refresh Hotspots in View</button>
+      <div id="thermal-map-status" style="font-size: var(--font-size-xs); color: var(--text-slate-light); margin-top: 6px; padding: 4px 6px; background: rgba(249,115,22,0.12); border-radius: 4px;">${isLayerActive("thermalHotspots") ? `${state.mapThermalState?.count || 0} hotspots in view` : "Toggle layer on to browse thermal hotspots"}</div>
+      <button type="button" class="btn-secondary" style="width: 100%; font-size: var(--font-size-xs); padding: 6px 10px; margin-top: 6px;" data-click-action="refreshThermalHotspotsInView" data-stop-propagation="true">↻ Refresh Hotspots in View</button>
     </div>
 
     <!-- FLYOUT 10C: USGS RIVER HEIGHT GAUGES (MAP-ONLY) -->
@@ -1371,9 +1371,9 @@ export function renderLayerDock() {
           ${flyoutCloseBtn}
         </span>
       </div>
-      <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">Live USGS NWIS stream gauge heights (ft) for the current viewport. Zoom in (area &le; 25 deg&sup2;) to load gauges. Map browsing only; does not generate alerts.</div>
-      <div id="rivers-map-status" style="font-size: 10.5px; color: var(--text-slate-light); margin-top: 6px; padding: 4px 6px; background: rgba(56,189,248,0.12); border-radius: 4px;">${isLayerActive("rivers") ? (state.mapRiversState?.zoomRequired ? "Zoom in closer to load gauges" : `${state.mapRiversState?.count || 0} gauges in view`) : "Toggle layer on to browse USGS river gauges"}</div>
-      <button type="button" class="btn-secondary" style="width: 100%; font-size: 11px; padding: 6px 10px; margin-top: 6px;" data-click-action="refreshRiversInView" data-stop-propagation="true">↻ Refresh Gauges in View</button>
+      <div style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.4;">Live USGS NWIS stream gauge heights (ft) for the current viewport. Zoom in (area &le; 25 deg&sup2;) to load gauges. Map browsing only; does not generate alerts.</div>
+      <div id="rivers-map-status" style="font-size: var(--font-size-xs); color: var(--text-slate-light); margin-top: 6px; padding: 4px 6px; background: rgba(56,189,248,0.12); border-radius: 4px;">${isLayerActive("rivers") ? (state.mapRiversState?.zoomRequired ? "Zoom in closer to load gauges" : `${state.mapRiversState?.count || 0} gauges in view`) : "Toggle layer on to browse USGS river gauges"}</div>
+      <button type="button" class="btn-secondary" style="width: 100%; font-size: var(--font-size-xs); padding: 6px 10px; margin-top: 6px;" data-click-action="refreshRiversInView" data-stop-propagation="true">↻ Refresh Gauges in View</button>
     </div>
 
     <!-- FLYOUT 10D: NOAA CO-OPS COASTAL TIDES (MAP-ONLY) -->
@@ -1389,9 +1389,9 @@ export function renderLayerDock() {
           ${flyoutCloseBtn}
         </span>
       </div>
-      <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">On-demand coastal water level stations for map browsing only; does not generate alerts or notifications.</div>
-      <div id="tides-map-status" style="font-size: 10.5px; color: var(--text-slate-light); margin-top: 6px; padding: 4px 6px; background: rgba(0,165,114,0.14); border-radius: 4px;">${isLayerActive("tides") ? `${state.mapTidesState?.count || 0} ${(state.mapTidesState?.count || 0) === 1 ? "station" : "stations"} in view` : "Toggle layer on to browse NOAA CO-OPS stations"}</div>
-      <button type="button" class="btn-secondary" style="width: 100%; font-size: 11px; padding: 6px 10px; margin-top: 6px;" data-click-action="refreshTidesInView" data-stop-propagation="true">↻ Refresh Stations in View</button>
+      <div style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.4;">On-demand coastal water level stations for map browsing only; does not generate alerts or notifications.</div>
+      <div id="tides-map-status" style="font-size: var(--font-size-xs); color: var(--text-slate-light); margin-top: 6px; padding: 4px 6px; background: rgba(0,165,114,0.14); border-radius: 4px;">${isLayerActive("tides") ? `${state.mapTidesState?.count || 0} ${(state.mapTidesState?.count || 0) === 1 ? "station" : "stations"} in view` : "Toggle layer on to browse NOAA CO-OPS stations"}</div>
+      <button type="button" class="btn-secondary" style="width: 100%; font-size: var(--font-size-xs); padding: 6px 10px; margin-top: 6px;" data-click-action="refreshTidesInView" data-stop-propagation="true">↻ Refresh Stations in View</button>
     </div>
 
     <!-- FLYOUT 9: USGS EARTHQUAKES HAZARDS -->
@@ -1409,11 +1409,11 @@ export function renderLayerDock() {
       </div>
       <div>
         <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-          <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Min Display Magnitude:</span>
+          <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Min Display Magnitude:</span>
           <span id="map-eq-mag-badge" class="panel-badge" style="background: rgba(239, 68, 68, 0.2); color: var(--accent-red-light); border-color: rgba(239, 68, 68, 0.4);">M${state.mapEarthquakeMinMag.toFixed(1)}+</span>
         </div>
         <input type="range" id="map-eq-mag-slider" min="2.0" max="7.0" step="0.1" value="${state.mapEarthquakeMinMag}" data-input-action="setMapEarthquakeMinMag" class="mini-slider" style="width: 100%; accent-color: var(--accent-red);">
-        <div style="display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text-dim); margin-top: 2px;">
+        <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
           <span>M2.0 (All US)</span>
           <span>M4.0 (Moderate)</span>
           <span>M7.0 (Major)</span>
@@ -1431,8 +1431,8 @@ export function renderLayerDock() {
       <div style="display: flex; flex-direction: column; gap: 10px;">
         <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
           <div>
-            <div style="font-size: 11px; font-weight: 600; color: var(--text-main);">Tornado Layer Active</div>
-            <div style="font-size: 9.5px; color: var(--text-muted);">Show past tracks on map</div>
+            <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-main);">Tornado Layer Active</div>
+            <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Show past tracks on map</div>
           </div>
           <label class="switch-toggle" data-stop-propagation="true">
             <input type="checkbox" id="flyout-toggle-pastTornadoes" ${isLayerActive("pastTornadoes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="pastTornadoes">
@@ -1441,11 +1441,11 @@ export function renderLayerDock() {
         </div>
         <div>
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 11px; font-weight: 600; color: var(--text-muted);">History Window:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">History Window:</span>
             <span id="past-tornadoes-hours-badge" class="panel-badge" style="background: rgba(250, 204, 21, 0.2); color: var(--accent-yellow-light); border-color: rgba(250, 204, 21, 0.4);">${state.pastTornadoesHours} Hours</span>
           </div>
           <input type="range" id="past-tornadoes-hours-slider" min="1" max="72" step="1" value="${state.pastTornadoesHours}" data-input-action="setPastTornadoesHours" class="mini-slider" style="width: 100%; accent-color: var(--accent-yellow-light);">
-          <div style="display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text-dim); margin-top: 2px;">
+          <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
             <span>1 hr</span>
             <span>24 hrs</span>
             <span>48 hrs</span>
@@ -1453,14 +1453,14 @@ export function renderLayerDock() {
           </div>
         </div>
         <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
-          <div style="font-size: 11px; font-weight: 700; color: var(--text-light); margin-bottom: 6px;">Detection Types:</div>
+          <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-light); margin-bottom: 6px;">Detection Types:</div>
           <div style="display: flex; flex-direction: column; gap: 6px;">
-            <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-slate-light); cursor: pointer;">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); color: var(--text-slate-light); cursor: pointer;">
               <input type="checkbox" id="chk-past-tornadoes-radar" ${state.pastTornadoesShowRadar ? "checked" : ""} data-change-action="togglePastTornadoesFilter" data-action-arg="radar">
               <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent-yellow-light); border: 1px dashed var(--accent-yellow-dark);"></span>
               <span>Radar-Indicated Rotation</span>
             </label>
-            <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-slate-light); cursor: pointer;">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); color: var(--text-slate-light); cursor: pointer;">
               <input type="checkbox" id="chk-past-tornadoes-verified" ${state.pastTornadoesShowVerified ? "checked" : ""} data-change-action="togglePastTornadoesFilter" data-action-arg="verified">
               <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent-orange); border: 1px dashed var(--urgency-high);"></span>
               <span>Confirmed / Verified on Ground</span>
@@ -1504,7 +1504,7 @@ export function renderLayerDock() {
                 <span>⚡</span>
                 <span>Filter Hazard Types</span>
               </div>
-              <span class="panel-badge" id="map-alert-filter-count-badge" style="font-size: 10px; margin-right: 4px;">All Active</span>
+              <span class="panel-badge" id="map-alert-filter-count-badge" style="font-size: var(--font-size-xs); margin-right: 4px;">All Active</span>
               <span class="dock-layer-chevron">›</span>
             </div>
           </div>
@@ -1879,7 +1879,7 @@ export function updateUserLocationMarker(lat, lng, accuracy) {
   marker.bindPopup(`
     <div style="font-family: var(--font-sans); padding: 4px 6px;">
       <strong style="color: var(--accent-cyan); font-size: 13px;">📍 My Location</strong>
-      <div style="font-size: 11px; color: var(--text-muted); margin-top: 3px;">
+      <div style="font-size: var(--font-size-xs); color: var(--text-muted); margin-top: 3px;">
         Lat: ${lat.toFixed(4)}, Lon: ${lng.toFixed(4)}<br>
         Accuracy: ±${Math.round(accuracy || 0)}m
       </div>
@@ -2343,7 +2343,7 @@ export function syncAllMapFilterCheckboxes() {
               headerBadge = document.createElement("span");
               headerBadge.className = "endpoint-muted-badge";
               headerBadge.style.cssText =
-                "font-size: 9px; color: var(--accent-cyan); font-weight: 600; margin-left: 6px; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);";
+                "font-size: var(--font-size-xs); color: var(--accent-cyan); font-weight: 600; margin-left: 6px; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);";
               headerBadge.title =
                 "Notifications are disabled in Settings. Toggling this displays active hazards on the map only.";
               headerBadge.textContent = "(Map Only • Alerts Muted)";
@@ -2437,7 +2437,7 @@ export function initMap() {
       pop.id = "basemap-control-popover";
       const preferredBasemap = localStorage.getItem("preferred_basemap") || "🌑 Dark Mode (OpenStreetMap)";
       pop.innerHTML = `
-        <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">🗺️ Basemap</div>
+        <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">🗺️ Basemap</div>
         <div style="display: flex; flex-direction: column; gap: 4px;">
           ${Object.keys(state.baseMaps || {})
             .map(

@@ -452,19 +452,19 @@ export function renderStaleFeedStatus(kind, detail = "") {
 
   if (kind === "forbidden") {
     if (el.dataset) el.dataset.feedState = "forbidden";
-    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⛔</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⛔</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     return;
   }
 
   if (kind === "network_error") {
     if (el.dataset) el.dataset.feedState = "stale";
-    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     return;
   }
 
   if (el.dataset) el.dataset.feedState = "stale";
   const reasonLabel = detail ? escapeHtml(detail) : "Server error";
-  el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+  el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
 }
 
 export function renderFeedStatusBar(feedStatus) {
@@ -494,7 +494,7 @@ export function renderFeedStatusBar(feedStatus) {
     if (lastFeedStatusSignature !== sig) {
       const staleNames = staleEntries.map(([k]) => k.toUpperCase()).join(", ");
       const maxMins = Math.max(...staleEntries.map(([, s]) => s.unreachableMins || 20));
-      el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+      el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
       lastFeedStatusSignature = sig;
     }
     return;
@@ -516,7 +516,7 @@ export function renderFeedStatusBar(feedStatus) {
     const degradedNames = degradedEntries.map(([k]) => k.toUpperCase()).join(", ");
     const maxMins = Math.max(...degradedEntries.map(([, s]) => s.unreachableMins || 0));
     const durationSuffix = maxMins > 0 ? ` (${maxMins}m)` : "";
-    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     lastFeedStatusSignature = sig;
     return;
   }
@@ -529,7 +529,7 @@ export function renderFeedStatusBar(feedStatus) {
   }
 
   if (el.dataset) el.dataset.feedState = "ok";
-  el.innerHTML = `<span style="color: var(--accent-green);">●</span> ${healthy}/${total} feeds active • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: 10px; margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+  el.innerHTML = `<span style="color: var(--accent-green);">●</span> ${healthy}/${total} feeds active • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
   lastFeedStatusSignature = sig;
 }
 
@@ -597,8 +597,8 @@ export function showFeedDiagnosticsModal() {
       notes = unreachableMins !== null ? `Unreachable ${unreachableMins}m — ${errText}` : errText;
     }
     const notesStyle = !isOk
-      ? "font-size: 11.5px; color: var(--urgency-extreme-soft-fg);"
-      : "font-size: 11.5px; color: var(--text-dim);";
+      ? "font-size: var(--font-size-xs); color: var(--urgency-extreme-soft-fg);"
+      : "font-size: var(--font-size-xs); color: var(--text-dim);";
 
     tableHtml += `
       <tr>
@@ -1232,7 +1232,7 @@ export function renderAlertSidebar(alerts) {
                 No active alerts from healthy feeds. Coverage for <strong>${escapeHtml(feedSummary.namesText)}</strong> is currently degraded.
               </div>
               <div style="margin-top: 8px;">
-                <span style="color: var(--accent-amber-light); font-size: 11px; text-decoration: underline; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">View Feed Diagnostics</span>
+                <span style="color: var(--accent-amber-light); font-size: var(--font-size-xs); text-decoration: underline; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">View Feed Diagnostics</span>
               </div>
             </div>
           `
@@ -1408,14 +1408,14 @@ export function renderAlertSidebar(alerts) {
               <div class="alert-card ${badgeClass}" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
                 <div class="alert-card-title">
                   <span>🟡 ${escapeHtml(s.name)}</span>
-                  <span style="font-size: 11px; text-transform: uppercase; font-weight: 800;">${badgeText}</span>
+                  <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${badgeText}</span>
                 </div>
-                <p style="font-size: 11px; color: var(--text-muted); line-height: 1.35; margin: 4px 0;">
+                <p style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.35; margin: 4px 0;">
                   <span id="trop-short-${sideDomKey}">${escapeHtml(shortText)}</span>
                   ${
                     isLong
                       ? `<span id="trop-full-${sideDomKey}" style="display: none;">${escapeHtml(fullText)}</span>
-                  <button type="button" id="trop-btn-${sideDomKey}" data-action="toggle-tropical-desc" data-dom-key="${escapeHtml(sideDomKey)}" style="background: none; border: none; color: var(--accent-cyan); font-size: 10.5px; font-weight: 600; cursor: pointer; padding: 0 0 0 4px; text-decoration: underline;">Read More ▾</button>`
+                  <button type="button" id="trop-btn-${sideDomKey}" data-action="toggle-tropical-desc" data-dom-key="${escapeHtml(sideDomKey)}" style="background: none; border: none; color: var(--accent-cyan); font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; padding: 0 0 0 4px; text-decoration: underline;">Read More ▾</button>`
                       : ""
                   }
                 </p>
@@ -1426,7 +1426,7 @@ export function renderAlertSidebar(alerts) {
                   safeAdvisoryUrl
                     ? `
                   <div style="margin-top: 6px; display: flex; justify-content: flex-end;">
-                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 10px; padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center website in a new tab">View on NOAA NHC &#8599;</a>
+                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center website in a new tab">View on NOAA NHC &#8599;</a>
                   </div>
                 `
                     : ""
@@ -1462,7 +1462,7 @@ export function renderAlertSidebar(alerts) {
               <div class="alert-card ${sevClass}" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
                 <div class="alert-card-title">
                   <span>${isHu ? "🌀" : "🌪️"} ${escapeHtml(s.name)}</span>
-                  <span style="font-size: 11px; text-transform: uppercase; font-weight: 800;">${isHu ? "HURRICANE" : "TROPICAL STORM"}</span>
+                  <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${isHu ? "HURRICANE" : "TROPICAL STORM"}</span>
                 </div>
                 <div class="alert-card-meta" style="margin: 4px 0;">
                   <span>Max Winds: <strong>${winds} mph</strong> &bull; Movement: <strong>${heading}° @ ${speed} mph</strong></span><br>
@@ -1472,7 +1472,7 @@ export function renderAlertSidebar(alerts) {
                   safeAdvisoryUrl
                     ? `
                   <div style="margin-top: 6px; display: flex; justify-content: flex-end;">
-                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 10px; padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center advisory in a new tab">View on NOAA NHC &#8599;</a>
+                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center advisory in a new tab">View on NOAA NHC &#8599;</a>
                   </div>
                 `
                     : ""
@@ -2094,7 +2094,7 @@ export async function submitSitRepEmail() {
 
     htmlBody += `
       <div style="border: 1px solid var(--text-light); border-left: 4px solid var(--accent-red); border-radius: 6px; padding: 12px; margin-bottom: 10px; background: var(--text-bright);">
-        <h4 style="margin: 0 0 6px 0; color: var(--bg-slate-deep);">${idx + 1}. ${escapeHtml(a.event)} <span style="font-size: 11px; background: var(--urgency-extreme-soft-fg); color: var(--accent-red-dark); padding: 2px 6px; border-radius: 4px;">${sev}</span></h4>
+        <h4 style="margin: 0 0 6px 0; color: var(--bg-slate-deep);">${idx + 1}. ${escapeHtml(a.event)} <span style="font-size: 12px; background: var(--urgency-extreme-soft-fg); color: var(--accent-red-dark); padding: 2px 6px; border-radius: 4px;">${sev}</span></h4>
         <div style="font-size: 12px; color: var(--border-light);">
           ${tornadoInfo ? `<div style="color: ${tornadoInfo.cls === "is-verified" ? "var(--accent-red-dark)" : "var(--urgency-high)"}; font-weight: 700;">${escapeHtml(tornadoInfo.label)}</div>` : ""}
           ${a.feedStale ? `<div style="color: var(--accent-amber-dark); font-weight: 600;">Cached Feed (${escapeHtml(String(a.feedUnreachableMins || 10))}m offline)</div>` : ""}

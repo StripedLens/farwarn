@@ -72,7 +72,7 @@ abstract final class AppThemeTokens {
   static const Color accentRose = Color(0xFFF43F5E);
 
   // Typography tokens
-  static const String fontFamily = 'Roboto';
+  static const String fontFamily = 'Inter';
   static const double minFontSize = 12.0;
   static const double fontSizeXs = 12.0;
   static const double fontSizeSm = 13.0;

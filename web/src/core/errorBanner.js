@@ -66,8 +66,8 @@ export function renderInlineError(
       <td colspan="${Number(colspan) || 5}" class="api-inline-error-cell">
         <span class="api-inline-error-icon" aria-hidden="true">⚠️</span>
         <span class="api-inline-error-text">${safeTitle}: ${safeMessage}</span>
-        ${typeof onRetry === "function" ? `<button type="button" class="btn-secondary api-inline-retry-btn" style="margin-left: 8px; font-size: 11px;">${safeRetryLabel}</button>` : ""}
-        ${isAuthError ? `<button type="button" class="btn-primary api-inline-signin-btn" style="margin-left: 6px; font-size: 11px; padding: 3px 10px;">🔑 Sign In</button>` : ""}
+        ${typeof onRetry === "function" ? `<button type="button" class="btn-secondary api-inline-retry-btn" style="margin-left: 8px; font-size: var(--font-size-xs);">${safeRetryLabel}</button>` : ""}
+        ${isAuthError ? `<button type="button" class="btn-primary api-inline-signin-btn" style="margin-left: 6px; font-size: var(--font-size-xs); padding: 3px 10px;">🔑 Sign In</button>` : ""}
       </td>
     `;
     target.innerHTML = "";
@@ -84,8 +84,8 @@ export function renderInlineError(
     wrap.innerHTML = `
       <span class="api-inline-error-icon" aria-hidden="true">⚠️</span>
       <span class="api-inline-error-text">${safeTitle}: ${safeMessage}</span>
-      ${typeof onRetry === "function" ? `<button type="button" class="btn-secondary api-inline-retry-btn" style="margin-left: 8px; font-size: 10px; padding: 2px 8px;">${safeRetryLabel}</button>` : ""}
-      ${isAuthError ? `<button type="button" class="btn-primary api-inline-signin-btn" style="margin-left: 6px; font-size: 10px; padding: 2px 8px;">🔑 Sign In</button>` : ""}
+      ${typeof onRetry === "function" ? `<button type="button" class="btn-secondary api-inline-retry-btn" style="margin-left: 8px; font-size: var(--font-size-xs); padding: 2px 8px;">${safeRetryLabel}</button>` : ""}
+      ${isAuthError ? `<button type="button" class="btn-primary api-inline-signin-btn" style="margin-left: 6px; font-size: var(--font-size-xs); padding: 2px 8px;">🔑 Sign In</button>` : ""}
     `;
     target.innerHTML = "";
     if (typeof target.appendChild === "function") target.appendChild(wrap);
@@ -108,8 +108,8 @@ export function renderInlineError(
       </div>
     </div>
     <div class="api-inline-error-actions">
-      ${typeof onRetry === "function" ? `<button type="button" class="btn-secondary api-inline-retry-btn" style="font-size: 11px;">${safeRetryLabel}</button>` : ""}
-      ${isAuthError ? `<button type="button" class="btn-primary api-inline-signin-btn" style="font-size: 11px; padding: 4px 10px;">🔑 Sign In</button>` : ""}
+      ${typeof onRetry === "function" ? `<button type="button" class="btn-secondary api-inline-retry-btn" style="font-size: var(--font-size-xs);">${safeRetryLabel}</button>` : ""}
+      ${isAuthError ? `<button type="button" class="btn-primary api-inline-signin-btn" style="font-size: var(--font-size-xs); padding: 4px 10px;">🔑 Sign In</button>` : ""}
     </div>
   `;
   target.innerHTML = "";

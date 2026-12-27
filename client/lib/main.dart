@@ -27,6 +27,7 @@ import 'utils/alert_navigation.dart';
 import 'utils/triage_helpers.dart';
 import 'widgets/stitch_alert_card.dart';
 import 'widgets/sync_status_banner.dart';
+import 'design_tokens.g.dart';
 import 'theme.dart';
 
 import 'design_tokens.g.dart';
@@ -590,12 +591,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
               unselectedIconTheme: const IconThemeData(color: MissionControlTheme.textDim),
               selectedLabelTextStyle: const TextStyle(
                 color: MissionControlTheme.accentBlue,
-                fontSize: 11,
+                fontSize: AppThemeTokens.fontSizeXs,
                 fontWeight: FontWeight.w600,
               ),
               unselectedLabelTextStyle: const TextStyle(
                 color: MissionControlTheme.textDim,
-                fontSize: 11,
+                fontSize: AppThemeTokens.fontSizeXs,
               ),
               destinations: const [
                 NavigationRailDestination(
@@ -1027,7 +1028,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
               child: Text(
                 'Active',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: AppThemeTokens.fontSizeXs,
                   fontWeight: FontWeight.w700,
                   color: !_showHistoryTab ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                 ),
@@ -1047,7 +1048,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
               child: Text(
                 'History',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: AppThemeTokens.fontSizeXs,
                   fontWeight: FontWeight.w700,
                   color: _showHistoryTab ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                 ),
@@ -1079,7 +1080,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
           Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: AppThemeTokens.fontSizeXs,
               fontWeight: FontWeight.w600,
               color: color,
             ),
@@ -1293,7 +1294,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                       ),
                     ),
                     labelStyle: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w600,
                       color: selected ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                     ),
@@ -1325,7 +1326,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                       ),
                     ),
                     labelStyle: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w600,
                       color: selected ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                     ),
@@ -1498,7 +1499,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
           const Text(
             'Auto 60s',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: AppThemeTokens.fontSizeXs,
               fontWeight: FontWeight.w700,
               color: MissionControlTheme.textMuted,
               letterSpacing: 0.4,
@@ -1678,7 +1679,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                               child: Text(
                                 badgeLabel,
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: AppThemeTokens.fontSizeXs,
                                   fontWeight: FontWeight.w600,
                                   color: badgeColor,
                                 ),
@@ -1703,7 +1704,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                                 Text(
                                   endedText,
                                   style: MissionControlTheme.monoStyle(
-                                    fontSize: 11.5,
+                                    fontSize: AppThemeTokens.fontSizeXs,
                                     color: MissionControlTheme.textSecondary,
                                   ),
                                 ),
@@ -1838,7 +1839,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                             child: const Text(
                               'EXPIRED',
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: AppThemeTokens.fontSizeXs,
                                 fontWeight: FontWeight.bold,
                                 color: MissionControlTheme.textDim,
                               ),

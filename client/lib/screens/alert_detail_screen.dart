@@ -409,7 +409,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                                 child: Text(
                                   _formatExpirationBadge(alert.expires),
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: AppThemeTokens.fontSizeXs,
                                     fontWeight: FontWeight.w600,
                                     color: alert.isExpired
                                         ? MissionControlTheme.alertAmber
@@ -448,7 +448,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                       dense: true,
                       leading: const Icon(Icons.business, color: MissionControlTheme.alertRed, size: 18),
                       title: Text(f.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                      subtitle: Text("${f.state} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})", style: const TextStyle(fontSize: 11)),
+                      subtitle: Text("${f.state} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})", style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs)),
                       trailing: widget.onFacilityTap != null
                           ? const Icon(Icons.map_outlined, color: MissionControlTheme.accentBlue, size: 18)
                           : null,
@@ -519,7 +519,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
         ),
         child: Column(
           children: [
-            Text(label, style: const TextStyle(fontSize: 10, color: MissionControlTheme.textDim)),
+            Text(label, style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textDim)),
             const SizedBox(height: 2),
             Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: MissionControlTheme.textMain)),
           ],

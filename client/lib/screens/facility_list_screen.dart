@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import '../models/facility.dart';
 import '../models/alert.dart';
+import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../services/alert_store.dart';
 import '../services/facility_store.dart';
@@ -591,7 +592,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                       child: Text(
                                         "${activeAlerts.length} ALERT${activeAlerts.length > 1 ? 'S' : ''}",
                                         style: TextStyle(
-                                          fontSize: 10,
+                                          fontSize: AppThemeTokens.fontSizeXs,
                                           fontWeight: FontWeight.bold,
                                           color: dotColor,
                                         ),

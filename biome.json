@@ -15,7 +15,8 @@
       "mcp/**/*.{js,mjs}",
       "!!web/app.js",
       "!!web/assets",
-      "!!server/src/ui.js"
+      "!!server/src/ui.js",
+      "!!server/src/ui-fonts.js"
     ]
   },
   "formatter": {

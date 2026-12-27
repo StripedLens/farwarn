@@ -159,9 +159,9 @@ export async function loadAdminInvites() {
         <td data-label="Invited Email"><strong>${escapeHtml(inv.email)}</strong></td>
         <td data-label="Pre-Assigned Role"><span class="role-pill role-${escapeHtml(inv.role)}">${escapeHtml(inv.role)}</span></td>
         <td data-label="Invited By"><span style="color: var(--text-dim);">${escapeHtml(inv.invitedBy || "Admin")}</span></td>
-        <td data-label="Date Added"><span style="font-size: 11px; color: var(--text-dim);">${new Date(inv.createdAt).toLocaleDateString()}</span></td>
+        <td data-label="Date Added"><span style="font-size: var(--font-size-xs); color: var(--text-dim);">${new Date(inv.createdAt).toLocaleDateString()}</span></td>
         <td data-label="Action">
-          <button type="button" class="btn-danger" style="padding: 2px 8px; font-size: 11px;" data-action="revoke-invite" data-email="${escapeHtml(inv.email)}">Revoke</button>
+          <button type="button" class="btn-danger" style="padding: 2px 8px; font-size: var(--font-size-xs);" data-action="revoke-invite" data-email="${escapeHtml(inv.email)}">Revoke</button>
         </td>
       </tr>
     `
@@ -311,27 +311,27 @@ export async function loadAdminUsers() {
         if (isAdmin) {
           if (u.status === "pending_approval") {
             actionCellHtml = `
-              <button type="button" class="btn-primary" style="padding: 2px 6px; font-size: 11px; margin-right: 4px;" data-action="approve-user" data-uid="${escapeHtml(u.uid)}" data-role="user">Approve User</button>
-              <button type="button" class="btn-primary" style="padding: 2px 6px; font-size: 11px; margin-right: 4px;" data-action="approve-user" data-uid="${escapeHtml(u.uid)}" data-role="admin">Approve Admin</button>
-              <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: 11px;" data-action="delete-user" data-uid="${escapeHtml(u.uid)}">Reject</button>
+              <button type="button" class="btn-primary" style="padding: 2px 6px; font-size: var(--font-size-xs); margin-right: 4px;" data-action="approve-user" data-uid="${escapeHtml(u.uid)}" data-role="user">Approve User</button>
+              <button type="button" class="btn-primary" style="padding: 2px 6px; font-size: var(--font-size-xs); margin-right: 4px;" data-action="approve-user" data-uid="${escapeHtml(u.uid)}" data-role="admin">Approve Admin</button>
+              <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: var(--font-size-xs);" data-action="delete-user" data-uid="${escapeHtml(u.uid)}">Reject</button>
             `;
           } else if (u.status === "approved") {
             if (isSelf) {
               actionCellHtml = `
                 <div class="self-session-action">
-                  <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: 11px;" disabled aria-disabled="true" title="You cannot deactivate your own active session">Deactivate</button>
+                  <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: var(--font-size-xs);" disabled aria-disabled="true" title="You cannot deactivate your own active session">Deactivate</button>
                   <span class="self-session-note">Current session protected</span>
                 </div>
               `;
             } else {
               actionCellHtml = `
-                <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: 11px;" data-action="disable-user" data-uid="${escapeHtml(u.uid)}">Deactivate</button>
+                <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: var(--font-size-xs);" data-action="disable-user" data-uid="${escapeHtml(u.uid)}">Deactivate</button>
               `;
             }
           } else if (u.status === "disabled") {
             actionCellHtml = `
-              <button type="button" class="btn-primary" style="padding: 2px 6px; font-size: 11px; margin-right: 4px;" data-action="approve-user" data-reactivate="true" data-uid="${escapeHtml(u.uid)}" data-role="${escapeHtml(effectiveRole)}">Reactivate</button>
-              <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: 11px;" data-action="delete-user" data-uid="${escapeHtml(u.uid)}">Delete</button>
+              <button type="button" class="btn-primary" style="padding: 2px 6px; font-size: var(--font-size-xs); margin-right: 4px;" data-action="approve-user" data-reactivate="true" data-uid="${escapeHtml(u.uid)}" data-role="${escapeHtml(effectiveRole)}">Reactivate</button>
+              <button type="button" class="btn-danger" style="padding: 2px 6px; font-size: var(--font-size-xs);" data-action="delete-user" data-uid="${escapeHtml(u.uid)}">Delete</button>
             `;
           }
         }

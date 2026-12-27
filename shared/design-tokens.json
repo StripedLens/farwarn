@@ -546,7 +546,7 @@
   "typography": {
     "fontMono": "\"JetBrains Mono\", \"SFMono-Regular\", Consolas, \"Liberation Mono\", Menlo, monospace",
     "fontSans": "\"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif",
-    "flutterFontFamily": "Roboto",
+    "flutterFontFamily": "Inter",
     "minFontSizePx": 12,
     "scale": {
       "xs": 12,

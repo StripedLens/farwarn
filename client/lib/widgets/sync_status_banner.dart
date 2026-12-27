@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import '../models/alert_fetch_result.dart';
 import '../screens/settings_screen.dart';
+import '../design_tokens.g.dart';
 import '../theme.dart';
 
 import '../design_tokens.g.dart';
@@ -109,7 +110,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                         'Affected: ${snapshot.compactOutageSummary}',
                         style: const TextStyle(
                           color: MissionControlTheme.textMain,
-                          fontSize: 11.5,
+                          fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -164,7 +165,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                         feed.badgeLabel,
                         style: TextStyle(
                           color: statusColor,
-                          fontSize: 10,
+                          fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 0.4,
                         ),
@@ -285,7 +286,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                         'Last verified: $lastSyncedText',
                         style: const TextStyle(
                           color: MissionControlTheme.textMuted,
-                          fontSize: 11,
+                          fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w500,
                         ),
                       ),

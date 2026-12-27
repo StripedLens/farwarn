@@ -13,6 +13,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/facility.dart';
 import '../models/alert.dart';
+import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../services/alert_store.dart';
 import '../services/facility_store.dart';
@@ -1312,7 +1313,7 @@ class _MapScreenState extends State<MapScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppThemeTokens.fontSizeXs,
                     fontWeight: isDegraded ? FontWeight.w600 : FontWeight.w500,
                     color: isDegraded ? dotColor : MissionControlTheme.textMain,
                   ),
@@ -1376,18 +1377,18 @@ class _MapScreenState extends State<MapScreen> {
             if (isFeedDegraded && feedStatus != null && feedStatus.compactOutageSummary.isNotEmpty)
               Text(
                 'Affected: ${feedStatus.compactOutageSummary}',
-                style: const TextStyle(fontSize: 11, color: MissionControlTheme.textMain),
+                style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textMain),
               )
             else if (result.errorMessage != null)
               Text(
                 result.errorMessage!,
-                style: const TextStyle(fontSize: 11, color: MissionControlTheme.textMain),
+                style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textMain),
               ),
             if (result.formattedLastSyncedAt != null) ...[
               const SizedBox(height: 2),
               Text(
                 'Last verified: ${result.formattedLastSyncedAt}',
-                style: const TextStyle(fontSize: 11, color: MissionControlTheme.textMuted),
+                style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textMuted),
               ),
             ],
             const SizedBox(height: 6),
@@ -1493,7 +1494,7 @@ class _MapScreenState extends State<MapScreen> {
                     const Text(
                       'BASEMAP',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
                         color: MissionControlTheme.textMuted,
@@ -1534,7 +1535,7 @@ class _MapScreenState extends State<MapScreen> {
                     const Text(
                       'HAZARD SEVERITY FILTERS',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
                         color: MissionControlTheme.textMuted,
@@ -1583,7 +1584,7 @@ class _MapScreenState extends State<MapScreen> {
                       ),
                       subtitle: const Text(
                         'Hide nominal facilities without active alerts',
-                        style: TextStyle(fontSize: 11, color: MissionControlTheme.textMuted),
+                        style: TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textMuted),
                       ),
                       value: _threatenedFacilitiesOnly,
                       onChanged: (val) => updateMapState(() => _threatenedFacilitiesOnly = val),
@@ -1592,7 +1593,7 @@ class _MapScreenState extends State<MapScreen> {
                     const Text(
                       'COLOR LEGEND',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
                         color: MissionControlTheme.textMuted,
@@ -1636,7 +1637,7 @@ class _MapScreenState extends State<MapScreen> {
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: MissionControlTheme.textMain),
+          style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textMain),
         ),
       ],
     );
@@ -1763,7 +1764,7 @@ class _MapScreenState extends State<MapScreen> {
                               ),
                               subtitle: Text(
                                 '${alert.sourceFeed.toUpperCase()} • ${formatExpirationCountdown(alert.expires)}',
-                                style: const TextStyle(fontSize: 11, color: MissionControlTheme.textMuted),
+                                style: const TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: MissionControlTheme.textMuted),
                               ),
                               trailing: const Icon(Icons.chevron_right, color: MissionControlTheme.textDim),
                               onTap: () {

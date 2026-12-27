@@ -308,7 +308,7 @@ class _AdminDispatchersTabContentState extends State<AdminDispatchersTabContent>
                   subtitle: Text(
                     'provider: ${emailProvider.toUpperCase()} · ${emailSecret.displayLabel}',
                     style: MissionControlTheme.monoStyle(
-                      fontSize: 11,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       color: MissionControlTheme.textSecondary,
                     ),
                   ),

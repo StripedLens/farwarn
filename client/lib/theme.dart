@@ -75,7 +75,6 @@ class MissionControlTheme {
   static const Color onUrgencyOffSoft = textSecondary; // #94A3B8
 
   static const List<String> monoFontFallback = [
-    'JetBrains Mono',
     'SFMono-Regular',
     'Menlo',
     'Consolas',
@@ -90,7 +89,7 @@ class MissionControlTheme {
     double? height,
   }) {
     return TextStyle(
-      fontFamily: 'monospace',
+      fontFamily: 'JetBrains Mono',
       fontFamilyFallback: monoFontFallback,
       fontSize: fontSize,
       fontWeight: fontWeight,
