@@ -126,7 +126,7 @@ The Web Command Center is authored as **39 modular ES modules** under [`web/src/
 │   ├── index.html / style.css  # SPA shell and styles
 │   └── app.js                  # Generated esbuild ESM entry bundle — DO NOT EDIT (rebuild via npm run build:ui)
 ├── mcp/                        # 12-tool Model Context Protocol stdio server (server.mjs)
-├── client/                     # Cross-platform Flutter client (Android, iOS, Windows, Web; client/lib/ + 18 test files in client/test/)
+├── client/                     # Cross-platform Flutter client (Android, iOS, Windows, Web; client/lib/ + 19 test files in client/test/)
 ├── scripts/                    # Build, sync, verify, setup, deploy, audit, backup & env utilities (`backup-kv.mjs`, `backup-sqlite.mjs`, `env-utils.mjs`, etc.)
 ├── docs/                       # System guides, API docs, roadmap, and interactive pipeline explorer
 ├── CHANGELOG.md                # Release history (Keep a Changelog)
