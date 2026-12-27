@@ -699,13 +699,13 @@ class NotificationService {
         enableVibration: false,
         styleInformation: InboxStyleInformation(
           lines,
-          contentTitle: 'Region Alerts',
+          contentTitle: 'FarWarn',
           summaryText: summaryText,
         ),
       );
       await _localNotifications.show(
         groupSummaryNotificationId,
-        'Region Alerts',
+        'FarWarn',
         summaryText,
         NotificationDetails(android: androidSummary),
       );

@@ -953,7 +953,7 @@ export async function testUserContactMethod(
     });
   }
 
-  const testMessage = `✅ Mission Control Alerts — Live test for ${currentUser?.email || currentUser?.uid || "your account"}. Your ${normalized.toUpperCase()} contact method is active.`;
+  const testMessage = `✅ FarWarn Mission Control — Live test for ${currentUser?.email || currentUser?.uid || "your account"}. Your ${normalized.toUpperCase()} contact method is active.`;
 
   if (normalized === "email") {
     try {
@@ -971,9 +971,9 @@ export async function testUserContactMethod(
       };
       await dispatchEmail(env, emailConfig, {
         ...(isAdmin ? {} : { to: [destination] }),
-        subject: "✅ Mission Control Alerts — Test Email",
+        subject: "✅ FarWarn Mission Control — Test Email",
         text: testMessage,
-        html: `<div style="font-family: sans-serif; max-width: 540px; padding: 16px;"><h3>✅ Mission Control Alerts — Test Email</h3><p>${testMessage}</p></div>`
+        html: `<div style="font-family: sans-serif; max-width: 540px; padding: 16px;"><h3>✅ FarWarn Mission Control — Test Email</h3><p>${testMessage}</p></div>`
       });
       return buildResult({
         httpStatus: 200,

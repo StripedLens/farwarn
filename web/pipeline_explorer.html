@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Region Alerts Mission Control — Interactive Alert Pipeline Explorer</title>
+  <title>FarWarn Mission Control — Interactive Alert Pipeline Explorer</title>
   <style>
     :root {
       --bg-dark: #0a0e17;
       --bg-card: #111827;
       --bg-card-hover: #1e293b;
       --border: rgba(255, 255, 255, 0.12);
+      --brand-primary: #c8102e;
+      --brand-primary-shade: #9e0b22;
       --accent-blue: #3b82f6;
       --accent-cyan: #06b6d4;
       --accent-green: #10b981;
@@ -55,6 +57,26 @@
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+
+    .version-badge {
+      display: inline-block;
+      background: rgba(59, 130, 246, 0.15);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin: 0 4px;
+      vertical-align: middle;
+    }
+
+    .ui-icon {
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
     }
 
     .badge-live {
@@ -343,21 +365,25 @@
 
   <header>
     <div class="header-title">
-      <span style="font-size: 20px;">⚡</span>
+      <svg width="24" height="26" viewBox="0 0 64 72" aria-hidden="true" style="flex-shrink: 0;">
+        <path d="M32 4C18 4 8 9 8 13v20c0 18 14 29 24 35V4z" fill="var(--brand-primary)"/>
+        <path d="M32 4c14 0 24 5 24 9v20c0 18-14 29-24 35V4z" fill="var(--brand-primary-shade)"/>
+        <path d="M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z" fill="#FFFFFF"/>
+      </svg>
       <div>
         <h2 style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">Alert Pipeline & Ingestion Explorer</h2>
-        <div style="font-size: 11px; color: var(--text-dim);">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
+        <div style="font-size: 11px; color: var(--text-dim);">FarWarn Mission Control <span class="version-badge" id="pipeline-version-badge">v2.125</span> • Interactive Architecture Canvas</div>
       </div>
       <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
-      <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
+      <span class="badge-user-control"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>USER INPUTS &amp; TOGGLES INDICATED</span></span>
     </div>
 
     <div class="controls-bar">
-      <a href="/" class="btn-control" style="text-decoration: none; color: var(--text-main);" title="Return to Region Alerts Mission Control">← Mission Control</a>
+      <a href="/" class="btn-control" style="text-decoration: none; color: var(--text-main);" title="Return to FarWarn Mission Control"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Mission Control</span></a>
       <input type="text" id="search-box" class="search-input" placeholder="Search endpoint, hazard, trigger...">
-      <button class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
-      <button class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
-      <button class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
+      <button class="btn-control" id="btn-user-filter"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>User Controls Only</span></button>
+      <button class="btn-control" id="btn-reset-zoom"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Reset View</span></button>
+      <button class="btn-control" id="btn-clear-highlights"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Clear Path</span></button>
     </div>
   </header>
 
@@ -371,7 +397,7 @@
 
     <div class="legend-card">
       <div style="font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">VISUAL STAGE & CONTROL LEGEND</div>
-      <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
+      <div class="legend-item"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
       <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
       <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
       <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
@@ -384,7 +410,7 @@
     <div class="drawer-header">
       <div>
         <span id="drawer-category" class="tag-pill">ENDPOINT</span>
-        <span id="drawer-user-badge" class="tag-pill tag-pill-amber" style="display: none;">⚙️ USER CONTROLLED</span>
+        <span id="drawer-user-badge" class="tag-pill tag-pill-amber" style="display: none;"><svg class="ui-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right: 4px;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>USER CONTROLLED</span>
         <h3 id="drawer-title" style="font-size: 16px; margin-top: 4px;">Node Title</h3>
       </div>
       <button class="drawer-close" id="btn-drawer-close">✕</button>
@@ -392,7 +418,7 @@
 
     <!-- Prominent User Control Box -->
     <div id="drawer-user-banner" class="user-control-banner" style="display: none;">
-      <div class="user-control-banner-title">⚙️ User-Controlled Step</div>
+      <div class="user-control-banner-title"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>User-Controlled Step</span></div>
       <div id="drawer-user-explanation" class="user-control-banner-text">...</div>
     </div>
 

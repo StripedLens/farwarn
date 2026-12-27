@@ -326,7 +326,7 @@ class ApiService {
           ok: false,
           normalizedUrl: normalized,
           host: uri.host,
-          message: 'Server did not return a valid Region Alerts configuration.',
+          message: 'Server did not return a valid FarWarn configuration.',
         );
       }
 

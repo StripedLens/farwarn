@@ -5,6 +5,8 @@
   --bg-surface: #121824;
   --bg-surface-elevated: #1a2333;
   --bg-border: #26334a;
+  --brand-primary: #c8102e;
+  --brand-primary-shade: #9e0b22;
   --accent-blue: #3b82f6;
   --accent-blue-hover: #2563eb;
   --accent-red: #ef4444;
@@ -130,6 +132,27 @@ nav {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ui-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.btn-icon-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .nav-tab:hover {
@@ -7429,6 +7452,9 @@ input[type="range"].mini-slider {
     cursor: pointer;
     transition: all 0.15s ease;
     white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
   }
 
   .mobile-view-pill.active {

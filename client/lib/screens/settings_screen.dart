@@ -1005,7 +1005,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 Text(
                                   update != null
                                       ? "Update Available: v${update.version}"
-                                      : "Region Alerts v${UpdateService.currentVersion}",
+                                      : "FarWarn v${UpdateService.currentVersion}",
                                   style: textTheme.labelMedium,
                                 ),
                                 if (msg.isNotEmpty) Text(msg, style: textTheme.bodySmall),
@@ -1094,7 +1094,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // App Metadata
         Center(
           child: Text(
-            "Region Alerts Mission Control v${UpdateService.currentVersion}\nCross-Platform Mobile & Desktop Client",
+            "FarWarn Mission Control v${UpdateService.currentVersion}\nCross-Platform Mobile & Desktop Client",
             textAlign: TextAlign.center,
             style: textTheme.bodySmall,
           ),

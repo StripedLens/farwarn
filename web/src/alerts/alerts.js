@@ -1961,7 +1961,7 @@ export function formatSitRepText({
   const nowStr = issuedAt instanceof Date ? formatDateTimeWithZone(issuedAt) : String(issuedAt);
   const trimmedNotes = String(notes || "").trim();
 
-  let text = "🚨 REGION ALERTS MISSION CONTROL - SITUATION REPORT\n";
+  let text = "🚨 FARWARN MISSION CONTROL - SITUATION REPORT\n";
   text += `📅 Issued: ${nowStr}\n`;
   text += `📊 Active Threats: ${alertList.length}\n`;
   text += `🏢 Monitored Facilities: ${facilityList.length}\n`;
@@ -2080,7 +2080,7 @@ export async function submitSitRepEmail() {
 
   let htmlBody = `
     <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; margin: 0 auto; line-height: 1.5;">
-      <h2 style="color: #ef4444; border-bottom: 2px solid #ef4444; padding-bottom: 8px;">🚨 REGION ALERTS MISSION CONTROL - SITUATION REPORT</h2>
+      <h2 style="color: #ef4444; border-bottom: 2px solid #ef4444; padding-bottom: 8px;">🚨 FARWARN MISSION CONTROL - SITUATION REPORT</h2>
       <p style="font-size: 13px; color: #64748b;">Issued: <strong>${escapeHtml(nowStr)}</strong> | Threats: <strong>${state.currentAlerts.length}</strong> | Facilities: <strong>${facilities.length}</strong></p>
       ${notes ? `<div style="background: #f1f5f9; border-left: 4px solid #3b82f6; padding: 10px; border-radius: 4px; margin-bottom: 14px; font-size: 13px;"><strong>Commander Notes:</strong> ${escapeHtml(notes)}</div>` : ""}
       <div style="margin: 16px 0;">
@@ -2121,7 +2121,7 @@ export async function submitSitRepEmail() {
       method: "POST",
       body: {
         to: recipient,
-        subject: `🚨 [SITREP] Region Alerts Mission Control - ${state.currentAlerts.length} Active Threat(s)`,
+        subject: `🚨 [SITREP] FarWarn Mission Control - ${state.currentAlerts.length} Active Threat(s)`,
         html: htmlBody,
         text
       }

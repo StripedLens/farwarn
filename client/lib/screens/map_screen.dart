@@ -654,7 +654,7 @@ class _MapScreenState extends State<MapScreen> {
           TextSpan(
             children: [
               TextSpan(
-                text: isNarrowAppBar ? "REGION ALERTS " : "🌐 REGION ALERTS ",
+                text: isNarrowAppBar ? "FARWARN " : "🌐 FARWARN ",
                 style: isNarrowAppBar
                     ? const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)
                     : null,

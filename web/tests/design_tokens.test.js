@@ -149,3 +149,54 @@ test("flutter theme & settings hygiene: theme defines darkTextTheme and settings
     `Found sub-12px fontSize declarations in settings_screen.dart: ${sub12.map((m) => m[0]).join(", ")}`
   );
 });
+
+test("brand & iconography standardization: FarWarn tokens, tokenized shield SVGs, version parity, and zero raw nav/toolbar emojis", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  assert.match(tokens.description, /FarWarn Mission Control/);
+  assert.equal(tokens.colors.dark.brandPrimary?.cssVar, "--brand-primary");
+  assert.equal(tokens.colors.dark.brandPrimary?.value.toLowerCase(), "#c8102e");
+  assert.equal(tokens.colors.dark.brandPrimaryShade?.cssVar, "--brand-primary-shade");
+  assert.equal(tokens.colors.dark.brandPrimaryShade?.value.toLowerCase(), "#9e0b22");
+
+  const versionJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "version.json"), "utf8"));
+  const expectedBadge = `v${versionJson.version}`;
+
+  const indexHtml = fs.readFileSync(path.join(ROOT_DIR, "web", "index.html"), "utf8");
+  const pipelineHtml = fs.readFileSync(path.join(ROOT_DIR, "web", "pipeline_explorer.html"), "utf8");
+
+  // Tokenized shield fills (no hardcoded hex fills on inline shield SVGs)
+  assert.match(indexHtml, /fill="var\(--brand-primary\)"/);
+  assert.match(indexHtml, /fill="var\(--brand-primary-shade\)"/);
+  assert.doesNotMatch(indexHtml, /fill="#C8102E"|fill="#9E0B22"/i);
+  assert.match(pipelineHtml, /fill="var\(--brand-primary\)"/);
+  assert.match(pipelineHtml, /fill="var\(--brand-primary-shade\)"/);
+
+  // Synchronized version badges on / and /pipeline
+  assert.ok(indexHtml.includes(`id="footer-version-badge">${expectedBadge}<`), "web/index.html footer badge mismatch");
+  assert.ok(
+    pipelineHtml.includes(`id="pipeline-version-badge">${expectedBadge}<`),
+    "web/pipeline_explorer.html version badge mismatch"
+  );
+  assert.doesNotMatch(pipelineHtml, /Mission Control 2\.0/);
+
+  // Zero raw OS emojis in top nav tabs, footer, and pipeline header toolbar
+  const navMatch = indexHtml.match(/<nav>([\s\S]*?)<\/nav>/);
+  assert.ok(navMatch, "Could not find <nav> in web/index.html");
+  assert.doesNotMatch(navMatch[1], /[🗺📍👥📜⚙]/u, "Raw OS emoji found in top nav tabs");
+  assert.match(navMatch[1], /stroke="currentColor"/);
+  assert.match(navMatch[1], /aria-hidden="true"/);
+
+  const footerMatch = indexHtml.match(/<footer[\s\S]*?<\/footer>/);
+  assert.ok(footerMatch, "Could not find <footer> in web/index.html");
+  assert.doesNotMatch(footerMatch[0], /🌐/u, "Raw globe emoji found in footer");
+  assert.match(footerMatch[0], /FarWarn Mission Control/);
+
+  const pipelineHeader = pipelineHtml.match(/<header>[\s\S]*?<\/header>/);
+  assert.ok(pipelineHeader, "Could not find <header> in web/pipeline_explorer.html");
+  assert.doesNotMatch(pipelineHeader[0], /[⚡👤🔍]/u, "Raw OS emoji found in pipeline explorer header");
+
+  // Server templates use FarWarn Mission Control consistently
+  const settingsTestsJs = fs.readFileSync(path.join(ROOT_DIR, "server", "src", "settings-tests.js"), "utf8");
+  assert.doesNotMatch(settingsTestsJs, /Mission Control Alerts/);
+  assert.match(settingsTestsJs, /FarWarn Mission Control/);
+});

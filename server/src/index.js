@@ -1076,7 +1076,7 @@ async function runScopeLifecycleAndDispatch({
       if (lines.length > 35) {
         summaryLines =
           lines.slice(0, 30).join("\n") +
-          `\n  • ... and ${lines.length - 30} additional facilities. See Command Center for full roster.`;
+          `\n  • ... and ${lines.length - 30} additional facilities. See FarWarn Mission Control for full roster.`;
       }
     }
 
@@ -1708,7 +1708,7 @@ export default {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Region Alerts — Mobile Google Sign-In</title>
+  <title>FarWarn Mission Control — Mobile Google Sign-In</title>
   <style>
     body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0a0d14;color:#f1f5f9;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;box-sizing:border-box}
     .card{max-width:400px;width:100%;background:#121826;border:1px solid #1f293d;border-radius:14px;padding:24px;text-align:center}
@@ -1723,10 +1723,10 @@ export default {
 </head>
 <body>
   <div class="card">
-    <h1>Region Alerts Mobile Sign-In</h1>
+    <h1>FarWarn Mission Control</h1>
     <p id="status">Sign in with your authorized Google / Gmail account to connect the mobile app.</p>
     <button id="signInBtn" class="btn btn-google">Continue with Google</button>
-    <a id="returnBtn" class="btn btn-return" href="#">Return to Region Alerts App</a>
+    <a id="returnBtn" class="btn btn-return" href="#">Return to FarWarn App</a>
     <div id="okBox" class="ok"></div>
     <div id="errBox" class="err"></div>
   </div>
@@ -1776,7 +1776,7 @@ export default {
     async function completeWithUser(user) {
       try {
         if (!hasValidPkce) {
-          showErr("Missing or invalid PKCE login parameters. Please start sign-in from the Region Alerts mobile app.");
+          showErr("Missing or invalid PKCE login parameters. Please start sign-in from the FarWarn mobile app.");
           statusEl.textContent = "Sign-in session invalid.";
           return;
         }
@@ -1836,7 +1836,7 @@ export default {
       showErr("Firebase Web Auth is not configured on this server.");
       signInBtn.disabled = true;
     } else if (!hasValidPkce) {
-      showErr("Missing or invalid PKCE parameters. Please start sign-in from the Region Alerts mobile app.");
+      showErr("Missing or invalid PKCE parameters. Please start sign-in from the FarWarn mobile app.");
       signInBtn.disabled = true;
     } else {
       const app = initializeApp(fbConfig);
@@ -1891,7 +1891,7 @@ export default {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Region Alerts — Return to App</title>
+  <title>FarWarn Mission Control — Return to App</title>
   <style>
     body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0a0d14;color:#f1f5f9;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;box-sizing:border-box}
     .card{max-width:400px;width:100%;background:#121826;border:1px solid #1f293d;border-radius:14px;padding:24px;text-align:center}
@@ -1902,9 +1902,9 @@ export default {
 </head>
 <body>
   <div class="card">
-    <h1>Returning to Region Alerts</h1>
-    <p>${hasParams ? "Sign-in complete. Tap the button below if the app does not open automatically." : "Missing sign-in parameters. Please start sign-in again from the Region Alerts app."}</p>
-    ${hasParams ? `<a id="openAppBtn" class="btn" href="${escapedDeepLink}">Open Region Alerts App</a>` : ""}
+    <h1>Returning to FarWarn</h1>
+    <p>${hasParams ? "Sign-in complete. Tap the button below if the app does not open automatically." : "Missing sign-in parameters. Please start sign-in again from the FarWarn app."}</p>
+    ${hasParams ? `<a id="openAppBtn" class="btn" href="${escapedDeepLink}">Open FarWarn App</a>` : ""}
   </div>
   ${
     hasParams
@@ -5112,7 +5112,7 @@ export default {
           try {
             const result = await dispatchEmail(env, config, {
               to: body.to,
-              subject: body.subject || "Region Alerts Operational Dispatch",
+              subject: body.subject || "FarWarn Mission Control Operational Dispatch",
               html: body.html,
               text: body.text || body.message
             });
@@ -5183,7 +5183,7 @@ export default {
               const result = await sendTelegramMessage(
                 botToken,
                 chatId,
-                "🚨 [PING TEST] Region Alerts Mission Control — Telegram Bot API verified."
+                "🚨 [PING TEST] FarWarn Mission Control — Telegram Bot API verified."
               );
               return jsonResponse(result, 200, env);
             } catch (err) {
@@ -5226,7 +5226,7 @@ export default {
             try {
               const result = await dispatchEmail(env, config, {
                 to,
-                subject: "🚨 [PING TEST] Region Alerts Mission Control — Email Delivery Verified",
+                subject: "🚨 [PING TEST] FarWarn Mission Control — Email Delivery Verified",
                 text: "Your personal email delivery target is configured and verified via Admin's shared email gateway."
               });
               return jsonResponse({ success: true, result }, 200, env);

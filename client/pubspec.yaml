@@ -1,7 +1,7 @@
 name: region_alerts_client
-description: "Region Alerts Mission Control - Cross-Platform Mobile & Desktop Emergency Operations Client"
+description: "FarWarn Mission Control - Cross-Platform Mobile & Desktop Client"
 publish_to: "none"
-version: 2.0.2+3
+version: 2.125.0+3
 
 environment:
   sdk: ">=3.2.0 <4.0.0"

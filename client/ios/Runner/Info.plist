@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Region Alerts</string>
+	<string>FarWarn</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,7 +25,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Region Alerts requires location to show nearest enterprise facilities during emergencies.</string>
+	<string>FarWarn requires location to show nearest enterprise facilities during emergencies.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
