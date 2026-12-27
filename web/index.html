@@ -333,8 +333,11 @@
           <div class="card-title">
             <span>User Registration &amp; Access Gate Policy</span>
           </div>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">
             Configure how new team members and field operators register and access Region Alerts.
+          </p>
+          <p style="font-size: 12px; color: var(--text-dim); margin-bottom: 12px;">
+            Managed exclusively here in Users and linked from Settings &rarr; Feed Endpoints.
           </p>
           <div style="display: flex; flex-direction: column; gap: 12px;">
             <label style="font-size: 13px; color: var(--text-muted);">
@@ -1045,42 +1048,11 @@
           Export all system configuration, monitored groups, registered facilities, dispatch credentials, and alert thresholds to easily replicate or migrate this instance. No cached alerts or real-time event feeds are included.
         </p>
         
-        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; background: rgba(59, 130, 246, 0.05); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 6px; padding: 12px;">
+        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 0; background: rgba(59, 130, 246, 0.05); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 6px; padding: 12px;">
           <button type="button" class="btn-primary" data-click-action="exportAllSystemData" style="padding: 8px 18px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
             📥 Export All Settings &amp; Data (.json)
           </button>
           <span id="export-status-label" style="font-size: 11px; color: var(--text-dim); flex: 1;">Instant JSON download containing all environment variables, group hierarchies, and facility registries.</span>
-        </div>
-
-        <!-- Automated Email Backup Placeholder (Disabled UI) -->
-        <div style="border-top: 1px solid var(--bg-border); padding-top: 14px; opacity: 0.85;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <label class="switch-toggle" style="pointer-events: none; opacity: 0.5;">
-                <input type="checkbox" id="cfg-auto-email-backup" disabled>
-                <span class="switch-slider"></span>
-              </label>
-              <strong style="font-size: 12.5px; color: var(--text-muted);">📧 Automated Scheduled Backups via Email</strong>
-            </div>
-            <span class="badge" style="font-size: 10px; background: rgba(148, 163, 184, 0.15); color: #94a3b8; padding: 2px 8px; border-radius: 4px; border: 1px solid rgba(148, 163, 184, 0.25);">🔒 Coming Soon (Roadmap v2.2)</span>
-          </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px;">
-            <div>
-              <label style="font-size: 11px; color: var(--text-dim); display: block; margin-bottom: 3px;">Backup Frequency:</label>
-              <select disabled style="width: 100%; font-size: 11.5px; opacity: 0.6; cursor: not-allowed; background: rgba(0,0,0,0.2);">
-                <option>Weekly (Sundays at 00:00 UTC)</option>
-                <option>Daily (00:00 UTC)</option>
-                <option>Monthly (1st of each month)</option>
-              </select>
-            </div>
-            <div>
-              <label style="font-size: 11px; color: var(--text-dim); display: block; margin-bottom: 3px;">Destination Backup Email Address:</label>
-              <input type="email" disabled placeholder="sysadmin-backups@company.com" style="width: 100%; font-size: 11.5px; opacity: 0.6; cursor: not-allowed; background: rgba(0,0,0,0.2);">
-            </div>
-          </div>
-          <span style="font-size: 10.5px; color: var(--text-dim); margin-top: 6px; display: block;">
-            Automated encrypted JSON backups delivered directly to your emergency response inbox. Scheduled for upcoming release.
-          </span>
         </div>
       </div>
       <div class="modal-footer">

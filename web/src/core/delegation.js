@@ -130,6 +130,7 @@ const CLICK_ACTIONS = {
   s4DiscardAll: () => window.s4DiscardAll?.(),
   s4SaveAll: () => window.s4SaveAll?.(),
   s4RetryLoadSlice: (el) => window.s4RetryLoadSlice?.(el.dataset.actionArg),
+  s4OpenUsersAccessPolicy: () => window.s4OpenUsersAccessPolicy?.(),
   s4SwitchTab: (el) => window.s4SwitchTab?.(el.dataset.actionArg),
   s4SwitchTabAndOpenLevels: () => {
     window.s4SwitchTab?.("alerts");

@@ -2,7 +2,10 @@
 // Unit tests for Unified 4-Screen Settings rendering helpers (Alerts, Dispatch, Feeds, Dispatchers).
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { ALERT_SOUND_CATALOG, HAZARD_CATALOG } from "../../server/src/hazard-catalog.js";
 import { renderAlertsScreen } from "../src/admin/settings_alerts.js";
 import { renderContactsScreen } from "../src/admin/settings_contacts.js";
@@ -683,16 +686,20 @@ test("NWS subcategory defaults, Mixed state, WPC/Tsunami canonical override coun
   assert.ok(!customHtml.includes('data-feed-id="nws"'));
 });
 
-test("renderFeedsScreen shows allowedDomains for domain_whitelist and renderDispatchersScreen shows sesRegion for SES", () => {
+test("renderFeedsScreen omits duplicate registration controls and links to Users tab, while renderDispatchersScreen shows sesRegion for SES", () => {
   const feedsWhitelistHtml = renderFeedsScreen({
     systemFeeds: {
       feeds: { nws: { enabled: true } },
+      feedStaleThresholdMinutes: 30,
       auth: { policy: "domain_whitelist", allowedDomains: "ops.example.com, weather.org" }
     },
     catalog: SAMPLE_CATALOG
   });
-  assert.ok(feedsWhitelistHtml.includes('data-action-arg="auth.allowedDomains"'));
-  assert.ok(feedsWhitelistHtml.includes("ops.example.com, weather.org"));
+  assert.ok(!feedsWhitelistHtml.includes('data-action-arg="auth.policy"'));
+  assert.ok(!feedsWhitelistHtml.includes('data-action-arg="auth.allowedDomains"'));
+  assert.ok(!feedsWhitelistHtml.includes("ops.example.com, weather.org"));
+  assert.ok(feedsWhitelistHtml.includes("Feed Outage &amp; Stale Threshold"));
+  assert.ok(feedsWhitelistHtml.includes('data-click-action="s4OpenUsersAccessPolicy"'));
 
   const feedsInviteHtml = renderFeedsScreen({
     systemFeeds: {
@@ -701,7 +708,9 @@ test("renderFeedsScreen shows allowedDomains for domain_whitelist and renderDisp
     },
     catalog: SAMPLE_CATALOG
   });
+  assert.ok(!feedsInviteHtml.includes('data-action-arg="auth.policy"'));
   assert.ok(!feedsInviteHtml.includes('data-action-arg="auth.allowedDomains"'));
+  assert.ok(feedsInviteHtml.includes('data-click-action="s4OpenUsersAccessPolicy"'));
 
   const dispSesHtml = renderDispatchersScreen({
     systemDispatchers: {
@@ -1718,4 +1727,164 @@ test("in-flight mutation busy states disable buttons with Saving/Clearing labels
     state.authToken = origToken;
     state.currentUser = origUser;
   }
+});
+
+test("s4SaveAll omits auth from PUT /api/admin/feeds and s4OpenUsersAccessPolicy guards dirty edits", async () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevFetch = globalThis.fetch;
+  const prevLocalStorage = globalThis.localStorage;
+
+  const rootEl = {
+    addEventListener() {},
+    querySelector: () => null,
+    innerHTML: ""
+  };
+  const usersPanelClasses = new Set();
+  const usersTabClasses = new Set();
+  const settingsPanelClasses = new Set(["active"]);
+  const settingsTabClasses = new Set(["active"]);
+  const usersTabEl = {
+    classList: {
+      add: (c) => usersTabClasses.add(c),
+      remove: (c) => usersTabClasses.delete(c)
+    }
+  };
+  const settingsTabEl = {
+    classList: {
+      add: (c) => settingsTabClasses.add(c),
+      remove: (c) => settingsTabClasses.delete(c)
+    }
+  };
+  const usersPanelEl = {
+    id: "view-users",
+    classList: {
+      add: (c) => usersPanelClasses.add(c),
+      remove: (c) => usersPanelClasses.delete(c)
+    }
+  };
+  const settingsPanelEl = {
+    id: "view-settings",
+    classList: {
+      add: (c) => settingsPanelClasses.add(c),
+      remove: (c) => settingsPanelClasses.delete(c)
+    }
+  };
+
+  const fetchCalls = [];
+  let replacedUrl = null;
+  const { activateTab } = await import("../src/core/nav.js");
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.window = {
+    location: new URL("http://127.0.0.1:8787/?tab=settings"),
+    history: {
+      replaceState(_state, _title, url) {
+        replacedUrl = String(url);
+      }
+    },
+    activateTab,
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  globalThis.document = {
+    getElementById: (id) => {
+      if (id === "settings-4screen-root") return rootEl;
+      if (id === "view-users") return usersPanelEl;
+      if (id === "view-settings") return settingsPanelEl;
+      return null;
+    },
+    querySelector: (sel) => {
+      if (sel === '.nav-tab[data-view="view-users"]') return usersTabEl;
+      if (sel === ".view-panel.active") {
+        return settingsPanelClasses.has("active") ? settingsPanelEl : usersPanelEl;
+      }
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel === ".nav-tab") return [settingsTabEl, usersTabEl];
+      if (sel === ".view-panel") return [settingsPanelEl, usersPanelEl];
+      return [];
+    },
+    createElement: () => ({ style: {}, classList: { add() {}, remove() {} } }),
+    body: { appendChild() {} }
+  };
+
+  try {
+    state.currentUser = { uid: "u-admin", role: "admin", isSysAdmin: true };
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      fetchCalls.push({ url: u, method: opts.method || "GET", body: opts.body ? JSON.parse(opts.body) : null });
+      if (u.endsWith("/api/me/alerts")) {
+        return new Response(JSON.stringify({ alerts: {}, feedCatalog: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      if (u.endsWith("/api/me/contacts")) {
+        return new Response(JSON.stringify({ contacts: {}, dispatcherAvailability: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      if (u.endsWith("/api/admin/feeds")) {
+        return new Response(
+          JSON.stringify({
+            feeds: {
+              feeds: { nws: { enabled: true } },
+              feedStaleThresholdMinutes: 20,
+              auth: { policy: "domain_whitelist", allowedDomains: "noaa.gov" }
+            }
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (u.endsWith("/api/admin/dispatchers")) {
+        return new Response(JSON.stringify({ dispatchers: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+
+    const unified = await import("../src/admin/settings_unified.js");
+    await unified.load4ScreenSettings();
+
+    // Mark feeds dirty and verify s4OpenUsersAccessPolicy does not navigate when confirm dialog cannot be accepted
+    unified.s4UpdateAdminFeedField("feedStaleThresholdMinutes", 45);
+    const blockedNav = await unified.s4OpenUsersAccessPolicy();
+    assert.equal(blockedNav, false);
+    assert.equal(replacedUrl, null);
+
+    // Save feeds and verify PUT /api/admin/feeds omits auth while keeping feedStaleThresholdMinutes
+    await unified.s4SaveAll();
+    const putFeedCall = fetchCalls.find((c) => c.url.endsWith("/api/admin/feeds") && c.method === "PUT");
+    assert.ok(putFeedCall, "Expected PUT /api/admin/feeds call");
+    assert.equal(putFeedCall.body.feedStaleThresholdMinutes, 45);
+    assert.equal("auth" in putFeedCall.body, false, "PUT /api/admin/feeds must omit auth");
+
+    // Once clean after save, s4OpenUsersAccessPolicy activates view-users
+    const navigated = await unified.s4OpenUsersAccessPolicy();
+    assert.equal(navigated, true);
+    assert.ok(usersPanelClasses.has("active"));
+    assert.ok(usersTabClasses.has("active"));
+    assert.ok(String(replacedUrl).includes("tab=users"));
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    globalThis.fetch = prevFetch;
+    globalThis.localStorage = prevLocalStorage;
+  }
+});
+
+test("web/index.html omits stale email backup form and clarifies exclusive Users tab access policy", () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const indexHtml = fs.readFileSync(path.resolve(testDir, "..", "index.html"), "utf-8");
+
+  assert.equal(indexHtml.includes("cfg-auto-email-backup"), false);
+  assert.equal(indexHtml.includes("Coming Soon (Roadmap v2.2)"), false);
+  assert.ok(indexHtml.includes('data-click-action="exportAllSystemData"'));
+  assert.ok(indexHtml.includes('id="export-status-label"'));
+  assert.ok(indexHtml.includes("Managed exclusively here in Users and linked from Settings &rarr; Feed Endpoints."));
 });
