@@ -2,6 +2,7 @@
 // Leaflet Map Initialization, Base Maps, Layer Dock, and Spotlight Mask
 
 import { state } from "../core/state.js";
+import { getEffectiveTheme, onThemeChange } from "../core/theme.js";
 import { bindDelegatedContainer } from "../core/delegation.js";
 import { ALERT_TYPE_DEFINITIONS, DROPDOWN_ALERT_CONFIG } from "../constants.js";
 import { escapeHtml, showToast, isFeedMasterDisabled } from "../core/utils.js";
@@ -305,6 +306,42 @@ export function hasUserStoredMapSettings() {
   }
 }
 
+export const LIGHT_DEFAULT_BASEMAP = "🗺️ Street Map (OpenStreetMap)";
+export const DARK_DEFAULT_BASEMAP = "🌑 Dark Mode (OpenStreetMap)";
+export const BASEMAP_PINNED_STORAGE_KEY = "preferred_basemap_pinned";
+
+let themeBasemapUnsubscribe = null;
+
+export function getDefaultBasemapForTheme(theme = getEffectiveTheme()) {
+  return theme === "light" ? LIGHT_DEFAULT_BASEMAP : DARK_DEFAULT_BASEMAP;
+}
+
+export function isBasemapManuallyPinned() {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    return localStorage.getItem(BASEMAP_PINNED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function getResolvedBasemapName(theme = getEffectiveTheme()) {
+  if (isBasemapManuallyPinned() && typeof localStorage !== "undefined") {
+    const pinned = localStorage.getItem("preferred_basemap");
+    if (pinned) return pinned;
+  }
+  return getDefaultBasemapForTheme(theme);
+}
+
+export function syncBasemapWithTheme(effectiveTheme = getEffectiveTheme()) {
+  if (isBasemapManuallyPinned()) return false;
+  const targetName = getDefaultBasemapForTheme(effectiveTheme);
+  if (!state.mapInstance || !state.baseMaps?.[targetName]) return false;
+  if (state.activeBaseMapLayer === state.baseMaps[targetName]) return false;
+  selectBasemap(targetName, { manual: false });
+  return true;
+}
+
 export function getDefaultMapSettingsFromConfig(cfg) {
   const feeds = cfg?.feeds || {};
   const disabledMap = JSON.parse(JSON.stringify(cfg?.disabledAlertTypes || {}));
@@ -373,9 +410,7 @@ export function getDefaultMapSettingsFromConfig(cfg) {
     pastTornadoesShowRadar: true,
     pastTornadoesShowVerified: true,
     thermalHotspotsHours: 24,
-    preferredBasemap:
-      (typeof localStorage !== "undefined" && localStorage.getItem("preferred_basemap")) ||
-      "🌑 Dark Mode (OpenStreetMap)",
+    preferredBasemap: getResolvedBasemapName(),
     layerDockMode:
       typeof localStorage !== "undefined" && localStorage.getItem("layer_dock_mode")
         ? localStorage.getItem("layer_dock_mode") === "icon-rail"
@@ -409,9 +444,7 @@ export function getUserMapSettings() {
     pastTornadoesShowRadar: state.pastTornadoesShowRadar,
     pastTornadoesShowVerified: state.pastTornadoesShowVerified,
     thermalHotspotsHours: state.thermalHotspotsHours,
-    preferredBasemap:
-      (typeof localStorage !== "undefined" && localStorage.getItem("preferred_basemap")) ||
-      "🌑 Dark Mode (OpenStreetMap)",
+    preferredBasemap: getResolvedBasemapName(),
     layerDockMode:
       state.layerDockMode || (typeof window !== "undefined" && window.innerWidth <= 768 ? "icon-rail" : "drawer")
   };
@@ -440,9 +473,13 @@ export function applyMapSettings(settings) {
       }
     }
 
-    // 2. Basemap
-    if (settings.preferredBasemap && state.baseMaps && state.baseMaps[settings.preferredBasemap]) {
-      selectBasemap(settings.preferredBasemap);
+    // 2. Basemap (respect manual pin; otherwise follow active theme brightness)
+    const desiredBasemap =
+      isBasemapManuallyPinned() && settings.preferredBasemap && state.baseMaps?.[settings.preferredBasemap]
+        ? settings.preferredBasemap
+        : getDefaultBasemapForTheme();
+    if (desiredBasemap && state.baseMaps && state.baseMaps[desiredBasemap]) {
+      selectBasemap(desiredBasemap, { manual: false });
     }
 
     // 3. Layer Dock Mode
@@ -887,8 +924,9 @@ export function openAlertFiltersForProvider(provider, triggerEl = null) {
   }
 }
 
-export function selectBasemap(name) {
+export function selectBasemap(name, options = {}) {
   if (!state.mapInstance || !state.baseMaps[name]) return;
+  const isManual = options?.manual !== false && !isApplyingMapSettings;
   if (state.activeBaseMapLayer && state.mapInstance.hasLayer(state.activeBaseMapLayer)) {
     state.mapInstance.removeLayer(state.activeBaseMapLayer);
   }
@@ -897,7 +935,14 @@ export function selectBasemap(name) {
   if (tracker) tracker.reset();
   clearMapLayerError("basemap");
   state.activeBaseMapLayer.addTo(state.mapInstance);
-  localStorage.setItem("preferred_basemap", name);
+  if (typeof localStorage !== "undefined") {
+    if (isManual) {
+      localStorage.setItem(BASEMAP_PINNED_STORAGE_KEY, "true");
+      localStorage.setItem("preferred_basemap", name);
+    } else if (!isBasemapManuallyPinned()) {
+      localStorage.setItem("preferred_basemap", name);
+    }
+  }
 
   document.querySelectorAll(".basemap-radio-option").forEach((el) => {
     if (el.getAttribute("data-basemap") === name) {
@@ -2282,12 +2327,12 @@ export function updateMapAlertFilterCountBadge() {
   if (disabledCount === 0) {
     badge.innerText = "All Active";
     badge.style.background = "rgba(34, 197, 94, 0.15)";
-    badge.style.color = getCssToken("--accent-green-light");
+    badge.style.color = "var(--accent-green-light)";
     badge.style.borderColor = "rgba(34, 197, 94, 0.3)";
   } else {
     badge.innerText = `${disabledCount} Disabled`;
     badge.style.background = "rgba(249, 115, 22, 0.18)";
-    badge.style.color = getCssToken("--accent-orange-light");
+    badge.style.color = "var(--accent-orange-light)";
     badge.style.borderColor = "rgba(249, 115, 22, 0.4)";
   }
 }
@@ -2435,7 +2480,7 @@ export function initMap() {
 
       const pop = L.DomUtil.create("div", "basemap-control-popover", container);
       pop.id = "basemap-control-popover";
-      const preferredBasemap = localStorage.getItem("preferred_basemap") || "🌑 Dark Mode (OpenStreetMap)";
+      const preferredBasemap = getResolvedBasemapName();
       pop.innerHTML = `
         <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">🗺️ Basemap</div>
         <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -2547,9 +2592,16 @@ export function initMap() {
 
   new BasemapControl().addTo(map);
 
-  const savedBasemapName = localStorage.getItem("preferred_basemap") || "🌑 Dark Mode (OpenStreetMap)";
-  state.activeBaseMapLayer = state.baseMaps[savedBasemapName] || osmDark;
+  const savedBasemapName = getResolvedBasemapName();
+  state.activeBaseMapLayer = state.baseMaps[savedBasemapName] || state.baseMaps[getDefaultBasemapForTheme()] || osmDark;
   state.activeBaseMapLayer.addTo(map);
+
+  if (themeBasemapUnsubscribe) {
+    themeBasemapUnsubscribe();
+  }
+  themeBasemapUnsubscribe = onThemeChange((effectiveTheme) => {
+    syncBasemapWithTheme(effectiveTheme);
+  });
 
   // SVG hatch patterns for NOAA NHC Genesis polygons
   if (!document.getElementById("noaa-map-patterns")) {

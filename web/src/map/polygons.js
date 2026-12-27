@@ -807,7 +807,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
         <div class="multi-alert-card ${isVerified ? "severe" : "moderate"}"
              data-mouseenter-action="highlightHazardGeometry" data-mouseleave-action="unhighlightHazardGeometry" data-touchstart-action="highlightHazardGeometry" data-hover-arg="${escapeHtml(featId)}">
           <div class="card-top">
-            <span class="badge ${isVerified ? "severe" : "moderate"}" style="background: ${color}; color: var(--bg-black); font-weight: 700;">${isVerified ? "VERIFIED" : "RADAR"}</span>
+            <span class="badge ${isVerified ? "severe" : "moderate"}" style="background: ${color}; color: var(--bg-primary); font-weight: 700;">${isVerified ? "VERIFIED" : "RADAR"}</span>
             <strong class="item-name">🌪️ ${escapeHtml(title)}</strong>
           </div>
           <div class="card-headline">${escapeHtml(props.headline || statusLabel)}</div>

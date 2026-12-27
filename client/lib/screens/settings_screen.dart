@@ -17,6 +17,7 @@ import '../services/database_service.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
 import '../services/settings_store.dart';
+import '../services/theme_controller.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
 import '../widgets/dry_run_check_sheet.dart';
@@ -384,8 +385,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ? const ['Alerts', 'Contacts', 'Feeds', 'Dispatch']
             : const ['Alerts', 'Contacts'];
 
+        final palette = MissionControlTheme.paletteOf(context);
         return Scaffold(
-          backgroundColor: MissionControlTheme.canvas,
+          backgroundColor: palette.canvas,
           body: SafeArea(
             child: Column(
               children: [
@@ -493,20 +495,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildTabSwitcher(List<String> tabs, int activeTab) {
+    final palette = MissionControlTheme.paletteOf(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      decoration: const BoxDecoration(
-        color: MissionControlTheme.canvas,
+      decoration: BoxDecoration(
+        color: palette.canvas,
         border: Border(
-          bottom: BorderSide(color: MissionControlTheme.borderHairline),
+          bottom: BorderSide(color: palette.borderHairline),
         ),
       ),
       child: Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: MissionControlTheme.surfaceCardStitch,
+          color: palette.surfaceCard,
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-          border: Border.all(color: MissionControlTheme.borderHairline),
+          border: Border.all(color: palette.borderHairline),
         ),
         child: Row(
           children: [
@@ -521,14 +524,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 7),
                       decoration: BoxDecoration(
-                        color: activeTab == i
-                            ? MissionControlTheme.primarySoft
-                            : Colors.transparent,
+                        color: activeTab == i ? palette.primarySoft : Colors.transparent,
                         borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                         border: Border.all(
-                          color: activeTab == i
-                              ? MissionControlTheme.primary
-                              : Colors.transparent,
+                          color: activeTab == i ? palette.primary : Colors.transparent,
                         ),
                       ),
                       child: Text(
@@ -539,9 +538,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: activeTab == i ? FontWeight.w700 : FontWeight.w500,
-                          color: activeTab == i
-                              ? MissionControlTheme.onPrimarySoft
-                              : MissionControlTheme.textSecondary,
+                          color: activeTab == i ? palette.onPrimarySoft : palette.textSecondary,
                         ),
                       ),
                     ),
@@ -554,8 +551,110 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildAppearanceCard(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    const options = <({ThemeMode mode, String label, IconData icon, String keySuffix})>[
+      (mode: ThemeMode.system, label: 'System', icon: Icons.brightness_auto, keySuffix: 'system'),
+      (mode: ThemeMode.dark, label: 'Dark', icon: Icons.dark_mode, keySuffix: 'dark'),
+      (mode: ThemeMode.light, label: 'Light', icon: Icons.light_mode, keySuffix: 'light'),
+    ];
+
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.instance.themeModeNotifier,
+      builder: (context, currentMode, _) {
+        return Card(
+          color: palette.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+            side: BorderSide(color: palette.borderHairline),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Appearance',
+                  style: textTheme.titleSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Match OS appearance or lock Mission Control Dark / Daylight Field Light.',
+                  style: textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (var i = 0; i < options.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            key: Key('settings_theme_${options[i].keySuffix}'),
+                            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                            onTap: () => ThemeController.instance.setThemeMode(options[i].mode),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                              decoration: BoxDecoration(
+                                color: currentMode == options[i].mode
+                                    ? palette.primarySoft
+                                    : palette.surface,
+                                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                                border: Border.all(
+                                  color: currentMode == options[i].mode
+                                      ? palette.primary
+                                      : palette.borderStrong,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    options[i].icon,
+                                    size: 16,
+                                    color: currentMode == options[i].mode
+                                        ? palette.onPrimarySoft
+                                        : palette.textSecondary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      options[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: currentMode == options[i].mode
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: currentMode == options[i].mode
+                                            ? palette.onPrimarySoft
+                                            : palette.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildAlertsTab(BuildContext context, AuthUserProfile? user, bool isAdmin) {
     final textTheme = Theme.of(context).textTheme;
+    final palette = MissionControlTheme.paletteOf(context);
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
       children: [
@@ -573,10 +672,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 6),
         Card(
-          color: MissionControlTheme.surfaceCardStitch,
+          color: palette.surfaceCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            side: const BorderSide(color: MissionControlTheme.borderHairline),
+            side: BorderSide(color: palette.borderHairline),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -797,10 +896,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Text("Alert & Delivery Settings", style: textTheme.titleSmall),
         const SizedBox(height: 8),
         Card(
-          color: MissionControlTheme.surfaceCardStitch,
+          color: palette.surfaceCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            side: const BorderSide(color: MissionControlTheme.borderHairline),
+            side: BorderSide(color: palette.borderHairline),
           ),
           child: Column(
             children: [
@@ -958,6 +1057,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+
+        // Appearance (System / Dark / Light)
+        _buildAppearanceCard(context),
         const SizedBox(height: 18),
 
         // Section 3: Stitch Alert Feeds & Rules (12) collapsible cards

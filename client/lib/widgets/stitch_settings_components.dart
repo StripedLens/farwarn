@@ -43,31 +43,32 @@ class StitchStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     final (Color bg, Color border, Color fg) = switch (tone) {
       StitchPillTone.healthy => (
-          MissionControlTheme.healthySoft,
-          MissionControlTheme.healthy,
-          MissionControlTheme.onHealthySoft,
+          palette.healthySoft,
+          palette.healthy,
+          palette.onHealthySoft,
         ),
       StitchPillTone.primary => (
-          MissionControlTheme.primarySoft,
-          MissionControlTheme.primary,
-          MissionControlTheme.onPrimarySoft,
+          palette.primarySoft,
+          palette.primary,
+          palette.onPrimarySoft,
         ),
       StitchPillTone.warning => (
-          MissionControlTheme.urgencyMediumSoft,
-          MissionControlTheme.urgencyMedium,
-          MissionControlTheme.onUrgencyMediumSoft,
+          palette.urgencyMediumSoft,
+          palette.urgencyMedium,
+          palette.onUrgencyMediumSoft,
         ),
       StitchPillTone.error => (
-          MissionControlTheme.urgencyExtremeSoft,
-          MissionControlTheme.urgencyExtreme,
-          MissionControlTheme.onUrgencyExtremeSoft,
+          palette.urgencyExtremeSoft,
+          palette.urgencyExtreme,
+          palette.onUrgencyExtremeSoft,
         ),
       StitchPillTone.neutral => (
-          MissionControlTheme.urgencySubtleSoft,
-          MissionControlTheme.borderStrong,
-          MissionControlTheme.onUrgencySubtleSoft,
+          palette.urgencySubtleSoft,
+          palette.borderStrong,
+          palette.onUrgencySubtleSoft,
         ),
     };
 

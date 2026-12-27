@@ -446,13 +446,13 @@ export function renderStaleFeedStatus(kind, detail = "") {
 
   if (kind === "auth_expired") {
     if (el.dataset) el.dataset.feedState = "auth-expired";
-    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Session expired — live updates paused</span> • <span style="text-decoration: underline; cursor: pointer;" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates." data-stop-propagation="true">Sign in to resume</span>`;
+    el.innerHTML = `<span style="color: var(--accent-red-light); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Session expired — live updates paused</span> • <span style="text-decoration: underline; cursor: pointer;" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates." data-stop-propagation="true">Sign in to resume</span>`;
     return;
   }
 
   if (kind === "forbidden") {
     if (el.dataset) el.dataset.feedState = "forbidden";
-    el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⛔</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span style="color: var(--accent-red-light); font-weight: bold;">⛔</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     return;
   }
 
@@ -494,7 +494,7 @@ export function renderFeedStatusBar(feedStatus) {
     if (lastFeedStatusSignature !== sig) {
       const staleNames = staleEntries.map(([k]) => k.toUpperCase()).join(", ");
       const maxMins = Math.max(...staleEntries.map(([, s]) => s.unreachableMins || 20));
-      el.innerHTML = `<span style="color: var(--accent-red); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+      el.innerHTML = `<span style="color: var(--accent-red-light); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
       lastFeedStatusSignature = sig;
     }
     return;
@@ -589,7 +589,7 @@ export function showFeedDiagnosticsModal() {
     const statusPill = isOk
       ? `<span style="color: var(--accent-green); font-weight: 700;">● Active</span>`
       : isStale
-        ? `<span style="color: var(--accent-red); font-weight: 700;">● Stale${durationTag}</span>`
+        ? `<span style="color: var(--accent-red-light); font-weight: 700;">● Stale${durationTag}</span>`
         : `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: 700;">● Degraded${durationTag}</span>`;
     let notes = "Operational";
     if (!isOk) {

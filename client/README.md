@@ -44,7 +44,7 @@ client/lib/
 ├── theme.dart            # Shared dark Mission Control Material 3 color palette and typography tokens
 ├── models/               # Immutable domain models (alert, alert_fetch_result, alert_tier, catalog, facility, feed_status, group, notification_history, unified_settings)
 ├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
-├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, update_service.dart)
+├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart)
 ├── utils/                # Shared helper utilities (alert_navigation.dart, iana_timezones.dart, notification_formatter.dart, triage_helpers.dart)
 └── widgets/              # Reusable UI components (dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```

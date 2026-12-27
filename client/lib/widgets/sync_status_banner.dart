@@ -8,7 +8,6 @@ import '../screens/settings_screen.dart';
 import '../design_tokens.g.dart';
 import '../theme.dart';
 
-import '../design_tokens.g.dart';
 
 /// Persistent banner displayed when alert telemetry is degraded (upstream feeds
 /// unreachable), stale (cached fallback), or unavailable (sync failed / auth error).

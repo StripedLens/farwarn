@@ -2782,7 +2782,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
         <div class="zone-detail-code-pill" style="color: ${meta.color};">${escapeHtml(code)}</div>
         <div style="font-size: 12.5px; font-weight: 600; color: var(--text-bright); margin-top: 2px;">${escapeHtml(formatted)}</div>
       </div>
-      <button type="button" class="btn-primary" data-action="copy-zone-code" data-zone-code="${escapeHtml(code)}" style="padding: 7px 14px; font-size: 12px; font-weight: 700; background: ${meta.color}; border-color: ${meta.color}; color: var(--bg-black);">
+      <button type="button" class="btn-primary" data-action="copy-zone-code" data-zone-code="${escapeHtml(code)}" style="padding: 7px 14px; font-size: 12px; font-weight: 700; background: ${meta.color}; border-color: ${meta.color}; color: var(--bg-primary);">
         📋 Copy Code
       </button>
     </div>

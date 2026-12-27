@@ -42,8 +42,40 @@
       </span>
     </div>
 
-    <div class="user-menu" id="user-menu">
-      <span style="color: var(--text-dim);">Connecting...</span>
+    <div class="header-right-controls">
+      <div class="theme-selector-wrap" id="theme-selector-wrap">
+        <button
+          type="button"
+          id="btn-theme-toggle"
+          class="btn-theme-toggle"
+          data-click-action="toggleThemeMenu"
+          aria-label="Change theme"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="theme-selector-menu"
+          title="Change theme"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        </button>
+        <div id="theme-selector-menu" class="theme-selector-menu" role="menu" aria-label="Theme appearance" hidden>
+          <button type="button" class="theme-selector-option" role="menuitemradio" aria-checked="true" data-theme-option="system" data-click-action="setThemeMode" data-action-arg="system">
+            <span class="theme-option-icon" aria-hidden="true">🖥️</span>
+            <span class="theme-option-label">System</span>
+          </button>
+          <button type="button" class="theme-selector-option" role="menuitemradio" aria-checked="false" data-theme-option="dark" data-click-action="setThemeMode" data-action-arg="dark">
+            <span class="theme-option-icon" aria-hidden="true">🌙</span>
+            <span class="theme-option-label">Dark</span>
+          </button>
+          <button type="button" class="theme-selector-option" role="menuitemradio" aria-checked="false" data-theme-option="light" data-click-action="setThemeMode" data-action-arg="light">
+            <span class="theme-option-icon" aria-hidden="true">☀️</span>
+            <span class="theme-option-label">Light</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="user-menu" id="user-menu">
+        <span style="color: var(--text-dim);">Connecting...</span>
+      </div>
     </div>
   </header>
 
@@ -290,13 +322,13 @@
         <!-- Section 2: Registered Facility Directory Table -->
         <div class="card">
           <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <span>Registered Facility Directory <span id="zone-resolution-pill" style="display: none; font-size: var(--font-size-xs); font-weight: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9999px; background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);"></span></span>
+            <span>Registered Facility Directory <span id="zone-resolution-pill" style="display: none; font-size: var(--font-size-xs); font-weight: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9999px; background: var(--accent-blue-soft); color: var(--accent-blue-soft-fg); border: 1px solid var(--accent-blue);"></span></span>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <button type="button" class="btn-primary btn-icon-inline" data-click-action="openAddFacilityModal" style="font-weight: 700; padding: 6px 14px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Add Facility</span></button>
               <button type="button" id="btn-toggle-facility-grid" class="btn-secondary btn-icon-inline" data-click-action="toggleFacilityGridEditMode" style="padding: 6px 12px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span></button>
               <button type="button" id="btn-cancel-facility-grid" class="btn-secondary" data-click-action="cancelFacilityGridEditMode" style="display: none; padding: 6px 12px; font-size: 12px;">✕ Cancel</button>
               <button type="button" id="btn-delete-selected-facilities" class="btn-danger btn-icon-inline" data-click-action="deleteSelectedFacilities" style="display: none; padding: 6px 12px; font-size: 12px;" title="Delete all selected facilities"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete Selected (<span id="selected-facilities-count">0</span>)</span></button>
-              <button type="button" class="btn-secondary btn-icon-inline" data-click-action="enrichAllFacilitiesNow" style="padding: 6px 12px; font-size: 12px; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" title="Resolve missing NWS Alert Zones & County codes for all facilities"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Resolve &amp; Enrich Codes</span></button>
+              <button type="button" class="btn-secondary btn-icon-inline" data-click-action="enrichAllFacilitiesNow" style="padding: 6px 12px; font-size: 12px; color: var(--accent-cyan); border-color: rgba(56, 189, 248, 0.4);" title="Resolve missing NWS Alert Zones & County codes for all facilities"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Resolve &amp; Enrich Codes</span></button>
               <input type="file" id="csv-file-input" accept=".csv" style="display: none;" data-change-action="importCsv">
               <button type="button" class="btn-secondary btn-icon-inline" data-click-action="downloadCsvTemplate" style="padding: 6px 10px; font-size: 12px;" title="Download sample CSV import template"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>CSV Template</span></button>
               <button type="button" class="btn-icon-inline" data-click-action="triggerCsvImport" style="padding: 6px 10px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Import CSV</span></button>
@@ -603,7 +635,7 @@
         </form>
       </div>
 
-      <div id="login-error-msg" style="display: none; margin-top: 14px; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: #fca5a5; background: rgba(239, 68, 68, 0.15); border: 1px solid var(--accent-red);"></div>
+      <div id="login-error-msg" style="display: none; margin-top: 14px; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: var(--urgency-extreme-soft-fg); background: var(--urgency-extreme-soft); border: 1px solid var(--accent-red);"></div>
     </div>
   </div>
 
@@ -634,15 +666,15 @@
           <!-- Facility Core Identity -->
           <div class="form-row-grid three-cols" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
             <div class="form-field-group">
-              <label for="fac-id" class="form-label">Facility ID <span class="req-star" style="color: #ef4444;">*</span></label>
+              <label for="fac-id" class="form-label">Facility ID <span class="req-star" style="color: var(--accent-red-light);">*</span></label>
               <input type="text" id="fac-id" placeholder="e.g. FAC-101" required autocomplete="off" style="width: 100%;">
             </div>
             <div class="form-field-group">
-              <label for="fac-name" class="form-label">Facility Name <span class="req-star" style="color: #ef4444;">*</span></label>
+              <label for="fac-name" class="form-label">Facility Name <span class="req-star" style="color: var(--accent-red-light);">*</span></label>
               <input type="text" id="fac-name" placeholder="e.g. Distribution Center Alpha" required autocomplete="off" style="width: 100%;">
             </div>
             <div class="form-field-group">
-              <label for="fac-group" class="form-label">Operational Group <span class="req-star" style="color: #ef4444;">*</span></label>
+              <label for="fac-group" class="form-label">Operational Group <span class="req-star" style="color: var(--accent-red-light);">*</span></label>
               <select id="fac-group" required style="width: 100%;">
                 <option value="" disabled>Select group...</option>
               </select>
@@ -651,7 +683,7 @@
 
           <!-- Address & Location Section -->
           <div class="form-section-divider" style="margin: 14px 0 10px 0; border-bottom: 1px solid var(--bg-border); padding-bottom: 4px;">
-            <span class="form-section-title" style="font-size: 12px; font-weight: 700; color: #60a5fa;">📍 Physical Location &amp; Geocoding</span>
+            <span class="form-section-title" style="font-size: 12px; font-weight: 700; color: var(--accent-blue-light);">📍 Physical Location &amp; Geocoding</span>
           </div>
 
           <!-- Line 1: Street Address, City, State inline -->
@@ -697,7 +729,7 @@
 
           <!-- Line 3: NWS Alert Zones & Operational Codes (Auto-Resolved) -->
           <div class="form-section-divider" style="margin: 12px 0 8px 0; border-bottom: 1px dashed var(--bg-border); padding-bottom: 4px;">
-            <span class="form-section-title" style="font-size: var(--font-size-xs); font-weight: 700; color: #a78bfa;">📡 NWS Alert Zones &amp; Operational Codes <span id="fac-nws-status" style="font-weight: 400; font-size: var(--font-size-xs); color: var(--text-dim);">(auto-resolves from coordinates)</span></span>
+            <span class="form-section-title" style="font-size: var(--font-size-xs); font-weight: 700; color: var(--accent-purple-light);">📡 NWS Alert Zones &amp; Operational Codes <span id="fac-nws-status" style="font-weight: 400; font-size: var(--font-size-xs); color: var(--text-dim);">(auto-resolves from coordinates)</span></span>
           </div>
           <div class="form-row-grid five-cols" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px;">
             <div class="form-field-group">
@@ -788,7 +820,7 @@
       <div class="modal-body" style="padding: 16px 20px;">
         <form id="form-add-group" data-submit-action="submitAddGroupModal" style="display: flex; flex-direction: column; gap: 14px;">
           <input type="hidden" id="add-group-parent-id" value="">
-          <div id="add-group-parent-banner" style="display: none; font-size: 12px; color: #38bdf8; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 8px 12px;">
+          <div id="add-group-parent-banner" style="display: none; font-size: 12px; color: var(--accent-cyan); background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 8px 12px;">
             Subgroup parent: <strong id="add-group-parent-name"></strong>
           </div>
           <div>
@@ -836,7 +868,7 @@
           </div>
         </div>
         <!-- Log viewer terminal -->
-        <div id="diagnostics-log-terminal" style="flex: 1; background: #090d16; border: 1px solid var(--bg-border); border-radius: 6px; padding: 10px; font-family: var(--font-mono); font-size: var(--font-size-xs); overflow-y: auto; color: #94a3b8; display: flex; flex-direction: column; gap: 4px;">
+        <div id="diagnostics-log-terminal" style="flex: 1; background: var(--bg-primary); border: 1px solid var(--bg-border); border-radius: 6px; padding: 10px; font-family: var(--font-mono); font-size: var(--font-size-xs); overflow-y: auto; color: var(--text-muted); display: flex; flex-direction: column; gap: 4px;">
         </div>
       </div>
     </div>
@@ -949,13 +981,13 @@
         <h3 id="import-progress-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
           <span>🚀 Processing &amp; Importing Facilities</span>
         </h3>
-        <span class="badge" id="import-progress-badge" style="background: rgba(59, 130, 246, 0.2); color: #60a5fa;">0%</span>
+        <span class="badge" id="import-progress-badge" style="background: rgba(59, 130, 246, 0.2); color: var(--accent-blue-light);">0%</span>
       </div>
       <div class="modal-body import-progress-container" style="padding: 16px 20px; overflow-y: auto;">
         <!-- Overall Progress Track -->
         <div class="import-progress-step-text" id="import-progress-step-text" style="font-size: 13px; font-weight: 600; color: var(--text-main); margin-bottom: 4px;">Initializing import...</div>
         <div class="import-progress-subtext" id="import-progress-subtext" style="font-size: var(--font-size-xs); color: var(--text-dim); margin-bottom: 8px;"></div>
-        <div class="import-progress-track" style="height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; margin-bottom: 16px;">
+        <div class="import-progress-track" style="height: 8px; background: var(--bg-border-hairline); border-radius: 4px; overflow: hidden; margin-bottom: 16px;">
           <div class="import-progress-fill" id="import-progress-bar-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); transition: width 0.3s ease;"></div>
         </div>
 
@@ -983,7 +1015,7 @@
           </div>
         </div>
 
-        <div id="import-complete-summary" style="display: none; background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 6px; padding: 12px; font-size: 12.5px; color: #86efac;">
+        <div id="import-complete-summary" style="display: none; background: var(--accent-healthy-soft); border: 1px solid var(--accent-healthy); border-radius: 6px; padding: 12px; font-size: 12.5px; color: var(--accent-healthy-soft-fg);">
           ✓ Import complete! All locations successfully registered and mapped.
         </div>
 
@@ -1038,7 +1070,7 @@
   <div id="modal-export-settings" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="export-settings-modal-title">
     <div class="modal-box" style="max-width: 640px; width: 92vw;">
       <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
-        <h3 id="export-settings-modal-title" style="margin: 0; font-size: 16px; color: #60a5fa; display: flex; align-items: center; gap: 8px;">
+        <h3 id="export-settings-modal-title" style="margin: 0; font-size: 16px; color: var(--accent-blue-light); display: flex; align-items: center; gap: 8px;">
           <span>📦 System Backup, Export &amp; Replication</span>
         </h3>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeExportSettingsModal">&times;</button>

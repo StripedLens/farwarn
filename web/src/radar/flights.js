@@ -1231,7 +1231,7 @@ export function buildFlightPopupContent(ac) {
   const spdText = ac.speedKts != null ? `${ac.speedKts} kts (${Math.round(ac.speedKts * 1.15078)} mph)` : "Unknown";
   const trackText = ac.track != null ? `${ac.track}°` : "N/A";
   const squawkHtml = ac.emergency
-    ? `<span style="color: var(--accent-red); font-weight: 700;">🚨 ${escapeHtml(ac.squawk)} (EMERGENCY)</span>`
+    ? `<span style="color: var(--accent-red-light); font-weight: 700;">🚨 ${escapeHtml(ac.squawk)} (EMERGENCY)</span>`
     : escapeHtml(ac.squawk || "1200");
 
   let nearestFacHtml = "";
@@ -1266,7 +1266,7 @@ export function buildFlightPopupContent(ac) {
           <div class="flight-popup-callsign">${escapeHtml(ac.callsign || ac.hex)}</div>
         </div>
         ${ac.military ? '<span class="panel-badge" style="background: rgba(245, 158, 11, 0.2); color: var(--accent-amber); border-color: rgba(245, 158, 11, 0.4);">MILITARY</span>' : ""}
-        ${ac.emergency ? '<span class="panel-badge" style="background: rgba(239, 68, 68, 0.25); color: var(--accent-red); border-color: var(--accent-red);">EMERGENCY</span>' : ""}
+        ${ac.emergency ? '<span class="panel-badge" style="background: rgba(239, 68, 68, 0.25); color: var(--accent-red-light); border-color: var(--accent-red);">EMERGENCY</span>' : ""}
       </div>
       <div class="flight-popup-grid">
         <div>
@@ -1389,7 +1389,7 @@ export function updateFlightPanelUI() {
               <span style="color: ${altColor}; font-size: 12px;">✈️</span>
               <span>${escapeHtml(ac.callsign || ac.hex)}</span>
               ${ac.type ? `<span class="flight-item-type">${escapeHtml(ac.type)}</span>` : ""}
-              ${ac.emergency ? '<span style="color: var(--accent-red); font-weight: 800; font-size: var(--font-size-xs);">🚨 7700</span>' : ""}
+              ${ac.emergency ? '<span style="color: var(--accent-red-light); font-weight: 800; font-size: var(--font-size-xs);">🚨 7700</span>' : ""}
               ${ac.military ? '<span style="color: var(--accent-amber); font-weight: 800; font-size: var(--font-size-xs);">MIL</span>' : ""}
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">

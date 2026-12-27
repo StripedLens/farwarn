@@ -19,6 +19,7 @@ import 'services/alert_profile_service.dart';
 import 'services/auth_service.dart';
 import 'services/push_service.dart';
 import 'services/settings_store.dart';
+import 'services/theme_controller.dart';
 import 'services/update_service.dart';
 import 'services/api_service.dart';
 import 'models/alert.dart';
@@ -30,7 +31,6 @@ import 'widgets/sync_status_banner.dart';
 import 'design_tokens.g.dart';
 import 'theme.dart';
 
-import 'design_tokens.g.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -92,6 +92,13 @@ Future<void> bootstrapApp({
         await (initAlertProfile ?? () => AlertProfileService.instance.initialize(syncFromBackend: false))();
       } catch (e) {
         debugPrint("Alert profile initialization fallback: $e");
+      }
+    }(),
+    () async {
+      try {
+        await ThemeController.instance.initialize();
+      } catch (e) {
+        debugPrint("Theme controller initialization fallback: $e");
       }
     }(),
   ]);
@@ -198,12 +205,19 @@ class _RegionAlertsAppState extends State<RegionAlertsApp> {
       homeWidget = const MainNavigationShell();
     }
 
-    return MaterialApp(
-      navigatorKey: appNavigatorKey,
-      title: 'FarWarn Mission Control',
-      debugShowCheckedModeBanner: false,
-      theme: MissionControlTheme.darkTheme,
-      home: homeWidget,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeController.instance.themeModeNotifier,
+      builder: (context, themeMode, _) {
+        return MaterialApp(
+          navigatorKey: appNavigatorKey,
+          title: 'FarWarn Mission Control',
+          debugShowCheckedModeBanner: false,
+          theme: MissionControlTheme.lightTheme,
+          darkTheme: MissionControlTheme.darkTheme,
+          themeMode: themeMode,
+          home: homeWidget,
+        );
+      },
     );
   }
 }
@@ -578,6 +592,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
     );
 
     if (isWideLayout) {
+      final palette = MissionControlTheme.paletteOf(context);
       return Scaffold(
         body: Row(
           children: [
@@ -585,17 +600,17 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
               selectedIndex: _currentIndex,
               onDestinationSelected: _setCurrentIndex,
               labelType: NavigationRailLabelType.all,
-              backgroundColor: MissionControlTheme.surfaceDark,
-              indicatorColor: MissionControlTheme.accentBlue.withValues(alpha: 0.2),
-              selectedIconTheme: const IconThemeData(color: MissionControlTheme.accentBlue),
-              unselectedIconTheme: const IconThemeData(color: MissionControlTheme.textDim),
-              selectedLabelTextStyle: const TextStyle(
-                color: MissionControlTheme.accentBlue,
+              backgroundColor: palette.surface,
+              indicatorColor: palette.primary.withValues(alpha: 0.2),
+              selectedIconTheme: IconThemeData(color: palette.primary),
+              unselectedIconTheme: IconThemeData(color: palette.textDim),
+              selectedLabelTextStyle: TextStyle(
+                color: palette.primary,
                 fontSize: AppThemeTokens.fontSizeXs,
                 fontWeight: FontWeight.w600,
               ),
-              unselectedLabelTextStyle: const TextStyle(
-                color: MissionControlTheme.textDim,
+              unselectedLabelTextStyle: TextStyle(
+                color: palette.textDim,
                 fontSize: AppThemeTokens.fontSizeXs,
               ),
               destinations: const [
@@ -621,10 +636,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
                 ),
               ],
             ),
-            const VerticalDivider(
+            VerticalDivider(
               width: 1,
               thickness: 1,
-              color: MissionControlTheme.borderDark,
+              color: palette.borderStrong,
             ),
             Expanded(child: content),
           ],

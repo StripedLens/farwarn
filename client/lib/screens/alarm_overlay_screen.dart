@@ -15,7 +15,6 @@ import '../utils/triage_helpers.dart';
 import '../widgets/stitch_alert_card.dart';
 import '../utils/alert_navigation.dart';
 
-import '../design_tokens.g.dart';
 
 class AlarmOverlayScreen extends StatefulWidget {
   static const String routeName = '/alarm-overlay';

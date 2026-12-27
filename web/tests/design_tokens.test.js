@@ -74,16 +74,76 @@ test("design tokens: 12/12 shared dark-theme color parity between web CSS vars a
   assert.equal(dartTokens, generateFlutterTokensDart(tokens));
 });
 
-test("design tokens: textDim and textMuted meet WCAG AA 4.5:1 contrast on all 6 dark surfaces", () => {
-  const dark = loadDesignTokens(ROOT_DIR).colors.dark;
-  const darkSurfaces = ["bgDark", "surfaceDark", "bgSurfaceCard", "surfaceCard", "bgShade", "bgShadeCard"];
-  for (const fgKey of ["textMain", "textMuted", "textDim"]) {
-    for (const bgKey of darkSurfaces) {
-      const ratio = contrastRatio(dark[fgKey].value, dark[bgKey].value);
+test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast across surfaces, solid buttons, and soft pills", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const surfaces = ["bgDark", "surfaceDark", "bgSurfaceCard", "surfaceCard", "bgShade", "bgShadeCard"];
+  const textTiers = ["textMain", "textMuted", "textDim", "urgencySubtle"];
+  const solidButtons = ["accentBlue", "accentBlueHover", "alertRed", "urgencyHigh", "accentHealthy"];
+  const softPillPairs = [
+    ["accentBlueSoftFg", "accentBlueSoft"],
+    ["accentHealthySoftFg", "accentHealthySoft"],
+    ["urgencyExtremeSoftFg", "urgencyExtremeSoft"],
+    ["urgencyHighSoftFg", "urgencyHighSoft"],
+    ["urgencyMediumSoftFg", "urgencyMediumSoft"],
+    ["urgencyLowSoftFg", "urgencyLowSoft"],
+    ["urgencySubtleSoftFg", "urgencySubtleSoft"]
+  ];
+
+  for (const themeName of ["dark", "light"]) {
+    const palette = tokens.colors[themeName];
+    assert.ok(palette, `Missing colors.${themeName} in shared/design-tokens.json`);
+
+    for (const fgKey of textTiers) {
+      for (const bgKey of surfaces) {
+        const ratio = contrastRatio(palette[fgKey].value, palette[bgKey].value);
+        assert.ok(
+          ratio >= 4.5,
+          `[${themeName}] Expected ${fgKey} (${palette[fgKey].value}) on ${bgKey} (${palette[bgKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
+        );
+      }
+    }
+
+    for (const btnKey of solidButtons) {
+      const ratio = contrastRatio("#ffffff", palette[btnKey].value);
       assert.ok(
         ratio >= 4.5,
-        `Expected ${fgKey} (${dark[fgKey].value}) on ${bgKey} (${dark[bgKey].value}) to have contrast >= 4.5:1, got ${ratio.toFixed(2)}:1`
+        `[${themeName}] Expected #ffffff on ${btnKey} (${palette[btnKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
       );
+    }
+
+    for (const [fgKey, bgKey] of softPillPairs) {
+      const ratio = contrastRatio(palette[fgKey].value, palette[bgKey].value);
+      assert.ok(
+        ratio >= 4.5,
+        `[${themeName}] Expected ${fgKey} (${palette[fgKey].value}) on ${bgKey} (${palette[bgKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
+      );
+    }
+  }
+});
+
+test("design tokens: web CSS and Flutter Dart emit dual-theme light and dark blocks", () => {
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
+  const dartTokens = fs.readFileSync(path.join(ROOT_DIR, "client", "lib", "design_tokens.g.dart"), "utf8");
+
+  assert.match(styleCss, /\[data-theme="light"\]\s*\{/);
+  assert.match(styleCss, /\[data-theme="dark"\]\s*\{/);
+  assert.match(styleCss, /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{/);
+  assert.match(dartTokens, /class AppThemeTokens\s*\{/);
+  assert.match(dartTokens, /class AppThemeLightTokens\s*\{/);
+});
+
+test("design tokens: light theme defines every dark color and overlay, and accent text stays readable on light surfaces", () => {
+  const { colors } = loadDesignTokens(ROOT_DIR);
+  assert.deepEqual(Object.keys(colors.light), Object.keys(colors.dark));
+  assert.deepEqual(Object.keys(colors.overlaysLight), Object.keys(colors.overlays));
+
+  const textTokens = Object.keys(colors.light).filter((key) =>
+    /^accent.+Light$|^(accentCyan|textBright|textLight|textSecondaryLight)$/.test(key)
+  );
+  for (const key of textTokens) {
+    for (const bgKey of ["bgDark", "surfaceDark", "bgSurfaceCard"]) {
+      const ratio = contrastRatio(colors.light[key].value, colors.light[bgKey].value);
+      assert.ok(ratio >= 4.5, `[light] ${key} on ${bgKey} must be >= 4.5:1, got ${ratio.toFixed(2)}:1`);
     }
   }
 });
@@ -183,8 +243,8 @@ test("design tokens: static adoption meets >= 95% CSS color/radius, < 10 JS hex 
 
   const { getCssToken, getThemeColor, clearTokenCache } = await import("../src/core/theme-tokens.js");
   clearTokenCache();
-  assert.equal(getCssToken("--accent-blue"), "#3b82f6");
-  assert.equal(getThemeColor("alertRed"), "#ef4444");
+  assert.equal(getCssToken("--accent-blue"), "#2563eb");
+  assert.equal(getThemeColor("alertRed"), "#dc2626");
 });
 
 test("web settings HTML & CSS hygiene: zero inline styles in #view-settings, zero undefined CSS vars, and live responsive accordion selector", () => {
@@ -305,7 +365,7 @@ test("design tokens: emailed HTML gets literal colors because CSS variables are 
   const { inlineCanonicalCssTokens } = await import("../src/core/theme-tokens.js");
   assert.equal(
     inlineCanonicalCssTokens('<p style="color: var(--accent-blue); background: var(--not-a-token)">x</p>'),
-    '<p style="color: #3b82f6; background: var(--not-a-token)">x</p>'
+    '<p style="color: #2563eb; background: var(--not-a-token)">x</p>'
   );
 
   const alertsSrc = fs.readFileSync(path.join(ROOT_DIR, "web", "src", "alerts", "alerts.js"), "utf8");

@@ -12,7 +12,6 @@ import '../utils/alert_navigation.dart';
 import '../utils/triage_helpers.dart';
 import 'stitch_alert_card.dart';
 
-import '../design_tokens.g.dart';
 
 Future<void> showFacilityDetailSheet({
   required BuildContext context,

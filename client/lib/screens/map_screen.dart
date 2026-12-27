@@ -25,7 +25,6 @@ import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
 import 'settings_screen.dart';
 
-import '../design_tokens.g.dart';
 
 enum MapBasemap {
   darkCanvas('Dark Canvas'),
@@ -59,6 +58,10 @@ class MapScreen extends StatefulWidget {
     this.onViewAlertOnMap,
     this.onViewFacilityOnMap,
   });
+
+  static MapBasemap defaultBasemapForBrightness(Brightness brightness) {
+    return brightness == Brightness.light ? MapBasemap.street : MapBasemap.darkCanvas;
+  }
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -120,12 +123,18 @@ class _MapScreenState extends State<MapScreen> {
 
   // Map layers & filters state
   MapBasemap _selectedBasemap = MapBasemap.darkCanvas;
-  bool _basemapTileError = false;
-  int _tileReloadGeneration = 0;
   bool _showExtremeAlerts = true;
   bool _showSevereAlerts = true;
   bool _showModerateOtherAlerts = true;
   bool _threatenedFacilitiesOnly = false;
+  bool _basemapTileError = false;
+  int _tileReloadGeneration = 0;
+  bool _basemapPinnedByUser = false;
+  Brightness? _lastThemeBrightness;
+
+  static MapBasemap defaultBasemapForBrightness(Brightness brightness) {
+    return brightness == Brightness.light ? MapBasemap.street : MapBasemap.darkCanvas;
+  }
 
   AlertFetchResult? get _fetchResult => _alertStore.fetchResult;
   List<HazardAlert> get _alerts => _alertStore.activeAlerts;
@@ -144,7 +153,7 @@ class _MapScreenState extends State<MapScreen> {
       !_showSevereAlerts ||
       !_showModerateOtherAlerts ||
       _threatenedFacilitiesOnly ||
-      _selectedBasemap != MapBasemap.darkCanvas;
+      _selectedBasemap != defaultBasemapForBrightness(_lastThemeBrightness ?? Brightness.dark);
 
   @override
   void initState() {
@@ -168,6 +177,21 @@ class _MapScreenState extends State<MapScreen> {
     }
     if (_ownsAlertStore) {
       _alertStore.refresh();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final brightness = Theme.of(context).brightness;
+    if (_lastThemeBrightness != brightness) {
+      _lastThemeBrightness = brightness;
+      if (!_basemapPinnedByUser) {
+        final desired = defaultBasemapForBrightness(brightness);
+        if (_selectedBasemap != desired) {
+          _selectedBasemap = desired;
+        }
+      }
     }
   }
 
@@ -1030,7 +1054,7 @@ class _MapScreenState extends State<MapScreen> {
                                 child: Text(
                                   'Basemap tiles unavailable',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: AppThemeTokens.fontSizeXs,
                                     fontWeight: FontWeight.w600,
                                     color: MissionControlTheme.textMain,
                                   ),
@@ -1049,7 +1073,7 @@ class _MapScreenState extends State<MapScreen> {
                                 ),
                                 child: const Text(
                                   'Retry',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                                  style: TextStyle(fontSize: AppThemeTokens.fontSizeXs, fontWeight: FontWeight.w700),
                                 ),
                               ),
                             ],
@@ -1290,7 +1314,7 @@ class _MapScreenState extends State<MapScreen> {
           key: const Key('map_status_compact_pill'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: MissionControlTheme.surfaceDark.withValues(alpha: 0.94),
+            color: MissionControlTheme.paletteOf(context).surface.withValues(alpha: 0.94),
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusXxl),
             border: Border.all(color: borderColor),
           ),
@@ -1315,7 +1339,7 @@ class _MapScreenState extends State<MapScreen> {
                   style: TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
                     fontWeight: isDegraded ? FontWeight.w600 : FontWeight.w500,
-                    color: isDegraded ? dotColor : MissionControlTheme.textMain,
+                    color: isDegraded ? dotColor : MissionControlTheme.paletteOf(context).textPrimary,
                   ),
                 ),
               ),
@@ -1329,10 +1353,11 @@ class _MapScreenState extends State<MapScreen> {
       );
     }
 
+    final statusPalette = MissionControlTheme.paletteOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: MissionControlTheme.surfaceDark.withValues(alpha: 0.94),
+        color: statusPalette.surface.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(color: borderColor),
       ),
@@ -1358,7 +1383,7 @@ class _MapScreenState extends State<MapScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: isDegraded ? FontWeight.w600 : FontWeight.normal,
-                    color: isDegraded ? dotColor : MissionControlTheme.textMain,
+                    color: isDegraded ? dotColor : statusPalette.textPrimary,
                   ),
                 ),
               ),
@@ -1480,7 +1505,8 @@ class _MapScreenState extends State<MapScreen> {
                           TextButton(
                             key: const Key('map_filters_reset_button'),
                             onPressed: () => updateMapState(() {
-                              _selectedBasemap = MapBasemap.darkCanvas;
+                              _basemapPinnedByUser = false;
+                              _selectedBasemap = defaultBasemapForBrightness(Theme.of(context).brightness);
                               _showExtremeAlerts = true;
                               _showSevereAlerts = true;
                               _showModerateOtherAlerts = true;
@@ -1491,13 +1517,13 @@ class _MapScreenState extends State<MapScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'BASEMAP',
                       style: TextStyle(
                         fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
-                        color: MissionControlTheme.textMuted,
+                        color: MissionControlTheme.paletteOf(context).textSecondary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1509,25 +1535,28 @@ class _MapScreenState extends State<MapScreen> {
                           key: const Key('basemap_dark_canvas'),
                           label: Text(MapBasemap.darkCanvas.label),
                           selected: _selectedBasemap == MapBasemap.darkCanvas,
-                          onSelected: (_) => updateMapState(
-                            () => _selectedBasemap = MapBasemap.darkCanvas,
-                          ),
+                          onSelected: (_) => updateMapState(() {
+                            _basemapPinnedByUser = true;
+                            _selectedBasemap = MapBasemap.darkCanvas;
+                          }),
                         ),
                         ChoiceChip(
                           key: const Key('basemap_street'),
                           label: Text(MapBasemap.street.label),
                           selected: _selectedBasemap == MapBasemap.street,
-                          onSelected: (_) => updateMapState(
-                            () => _selectedBasemap = MapBasemap.street,
-                          ),
+                          onSelected: (_) => updateMapState(() {
+                            _basemapPinnedByUser = true;
+                            _selectedBasemap = MapBasemap.street;
+                          }),
                         ),
                         ChoiceChip(
                           key: const Key('basemap_satellite_topo'),
                           label: Text(MapBasemap.satelliteTopo.label),
                           selected: _selectedBasemap == MapBasemap.satelliteTopo,
-                          onSelected: (_) => updateMapState(
-                            () => _selectedBasemap = MapBasemap.satelliteTopo,
-                          ),
+                          onSelected: (_) => updateMapState(() {
+                            _basemapPinnedByUser = true;
+                            _selectedBasemap = MapBasemap.satelliteTopo;
+                          }),
                         ),
                       ],
                     ),

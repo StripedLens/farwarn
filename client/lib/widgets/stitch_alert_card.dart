@@ -15,7 +15,6 @@ import '../theme.dart';
 import '../utils/notification_formatter.dart';
 import '../utils/triage_helpers.dart';
 
-import '../design_tokens.g.dart';
 
 /// Maps a feed ID (nws, usgs, nhc, etc.) to a Material icon.
 IconData resolveFeedMaterialIcon(String feedId) {
@@ -181,21 +180,22 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
     final untilTime = formatTimeWithZone(alert.expires);
     final facSummary = _formatFacilitiesSummary();
     final headline = normalizeHeadlineCase(alert.headline ?? alert.areaDesc ?? '');
+    final palette = MissionControlTheme.paletteOf(context);
     final accent = MissionControlTheme.severityUrgencyColor(alert.severity);
     final countdownStyle = MissionControlTheme.monoStyle(
       fontSize: AppThemeTokens.fontSizeXs,
       color: alert.isExtreme
-          ? MissionControlTheme.severitySoftFg(alert.severity)
-          : MissionControlTheme.textSecondary,
+          ? palette.onUrgencyExtremeSoft
+          : palette.textSecondary,
       fontWeight: FontWeight.w600,
     );
 
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: MissionControlTheme.shadeCard,
+        color: palette.shadeCard,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-        border: Border.all(color: MissionControlTheme.borderHairline, width: 1),
+        border: Border.all(color: palette.borderHairline, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(

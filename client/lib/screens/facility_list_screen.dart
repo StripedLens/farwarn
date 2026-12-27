@@ -18,7 +18,6 @@ import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
 
-import '../design_tokens.g.dart';
 
 class FacilityListScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
