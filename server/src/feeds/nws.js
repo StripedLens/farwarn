@@ -539,6 +539,8 @@ export function mergeAlertGeometries(existingGeom, newGeom) {
 const TERMINAL_VTEC_ACTIONS = new Set(["CAN", "EXP", "UPG"]);
 const ACTIVE_VTEC_PRIORITY = ["NEW", "EXT", "EXA", "EXB", "CON", "COR", "ROU"];
 const VTEC_REGEX = /\/O\.([A-Z]+)\.([A-Z]+)\.([A-Z]+)\.([A-Z])\.([0-9]+)\./;
+const ANY_VTEC_REGEX = /\/([A-Z])\.([A-Z]+)\.([A-Z]+)\.([A-Z]+)\.([A-Z])\.([0-9]+)\./;
+const TEST_VTEC_PREFIX_REGEX = /\/T\./i;
 
 function bboxesOverlap(featBbox, fleetBbox) {
   if (!featBbox || !fleetBbox) return false;
@@ -620,7 +622,7 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
     const queryStates = validStates.length > 0 ? validStates : ["SC"];
     const stateQueries = await Promise.allSettled(
       queryStates.map(async (state) => {
-        const url = `https://api.weather.gov/alerts/active?area=${state}`;
+        const url = `https://api.weather.gov/alerts/active?area=${state}&status=actual&message_type=alert,update`;
         const res = await fetchWithTimeout(
           url,
           {
@@ -725,6 +727,14 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
         continue;
       }
 
+      const rawStatus = props.status;
+      if (rawStatus != null) {
+        const normalizedStatus = String(rawStatus).trim().toLowerCase();
+        if (normalizedStatus && normalizedStatus !== "actual") {
+          continue;
+        }
+      }
+
       const rawMessageType = props.messageType;
       if (rawMessageType && String(rawMessageType).trim().toLowerCase() === "cancel") {
         continue;
@@ -736,18 +746,29 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
 
       const vtecList = props.parameters?.VTEC;
       if (Array.isArray(vtecList) && vtecList.length > 0) {
+        let hasTestVtec = false;
         let matchedAnyVtec = false;
-        let hasNonTerminalVtec = false;
+        let hasActiveOperationalVtec = false;
         for (let i = 0; i < vtecList.length; i++) {
-          const m = String(vtecList[i] || "").match(VTEC_REGEX);
-          if (!m) continue;
-          matchedAnyVtec = true;
-          if (!TERMINAL_VTEC_ACTIONS.has(m[1])) {
-            hasNonTerminalVtec = true;
+          const rawVtec = String(vtecList[i] || "");
+          if (TEST_VTEC_PREFIX_REGEX.test(rawVtec)) {
+            hasTestVtec = true;
             break;
           }
+          const m = rawVtec.match(ANY_VTEC_REGEX);
+          if (!m) continue;
+          matchedAnyVtec = true;
+          const productClass = m[1];
+          const action = m[2];
+          if (productClass === "T") {
+            hasTestVtec = true;
+            break;
+          }
+          if (productClass === "O" && !TERMINAL_VTEC_ACTIONS.has(action)) {
+            hasActiveOperationalVtec = true;
+          }
         }
-        if (matchedAnyVtec && !hasNonTerminalVtec) {
+        if (hasTestVtec || (matchedAnyVtec && !hasActiveOperationalVtec)) {
           continue;
         }
       }

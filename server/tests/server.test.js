@@ -7554,6 +7554,167 @@ test("NWS Feeds: fetchNwsActiveAlerts filters out cancellation bulletins from ac
   }
 });
 
+test("NWS Feeds: fetchNwsActiveAlerts passes status=actual and message_type=alert,update on state-level queries", async () => {
+  const origFetch = globalThis.fetch;
+  const requestedUrls = [];
+  try {
+    globalThis.fetch = async (url) => {
+      requestedUrls.push(String(url));
+      return { ok: true, json: async () => ({ features: [] }) };
+    };
+
+    const facilities = [
+      { id: "FAC-1", name: "Aiken", state: "SC", zoneUgc: "SCZ030", lat: 33.5, lon: -81.7 },
+      { id: "FAC-2", name: "Augusta", state: "GA", zoneUgc: "GAZ040", lat: 33.47, lon: -81.97 }
+    ];
+    await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+
+    assert.equal(requestedUrls.length, 2);
+    for (const state of ["SC", "GA"]) {
+      const matchingUrl = requestedUrls.find((u) => u.includes(`area=${state}`));
+      assert.ok(matchingUrl, `Expected state query URL for ${state}`);
+      const parsed = new URL(matchingUrl);
+      assert.equal(parsed.searchParams.get("area"), state);
+      assert.equal(parsed.searchParams.get("status"), "actual");
+      assert.equal(parsed.searchParams.get("message_type"), "alert,update");
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("NWS Feeds: fetchNwsActiveAlerts rejects non-actual statuses and non-operational VTEC codes while keeping Actual alerts", async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    const mockGeojson = {
+      features: [
+        {
+          id: "urn:oid:status-test",
+          properties: {
+            id: "urn:oid:status-test",
+            status: "Test",
+            messageType: "Alert",
+            event: "Required Weekly Test",
+            parameters: {
+              VTEC: ["/T.NEW.KCAE.RW.T.0001.261010T1800Z-261010T1830Z/"]
+            },
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:status-exercise",
+          properties: {
+            id: "urn:oid:status-exercise",
+            status: "Exercise",
+            messageType: "Alert",
+            event: "Tsunami Warning",
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:status-system",
+          properties: {
+            id: "urn:oid:status-system",
+            status: "system",
+            messageType: "Alert",
+            event: "Administrative Message",
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:status-draft",
+          properties: {
+            id: "urn:oid:status-draft",
+            status: "Draft",
+            messageType: "Alert",
+            event: "Tornado Warning",
+            parameters: {
+              VTEC: ["/O.NEW.KCAE.TO.W.0099.261010T1800Z-261010T1830Z/"]
+            },
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:test-vtec-actual-status",
+          properties: {
+            id: "urn:oid:test-vtec-actual-status",
+            status: "Actual",
+            messageType: "Alert",
+            event: "Tornado Warning",
+            parameters: {
+              VTEC: ["/T.NEW.KCAE.TO.W.0002.261010T1800Z-261010T1830Z/"]
+            },
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:mixed-test-vtec",
+          properties: {
+            id: "urn:oid:mixed-test-vtec",
+            status: "Actual",
+            messageType: "Alert",
+            event: "Severe Thunderstorm Warning",
+            parameters: {
+              VTEC: [
+                "/O.NEW.KCAE.SV.W.0051.261010T2150Z-261010T2230Z/",
+                "/T.NEW.KCAE.TO.W.0003.261010T2150Z-261010T2230Z/"
+              ]
+            },
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:experimental-only-vtec",
+          properties: {
+            id: "urn:oid:experimental-only-vtec",
+            status: "Actual",
+            messageType: "Alert",
+            event: "Experimental Wind Advisory",
+            parameters: {
+              VTEC: ["/E.NEW.KCAE.WI.Y.0001.261010T2150Z-261010T2230Z/"]
+            },
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:actual-vtec-valid",
+          properties: {
+            id: "urn:oid:actual-vtec-valid",
+            status: "Actual",
+            messageType: "Update",
+            event: "Severe Thunderstorm Warning",
+            parameters: {
+              VTEC: ["/O.CON.KCAE.SV.W.0055.261010T2150Z-261010T2230Z/"]
+            },
+            geocode: { UGC: ["SCZ030"] }
+          }
+        },
+        {
+          id: "urn:oid:actual-non-vtec-valid",
+          properties: {
+            id: "urn:oid:actual-non-vtec-valid",
+            status: "actual",
+            messageType: "Alert",
+            event: "Special Weather Statement",
+            description: "Strong thunderstorm approaching.",
+            geocode: { UGC: ["SCZ030"] }
+          }
+        }
+      ]
+    };
+    globalThis.fetch = async () => ({ ok: true, json: async () => mockGeojson });
+
+    const facilities = [{ id: "FAC-1", name: "Aiken", state: "SC", zoneUgc: "SCZ030", lat: 33.5, lon: -81.7 }];
+    const { matchedAlerts } = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+
+    assert.equal(matchedAlerts.length, 2, "Only valid Actual alerts (operational VTEC and non-VTEC) must be returned");
+    const ids = matchedAlerts.map((a) => a.rawId).sort();
+    assert.deepEqual(ids, ["urn:oid:actual-non-vtec-valid", "urn:oid:actual-vtec-valid"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("SPC Outlooks: Day 1 convective cycle ID remains rock-solid across 0100Z update crossing midnight UTC", async () => {
   const origFetch = globalThis.fetch;
   // 0100Z update on Oct 11 in UTC (which is 9:00 PM EDT on Oct 10)
