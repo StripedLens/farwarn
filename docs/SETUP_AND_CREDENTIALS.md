@@ -201,8 +201,8 @@ Region Alerts Mission Control includes a resilient, interactive CLI installer ([
 
 ```bash
 # Clone the repository
-git clone https://github.com/theamazingaustin/NWS-Mission-Control-Alerts.git
-cd NWS-Mission-Control-Alerts
+git clone https://github.com/StripedLens/farwarn.git
+cd farwarn
 
 # Install root dependencies
 npm install
@@ -281,7 +281,7 @@ Run the rewrite on a fresh mirror clone and keep a local backup before force-pus
 
 ```bash
 # 1. Create a fresh mirror clone and local backup
-git clone --mirror https://github.com/theamazingaustin/NWS-Mission-Control-Alerts.git nws-mirror.git
+git clone --mirror https://github.com/<OWNER>/<REPO>.git nws-mirror.git
 cp -a nws-mirror.git nws-mirror-backup.git
 cd nws-mirror.git
 
@@ -295,7 +295,7 @@ git-filter-repo --invert-paths \
   --path client/ios/Flutter/ephemeral/flutter_native_integration.env
 
 # 3. Re-add the origin remote (git-filter-repo removes it as a safety measure)
-git remote add origin https://github.com/theamazingaustin/NWS-Mission-Control-Alerts.git
+git remote add origin https://github.com/<OWNER>/<REPO>.git
 
 # 4. Prune merged stale origin/stitch/* branches that still anchor pre-rewrite commits,
 #    then force-push rewritten main and affected release tags (v2.0.106 through v2.0.109)
@@ -310,7 +310,7 @@ After force-pushing, delete any remaining stale remote branches referencing pre-
 Verify on a fresh clone that zero historical blobs for the purged paths remain reachable and that Gitleaks and the repository scanner pass cleanly:
 
 ```bash
-git clone https://github.com/theamazingaustin/NWS-Mission-Control-Alerts.git nws-verify
+git clone https://github.com/<OWNER>/<REPO>.git nws-verify
 cd nws-verify
 
 # Must output zero matching lines

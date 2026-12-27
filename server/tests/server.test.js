@@ -4233,6 +4233,7 @@ test("Batch Dispatch: worker.scheduled batches active alerts into combined dispa
     await mem.put(
       "SYSTEM_CONFIG",
       JSON.stringify({
+        quietHours: { enabled: false },
         channels: {
           telegram: { enabled: true }
         },
@@ -6528,6 +6529,7 @@ test("Alert Lifecycle: classifies early drops as 'cancelled' vs natural drops as
       "SYSTEM_CONFIG",
       JSON.stringify({
         notifyOnAlertEnded: true,
+        quietHours: { enabled: false },
         channels: { telegram: { enabled: true } },
         feeds: {
           nws: { enabled: true },
@@ -7308,6 +7310,7 @@ test("Alert Lifecycle: partial group all-clear only announces truly cleared faci
       "SYSTEM_CONFIG",
       JSON.stringify({
         notifyOnAlertEnded: true,
+        quietHours: { enabled: false },
         channels: { telegram: { enabled: true } },
         feeds: {
           nws: { enabled: true },
@@ -9918,6 +9921,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
       prefs: {
         notifyOnAlertEnded: true,
         feeds: { nws: { enabled: true } },
+        quietHours: { enabled: false },
         channels: {
           push: { enabled: false },
           telegram: { enabled: false },
@@ -9938,6 +9942,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
       prefs: {
         notifyOnAlertEnded: true,
         feeds: { nws: { enabled: false } },
+        quietHours: { enabled: false },
         channels: {
           push: { enabled: false },
           telegram: { enabled: false },
@@ -9958,6 +9963,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
       prefs: {
         notifyOnAlertEnded: true,
         feeds: { nws: { enabled: true } },
+        quietHours: { enabled: false },
         channels: {
           push: { enabled: false },
           telegram: { enabled: false },
@@ -10081,6 +10087,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
       prefs: {
         notifyOnAlertEnded: true,
         feeds: { nws: { enabled: false } },
+        quietHours: { enabled: false },
         channels: {
           push: { enabled: false },
           telegram: { enabled: false },
@@ -13670,6 +13677,7 @@ test("Outbound Security: all four dynamic loopback paths fail safely with zero c
       "SYSTEM_CONFIG",
       JSON.stringify({
         ipaws: { enabled: true, includeOpenFema: false, feedUrl: `http://127.0.0.1:${httpV4Port}/ipaws-marker` },
+        quietHours: { enabled: false },
         channels: {
           signal: {
             enabled: true,
@@ -14925,6 +14933,7 @@ test("Legacy Single-Tenant Dispatch: prefetches missing ALERT_RECORD keys and fl
         ndbc: { enabled: false },
         gdelt: { enabled: false }
       },
+      quietHours: { enabled: false },
       channels: {
         push: { enabled: false },
         telegram: { enabled: false },
@@ -20453,7 +20462,7 @@ test("Mobile release endpoints: /api/mobile/download is removed and /api/mobile/
               id: 987654,
               name: "region-alerts-v2.1.0.apk",
               browser_download_url:
-                "https://github.com/theamazingaustin/NWS-Mission-Control-Alerts/releases/download/v2.1.0/region-alerts-v2.1.0.apk"
+                "https://github.com/StripedLens/farwarn/releases/download/v2.1.0/region-alerts-v2.1.0.apk"
             }
           ]
         }),
@@ -20470,7 +20479,7 @@ test("Mobile release endpoints: /api/mobile/download is removed and /api/mobile/
     const envWithToken = {
       HAZARD_STORAGE: mem,
       ADMIN_API_KEY: "test_admin_key_mobile",
-      GITHUB_REPO: "theamazingaustin/NWS-Mission-Control-Alerts",
+      GITHUB_REPO: "StripedLens/farwarn",
       GITHUB_TOKEN: "ghp_should_not_be_used"
     };
 
@@ -20506,16 +20515,13 @@ test("Mobile release endpoints: /api/mobile/download is removed and /api/mobile/
     assert.equal(versionBody.version, "2.1.0");
     assert.equal(
       versionBody.downloadUrl,
-      "https://github.com/theamazingaustin/NWS-Mission-Control-Alerts/releases/download/v2.1.0/region-alerts-v2.1.0.apk"
+      "https://github.com/StripedLens/farwarn/releases/download/v2.1.0/region-alerts-v2.1.0.apk"
     );
     assert.equal(versionBody.releaseNotes, "Public release notes");
     assert.equal(versionBody.publishedAt, "2026-10-15T12:00:00Z");
 
     assert.equal(fetchCalls.length, 1);
-    assert.equal(
-      fetchCalls[0].url,
-      "https://api.github.com/repos/theamazingaustin/NWS-Mission-Control-Alerts/releases/latest"
-    );
+    assert.equal(fetchCalls[0].url, "https://api.github.com/repos/StripedLens/farwarn/releases/latest");
     const headerKeys = Object.keys(fetchCalls[0].headers).map((k) => k.toLowerCase());
     assert.equal(
       headerKeys.includes("authorization"),
@@ -20691,6 +20697,7 @@ test("Cloudflare Queues Producer & Consumer: scheduled() enqueues per-user jobs 
         role: "user",
         status: "approved",
         prefs: {
+          quietHours: { enabled: false },
           channels: { email: { enabled: true, recipients: "alice.q@test.com" } },
           feeds: { nws: { enabled: true } }
         }
@@ -20701,6 +20708,7 @@ test("Cloudflare Queues Producer & Consumer: scheduled() enqueues per-user jobs 
         role: "user",
         status: "approved",
         prefs: {
+          quietHours: { enabled: false },
           channels: { email: { enabled: true, recipients: "bob.q@test.com" } },
           feeds: { nws: { enabled: false } }
         }
@@ -23372,7 +23380,7 @@ test("Outbound timeouts: FETCH_TIMEOUTS defines proportionate budgets and /api/m
   const env = {
     HAZARD_STORAGE: mem,
     ADMIN_API_KEY: "timeout-admin-key",
-    GITHUB_REPO: "theamazingaustin/NWS-Mission-Control-Alerts",
+    GITHUB_REPO: "StripedLens/farwarn",
     CLOUDFLARE_API_TOKEN: "cf-test-token",
     CLOUDFLARE_ACCOUNT_ID: "cf-test-account"
   };

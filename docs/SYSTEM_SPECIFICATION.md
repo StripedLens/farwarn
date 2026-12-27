@@ -153,7 +153,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | `SIGNAL_API_TOKEN` | String | Secret / Env | **HIGH** | API authorization bearer token for Signal gateway. |
 | `CLOUDFLARE_ACCOUNT_ID` | String | Secret | **MEDIUM** | Cloudflare account ID for live GraphQL KV/Workers usage telemetry (`/api/telemetry/stats`). |
 | `CLOUDFLARE_API_TOKEN` | String | Secret | **CRITICAL** | Least-privilege Cloudflare API token (`Account Analytics: Read`) for live GraphQL usage telemetry. |
-| `GITHUB_REPO` | String | `wrangler.toml` [vars] / Env | **LOW** | GitHub repository (`owner/repo`) queried for mobile APK release metadata. Default: `theamazingaustin/NWS-Mission-Control-Alerts`. |
+| `GITHUB_REPO` | String | `wrangler.toml` [vars] / Env | **LOW** | GitHub repository (`owner/repo`) queried for mobile APK release metadata. Default: `StripedLens/farwarn`. |
 | `ANDROID_APP_PACKAGE` | String | `wrangler.toml` [vars] / Env | **LOW** | Android application package name served at `/.well-known/assetlinks.json`. Default: `com.stripedlens.farwarn`. |
 | `ANDROID_APP_SHA256_FINGERPRINTS` | String | `wrangler.toml` [vars] / Env | **LOW** | Comma-separated SHA-256 signing certificate fingerprints for Android Digital Asset Links. |
 | `DEVICE_TEST_CONCURRENCY` | Number | `wrangler.toml` [vars] / Env | **LOW** | Max concurrent FCM test push requests per `/api/devices/test` call. Default: `5`. |
@@ -1123,8 +1123,8 @@ interface NormalizedHazardAlert {
 
 #### Step 1: Clone Repository & Install Tooling
 ```bash
-git clone https://github.com/theamazingaustin/NWS-Mission-Control-Alerts.git
-cd NWS-Mission-Control-Alerts
+git clone https://github.com/StripedLens/farwarn.git
+cd farwarn
 npm install
 ```
 
@@ -1235,7 +1235,7 @@ When deployed via Docker or Node.js standalone, the entire state (facilities, gr
   `scripts/backup-sqlite.mjs` writes to a temporary file in the target directory, verifies `PRAGMA integrity_check`, and atomically renames the snapshot into place, so overwriting a fixed filename such as `/app/data/nightly_backup.db` is safe. Because `docker-compose.yml` bind-mounts host `./data` to container `/app/data`, copy the snapshot from `./data/nightly_backup.db` on the host:
   ```bash
   # Add to host crontab (runs at 02:00 UTC daily from the repository directory)
-  0 2 * * * cd /path/to/NWS-Mission-Control-Alerts && docker exec region_alerts_mission_control node scripts/backup-sqlite.mjs /app/data/nightly_backup.db && cp ./data/nightly_backup.db /mnt/secure_backup/nightly_backup_$(date +\%Y\%m\%d).db
+  0 2 * * * cd /path/to/farwarn && docker exec region_alerts_mission_control node scripts/backup-sqlite.mjs /app/data/nightly_backup.db && cp ./data/nightly_backup.db /mnt/secure_backup/nightly_backup_$(date +\%Y\%m\%d).db
   ```
 * **Full Disaster Restore:**
   To restore a replacement Docker or standalone instance:

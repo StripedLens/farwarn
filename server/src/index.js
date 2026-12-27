@@ -1605,7 +1605,7 @@ export default {
           }
           // Fallback: check latest public GitHub Release for an .apk asset
           try {
-            const ghRepo = env.GITHUB_REPO || "theamazingaustin/NWS-Mission-Control-Alerts";
+            const ghRepo = env.GITHUB_REPO || "StripedLens/farwarn";
             const ghHeaders = {
               "User-Agent": "RegionAlertsMissionControl/2.0",
               Accept: "application/vnd.github+json"

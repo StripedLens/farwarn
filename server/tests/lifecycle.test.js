@@ -806,6 +806,7 @@ test("worker.queue: total channel failure on all-clear skips status resolved wri
         role: "user",
         status: "approved",
         prefs: {
+          quietHours: { enabled: false },
           channels: { email: { enabled: true, recipients: "ac@example.com" } },
           feeds: { nws: { enabled: true } }
         }

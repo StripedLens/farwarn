@@ -192,7 +192,7 @@ Checks the latest available mobile APK release metadata. Checks `config.mobileRe
 {
   "version": "2.0.2",
   "buildNumber": 3,
-  "downloadUrl": "https://github.com/theamazingaustin/NWS-Mission-Control-Alerts/releases/download/v2.0.2/region-alerts.apk",
+  "downloadUrl": "https://github.com/StripedLens/farwarn/releases/download/v2.0.2/region-alerts.apk",
   "releaseNotes": "...",
   "publishedAt": "2026-10-10T18:00:00Z"
 }

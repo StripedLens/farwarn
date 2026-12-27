@@ -26,8 +26,8 @@ flowchart LR
 ## 🚀 Quickstart
 
 ```bash
-git clone https://github.com/theamazingaustin/NWS-Mission-Control-Alerts.git
-cd NWS-Mission-Control-Alerts
+git clone https://github.com/StripedLens/farwarn.git
+cd farwarn
 npm install
 ```
 
