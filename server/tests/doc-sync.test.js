@@ -1611,6 +1611,62 @@ test("Doc-Sync: docs/pipeline_explorer.html node metadata matches server/src/pip
   assert.deepEqual(errors, [], `Pipeline Explorer HTML metadata mismatches found:\n${errors.join("\n")}`);
 });
 
+test("Doc-Sync: docs/pipeline_explorer.html maintains responsive layout, auto-fit, collapsible legend, and >=12px text", () => {
+  const docs = loadRepoDocs();
+  const html = docs["docs/pipeline_explorer.html"];
+  assert.ok(html, "Expected docs/pipeline_explorer.html to be loaded");
+
+  // 1. Responsive @media breakpoints for tablet and mobile
+  assert.match(html, /@media\s*\(\s*max-width:\s*1024px\s*\)/, "Missing <= 1024px responsive media query");
+  assert.match(html, /@media\s*\(\s*max-width:\s*640px\s*\)/, "Missing <= 640px responsive media query");
+
+  // 2. Detail drawer uses fixed positioning + transform instead of off-screen negative right offset
+  assert.doesNotMatch(html, /right:\s*-440px/, "Detail drawer must not use off-screen right: -440px");
+  assert.match(html, /#detail-drawer\s*\{[\s\S]*?position:\s*fixed;/, "Detail drawer must use position: fixed");
+  assert.match(
+    html,
+    /#detail-drawer\s*\{[\s\S]*?transform:\s*translateX\(100%\)/,
+    "Detail drawer must hide via translateX(100%)"
+  );
+
+  // 3. Auto-fit viewport scaling and touch/pinch handlers
+  assert.match(html, /function\s+fitToViewport\s*\(/, "Missing fitToViewport() auto-scaling helper");
+  assert.match(html, /addEventListener\(\s*["']touchstart["']/, "Missing touch pan/pinch handler");
+  assert.match(html, /addEventListener\(\s*["']resize["']/, "Missing debounced resize handler");
+
+  // 4. Collapsible Stage Legend collapsed by default with CSP-safe addEventListener
+  assert.match(
+    html,
+    /id="btn-stage-legend"[^>]*aria-expanded="false"/,
+    "Stage Legend toggle button must default to aria-expanded='false'"
+  );
+  assert.match(html, /id="stage-legend-popover"[^>]*hidden/, "Stage Legend popover must be hidden by default");
+  assert.match(
+    html,
+    /getElementById\("btn-stage-legend"\)\?\.addEventListener\("click"/,
+    "Stage Legend must use addEventListener"
+  );
+
+  // 5. SVG clipPath and native title tooltips for badge collision prevention
+  assert.match(
+    html,
+    /createElementNS\([^)]+,\s*"clipPath"\)/,
+    "SVG nodes must use <clipPath> to prevent badge collisions"
+  );
+  assert.match(html, /createElementNS\([^)]+,\s*"title"\)/, "SVG nodes must include native <title> tooltips");
+
+  // 6. No sub-12px font-size declarations in CSS, inline styles, or SVG attributes
+  const sub12Matches = [];
+  const fontSizeRe = /font-size(?:\s*:\s*|"[^"]*"\s*,\s*")(\d+(?:\.\d+)?)px/gi;
+  for (const m of html.matchAll(fontSizeRe)) {
+    const px = Number.parseFloat(m[1]);
+    if (Number.isFinite(px) && px < 12) {
+      sub12Matches.push(m[0]);
+    }
+  }
+  assert.deepEqual(sub12Matches, [], `Found sub-12px font-size declarations: ${sub12Matches.join(", ")}`);
+});
+
 test("Doc-Sync: no file:// URLs or broken relative markdown links exist in docs/ or README.md", () => {
   const docs = loadRepoDocs();
   const markdownDocs = Object.fromEntries(Object.entries(docs).filter(([relPath]) => relPath.endsWith(".md")));
