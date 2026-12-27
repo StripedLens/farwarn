@@ -485,6 +485,7 @@ async function nodePinnedRequest(url, options, timeoutMs) {
  * Executes an outbound HTTP fetch bounded by a per-request timeout signal while pinning
  * Node.js socket connections to pre-validated IP addresses via a custom `lookup` callback.
  * Preserves `redirect: "error"` semantics and SNI TLS certificate verification.
+ * Fails closed in Node.js when `options.lookup` is omitted and `globalThis.fetch` is native.
  * Falls back to `fetchWithTimeout` on non-Node runtimes or when `globalThis.fetch` is mocked.
  */
 export async function fetchPinnedWithTimeout(url, options = {}, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS) {
@@ -493,7 +494,10 @@ export async function fetchPinnedWithTimeout(url, options = {}, timeoutMs = DEFA
   const isNodeRuntime = typeof process !== "undefined" && Boolean(process.versions?.node);
   const isCustomFetch = typeof globalThis.fetch === "function" && globalThis.fetch !== NATIVE_FETCH;
 
-  if (isNodeRuntime && typeof lookup === "function" && !isCustomFetch) {
+  if (isNodeRuntime && !isCustomFetch) {
+    if (typeof lookup !== "function") {
+      throw new TypeError("fetchPinnedWithTimeout requires a pinned lookup callback in Node.js.");
+    }
     return await nodePinnedRequest(url, { ...restOptions, lookup }, effectiveTimeoutMs);
   }
 
