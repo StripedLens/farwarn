@@ -15,9 +15,23 @@ import {
 installFlightsTestGlobals();
 
 const { state } = await import("../src/core/state.js");
-const { matchWildcard, matchAircraftField, getFilteredFlights, getFilteredAndSortedFlights } = await import(
-  "../src/radar/flights.js"
-);
+const {
+  normalizeBrowserAdsbRecord,
+  createFlightCanvasLayer,
+  shouldPollLiveFlights,
+  enableFlightTrackingLayer,
+  disableFlightTrackingLayer,
+  onFlightMapMoveEnd,
+  toggleFlightShowAll,
+  setFlightTextFilter,
+  toggleFlightEmergencyFilter,
+  addFlightFilterChip,
+  stopFlightRefresh,
+  matchWildcard,
+  matchAircraftField,
+  getFilteredFlights,
+  getFilteredAndSortedFlights
+} = await import("../src/radar/flights.js");
 
 const fState = state.flights;
 
@@ -337,5 +351,254 @@ test("memoized getFilteredFlights preserves cached array identity across steady-
       const res = getFilteredFlights();
       assert.strictEqual(res, firstResult);
     }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 7. normalizeBrowserAdsbRecord registration alignment & defensive matching
+// ---------------------------------------------------------------------------
+test("normalizeBrowserAdsbRecord sets uppercase registration and matches reg/any filters", () => {
+  const normalized = normalizeBrowserAdsbRecord({
+    hex: "a1b2c3",
+    flight: "DAL123 ",
+    r: " n123dl ",
+    t: "B738",
+    lat: 33.64,
+    lon: -84.42,
+    alt_baro: 34000,
+    gs: 450,
+    track: 90,
+    squawk: "1200"
+  });
+
+  assert.ok(normalized);
+  assert.equal(normalized.registration, "N123DL");
+  assert.equal(normalized.reg, undefined);
+  assert.equal(matchAircraftField(normalized, "reg", "N123DL"), true);
+  assert.equal(matchAircraftField(normalized, "reg", "n123*"), true);
+  assert.equal(matchAircraftField(normalized, "any", "N123DL"), true);
+
+  // Defensive fallback for legacy objects that still carry `reg` instead of `registration`
+  const legacyAc = { hex: "A99999", callsign: "UAL1", reg: "N999UA" };
+  assert.equal(matchAircraftField(legacyAc, "reg", "N999UA"), true);
+  assert.equal(matchAircraftField(legacyAc, "reg", "N999*"), true);
+  assert.equal(matchAircraftField(legacyAc, "any", "N999UA"), true);
+});
+
+// ---------------------------------------------------------------------------
+// 8. Wide-zoom polling gating (shouldPollLiveFlights) and fetch resumption
+// ---------------------------------------------------------------------------
+test("shouldPollLiveFlights suppresses polling below zoom 8 without active criteria and allows with zoom >= 8 or filters", () => {
+  resetFlightState();
+  state.mapInstance.getZoom = () => 6;
+
+  // Zoom < 8 and no active display criteria -> false
+  assert.equal(shouldPollLiveFlights(), false);
+
+  // Active searchChips at wide zoom -> true
+  fState.searchChips = [{ id: "c1", field: "reg", value: "N123DL" }];
+  assert.equal(shouldPollLiveFlights(), true);
+  fState.searchChips = [];
+
+  // Active textFilter at wide zoom -> true (whitespace-only stays false)
+  fState.textFilter = "   ";
+  assert.equal(shouldPollLiveFlights(), false);
+  fState.textFilter = "DAL";
+  assert.equal(shouldPollLiveFlights(), true);
+  fState.textFilter = "";
+
+  // Preset toggles at wide zoom -> true
+  for (const key of ["emergencyOnly", "militaryOnly", "airborneOnly", "groundOnly"]) {
+    fState[key] = true;
+    assert.equal(shouldPollLiveFlights(), true, `Expected polling enabled when ${key}=true`);
+    fState[key] = false;
+  }
+
+  // showAll at wide zoom -> true
+  fState.showAll = true;
+  assert.equal(shouldPollLiveFlights(), true);
+  fState.showAll = false;
+
+  // Zoom >= 8 -> true even without filters
+  state.mapInstance.getZoom = () => 8;
+  assert.equal(shouldPollLiveFlights(), true);
+});
+
+test("wide-zoom polling skips automatic fetches and resumes when showAll or a filter is activated on empty/stale data", async () => {
+  resetFlightState([]);
+  fState.lastFetched = null;
+  fState.loading = false;
+  fState.autoRefresh = false;
+
+  let currentZoom = 5;
+  const mockFlightsGroup = {
+    hasLayer: () => false,
+    addLayer: () => {},
+    clearLayers: () => {}
+  };
+  state.layerGroups.flights = mockFlightsGroup;
+  state.mapInstance = {
+    _center: { lat: 33.64, lng: -84.42 },
+    getCenter() {
+      return this._center;
+    },
+    getZoom() {
+      return currentZoom;
+    },
+    hasLayer(layer) {
+      return layer === mockFlightsGroup;
+    },
+    on() {},
+    off() {},
+    closePopup() {}
+  };
+
+  const origFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return {
+      ok: true,
+      async json() {
+        return {
+          ac: [{ hex: "a10001", flight: "DAL123", r: "n123dl", lat: 33.64, lon: -84.42, alt_baro: 30000 }]
+        };
+      }
+    };
+  };
+
+  try {
+    // Enabling layer at zoom 5 with no filters must not trigger a fetch
+    enableFlightTrackingLayer();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(fetchCalls, 0, "enableFlightTrackingLayer should skip fetch at zoom < 8 with no criteria");
+
+    // Panning at zoom 5 with no filters must not trigger a fetch after debounce
+    onFlightMapMoveEnd();
+    await new Promise((r) => setTimeout(r, 450));
+    assert.equal(fetchCalls, 0, "onFlightMapMoveEnd should skip fetch at zoom < 8 with no criteria");
+
+    // Adding a text filter while data is empty at zoom 5 triggers a fetch
+    setFlightTextFilter("N123DL");
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(fetchCalls, 1, "setFlightTextFilter should fetch when data is empty");
+    assert.equal(fState.data.length, 1);
+    assert.equal(fState.data[0].registration, "N123DL");
+
+    // Enabling emergency preset while data is fresh does NOT double-fetch
+    toggleFlightEmergencyFilter();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(fetchCalls, 1, "fresh data should not trigger redundant fetch on preset toggle");
+
+    // Marking data stale and re-enabling showAll at zoom >= 8 triggers a fetch
+    fState.emergencyOnly = false;
+    fState.textFilter = "";
+    fState.lastFetched = new Date(Date.now() - 30000);
+    currentZoom = 9;
+    toggleFlightShowAll(true);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(fetchCalls, 2, "toggleFlightShowAll(true) should fetch when data is stale");
+
+    // Adding a wildcard chip while data is stale triggers a fetch
+    fState.lastFetched = new Date(Date.now() - 30000);
+    addFlightFilterChip("reg", "N123*");
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(fetchCalls, 3, "addFlightFilterChip should fetch when data is stale");
+  } finally {
+    stopFlightRefresh();
+    disableFlightTrackingLayer();
+    globalThis.fetch = origFetch;
+    state.layerGroups.flights = null;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 9. FlightCanvasLayer dedicated flightsPane at z-index 470
+// ---------------------------------------------------------------------------
+test("FlightCanvasLayer.onAdd lazily creates flightsPane at z-index 470 with pointerEvents none and reuses existing pane", () => {
+  const origL = globalThis.L;
+  const origFlightsGroup = state.layerGroups.flights;
+  state.layerGroups.flights = null;
+
+  globalThis.L = {
+    Layer: {
+      extend(proto) {
+        function MockLayer() {}
+        Object.assign(MockLayer.prototype, proto);
+        return MockLayer;
+      }
+    },
+    DomUtil: {
+      create(tag, className) {
+        return {
+          tagName: tag.toUpperCase(),
+          className,
+          style: {},
+          parentNode: null,
+          getContext() {
+            return null;
+          }
+        };
+      }
+    }
+  };
+
+  try {
+    const panes = new Map();
+    const createdPaneNames = [];
+    const makePaneEl = () => ({
+      style: {},
+      children: [],
+      appendChild(child) {
+        child.parentNode = this;
+        this.children.push(child);
+      },
+      removeChild(child) {
+        child.parentNode = null;
+        this.children = this.children.filter((c) => c !== child);
+      }
+    });
+    panes.set("overlayPane", makePaneEl());
+
+    const mockMap = {
+      getPane(name) {
+        return panes.get(name);
+      },
+      createPane(name) {
+        createdPaneNames.push(name);
+        const el = makePaneEl();
+        panes.set(name, el);
+        return el;
+      },
+      on() {},
+      off() {}
+    };
+
+    // Case 1: flightsPane does not exist yet -> lazily created at z-index 470, pointerEvents none
+    const layer = createFlightCanvasLayer();
+    assert.ok(layer);
+    layer.onAdd(mockMap);
+
+    assert.deepEqual(createdPaneNames, ["flightsPane"]);
+    const flightsPane = panes.get("flightsPane");
+    assert.ok(flightsPane);
+    assert.equal(flightsPane.style.zIndex, "470");
+    assert.equal(flightsPane.style.pointerEvents, "none");
+    assert.equal(flightsPane.children.length, 1);
+    assert.strictEqual(flightsPane.children[0], layer._canvas);
+    assert.equal(layer._canvas.style.zIndex, undefined, "canvas should not set ineffective inline zIndex");
+    assert.equal(panes.get("overlayPane").children.length, 0);
+
+    layer.onRemove(mockMap);
+    assert.equal(flightsPane.children.length, 0);
+
+    // Case 2: flightsPane already exists -> reused without calling createPane again
+    layer.onAdd(mockMap);
+    assert.deepEqual(createdPaneNames, ["flightsPane"]);
+    assert.equal(flightsPane.children.length, 1);
+    layer.onRemove(mockMap);
+  } finally {
+    globalThis.L = origL;
+    state.layerGroups.flights = origFlightsGroup;
   }
 });

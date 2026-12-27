@@ -13,10 +13,10 @@ class MockClassList {
     this._set = new Set();
   }
   add(...cls) {
-    cls.forEach((c) => c && this._set.add(c));
+    for (const c of cls) if (c) this._set.add(c);
   }
   remove(...cls) {
-    cls.forEach((c) => c && this._set.delete(c));
+    for (const c of cls) if (c) this._set.delete(c);
   }
   contains(c) {
     return this._set.has(c);
@@ -515,7 +515,7 @@ test("getViewportLonOffsets and renderViewportAlerts limit world copies to [0] i
 
   // Inside [-180, 180]: only 1 L.geoJSON layer per alert
   const conusAlert = makeAlertFeature("conus-1", 34.0, -84.0);
-  const vpGroup = resetTestEnv([conusAlert]);
+  resetTestEnv([conusAlert]);
   await renderViewportAlerts();
   assert.equal(geoJsonCreateCount, 1, "CONUS viewport should build only 1 GeoJSON layer (offset 0)");
   assert.equal(viewportAlertRegistry.get("conus-1").lonOffsetsKey, "0");

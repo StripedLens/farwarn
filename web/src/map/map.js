@@ -2582,6 +2582,14 @@ export function initMap() {
     verifiedPane.style.zIndex = "460";
   }
 
+  // Dedicated pane for Live Flights canvas so aircraft render above tornado overlays (450/460)
+  // while remaining below facility markers (650) and passing pointer events through
+  if (!map.getPane("flightsPane")) {
+    const flightsPane = map.createPane("flightsPane");
+    flightsPane.style.zIndex = "470";
+    flightsPane.style.pointerEvents = "none";
+  }
+
   // Dedicated top-level pane for Facility location dots so they remain strictly ABOVE all other dot/polygon layers
   if (!map.getPane("facilityPane")) {
     const facPane = map.createPane("facilityPane");
