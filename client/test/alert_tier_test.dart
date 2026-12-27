@@ -58,7 +58,10 @@ void main() {
 
     test('falls back to category default when no event override exists', () {
       final profile = MobileAlertProfile.defaults();
-      final spc = _makeAlert(event: 'Severe Weather Outlook: Slight Risk (Level 2/5)', sourceFeed: 'spc', riskCode: 'SLGT');
+      final spc = _makeAlert(
+          event: 'Severe Weather Outlook: Slight Risk (Level 2/5)',
+          sourceFeed: 'spc',
+          riskCode: 'SLGT');
       final resolved = profile.resolveForAlert(spc);
       expect(resolved.tierKey, AlertTierKey.standard);
     });
@@ -66,7 +69,10 @@ void main() {
     test('respects Off tier suppression', () {
       final base = MobileAlertProfile.defaults();
       final profile = base.copyWith(
-        eventOverrides: {...base.eventOverrides, 'nws:Wind Advisory': AlertTierKey.off},
+        eventOverrides: {
+          ...base.eventOverrides,
+          'nws:Wind Advisory': AlertTierKey.off
+        },
       );
       final wind = _makeAlert(event: 'Wind Advisory', sourceFeed: 'nws');
       final resolved = profile.resolveForAlert(wind);
@@ -74,13 +80,22 @@ void main() {
       expect(resolved.tierConfig, isNull);
     });
 
-    test('steps down all-clears to Subtle while keeping expansions Critical', () {
+    test('steps down all-clears to Subtle while keeping expansions Critical',
+        () {
       final profile = MobileAlertProfile.defaults();
-      final tornadoClear = _makeAlert(event: 'Tornado Warning', sourceFeed: 'nws', dispatchType: 'all_clear');
-      final tornadoExpand = _makeAlert(event: 'Tornado Warning', sourceFeed: 'nws', dispatchType: 'expansion');
+      final tornadoClear = _makeAlert(
+          event: 'Tornado Warning',
+          sourceFeed: 'nws',
+          dispatchType: 'all_clear');
+      final tornadoExpand = _makeAlert(
+          event: 'Tornado Warning',
+          sourceFeed: 'nws',
+          dispatchType: 'expansion');
 
-      expect(profile.resolveForAlert(tornadoClear).tierKey, AlertTierKey.subtle);
-      expect(profile.resolveForAlert(tornadoExpand).tierKey, AlertTierKey.critical);
+      expect(
+          profile.resolveForAlert(tornadoClear).tierKey, AlertTierKey.subtle);
+      expect(profile.resolveForAlert(tornadoExpand).tierKey,
+          AlertTierKey.critical);
     });
 
     test('JSON round-trip preserves custom tier settings and overrides', () {
@@ -93,20 +108,26 @@ void main() {
       );
       final modified = base.copyWith(
         tiers: {...base.tiers, AlertTierKey.urgent: customUrgent},
-        eventOverrides: {...base.eventOverrides, 'spc:SLGT': AlertTierKey.urgent},
+        eventOverrides: {
+          ...base.eventOverrides,
+          'spc:SLGT': AlertTierKey.urgent
+        },
         stepDownFollowUps: false,
       );
 
       final decoded = MobileAlertProfile.fromJson(modified.toJson());
       expect(decoded.tiers[AlertTierKey.urgent]?.mode, AlertDeliveryMode.alarm);
-      expect(decoded.tiers[AlertTierKey.urgent]?.vibrate, VibratePattern.constant);
+      expect(
+          decoded.tiers[AlertTierKey.urgent]?.vibrate, VibratePattern.constant);
       expect(decoded.tiers[AlertTierKey.urgent]?.overrideVolume, 0.9);
       expect(decoded.tiers[AlertTierKey.urgent]?.soundId, 'klaxon_pulse');
       expect(decoded.eventOverrides['spc:SLGT'], AlertTierKey.urgent);
       expect(decoded.stepDownFollowUps, false);
     });
 
-    test('MissionControlTheme.tierColor maps every AlertTierKey to its expected color', () {
+    test(
+        'MissionControlTheme.tierColor maps every AlertTierKey to its expected color',
+        () {
       const expected = {
         AlertTierKey.critical: MissionControlTheme.alertRed,
         AlertTierKey.urgent: MissionControlTheme.alertOrange,
@@ -122,7 +143,9 @@ void main() {
   });
 
   group('Granular Alert UI smoke tests', () {
-    testWidgets('AlertTiersScreen renders all 4 customizable tiers and controls', (tester) async {
+    testWidgets(
+        'AlertTiersScreen renders all 4 customizable tiers and controls',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -133,21 +156,27 @@ void main() {
 
       expect(find.text('ALERTS & LEVELS'), findsOneWidget);
       expect(find.text('LIVE ROUTING SUMMARY'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('CRITICAL TIER'), findsOneWidget);
       await tester.tap(find.text('CRITICAL TIER'));
       await tester.pumpAndSettle();
       expect(find.text('Override Silent Mode & Volume'), findsWidgets);
 
-      await tester.scrollUntilVisible(find.text('URGENT TIER'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('URGENT TIER'), 300,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('URGENT TIER'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('STANDARD TIER'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('STANDARD TIER'), 300,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('STANDARD TIER'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('SUBTLE TIER'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('SUBTLE TIER'), 300,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('SUBTLE TIER'), findsOneWidget);
     });
 
-    testWidgets('EventRoutingScreen renders searchable categories and filter chips', (tester) async {
+    testWidgets(
+        'EventRoutingScreen renders searchable categories and filter chips',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -161,7 +190,9 @@ void main() {
       expect(find.text('Overridden'), findsOneWidget);
     });
 
-    test('AuthService uses PKCE S256 + state verification over HTTPS App Links and rejects raw custom-scheme tokens', () async {
+    test(
+        'AuthService uses PKCE S256 + state verification over HTTPS App Links and rejects raw custom-scheme tokens',
+        () async {
       SharedPreferences.setMockInitialValues({});
 
       // 1. Legacy unverified custom scheme with raw tokens is rejected
@@ -174,7 +205,8 @@ void main() {
       // 2. Create per-login PKCE session
       final session = await AuthService.instance.createPkceSession();
       expect(session.codeVerifier.length, greaterThanOrEqualTo(43));
-      expect(session.codeChallenge, AuthService.computeCodeChallenge(session.codeVerifier));
+      expect(session.codeChallenge,
+          AuthService.computeCodeChallenge(session.codeVerifier));
       expect(session.state.length, greaterThanOrEqualTo(16));
 
       // 3. Mismatched state is rejected with retry prompt
@@ -182,13 +214,17 @@ void main() {
         'https://alerts.example.org/auth/mobile/callback?code=auth_code_123&state=wrong_state',
       );
       expect(badStateOk, false);
-      expect(AuthService.instance.authMessageNotifier.value, contains('state mismatch'));
+      expect(AuthService.instance.authMessageNotifier.value,
+          contains('state mismatch'));
 
       // 4. Expired code response surfaces clean retry prompt
       final expiredClient = MockClient((request) async {
         expect(request.url.path, '/api/auth/mobile/exchange');
         return http.Response(
-          jsonEncode({'error': 'expired_code', 'message': 'Authorization code has expired.'}),
+          jsonEncode({
+            'error': 'expired_code',
+            'message': 'Authorization code has expired.'
+          }),
           400,
         );
       });
@@ -197,7 +233,8 @@ void main() {
         httpClient: expiredClient,
       );
       expect(expiredOk, false);
-      expect(AuthService.instance.authMessageNotifier.value, contains('expired'));
+      expect(
+          AuthService.instance.authMessageNotifier.value, contains('expired'));
 
       // 5. Valid HTTPS App Link callback exchanges code + code_verifier for tokens
       final session2 = await AuthService.instance.createPkceSession();
@@ -234,7 +271,8 @@ void main() {
       expect(AuthService.instance.currentUser, isNull);
     });
 
-    test('UpdateService.isNewerVersion compares semantic versions accurately', () {
+    test('UpdateService.isNewerVersion compares semantic versions accurately',
+        () {
       expect(UpdateService.isNewerVersion('2.0.2', '2.0.1'), true);
       expect(UpdateService.isNewerVersion('v2.1.0', '2.0.1'), true);
       expect(UpdateService.isNewerVersion('2.0.1', '2.0.1'), false);
@@ -242,10 +280,13 @@ void main() {
     });
   });
 
-  group('Scoped reset, smooth slider sync, routing filters, lifecycle permissions, and custom sound labels', () {
+  group(
+      'Scoped reset, smooth slider sync, routing filters, lifecycle permissions, and custom sound labels',
+      () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
-      AlertProfileService.instance.profileNotifier.value = MobileAlertProfile.defaults();
+      AlertProfileService.instance.profileNotifier.value =
+          MobileAlertProfile.defaults();
       ApiService.saveMobileAlertProfileOverride = (_) async => true;
       NotificationService.instance.syncAndroidChannelsOverride = (_) async {};
       NativeAlarmBridge.checkPermissionsOverride = null;
@@ -257,7 +298,9 @@ void main() {
       NativeAlarmBridge.checkPermissionsOverride = null;
     });
 
-    test('AlertProfileService.resetRoutingOnly resets routing while preserving tiers and stepDownFollowUps', () async {
+    test(
+        'AlertProfileService.resetRoutingOnly resets routing while preserving tiers and stepDownFollowUps',
+        () async {
       final base = MobileAlertProfile.defaults();
       final customCritical = base.tiers[AlertTierKey.critical]!.copyWith(
         overrideVolume: 0.6,
@@ -266,8 +309,14 @@ void main() {
       );
       final modified = base.copyWith(
         tiers: {...base.tiers, AlertTierKey.critical: customCritical},
-        categoryDefaults: {...base.categoryDefaults, 'nws_severe': AlertTierKey.subtle},
-        eventOverrides: {...base.eventOverrides, 'nws:Wind Advisory': AlertTierKey.critical},
+        categoryDefaults: {
+          ...base.categoryDefaults,
+          'nws_severe': AlertTierKey.subtle
+        },
+        eventOverrides: {
+          ...base.eventOverrides,
+          'nws:Wind Advisory': AlertTierKey.critical
+        },
         stepDownFollowUps: false,
       );
       AlertProfileService.instance.profileNotifier.value = modified;
@@ -279,12 +328,16 @@ void main() {
       expect(next.categoryDefaults['nws_severe'], AlertTierKey.urgent);
       expect(next.eventOverrides.containsKey('nws:Wind Advisory'), isFalse);
       expect(next.tiers[AlertTierKey.critical]?.overrideVolume, 0.6);
-      expect(next.tiers[AlertTierKey.critical]?.soundType, SoundSourceType.custom);
-      expect(next.tiers[AlertTierKey.critical]?.customSoundUri, '/storage/emulated/0/Alarms/custom_siren.mp3');
+      expect(
+          next.tiers[AlertTierKey.critical]?.soundType, SoundSourceType.custom);
+      expect(next.tiers[AlertTierKey.critical]?.customSoundUri,
+          '/storage/emulated/0/Alarms/custom_siren.mp3');
       expect(next.stepDownFollowUps, isFalse);
     });
 
-    testWidgets('EventRoutingScreen Reset dialog cancels cleanly, resets routing only, and supports UNDO', (tester) async {
+    testWidgets(
+        'EventRoutingScreen Reset dialog cancels cleanly, resets routing only, and supports UNDO',
+        (tester) async {
       final base = MobileAlertProfile.defaults();
       final customCritical = base.tiers[AlertTierKey.critical]!.copyWith(
         overrideVolume: 0.5,
@@ -292,8 +345,14 @@ void main() {
       );
       AlertProfileService.instance.profileNotifier.value = base.copyWith(
         tiers: {...base.tiers, AlertTierKey.critical: customCritical},
-        categoryDefaults: {...base.categoryDefaults, 'nws_severe': AlertTierKey.off},
-        eventOverrides: {...base.eventOverrides, 'nws:Wind Advisory': AlertTierKey.critical},
+        categoryDefaults: {
+          ...base.categoryDefaults,
+          'nws_severe': AlertTierKey.off
+        },
+        eventOverrides: {
+          ...base.eventOverrides,
+          'nws:Wind Advisory': AlertTierKey.critical
+        },
       );
 
       var saveCalls = 0;
@@ -322,7 +381,9 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(saveCalls, 0);
-      expect(AlertProfileService.instance.profile.categoryDefaults['nws_severe'], AlertTierKey.off);
+      expect(
+          AlertProfileService.instance.profile.categoryDefaults['nws_severe'],
+          AlertTierKey.off);
 
       // 3. Tap Reset -> Reset Routing Only -> routing reset, tier preserved, UNDO snackbar shown
       await tester.tap(find.text('Reset'));
@@ -331,11 +392,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saveCalls, 1);
-      expect(AlertProfileService.instance.profile.categoryDefaults['nws_severe'], AlertTierKey.urgent);
-      expect(AlertProfileService.instance.profile.eventOverrides.containsKey('nws:Wind Advisory'), isFalse);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.overrideVolume, 0.5);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.soundId, 'klaxon_pulse');
-      expect(find.text('Routing reset to defaults (tier sounds kept)'), findsOneWidget);
+      expect(
+          AlertProfileService.instance.profile.categoryDefaults['nws_severe'],
+          AlertTierKey.urgent);
+      expect(
+          AlertProfileService.instance.profile.eventOverrides
+              .containsKey('nws:Wind Advisory'),
+          isFalse);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.overrideVolume,
+          0.5);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.soundId,
+          'klaxon_pulse');
+      expect(find.text('Routing reset to defaults (tier sounds kept)'),
+          findsOneWidget);
       expect(find.text('UNDO'), findsOneWidget);
 
       // 4. Tap UNDO -> restores prior routing snapshot
@@ -343,11 +416,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saveCalls, 2);
-      expect(AlertProfileService.instance.profile.categoryDefaults['nws_severe'], AlertTierKey.off);
-      expect(AlertProfileService.instance.profile.eventOverrides['nws:Wind Advisory'], AlertTierKey.critical);
+      expect(
+          AlertProfileService.instance.profile.categoryDefaults['nws_severe'],
+          AlertTierKey.off);
+      expect(
+          AlertProfileService
+              .instance.profile.eventOverrides['nws:Wind Advisory'],
+          AlertTierKey.critical);
     });
 
-    testWidgets('EventRoutingScreen Reset Entire Profile and UNDO syncs Android channels', (tester) async {
+    testWidgets(
+        'EventRoutingScreen Reset Entire Profile and UNDO syncs Android channels',
+        (tester) async {
       final base = MobileAlertProfile.defaults();
       final customCritical = base.tiers[AlertTierKey.critical]!.copyWith(
         overrideVolume: 0.4,
@@ -375,26 +455,43 @@ void main() {
       await tester.tap(find.text('Reset Entire Profile'));
       await tester.pumpAndSettle();
 
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.overrideVolume, 1.0);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.soundId, 'eas_attention');
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.overrideVolume,
+          1.0);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.soundId,
+          'eas_attention');
       expect(syncedProfiles.length, 1);
-      expect(find.text('Entire alert profile reset to defaults'), findsOneWidget);
+      expect(
+          find.text('Entire alert profile reset to defaults'), findsOneWidget);
 
       await tester.tap(find.text('UNDO'));
       await tester.pumpAndSettle();
 
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.overrideVolume, 0.4);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.soundId, 'classic_bell');
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.overrideVolume,
+          0.4);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.soundId,
+          'classic_bell');
       expect(syncedProfiles.length, 2);
-      expect(syncedProfiles.last.tiers[AlertTierKey.critical]?.soundId, 'classic_bell');
+      expect(syncedProfiles.last.tiers[AlertTierKey.critical]?.soundId,
+          'classic_bell');
     });
 
-    testWidgets('AlertTiersScreen slider drag updates UI smoothly and saves + syncs once on release', (tester) async {
+    testWidgets(
+        'AlertTiersScreen slider drag updates UI smoothly and saves + syncs once on release',
+        (tester) async {
       final base = MobileAlertProfile.defaults();
       AlertProfileService.instance.profileNotifier.value = base.copyWith(
         tiers: {
           ...base.tiers,
-          AlertTierKey.critical: base.tiers[AlertTierKey.critical]!.copyWith(overrideVolume: 0.5),
+          AlertTierKey.critical:
+              base.tiers[AlertTierKey.critical]!.copyWith(overrideVolume: 0.5),
         },
       );
 
@@ -416,10 +513,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300,
+          scrollable: find.byType(Scrollable).first);
       await tester.tap(find.text('CRITICAL TIER'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.byType(Slider), 200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.byType(Slider), 200,
+          scrollable: find.byType(Scrollable).first);
       final sliderFinder = find.byType(Slider).first;
       await tester.ensureVisible(sliderFinder);
       await tester.pumpAndSettle();
@@ -447,10 +546,15 @@ void main() {
 
       expect(saveCalls, 1);
       expect(syncCalls, 1);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.overrideVolume, 1.0);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.overrideVolume,
+          1.0);
     });
 
-    testWidgets('EventRoutingScreen search auto-expands matching category and filters child events', (tester) async {
+    testWidgets(
+        'EventRoutingScreen search auto-expands matching category and filters child events',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -476,7 +580,9 @@ void main() {
       expect(find.text('NWS Winter Weather'), findsNothing);
     });
 
-    testWidgets('EventRoutingScreen displays empty state on zero matches and Clear Filters restores all categories', (tester) async {
+    testWidgets(
+        'EventRoutingScreen displays empty state on zero matches and Clear Filters restores all categories',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -501,7 +607,9 @@ void main() {
       expect(find.text('NWS Severe Convective'), findsOneWidget);
     });
 
-    testWidgets('AlertTiersScreen refreshes permission chips automatically on AppLifecycleState.resumed', (tester) async {
+    testWidgets(
+        'AlertTiersScreen refreshes permission chips automatically on AppLifecycleState.resumed',
+        (tester) async {
       var perms = const DeviceAlertPermissions(
         notifications: false,
         dndOverride: false,
@@ -539,7 +647,9 @@ void main() {
       expect(find.byIcon(Icons.warning_amber), findsNothing);
     });
 
-    test('formatCustomSoundLabel resolves filenames from file paths, URIs, and content URIs', () {
+    test(
+        'formatCustomSoundLabel resolves filenames from file paths, URIs, and content URIs',
+        () {
       expect(formatCustomSoundLabel(null), 'Custom Device Sound...');
       expect(formatCustomSoundLabel('   '), 'Custom Device Sound...');
       expect(
@@ -547,27 +657,33 @@ void main() {
         'Custom: tornado_siren.mp3',
       );
       expect(
-        formatCustomSoundLabel('file:///Users/ops/Sounds/My%20Alert%20Tone.wav'),
+        formatCustomSoundLabel(
+            'file:///Users/ops/Sounds/My%20Alert%20Tone.wav'),
         'Custom: My Alert Tone.wav',
       );
       expect(
-        formatCustomSoundLabel('content://media/internal/audio/media/42?title=Argon&canonical=1'),
+        formatCustomSoundLabel(
+            'content://media/internal/audio/media/42?title=Argon&canonical=1'),
         'Custom: Argon',
       );
       expect(
-        formatCustomSoundLabel('content://com.android.externalstorage.documents/document/primary%3AAlarms%2Fklaxon_01.ogg'),
+        formatCustomSoundLabel(
+            'content://com.android.externalstorage.documents/document/primary%3AAlarms%2Fklaxon_01.ogg'),
         'Custom: klaxon_01.ogg',
       );
     });
 
-    testWidgets('AlertTiersScreen displays decoded custom sound filename in tier dropdown', (tester) async {
+    testWidgets(
+        'AlertTiersScreen displays decoded custom sound filename in tier dropdown',
+        (tester) async {
       final base = MobileAlertProfile.defaults();
       AlertProfileService.instance.profileNotifier.value = base.copyWith(
         tiers: {
           ...base.tiers,
           AlertTierKey.critical: base.tiers[AlertTierKey.critical]!.copyWith(
             soundType: SoundSourceType.custom,
-            customSoundUri: 'file:///storage/emulated/0/Alarms/Red%20Alert%20Siren.mp3',
+            customSoundUri:
+                'file:///storage/emulated/0/Alarms/Red%20Alert%20Siren.mp3',
           ),
         },
       );
@@ -580,10 +696,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300,
+          scrollable: find.byType(Scrollable).first);
       await tester.tap(find.text('CRITICAL TIER'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Custom: Red Alert Siren.mp3'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(
+          find.text('Custom: Red Alert Siren.mp3'), 300,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('Custom: Red Alert Siren.mp3'), findsOneWidget);
       expect(find.text('Custom Device Sound...'), findsNothing);
     });
@@ -592,7 +711,8 @@ void main() {
   group('Compact push server tier contract', () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
-      AlertProfileService.instance.profileNotifier.value = MobileAlertProfile.defaults();
+      AlertProfileService.instance.profileNotifier.value =
+          MobileAlertProfile.defaults();
       NotificationService.instance.onNotificationResolvedForTesting = null;
     });
 
@@ -601,7 +721,9 @@ void main() {
       NotificationService.instance.activeAlarm.value = null;
     });
 
-    test('AlertTierKeyX.tryParseWire parses canonical keys, legacy aliases, and returns null for unknown values', () {
+    test(
+        'AlertTierKeyX.tryParseWire parses canonical keys, legacy aliases, and returns null for unknown values',
+        () {
       expect(AlertTierKeyX.tryParseWire('off'), AlertTierKey.off);
       expect(AlertTierKeyX.tryParseWire('subtle'), AlertTierKey.subtle);
       expect(AlertTierKeyX.tryParseWire('low'), AlertTierKey.subtle);
@@ -616,8 +738,15 @@ void main() {
       expect(AlertTierKeyX.tryParseWire('unrecognized-tier'), isNull);
     });
 
-    test('handleCompactPushMessage honors valid server data[tier] and legacy aliases in foreground and background', () async {
-      final recorded = <({AlertTierKey tier, AlertTierKey? forced, bool fromBg, List<String> facs})>[];
+    test(
+        'handleCompactPushMessage honors valid server data[tier] and legacy aliases in foreground and background',
+        () async {
+      final recorded = <({
+        AlertTierKey tier,
+        AlertTierKey? forced,
+        bool fromBg,
+        List<String> facs
+      })>[];
       NotificationService.instance.onNotificationResolvedForTesting = (
         alert,
         resolved, {
@@ -684,7 +813,9 @@ void main() {
       expect(recorded[2].fromBg, false);
     });
 
-    test('handleCompactPushMessage falls back to local tier resolution when data[tier] is absent or unknown', () async {
+    test(
+        'handleCompactPushMessage falls back to local tier resolution when data[tier] is absent or unknown',
+        () async {
       final recorded = <({AlertTierKey tier, AlertTierKey? forced})>[];
       NotificationService.instance.onNotificationResolvedForTesting = (
         alert,
@@ -726,10 +857,13 @@ void main() {
     });
   });
 
-  group('Unified mobile notification controls, presets, channel rotation, permissions, device push, and WPC normalization', () {
+  group(
+      'Unified mobile notification controls, presets, channel rotation, permissions, device push, and WPC normalization',
+      () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
-      AlertProfileService.instance.profileNotifier.value = MobileAlertProfile.defaults();
+      AlertProfileService.instance.profileNotifier.value =
+          MobileAlertProfile.defaults();
       ApiService.saveMobileAlertProfileOverride = (_) async => true;
       NotificationService.instance.syncAndroidChannelsOverride = (_) async {};
       NotificationService.instance.requestPermissionsOverride = null;
@@ -747,9 +881,12 @@ void main() {
       PushService.instance.resetForTesting();
     });
 
-    test('channelIdForTier rotates on bypassDnd, customSoundUri, and mode changes, and supersededChannelIdsForTier finds stale channels', () {
+    test(
+        'channelIdForTier rotates on bypassDnd, customSoundUri, and mode changes, and supersededChannelIdsForTier finds stale channels',
+        () {
       final base = MobileAlertProfile.defaults().tiers[AlertTierKey.urgent]!;
-      final idBase = NotificationService.channelIdForTier(AlertTierKey.urgent, base);
+      final idBase =
+          NotificationService.channelIdForTier(AlertTierKey.urgent, base);
 
       final idBypassDnd = NotificationService.channelIdForTier(
         AlertTierKey.urgent,
@@ -757,11 +894,15 @@ void main() {
       );
       final idCustomA = NotificationService.channelIdForTier(
         AlertTierKey.urgent,
-        base.copyWith(soundType: SoundSourceType.custom, customSoundUri: 'content://media/audio/1'),
+        base.copyWith(
+            soundType: SoundSourceType.custom,
+            customSoundUri: 'content://media/audio/1'),
       );
       final idCustomB = NotificationService.channelIdForTier(
         AlertTierKey.urgent,
-        base.copyWith(soundType: SoundSourceType.custom, customSoundUri: 'content://media/audio/2'),
+        base.copyWith(
+            soundType: SoundSourceType.custom,
+            customSoundUri: 'content://media/audio/2'),
       );
       final idAlarmMode = NotificationService.channelIdForTier(
         AlertTierKey.urgent,
@@ -783,7 +924,9 @@ void main() {
       expect(stale, isNot(contains('tier_critical_other')));
     });
 
-    test('Balanced is default calm profile, presets update tiers cleanly, and existing user customizations survive JSON upgrade', () {
+    test(
+        'Balanced is default calm profile, presets update tiers cleanly, and existing user customizations survive JSON upgrade',
+        () {
       final defaults = MobileAlertProfile.defaults();
       expect(defaults.detectPreset(), AlertProfilePreset.balanced);
       expect(defaults.tiers[AlertTierKey.urgent]?.overrideSilent, isFalse);
@@ -792,7 +935,8 @@ void main() {
 
       final quiet = defaults.applyPreset(AlertProfilePreset.quiet);
       expect(quiet.detectPreset(), AlertProfilePreset.quiet);
-      expect(quiet.tiers[AlertTierKey.critical]?.mode, AlertDeliveryMode.notification);
+      expect(quiet.tiers[AlertTierKey.critical]?.mode,
+          AlertDeliveryMode.notification);
       expect(quiet.tiers[AlertTierKey.critical]?.overrideSilent, isFalse);
 
       final high = quiet.applyPreset(AlertProfilePreset.highPriority);
@@ -822,7 +966,9 @@ void main() {
       expect(upgraded.tiers[AlertTierKey.urgent]?.overrideVolume, 0.9);
     });
 
-    test('WPC Excessive Rainfall Outlook resolves to wpc_ero and migrates legacy wpc keys from JSON', () {
+    test(
+        'WPC Excessive Rainfall Outlook resolves to wpc_ero and migrates legacy wpc keys from JSON',
+        () {
       final profile = MobileAlertProfile.fromJson({
         'categoryDefaults': {'wpc': 'urgent'},
         'eventOverrides': {'wpc:HIGH': 'critical'},
@@ -846,7 +992,9 @@ void main() {
       expect(profile.resolveForAlert(wpcHigh).tierKey, AlertTierKey.critical);
     });
 
-    testWidgets('Notifications permission chip calls cross-platform requestPermissions and opens settings when denied', (tester) async {
+    testWidgets(
+        'Notifications permission chip calls cross-platform requestPermissions and opens settings when denied',
+        (tester) async {
       var requestCalls = 0;
       var openSettingsCalls = 0;
       NotificationService.instance.requestPermissionsOverride = () async {
@@ -856,7 +1004,8 @@ void main() {
       NativeAlarmBridge.openAppNotificationSettingsOverride = () async {
         openSettingsCalls++;
       };
-      NativeAlarmBridge.checkPermissionsOverride = () async => const DeviceAlertPermissions(notifications: false);
+      NativeAlarmBridge.checkPermissionsOverride =
+          () async => const DeviceAlertPermissions(notifications: false);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -866,7 +1015,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Notifications'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('Notifications'), 200,
+          scrollable: find.byType(Scrollable).first);
       await tester.ensureVisible(find.text('Notifications'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Notifications'));
@@ -876,7 +1026,9 @@ void main() {
       expect(openSettingsCalls, 1);
     });
 
-    testWidgets('Selecting Quiet and High-Priority presets updates tiers and syncs Android channels in one action', (tester) async {
+    testWidgets(
+        'Selecting Quiet and High-Priority presets updates tiers and syncs Android channels in one action',
+        (tester) async {
       final syncedProfiles = <MobileAlertProfile>[];
       NotificationService.instance.syncAndroidChannelsOverride = (p) async {
         syncedProfiles.add(p);
@@ -890,22 +1042,36 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.byKey(const Key('preset_quiet')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(
+          find.byKey(const Key('preset_quiet')), 200,
+          scrollable: find.byType(Scrollable).first);
       await tester.tap(find.byKey(const Key('preset_quiet')));
       await tester.pumpAndSettle();
       expect(syncedProfiles.length, 1);
-      expect(AlertProfileService.instance.profile.detectPreset(), AlertProfilePreset.quiet);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.critical]?.overrideSilent, isFalse);
+      expect(AlertProfileService.instance.profile.detectPreset(),
+          AlertProfilePreset.quiet);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.critical]?.overrideSilent,
+          isFalse);
 
-      await tester.scrollUntilVisible(find.byKey(const Key('preset_highPriority')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(
+          find.byKey(const Key('preset_highPriority')), 200,
+          scrollable: find.byType(Scrollable).first);
       await tester.tap(find.byKey(const Key('preset_highPriority')));
       await tester.pumpAndSettle();
       expect(syncedProfiles.length, 2);
-      expect(AlertProfileService.instance.profile.detectPreset(), AlertProfilePreset.highPriority);
-      expect(AlertProfileService.instance.profile.tiers[AlertTierKey.urgent]?.bypassDnd, isTrue);
+      expect(AlertProfileService.instance.profile.detectPreset(),
+          AlertProfilePreset.highPriority);
+      expect(
+          AlertProfileService
+              .instance.profile.tiers[AlertTierKey.urgent]?.bypassDnd,
+          isTrue);
     });
 
-    testWidgets('This Device card toggles push off/on locally and sends edited/OS device label instead of hardcoded string', (tester) async {
+    testWidgets(
+        'This Device card toggles push off/on locally and sends edited/OS device label instead of hardcoded string',
+        (tester) async {
       final push = PushService.instance;
       push.isMobilePlatformOverride = () => true;
       push.platformNameOverride = () => 'android';
@@ -936,7 +1102,8 @@ void main() {
       // Edit device label -> re-registers with custom label
       await tester.tap(find.byKey(const Key('edit_device_label_button')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('edit_device_label_field')), 'Field iPad');
+      await tester.enterText(
+          find.byKey(const Key('edit_device_label_field')), 'Field iPad');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 

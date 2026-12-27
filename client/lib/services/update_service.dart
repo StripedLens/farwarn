@@ -26,11 +26,15 @@ class AppUpdateInfo {
 
 class UpdateService {
   static final UpdateService instance = UpdateService._internal();
-  static const String currentVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.125.0');
-  static const int currentBuildNumber = int.fromEnvironment('APP_BUILD', defaultValue: 3);
-  static const MethodChannel _channel = MethodChannel('com.regionalerts.missioncontrol/alarm');
+  static const String currentVersion =
+      String.fromEnvironment('APP_VERSION', defaultValue: '2.125.0');
+  static const int currentBuildNumber =
+      int.fromEnvironment('APP_BUILD', defaultValue: 3);
+  static const MethodChannel _channel =
+      MethodChannel('com.regionalerts.missioncontrol/alarm');
 
-  final ValueNotifier<AppUpdateInfo?> availableUpdate = ValueNotifier<AppUpdateInfo?>(null);
+  final ValueNotifier<AppUpdateInfo?> availableUpdate =
+      ValueNotifier<AppUpdateInfo?>(null);
   final ValueNotifier<double?> downloadProgress = ValueNotifier<double?>(null);
   final ValueNotifier<String> statusMessage = ValueNotifier<String>('');
 
@@ -75,13 +79,16 @@ class UpdateService {
           return null;
         }
         final remoteVer = decoded['version']?.toString() ?? '';
-        final remoteBuild = (decoded['buildNumber'] is num) ? (decoded['buildNumber'] as num).toInt() : 0;
+        final remoteBuild = (decoded['buildNumber'] is num)
+            ? (decoded['buildNumber'] as num).toInt()
+            : 0;
         final downloadUrl = decoded['downloadUrl']?.toString() ?? '';
         final notes = decoded['releaseNotes']?.toString() ?? '';
 
         final newer = remoteVer.isNotEmpty &&
             (isNewerVersion(remoteVer, currentVersion) ||
-                (remoteVer == currentVersion && remoteBuild > currentBuildNumber));
+                (remoteVer == currentVersion &&
+                    remoteBuild > currentBuildNumber));
 
         if (newer && downloadUrl.isNotEmpty) {
           final info = AppUpdateInfo(
@@ -101,7 +108,8 @@ class UpdateService {
         if (res.statusCode == 404) {
           statusMessage.value = 'Update check unavailable (HTTP 404).';
         } else if (res.statusCode >= 500) {
-          statusMessage.value = 'Update server error (HTTP ${res.statusCode}). Please try again later.';
+          statusMessage.value =
+              'Update server error (HTTP ${res.statusCode}). Please try again later.';
         } else {
           statusMessage.value = 'Update check failed (HTTP ${res.statusCode}).';
         }
@@ -109,7 +117,8 @@ class UpdateService {
     } on TimeoutException {
       statusMessage.value = 'Update check timed out. Please try again.';
     } catch (_) {
-      statusMessage.value = 'Update check unavailable. Check your connection and server URL.';
+      statusMessage.value =
+          'Update check unavailable. Check your connection and server URL.';
     } finally {
       if (shouldCloseClient) {
         httpClient.close();
@@ -141,7 +150,8 @@ class UpdateService {
       statusMessage.value = 'Downloading v${info.version}...';
 
       final req = http.Request('GET', Uri.parse(info.downloadUrl));
-      final streamed = await httpClient.send(req).timeout(const Duration(seconds: 30));
+      final streamed =
+          await httpClient.send(req).timeout(const Duration(seconds: 30));
       if (streamed.statusCode != 200) {
         downloadProgress.value = null;
         statusMessage.value = 'Download failed (HTTP ${streamed.statusCode}).';
@@ -167,14 +177,17 @@ class UpdateService {
       downloadProgress.value = 1.0;
       statusMessage.value = 'Launching installer...';
 
-      final result = await _channel.invokeMethod<String>('installApk', {'filePath': apkFile.path});
+      final result = await _channel
+          .invokeMethod<String>('installApk', {'filePath': apkFile.path});
       downloadProgress.value = null;
       if (result == 'needs_permission') {
-        statusMessage.value = 'Allow "Install unknown apps", then tap Install again.';
+        statusMessage.value =
+            'Allow "Install unknown apps", then tap Install again.';
       } else if (result == 'launched') {
         statusMessage.value = 'Installer opened for v${info.version}';
       } else {
-        statusMessage.value = 'Unable to launch the update installer. Please try again.';
+        statusMessage.value =
+            'Unable to launch the update installer. Please try again.';
       }
       return result ?? 'unknown';
     } on TimeoutException {
@@ -187,7 +200,8 @@ class UpdateService {
       return 'error';
     } on http.ClientException {
       downloadProgress.value = null;
-      statusMessage.value = 'Network error while downloading update. Please try again.';
+      statusMessage.value =
+          'Network error while downloading update. Please try again.';
       return 'error';
     } on PlatformException {
       downloadProgress.value = null;

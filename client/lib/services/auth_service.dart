@@ -45,7 +45,8 @@ class PkceAuthSession {
 
 class AuthService {
   static final AuthService instance = AuthService._internal();
-  static const MethodChannel _authChannel = MethodChannel('com.regionalerts.missioncontrol/auth');
+  static const MethodChannel _authChannel =
+      MethodChannel('com.regionalerts.missioncontrol/auth');
 
   static const String _prefRefreshToken = 'pref_fb_refresh_token';
   static const String _prefApiKey = 'pref_fb_api_key';
@@ -57,8 +58,10 @@ class AuthService {
   static const String _prefPendingPkceState = 'pref_oauth_state';
   static const String _prefPendingPkceCreatedAt = 'pref_oauth_created_at';
 
-  final ValueNotifier<AuthUserProfile?> userNotifier = ValueNotifier<AuthUserProfile?>(null);
-  final ValueNotifier<String?> authMessageNotifier = ValueNotifier<String?>(null);
+  final ValueNotifier<AuthUserProfile?> userNotifier =
+      ValueNotifier<AuthUserProfile?>(null);
+  final ValueNotifier<String?> authMessageNotifier =
+      ValueNotifier<String?>(null);
   final ValueNotifier<bool> isSyncingNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<int> signedOutRevision = ValueNotifier<int>(0);
   bool _initialized = false;
@@ -106,10 +109,12 @@ class AuthService {
     final codeChallenge = computeCodeChallenge(codeVerifier);
     final state = _randomBase64Url(24);
 
-    await SecureTokenStorage.instance.write(_prefPendingPkceVerifier, codeVerifier);
+    await SecureTokenStorage.instance
+        .write(_prefPendingPkceVerifier, codeVerifier);
     await SecureTokenStorage.instance.write(_prefPendingPkceState, state);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_prefPendingPkceCreatedAt, DateTime.now().millisecondsSinceEpoch);
+    await prefs.setInt(
+        _prefPendingPkceCreatedAt, DateTime.now().millisecondsSinceEpoch);
 
     return PkceAuthSession(
       codeVerifier: codeVerifier,
@@ -162,7 +167,8 @@ class AuthService {
     });
 
     try {
-      final initialUri = await _authChannel.invokeMethod<String>('getInitialAuthLink');
+      final initialUri =
+          await _authChannel.invokeMethod<String>('getInitialAuthLink');
       if (initialUri != null && initialUri.isNotEmpty) {
         final callbackHandler = handleCallbackUriOverride ?? handleCallbackUri;
         unawaited(callbackHandler(initialUri).catchError((_) => false));
@@ -202,7 +208,8 @@ class AuthService {
         'state': session.state,
       });
       _emitMessage('Opening Google Sign-In...');
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched) {
         await _clearPendingPkceSession();
         _emitMessage('Could not open browser for Google Sign-In.');
@@ -221,7 +228,8 @@ class AuthService {
         (uri.path == '/callback' || uri.path.startsWith('/callback/'))) {
       return true;
     }
-    final pathOk = uri.path == '/auth/mobile/callback' || uri.path.startsWith('/auth/mobile/callback/');
+    final pathOk = uri.path == '/auth/mobile/callback' ||
+        uri.path.startsWith('/auth/mobile/callback/');
     if (!pathOk) return false;
     final defaultBaseUri = Uri.parse(ApiService.defaultApiUrl);
     final matchesConfigured = uri.scheme == configuredBaseUri.scheme &&
@@ -234,7 +242,8 @@ class AuthService {
   /// Handles verified HTTPS App Link callback `https://<host>/auth/mobile/callback?code=...&state=...`,
   /// verifies `state`, and exchanges the single-use code + PKCE `code_verifier` at
   /// `POST /api/auth/mobile/exchange` for Firebase tokens.
-  Future<bool> handleCallbackUri(String rawUri, {http.Client? httpClient}) async {
+  Future<bool> handleCallbackUri(String rawUri,
+      {http.Client? httpClient}) async {
     final uri = Uri.tryParse(rawUri);
     if (uri == null) return false;
 
@@ -247,36 +256,46 @@ class AuthService {
     final code = (uri.queryParameters['code'] ?? '').trim();
     final returnedState = (uri.queryParameters['state'] ?? '').trim();
     if (code.isEmpty || returnedState.isEmpty) {
-      _emitMessage('Google Sign-In did not return a valid authorization code. Please try again.');
+      _emitMessage(
+          'Google Sign-In did not return a valid authorization code. Please try again.');
       return false;
     }
 
     final prefs = await SharedPreferences.getInstance();
-    final expectedState =
-        (await SecureTokenStorage.instance.readWithMigration(_prefPendingPkceState) ?? '').trim();
-    final codeVerifier =
-        (await SecureTokenStorage.instance.readWithMigration(_prefPendingPkceVerifier) ?? '').trim();
+    final expectedState = (await SecureTokenStorage.instance
+                .readWithMigration(_prefPendingPkceState) ??
+            '')
+        .trim();
+    final codeVerifier = (await SecureTokenStorage.instance
+                .readWithMigration(_prefPendingPkceVerifier) ??
+            '')
+        .trim();
 
-    if (expectedState.isEmpty || codeVerifier.isEmpty || !_constantTimeEquals(returnedState, expectedState)) {
-      _emitMessage('Sign-In session could not be verified (state mismatch). Please try signing in again.');
+    if (expectedState.isEmpty ||
+        codeVerifier.isEmpty ||
+        !_constantTimeEquals(returnedState, expectedState)) {
+      _emitMessage(
+          'Sign-In session could not be verified (state mismatch). Please try signing in again.');
       return false;
     }
 
     final client = httpClient ?? http.Client();
     final shouldCloseClient = httpClient == null;
     try {
-      final exchangeRes = await client.post(
-        Uri.parse('$baseUrl/api/auth/mobile/exchange'),
-        headers: const {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'code': code,
-          'code_verifier': codeVerifier,
-          'state': returnedState,
-        }),
-      ).timeout(const Duration(seconds: 12));
+      final exchangeRes = await client
+          .post(
+            Uri.parse('$baseUrl/api/auth/mobile/exchange'),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'code': code,
+              'code_verifier': codeVerifier,
+              'state': returnedState,
+            }),
+          )
+          .timeout(const Duration(seconds: 12));
 
       await _clearPendingPkceSession();
 
@@ -303,7 +322,8 @@ class AuthService {
 
       final token = (data['token']?.toString() ?? '').trim();
       if (token.isEmpty) {
-        _emitMessage('Google Sign-In exchange did not return a token. Please try again.');
+        _emitMessage(
+            'Google Sign-In exchange did not return a token. Please try again.');
         return false;
       }
 
@@ -315,15 +335,18 @@ class AuthService {
 
       await ApiService.setAuthToken(token);
       if (refreshToken.isNotEmpty) {
-        await SecureTokenStorage.instance.write(_prefRefreshToken, refreshToken);
+        await SecureTokenStorage.instance
+            .write(_prefRefreshToken, refreshToken);
       }
       if (apiKey.isNotEmpty) await prefs.setString(_prefApiKey, apiKey);
       await prefs.setString(_prefUserEmail, email);
       await prefs.setString(_prefUserName, name);
       await prefs.setString(_prefUserRole, role);
-      await prefs.setInt(_prefTokenIssuedAt, DateTime.now().millisecondsSinceEpoch);
+      await prefs.setInt(
+          _prefTokenIssuedAt, DateTime.now().millisecondsSinceEpoch);
 
-      userNotifier.value = AuthUserProfile(email: email, name: name, role: role);
+      userNotifier.value =
+          AuthUserProfile(email: email, name: name, role: role);
       _emitMessage('Signed in as $email. Syncing facility catalog...');
 
       // Immediately sync catalog, mobile alert tiers, and register FCM push token
@@ -340,11 +363,13 @@ class AuthService {
       if (synced) {
         _emitMessage('Signed in as $email');
       } else {
-        _emitMessage('Signed in as $email, but catalog sync failed. Check server settings and retry.');
+        _emitMessage(
+            'Signed in as $email, but catalog sync failed. Check server settings and retry.');
       }
       return true;
     } catch (_) {
-      _emitMessage('Network error completing Google Sign-In. Please try again.');
+      _emitMessage(
+          'Network error completing Google Sign-In. Please try again.');
       return false;
     } finally {
       if (shouldCloseClient) {
@@ -357,7 +382,9 @@ class AuthService {
   Future<String?> refreshIdTokenIfNeeded({bool force = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final refreshToken = await SecureTokenStorage.instance.readWithMigration(_prefRefreshToken) ?? '';
+      final refreshToken = await SecureTokenStorage.instance
+              .readWithMigration(_prefRefreshToken) ??
+          '';
       if (refreshToken.isEmpty) return null;
 
       final issuedAt = prefs.getInt(_prefTokenIssuedAt) ?? 0;
@@ -367,7 +394,9 @@ class AuthService {
       String apiKey = prefs.getString(_prefApiKey) ?? '';
       if (apiKey.isEmpty) {
         final baseUrl = await ApiService.getBaseUrl();
-        final cfgRes = await http.get(Uri.parse('$baseUrl/api/auth/config')).timeout(const Duration(seconds: 8));
+        final cfgRes = await http
+            .get(Uri.parse('$baseUrl/api/auth/config'))
+            .timeout(const Duration(seconds: 8));
         if (cfgRes.statusCode == 200) {
           final cfg = jsonDecode(cfgRes.body);
           apiKey = cfg?['firebase']?['apiKey']?.toString() ?? '';
@@ -376,11 +405,15 @@ class AuthService {
       }
       if (apiKey.isEmpty) return null;
 
-      final res = await http.post(
-        Uri.parse('https://securetoken.googleapis.com/v1/token?key=$apiKey'),
-        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-        body: 'grant_type=refresh_token&refresh_token=${Uri.encodeQueryComponent(refreshToken)}',
-      ).timeout(const Duration(seconds: 10));
+      final res = await http
+          .post(
+            Uri.parse(
+                'https://securetoken.googleapis.com/v1/token?key=$apiKey'),
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body:
+                'grant_type=refresh_token&refresh_token=${Uri.encodeQueryComponent(refreshToken)}',
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
@@ -388,9 +421,11 @@ class AuthService {
         final newRefresh = data['refresh_token']?.toString() ?? '';
         if (newIdToken.isNotEmpty) {
           await ApiService.setAuthToken(newIdToken);
-          await prefs.setInt(_prefTokenIssuedAt, DateTime.now().millisecondsSinceEpoch);
+          await prefs.setInt(
+              _prefTokenIssuedAt, DateTime.now().millisecondsSinceEpoch);
           if (newRefresh.isNotEmpty) {
-            await SecureTokenStorage.instance.write(_prefRefreshToken, newRefresh);
+            await SecureTokenStorage.instance
+                .write(_prefRefreshToken, newRefresh);
           }
           return newIdToken;
         }

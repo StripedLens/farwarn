@@ -29,15 +29,73 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final Uint8List _transparentPng = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _MemoryTileProvider extends TileProvider {
@@ -47,7 +105,8 @@ class _MemoryTileProvider extends TileProvider {
   }
 }
 
-HazardAlert _sampleAlert({String id = 'alert-1', String event = 'Tornado Warning'}) {
+HazardAlert _sampleAlert(
+    {String id = 'alert-1', String event = 'Tornado Warning'}) {
   final now = DateTime.now().toUtc();
   return HazardAlert(
     id: id,
@@ -103,7 +162,8 @@ void main() {
                 'id': 'a-200',
                 'event': 'Severe Thunderstorm Warning',
                 'severity': 'Severe',
-                'effective': now.subtract(const Duration(minutes: 15)).toIso8601String(),
+                'effective':
+                    now.subtract(const Duration(minutes: 15)).toIso8601String(),
                 'expires': now.add(const Duration(hours: 1)).toIso8601String(),
                 'sourceFeed': 'nws',
               }
@@ -119,7 +179,8 @@ void main() {
         headersBuilder: () async => {'Accept': 'application/json'},
         saveAlerts: (alerts) async => saved.addAll(alerts),
         notifyNewAlerts: (alerts) async => notified.addAll(alerts),
-        loadMetaValue: (key) async => key == 'alerts_last_fetch' ? sampleTimestamp : null,
+        loadMetaValue: (key) async =>
+            key == 'alerts_last_fetch' ? sampleTimestamp : null,
       );
 
       expect(result.source, AlertDataSource.live);
@@ -132,7 +193,9 @@ void main() {
       expect(notified.length, 1);
     });
 
-    test('returns cachedFallback with timeout failure when request times out and cache exists', () async {
+    test(
+        'returns cachedFallback with timeout failure when request times out and cache exists',
+        () async {
       final cached = [_sampleAlert()];
       final mockClient = MockClient((_) async {
         throw TimeoutException('Request timed out');
@@ -143,7 +206,8 @@ void main() {
         baseUrlOverride: 'https://example.test',
         headersBuilder: () async => {'Accept': 'application/json'},
         loadCachedAlerts: () async => cached,
-        loadMetaValue: (key) async => key == 'alerts_last_fetch' ? sampleTimestamp : null,
+        loadMetaValue: (key) async =>
+            key == 'alerts_last_fetch' ? sampleTimestamp : null,
       );
 
       expect(result.source, AlertDataSource.cachedFallback);
@@ -153,7 +217,9 @@ void main() {
       expect(result.errorMessage, isNotEmpty);
     });
 
-    test('returns unavailable with network failure when SocketException occurs and cache is empty', () async {
+    test(
+        'returns unavailable with network failure when SocketException occurs and cache is empty',
+        () async {
       final mockClient = MockClient((_) async {
         throw const SocketException('No route to host');
       });
@@ -174,14 +240,16 @@ void main() {
 
     test('returns auth failure category on HTTP 401 and 403', () async {
       for (final status in [401, 403]) {
-        final mockClient = MockClient((_) async => http.Response('Unauthorized', status));
+        final mockClient =
+            MockClient((_) async => http.Response('Unauthorized', status));
 
         final result = await ApiService.fetchAlerts(
           client: mockClient,
           baseUrlOverride: 'https://example.test',
           headersBuilder: () async => {'Accept': 'application/json'},
           loadCachedAlerts: () async => [_sampleAlert()],
-          loadMetaValue: (key) async => key == 'alerts_last_fetch' ? sampleTimestamp : null,
+          loadMetaValue: (key) async =>
+              key == 'alerts_last_fetch' ? sampleTimestamp : null,
         );
 
         expect(result.source, AlertDataSource.cachedFallback);
@@ -192,7 +260,8 @@ void main() {
     });
 
     test('returns server failure category on HTTP 500', () async {
-      final mockClient = MockClient((_) async => http.Response('Internal Server Error', 500));
+      final mockClient =
+          MockClient((_) async => http.Response('Internal Server Error', 500));
 
       final result = await ApiService.fetchAlerts(
         client: mockClient,
@@ -208,7 +277,8 @@ void main() {
     });
 
     test('returns parse failure category on malformed JSON payload', () async {
-      final mockClient = MockClient((_) async => http.Response('{not valid json', 200));
+      final mockClient =
+          MockClient((_) async => http.Response('{not valid json', 200));
 
       final result = await ApiService.fetchAlerts(
         client: mockClient,
@@ -228,7 +298,8 @@ void main() {
       DatabaseService.getFacilitiesOverride = () async => [_sampleFacility()];
     });
 
-    testWidgets('shows Sync Failed instead of green All Clear when unavailable', (tester) async {
+    testWidgets('shows Sync Failed instead of green All Clear when unavailable',
+        (tester) async {
       var calls = 0;
       ApiService.fetchAlertsOverride = () async {
         calls++;
@@ -237,7 +308,8 @@ void main() {
             alerts: [],
             source: AlertDataSource.unavailable,
             failureCategory: AlertFetchFailureKind.network,
-            errorMessage: 'Network unavailable. Unable to reach the alert server.',
+            errorMessage:
+                'Network unavailable. Unable to reach the alert server.',
           );
         }
         return AlertFetchResult(
@@ -267,13 +339,16 @@ void main() {
       expect(find.text('All Clear'), findsOneWidget);
     });
 
-    testWidgets('shows amber cached banner with lastSyncedAt and Retry when cachedFallback', (tester) async {
+    testWidgets(
+        'shows amber cached banner with lastSyncedAt and Retry when cachedFallback',
+        (tester) async {
       final lastSync = DateTime.utc(2026, 6, 1, 15, 30);
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: [_sampleAlert()],
             source: AlertDataSource.cachedFallback,
             failureCategory: AlertFetchFailureKind.timeout,
-            errorMessage: 'Request timed out while contacting the alert server.',
+            errorMessage:
+                'Request timed out while contacting the alert server.',
             lastSyncedAt: lastSync,
           );
 
@@ -286,26 +361,31 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Offline — Showing Cached Alerts'), findsOneWidget);
-      expect(find.textContaining('Last verified: ${formatLastSyncedAt(lastSync)}'), findsOneWidget);
+      expect(
+          find.textContaining('Last verified: ${formatLastSyncedAt(lastSync)}'),
+          findsOneWidget);
       expect(find.text('Tornado Warning'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       expect(find.text('All Clear'), findsNothing);
     });
 
-    testWidgets('shows Settings shortcut on HTTP 401 auth failure', (tester) async {
+    testWidgets('shows Settings shortcut on HTTP 401 auth failure',
+        (tester) async {
       var openedSettings = false;
       ApiService.fetchAlertsOverride = () async => const AlertFetchResult(
             alerts: [],
             source: AlertDataSource.unavailable,
             failureCategory: AlertFetchFailureKind.auth,
-            errorMessage: 'Authentication failed (HTTP 401). Update credentials in Settings.',
+            errorMessage:
+                'Authentication failed (HTTP 401). Update credentials in Settings.',
             statusCode: 401,
           );
 
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
-          home: ActiveAlertsListScreen(onOpenSettings: () => openedSettings = true),
+          home: ActiveAlertsListScreen(
+              onOpenSettings: () => openedSettings = true),
         ),
       );
       await tester.pumpAndSettle();
@@ -325,7 +405,9 @@ void main() {
       DatabaseService.getFacilitiesOverride = () async => [_sampleFacility()];
     });
 
-    testWidgets('MapScreen colors status dot amber on cachedFallback and shows timestamp + Retry', (tester) async {
+    testWidgets(
+        'MapScreen colors status dot amber on cachedFallback and shows timestamp + Retry',
+        (tester) async {
       final lastSync = DateTime.utc(2026, 6, 1, 15, 30);
       var calls = 0;
       ApiService.fetchAlertsOverride = () async {
@@ -335,7 +417,8 @@ void main() {
             alerts: [_sampleAlert()],
             source: AlertDataSource.cachedFallback,
             failureCategory: AlertFetchFailureKind.network,
-            errorMessage: 'Network unavailable. Unable to reach the alert server.',
+            errorMessage:
+                'Network unavailable. Unable to reach the alert server.',
             lastSyncedAt: lastSync,
           );
         }
@@ -355,27 +438,35 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final dotContainer = tester.widget<Container>(find.byKey(const Key('map_status_dot')));
+      final dotContainer =
+          tester.widget<Container>(find.byKey(const Key('map_status_dot')));
       final dotDecoration = dotContainer.decoration as BoxDecoration;
       expect(dotDecoration.color, MissionControlTheme.alertAmber);
-      expect(find.textContaining('Last verified: ${formatLastSyncedAt(lastSync)}'), findsOneWidget);
+      expect(
+          find.textContaining('Last verified: ${formatLastSyncedAt(lastSync)}'),
+          findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
 
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
       expect(calls, 2);
-      final liveDot = tester.widget<Container>(find.byKey(const Key('map_status_dot')));
-      expect((liveDot.decoration as BoxDecoration).color, MissionControlTheme.safeGreen);
+      final liveDot =
+          tester.widget<Container>(find.byKey(const Key('map_status_dot')));
+      expect((liveDot.decoration as BoxDecoration).color,
+          MissionControlTheme.safeGreen);
     });
 
-    testWidgets('MapScreen colors status dot red on HTTP 401 auth error and provides Settings shortcut', (tester) async {
+    testWidgets(
+        'MapScreen colors status dot red on HTTP 401 auth error and provides Settings shortcut',
+        (tester) async {
       var openedSettings = false;
       ApiService.fetchAlertsOverride = () async => const AlertFetchResult(
             alerts: [],
             source: AlertDataSource.unavailable,
             failureCategory: AlertFetchFailureKind.auth,
-            errorMessage: 'Authentication failed (HTTP 401). Update credentials in Settings.',
+            errorMessage:
+                'Authentication failed (HTTP 401). Update credentials in Settings.',
             statusCode: 401,
           );
 
@@ -390,7 +481,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final dotContainer = tester.widget<Container>(find.byKey(const Key('map_status_dot')));
+      final dotContainer =
+          tester.widget<Container>(find.byKey(const Key('map_status_dot')));
       final dotDecoration = dotContainer.decoration as BoxDecoration;
       expect(dotDecoration.color, MissionControlTheme.alertRed);
       expect(find.text('Settings'), findsOneWidget);
@@ -401,7 +493,9 @@ void main() {
       expect(openedSettings, isTrue);
     });
 
-    testWidgets('FacilityListScreen displays stale status banner with timestamp and Retry', (tester) async {
+    testWidgets(
+        'FacilityListScreen displays stale status banner with timestamp and Retry',
+        (tester) async {
       final lastSync = DateTime.utc(2026, 6, 1, 15, 30);
       var calls = 0;
       ApiService.fetchAlertsOverride = () async {
@@ -411,7 +505,8 @@ void main() {
             alerts: [_sampleAlert()],
             source: AlertDataSource.cachedFallback,
             failureCategory: AlertFetchFailureKind.network,
-            errorMessage: 'Network unavailable. Unable to reach the alert server.',
+            errorMessage:
+                'Network unavailable. Unable to reach the alert server.',
             lastSyncedAt: lastSync,
           );
         }
@@ -432,7 +527,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Offline — Showing Cached Alerts'), findsOneWidget);
-      expect(find.textContaining('Last verified: ${formatLastSyncedAt(lastSync)}'), findsOneWidget);
+      expect(
+          find.textContaining('Last verified: ${formatLastSyncedAt(lastSync)}'),
+          findsOneWidget);
       expect(find.text('Mission Control HQ'), findsOneWidget);
 
       await tester.tap(find.text('Retry'));
@@ -443,13 +540,17 @@ void main() {
     });
   });
 
-  group('AlertTiersScreen and EventRoutingScreen profile sync error snackbar', () {
+  group('AlertTiersScreen and EventRoutingScreen profile sync error snackbar',
+      () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
-      AlertProfileService.instance.profileNotifier.value = MobileAlertProfile.defaults();
+      AlertProfileService.instance.profileNotifier.value =
+          MobileAlertProfile.defaults();
     });
 
-    testWidgets('AlertTiersScreen shows warning snackbar with working Retry when sync fails', (tester) async {
+    testWidgets(
+        'AlertTiersScreen shows warning snackbar with working Retry when sync fails',
+        (tester) async {
       var saveCalls = 0;
       ApiService.saveMobileAlertProfileOverride = (_) async {
         saveCalls++;
@@ -464,17 +565,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300,
+          scrollable: find.byType(Scrollable).first);
       await tester.tap(find.text('CRITICAL TIER'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Bypass Do Not Disturb (DND)'), 200, scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(find.text('Bypass Do Not Disturb (DND)').first);
+      await tester.scrollUntilVisible(
+          find.text('Bypass Do Not Disturb (DND)'), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester
+          .ensureVisible(find.text('Bypass Do Not Disturb (DND)').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Bypass Do Not Disturb (DND)').first);
       await tester.pumpAndSettle();
 
       expect(saveCalls, 1);
-      expect(find.text('Saved locally only — failed to sync with server.'), findsOneWidget);
+      expect(find.text('Saved locally only — failed to sync with server.'),
+          findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
 
       await tester.tap(find.text('Retry'));
@@ -496,10 +602,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saveCalls, 1);
-      expect(find.text('Saved locally only — failed to sync with server.'), findsOneWidget);
+      expect(find.text('Saved locally only — failed to sync with server.'),
+          findsOneWidget);
     });
 
-    testWidgets('EventRoutingScreen shows warning snackbar with working Retry on reset, category, and override failures', (tester) async {
+    testWidgets(
+        'EventRoutingScreen shows warning snackbar with working Retry on reset, category, and override failures',
+        (tester) async {
       var saveCalls = 0;
       ApiService.saveMobileAlertProfileOverride = (_) async {
         saveCalls++;
@@ -525,7 +634,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saveCalls, 1);
-      expect(find.text('Saved locally only — failed to sync with server.'), findsOneWidget);
+      expect(find.text('Saved locally only — failed to sync with server.'),
+          findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
 
       await tester.tap(find.text('Retry'));
@@ -547,7 +657,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saveCalls, 1);
-      expect(find.text('Saved locally only — failed to sync with server.'), findsOneWidget);
+      expect(find.text('Saved locally only — failed to sync with server.'),
+          findsOneWidget);
 
       // 3. Event override failure
       saveCalls = 0;
@@ -567,7 +678,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(saveCalls, 1);
-      expect(find.text('Saved locally only — failed to sync with server.'), findsOneWidget);
+      expect(find.text('Saved locally only — failed to sync with server.'),
+          findsOneWidget);
     });
   });
 
@@ -598,7 +710,9 @@ void main() {
       });
     }
 
-    test('ApiService.fetchAlerts parses feedStatus and per-alert feedStale/feedUnreachableMins', () async {
+    test(
+        'ApiService.fetchAlerts parses feedStatus and per-alert feedStale/feedUnreachableMins',
+        () async {
       final mockClient = MockClient((_) async {
         return http.Response(
           jsonEncode({
@@ -655,7 +769,9 @@ void main() {
       expect(result.alerts.single.feedUnreachableMins, 14);
     });
 
-    test('SQLite v3->v4 migration preserves existing cached_alerts and persists feedStale fields', () async {
+    test(
+        'SQLite v3->v4 migration preserves existing cached_alerts and persists feedStale fields',
+        () async {
       sqfliteFfiInit();
       final db = await databaseFactoryFfiNoIsolate.openDatabase(
         inMemoryDatabasePath,
@@ -698,7 +814,8 @@ void main() {
 
         await DatabaseService.instance.migrateSchema(db, 3, 4);
 
-        final legacyRows = await db.query('cached_alerts', where: 'id = ?', whereArgs: ['legacy-1']);
+        final legacyRows = await db
+            .query('cached_alerts', where: 'id = ?', whereArgs: ['legacy-1']);
         expect(legacyRows.length, 1);
         final legacyAlert = HazardAlert.fromMap(legacyRows.first);
         expect(legacyAlert.event, 'Flood Advisory');
@@ -718,7 +835,8 @@ void main() {
           feedUnreachableMins: 22,
         );
         await db.insert('cached_alerts', staleAlert.toMap());
-        final staleRows = await db.query('cached_alerts', where: 'id = ?', whereArgs: ['stale-2']);
+        final staleRows = await db
+            .query('cached_alerts', where: 'id = ?', whereArgs: ['stale-2']);
         expect(staleRows.length, 1);
         final restored = HazardAlert.fromMap(staleRows.first);
         expect(restored.feedStale, isTrue);
@@ -728,7 +846,9 @@ void main() {
       }
     });
 
-    testWidgets('ActiveAlertsListScreen shows amber degraded banner, expandable details, and Status Unverified empty state', (tester) async {
+    testWidgets(
+        'ActiveAlertsListScreen shows amber degraded banner, expandable details, and Status Unverified empty state',
+        (tester) async {
       var fetchCalls = 0;
       ApiService.fetchAlertsOverride = () async {
         fetchCalls++;
@@ -756,7 +876,9 @@ void main() {
       // Amber Status Unverified and degraded banner appear
       expect(find.text('Status Unverified'), findsOneWidget);
       expect(find.byKey(const Key('degraded_feed_banner')), findsOneWidget);
-      expect(find.textContaining('Coverage Degraded — 2 of 4 Feeds Unreachable'), findsOneWidget);
+      expect(
+          find.textContaining('Coverage Degraded — 2 of 4 Feeds Unreachable'),
+          findsOneWidget);
       expect(find.textContaining('USGS (22m)'), findsOneWidget);
       expect(find.textContaining('NWS (8m)'), findsOneWidget);
 
@@ -779,7 +901,9 @@ void main() {
       expect(fetchCalls, 2);
     });
 
-    testWidgets('ActiveAlertsListScreen renders stale badge for retained alerts with feedStale: true', (tester) async {
+    testWidgets(
+        'ActiveAlertsListScreen renders stale badge for retained alerts with feedStale: true',
+        (tester) async {
       final staleAlert = HazardAlert(
         id: 'stale-alert-1',
         event: 'Tornado Warning',
@@ -816,7 +940,9 @@ void main() {
       expect(find.text('Cached (18m offline)'), findsOneWidget);
     });
 
-    testWidgets('MapScreen and FacilityListScreen replace green NOMINAL indicators with amber unverified states when feeds are degraded', (tester) async {
+    testWidgets(
+        'MapScreen and FacilityListScreen replace green NOMINAL indicators with amber unverified states when feeds are degraded',
+        (tester) async {
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: const [],
             source: AlertDataSource.live,
@@ -837,7 +963,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      final dot = tester.widget<Container>(find.byKey(const Key('map_status_dot')));
+      final dot =
+          tester.widget<Container>(find.byKey(const Key('map_status_dot')));
       final decoration = dot.decoration! as BoxDecoration;
       expect(decoration.color, MissionControlTheme.alertAmber);
       expect(find.textContaining('Coverage Degraded'), findsOneWidget);
@@ -857,7 +984,8 @@ void main() {
     });
   });
 
-  group('ApiService.fetchAlerts ETag conditional polling and persistent client', () {
+  group('ApiService.fetchAlerts ETag conditional polling and persistent client',
+      () {
     test('reuses a persistent http.Client across calls until reset', () {
       final first = ApiService.sharedHttpClientForTesting;
       final second = ApiService.sharedHttpClientForTesting;
@@ -868,7 +996,9 @@ void main() {
       expect(identical(first, afterReset), isFalse);
     });
 
-    test('sends If-None-Match on subsequent poll and handles HTTP 304 without saveAlerts or notifyNewAlerts', () async {
+    test(
+        'sends If-None-Match on subsequent poll and handles HTTP 304 without saveAlerts or notifyNewAlerts',
+        () async {
       final t1 = DateTime.utc(2026, 12, 22, 18, 0);
       final t2 = t1.add(const Duration(minutes: 20));
       var requestCount = 0;
@@ -887,15 +1017,18 @@ void main() {
                 'id': 'a-expiring',
                 'event': 'Wind Advisory',
                 'severity': 'Moderate',
-                'effective': t1.subtract(const Duration(minutes: 30)).toIso8601String(),
-                'expires': t1.add(const Duration(minutes: 10)).toIso8601String(),
+                'effective':
+                    t1.subtract(const Duration(minutes: 30)).toIso8601String(),
+                'expires':
+                    t1.add(const Duration(minutes: 10)).toIso8601String(),
                 'sourceFeed': 'nws',
               },
               {
                 'id': 'a-active',
                 'event': 'Tornado Warning',
                 'severity': 'Extreme',
-                'effective': t1.subtract(const Duration(minutes: 10)).toIso8601String(),
+                'effective':
+                    t1.subtract(const Duration(minutes: 10)).toIso8601String(),
                 'expires': t1.add(const Duration(hours: 1)).toIso8601String(),
                 'sourceFeed': 'nws',
               },
@@ -913,7 +1046,8 @@ void main() {
             },
           });
           responsePayloadBytes.add(body.length);
-          return http.Response(body, 200, headers: {'ETag': '"alerts-etag-v1"'});
+          return http.Response(body, 200,
+              headers: {'ETag': '"alerts-etag-v1"'});
         }
         responsePayloadBytes.add(0);
         return http.Response('', 304, headers: {'ETag': '"alerts-etag-v1"'});
@@ -931,7 +1065,8 @@ void main() {
 
       expect(firstResult.isLive, isTrue);
       expect(firstResult.statusCode, 200);
-      expect(firstResult.alerts.map((a) => a.id).toList(), ['a-expiring', 'a-active']);
+      expect(firstResult.alerts.map((a) => a.id).toList(),
+          ['a-expiring', 'a-active']);
       expect(firstResult.hasDegradedFeeds, isTrue);
       expect(saveCalls, 1);
       expect(notifyCalls, 1);
@@ -959,7 +1094,9 @@ void main() {
       expect(notifyCalls, 1);
     });
 
-    test('falls back to loadCachedAlerts once when HTTP 304 arrives with an empty in-memory snapshot', () async {
+    test(
+        'falls back to loadCachedAlerts once when HTTP 304 arrives with an empty in-memory snapshot',
+        () async {
       final now = DateTime.utc(2026, 12, 22, 18, 0);
       var loadCachedCalls = 0;
       var saveCalls = 0;
@@ -1016,7 +1153,9 @@ void main() {
       expect(loadCachedCalls, 1);
     });
 
-    test('clears cached ETag when setBaseUrl or setAuthToken updates configuration', () async {
+    test(
+        'clears cached ETag when setBaseUrl or setAuthToken updates configuration',
+        () async {
       final now = DateTime.utc(2026, 12, 22, 18, 0);
       final seenIfNoneMatch = <String?>[];
 

@@ -70,7 +70,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.authMessageNotifier.removeListener(_onAuthMessageChanged);
+    AuthService.instance.authMessageNotifier
+        .removeListener(_onAuthMessageChanged);
     AuthService.instance.isSyncingNotifier.removeListener(_onAuthSyncChanged);
     ApiService.catalogRevision.removeListener(_onCatalogSynced);
     _urlController.dispose();
@@ -135,7 +136,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   String _prepareUrlInput() {
     var raw = _urlController.text.trim();
-    if (raw.isNotEmpty && !raw.startsWith('http://') && !raw.startsWith('https://')) {
+    if (raw.isNotEmpty &&
+        !raw.startsWith('http://') &&
+        !raw.startsWith('https://')) {
       raw = 'https://$raw';
       _urlController.text = raw;
     }
@@ -178,7 +181,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _verifiedHost = result.host;
         _googleAuthEnabled = result.googleAuthEnabled;
         _verifyIsError = false;
-        _verifyMessage = result.message.isNotEmpty ? result.message : 'Verified ${result.host}';
+        _verifyMessage = result.message.isNotEmpty
+            ? result.message
+            : 'Verified ${result.host}';
         if (!result.googleAuthEnabled) {
           _advancedExpanded = true;
         }
@@ -189,7 +194,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _serverVerified = false;
         _verifiedHost = null;
         _verifyIsError = true;
-        _verifyMessage = result.message.isNotEmpty ? result.message : 'Could not verify server URL.';
+        _verifyMessage = result.message.isNotEmpty
+            ? result.message
+            : 'Could not verify server URL.';
       });
     }
   }
@@ -220,7 +227,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _statusMessage = 'Opening Google Sign-In...';
     });
 
-    final signInFn = widget.onSignInWithGoogle ?? AuthService.instance.signInWithGoogle;
+    final signInFn =
+        widget.onSignInWithGoogle ?? AuthService.instance.signInWithGoogle;
     final launched = await signInFn();
 
     if (!mounted) return;
@@ -268,7 +276,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() {
         _isBusy = false;
         _isError = true;
-        _statusMessage = 'Catalog sync failed. Verify your access token and retry.';
+        _statusMessage =
+            'Catalog sync failed. Verify your access token and retry.';
       });
     }
   }
@@ -335,7 +344,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   shape: BoxShape.circle,
                                 ),
                                 child: _serverVerified
-                                    ? const Icon(Icons.check, size: 15, color: AppThemeTokens.textWhite)
+                                    ? const Icon(Icons.check,
+                                        size: 15,
+                                        color: AppThemeTokens.textWhite)
                                     : const Text(
                                         '1',
                                         style: TextStyle(
@@ -348,7 +359,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               const SizedBox(width: 10),
                               const Text(
                                 'Server Address',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                                style: TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
@@ -372,7 +384,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               labelText: 'Server URL',
                               hintText: 'https://weather.yourdomain.com',
                               errorText: _urlError,
-                              prefixIcon: const Icon(Icons.dns_outlined, size: 20),
+                              prefixIcon:
+                                  const Icon(Icons.dns_outlined, size: 20),
                               filled: true,
                               fillColor: MissionControlTheme.surfaceDark,
                               border: const OutlineInputBorder(),
@@ -384,13 +397,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 ? const SizedBox(
                                     width: 16,
                                     height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite),
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppThemeTokens.textWhite),
                                   )
-                                : Icon(_serverVerified ? Icons.verified_outlined : Icons.check_circle_outline),
+                                : Icon(_serverVerified
+                                    ? Icons.verified_outlined
+                                    : Icons.check_circle_outline),
                             label: Text(
                               _isVerifying
                                   ? 'VERIFYING...'
-                                  : (_serverVerified ? 'SERVER VERIFIED' : 'VERIFY SERVER'),
+                                  : (_serverVerified
+                                      ? 'SERVER VERIFIED'
+                                      : 'VERIFY SERVER'),
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: _serverVerified
@@ -399,16 +418,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               foregroundColor: AppThemeTokens.textWhite,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                             ),
-                            onPressed: _isVerifying || _isBusy ? null : _handleVerifyServer,
+                            onPressed: _isVerifying || _isBusy
+                                ? null
+                                : _handleVerifyServer,
                           ),
-                          if (_verifyMessage != null && _verifyMessage!.isNotEmpty) ...[
+                          if (_verifyMessage != null &&
+                              _verifyMessage!.isNotEmpty) ...[
                             const SizedBox(height: 10),
                             Row(
                               children: [
                                 Icon(
                                   _verifyIsError
                                       ? Icons.error_outline
-                                      : (_serverVerified ? Icons.check_circle : Icons.info_outline),
+                                      : (_serverVerified
+                                          ? Icons.check_circle
+                                          : Icons.info_outline),
                                   size: 16,
                                   color: _verifyIsError
                                       ? MissionControlTheme.alertRed
@@ -448,7 +472,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             ? ''
                             : (currentUser.email.isNotEmpty
                                 ? currentUser.email
-                                : (currentUser.name.isNotEmpty ? currentUser.name : 'Authorized Account'));
+                                : (currentUser.name.isNotEmpty
+                                    ? currentUser.name
+                                    : 'Authorized Account'));
 
                         return Card(
                           child: Padding(
@@ -485,7 +511,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                             : 'Sign In',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                                        style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600),
                                       ),
                                     ),
                                   ],
@@ -494,14 +522,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 if (!_serverVerified) ...[
                                   const Text(
                                     'Verify your server address above to unlock sign-in.',
-                                    style: TextStyle(fontSize: 13, color: MissionControlTheme.textDim),
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        color: MissionControlTheme.textDim),
                                   ),
                                 ] else if (isSignedInPendingSync) ...[
                                   Container(
                                     padding: const EdgeInsets.only(bottom: 14),
                                     decoration: const BoxDecoration(
                                       border: Border(
-                                        bottom: BorderSide(color: MissionControlTheme.borderDark),
+                                        bottom: BorderSide(
+                                            color:
+                                                MissionControlTheme.borderDark),
                                       ),
                                     ),
                                     child: Row(
@@ -510,28 +542,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           width: 36,
                                           height: 36,
                                           decoration: BoxDecoration(
-                                            color: MissionControlTheme.accentBlue.withValues(alpha: 0.16),
+                                            color: MissionControlTheme
+                                                .accentBlue
+                                                .withValues(alpha: 0.16),
                                             shape: BoxShape.circle,
                                             border: Border.all(
-                                              color: MissionControlTheme.accentBlue.withValues(alpha: 0.4),
+                                              color: MissionControlTheme
+                                                  .accentBlue
+                                                  .withValues(alpha: 0.4),
                                             ),
                                           ),
                                           child: const Icon(
                                             Icons.person_outline,
                                             size: 20,
-                                            color: MissionControlTheme.accentBlue,
+                                            color:
+                                                MissionControlTheme.accentBlue,
                                           ),
                                         ),
                                         const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               const Text(
                                                 'Signed in as',
                                                 style: TextStyle(
                                                   fontSize: 12,
-                                                  color: MissionControlTheme.textMuted,
+                                                  color: MissionControlTheme
+                                                      .textMuted,
                                                 ),
                                               ),
                                               Text(
@@ -541,7 +580,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                                 style: const TextStyle(
                                                   fontSize: 15,
                                                   fontWeight: FontWeight.w600,
-                                                  color: MissionControlTheme.textMain,
+                                                  color: MissionControlTheme
+                                                      .textMain,
                                                 ),
                                               ),
                                             ],
@@ -556,27 +596,42 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ? const SizedBox(
                                             width: 18,
                                             height: 18,
-                                            child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite),
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color:
+                                                    AppThemeTokens.textWhite),
                                           )
                                         : const Icon(Icons.sync),
-                                    label: Text(_isBusy ? 'SYNCING FACILITY CATALOG...' : 'RETRY CATALOG SYNC'),
+                                    label: Text(_isBusy
+                                        ? 'SYNCING FACILITY CATALOG...'
+                                        : 'RETRY CATALOG SYNC'),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: MissionControlTheme.safeGreen,
+                                      backgroundColor:
+                                          MissionControlTheme.safeGreen,
                                       foregroundColor: AppThemeTokens.textWhite,
-                                      padding: const EdgeInsets.symmetric(vertical: 14),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 14),
                                     ),
-                                    onPressed: _isBusy ? null : _handleManualConnectAndSync,
+                                    onPressed: _isBusy
+                                        ? null
+                                        : _handleManualConnectAndSync,
                                   ),
                                   const SizedBox(height: 10),
                                   OutlinedButton.icon(
                                     icon: const Icon(Icons.logout, size: 18),
-                                    label: const Text('Sign Out / Switch Account'),
+                                    label:
+                                        const Text('Sign Out / Switch Account'),
                                     style: OutlinedButton.styleFrom(
-                                      foregroundColor: MissionControlTheme.textMain,
-                                      side: const BorderSide(color: MissionControlTheme.borderDark),
-                                      padding: const EdgeInsets.symmetric(vertical: 13),
+                                      foregroundColor:
+                                          MissionControlTheme.textMain,
+                                      side: const BorderSide(
+                                          color:
+                                              MissionControlTheme.borderDark),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 13),
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                                        borderRadius: BorderRadius.circular(
+                                            AppThemeTokens.radiusMd),
                                       ),
                                     ),
                                     onPressed: _isBusy ? null : _handleSignOut,
@@ -587,16 +642,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ? const SizedBox(
                                             width: 18,
                                             height: 18,
-                                            child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.bgDark),
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: AppThemeTokens.bgDark),
                                           )
                                         : const Icon(Icons.login),
-                                    label: Text(_isBusy ? 'CONNECTING...' : 'SIGN IN WITH GOOGLE'),
+                                    label: Text(_isBusy
+                                        ? 'CONNECTING...'
+                                        : 'SIGN IN WITH GOOGLE'),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppThemeTokens.textWhite,
                                       foregroundColor: AppThemeTokens.bgDark,
-                                      padding: const EdgeInsets.symmetric(vertical: 14),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 14),
                                     ),
-                                    onPressed: (_isBusy || !_googleAuthEnabled) ? null : _handleGoogleSignIn,
+                                    onPressed: (_isBusy || !_googleAuthEnabled)
+                                        ? null
+                                        : _handleGoogleSignIn,
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
@@ -604,18 +666,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ? 'Uses your authorized Google account and automatically syncs your facility catalog.'
                                         : 'Google Sign-In is not configured on this server. Use an administrator key or sign-in token below.',
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 12, color: MissionControlTheme.textDim),
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        color: MissionControlTheme.textDim),
                                   ),
                                   const SizedBox(height: 12),
                                   Theme(
-                                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                    data: Theme.of(context).copyWith(
+                                        dividerColor: Colors.transparent),
                                     child: ExpansionTile(
-                                      key: ValueKey('token_login_tile_$_advancedExpanded'),
+                                      key: ValueKey(
+                                          'token_login_tile_$_advancedExpanded'),
                                       tilePadding: EdgeInsets.zero,
-                                      childrenPadding: const EdgeInsets.only(top: 8),
+                                      childrenPadding:
+                                          const EdgeInsets.only(top: 8),
                                       initiallyExpanded: _advancedExpanded,
                                       onExpansionChanged: (expanded) {
-                                        setState(() => _advancedExpanded = expanded);
+                                        setState(
+                                            () => _advancedExpanded = expanded);
                                       },
                                       leading: const Icon(
                                         Icons.key_outlined,
@@ -624,27 +692,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       ),
                                       title: const Text(
                                         'Sign in with Admin Key or Token',
-                                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                        style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600),
                                       ),
                                       children: [
                                         TextField(
                                           controller: _tokenController,
                                           obscureText: _obscureToken,
                                           decoration: InputDecoration(
-                                            labelText: 'Administrator key or sign-in token',
-                                            hintText: 'Enter administrator key or sign-in token...',
+                                            labelText:
+                                                'Administrator key or sign-in token',
+                                            hintText:
+                                                'Enter administrator key or sign-in token...',
                                             filled: true,
-                                            fillColor: MissionControlTheme.surfaceDark,
+                                            fillColor:
+                                                MissionControlTheme.surfaceDark,
                                             border: const OutlineInputBorder(),
                                             suffixIcon: IconButton(
-                                              tooltip: _obscureToken ? 'Show token' : 'Hide token',
+                                              tooltip: _obscureToken
+                                                  ? 'Show token'
+                                                  : 'Hide token',
                                               icon: Icon(
                                                 _obscureToken
                                                     ? Icons.visibility_outlined
-                                                    : Icons.visibility_off_outlined,
+                                                    : Icons
+                                                        .visibility_off_outlined,
                                                 size: 20,
                                               ),
-                                              onPressed: () => setState(() => _obscureToken = !_obscureToken),
+                                              onPressed: () => setState(() =>
+                                                  _obscureToken =
+                                                      !_obscureToken),
                                             ),
                                           ),
                                         ),
@@ -653,69 +731,94 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           width: double.infinity,
                                           child: ElevatedButton.icon(
                                             style: ElevatedButton.styleFrom(
-                                              backgroundColor: MissionControlTheme.safeGreen,
-                                              foregroundColor: AppThemeTokens.textWhite,
-                                              padding: const EdgeInsets.symmetric(vertical: 12),
+                                              backgroundColor:
+                                                  MissionControlTheme.safeGreen,
+                                              foregroundColor:
+                                                  AppThemeTokens.textWhite,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      vertical: 12),
                                             ),
                                             icon: _isBusy
                                                 ? const SizedBox(
                                                     width: 16,
                                                     height: 16,
-                                                    child: CircularProgressIndicator(
+                                                    child:
+                                                        CircularProgressIndicator(
                                                       strokeWidth: 2,
-                                                      color: AppThemeTokens.textWhite,
+                                                      color: AppThemeTokens
+                                                          .textWhite,
                                                     ),
                                                   )
-                                                : const Icon(Icons.cloud_sync_outlined, size: 18),
-                                            label: Text(_isBusy ? 'Connecting & Syncing...' : 'Connect & Sync'),
-                                            onPressed: _isBusy ? null : _handleManualConnectAndSync,
+                                                : const Icon(
+                                                    Icons.cloud_sync_outlined,
+                                                    size: 18),
+                                            label: Text(_isBusy
+                                                ? 'Connecting & Syncing...'
+                                                : 'Connect & Sync'),
+                                            onPressed: _isBusy
+                                                ? null
+                                                : _handleManualConnectAndSync,
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
                                 ],
-
-                                if (_statusMessage != null && _statusMessage!.isNotEmpty) ...[
+                                if (_statusMessage != null &&
+                                    _statusMessage!.isNotEmpty) ...[
                                   const SizedBox(height: 16),
                                   Container(
                                     padding: const EdgeInsets.all(12),
                                     decoration: BoxDecoration(
                                       color: _isError
-                                          ? MissionControlTheme.alertRed.withValues(alpha: 0.12)
-                                          : MissionControlTheme.accentBlue.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                                          ? MissionControlTheme.alertRed
+                                              .withValues(alpha: 0.12)
+                                          : MissionControlTheme.accentBlue
+                                              .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(
+                                          AppThemeTokens.radiusLg),
                                       border: Border.all(
                                         color: _isError
                                             ? MissionControlTheme.alertRed
-                                            : MissionControlTheme.accentBlue.withValues(alpha: 0.5),
+                                            : MissionControlTheme.accentBlue
+                                                .withValues(alpha: 0.5),
                                       ),
                                     ),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
                                       children: [
                                         Row(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             if (_isBusy && !_isError)
                                               const Padding(
-                                                padding: EdgeInsets.only(top: 2),
+                                                padding:
+                                                    EdgeInsets.only(top: 2),
                                                 child: SizedBox(
                                                   width: 16,
                                                   height: 16,
-                                                  child: CircularProgressIndicator(
+                                                  child:
+                                                      CircularProgressIndicator(
                                                     strokeWidth: 2,
-                                                    color: MissionControlTheme.accentBlue,
+                                                    color: MissionControlTheme
+                                                        .accentBlue,
                                                   ),
                                                 ),
                                               )
                                             else
                                               Icon(
-                                                _isError ? Icons.error_outline : Icons.info_outline,
+                                                _isError
+                                                    ? Icons.error_outline
+                                                    : Icons.info_outline,
                                                 size: 18,
                                                 color: _isError
-                                                    ? MissionControlTheme.alertRed
-                                                    : MissionControlTheme.accentBlue,
+                                                    ? MissionControlTheme
+                                                        .alertRed
+                                                    : MissionControlTheme
+                                                        .accentBlue,
                                               ),
                                             const SizedBox(width: 10),
                                             Expanded(
@@ -724,8 +827,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                                 style: TextStyle(
                                                   fontSize: 13,
                                                   color: _isError
-                                                      ? MissionControlTheme.textMain
-                                                      : MissionControlTheme.textMuted,
+                                                      ? MissionControlTheme
+                                                          .textMain
+                                                      : MissionControlTheme
+                                                          .textMuted,
                                                 ),
                                               ),
                                             ),
@@ -734,17 +839,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         if (_isError) ...[
                                           const SizedBox(height: 10),
                                           Row(
-                                            mainAxisAlignment: MainAxisAlignment.end,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.end,
                                             children: [
                                               ElevatedButton.icon(
                                                 style: ElevatedButton.styleFrom(
-                                                  backgroundColor: MissionControlTheme.alertRed,
-                                                  foregroundColor: AppThemeTokens.textWhite,
-                                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                                  backgroundColor:
+                                                      MissionControlTheme
+                                                          .alertRed,
+                                                  foregroundColor:
+                                                      AppThemeTokens.textWhite,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 14,
+                                                      vertical: 8),
                                                 ),
-                                                icon: const Icon(Icons.refresh, size: 16),
+                                                icon: const Icon(Icons.refresh,
+                                                    size: 16),
                                                 label: const Text('Retry'),
-                                                onPressed: _isBusy ? null : _handleRetry,
+                                                onPressed: _isBusy
+                                                    ? null
+                                                    : _handleRetry,
                                               ),
                                             ],
                                           ),

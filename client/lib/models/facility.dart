@@ -51,7 +51,8 @@ class Facility {
           .where((e) => e.isNotEmpty)
           .toList();
     } else if (map['groupIds'] is List) {
-      parsedGroups = (map['groupIds'] as List).map((e) => e.toString()).toList();
+      parsedGroups =
+          (map['groupIds'] as List).map((e) => e.toString()).toList();
     }
 
     if (map['groupId'] != null && map['groupId'].toString().isNotEmpty) {
@@ -73,17 +74,23 @@ class Facility {
       city: map['city']?.toString(),
       zip: map['zip']?.toString(),
       wfo: map['wfo']?.toString(),
-      countyFips: map['countyFips']?.toString() ?? map['county_fips']?.toString(),
+      countyFips:
+          map['countyFips']?.toString() ?? map['county_fips']?.toString(),
       zoneUgc: map['zoneUgc']?.toString() ?? map['zone_ugc']?.toString(),
       fireZone: map['fireZone']?.toString() ?? map['fire_zone']?.toString(),
-      radarStation: map['radarStation']?.toString() ?? map['radar_station']?.toString(),
-      importedAt: map['importedAt']?.toString() ?? map['imported_at']?.toString(),
+      radarStation:
+          map['radarStation']?.toString() ?? map['radar_station']?.toString(),
+      importedAt:
+          map['importedAt']?.toString() ?? map['imported_at']?.toString(),
       groupIds: parsedGroups,
-      metadata: map['metadata'] is Map<String, dynamic> ? map['metadata'] as Map<String, dynamic> : {},
+      metadata: map['metadata'] is Map<String, dynamic>
+          ? map['metadata'] as Map<String, dynamic>
+          : {},
     );
   }
 
-  factory Facility.fromJson(Map<String, dynamic> json) => Facility.fromMap(json);
+  factory Facility.fromJson(Map<String, dynamic> json) =>
+      Facility.fromMap(json);
 
   Map<String, dynamic> toMap() {
     return {

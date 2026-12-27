@@ -8,7 +8,6 @@ import '../screens/settings_screen.dart';
 import '../design_tokens.g.dart';
 import '../theme.dart';
 
-
 /// Persistent banner displayed when alert telemetry is degraded (upstream feeds
 /// unreachable), stale (cached fallback), or unavailable (sync failed / auth error).
 class AlertSyncStatusBanner extends StatefulWidget {
@@ -51,7 +50,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
     }
   }
 
-  Widget _buildDegradedFeedBanner(BuildContext context, FeedStatusSnapshot snapshot) {
+  Widget _buildDegradedFeedBanner(
+      BuildContext context, FeedStatusSnapshot snapshot) {
     final degraded = snapshot.degradedFeeds;
     final total = snapshot.totalFeeds;
     const Color accentColor = MissionControlTheme.alertAmber;
@@ -78,7 +78,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
             children: [
               const Padding(
                 padding: EdgeInsets.only(top: 1),
-                child: Icon(Icons.warning_amber_rounded, color: accentColor, size: 20),
+                child: Icon(Icons.warning_amber_rounded,
+                    color: accentColor, size: 20),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -103,7 +104,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                         height: 1.3,
                       ),
                     ),
-                    if (!_detailsExpanded && snapshot.compactOutageSummary.isNotEmpty) ...[
+                    if (!_detailsExpanded &&
+                        snapshot.compactOutageSummary.isNotEmpty) ...[
                       const SizedBox(height: 5),
                       Text(
                         'Affected: ${snapshot.compactOutageSummary}',
@@ -155,10 +157,12 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
+                        borderRadius:
+                            BorderRadius.circular(AppThemeTokens.radiusSm),
                       ),
                       child: Text(
                         feed.badgeLabel,
@@ -181,15 +185,18 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
             children: [
               TextButton(
                 key: const Key('degraded_feed_toggle_details'),
-                onPressed: () => setState(() => _detailsExpanded = !_detailsExpanded),
+                onPressed: () =>
+                    setState(() => _detailsExpanded = !_detailsExpanded),
                 style: TextButton.styleFrom(
                   foregroundColor: MissionControlTheme.textMuted,
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),
                 child: Text(
                   _detailsExpanded ? 'Hide Details' : 'Show Details',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600),
                 ),
               ),
               const SizedBox(width: 6),
@@ -201,7 +208,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                   foregroundColor: accentColor,
                   side: BorderSide(color: accentColor.withValues(alpha: 0.8)),
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),
               ),
             ],
@@ -233,7 +241,9 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
 
     final String title = isAuth
         ? 'Authentication Required'
-        : (isUnavailable ? 'Alert Sync Failed' : 'Offline — Showing Cached Alerts');
+        : (isUnavailable
+            ? 'Alert Sync Failed'
+            : 'Offline — Showing Cached Alerts');
 
     final String message = result.errorMessage ??
         (isAuth
@@ -307,7 +317,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                   style: TextButton.styleFrom(
                     foregroundColor: MissionControlTheme.textMain,
                     visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -320,7 +331,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                   foregroundColor: accentColor,
                   side: BorderSide(color: accentColor.withValues(alpha: 0.7)),
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),
               ),
             ],
@@ -351,12 +363,14 @@ void showProfileSyncFailureSnackBar(
       ),
       content: const Row(
         children: [
-          Icon(Icons.warning_amber_rounded, color: MissionControlTheme.alertAmber, size: 18),
+          Icon(Icons.warning_amber_rounded,
+              color: MissionControlTheme.alertAmber, size: 18),
           SizedBox(width: 8),
           Expanded(
             child: Text(
               'Saved locally only — failed to sync with server.',
-              style: TextStyle(color: MissionControlTheme.textMain, fontSize: 13),
+              style:
+                  TextStyle(color: MissionControlTheme.textMain, fontSize: 13),
             ),
           ),
         ],

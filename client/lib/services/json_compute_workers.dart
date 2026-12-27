@@ -157,12 +157,10 @@ CatalogSyncWorkResult parseCatalogSyncPayload(String responseBody) {
   }
 
   final catalog = MissionCatalog.fromJson(data);
-  final facilityRows = catalog.facilities
-      .map((f) => f.toMap())
-      .toList(growable: false);
-  final groupRows = catalog.groups
-      .map((g) => g.toMap())
-      .toList(growable: false);
+  final facilityRows =
+      catalog.facilities.map((f) => f.toMap()).toList(growable: false);
+  final groupRows =
+      catalog.groups.map((g) => g.toMap()).toList(growable: false);
 
   return CatalogSyncWorkResult(
     catalog: catalog,

@@ -15,7 +15,8 @@ class ThemeController {
   /// static dark tokens are unreadable on a light scaffold. Light and System stay opt-in in Settings.
   static const ThemeMode defaultThemeMode = ThemeMode.dark;
 
-  final ValueNotifier<ThemeMode> themeModeNotifier = ValueNotifier<ThemeMode>(defaultThemeMode);
+  final ValueNotifier<ThemeMode> themeModeNotifier =
+      ValueNotifier<ThemeMode>(defaultThemeMode);
 
   ThemeMode get themeMode => themeModeNotifier.value;
 

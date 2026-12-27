@@ -18,14 +18,14 @@ import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
 
-
 class FacilityListScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
   final AlertStore? alertStore;
   final FacilityStore? facilityStore;
   final bool isActive;
   final void Function(Facility facility)? onViewFacilityOnMap;
-  final void Function(HazardAlert alert, List<Facility> facilities)? onViewAlertOnMap;
+  final void Function(HazardAlert alert, List<Facility> facilities)?
+      onViewAlertOnMap;
 
   const FacilityListScreen({
     super.key,
@@ -72,7 +72,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
   List<Facility> get _facilities => _facilityStore.facilities;
   bool get _facilitiesLoaded => _facilityStore.isLoaded;
   bool get _isLoading => !_facilitiesLoaded || _alertStore.isLoading;
-  bool get _isFullyHealthy => !_isLoading && (_fetchResult?.isAllFeedsHealthy ?? false);
+  bool get _isFullyHealthy =>
+      !_isLoading && (_fetchResult?.isAllFeedsHealthy ?? false);
 
   @override
   void initState() {
@@ -144,13 +145,13 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
         _cachedAlertsByFacility,
       );
       int count = 0;
-      while (count < _sortedSearchIndex.length && _sortedSearchIndex[count].isThreatened) {
+      while (count < _sortedSearchIndex.length &&
+          _sortedSearchIndex[count].isThreatened) {
         count++;
       }
       _threatenedCount = count;
-      _threatenedSearchIndex = count == 0
-          ? const []
-          : _sortedSearchIndex.sublist(0, count);
+      _threatenedSearchIndex =
+          count == 0 ? const [] : _sortedSearchIndex.sublist(0, count);
       _cachedFacilitiesRef = _facilities;
       debugFacilitySortCount++;
     }
@@ -227,7 +228,9 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
       setState(() => _isSyncing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: synced ? MissionControlTheme.safeGreen : MissionControlTheme.alertRed,
+          backgroundColor: synced
+              ? MissionControlTheme.safeGreen
+              : MissionControlTheme.alertRed,
           content: Text(
             synced
                 ? 'Facility catalog synced successfully.'
@@ -239,7 +242,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
     }
   }
 
-  bool get _isAuthenticated => AuthService.instance.currentUser != null || _hasToken;
+  bool get _isAuthenticated =>
+      AuthService.instance.currentUser != null || _hasToken;
 
   Future<void> _openLocationForm({Facility? existingFacility}) async {
     final saved = await showLocationFormSheet(
@@ -297,7 +301,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                   ? 'Add your first monitored location or sync your facility catalog to track active hazard alerts.'
                   : 'Sign in with Google or sync your catalog to load monitored facilities.',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: MissionControlTheme.textMuted),
+              style: const TextStyle(
+                  fontSize: 13, color: MissionControlTheme.textMuted),
             ),
             const SizedBox(height: 20),
             if (isAuthenticated)
@@ -311,7 +316,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: MissionControlTheme.accentBlue,
                       foregroundColor: AppThemeTokens.textWhite,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 12),
                     ),
                     icon: const Icon(Icons.add_location_alt_outlined, size: 18),
                     label: const Text('Add Location'),
@@ -321,8 +327,10 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                     key: const Key('empty_state_sync_catalog_button'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: MissionControlTheme.safeGreen,
-                      side: const BorderSide(color: MissionControlTheme.safeGreen),
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                      side: const BorderSide(
+                          color: MissionControlTheme.safeGreen),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 12),
                     ),
                     icon: _isSyncing
                         ? const SizedBox(
@@ -334,7 +342,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                             ),
                           )
                         : const Icon(Icons.sync, size: 18),
-                    label: Text(_isSyncing ? 'Syncing Catalog...' : 'Sync Catalog Now'),
+                    label: Text(
+                        _isSyncing ? 'Syncing Catalog...' : 'Sync Catalog Now'),
                     onPressed: _isSyncing ? null : _syncCatalogNow,
                   ),
                 ],
@@ -344,7 +353,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppThemeTokens.textWhite,
                   foregroundColor: AppThemeTokens.bgDark,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 ),
                 icon: const Icon(Icons.login, size: 18),
                 label: const Text('Sign In with Google'),
@@ -375,11 +385,14 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
     final alertsByFacility = _cachedAlertsByFacility;
     final threatenedCount = _threatenedCount;
 
-    final baseEntries = _threatenedOnly ? _threatenedSearchIndex : _sortedSearchIndex;
+    final baseEntries =
+        _threatenedOnly ? _threatenedSearchIndex : _sortedSearchIndex;
     final q = _searchQuery.trim().toLowerCase();
     final filtered = q.isEmpty
         ? baseEntries
-        : baseEntries.where((entry) => entry.matchesNormalizedQuery(q)).toList();
+        : baseEntries
+            .where((entry) => entry.matchesNormalizedQuery(q))
+            .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -408,26 +421,32 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
               controller: _searchController,
               onChanged: (val) => setState(() => _searchQuery = val),
               decoration: InputDecoration(
-                hintText: "Search facilities by name, state, county, or code...",
-                prefixIcon: const Icon(Icons.search, color: MissionControlTheme.textDim),
+                hintText:
+                    "Search facilities by name, state, county, or code...",
+                prefixIcon: const Icon(Icons.search,
+                    color: MissionControlTheme.textDim),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         key: const Key('facility_search_clear_button'),
-                        icon: const Icon(Icons.close, size: 18, color: MissionControlTheme.textMuted),
+                        icon: const Icon(Icons.close,
+                            size: 18, color: MissionControlTheme.textMuted),
                         tooltip: 'Clear search',
                         onPressed: _clearSearch,
                       )
                     : null,
                 filled: true,
                 fillColor: MissionControlTheme.surfaceDark,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  borderSide: const BorderSide(color: MissionControlTheme.borderDark),
+                  borderSide:
+                      const BorderSide(color: MissionControlTheme.borderDark),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  borderSide: const BorderSide(color: MissionControlTheme.borderDark),
+                  borderSide:
+                      const BorderSide(color: MissionControlTheme.borderDark),
                 ),
               ),
             ),
@@ -445,7 +464,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                       key: const Key('facility_filter_all'),
                       label: Text('All (${_facilities.length})'),
                       selected: !_threatenedOnly,
-                      onSelected: (_) => setState(() => _threatenedOnly = false),
+                      onSelected: (_) =>
+                          setState(() => _threatenedOnly = false),
                       selectedColor: MissionControlTheme.accentBlue,
                       backgroundColor: MissionControlTheme.surfaceDark,
                       side: BorderSide(
@@ -456,7 +476,9 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                       labelStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: !_threatenedOnly ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
+                        color: !_threatenedOnly
+                            ? AppThemeTokens.textWhite
+                            : MissionControlTheme.textMuted,
                       ),
                       showCheckmark: false,
                     ),
@@ -465,8 +487,10 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                     key: const Key('facility_filter_threatened_only'),
                     label: Text('Threatened Only ($threatenedCount)'),
                     selected: _threatenedOnly,
-                    onSelected: (selected) => setState(() => _threatenedOnly = selected),
-                    selectedColor: MissionControlTheme.alertRed.withValues(alpha: 0.25),
+                    onSelected: (selected) =>
+                        setState(() => _threatenedOnly = selected),
+                    selectedColor:
+                        MissionControlTheme.alertRed.withValues(alpha: 0.25),
                     backgroundColor: MissionControlTheme.surfaceDark,
                     side: BorderSide(
                       color: _threatenedOnly || threatenedCount > 0
@@ -486,7 +510,9 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
               ),
             ),
           const SizedBox(height: 4),
-          if (!_isLoading && _fetchResult != null && (!_fetchResult!.isLive || _fetchResult!.hasDegradedFeeds))
+          if (!_isLoading &&
+              _fetchResult != null &&
+              (!_fetchResult!.isLive || _fetchResult!.hasDegradedFeeds))
             AlertSyncStatusBanner(
               result: _fetchResult!,
               onRetry: _loadData,
@@ -500,43 +526,59 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                     onRefresh: _loadData,
                     child: filtered.isEmpty
                         ? LayoutBuilder(
-                            builder: (context, constraints) => SingleChildScrollView(
+                            builder: (context, constraints) =>
+                                SingleChildScrollView(
                               physics: const AlwaysScrollableScrollPhysics(),
                               child: ConstrainedBox(
-                                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                                constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight),
                                 child: _facilities.isEmpty
                                     ? _buildEmptyFacilitiesState()
                                     : Center(
                                         child: Padding(
                                           padding: const EdgeInsets.all(24),
                                           child: Column(
-                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
                                             children: [
                                               Text(
                                                 _threatenedOnly
                                                     ? "No threatened facilities match your filter."
                                                     : "No matching facilities found.",
                                                 textAlign: TextAlign.center,
-                                                style: const TextStyle(color: MissionControlTheme.textDim),
+                                                style: const TextStyle(
+                                                    color: MissionControlTheme
+                                                        .textDim),
                                               ),
-                                              if (_searchQuery.trim().isNotEmpty || _threatenedOnly) ...[
+                                              if (_searchQuery
+                                                      .trim()
+                                                      .isNotEmpty ||
+                                                  _threatenedOnly) ...[
                                                 const SizedBox(height: 10),
                                                 Wrap(
                                                   spacing: 8,
                                                   runSpacing: 6,
-                                                  alignment: WrapAlignment.center,
+                                                  alignment:
+                                                      WrapAlignment.center,
                                                   children: [
-                                                    if (_searchQuery.trim().isNotEmpty)
+                                                    if (_searchQuery
+                                                        .trim()
+                                                        .isNotEmpty)
                                                       TextButton(
-                                                        key: const Key('facility_empty_clear_search_button'),
+                                                        key: const Key(
+                                                            'facility_empty_clear_search_button'),
                                                         onPressed: _clearSearch,
-                                                        child: const Text('Clear Search'),
+                                                        child: const Text(
+                                                            'Clear Search'),
                                                       ),
                                                     if (_threatenedOnly)
                                                       TextButton(
-                                                        key: const Key('facility_empty_show_all_button'),
-                                                        onPressed: _showAllFacilities,
-                                                        child: const Text('Show All Facilities'),
+                                                        key: const Key(
+                                                            'facility_empty_show_all_button'),
+                                                        onPressed:
+                                                            _showAllFacilities,
+                                                        child: const Text(
+                                                            'Show All Facilities'),
                                                       ),
                                                   ],
                                                 ),
@@ -551,77 +593,98 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                         : ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
                             itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          final f = filtered[index].facility;
-                          final activeAlerts = alertsByFacility[f.id] ?? const <HazardAlert>[];
-                          final hasThreat = activeAlerts.isNotEmpty;
-                          final Color dotColor = hasThreat
-                              ? severityColor(activeAlerts.first.severity)
-                              : (_isFullyHealthy ? MissionControlTheme.safeGreen : MissionControlTheme.alertAmber);
+                            itemBuilder: (context, index) {
+                              final f = filtered[index].facility;
+                              final activeAlerts = alertsByFacility[f.id] ??
+                                  const <HazardAlert>[];
+                              final hasThreat = activeAlerts.isNotEmpty;
+                              final Color dotColor = hasThreat
+                                  ? severityColor(activeAlerts.first.severity)
+                                  : (_isFullyHealthy
+                                      ? MissionControlTheme.safeGreen
+                                      : MissionControlTheme.alertAmber);
 
-                          return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                            child: ListTile(
-                              leading: Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: hasThreat
-                                      ? dotColor
-                                      : (_isFullyHealthy ? MissionControlTheme.safeGreen : MissionControlTheme.alertAmber),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              title: Text(
-                                f.name,
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                              ),
-                              subtitle: Text(
-                                "${f.state} ${f.county != null ? '• ${f.county}' : ''} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})",
-                                style: const TextStyle(fontSize: 12, color: MissionControlTheme.textMuted),
-                              ),
-                              trailing: hasThreat
-                                  ? Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: dotColor.withValues(alpha: 0.2),
-                                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
-                                        border: Border.all(color: dotColor),
-                                      ),
-                                      child: Text(
-                                        "${activeAlerts.length} ALERT${activeAlerts.length > 1 ? 'S' : ''}",
-                                        style: TextStyle(
-                                          fontSize: AppThemeTokens.fontSizeXs,
-                                          fontWeight: FontWeight.bold,
-                                          color: dotColor,
-                                        ),
-                                      ),
-                                    )
-                                  : Icon(
-                                      _isFullyHealthy ? Icons.check_circle_outline : Icons.help_outline,
-                                      color: _isFullyHealthy ? MissionControlTheme.safeGreen : MissionControlTheme.alertAmber,
-                                      size: 20,
+                              return Card(
+                                margin: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 5),
+                                child: ListTile(
+                                  leading: Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      color: hasThreat
+                                          ? dotColor
+                                          : (_isFullyHealthy
+                                              ? MissionControlTheme.safeGreen
+                                              : MissionControlTheme.alertAmber),
+                                      shape: BoxShape.circle,
                                     ),
-                              onTap: () {
-                                showFacilityDetailSheet(
-                                  context: context,
-                                  facility: f,
-                                  alerts: activeAlerts,
-                                  allFacilities: _facilities,
-                                  isLiveSync: _isFullyHealthy,
-                                  onViewOnMap: widget.onViewFacilityOnMap != null
-                                      ? () => widget.onViewFacilityOnMap!(f)
-                                      : null,
-                                  onEdit: () => _openLocationForm(existingFacility: f),
-                                  onDelete: () => _deleteFacility(f),
-                                  onViewAlertOnMap: widget.onViewAlertOnMap,
-                                  onViewFacilityOnMap: widget.onViewFacilityOnMap,
-                                );
-                              },
-                            ),
-                          );
-                        },
-                      ),
+                                  ),
+                                  title: Text(
+                                    f.name,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14),
+                                  ),
+                                  subtitle: Text(
+                                    "${f.state} ${f.county != null ? '• ${f.county}' : ''} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})",
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        color: MissionControlTheme.textMuted),
+                                  ),
+                                  trailing: hasThreat
+                                      ? Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                dotColor.withValues(alpha: 0.2),
+                                            borderRadius: BorderRadius.circular(
+                                                AppThemeTokens.radiusSm),
+                                            border: Border.all(color: dotColor),
+                                          ),
+                                          child: Text(
+                                            "${activeAlerts.length} ALERT${activeAlerts.length > 1 ? 'S' : ''}",
+                                            style: TextStyle(
+                                              fontSize:
+                                                  AppThemeTokens.fontSizeXs,
+                                              fontWeight: FontWeight.bold,
+                                              color: dotColor,
+                                            ),
+                                          ),
+                                        )
+                                      : Icon(
+                                          _isFullyHealthy
+                                              ? Icons.check_circle_outline
+                                              : Icons.help_outline,
+                                          color: _isFullyHealthy
+                                              ? MissionControlTheme.safeGreen
+                                              : MissionControlTheme.alertAmber,
+                                          size: 20,
+                                        ),
+                                  onTap: () {
+                                    showFacilityDetailSheet(
+                                      context: context,
+                                      facility: f,
+                                      alerts: activeAlerts,
+                                      allFacilities: _facilities,
+                                      isLiveSync: _isFullyHealthy,
+                                      onViewOnMap: widget.onViewFacilityOnMap !=
+                                              null
+                                          ? () => widget.onViewFacilityOnMap!(f)
+                                          : null,
+                                      onEdit: () => _openLocationForm(
+                                          existingFacility: f),
+                                      onDelete: () => _deleteFacility(f),
+                                      onViewAlertOnMap: widget.onViewAlertOnMap,
+                                      onViewFacilityOnMap:
+                                          widget.onViewFacilityOnMap,
+                                    );
+                                  },
+                                ),
+                              );
+                            },
+                          ),
                   ),
           ),
         ],

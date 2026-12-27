@@ -16,7 +16,8 @@ class HazardAlert {
   final DateTime effective;
   final DateTime expires;
   final List<String> affectedFacilityIds;
-  final String sourceFeed; // nws, usgs, nhc, nifc, spc, airnow, rivers, space, tides, ipaws, wpc, tsunami, ndbc, gdelt
+  final String
+      sourceFeed; // nws, usgs, nhc, nifc, spc, airnow, rivers, space, tides, ipaws, wpc, tsunami, ndbc, gdelt
   final String dispatchType; // new, expansion, reminder, all_clear
   final String? riskCode;
   final Map<String, dynamic>? geometry;
@@ -78,9 +79,11 @@ class HazardAlert {
     final det = tornadoDetection?.toUpperCase() ?? '';
     final dmg = damageThreat?.toUpperCase() ?? '';
     if (det.contains('EMERGENCY') || dmg == 'CATASTROPHIC') {
-      return event.toLowerCase().contains('tornado') || tornadoClassification != null;
+      return event.toLowerCase().contains('tornado') ||
+          tornadoClassification != null;
     }
-    final combined = '$event ${headline ?? ''} ${description ?? ''}'.toLowerCase();
+    final combined =
+        '$event ${headline ?? ''} ${description ?? ''}'.toLowerCase();
     return combined.contains('tornado emergency');
   }
 
@@ -149,10 +152,16 @@ class HazardAlert {
 
   factory HazardAlert.fromMap(Map<String, dynamic> map) {
     List<String> parsedFacilities = [];
-    if (map['affectedFacilityIds'] is String && (map['affectedFacilityIds'] as String).isNotEmpty) {
-      parsedFacilities = (map['affectedFacilityIds'] as String).split(',').map((e) => e.trim()).toList();
+    if (map['affectedFacilityIds'] is String &&
+        (map['affectedFacilityIds'] as String).isNotEmpty) {
+      parsedFacilities = (map['affectedFacilityIds'] as String)
+          .split(',')
+          .map((e) => e.trim())
+          .toList();
     } else if (map['affectedFacilityIds'] is List) {
-      parsedFacilities = (map['affectedFacilityIds'] as List).map((e) => e.toString()).toList();
+      parsedFacilities = (map['affectedFacilityIds'] as List)
+          .map((e) => e.toString())
+          .toList();
     }
 
     Map<String, dynamic>? parsedGeometry;
@@ -160,7 +169,8 @@ class HazardAlert {
       parsedGeometry = map['geometry'] as Map<String, dynamic>;
     } else if (map['geometry'] is Map) {
       parsedGeometry = Map<String, dynamic>.from(map['geometry'] as Map);
-    } else if (map['geometry'] is String && (map['geometry'] as String).isNotEmpty) {
+    } else if (map['geometry'] is String &&
+        (map['geometry'] as String).isNotEmpty) {
       try {
         final decoded = jsonDecode(map['geometry'] as String);
         if (decoded is Map) {
@@ -174,7 +184,8 @@ class HazardAlert {
       parsedTelemetry = map['telemetry'] as Map<String, dynamic>;
     } else if (map['telemetry'] is Map) {
       parsedTelemetry = Map<String, dynamic>.from(map['telemetry'] as Map);
-    } else if (map['telemetry'] is String && (map['telemetry'] as String).isNotEmpty) {
+    } else if (map['telemetry'] is String &&
+        (map['telemetry'] as String).isNotEmpty) {
       try {
         final decoded = jsonDecode(map['telemetry'] as String);
         if (decoded is Map) {
@@ -193,11 +204,15 @@ class HazardAlert {
       urgency: map['urgency']?.toString() ?? 'Unknown',
       certainty: map['certainty']?.toString() ?? 'Unknown',
       areaDesc: map['areaDesc']?.toString(),
-      effective: DateTime.tryParse(map['effective']?.toString() ?? '') ?? DateTime.now(),
-      expires: DateTime.tryParse(map['expires']?.toString() ?? '') ?? DateTime.now().add(const Duration(hours: 1)),
+      effective: DateTime.tryParse(map['effective']?.toString() ?? '') ??
+          DateTime.now(),
+      expires: DateTime.tryParse(map['expires']?.toString() ?? '') ??
+          DateTime.now().add(const Duration(hours: 1)),
       affectedFacilityIds: parsedFacilities,
-      sourceFeed: map['sourceFeed']?.toString() ?? map['source']?.toString() ?? 'nws',
-      dispatchType: map['dispatchType']?.toString() ?? map['dtype']?.toString() ?? 'new',
+      sourceFeed:
+          map['sourceFeed']?.toString() ?? map['source']?.toString() ?? 'nws',
+      dispatchType:
+          map['dispatchType']?.toString() ?? map['dtype']?.toString() ?? 'new',
       riskCode: map['riskCode']?.toString(),
       geometry: parsedGeometry,
       telemetry: parsedTelemetry,
@@ -207,7 +222,8 @@ class HazardAlert {
     );
   }
 
-  factory HazardAlert.fromJson(Map<String, dynamic> json) => HazardAlert.fromMap(json);
+  factory HazardAlert.fromJson(Map<String, dynamic> json) =>
+      HazardAlert.fromMap(json);
 
   Map<String, dynamic> toMap() {
     return {
@@ -224,8 +240,10 @@ class HazardAlert {
       'expires': expires.toIso8601String(),
       'affectedFacilityIds': affectedFacilityIds.join(','),
       'sourceFeed': sourceFeed,
-      'geometry': geometryJson ?? (geometry != null ? jsonEncode(geometry) : null),
-      'telemetry': telemetryJson ?? (telemetry != null ? jsonEncode(telemetry) : null),
+      'geometry':
+          geometryJson ?? (geometry != null ? jsonEncode(geometry) : null),
+      'telemetry':
+          telemetryJson ?? (telemetry != null ? jsonEncode(telemetry) : null),
       'isBasinWide': isBasinWide ? 1 : 0,
       'feedStale': feedStale ? 1 : 0,
       'feedUnreachableMins': feedUnreachableMins,
@@ -263,12 +281,14 @@ class AlertResolution {
       return DateTime.fromMillisecondsSinceEpoch(raw, isUtc: true).toLocal();
     }
     if (raw is num) {
-      return DateTime.fromMillisecondsSinceEpoch(raw.round(), isUtc: true).toLocal();
+      return DateTime.fromMillisecondsSinceEpoch(raw.round(), isUtc: true)
+          .toLocal();
     }
     if (raw is String && raw.isNotEmpty) {
       final asInt = int.tryParse(raw);
       if (asInt != null) {
-        return DateTime.fromMillisecondsSinceEpoch(asInt, isUtc: true).toLocal();
+        return DateTime.fromMillisecondsSinceEpoch(asInt, isUtc: true)
+            .toLocal();
       }
       final parsed = DateTime.tryParse(raw);
       if (parsed != null) return parsed;
@@ -282,7 +302,8 @@ class AlertResolution {
       return DateTime.fromMillisecondsSinceEpoch(raw, isUtc: true).toLocal();
     }
     if (raw is num) {
-      return DateTime.fromMillisecondsSinceEpoch(raw.round(), isUtc: true).toLocal();
+      return DateTime.fromMillisecondsSinceEpoch(raw.round(), isUtc: true)
+          .toLocal();
     }
     if (raw is String && raw.isNotEmpty) {
       return DateTime.tryParse(raw);
@@ -292,7 +313,8 @@ class AlertResolution {
 
   factory AlertResolution.fromJson(Map<String, dynamic> map) {
     List<String> parsedFacilities = [];
-    if (map['affectedFacilityIds'] is String && (map['affectedFacilityIds'] as String).isNotEmpty) {
+    if (map['affectedFacilityIds'] is String &&
+        (map['affectedFacilityIds'] as String).isNotEmpty) {
       parsedFacilities = (map['affectedFacilityIds'] as String)
           .split(',')
           .map((e) => e.trim())

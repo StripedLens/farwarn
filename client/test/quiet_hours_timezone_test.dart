@@ -48,7 +48,8 @@ void main() {
   });
 
   group('IANA timezone catalog and device resolver', () {
-    test('curatedIanaTimeZones covers all required US and international zones', () {
+    test('curatedIanaTimeZones covers all required US and international zones',
+        () {
       final values = curatedIanaTimeZones.map((e) => e.value).toList();
       expect(
         values,
@@ -71,7 +72,9 @@ void main() {
       );
     });
 
-    test('buildTimeZoneOptions preserves custom server timezone outside curated list', () {
+    test(
+        'buildTimeZoneOptions preserves custom server timezone outside curated list',
+        () {
       final options = buildTimeZoneOptions('Pacific/Guam');
       expect(options.first.value, 'Pacific/Guam');
       expect(options.first.label, 'Pacific/Guam');
@@ -81,11 +84,17 @@ void main() {
       expect(curatedOnly.length, curatedIanaTimeZones.length);
     });
 
-    test('resolveDeviceTimeZone maps IANA names, abbreviations, Windows names, and DST offsets', () {
-      expect(resolveDeviceTimeZone(rawZoneName: 'America/Anchorage'), 'America/Anchorage');
-      expect(resolveDeviceTimeZone(rawZoneName: ':America/Adak'), 'America/Adak');
-      expect(resolveDeviceTimeZone(rawZoneName: 'US/Hawaii'), 'Pacific/Honolulu');
-      expect(resolveDeviceTimeZone(rawZoneName: 'Pacific/Guam'), 'Pacific/Guam');
+    test(
+        'resolveDeviceTimeZone maps IANA names, abbreviations, Windows names, and DST offsets',
+        () {
+      expect(resolveDeviceTimeZone(rawZoneName: 'America/Anchorage'),
+          'America/Anchorage');
+      expect(
+          resolveDeviceTimeZone(rawZoneName: ':America/Adak'), 'America/Adak');
+      expect(
+          resolveDeviceTimeZone(rawZoneName: 'US/Hawaii'), 'Pacific/Honolulu');
+      expect(
+          resolveDeviceTimeZone(rawZoneName: 'Pacific/Guam'), 'Pacific/Guam');
 
       expect(
         resolveDeviceTimeZone(
@@ -147,13 +156,17 @@ void main() {
   });
 
   group('SettingsStore timeZone serialization and offline patch queue', () {
-    test('hydrates timeZone from GET /api/me/alerts, caches locally, and restores after restart', () async {
+    test(
+        'hydrates timeZone from GET /api/me/alerts, caches locally, and restores after restart',
+        () async {
       ApiService.getJsonOverride = (path) async {
         if (path == '/api/me/alerts') {
           return {
             'alerts': {
               'timeZone': 'America/Anchorage',
-              'quietHours': const QuietHoursConfig(enabled: true, startTime: '22:00', endTime: '07:00').toJson(),
+              'quietHours': const QuietHoursConfig(
+                      enabled: true, startTime: '22:00', endTime: '07:00')
+                  .toJson(),
               'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
             },
           };
@@ -163,21 +176,27 @@ void main() {
 
       final synced = await SettingsStore.instance.syncAll();
       expect(synced, isTrue);
-      expect(SettingsStore.instance.timeZoneNotifier.value, 'America/Anchorage');
+      expect(
+          SettingsStore.instance.timeZoneNotifier.value, 'America/Anchorage');
 
       // Simulate app restart by resetting in-memory state while keeping SharedPreferences cache
       SettingsStore.instance.resetForTesting();
-      expect(SettingsStore.instance.timeZoneNotifier.value, defaultQuietHoursTimeZone);
+      expect(SettingsStore.instance.timeZoneNotifier.value,
+          defaultQuietHoursTimeZone);
 
       await SettingsStore.instance.ensureCacheLoaded();
-      expect(SettingsStore.instance.timeZoneNotifier.value, 'America/Anchorage');
+      expect(
+          SettingsStore.instance.timeZoneNotifier.value, 'America/Anchorage');
 
       // Clearing local cache resets back to default
       await SettingsStore.instance.clearLocalCacheAndReset();
-      expect(SettingsStore.instance.timeZoneNotifier.value, defaultQuietHoursTimeZone);
+      expect(SettingsStore.instance.timeZoneNotifier.value,
+          defaultQuietHoursTimeZone);
     });
 
-    test('updateTimeZone sends sparse PUT /api/me/alerts and queues offline alongside quietHours', () async {
+    test(
+        'updateTimeZone sends sparse PUT /api/me/alerts and queues offline alongside quietHours',
+        () async {
       final putBodies = <Map<String, dynamic>>[];
 
       // Offline: PUT fails
@@ -187,16 +206,21 @@ void main() {
       };
 
       final qhOk = await SettingsStore.instance.updateQuietHours(
-        const QuietHoursConfig(enabled: true, startTime: '22:00', endTime: '07:00'),
+        const QuietHoursConfig(
+            enabled: true, startTime: '22:00', endTime: '07:00'),
       );
-      final tzOk = await SettingsStore.instance.updateTimeZone('Pacific/Honolulu');
+      final tzOk =
+          await SettingsStore.instance.updateTimeZone('Pacific/Honolulu');
       expect(qhOk, isFalse);
       expect(tzOk, isFalse);
       expect(SettingsStore.instance.timeZoneNotifier.value, 'Pacific/Honolulu');
-      expect(SettingsStore.instance.syncStateNotifier.value, SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
 
       final prefs = await SharedPreferences.getInstance();
-      final pending = jsonDecode(prefs.getString(SettingsStore.prefPendingAlertsPatchKey)!) as Map<String, dynamic>;
+      final pending =
+          jsonDecode(prefs.getString(SettingsStore.prefPendingAlertsPatchKey)!)
+              as Map<String, dynamic>;
       expect(pending['timeZone'], 'Pacific/Honolulu');
       expect((pending['quietHours'] as Map)['startTime'], '22:00');
 
@@ -219,7 +243,8 @@ void main() {
       expect(flushedAlerts?['timeZone'], 'Pacific/Honolulu');
       expect((flushedAlerts?['quietHours'] as Map)['startTime'], '22:00');
       expect(SettingsStore.instance.timeZoneNotifier.value, 'Pacific/Honolulu');
-      expect(SettingsStore.instance.syncStateNotifier.value, SettingsSyncState.synced);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
     });
   });
 
@@ -246,7 +271,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('displays synced server timeZone and persists picker selection optimistically', (tester) async {
+    testWidgets(
+        'displays synced server timeZone and persists picker selection optimistically',
+        (tester) async {
       final putPayloads = <Map<String, dynamic>>[];
 
       ApiService.getJsonOverride = (path) async {
@@ -254,7 +281,9 @@ void main() {
           return {
             'alerts': {
               'timeZone': 'America/Anchorage',
-              'quietHours': const QuietHoursConfig(enabled: true, startTime: '22:00', endTime: '07:00').toJson(),
+              'quietHours': const QuietHoursConfig(
+                      enabled: true, startTime: '22:00', endTime: '07:00')
+                  .toJson(),
               'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
             },
           };
@@ -269,7 +298,9 @@ void main() {
           'success': true,
           'alerts': {
             'timeZone': patch['timeZone'] ?? 'America/Anchorage',
-            'quietHours': const QuietHoursConfig(enabled: true, startTime: '22:00', endTime: '07:00').toJson(),
+            'quietHours': const QuietHoursConfig(
+                    enabled: true, startTime: '22:00', endTime: '07:00')
+                .toJson(),
             'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
           },
         };
@@ -277,9 +308,13 @@ void main() {
 
       await pumpAlertTiersAndScrollToTimezone(tester);
 
-      expect(find.byKey(const Key('quiet_hours_timezone_selector')), findsOneWidget);
+      expect(find.byKey(const Key('quiet_hours_timezone_selector')),
+          findsOneWidget);
       expect(find.text('America/Anchorage (AKT)'), findsOneWidget);
-      expect(find.text('Quiet Hours evaluate in this timezone across all devices.'), findsOneWidget);
+      expect(
+          find.text(
+              'Quiet Hours evaluate in this timezone across all devices.'),
+          findsOneWidget);
 
       // Open picker and select America/Adak
       await tester.tap(find.byKey(const Key('quiet_hours_timezone_selector')));
@@ -295,7 +330,9 @@ void main() {
       expect(SettingsStore.instance.timeZoneNotifier.value, 'America/Adak');
     });
 
-    testWidgets('Use device timezone detects and saves local IANA zone, and falls back safely when unknown', (tester) async {
+    testWidgets(
+        'Use device timezone detects and saves local IANA zone, and falls back safely when unknown',
+        (tester) async {
       final putPayloads = <Map<String, dynamic>>[];
 
       ApiService.getJsonOverride = (path) async {
@@ -303,7 +340,9 @@ void main() {
           return {
             'alerts': {
               'timeZone': 'America/New_York',
-              'quietHours': const QuietHoursConfig(enabled: true, startTime: '22:00', endTime: '07:00').toJson(),
+              'quietHours': const QuietHoursConfig(
+                      enabled: true, startTime: '22:00', endTime: '07:00')
+                  .toJson(),
               'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
             },
           };
@@ -317,7 +356,9 @@ void main() {
           'success': true,
           'alerts': {
             'timeZone': patch['timeZone'],
-            'quietHours': const QuietHoursConfig(enabled: true, startTime: '22:00', endTime: '07:00').toJson(),
+            'quietHours': const QuietHoursConfig(
+                    enabled: true, startTime: '22:00', endTime: '07:00')
+                .toJson(),
             'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
           },
         };
@@ -327,30 +368,37 @@ void main() {
 
       // 1. Successful device detection
       DeviceTimeZoneDetector.overrideForTesting = () => 'Pacific/Honolulu';
-      await tester.tap(find.byKey(const Key('quiet_hours_use_device_timezone_button')));
+      await tester
+          .tap(find.byKey(const Key('quiet_hours_use_device_timezone_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Pacific/Honolulu (HST)'), findsOneWidget);
       expect(putPayloads.length, 1);
-      expect((putPayloads.single['alerts'] as Map)['timeZone'], 'Pacific/Honolulu');
+      expect((putPayloads.single['alerts'] as Map)['timeZone'],
+          'Pacific/Honolulu');
 
       // 2. Unrecognized device timezone falls back safely without overwriting saved timezone
       DeviceTimeZoneDetector.overrideForTesting = () => null;
-      await tester.tap(find.byKey(const Key('quiet_hours_use_device_timezone_button')));
+      await tester
+          .tap(find.byKey(const Key('quiet_hours_use_device_timezone_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Pacific/Honolulu (HST)'), findsOneWidget);
       expect(putPayloads.length, 1);
-      expect(find.textContaining('Keeping Pacific/Honolulu (HST)'), findsOneWidget);
+      expect(find.textContaining('Keeping Pacific/Honolulu (HST)'),
+          findsOneWidget);
     });
 
-    testWidgets('preserves custom server IANA timezone outside curated list', (tester) async {
+    testWidgets('preserves custom server IANA timezone outside curated list',
+        (tester) async {
       ApiService.getJsonOverride = (path) async {
         if (path == '/api/me/alerts') {
           return {
             'alerts': {
               'timeZone': 'America/Juneau',
-              'quietHours': const QuietHoursConfig(enabled: true, startTime: '22:00', endTime: '07:00').toJson(),
+              'quietHours': const QuietHoursConfig(
+                      enabled: true, startTime: '22:00', endTime: '07:00')
+                  .toJson(),
               'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
             },
           };

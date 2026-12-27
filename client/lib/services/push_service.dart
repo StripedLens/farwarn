@@ -41,9 +41,11 @@ class PushService {
   PushService._internal();
 
   final ValueNotifier<String?> fcmToken = ValueNotifier<String?>(null);
-  final ValueNotifier<String> statusMessage = ValueNotifier<String>('Not configured');
+  final ValueNotifier<String> statusMessage =
+      ValueNotifier<String>('Not configured');
   final ValueNotifier<bool> devicePushEnabled = ValueNotifier<bool>(true);
-  final ValueNotifier<String> deviceLabel = ValueNotifier<String>(defaultOsDeviceLabel());
+  final ValueNotifier<String> deviceLabel =
+      ValueNotifier<String>(defaultOsDeviceLabel());
   bool _initialized = false;
   bool _prefsLoaded = false;
   Future<void>? _initFuture;
@@ -62,13 +64,16 @@ class PushService {
   void Function()? registerBackgroundHandlerOverride;
 
   @visibleForTesting
-  void Function(void Function(String) onTokenRefresh)? listenTokenRefreshOverride;
+  void Function(void Function(String) onTokenRefresh)?
+      listenTokenRefreshOverride;
 
   @visibleForTesting
-  void Function(Future<void> Function(Map<String, dynamic>) onMessage)? listenOnMessageOverride;
+  void Function(Future<void> Function(Map<String, dynamic>) onMessage)?
+      listenOnMessageOverride;
 
   @visibleForTesting
-  void Function(void Function(Map<String, dynamic>) onOpenedApp)? listenOnMessageOpenedAppOverride;
+  void Function(void Function(Map<String, dynamic>) onOpenedApp)?
+      listenOnMessageOpenedAppOverride;
 
   @visibleForTesting
   Future<Map<String, dynamic>?> Function()? getInitialMessageDataOverride;
@@ -80,7 +85,8 @@ class PushService {
   Future<String?> Function()? getTokenOverride;
 
   @visibleForTesting
-  Future<bool> Function(String token, String platform, String deviceName)? registerDeviceTokenOverride;
+  Future<bool> Function(String token, String platform, String deviceName)?
+      registerDeviceTokenOverride;
 
   @visibleForTesting
   Future<bool> Function(String token)? unregisterDeviceTokenOverride;
@@ -162,7 +168,9 @@ class PushService {
           ? await deviceModelOverride!()
           : await NativeAlarmBridge.getDeviceModel();
       final trimmed = raw?.trim();
-      return (trimmed != null && trimmed.isNotEmpty) ? trimmed.substring(0, trimmed.length.clamp(0, 64)) : null;
+      return (trimmed != null && trimmed.isNotEmpty)
+          ? trimmed.substring(0, trimmed.length.clamp(0, 64))
+          : null;
     } catch (_) {
       return null;
     }
@@ -206,7 +214,8 @@ class PushService {
     final resolved = trimmed.isNotEmpty
         ? trimmed.substring(0, trimmed.length.clamp(0, 64))
         : (await _resolveNativeDeviceModel() ??
-            defaultOsDeviceLabel(platformOverride: platformNameOverride?.call()));
+            defaultOsDeviceLabel(
+                platformOverride: platformNameOverride?.call()));
     deviceLabel.value = resolved;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -240,7 +249,8 @@ class PushService {
           : FirebaseMessaging.instance.getToken();
       return await tokenFuture.timeout(getTokenTimeout);
     } on TimeoutException {
-      debugPrint('PushService notice: FCM getToken() timed out after ${getTokenTimeout.inSeconds}s');
+      debugPrint(
+          'PushService notice: FCM getToken() timed out after ${getTokenTimeout.inSeconds}s');
       return null;
     } catch (e) {
       debugPrint('PushService notice: FCM getToken() failed: $e');
@@ -275,7 +285,8 @@ class PushService {
       if (registerBackgroundHandlerOverride != null) {
         registerBackgroundHandlerOverride!();
       } else {
-        FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+        FirebaseMessaging.onBackgroundMessage(
+            firebaseMessagingBackgroundHandler);
       }
 
       // Register message, token-refresh, and tap handlers before getToken() / token registration
@@ -326,7 +337,8 @@ class PushService {
       if (getInitialMessageDataOverride != null) {
         initialData = await getInitialMessageDataOverride!();
       } else {
-        final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
+        final initialMessage =
+            await FirebaseMessaging.instance.getInitialMessage();
         initialData = initialMessage?.data;
       }
       if (initialData != null) {
@@ -407,7 +419,8 @@ class PushService {
     final ok = registerDeviceTokenOverride != null
         ? await registerDeviceTokenOverride!(token, platform, label)
         : await ApiService.registerDevicePushToken(token, platform, label);
-    statusMessage.value = ok ? 'Registered ($platform)' : 'Token ready (sign in to register)';
+    statusMessage.value =
+        ok ? 'Registered ($platform)' : 'Token ready (sign in to register)';
     return ok;
   }
 }

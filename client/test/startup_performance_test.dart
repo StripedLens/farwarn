@@ -23,21 +23,27 @@ void main() {
   setUpAll(() async {
     // Mock audioplayers platform channels used by NotificationService singleton
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global'), (call) async => null);
+        .setMockMethodCallHandler(
+            const MethodChannel('xyz.luan/audioplayers.global'),
+            (call) async => null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'), (call) async {
+        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'),
+            (call) async {
       if (call.method == 'create' && call.arguments is Map) {
         final playerId = (call.arguments as Map)['playerId']?.toString();
         if (playerId != null) {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(MethodChannel('xyz.luan/audioplayers/events/$playerId'), (c) async => null);
+              .setMockMethodCallHandler(
+                  MethodChannel('xyz.luan/audioplayers/events/$playerId'),
+                  (c) async => null);
         }
       }
       return null;
     });
 
     sqfliteFfiInit();
-    testDb = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    testDb =
+        await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
     await DatabaseService.instance.setDatabaseForTesting(testDb);
   });
 
@@ -47,7 +53,8 @@ void main() {
     AuthService.instance.resetForTesting();
     NotificationService.instance.consumePendingAlertDeepLink();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('com.regionalerts.missioncontrol/auth'), null);
+        .setMockMethodCallHandler(
+            const MethodChannel('com.regionalerts.missioncontrol/auth'), null);
     await testDb.delete('facilities');
     await testDb.delete('facility_groups');
     await testDb.delete('cached_alerts');
@@ -62,7 +69,9 @@ void main() {
   });
 
   group('bootstrapApp startup ordering & post-frame deferral', () {
-    testWidgets('renders RegionAlertsApp without waiting for stalled push initialization', (tester) async {
+    testWidgets(
+        'renders RegionAlertsApp without waiting for stalled push initialization',
+        (tester) async {
       final stalledPush = Completer<void>();
       bool pushStartedBeforeRunApp = false;
       bool pushStartedAfterFrame = false;
@@ -117,7 +126,9 @@ void main() {
       await tester.pump();
     });
 
-    test('runs local DB, auth, and alert profile reads in parallel before dependent steps', () async {
+    test(
+        'runs local DB, auth, and alert profile reads in parallel before dependent steps',
+        () async {
       final dbCompleter = Completer<void>();
       final authCompleter = Completer<void>();
       final profileCompleter = Completer<void>();
@@ -185,7 +196,9 @@ void main() {
       expect(deferredPostFrame, isNotNull);
     });
 
-    test('measures 0 blocking network calls and local-only latency before runApp under 10s push delay', () async {
+    test(
+        'measures 0 blocking network calls and local-only latency before runApp under 10s push delay',
+        () async {
       int blockingNetworkCallsBeforeRunApp = 0;
       bool appRan = false;
       final sw = Stopwatch()..start();
@@ -217,7 +230,9 @@ void main() {
   });
 
   group('PushService hardening', () {
-    test('deduplicates concurrent initialize() calls with a single in-flight future', () async {
+    test(
+        'deduplicates concurrent initialize() calls with a single in-flight future',
+        () async {
       int firebaseInitCount = 0;
       final firebaseCompleter = Completer<void>();
 
@@ -249,7 +264,9 @@ void main() {
       expect(push.statusMessage.value, equals('Registered (android)'));
     });
 
-    test('registers handlers and processes getInitialMessage before getToken and registerCurrentToken', () async {
+    test(
+        'registers handlers and processes getInitialMessage before getToken and registerCurrentToken',
+        () async {
       final events = <String>[];
       final push = PushService.instance;
       push.isMobilePlatformOverride = () => true;
@@ -258,12 +275,14 @@ void main() {
       push.registerBackgroundHandlerOverride = () => events.add('bg_handler');
       push.listenTokenRefreshOverride = (_) => events.add('onTokenRefresh');
       push.listenOnMessageOverride = (_) => events.add('onMessage');
-      push.listenOnMessageOpenedAppOverride = (_) => events.add('onMessageOpenedApp');
+      push.listenOnMessageOpenedAppOverride =
+          (_) => events.add('onMessageOpenedApp');
       push.getInitialMessageDataOverride = () async {
         events.add('getInitialMessage');
         return {'aid': 'alert-cold-1', 'ev': 'Tornado Warning'};
       };
-      push.requestPermissionOverride = () async => events.add('requestPermission');
+      push.requestPermissionOverride =
+          () async => events.add('requestPermission');
       push.getTokenOverride = () async {
         events.add('getToken');
         return 'tok-xyz';
@@ -283,12 +302,15 @@ void main() {
       expect(events.indexOf('getInitialMessage'), lessThan(getTokenIdx));
       expect(getTokenIdx, lessThan(registerIdx));
 
-      final pending = NotificationService.instance.consumePendingAlertDeepLink();
+      final pending =
+          NotificationService.instance.consumePendingAlertDeepLink();
       expect(pending, isNotNull);
       expect(pending!.alertId, equals('alert-cold-1'));
     });
 
-    testWidgets('bounds getToken() with a 10-second timeout so unreachable FCM cannot hang initialization', (tester) async {
+    testWidgets(
+        'bounds getToken() with a 10-second timeout so unreachable FCM cannot hang initialization',
+        (tester) async {
       final neverCompletes = Completer<String?>();
       bool initCompleted = false;
 
@@ -300,7 +322,8 @@ void main() {
       push.listenTokenRefreshOverride = (_) {};
       push.listenOnMessageOverride = (_) {};
       push.listenOnMessageOpenedAppOverride = (_) {};
-      push.getInitialMessageDataOverride = () async => {'aid': 'alert-offline-tap'};
+      push.getInitialMessageDataOverride =
+          () async => {'aid': 'alert-offline-tap'};
       push.requestPermissionOverride = () async {};
       push.getTokenOverride = () => neverCompletes.future;
       push.registerDeviceTokenOverride = (_, __, ___) async => true;
@@ -310,16 +333,20 @@ void main() {
       // Before 10s timeout: initial message is already routed, init still waiting on getToken
       await tester.pump(const Duration(seconds: 9));
       expect(initCompleted, isFalse);
-      expect(NotificationService.instance.pendingAlertDeepLink.value?.alertId, equals('alert-offline-tap'));
+      expect(NotificationService.instance.pendingAlertDeepLink.value?.alertId,
+          equals('alert-offline-tap'));
 
       // At 10s timeout: getToken() times out and initialize() finishes cleanly
       await tester.pump(const Duration(seconds: 2));
       expect(initCompleted, isTrue);
       expect(push.fcmToken.value, isNull);
-      expect(push.statusMessage.value, equals('Token pending (retry when online)'));
+      expect(push.statusMessage.value,
+          equals('Token pending (retry when online)'));
     });
 
-    test('registerCurrentToken waits for in-flight initialize and deduplicates concurrent registrations', () async {
+    test(
+        'registerCurrentToken waits for in-flight initialize and deduplicates concurrent registrations',
+        () async {
       final firebaseCompleter = Completer<void>();
       final registerCompleter = Completer<bool>();
       int registerCalls = 0;
@@ -374,16 +401,21 @@ void main() {
   });
 
   group('AuthService cold-launch OAuth non-blocking startup', () {
-    test('loads saved profile synchronously and runs initial OAuth callback asynchronously', () async {
+    test(
+        'loads saved profile synchronously and runs initial OAuth callback asynchronously',
+        () async {
       SharedPreferences.setMockInitialValues({
         'pref_user_email': 'ops@example.com',
         'pref_user_name': 'Ops Lead',
         'pref_user_role': 'admin',
       });
 
-      const initialCallback = 'https://alerts.example.com/auth/mobile/callback?code=abc&state=xyz';
+      const initialCallback =
+          'https://alerts.example.com/auth/mobile/callback?code=abc&state=xyz';
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(const MethodChannel('com.regionalerts.missioncontrol/auth'), (call) async {
+          .setMockMethodCallHandler(
+              const MethodChannel('com.regionalerts.missioncontrol/auth'),
+              (call) async {
         if (call.method == 'getInitialAuthLink') {
           return initialCallback;
         }
@@ -400,7 +432,8 @@ void main() {
       await AuthService.instance.initialize();
 
       // initialize() completed without awaiting stalled OAuth exchange
-      expect(AuthService.instance.currentUser?.email, equals('ops@example.com'));
+      expect(
+          AuthService.instance.currentUser?.email, equals('ops@example.com'));
       expect(receivedUri, equals(initialCallback));
       expect(stalledOAuthExchange.isCompleted, isFalse);
 

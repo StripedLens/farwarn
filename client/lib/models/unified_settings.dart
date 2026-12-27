@@ -45,18 +45,66 @@ class AlertingFeedSpec {
   });
 
   static const List<AlertingFeedSpec> all = [
-    AlertingFeedSpec(id: 'nws', label: 'NOAA NWS Alerts', cadenceMinutes: 2, defaultLevel: AlertTierKey.urgent),
-    AlertingFeedSpec(id: 'usgs', label: 'USGS Earthquakes', cadenceMinutes: 5, defaultLevel: AlertTierKey.urgent),
-    AlertingFeedSpec(id: 'nhc', label: 'NOAA NHC Tropical', cadenceMinutes: 15, defaultLevel: AlertTierKey.urgent),
-    AlertingFeedSpec(id: 'nifc', label: 'NIFC Wildfires', cadenceMinutes: 30, defaultLevel: AlertTierKey.urgent),
-    AlertingFeedSpec(id: 'spc', label: 'NOAA SPC Outlooks', cadenceMinutes: 360, defaultLevel: AlertTierKey.standard),
-    AlertingFeedSpec(id: 'airnow', label: 'EPA AirNow', cadenceMinutes: 60, defaultLevel: AlertTierKey.subtle),
-    AlertingFeedSpec(id: 'space', label: 'NOAA Space Weather', cadenceMinutes: 60, defaultLevel: AlertTierKey.subtle),
-    AlertingFeedSpec(id: 'tides', label: 'NOAA Coastal Tides', cadenceMinutes: 15, defaultLevel: AlertTierKey.subtle),
-    AlertingFeedSpec(id: 'ipaws', label: 'FEMA Public Alerts', cadenceMinutes: 5, defaultLevel: AlertTierKey.critical),
-    AlertingFeedSpec(id: 'wpc', label: 'NOAA WPC Rainfall', cadenceMinutes: 180, defaultLevel: AlertTierKey.standard),
-    AlertingFeedSpec(id: 'tsunami', label: 'NOAA Tsunami Alerts', cadenceMinutes: 15, defaultLevel: AlertTierKey.critical),
-    AlertingFeedSpec(id: 'gdelt', label: 'Local News & Utility Alerts', cadenceMinutes: 60, defaultLevel: AlertTierKey.subtle),
+    AlertingFeedSpec(
+        id: 'nws',
+        label: 'NOAA NWS Alerts',
+        cadenceMinutes: 2,
+        defaultLevel: AlertTierKey.urgent),
+    AlertingFeedSpec(
+        id: 'usgs',
+        label: 'USGS Earthquakes',
+        cadenceMinutes: 5,
+        defaultLevel: AlertTierKey.urgent),
+    AlertingFeedSpec(
+        id: 'nhc',
+        label: 'NOAA NHC Tropical',
+        cadenceMinutes: 15,
+        defaultLevel: AlertTierKey.urgent),
+    AlertingFeedSpec(
+        id: 'nifc',
+        label: 'NIFC Wildfires',
+        cadenceMinutes: 30,
+        defaultLevel: AlertTierKey.urgent),
+    AlertingFeedSpec(
+        id: 'spc',
+        label: 'NOAA SPC Outlooks',
+        cadenceMinutes: 360,
+        defaultLevel: AlertTierKey.standard),
+    AlertingFeedSpec(
+        id: 'airnow',
+        label: 'EPA AirNow',
+        cadenceMinutes: 60,
+        defaultLevel: AlertTierKey.subtle),
+    AlertingFeedSpec(
+        id: 'space',
+        label: 'NOAA Space Weather',
+        cadenceMinutes: 60,
+        defaultLevel: AlertTierKey.subtle),
+    AlertingFeedSpec(
+        id: 'tides',
+        label: 'NOAA Coastal Tides',
+        cadenceMinutes: 15,
+        defaultLevel: AlertTierKey.subtle),
+    AlertingFeedSpec(
+        id: 'ipaws',
+        label: 'FEMA Public Alerts',
+        cadenceMinutes: 5,
+        defaultLevel: AlertTierKey.critical),
+    AlertingFeedSpec(
+        id: 'wpc',
+        label: 'NOAA WPC Rainfall',
+        cadenceMinutes: 180,
+        defaultLevel: AlertTierKey.standard),
+    AlertingFeedSpec(
+        id: 'tsunami',
+        label: 'NOAA Tsunami Alerts',
+        cadenceMinutes: 15,
+        defaultLevel: AlertTierKey.critical),
+    AlertingFeedSpec(
+        id: 'gdelt',
+        label: 'Local News & Utility Alerts',
+        cadenceMinutes: 60,
+        defaultLevel: AlertTierKey.subtle),
   ];
 }
 
@@ -138,7 +186,9 @@ class AllClearConfig {
   Map<String, dynamic> toJson() => {
         'mode': mode,
         'defaultLevel': defaultLevel.wire,
-        'perLevel': {for (final e in perLevel.entries) e.key.wire: e.value.wire},
+        'perLevel': {
+          for (final e in perLevel.entries) e.key.wire: e.value.wire
+        },
       };
 
   factory AllClearConfig.fromJson(dynamic raw) {
@@ -146,13 +196,15 @@ class AllClearConfig {
     final per = <AlertTierKey, AlertTierKey>{};
     if (raw['perLevel'] is Map) {
       (raw['perLevel'] as Map).forEach((k, v) {
-        per[AlertTierKeyX.fromWire(k?.toString())] =
-            AlertTierKeyX.fromWire(v?.toString(), fallback: AlertTierKey.subtle);
+        per[AlertTierKeyX.fromWire(k?.toString())] = AlertTierKeyX.fromWire(
+            v?.toString(),
+            fallback: AlertTierKey.subtle);
       });
     }
     return AllClearConfig(
       mode: raw['mode']?.toString() == 'per_level' ? 'per_level' : 'uniform',
-      defaultLevel: AlertTierKeyX.fromWire(raw['defaultLevel']?.toString(), fallback: AlertTierKey.subtle),
+      defaultLevel: AlertTierKeyX.fromWire(raw['defaultLevel']?.toString(),
+          fallback: AlertTierKey.subtle),
       perLevel: per,
     );
   }
@@ -271,7 +323,8 @@ class UserContactsSettings {
         'signal': signal.toJson(),
       };
 
-  factory UserContactsSettings.fromJson(Map<String, dynamic>? contactsJson, {Map<String, dynamic>? availJson}) {
+  factory UserContactsSettings.fromJson(Map<String, dynamic>? contactsJson,
+      {Map<String, dynamic>? availJson}) {
     final c = contactsJson ?? const {};
     final avail = <String, DispatcherAvailability>{};
     if (availJson != null) {
@@ -281,7 +334,10 @@ class UserContactsSettings {
     }
     final rawDevices = c['devices'];
     final devices = rawDevices is List
-        ? rawDevices.whereType<Map>().map((d) => Map<String, dynamic>.from(d)).toList()
+        ? rawDevices
+            .whereType<Map>()
+            .map((d) => Map<String, dynamic>.from(d))
+            .toList()
         : <Map<String, dynamic>>[];
 
     return UserContactsSettings(
@@ -311,12 +367,16 @@ class DryRunDecision {
   });
 
   factory DryRunDecision.fromJson(Map<String, dynamic> json) {
-    final d = json['decision'] is Map ? Map<String, dynamic>.from(json['decision'] as Map) : json;
+    final d = json['decision'] is Map
+        ? Map<String, dynamic>.from(json['decision'] as Map)
+        : json;
     return DryRunDecision(
       willNotify: d['willNotify'] == true,
       effectiveLevel: d['effectiveLevel']?.toString() ?? 'off',
       steppedDownByQuietHours: d['steppedDownByQuietHours'] == true,
-      channels: (d['channels'] is List) ? (d['channels'] as List).map((e) => e.toString()).toList() : const [],
+      channels: (d['channels'] is List)
+          ? (d['channels'] as List).map((e) => e.toString()).toList()
+          : const [],
       blockingReason: d['blockingReason']?.toString(),
     );
   }
@@ -341,7 +401,8 @@ class CatalogGuideEntry {
     this.events = const {},
   });
 
-  factory CatalogGuideEntry.fromJson(Map<String, dynamic> json, {CatalogGuideEntry? fallback}) {
+  factory CatalogGuideEntry.fromJson(Map<String, dynamic> json,
+      {CatalogGuideEntry? fallback}) {
     final evMap = <String, CatalogGuideEntry>{};
     if (json['events'] is List) {
       for (final raw in (json['events'] as List)) {
@@ -352,7 +413,8 @@ class CatalogGuideEntry {
             evMap[key] = CatalogGuideEntry(
               id: key,
               label: m['label']?.toString() ?? key,
-              plainLabel: m['plainLabel']?.toString() ?? m['label']?.toString() ?? key,
+              plainLabel:
+                  m['plainLabel']?.toString() ?? m['label']?.toString() ?? key,
               description: m['description']?.toString() ?? '',
               helpText: m['helpText']?.toString() ?? '',
             );
@@ -363,8 +425,12 @@ class CatalogGuideEntry {
     return CatalogGuideEntry(
       id: (json['id'] ?? json['key'] ?? fallback?.id ?? '').toString(),
       label: json['label']?.toString() ?? fallback?.label ?? '',
-      plainLabel: json['plainLabel']?.toString() ?? fallback?.plainLabel ?? json['label']?.toString() ?? '',
-      description: json['description']?.toString() ?? fallback?.description ?? '',
+      plainLabel: json['plainLabel']?.toString() ??
+          fallback?.plainLabel ??
+          json['label']?.toString() ??
+          '',
+      description:
+          json['description']?.toString() ?? fallback?.description ?? '',
       helpText: json['helpText']?.toString() ?? fallback?.helpText ?? '',
       events: evMap.isNotEmpty ? evMap : (fallback?.events ?? const {}),
     );
@@ -387,85 +453,108 @@ class CatalogGuideStore {
       id: 'nws',
       label: 'NOAA NWS Alerts',
       plainLabel: 'National Weather Service Warnings & Watches',
-      description: 'Official weather warnings, watches, and advisories for your tracked locations from the National Weather Service.',
-      helpText: 'Checked every 2 minutes. Warnings mean hazardous weather is occurring or imminent; watches mean conditions are favorable.',
+      description:
+          'Official weather warnings, watches, and advisories for your tracked locations from the National Weather Service.',
+      helpText:
+          'Checked every 2 minutes. Warnings mean hazardous weather is occurring or imminent; watches mean conditions are favorable.',
     ),
     'usgs': CatalogGuideEntry(
       id: 'usgs',
       label: 'USGS Earthquakes',
       plainLabel: 'Earthquake Activity',
-      description: 'Seismic events detected by the U.S. Geological Survey near your tracked locations.',
-      helpText: 'Filter by minimum magnitude and distance radius so you only receive earthquake alerts that matter to your areas.',
+      description:
+          'Seismic events detected by the U.S. Geological Survey near your tracked locations.',
+      helpText:
+          'Filter by minimum magnitude and distance radius so you only receive earthquake alerts that matter to your areas.',
     ),
     'nhc': CatalogGuideEntry(
       id: 'nhc',
       label: 'NOAA NHC Tropical',
       plainLabel: 'Hurricanes & Tropical Storms',
-      description: 'Active hurricane, tropical storm, and tropical depression advisories and forecast cones from the National Hurricane Center.',
-      helpText: 'Tracks storms moving near your monitored locations and updates as forecast paths change.',
+      description:
+          'Active hurricane, tropical storm, and tropical depression advisories and forecast cones from the National Hurricane Center.',
+      helpText:
+          'Tracks storms moving near your monitored locations and updates as forecast paths change.',
     ),
     'nifc': CatalogGuideEntry(
       id: 'nifc',
       label: 'NIFC Wildfires',
       plainLabel: 'Active Wildfires & Smoke',
-      description: 'Active wildfire perimeters and incident updates tracked by the National Interagency Fire Center near your locations.',
-      helpText: 'Adjust the distance radius and minimum acreage to focus on larger or nearby fires.',
+      description:
+          'Active wildfire perimeters and incident updates tracked by the National Interagency Fire Center near your locations.',
+      helpText:
+          'Adjust the distance radius and minimum acreage to focus on larger or nearby fires.',
     ),
     'spc': CatalogGuideEntry(
       id: 'spc',
       label: 'NOAA SPC Outlooks',
       plainLabel: 'Severe Thunderstorm Outlooks',
-      description: 'Daily severe storm risk levels (1 Marginal to 5 High) published by the Storm Prediction Center for your tracked areas.',
-      helpText: 'Outlooks highlight areas where severe thunderstorms, hail, or tornadoes are possible later in the day.',
+      description:
+          'Daily severe storm risk levels (1 Marginal to 5 High) published by the Storm Prediction Center for your tracked areas.',
+      helpText:
+          'Outlooks highlight areas where severe thunderstorms, hail, or tornadoes are possible later in the day.',
     ),
     'airnow': CatalogGuideEntry(
       id: 'airnow',
       label: 'EPA AirNow',
       plainLabel: 'Air Quality & Smoke Index',
-      description: 'Air Quality Index (AQI) readings for smoke, ozone, and particle pollution near your tracked locations.',
-      helpText: 'Set a minimum AQI threshold (for example 101 for Unhealthy for Sensitive Groups) to limit routine alerts.',
+      description:
+          'Air Quality Index (AQI) readings for smoke, ozone, and particle pollution near your tracked locations.',
+      helpText:
+          'Set a minimum AQI threshold (for example 101 for Unhealthy for Sensitive Groups) to limit routine alerts.',
     ),
     'space': CatalogGuideEntry(
       id: 'space',
       label: 'NOAA Space Weather',
       plainLabel: 'Solar & Geomagnetic Storms',
-      description: 'Geomagnetic storm alerts (G1 Minor to G5 Extreme) from the Space Weather Prediction Center.',
-      helpText: 'Higher G-scale levels can affect GPS accuracy, radio communications, and aurora visibility.',
+      description:
+          'Geomagnetic storm alerts (G1 Minor to G5 Extreme) from the Space Weather Prediction Center.',
+      helpText:
+          'Higher G-scale levels can affect GPS accuracy, radio communications, and aurora visibility.',
     ),
     'tides': CatalogGuideEntry(
       id: 'tides',
       label: 'NOAA Coastal Tides',
       plainLabel: 'Coastal Water Levels & High Tides',
-      description: 'Observed coastal tide station readings when water levels exceed flood stages near your tracked coastal locations.',
-      helpText: 'Tracks minor, moderate, and major coastal flood thresholds from NOAA tide gauges.',
+      description:
+          'Observed coastal tide station readings when water levels exceed flood stages near your tracked coastal locations.',
+      helpText:
+          'Tracks minor, moderate, and major coastal flood thresholds from NOAA tide gauges.',
     ),
     'ipaws': CatalogGuideEntry(
       id: 'ipaws',
       label: 'FEMA Public Alerts',
       plainLabel: 'Federal Public Alerts & Declarations',
-      description: 'Public alert messages and federal disaster declarations issued for areas covering your tracked locations.',
-      helpText: 'Includes official public alerts and county-level federal disaster declarations.',
+      description:
+          'Public alert messages and federal disaster declarations issued for areas covering your tracked locations.',
+      helpText:
+          'Includes official public alerts and county-level federal disaster declarations.',
     ),
     'wpc': CatalogGuideEntry(
       id: 'wpc',
       label: 'NOAA WPC Rainfall',
       plainLabel: 'Heavy Rainfall & Flash Flood Outlooks',
-      description: 'Excessive rainfall risk levels (1 Marginal to 4 High) showing where heavy rain could lead to flash flooding near your locations.',
-      helpText: 'Set your minimum rainfall risk level (1–4) to control when outlook notifications are sent.',
+      description:
+          'Excessive rainfall risk levels (1 Marginal to 4 High) showing where heavy rain could lead to flash flooding near your locations.',
+      helpText:
+          'Set your minimum rainfall risk level (1–4) to control when outlook notifications are sent.',
     ),
     'tsunami': CatalogGuideEntry(
       id: 'tsunami',
       label: 'NOAA Tsunami Alerts',
       plainLabel: 'Tsunami Warnings & Advisories',
-      description: 'Official tsunami warnings, advisories, and watches issued by NOAA tsunami warning centers for coastal areas.',
+      description:
+          'Official tsunami warnings, advisories, and watches issued by NOAA tsunami warning centers for coastal areas.',
       helpText: 'Monitored continuously for tracked coastal locations.',
     ),
     'gdelt': CatalogGuideEntry(
       id: 'gdelt',
       label: 'Local News & Utility Alerts',
       plainLabel: 'Local Utility & News Reports',
-      description: 'Automated local news summaries covering power outages, water advisories, and local disruptions near your tracked areas.',
-      helpText: 'Helpful for spotting local utility or transit disruptions not covered by weather feeds.',
+      description:
+          'Automated local news summaries covering power outages, water advisories, and local disruptions near your tracked areas.',
+      helpText:
+          'Helpful for spotting local utility or transit disruptions not covered by weather feeds.',
     ),
   };
 

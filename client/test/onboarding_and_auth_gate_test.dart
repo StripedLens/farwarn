@@ -25,15 +25,73 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 // 1x1 transparent PNG for offline TileLayer rendering in widget tests.
 final Uint8List _transparentPng = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _MemoryTileProvider extends TileProvider {
@@ -67,21 +125,27 @@ void main() {
   setUpAll(() async {
     // Mock audioplayers platform channels used by NotificationService singleton
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global'), (call) async => null);
+        .setMockMethodCallHandler(
+            const MethodChannel('xyz.luan/audioplayers.global'),
+            (call) async => null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'), (call) async {
+        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'),
+            (call) async {
       if (call.method == 'create' && call.arguments is Map) {
         final playerId = (call.arguments as Map)['playerId']?.toString();
         if (playerId != null) {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(MethodChannel('xyz.luan/audioplayers/events/$playerId'), (c) async => null);
+              .setMockMethodCallHandler(
+                  MethodChannel('xyz.luan/audioplayers/events/$playerId'),
+                  (c) async => null);
         }
       }
       return null;
     });
 
     sqfliteFfiInit();
-    testDb = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    testDb =
+        await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
     await DatabaseService.instance.setDatabaseForTesting(testDb);
   });
 
@@ -103,28 +167,41 @@ void main() {
   });
 
   group('Startup gate & AuthService', () {
-    test('shouldShowOnboardingOnStartup returns true on clean install', () async {
+    test('shouldShowOnboardingOnStartup returns true on clean install',
+        () async {
       expect(await shouldShowOnboardingOnStartup(), isTrue);
     });
 
-    test('shouldShowOnboardingOnStartup returns true when auth token is saved but zero facilities are cached', () async {
+    test(
+        'shouldShowOnboardingOnStartup returns true when auth token is saved but zero facilities are cached',
+        () async {
       await ApiService.setAuthToken('admin-secret-token');
       expect(await shouldShowOnboardingOnStartup(), isTrue);
     });
 
-    test('shouldShowOnboardingOnStartup returns false offline when cached facilities exist', () async {
+    test(
+        'shouldShowOnboardingOnStartup returns false offline when cached facilities exist',
+        () async {
       await DatabaseService.instance.saveCatalog(
         MissionCatalog(
           version: 1,
           timestamp: '2026-12-19T20:00:00Z',
-          facilities: [_makeFacility(id: 'f1', name: 'Denver HQ', lat: 39.7392, lon: -104.9903, state: 'CO')],
+          facilities: [
+            _makeFacility(
+                id: 'f1',
+                name: 'Denver HQ',
+                lat: 39.7392,
+                lon: -104.9903,
+                state: 'CO')
+          ],
           groups: const [],
         ),
       );
       expect(await shouldShowOnboardingOnStartup(), isFalse);
     });
 
-    test('signOut clears cached alerts and increments signedOutRevision', () async {
+    test('signOut clears cached alerts and increments signedOutRevision',
+        () async {
       await DatabaseService.instance.saveAlerts([
         HazardAlert(
           id: 'a1',
@@ -144,7 +221,9 @@ void main() {
       expect(AuthService.instance.currentUser, isNull);
     });
 
-    test('handleCallbackUri with missing authorization code sets actionable error on authMessageNotifier', () async {
+    test(
+        'handleCallbackUri with missing authorization code sets actionable error on authMessageNotifier',
+        () async {
       final ok = await AuthService.instance.handleCallbackUri(
         '${ApiService.defaultApiUrl}/auth/mobile/callback?code=',
       );
@@ -153,32 +232,45 @@ void main() {
         AuthService.instance.authMessageNotifier.value,
         'Google Sign-In did not return a valid authorization code. Please try again.',
       );
-      expect(AuthService.isErrorMessage(AuthService.instance.authMessageNotifier.value), isTrue);
+      expect(
+          AuthService.isErrorMessage(
+              AuthService.instance.authMessageNotifier.value),
+          isTrue);
     });
 
-    testWidgets('RegionAlertsApp opens OnboardingScreen on clean install', (tester) async {
-      await tester.pumpWidget(const RegionAlertsApp(initialShowOnboarding: true));
+    testWidgets('RegionAlertsApp opens OnboardingScreen on clean install',
+        (tester) async {
+      await tester
+          .pumpWidget(const RegionAlertsApp(initialShowOnboarding: true));
       await tester.pumpAndSettle();
 
       expect(find.byType(OnboardingScreen), findsOneWidget);
       expect(find.text('Server Address'), findsOneWidget);
       expect(find.text('VERIFY SERVER'), findsOneWidget);
-      expect(find.text('Verify your server address above to unlock sign-in.'), findsOneWidget);
+      expect(find.text('Verify your server address above to unlock sign-in.'),
+          findsOneWidget);
       expect(find.byType(MainNavigationShell), findsNothing);
     });
 
-    testWidgets('RegionAlertsApp bypasses OnboardingScreen when returning user has session or cache', (tester) async {
-      await tester.pumpWidget(const RegionAlertsApp(initialShowOnboarding: false));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    testWidgets(
+        'RegionAlertsApp bypasses OnboardingScreen when returning user has session or cache',
+        (tester) async {
+      await tester
+          .pumpWidget(const RegionAlertsApp(initialShowOnboarding: false));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(seconds: 20));
 
       expect(find.byType(MainNavigationShell), findsOneWidget);
       expect(find.byType(OnboardingScreen), findsNothing);
     });
 
-    testWidgets('Signing out returns RegionAlertsApp to OnboardingScreen', (tester) async {
-      await tester.pumpWidget(const RegionAlertsApp(initialShowOnboarding: false));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    testWidgets('Signing out returns RegionAlertsApp to OnboardingScreen',
+        (tester) async {
+      await tester
+          .pumpWidget(const RegionAlertsApp(initialShowOnboarding: false));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(seconds: 20));
 
       expect(find.byType(MainNavigationShell), findsOneWidget);
@@ -192,7 +284,9 @@ void main() {
   });
 
   group('OnboardingScreen UI and flows', () {
-    testWidgets('Google Sign-In triggers callback and transitions after catalog sync', (tester) async {
+    testWidgets(
+        'Google Sign-In triggers callback and transitions after catalog sync',
+        (tester) async {
       bool signInCalled = false;
       bool completed = false;
 
@@ -220,7 +314,8 @@ void main() {
       // Sign-in is locked until server URL is verified
       expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
 
-      await tester.enterText(find.widgetWithText(TextField, 'Server URL'), 'https://weather.example.com');
+      await tester.enterText(find.widgetWithText(TextField, 'Server URL'),
+          'https://weather.example.com');
       await tester.tap(find.text('VERIFY SERVER'));
       await tester.pumpAndSettle();
 
@@ -237,7 +332,9 @@ void main() {
       expect(completed, isTrue);
     });
 
-    testWidgets('Displays authMessageNotifier error inline with Retry button after server verify', (tester) async {
+    testWidgets(
+        'Displays authMessageNotifier error inline with Retry button after server verify',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -255,7 +352,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.widgetWithText(TextField, 'Server URL'), 'https://weather.example.com');
+      await tester.enterText(find.widgetWithText(TextField, 'Server URL'),
+          'https://weather.example.com');
       await tester.tap(find.text('VERIFY SERVER'));
       await tester.pumpAndSettle();
 
@@ -266,7 +364,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Google Sign-In did not return a valid authorization code. Please try again.'),
+        find.text(
+            'Google Sign-In did not return a valid authorization code. Please try again.'),
         findsOneWidget,
       );
       expect(find.text('Retry'), findsOneWidget);
@@ -282,7 +381,9 @@ void main() {
       expect(find.text('Connect & Sync'), findsOneWidget);
     });
 
-    testWidgets('Token login connects and completes onboarding after server verification', (tester) async {
+    testWidgets(
+        'Token login connects and completes onboarding after server verification',
+        (tester) async {
       bool completed = false;
 
       await tester.pumpWidget(
@@ -305,7 +406,8 @@ void main() {
 
       expect(find.text('Connect & Sync'), findsNothing);
 
-      await tester.enterText(find.widgetWithText(TextField, 'Server URL'), 'https://selfhosted.example.com');
+      await tester.enterText(find.widgetWithText(TextField, 'Server URL'),
+          'https://selfhosted.example.com');
       await tester.tap(find.text('VERIFY SERVER'));
       await tester.pumpAndSettle();
 
@@ -313,7 +415,9 @@ void main() {
       await tester.tap(find.text('Sign in with Admin Key or Token'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.widgetWithText(TextField, 'Administrator key or sign-in token'), 'my-admin-key');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Administrator key or sign-in token'),
+          'my-admin-key');
       await tester.ensureVisible(find.text('Connect & Sync'));
       await tester.tap(find.text('Connect & Sync'));
       await tester.pump();
@@ -326,14 +430,16 @@ void main() {
   });
 
   group('MainNavigationShell auth feedback', () {
-    testWidgets('Shows SnackBar with RETRY action on OAuth error', (tester) async {
+    testWidgets('Shows SnackBar with RETRY action on OAuth error',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
           home: const MainNavigationShell(),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump(const Duration(seconds: 20));
 
       await AuthService.instance.handleCallbackUri(
@@ -343,7 +449,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(
-        find.text('Google Sign-In did not return a valid authorization code. Please try again.'),
+        find.text(
+            'Google Sign-In did not return a valid authorization code. Please try again.'),
         findsOneWidget,
       );
       expect(find.text('RETRY'), findsOneWidget);
@@ -354,14 +461,17 @@ void main() {
   });
 
   group('FacilityListScreen empty state', () {
-    testWidgets('Shows Sign In and Sync buttons when unauthenticated with zero cached facilities', (tester) async {
+    testWidgets(
+        'Shows Sign In and Sync buttons when unauthenticated with zero cached facilities',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
           home: const FacilityListScreen(),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       expect(find.text('No Facilities Cached'), findsOneWidget);
@@ -370,7 +480,9 @@ void main() {
       expect(find.textContaining('Go to Settings'), findsNothing);
     });
 
-    testWidgets('Shows Sync Catalog Now button when authenticated with zero cached facilities', (tester) async {
+    testWidgets(
+        'Shows Sync Catalog Now button when authenticated with zero cached facilities',
+        (tester) async {
       await ApiService.setAuthToken('valid-token');
 
       await tester.pumpWidget(
@@ -379,7 +491,8 @@ void main() {
           home: const FacilityListScreen(),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       expect(find.text('No Facilities Cached'), findsOneWidget);
@@ -388,19 +501,25 @@ void main() {
   });
 
   group('SettingsScreen layout', () {
-    testWidgets('Displays Account & Sync above Alert Tiers and keeps raw API fields collapsed by default', (tester) async {
+    testWidgets(
+        'Displays Account & Sync above Alert Tiers and keeps raw API fields collapsed by default',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
           home: const SettingsScreen(),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
-      final accountY = tester.getTopLeft(find.text('Account & Catalog Sync')).dy;
-      final syncButtonY = tester.getTopLeft(find.text('Sync Mission Catalog Now')).dy;
-      final alertTiersY = tester.getTopLeft(find.text('Alert & Delivery Settings')).dy;
+      final accountY =
+          tester.getTopLeft(find.text('Account & Catalog Sync')).dy;
+      final syncButtonY =
+          tester.getTopLeft(find.text('Sync Mission Catalog Now')).dy;
+      final alertTiersY =
+          tester.getTopLeft(find.text('Alert & Delivery Settings')).dy;
 
       expect(accountY, lessThan(alertTiersY));
       expect(syncButtonY, lessThan(alertTiersY));
@@ -419,14 +538,21 @@ void main() {
   });
 
   group('MapScreen camera framing', () {
-    testWidgets('Moves camera to loaded facilities and does not override manual movement on refresh', (tester) async {
+    testWidgets(
+        'Moves camera to loaded facilities and does not override manual movement on refresh',
+        (tester) async {
       await tester.runAsync(() async {
         await DatabaseService.instance.saveCatalog(
           MissionCatalog(
             version: 1,
             timestamp: '2026-12-19T20:00:00Z',
             facilities: [
-              _makeFacility(id: 'den1', name: 'Denver Ops', lat: 39.7392, lon: -104.9903, state: 'CO'),
+              _makeFacility(
+                  id: 'den1',
+                  name: 'Denver Ops',
+                  lat: 39.7392,
+                  lon: -104.9903,
+                  state: 'CO'),
             ],
             groups: const [],
           ),
@@ -443,7 +569,8 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(seconds: 12));
 
       // Should have framed Denver instead of hardcoded South Carolina (33.8361, -81.1637)
@@ -458,11 +585,14 @@ void main() {
 
       // Tap refresh icon (alert refresh) — must NOT override operator's manual camera position
       await tester.tap(find.byTooltip('Refresh Hazard Feeds'));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(seconds: 12));
 
-      expect(mapController.camera.center.latitude, closeTo(manualCenter.latitude, 0.01));
-      expect(mapController.camera.center.longitude, closeTo(manualCenter.longitude, 0.01));
+      expect(mapController.camera.center.latitude,
+          closeTo(manualCenter.latitude, 0.01));
+      expect(mapController.camera.center.longitude,
+          closeTo(manualCenter.longitude, 0.01));
 
       // When a new catalog sync completes (catalogRevision increments) after manual pan,
       // preserve the operator's camera framing until they explicitly tap Re-center.
@@ -472,18 +602,26 @@ void main() {
             version: 2,
             timestamp: '2026-12-19T20:05:00Z',
             facilities: [
-              _makeFacility(id: 'sea1', name: 'Seattle Hub', lat: 47.6062, lon: -122.3321, state: 'WA'),
+              _makeFacility(
+                  id: 'sea1',
+                  name: 'Seattle Hub',
+                  lat: 47.6062,
+                  lon: -122.3321,
+                  state: 'WA'),
             ],
             groups: const [],
           ),
         );
       });
       ApiService.catalogRevision.value++;
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(seconds: 12));
 
-      expect(mapController.camera.center.latitude, closeTo(manualCenter.latitude, 0.01));
-      expect(mapController.camera.center.longitude, closeTo(manualCenter.longitude, 0.01));
+      expect(mapController.camera.center.latitude,
+          closeTo(manualCenter.latitude, 0.01));
+      expect(mapController.camera.center.longitude,
+          closeTo(manualCenter.longitude, 0.01));
 
       // Tapping Re-center explicitly frames the newly synced facility.
       await tester.tap(find.byKey(const Key('map_recenter_button')));

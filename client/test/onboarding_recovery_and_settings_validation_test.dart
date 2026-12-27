@@ -40,7 +40,8 @@ class _CorruptedReadSecureStorage extends FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    throw PlatformException(code: 'BadPaddingException', message: 'Keystore reset');
+    throw PlatformException(
+        code: 'BadPaddingException', message: 'Keystore reset');
   }
 
   @override
@@ -64,21 +65,27 @@ void main() {
 
   setUpAll(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global'), (call) async => null);
+        .setMockMethodCallHandler(
+            const MethodChannel('xyz.luan/audioplayers.global'),
+            (call) async => null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'), (call) async {
+        .setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers'),
+            (call) async {
       if (call.method == 'create' && call.arguments is Map) {
         final playerId = (call.arguments as Map)['playerId']?.toString();
         if (playerId != null) {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-              .setMockMethodCallHandler(MethodChannel('xyz.luan/audioplayers/events/$playerId'), (c) async => null);
+              .setMockMethodCallHandler(
+                  MethodChannel('xyz.luan/audioplayers/events/$playerId'),
+                  (c) async => null);
         }
       }
       return null;
     });
 
     sqfliteFfiInit();
-    testDb = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    testDb =
+        await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
     await DatabaseService.instance.setDatabaseForTesting(testDb);
   });
 
@@ -104,7 +111,9 @@ void main() {
   });
 
   group('Startup gate with saved user and facility count', () {
-    test('stays on onboarding when user is saved but zero facilities are cached', () async {
+    test(
+        'stays on onboarding when user is saved but zero facilities are cached',
+        () async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'operator@regionalerts.org',
         name: 'Operator',
@@ -140,8 +149,11 @@ void main() {
   });
 
   group('ApiService URL validation and normalization', () {
-    test('validates https and loopback http URLs and rejects remote http and malformed values', () {
-      expect(ApiService.validateBaseUrl('https://api.regionalerts.org'), isNull);
+    test(
+        'validates https and loopback http URLs and rejects remote http and malformed values',
+        () {
+      expect(
+          ApiService.validateBaseUrl('https://api.regionalerts.org'), isNull);
       expect(ApiService.validateBaseUrl('https://192.168.1.10:8787'), isNull);
       expect(ApiService.validateBaseUrl('http://localhost:8787/'), isNull);
       expect(ApiService.validateBaseUrl('http://127.0.0.1:8787'), isNull);
@@ -149,18 +161,25 @@ void main() {
       expect(ApiService.validateBaseUrl('http://LOCALHOST:8787'), isNull);
       expect(ApiService.validateBaseUrl('   ', allowEmpty: true), isNull);
       expect(ApiService.validateBaseUrl('   ', allowEmpty: false), isNotNull);
-      expect(ApiService.validateBaseUrl('http://example.com'), ApiService.invalidUrlMessage);
-      expect(ApiService.validateBaseUrl('http://api.regionalerts.org:8787'), ApiService.invalidUrlMessage);
-      expect(ApiService.validateBaseUrl('http://192.168.1.10:8787'), ApiService.invalidUrlMessage);
-      expect(ApiService.validateBaseUrl('http://localhost.evil.com'), ApiService.invalidUrlMessage);
-      expect(ApiService.validateBaseUrl('http://127.0.0.1.evil.com'), ApiService.invalidUrlMessage);
+      expect(ApiService.validateBaseUrl('http://example.com'),
+          ApiService.invalidUrlMessage);
+      expect(ApiService.validateBaseUrl('http://api.regionalerts.org:8787'),
+          ApiService.invalidUrlMessage);
+      expect(ApiService.validateBaseUrl('http://192.168.1.10:8787'),
+          ApiService.invalidUrlMessage);
+      expect(ApiService.validateBaseUrl('http://localhost.evil.com'),
+          ApiService.invalidUrlMessage);
+      expect(ApiService.validateBaseUrl('http://127.0.0.1.evil.com'),
+          ApiService.invalidUrlMessage);
       expect(ApiService.validateBaseUrl('not-a-url'), isNotNull);
       expect(ApiService.validateBaseUrl('ftp://example.com'), isNotNull);
       expect(ApiService.validateBaseUrl('https://'), isNotNull);
       expect(ApiService.validateBaseUrl('http://bad host'), isNotNull);
     });
 
-    test('setBaseUrl normalizes valid URLs, removes key on blank, and rejects remote http and malformed URLs', () async {
+    test(
+        'setBaseUrl normalizes valid URLs, removes key on blank, and rejects remote http and malformed URLs',
+        () async {
       await ApiService.setBaseUrl('  https://custom.example.com///  ');
       expect(await ApiService.getBaseUrl(), 'https://custom.example.com');
 
@@ -184,7 +203,9 @@ void main() {
   });
 
   group('SecureTokenStorage migration, cleanup, and error recovery', () {
-    test('migrates legacy SharedPreferences auth token into secure storage and removes plaintext key', () async {
+    test(
+        'migrates legacy SharedPreferences auth token into secure storage and removes plaintext key',
+        () async {
       SharedPreferences.setMockInitialValues({
         ApiService.prefTokenKey: 'legacy-auth-token-123',
       });
@@ -194,13 +215,17 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey(ApiService.prefTokenKey), isFalse);
-      expect(await const FlutterSecureStorage().read(key: ApiService.prefTokenKey), 'legacy-auth-token-123');
+      expect(
+          await const FlutterSecureStorage().read(key: ApiService.prefTokenKey),
+          'legacy-auth-token-123');
 
       // Subsequent reads continue serving the migrated token from secure storage.
       expect(await ApiService.getAuthToken(), 'legacy-auth-token-123');
     });
 
-    test('migrates legacy PKCE verifier/state and stores exchanged tokens only in secure storage', () async {
+    test(
+        'migrates legacy PKCE verifier/state and stores exchanged tokens only in secure storage',
+        () async {
       SharedPreferences.setMockInitialValues({
         'pref_oauth_pkce_verifier': 'legacy-pkce-verifier',
         'pref_oauth_state': 'legacy-pkce-state',
@@ -229,13 +254,17 @@ void main() {
       expect(prefs.containsKey('pref_oauth_state'), isFalse);
 
       const secureStorage = FlutterSecureStorage();
-      expect(await secureStorage.read(key: ApiService.prefTokenKey), 'new-id-token');
-      expect(await secureStorage.read(key: 'pref_fb_refresh_token'), 'new-refresh-token');
+      expect(await secureStorage.read(key: ApiService.prefTokenKey),
+          'new-id-token');
+      expect(await secureStorage.read(key: 'pref_fb_refresh_token'),
+          'new-refresh-token');
       expect(await secureStorage.read(key: 'pref_oauth_pkce_verifier'), isNull);
       expect(await secureStorage.read(key: 'pref_oauth_state'), isNull);
     });
 
-    test('signOut removes credentials from both secure storage and legacy SharedPreferences', () async {
+    test(
+        'signOut removes credentials from both secure storage and legacy SharedPreferences',
+        () async {
       SharedPreferences.setMockInitialValues({
         ApiService.prefTokenKey: 'legacy-token',
         'pref_fb_refresh_token': 'legacy-refresh',
@@ -264,7 +293,9 @@ void main() {
       expect(await secureStorage.read(key: 'pref_oauth_state'), isNull);
     });
 
-    test('clears corrupted secure storage entry and returns empty token on keystore reset error', () async {
+    test(
+        'clears corrupted secure storage entry and returns empty token on keystore reset error',
+        () async {
       final corruptedStorage = _CorruptedReadSecureStorage();
       SecureTokenStorage.instance.setStorageForTesting(corruptedStorage);
       addTearDown(() => SecureTokenStorage.instance.setStorageForTesting(null));
@@ -276,20 +307,27 @@ void main() {
   });
 
   group('AuthService.signInWithGoogle URL validation', () {
-    test('emits invalid URL error instead of browser-launch error for malformed stored URL', () async {
-      SharedPreferences.setMockInitialValues({ApiService.prefUrlKey: 'not-a-url'});
+    test(
+        'emits invalid URL error instead of browser-launch error for malformed stored URL',
+        () async {
+      SharedPreferences.setMockInitialValues(
+          {ApiService.prefUrlKey: 'not-a-url'});
       final launched = await AuthService.instance.signInWithGoogle();
       expect(launched, isFalse);
       expect(
         AuthService.instance.authMessageNotifier.value,
         'Invalid server URL. ${ApiService.invalidUrlMessage}',
       );
-      expect(AuthService.isErrorMessage(AuthService.instance.authMessageNotifier.value), isTrue);
+      expect(
+          AuthService.isErrorMessage(
+              AuthService.instance.authMessageNotifier.value),
+          isTrue);
     });
   });
 
   group('OnboardingScreen recovery and inline URL validation', () {
-    testWidgets('shows signed-in email, RETRY CATALOG SYNC, and Sign Out / Switch Account when pending sync',
+    testWidgets(
+        'shows signed-in email, RETRY CATALOG SYNC, and Sign Out / Switch Account when pending sync',
         (tester) async {
       await ApiService.setBaseUrl('https://weather.example.com');
       AuthService.instance.userNotifier.value = const AuthUserProfile(
@@ -332,7 +370,9 @@ void main() {
       expect(find.text('RETRY CATALOG SYNC'), findsNothing);
     });
 
-    testWidgets('blocks malformed URL inline on Verify Server and keeps sign-in locked', (tester) async {
+    testWidgets(
+        'blocks malformed URL inline on Verify Server and keeps sign-in locked',
+        (tester) async {
       bool verifyCalled = false;
 
       await tester.pumpWidget(
@@ -342,14 +382,16 @@ void main() {
             onCompleted: () {},
             onVerifyServer: (url) async {
               verifyCalled = true;
-              return ServerVerifyResult(ok: true, normalizedUrl: url, host: 'example.com');
+              return ServerVerifyResult(
+                  ok: true, normalizedUrl: url, host: 'example.com');
             },
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.widgetWithText(TextField, 'Server URL'), 'https://bad host');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Server URL'), 'https://bad host');
       await tester.tap(find.text('VERIFY SERVER'));
       await tester.pumpAndSettle();
 
@@ -358,7 +400,9 @@ void main() {
       expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
     });
 
-    testWidgets('editing server URL after verification resets verified state and locks sign-in', (tester) async {
+    testWidgets(
+        'editing server URL after verification resets verified state and locks sign-in',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -376,20 +420,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.widgetWithText(TextField, 'Server URL'), 'https://weather.example.com');
+      await tester.enterText(find.widgetWithText(TextField, 'Server URL'),
+          'https://weather.example.com');
       await tester.tap(find.text('VERIFY SERVER'));
       await tester.pumpAndSettle();
       expect(find.text('SIGN IN WITH GOOGLE'), findsOneWidget);
 
-      await tester.enterText(find.widgetWithText(TextField, 'Server URL'), 'https://other.example.com');
+      await tester.enterText(find.widgetWithText(TextField, 'Server URL'),
+          'https://other.example.com');
       await tester.pumpAndSettle();
       expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
       expect(find.text('VERIFY SERVER'), findsOneWidget);
     });
   });
 
-  group('SettingsScreen validation, confirmation, busy states, and version parity', () {
-    testWidgets('validates URL inline, restores default on blank, sets URL keyboardType, and toggles token visibility',
+  group(
+      'SettingsScreen validation, confirmation, busy states, and version parity',
+      () {
+    testWidgets(
+        'validates URL inline, restores default on blank, sets URL keyboardType, and toggles token visibility',
         (tester) async {
       await ApiService.setBaseUrl('https://custom.regionalerts.org');
 
@@ -399,15 +448,18 @@ void main() {
           home: const SettingsScreen(),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Advanced Server Configuration'));
       await tester.pumpAndSettle();
 
       final urlFieldFinder = find.widgetWithText(TextField, 'API Base URL');
-      final tokenFieldFinder = find.widgetWithText(TextField, 'Administrator key or sign-in token');
-      expect(tester.widget<TextField>(urlFieldFinder).keyboardType, TextInputType.url);
+      final tokenFieldFinder =
+          find.widgetWithText(TextField, 'Administrator key or sign-in token');
+      expect(tester.widget<TextField>(urlFieldFinder).keyboardType,
+          TextInputType.url);
       expect(tester.widget<TextField>(tokenFieldFinder).obscureText, isTrue);
 
       await tester.tap(find.byTooltip('Show token'));
@@ -431,7 +483,8 @@ void main() {
       expect(await ApiService.getBaseUrl(), ApiService.defaultApiUrl);
     });
 
-    testWidgets('Sync Mission Catalog Now does not show Settings saved snackbar and reports honest failure status',
+    testWidgets(
+        'Sync Mission Catalog Now does not show Settings saved snackbar and reports honest failure status',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -443,7 +496,8 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Sync Mission Catalog Now'));
@@ -451,12 +505,14 @@ void main() {
 
       expect(find.text('Settings saved successfully!'), findsNothing);
       expect(
-        find.text('Catalog sync failed. Check your server URL, network connection, or credentials.'),
+        find.text(
+            'Catalog sync failed. Check your server URL, network connection, or credentials.'),
         findsOneWidget,
       );
     });
 
-    testWidgets('Sync Mission Catalog Now reports combined warning when profile sync or push registration fails',
+    testWidgets(
+        'Sync Mission Catalog Now reports combined warning when profile sync or push registration fails',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -468,19 +524,22 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Sync Mission Catalog Now'));
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Synced 0 facilities, but alert profile sync failed and push token registration failed.'),
+        find.text(
+            'Synced 0 facilities, but alert profile sync failed and push token registration failed.'),
         findsOneWidget,
       );
     });
 
-    testWidgets('Sign Out prompts with AlertDialog before signing out', (tester) async {
+    testWidgets('Sign Out prompts with AlertDialog before signing out',
+        (tester) async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'operator@regionalerts.org',
         name: 'Operator',
@@ -493,7 +552,8 @@ void main() {
           home: const SettingsScreen(),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Sign Out'));
@@ -508,13 +568,16 @@ void main() {
 
       await tester.tap(find.text('Sign Out'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Sign Out')));
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.text('Sign Out')));
       await tester.pumpAndSettle();
 
       expect(AuthService.instance.currentUser, isNull);
     });
 
-    testWidgets('Google Sign-In and Test Push buttons show progress and disable while requests run', (tester) async {
+    testWidgets(
+        'Google Sign-In and Test Push buttons show progress and disable while requests run',
+        (tester) async {
       final signInCompleter = Completer<bool>();
       final pushCompleter = Completer<Map<String, dynamic>>();
       int pushCallCount = 0;
@@ -531,7 +594,8 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       // Google Sign-In busy state
@@ -554,29 +618,35 @@ void main() {
       await tester.pump();
       expect(pushCallCount, 1);
 
-      pushCompleter.complete({'success': true, 'delivered': 1, 'totalDevices': 1});
+      pushCompleter
+          .complete({'success': true, 'delivered': 1, 'totalDevices': 1});
       await tester.pumpAndSettle();
       expect(find.text('Test Push (Urgent)'), findsOneWidget);
     });
 
-    testWidgets('Settings footer displays UpdateService.currentVersion instead of hardcoded v2.0.0', (tester) async {
+    testWidgets(
+        'Settings footer displays UpdateService.currentVersion instead of hardcoded v2.0.0',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
           home: const SettingsScreen(),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.textContaining('FarWarn Mission Control v${UpdateService.currentVersion}'),
+        find.textContaining(
+            'FarWarn Mission Control v${UpdateService.currentVersion}'),
         300,
       );
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('FarWarn Mission Control v${UpdateService.currentVersion}'),
+        find.textContaining(
+            'FarWarn Mission Control v${UpdateService.currentVersion}'),
         findsOneWidget,
       );
       expect(find.textContaining('v2.0.0'), findsNothing);
@@ -584,12 +654,16 @@ void main() {
   });
 
   group('UpdateService error reporting', () {
-    test('checkForUpdate sets friendly statusMessage on HTTP 404 and 500', () async {
-      final client404 = MockClient((_) async => http.Response('Not Found', 404));
+    test('checkForUpdate sets friendly statusMessage on HTTP 404 and 500',
+        () async {
+      final client404 =
+          MockClient((_) async => http.Response('Not Found', 404));
       await UpdateService.instance.checkForUpdate(client: client404);
-      expect(UpdateService.instance.statusMessage.value, 'Update check unavailable (HTTP 404).');
+      expect(UpdateService.instance.statusMessage.value,
+          'Update check unavailable (HTTP 404).');
 
-      final client500 = MockClient((_) async => http.Response('Internal Server Error', 500));
+      final client500 =
+          MockClient((_) async => http.Response('Internal Server Error', 500));
       await UpdateService.instance.checkForUpdate(client: client500);
       expect(
         UpdateService.instance.statusMessage.value,
@@ -597,7 +671,9 @@ void main() {
       );
     });
 
-    test('downloadAndInstallUpdate hides raw Dart exceptions from statusMessage', () async {
+    test(
+        'downloadAndInstallUpdate hides raw Dart exceptions from statusMessage',
+        () async {
       final failingClient = MockClient((_) async {
         throw const SocketException('Failed host lookup: internal.secret.host');
       });
@@ -613,9 +689,12 @@ void main() {
       );
 
       expect(result, 'error');
-      expect(UpdateService.instance.statusMessage.value, 'Network unavailable. Could not download update.');
-      expect(UpdateService.instance.statusMessage.value, isNot(contains('SocketException')));
-      expect(UpdateService.instance.statusMessage.value, isNot(contains('internal.secret.host')));
+      expect(UpdateService.instance.statusMessage.value,
+          'Network unavailable. Could not download update.');
+      expect(UpdateService.instance.statusMessage.value,
+          isNot(contains('SocketException')));
+      expect(UpdateService.instance.statusMessage.value,
+          isNot(contains('internal.secret.host')));
     });
   });
 }

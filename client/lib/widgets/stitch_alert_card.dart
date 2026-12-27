@@ -15,7 +15,6 @@ import '../theme.dart';
 import '../utils/notification_formatter.dart';
 import '../utils/triage_helpers.dart';
 
-
 /// Maps a feed ID (nws, usgs, nhc, etc.) to a Material icon.
 IconData resolveFeedMaterialIcon(String feedId) {
   switch (feedId.trim().toLowerCase()) {
@@ -72,7 +71,9 @@ IconData resolveHazardMaterialIcon(HazardAlert alert) {
     case 'ic_hazard_allclear':
       return Icons.check_circle_outline;
     default:
-      return alert.isSevere ? Icons.warning_rounded : Icons.notifications_outlined;
+      return alert.isSevere
+          ? Icons.warning_rounded
+          : Icons.notifications_outlined;
   }
 }
 
@@ -113,7 +114,8 @@ class StitchHazardIconBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final bg = MissionControlTheme.severityUrgencyColor(alert.severity);
     final isMedium = bg == MissionControlTheme.urgencyMedium;
-    final fg = isMedium ? MissionControlTheme.canvas : MissionControlTheme.textPrimary;
+    final fg =
+        isMedium ? MissionControlTheme.canvas : MissionControlTheme.textPrimary;
 
     return Container(
       width: size,
@@ -157,7 +159,8 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
 
   String _formatFacilitiesSummary() {
     if (alert.affectedFacilityIds.isEmpty) return '';
-    final byId = facilityDisplayNameById ?? {for (final f in facilities) f.id: f.name};
+    final byId =
+        facilityDisplayNameById ?? {for (final f in facilities) f.id: f.name};
     final names = alert.affectedFacilityIds
         .map((id) => byId[id] ?? id)
         .where((s) => s.trim().isNotEmpty)
@@ -176,10 +179,13 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
     final facCount = alert.affectedFacilityIds.length;
     final facCountText = alert.isBasinWide
         ? 'All facilities (Basin-Wide)'
-        : (facCount == 1 ? '1 facility impacted' : '$facCount facilities impacted');
+        : (facCount == 1
+            ? '1 facility impacted'
+            : '$facCount facilities impacted');
     final untilTime = formatTimeWithZone(alert.expires);
     final facSummary = _formatFacilitiesSummary();
-    final headline = normalizeHeadlineCase(alert.headline ?? alert.areaDesc ?? '');
+    final headline =
+        normalizeHeadlineCase(alert.headline ?? alert.areaDesc ?? '');
     final palette = MissionControlTheme.paletteOf(context);
     final accent = MissionControlTheme.severityUrgencyColor(alert.severity);
     final countdownStyle = MissionControlTheme.monoStyle(
@@ -326,16 +332,22 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                           spacing: 6,
                           runSpacing: 4,
                           children: [
-                            if (alert.isTornadoEmergency || alert.isTornadoVerified || alert.isTornadoRadar)
-                              AlertTornadoVerificationBadge(alert: alert, compact: true),
+                            if (alert.isTornadoEmergency ||
+                                alert.isTornadoVerified ||
+                                alert.isTornadoRadar)
+                              AlertTornadoVerificationBadge(
+                                  alert: alert, compact: true),
                             if (alert.feedStale)
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: MissionControlTheme.urgencyMediumSoft,
-                                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
+                                  borderRadius: BorderRadius.circular(
+                                      AppThemeTokens.radiusSm),
                                   border: Border.all(
-                                    color: MissionControlTheme.urgencyMedium.withValues(alpha: 0.6),
+                                    color: MissionControlTheme.urgencyMedium
+                                        .withValues(alpha: 0.6),
                                   ),
                                 ),
                                 child: Text(
@@ -344,7 +356,8 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                                       : 'Cached (offline)',
                                   style: MissionControlTheme.monoStyle(
                                     fontSize: AppThemeTokens.fontSizeXs,
-                                    color: MissionControlTheme.onUrgencyMediumSoft,
+                                    color:
+                                        MissionControlTheme.onUrgencyMediumSoft,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -453,12 +466,16 @@ class StitchExpandedAlertCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Container(
                   key: const Key('alert_detail_expired_badge'),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: MissionControlTheme.alertAmber.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
+                    color:
+                        MissionControlTheme.alertAmber.withValues(alpha: 0.18),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusSm),
                     border: Border.all(
-                      color: MissionControlTheme.alertAmber.withValues(alpha: 0.55),
+                      color: MissionControlTheme.alertAmber
+                          .withValues(alpha: 0.55),
                     ),
                   ),
                   child: const Text(
@@ -516,7 +533,8 @@ class StitchExpandedAlertCard extends StatelessWidget {
           if (affectedIds.isEmpty)
             const Text(
               '• Regional broad-area advisory',
-              style: TextStyle(fontSize: 12, color: MissionControlTheme.textSecondary),
+              style: TextStyle(
+                  fontSize: 12, color: MissionControlTheme.textSecondary),
             )
           else
             ...affectedIds.map((id) {
@@ -529,7 +547,9 @@ class StitchExpandedAlertCard extends StatelessWidget {
                       .toList();
               final label = fac == null
                   ? id
-                  : (locParts.isEmpty ? fac.name : '${fac.name} (${locParts.join(', ')})');
+                  : (locParts.isEmpty
+                      ? fac.name
+                      : '${fac.name} (${locParts.join(', ')})');
               return Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: InkWell(
@@ -538,7 +558,8 @@ class StitchExpandedAlertCard extends StatelessWidget {
                       ? () => onFacilityTap!(fac)
                       : null,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
                     child: Row(
                       children: [
                         Expanded(
@@ -566,7 +587,8 @@ class StitchExpandedAlertCard extends StatelessWidget {
           // Subtle hairline divider + Window / Area / Action metadata rows
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
-            child: Divider(color: MissionControlTheme.borderHairline, height: 1),
+            child:
+                Divider(color: MissionControlTheme.borderHairline, height: 1),
           ),
           _MetadataRow(
             label: 'Window:',
@@ -585,7 +607,9 @@ class StitchExpandedAlertCard extends StatelessWidget {
             _MetadataRow(
               label: 'Action:',
               value: normalizeHeadlineCase(
-                actionText.length > 180 ? '${actionText.substring(0, 177)}...' : actionText,
+                actionText.length > 180
+                    ? '${actionText.substring(0, 177)}...'
+                    : actionText,
               ),
             ),
           ],
@@ -594,7 +618,8 @@ class StitchExpandedAlertCard extends StatelessWidget {
           if (onViewOnMap != null || onCopySummary != null) ...[
             const Padding(
               padding: EdgeInsets.only(top: 12, bottom: 8),
-              child: Divider(color: MissionControlTheme.borderHairline, height: 1),
+              child:
+                  Divider(color: MissionControlTheme.borderHairline, height: 1),
             ),
             Wrap(
               spacing: 12,
@@ -606,14 +631,16 @@ class StitchExpandedAlertCard extends StatelessWidget {
                     onPressed: onViewOnMap,
                     style: TextButton.styleFrom(
                       foregroundColor: MissionControlTheme.onPrimarySoft,
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     icon: const Icon(Icons.map_outlined, size: 16),
                     label: const Text(
                       'View on Map',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      style:
+                          TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                     ),
                   ),
                 if (onCopySummary != null)
@@ -621,14 +648,16 @@ class StitchExpandedAlertCard extends StatelessWidget {
                     onPressed: onCopySummary,
                     style: TextButton.styleFrom(
                       foregroundColor: MissionControlTheme.textPrimary,
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     icon: const Icon(Icons.copy_outlined, size: 15),
                     label: const Text(
                       'Copy Summary',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      style:
+                          TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                     ),
                   ),
               ],
@@ -696,7 +725,9 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!alert.isTornadoEmergency && !alert.isTornadoVerified && !alert.isTornadoRadar) {
+    if (!alert.isTornadoEmergency &&
+        !alert.isTornadoVerified &&
+        !alert.isTornadoRadar) {
       return const SizedBox.shrink();
     }
 
@@ -704,7 +735,9 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
     final bool isVerified = alert.isTornadoVerified;
     final String label = isEmergency
         ? 'TORNADO EMERGENCY'
-        : (isVerified ? 'VERIFIED: SPOTTED ON GROUND' : 'RADAR: ROTATION INDICATED');
+        : (isVerified
+            ? 'VERIFIED: SPOTTED ON GROUND'
+            : 'RADAR: ROTATION INDICATED');
 
     final Color bg = isVerified
         ? AppThemeTokens.accentRedDark
@@ -821,7 +854,9 @@ class AlertTelemetryWrap extends StatelessWidget {
       spacing: 6,
       runSpacing: 6,
       children: [
-        if (alert.isTornadoEmergency || alert.isTornadoVerified || alert.isTornadoRadar)
+        if (alert.isTornadoEmergency ||
+            alert.isTornadoVerified ||
+            alert.isTornadoRadar)
           AlertTornadoVerificationBadge(alert: alert, compact: compact),
         if (alert.maxHailSize != null)
           AlertTelemetryChip(

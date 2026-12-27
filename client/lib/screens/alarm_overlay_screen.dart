@@ -15,7 +15,6 @@ import '../utils/triage_helpers.dart';
 import '../widgets/stitch_alert_card.dart';
 import '../utils/alert_navigation.dart';
 
-
 class AlarmOverlayScreen extends StatefulWidget {
   static const String routeName = '/alarm-overlay';
 
@@ -25,7 +24,8 @@ class AlarmOverlayScreen extends StatefulWidget {
   final Future<List<Facility>> Function()? loadFacilities;
   final AlertStore? alertStore;
   final Future<HazardAlert?> Function(HazardAlert alert)? hydrateAlert;
-  final void Function(HazardAlert alert, List<Facility> facilities)? onViewAlertOnMap;
+  final void Function(HazardAlert alert, List<Facility> facilities)?
+      onViewAlertOnMap;
   final void Function(Facility facility)? onViewFacilityOnMap;
 
   const AlarmOverlayScreen({
@@ -178,7 +178,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
     HazardAlert resolvedAlert = alert;
     bool hydrationFailed = false;
     final store = widget.alertStore ?? AlertStore.activeInstance;
-    final canAttemptHydration = !alert.hasFullDetails && (widget.hydrateAlert != null || store != null);
+    final canAttemptHydration =
+        !alert.hasFullDetails && (widget.hydrateAlert != null || store != null);
 
     if (canAttemptHydration) {
       try {
@@ -200,7 +201,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
       alert: resolvedAlert,
       facilities: facilities,
       hydrationFailed: hydrationFailed,
-      onRetryHydration: canAttemptHydration ? () => _resolveHydratedAlert(alert) : null,
+      onRetryHydration:
+          canAttemptHydration ? () => _resolveHydratedAlert(alert) : null,
       onViewAlertOnMap: widget.onViewAlertOnMap,
       onViewFacilityOnMap: widget.onViewFacilityOnMap,
       replace: true,
@@ -211,7 +213,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
     return 'Expires ${formatTimeWithZone(expires)}';
   }
 
-  String _formatFacilityLabel(String facilityId, Map<String, Facility> facilityMap) {
+  String _formatFacilityLabel(
+      String facilityId, Map<String, Facility> facilityMap) {
     final facility = facilityMap[facilityId];
     if (facility == null) return facilityId;
     final state = facility.state.trim();
@@ -267,10 +270,12 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: _primaryContainer,
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusMd),
                   ),
                   child: Text(
                     sourceLabel,
@@ -300,7 +305,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
   }
 
   Widget _buildEventBlock(HazardAlert alert) {
-    final severityText = alert.severity.trim().isEmpty ? 'Unknown' : alert.severity.trim();
+    final severityText =
+        alert.severity.trim().isEmpty ? 'Unknown' : alert.severity.trim();
     final summaryText = alert.headline ??
         alert.areaDesc ??
         'High-priority hazard alert detected near monitored facilities.';
@@ -313,7 +319,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
           decoration: BoxDecoration(
             color: _errorContainer.withValues(alpha: 0.60),
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-            border: Border.all(color: _primaryContainer.withValues(alpha: 0.40)),
+            border:
+                Border.all(color: _primaryContainer.withValues(alpha: 0.40)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -373,7 +380,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
   Widget _buildImpactedFacilitiesCard(HazardAlert alert) {
     final facilityMap = {for (final f in _facilities) f.id: f};
     final totalCount = alert.affectedFacilityIds.length;
-    final visibleIds = alert.affectedFacilityIds.take(_maxVisibleFacilities).toList();
+    final visibleIds =
+        alert.affectedFacilityIds.take(_maxVisibleFacilities).toList();
     final remainingCount = totalCount - visibleIds.length;
 
     return Container(
@@ -441,10 +449,12 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   ),
                   const SizedBox(width: 10),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: _secondaryContainer.withValues(alpha: 0.20),
-                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusMd),
                     ),
                     child: const Text(
                       'IMPACT',
@@ -522,7 +532,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   backgroundColor: _primaryContainer,
                   foregroundColor: _onPrimaryFixed,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusXl),
                   ),
                   elevation: 0,
                 ),
@@ -553,7 +564,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   foregroundColor: _onSurface,
                   side: const BorderSide(color: _outlineVariant),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusXl),
                   ),
                 ),
                 onPressed: () => _silenceAndOpenDetails(alert),

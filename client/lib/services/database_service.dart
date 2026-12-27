@@ -29,7 +29,8 @@ class DatabaseService {
   DatabaseService._internal();
 
   @visibleForTesting
-  Future<void> setDatabaseForTesting(Database? db, {bool createSchema = true}) async {
+  Future<void> setDatabaseForTesting(Database? db,
+      {bool createSchema = true}) async {
     _db = db;
     if (db != null && createSchema) {
       await _createSchema(db);
@@ -38,7 +39,8 @@ class DatabaseService {
 
   Future<Database> get database async {
     if (kIsWeb) {
-      throw UnsupportedError('SQLite persistence is unavailable on Web; using in-memory session storage.');
+      throw UnsupportedError(
+          'SQLite persistence is unavailable on Web; using in-memory session storage.');
     }
     if (_db != null) return _db!;
     _db = await _initDatabase();
@@ -72,7 +74,8 @@ class DatabaseService {
   }
 
   @visibleForTesting
-  Future<void> migrateSchema(Database db, int oldVersion, int newVersion) async {
+  Future<void> migrateSchema(
+      Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 3) {
       await db.execute('DROP TABLE IF EXISTS facilities');
       await db.execute('DROP TABLE IF EXISTS facility_groups');
@@ -85,10 +88,12 @@ class DatabaseService {
       final columns = await db.rawQuery('PRAGMA table_info(cached_alerts)');
       final existingNames = columns.map((c) => c['name']?.toString()).toSet();
       if (!existingNames.contains('feedStale')) {
-        await db.execute('ALTER TABLE cached_alerts ADD COLUMN feedStale INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE cached_alerts ADD COLUMN feedStale INTEGER DEFAULT 0');
       }
       if (!existingNames.contains('feedUnreachableMins')) {
-        await db.execute('ALTER TABLE cached_alerts ADD COLUMN feedUnreachableMins INTEGER');
+        await db.execute(
+            'ALTER TABLE cached_alerts ADD COLUMN feedUnreachableMins INTEGER');
       }
     }
     if (oldVersion < 5) {
@@ -98,7 +103,8 @@ class DatabaseService {
         await db.execute('ALTER TABLE cached_alerts ADD COLUMN telemetry TEXT');
       }
       if (!existingNames.contains('isBasinWide')) {
-        await db.execute('ALTER TABLE cached_alerts ADD COLUMN isBasinWide INTEGER DEFAULT 0');
+        await db.execute(
+            'ALTER TABLE cached_alerts ADD COLUMN isBasinWide INTEGER DEFAULT 0');
       }
     }
   }
@@ -125,8 +131,10 @@ class DatabaseService {
         groupIds TEXT
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_facilities_state ON facilities(state)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_facilities_county ON facilities(county)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_facilities_state ON facilities(state)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_facilities_county ON facilities(county)');
 
     await db.execute('''
       CREATE TABLE facility_groups (
@@ -159,8 +167,10 @@ class DatabaseService {
         feedUnreachableMins INTEGER
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_alerts_severity ON cached_alerts(severity)');
-    await db.execute('CREATE INDEX IF NOT EXISTS idx_alerts_expires ON cached_alerts(expires)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_alerts_severity ON cached_alerts(severity)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_alerts_expires ON cached_alerts(expires)');
 
     await db.execute('''
       CREATE TABLE sync_meta (
@@ -189,19 +199,22 @@ class DatabaseService {
       _webMeta['last_sync_time'] = DateTime.now().toIso8601String();
       return;
     }
-    final rowsToInsert =
-        facilityRows ?? catalog.facilities.map((f) => f.toMap()).toList(growable: false);
-    final groupRowsToInsert =
-        groupRows ?? catalog.groups.map((g) => g.toMap()).toList(growable: false);
+    final rowsToInsert = facilityRows ??
+        catalog.facilities.map((f) => f.toMap()).toList(growable: false);
+    final groupRowsToInsert = groupRows ??
+        catalog.groups.map((g) => g.toMap()).toList(growable: false);
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('facilities');
       const chunkSize = 500;
       for (var i = 0; i < rowsToInsert.length; i += chunkSize) {
-        final end = (i + chunkSize < rowsToInsert.length) ? i + chunkSize : rowsToInsert.length;
+        final end = (i + chunkSize < rowsToInsert.length)
+            ? i + chunkSize
+            : rowsToInsert.length;
         final facBatch = txn.batch();
         for (var j = i; j < end; j++) {
-          facBatch.insert('facilities', rowsToInsert[j], conflictAlgorithm: ConflictAlgorithm.replace);
+          facBatch.insert('facilities', rowsToInsert[j],
+              conflictAlgorithm: ConflictAlgorithm.replace);
         }
         await facBatch.commit(noResult: true);
       }
@@ -209,7 +222,8 @@ class DatabaseService {
       await txn.delete('facility_groups');
       final groupBatch = txn.batch();
       for (final row in groupRowsToInsert) {
-        groupBatch.insert('facility_groups', row, conflictAlgorithm: ConflictAlgorithm.replace);
+        groupBatch.insert('facility_groups', row,
+            conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await groupBatch.commit(noResult: true);
 
@@ -230,7 +244,8 @@ class DatabaseService {
   static Future<List<Facility>> Function()? getFacilitiesOverride;
 
   @visibleForTesting
-  static Future<Map<String, Facility>> Function(Set<String> ids)? getFacilitiesByIdsOverride;
+  static Future<Map<String, Facility>> Function(Set<String> ids)?
+      getFacilitiesByIdsOverride;
 
   @visibleForTesting
   static Future<List<FacilityGroup>> Function()? getGroupsOverride;
@@ -280,7 +295,8 @@ class DatabaseService {
     final result = <String, Facility>{};
     const chunkSize = 500;
     for (var i = 0; i < idList.length; i += chunkSize) {
-      final end = (i + chunkSize < idList.length) ? i + chunkSize : idList.length;
+      final end =
+          (i + chunkSize < idList.length) ? i + chunkSize : idList.length;
       final chunk = idList.sublist(i, end);
       final placeholders = List<String>.filled(chunk.length, '?').join(',');
       final rows = await db.query(
@@ -323,7 +339,8 @@ class DatabaseService {
       await txn.delete('cached_alerts');
       final alertBatch = txn.batch();
       for (final alert in alerts) {
-        alertBatch.insert('cached_alerts', alert.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+        alertBatch.insert('cached_alerts', alert.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await alertBatch.commit(noResult: true);
 
@@ -389,7 +406,8 @@ class DatabaseService {
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('cached_alerts');
-      await txn.delete('sync_meta', where: 'key = ?', whereArgs: ['alerts_last_fetch']);
+      await txn.delete('sync_meta',
+          where: 'key = ?', whereArgs: ['alerts_last_fetch']);
     });
   }
 
@@ -428,7 +446,8 @@ class DatabaseService {
       return _webMeta[key];
     }
     final db = await database;
-    final rows = await db.query('sync_meta', where: 'key = ?', whereArgs: [key], limit: 1);
+    final rows = await db.query('sync_meta',
+        where: 'key = ?', whereArgs: [key], limit: 1);
     if (rows.isNotEmpty) return rows.first['value']?.toString();
     return null;
   }
@@ -438,7 +457,8 @@ class DatabaseService {
       return _webFacilities.length;
     }
     final db = await database;
-    final result = Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM facilities'));
+    final result = Sqflite.firstIntValue(
+        await db.rawQuery('SELECT COUNT(*) FROM facilities'));
     return result ?? 0;
   }
 }

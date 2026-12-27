@@ -130,7 +130,8 @@ class ApiService {
   @visibleForTesting
   static http.Client get sharedHttpClientForTesting => _getSharedHttpClient();
 
-  static String? _readHeaderCaseInsensitive(Map<String, String> headers, String name) {
+  static String? _readHeaderCaseInsensitive(
+      Map<String, String> headers, String name) {
     final lower = name.toLowerCase();
     for (final entry in headers.entries) {
       if (entry.key.toLowerCase() == lower) {
@@ -160,22 +161,27 @@ class ApiService {
   static Future<AlertFetchResult> Function()? fetchAlertsOverride;
 
   @visibleForTesting
-  static Future<bool> Function(MobileAlertProfile profile)? saveMobileAlertProfileOverride;
+  static Future<bool> Function(MobileAlertProfile profile)?
+      saveMobileAlertProfileOverride;
 
   @visibleForTesting
   static Future<Map<String, dynamic>?> Function(String path)? getJsonOverride;
 
   @visibleForTesting
-  static Future<Map<String, dynamic>?> Function(String path, Map<String, dynamic> body)? putJsonOverride;
+  static Future<Map<String, dynamic>?> Function(
+      String path, Map<String, dynamic> body)? putJsonOverride;
 
   @visibleForTesting
-  static Future<Map<String, dynamic>?> Function(String path, Map<String, dynamic> body)? patchJsonOverride;
+  static Future<Map<String, dynamic>?> Function(
+      String path, Map<String, dynamic> body)? patchJsonOverride;
 
   @visibleForTesting
-  static Future<Map<String, dynamic>?> Function(String path)? deleteJsonOverride;
+  static Future<Map<String, dynamic>?> Function(String path)?
+      deleteJsonOverride;
 
   @visibleForTesting
-  static Future<Map<String, dynamic>> Function(String path, Map<String, dynamic> body)? postJsonOverride;
+  static Future<Map<String, dynamic>> Function(
+      String path, Map<String, dynamic> body)? postJsonOverride;
 
   @visibleForTesting
   static Future<bool> Function(String token)? unregisterDevicePushTokenOverride;
@@ -185,7 +191,8 @@ class ApiService {
 
   /// Invokes the legacy `saveMobileAlertProfileOverride` hook when present without a `putJsonOverride`.
   /// Returns `null` when normal `/api/me/alerts` PUT persistence should be used.
-  static Future<bool?> tryLegacyProfileSaveOverride(MobileAlertProfile profile) async {
+  static Future<bool?> tryLegacyProfileSaveOverride(
+      MobileAlertProfile profile) async {
     if (putJsonOverride != null || saveMobileAlertProfileOverride == null) {
       return null;
     }
@@ -210,10 +217,12 @@ class ApiService {
   })? resolveZonesOverride;
 
   @visibleForTesting
-  static Future<FacilityWriteResult> Function(Map<String, dynamic> payload)? upsertFacilityOverride;
+  static Future<FacilityWriteResult> Function(Map<String, dynamic> payload)?
+      upsertFacilityOverride;
 
   @visibleForTesting
-  static Future<FacilityWriteResult> Function(String facilityId)? deleteFacilityOverride;
+  static Future<FacilityWriteResult> Function(String facilityId)?
+      deleteFacilityOverride;
 
   static Future<NotificationHistoryFetchResult> Function({
     String? status,
@@ -230,7 +239,9 @@ class ApiService {
 
   static bool _isLoopbackHost(String host) {
     final normalized = host.trim().toLowerCase();
-    return normalized == 'localhost' || normalized == '127.0.0.1' || normalized == '::1';
+    return normalized == 'localhost' ||
+        normalized == '127.0.0.1' ||
+        normalized == '::1';
   }
 
   /// Validates a server base URL. Returns an actionable error message, or null when valid.
@@ -287,11 +298,13 @@ class ApiService {
   }
 
   static Future<String> getAuthToken() async {
-    return await SecureTokenStorage.instance.readWithMigration(prefTokenKey) ?? '';
+    return await SecureTokenStorage.instance.readWithMigration(prefTokenKey) ??
+        '';
   }
 
   /// Verifies that [rawUrl] is a valid, reachable Region Alerts server via `GET /api/auth/config`.
-  static Future<ServerVerifyResult> verifyServer(String rawUrl, {http.Client? httpClient}) async {
+  static Future<ServerVerifyResult> verifyServer(String rawUrl,
+      {http.Client? httpClient}) async {
     final trimmed = rawUrl.trim();
     final validationError = validateBaseUrl(trimmed, allowEmpty: false);
     if (validationError != null) {
@@ -307,9 +320,12 @@ class ApiService {
     final uri = Uri.parse(normalized);
     try {
       final res = await _sendRequest(
-        'GET', '/api/auth/config',
-        client: httpClient, headersOverride: const {'Accept': 'application/json'},
-        baseUrlOverride: normalized, timeout: const Duration(seconds: 10),
+        'GET',
+        '/api/auth/config',
+        client: httpClient,
+        headersOverride: const {'Accept': 'application/json'},
+        baseUrlOverride: normalized,
+        timeout: const Duration(seconds: 10),
       );
 
       if (res.statusCode != 200) {
@@ -317,7 +333,8 @@ class ApiService {
           ok: false,
           normalizedUrl: normalized,
           host: uri.host,
-          message: 'Server responded with HTTP ${res.statusCode}. Check the URL and try again.',
+          message:
+              'Server responded with HTTP ${res.statusCode}. Check the URL and try again.',
         );
       }
 
@@ -352,7 +369,8 @@ class ApiService {
         ok: false,
         normalizedUrl: normalized,
         host: uri.host,
-        message: 'Could not reach ${uri.host}. Check the server address and network.',
+        message:
+            'Could not reach ${uri.host}. Check the server address and network.',
       );
     } catch (_) {
       return ServerVerifyResult(
@@ -378,7 +396,8 @@ class ApiService {
     };
     if (token.isNotEmpty) {
       if (token.startsWith('Bearer ') || token.contains('.')) {
-        headers['Authorization'] = token.startsWith('Bearer ') ? token : 'Bearer $token';
+        headers['Authorization'] =
+            token.startsWith('Bearer ') ? token : 'Bearer $token';
       } else {
         headers['X-Admin-Key'] = token;
       }
@@ -411,7 +430,8 @@ class ApiService {
         'POST' => httpClient.post(uri, headers: headers, body: encodedBody),
         'PUT' => httpClient.put(uri, headers: headers, body: encodedBody),
         'DELETE' => httpClient.delete(uri, headers: headers, body: encodedBody),
-        _ => throw ArgumentError.value(method, 'method', 'Unsupported HTTP method'),
+        _ => throw ArgumentError.value(
+            method, 'method', 'Unsupported HTTP method'),
       };
       return await requestFuture.timeout(timeout);
     } finally {
@@ -507,19 +527,30 @@ class ApiService {
 
     try {
       final res = await _sendRequest(
-        'POST', '/api/geocode/batch',
+        'POST',
+        '/api/geocode/batch',
         body: {
           'addresses': [
-            {'id': '1', 'address': address.trim(), 'city': city.trim(), 'state': state.trim(), 'zip': zip.trim()},
+            {
+              'id': '1',
+              'address': address.trim(),
+              'city': city.trim(),
+              'state': state.trim(),
+              'zip': zip.trim()
+            },
           ],
         },
-        client: client, headersBuilder: headersBuilder, baseUrlOverride: baseUrlOverride, timeout: timeout,
+        client: client,
+        headersBuilder: headersBuilder,
+        baseUrlOverride: baseUrlOverride,
+        timeout: timeout,
       );
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body);
         if (decoded is Map && decoded['matches'] is Map) {
           final matches = Map<String, dynamic>.from(decoded['matches'] as Map);
-          final rawMatch = matches['1'] ?? (matches.isNotEmpty ? matches.values.first : null);
+          final rawMatch = matches['1'] ??
+              (matches.isNotEmpty ? matches.values.first : null);
           if (rawMatch is Map) {
             final lat = (rawMatch['lat'] as num?)?.toDouble() ??
                 double.tryParse(rawMatch['lat']?.toString() ?? '');
@@ -531,7 +562,9 @@ class ApiService {
                 success: true,
                 lat: lat,
                 lon: lon,
-                matchedAddress: (matchedAddr != null && matchedAddr.isNotEmpty) ? matchedAddr : null,
+                matchedAddress: (matchedAddr != null && matchedAddr.isNotEmpty)
+                    ? matchedAddr
+                    : null,
                 statusCode: 200,
               );
             }
@@ -540,7 +573,8 @@ class ApiService {
         return const GeocodeLookupResult(
           success: false,
           statusCode: 200,
-          errorMessage: 'No matching address found. Verify the address or enter latitude and longitude manually.',
+          errorMessage:
+              'No matching address found. Verify the address or enter latitude and longitude manually.',
         );
       }
 
@@ -556,33 +590,39 @@ class ApiService {
         return GeocodeLookupResult(
           success: false,
           statusCode: 403,
-          errorMessage: serverMsg ?? 'You do not have permission to look up addresses.',
+          errorMessage:
+              serverMsg ?? 'You do not have permission to look up addresses.',
         );
       }
       return GeocodeLookupResult(
         success: false,
         statusCode: res.statusCode,
-        errorMessage: serverMsg ?? 'Address lookup failed (HTTP ${res.statusCode}). Enter coordinates manually.',
+        errorMessage: serverMsg ??
+            'Address lookup failed (HTTP ${res.statusCode}). Enter coordinates manually.',
       );
     } on TimeoutException {
       return const GeocodeLookupResult(
         success: false,
-        errorMessage: 'Address lookup timed out. Enter latitude and longitude manually.',
+        errorMessage:
+            'Address lookup timed out. Enter latitude and longitude manually.',
       );
     } on SocketException {
       return const GeocodeLookupResult(
         success: false,
-        errorMessage: 'Network unavailable. Enter latitude and longitude manually.',
+        errorMessage:
+            'Network unavailable. Enter latitude and longitude manually.',
       );
     } on http.ClientException {
       return const GeocodeLookupResult(
         success: false,
-        errorMessage: 'Network error during address lookup. Enter latitude and longitude manually.',
+        errorMessage:
+            'Network error during address lookup. Enter latitude and longitude manually.',
       );
     } catch (_) {
       return const GeocodeLookupResult(
         success: false,
-        errorMessage: 'Unable to look up address. Enter latitude and longitude manually.',
+        errorMessage:
+            'Unable to look up address. Enter latitude and longitude manually.',
       );
     }
   }
@@ -602,14 +642,22 @@ class ApiService {
 
     try {
       final res = await _sendRequest(
-        'GET', '/api/zones/resolve',
-        queryParameters: {'lat': lat.toStringAsFixed(5), 'lon': lon.toStringAsFixed(5)},
-        client: client, headersBuilder: headersBuilder, baseUrlOverride: baseUrlOverride, timeout: timeout,
+        'GET',
+        '/api/zones/resolve',
+        queryParameters: {
+          'lat': lat.toStringAsFixed(5),
+          'lon': lon.toStringAsFixed(5)
+        },
+        client: client,
+        headersBuilder: headersBuilder,
+        baseUrlOverride: baseUrlOverride,
+        timeout: timeout,
       );
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body);
         if (decoded is Map) {
-          return ZoneResolutionResult.fromJson(Map<String, dynamic>.from(decoded));
+          return ZoneResolutionResult.fromJson(
+              Map<String, dynamic>.from(decoded));
         }
       }
     } catch (_) {
@@ -631,18 +679,26 @@ class ApiService {
     String? baseUrlOverride,
     required Duration timeout,
   }) async {
-    if (client == null && headersBuilder == null && !await hasValidAuthCredentials()) {
+    if (client == null &&
+        headersBuilder == null &&
+        !await hasValidAuthCredentials()) {
       return FacilityWriteResult(
-        success: false, statusCode: 401, isAuthError: true,
+        success: false,
+        statusCode: 401,
+        isAuthError: true,
         errorMessage: 'Sign in required before $actionGerund locations.',
       );
     }
 
     try {
       final res = await _sendRequest(
-        method, path,
-        body: body, client: client, headersBuilder: headersBuilder,
-        baseUrlOverride: baseUrlOverride, timeout: timeout,
+        method,
+        path,
+        body: body,
+        client: client,
+        headersBuilder: headersBuilder,
+        baseUrlOverride: baseUrlOverride,
+        timeout: timeout,
       );
 
       if (acceptedStatusCodes.contains(res.statusCode)) {
@@ -652,24 +708,32 @@ class ApiService {
       final serverMsg = _extractErrorMessage(res.body);
       if (res.statusCode == 401) {
         return FacilityWriteResult(
-          success: false, statusCode: 401, isAuthError: true,
-          errorMessage: serverMsg ?? 'Authentication required. Please sign in again.',
+          success: false,
+          statusCode: 401,
+          isAuthError: true,
+          errorMessage:
+              serverMsg ?? 'Authentication required. Please sign in again.',
         );
       }
       if (res.statusCode == 403) {
         return FacilityWriteResult(
-          success: false, statusCode: 403, isForbidden: true,
+          success: false,
+          statusCode: 403,
+          isForbidden: true,
           errorMessage: serverMsg ?? forbiddenFallbackMessage,
         );
       }
       return FacilityWriteResult(
-        success: false, statusCode: res.statusCode,
-        errorMessage: serverMsg ?? 'Failed to $actionVerb location (HTTP ${res.statusCode}).',
+        success: false,
+        statusCode: res.statusCode,
+        errorMessage: serverMsg ??
+            'Failed to $actionVerb location (HTTP ${res.statusCode}).',
       );
     } on TimeoutException {
       return FacilityWriteResult(
         success: false,
-        errorMessage: 'Request timed out while $actionGerund location. Please try again.',
+        errorMessage:
+            'Request timed out while $actionGerund location. Please try again.',
       );
     } on SocketException {
       return const FacilityWriteResult(
@@ -679,12 +743,14 @@ class ApiService {
     } on http.ClientException {
       return FacilityWriteResult(
         success: false,
-        errorMessage: 'Network error while $actionGerund location. Check your connection.',
+        errorMessage:
+            'Network error while $actionGerund location. Check your connection.',
       );
     } catch (_) {
       return FacilityWriteResult(
         success: false,
-        errorMessage: 'Unexpected error while $actionGerund location. Please try again.',
+        errorMessage:
+            'Unexpected error while $actionGerund location. Please try again.',
       );
     }
   }
@@ -701,11 +767,17 @@ class ApiService {
       return await upsertFacilityOverride!(payload);
     }
     return _executeFacilityWrite(
-      method: 'POST', path: '/api/facilities', body: payload,
+      method: 'POST',
+      path: '/api/facilities',
+      body: payload,
       acceptedStatusCodes: const {200, 201},
-      actionVerb: 'save', actionGerund: 'saving',
+      actionVerb: 'save',
+      actionGerund: 'saving',
       forbiddenFallbackMessage: 'You can only modify your own locations.',
-      client: client, headersBuilder: headersBuilder, baseUrlOverride: baseUrlOverride, timeout: timeout,
+      client: client,
+      headersBuilder: headersBuilder,
+      baseUrlOverride: baseUrlOverride,
+      timeout: timeout,
     );
   }
 
@@ -722,11 +794,16 @@ class ApiService {
     }
     final encodedId = Uri.encodeComponent(facilityId.trim());
     return _executeFacilityWrite(
-      method: 'DELETE', path: '/api/facilities/$encodedId',
+      method: 'DELETE',
+      path: '/api/facilities/$encodedId',
       acceptedStatusCodes: const {200, 204},
-      actionVerb: 'delete', actionGerund: 'deleting',
+      actionVerb: 'delete',
+      actionGerund: 'deleting',
       forbiddenFallbackMessage: 'You can only delete your own locations.',
-      client: client, headersBuilder: headersBuilder, baseUrlOverride: baseUrlOverride, timeout: timeout,
+      client: client,
+      headersBuilder: headersBuilder,
+      baseUrlOverride: baseUrlOverride,
+      timeout: timeout,
     );
   }
 
@@ -747,7 +824,8 @@ class ApiService {
 
     if (fetchAlertsOverride != null) {
       final result = await fetchAlertsOverride!();
-      final active = result.alerts.where((a) => !a.isExpiredAt(referenceTime)).toList();
+      final active =
+          result.alerts.where((a) => !a.isExpiredAt(referenceTime)).toList();
       if (active.length == result.alerts.length) return result;
       return AlertFetchResult(
         alerts: active,
@@ -769,9 +847,12 @@ class ApiService {
       DateTime? lastSyncedAt;
       try {
         final rawCached = await (loadCachedAlerts ??
-            () => DatabaseService.instance.getCachedAlerts(now: referenceTime))();
-        cachedAlerts = rawCached.where((a) => !a.isExpiredAt(referenceTime)).toList();
-        final rawLastFetch = await (loadMetaValue ?? DatabaseService.instance.getMetaValue)('alerts_last_fetch');
+            () =>
+                DatabaseService.instance.getCachedAlerts(now: referenceTime))();
+        cachedAlerts =
+            rawCached.where((a) => !a.isExpiredAt(referenceTime)).toList();
+        final rawLastFetch = await (loadMetaValue ??
+            DatabaseService.instance.getMetaValue)('alerts_last_fetch');
         if (rawLastFetch != null && rawLastFetch.isNotEmpty) {
           lastSyncedAt = DateTime.tryParse(rawLastFetch);
         }
@@ -781,12 +862,15 @@ class ApiService {
 
       List<AlertResolution> cachedResolutions = const [];
       try {
-        cachedResolutions = await DatabaseService.instance.getCachedRecentResolutions();
+        cachedResolutions =
+            await DatabaseService.instance.getCachedRecentResolutions();
       } catch (_) {}
       final hasCache = cachedAlerts.isNotEmpty || lastSyncedAt != null;
       return AlertFetchResult(
         alerts: cachedAlerts,
-        source: hasCache ? AlertDataSource.cachedFallback : AlertDataSource.unavailable,
+        source: hasCache
+            ? AlertDataSource.cachedFallback
+            : AlertDataSource.unavailable,
         failureCategory: failureCategory,
         errorMessage: errorMessage,
         lastSyncedAt: lastSyncedAt,
@@ -798,8 +882,11 @@ class ApiService {
     final httpClient = client ?? _getSharedHttpClient();
     try {
       final baseUrl = baseUrlOverride ?? await getBaseUrl();
-      final headers = Map<String, String>.from(await (headersBuilder ?? _headers)());
-      if (_alertsEtag != null && _alertsEtag!.isNotEmpty && _alertsEtagBaseUrl == baseUrl) {
+      final headers =
+          Map<String, String>.from(await (headersBuilder ?? _headers)());
+      if (_alertsEtag != null &&
+          _alertsEtag!.isNotEmpty &&
+          _alertsEtagBaseUrl == baseUrl) {
         headers['If-None-Match'] = _alertsEtag!;
       }
 
@@ -824,13 +911,15 @@ class ApiService {
         } else {
           try {
             sourceAlerts = await (loadCachedAlerts ??
-                () => DatabaseService.instance.getCachedAlerts(now: referenceTime))();
+                () => DatabaseService.instance
+                    .getCachedAlerts(now: referenceTime))();
           } catch (_) {
             sourceAlerts = const [];
           }
         }
 
-        final active = sourceAlerts.where((a) => !a.isExpiredAt(referenceTime)).toList();
+        final active =
+            sourceAlerts.where((a) => !a.isExpiredAt(referenceTime)).toList();
         _lastLiveAlerts = List<HazardAlert>.unmodifiable(active);
 
         return AlertFetchResult(
@@ -883,10 +972,12 @@ class ApiService {
         await (saveAlerts ?? DatabaseService.instance.saveAlerts)(parsed);
         if (saveAlerts == null) {
           try {
-            await DatabaseService.instance.saveRecentResolutions(parsedResolutions);
+            await DatabaseService.instance
+                .saveRecentResolutions(parsedResolutions);
           } catch (_) {}
         }
-        await (notifyNewAlerts ?? NotificationService.instance.notifyNewAlerts)(parsed);
+        await (notifyNewAlerts ??
+            NotificationService.instance.notifyNewAlerts)(parsed);
         final responseEtag = _readHeaderCaseInsensitive(res.headers, 'etag');
         if (responseEtag != null) {
           _alertsEtag = responseEtag;
@@ -900,9 +991,12 @@ class ApiService {
 
         String? rawLastFetch;
         try {
-          rawLastFetch = await (loadMetaValue ?? DatabaseService.instance.getMetaValue)('alerts_last_fetch');
+          rawLastFetch = await (loadMetaValue ??
+              DatabaseService.instance.getMetaValue)('alerts_last_fetch');
         } catch (_) {}
-        final lastSyncedAt = (rawLastFetch != null ? DateTime.tryParse(rawLastFetch) : null) ?? referenceTime;
+        final lastSyncedAt =
+            (rawLastFetch != null ? DateTime.tryParse(rawLastFetch) : null) ??
+                referenceTime;
 
         return AlertFetchResult(
           alerts: parsed,
@@ -919,14 +1013,16 @@ class ApiService {
       if (res.statusCode == 401 || res.statusCode == 403) {
         return await buildFallback(
           failureCategory: AlertFetchFailureKind.auth,
-          errorMessage: 'Authentication failed (HTTP ${res.statusCode}). Update credentials in Settings.',
+          errorMessage:
+              'Authentication failed (HTTP ${res.statusCode}). Update credentials in Settings.',
           statusCode: res.statusCode,
         );
       }
 
       return await buildFallback(
         failureCategory: AlertFetchFailureKind.server,
-        errorMessage: 'Server error (HTTP ${res.statusCode}). Unable to refresh live alerts.',
+        errorMessage:
+            'Server error (HTTP ${res.statusCode}). Unable to refresh live alerts.',
         statusCode: res.statusCode,
       );
     } on TimeoutException {
@@ -960,7 +1056,8 @@ class ApiService {
   /// Fetches user's synced mobileAlertProfile from GET /api/mobile/alert-profile
   static Future<MobileAlertProfile?> fetchMobileAlertProfile() async {
     try {
-      final res = await _sendRequest('GET', '/api/mobile/alert-profile', timeout: const Duration(seconds: 10));
+      final res = await _sendRequest('GET', '/api/mobile/alert-profile',
+          timeout: const Duration(seconds: 10));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final raw = data is Map ? data['mobileAlertProfile'] : null;
@@ -979,8 +1076,10 @@ class ApiService {
     }
     try {
       final res = await _sendRequest(
-        'POST', '/api/mobile/alert-profile',
-        body: {'mobileAlertProfile': profile.toJson()}, timeout: const Duration(seconds: 10),
+        'POST',
+        '/api/mobile/alert-profile',
+        body: {'mobileAlertProfile': profile.toJson()},
+        timeout: const Duration(seconds: 10),
       );
       return res.statusCode == 200;
     } catch (_) {
@@ -989,10 +1088,12 @@ class ApiService {
   }
 
   /// Registers this device's FCM token for per-user tiered push delivery
-  static Future<bool> registerDevicePushToken(String token, String platform, String deviceName) async {
+  static Future<bool> registerDevicePushToken(
+      String token, String platform, String deviceName) async {
     try {
       final res = await _sendRequest(
-        'POST', '/api/devices/register',
+        'POST',
+        '/api/devices/register',
         body: {'token': token, 'platform': platform, 'deviceName': deviceName},
         timeout: const Duration(seconds: 10),
       );
@@ -1023,21 +1124,29 @@ class ApiService {
   }
 
   /// Triggers an end-to-end FCM v1 test push from the backend to this user's registered device(s)
-  static Future<Map<String, dynamic>> sendTestPush({String tier = 'high'}) async {
+  static Future<Map<String, dynamic>> sendTestPush(
+      {String tier = 'high'}) async {
     try {
       final res = await _sendRequest(
-        'POST', '/api/devices/test', body: {'tier': tier}, timeout: const Duration(seconds: 15),
+        'POST',
+        '/api/devices/test',
+        body: {'tier': tier},
+        timeout: const Duration(seconds: 15),
       );
 
       final data = jsonDecode(res.body);
       if (data is Map<String, dynamic>) return data;
       return {'success': res.statusCode == 200, 'status': res.statusCode};
     } on TimeoutException {
-      return {'success': false, 'message': 'Request timed out while sending test push.'};
+      return {
+        'success': false,
+        'message': 'Request timed out while sending test push.'
+      };
     } catch (_) {
       return {
         'success': false,
-        'message': 'Network error while sending test push. Check your connection and server URL.',
+        'message':
+            'Network error while sending test push. Check your connection and server URL.',
       };
     }
   }
@@ -1092,9 +1201,13 @@ class ApiService {
       }
 
       final res = await _sendRequest(
-        'GET', '/api/notifications/history',
-        queryParameters: queryParams, client: client, headersBuilder: headersBuilder,
-        baseUrlOverride: baseUrlOverride, timeout: timeout,
+        'GET',
+        '/api/notifications/history',
+        queryParameters: queryParams,
+        client: client,
+        headersBuilder: headersBuilder,
+        baseUrlOverride: baseUrlOverride,
+        timeout: timeout,
       );
 
       if (res.statusCode == 200) {
@@ -1120,7 +1233,8 @@ class ApiService {
       }
 
       return NotificationHistoryFetchResult(
-        errorMessage: 'Server returned HTTP ${res.statusCode} while loading delivery history.',
+        errorMessage:
+            'Server returned HTTP ${res.statusCode} while loading delivery history.',
         statusCode: res.statusCode,
       );
     } on TimeoutException {
@@ -1129,7 +1243,8 @@ class ApiService {
       );
     } on SocketException {
       return const NotificationHistoryFetchResult(
-        errorMessage: 'Network unavailable. Check your connection and try again.',
+        errorMessage:
+            'Network unavailable. Check your connection and try again.',
       );
     } catch (_) {
       return const NotificationHistoryFetchResult(
@@ -1139,7 +1254,8 @@ class ApiService {
   }
 
   /// Generic authenticated GET helper returning decoded JSON map or null on failure.
-  static Future<Map<String, dynamic>?> getJson(String path, {Duration timeout = const Duration(seconds: 12)}) async {
+  static Future<Map<String, dynamic>?> getJson(String path,
+      {Duration timeout = const Duration(seconds: 12)}) async {
     if (getJsonOverride != null) {
       return await getJsonOverride!(path);
     }
@@ -1186,7 +1302,8 @@ class ApiService {
       final baseUrl = await getBaseUrl();
       final headers = await _headers();
       final res = await http
-          .patch(Uri.parse('$baseUrl$path'), headers: headers, body: jsonEncode(body))
+          .patch(Uri.parse('$baseUrl$path'),
+              headers: headers, body: jsonEncode(body))
           .timeout(timeout);
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final decoded = jsonDecode(res.body);
@@ -1208,7 +1325,9 @@ class ApiService {
     try {
       final baseUrl = await getBaseUrl();
       final headers = await _headers();
-      final res = await http.delete(Uri.parse('$baseUrl$path'), headers: headers).timeout(timeout);
+      final res = await http
+          .delete(Uri.parse('$baseUrl$path'), headers: headers)
+          .timeout(timeout);
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final decoded = jsonDecode(res.body);
         if (decoded is Map) return Map<String, dynamic>.from(decoded);
@@ -1228,14 +1347,19 @@ class ApiService {
       return await postJsonOverride!(path, body);
     }
     try {
-      final res = await _sendRequest('POST', path, body: body, timeout: timeout);
+      final res =
+          await _sendRequest('POST', path, body: body, timeout: timeout);
       final decoded = jsonDecode(res.body);
       if (decoded is Map) {
         final map = Map<String, dynamic>.from(decoded);
-        map.putIfAbsent('success', () => res.statusCode >= 200 && res.statusCode < 300);
+        map.putIfAbsent(
+            'success', () => res.statusCode >= 200 && res.statusCode < 300);
         return map;
       }
-      return {'success': res.statusCode >= 200 && res.statusCode < 300, 'status': res.statusCode};
+      return {
+        'success': res.statusCode >= 200 && res.statusCode < 300,
+        'status': res.statusCode
+      };
     } on TimeoutException {
       return {'success': false, 'message': 'Request timed out.'};
     } catch (_) {

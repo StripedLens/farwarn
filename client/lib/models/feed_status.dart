@@ -102,8 +102,10 @@ class FeedProviderStatus {
 
   factory FeedProviderStatus.fromJson(String key, Map<String, dynamic> json) {
     final status = json['status']?.toString() ?? 'unknown';
-    final ok = _parseBool(json['ok'], fallback: status != 'degraded' && status != 'stale');
-    final isStale = _parseBool(json['isStale'], fallback: status.toLowerCase() == 'stale');
+    final ok = _parseBool(json['ok'],
+        fallback: status != 'degraded' && status != 'stale');
+    final isStale =
+        _parseBool(json['isStale'], fallback: status.toLowerCase() == 'stale');
     return FeedProviderStatus(
       key: key,
       ok: ok,
@@ -159,7 +161,9 @@ class FeedStatusSnapshot {
   String get compactOutageSummary {
     final degraded = degradedFeeds;
     if (degraded.isEmpty) return '';
-    return degraded.map((f) => '${f.shortCode} (${f.unreachableMins}m)').join(', ');
+    return degraded
+        .map((f) => '${f.shortCode} (${f.unreachableMins}m)')
+        .join(', ');
   }
 
   factory FeedStatusSnapshot.fromJson(Map<String, dynamic> json) {

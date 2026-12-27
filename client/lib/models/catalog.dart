@@ -35,8 +35,11 @@ class MissionCatalog {
         .toList();
 
     return MissionCatalog(
-      version: json['version'] is int ? json['version'] : int.tryParse(json['version']?.toString() ?? '0') ?? 0,
-      timestamp: json['timestamp']?.toString() ?? DateTime.now().toIso8601String(),
+      version: json['version'] is int
+          ? json['version']
+          : int.tryParse(json['version']?.toString() ?? '0') ?? 0,
+      timestamp:
+          json['timestamp']?.toString() ?? DateTime.now().toIso8601String(),
       facilities: facilityList,
       groups: groupList,
     );

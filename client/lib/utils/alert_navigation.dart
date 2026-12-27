@@ -13,7 +13,8 @@ import '../screens/alert_detail_screen.dart';
 MaterialPageRoute<void> buildAlertDetailRoute({
   required HazardAlert alert,
   required List<Facility> facilities,
-  required void Function(HazardAlert alert, List<Facility> facilities)? onViewAlertOnMap,
+  required void Function(HazardAlert alert, List<Facility> facilities)?
+      onViewAlertOnMap,
   required void Function(Facility facility)? onViewFacilityOnMap,
   bool hydrationFailed = false,
   Future<HazardAlert?> Function()? onRetryHydration,
@@ -39,7 +40,8 @@ Future<void> openAlertDetail({
   NavigatorState? navigator,
   required HazardAlert alert,
   required List<Facility> facilities,
-  required void Function(HazardAlert alert, List<Facility> facilities)? onViewAlertOnMap,
+  required void Function(HazardAlert alert, List<Facility> facilities)?
+      onViewAlertOnMap,
   required void Function(Facility facility)? onViewFacilityOnMap,
   bool hydrationFailed = false,
   Future<HazardAlert?> Function()? onRetryHydration,

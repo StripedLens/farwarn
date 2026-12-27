@@ -27,7 +27,8 @@ void main() {
 
   setUpAll(() async {
     sqfliteFfiInit();
-    testDb = await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+    testDb =
+        await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
     await DatabaseService.instance.setDatabaseForTesting(testDb);
   });
 
@@ -58,15 +59,27 @@ void main() {
   });
 
   group('Catalog compute worker and ApiService.syncCatalog()', () {
-    test('MissionCatalog.fromJson handles Map<String, dynamic> without copying and supports Map<dynamic, dynamic>', () {
+    test(
+        'MissionCatalog.fromJson handles Map<String, dynamic> without copying and supports Map<dynamic, dynamic>',
+        () {
       final decoded = jsonDecode(jsonEncode({
         'version': 7,
         'timestamp': '2026-12-26T12:00:00Z',
         'facilities': [
-          {'id': 'f-1', 'name': 'Alpha Site', 'lat': 34.0, 'lon': -81.0, 'state': 'SC'},
+          {
+            'id': 'f-1',
+            'name': 'Alpha Site',
+            'lat': 34.0,
+            'lon': -81.0,
+            'state': 'SC'
+          },
         ],
         'groups': [
-          {'id': 'g-1', 'name': 'Southeast', 'facilityIds': ['f-1']},
+          {
+            'id': 'g-1',
+            'name': 'Southeast',
+            'facilityIds': ['f-1']
+          },
         ],
       })) as Map<String, dynamic>;
 
@@ -82,17 +95,29 @@ void main() {
         'version': 8,
         'timestamp': '2026-12-26T12:00:00Z',
         'facilities': [
-          <dynamic, dynamic>{'id': 'f-2', 'name': 'Beta Site', 'lat': 35.0, 'lon': -80.0, 'state': 'NC'},
+          <dynamic, dynamic>{
+            'id': 'f-2',
+            'name': 'Beta Site',
+            'lat': 35.0,
+            'lon': -80.0,
+            'state': 'NC'
+          },
         ],
         'groups': [
-          <dynamic, dynamic>{'id': 'g-2', 'name': 'Mid-Atlantic', 'facilityIds': ['f-2']},
+          <dynamic, dynamic>{
+            'id': 'g-2',
+            'name': 'Mid-Atlantic',
+            'facilityIds': ['f-2']
+          },
         ],
       });
       expect(untypedCatalog.facilities.first.id, 'f-2');
       expect(untypedCatalog.groups.first.id, 'g-2');
     });
 
-    test('ApiService.syncCatalog() offloads parsing and prepares SQLite rows via compute()', () async {
+    test(
+        'ApiService.syncCatalog() offloads parsing and prepares SQLite rows via compute()',
+        () async {
       final payload = jsonEncode({
         'version': 12,
         'timestamp': '2026-12-26T12:00:00Z',
@@ -153,12 +178,17 @@ void main() {
       expect(storedFacilities.map((f) => f.id).toList(), ['fac-2', 'fac-1']);
       final storedGroups = await DatabaseService.instance.getGroups();
       expect(storedGroups.map((g) => g.id).toList(), ['grp-1']);
-      expect(await DatabaseService.instance.getMetaValue('catalog_version'), '12');
+      expect(
+          await DatabaseService.instance.getMetaValue('catalog_version'), '12');
     });
   });
 
-  group('Alerts compute worker, pre-serialization, and DatabaseService.getCachedAlerts()', () {
-    test('ApiService.fetchAlerts() parses alerts, resolutions, feedStatus, and precomputes JSON + deterministic digests', () async {
+  group(
+      'Alerts compute worker, pre-serialization, and DatabaseService.getCachedAlerts()',
+      () {
+    test(
+        'ApiService.fetchAlerts() parses alerts, resolutions, feedStatus, and precomputes JSON + deterministic digests',
+        () async {
       final now = DateTime.utc(2026, 12, 26, 12, 0);
       final bodyOrderA = jsonEncode({
         'alerts': [
@@ -166,7 +196,8 @@ void main() {
             'id': 'alert-1',
             'event': 'Tornado Warning',
             'severity': 'Extreme',
-            'effective': now.subtract(const Duration(minutes: 10)).toIso8601String(),
+            'effective':
+                now.subtract(const Duration(minutes: 10)).toIso8601String(),
             'expires': now.add(const Duration(minutes: 45)).toIso8601String(),
             'affectedFacilityIds': ['fac-1'],
             'sourceFeed': 'nws',
@@ -191,8 +222,10 @@ void main() {
             'id': 'alert-expired',
             'event': 'Wind Advisory',
             'severity': 'Moderate',
-            'effective': now.subtract(const Duration(hours: 3)).toIso8601String(),
-            'expires': now.subtract(const Duration(minutes: 1)).toIso8601String(),
+            'effective':
+                now.subtract(const Duration(hours: 3)).toIso8601String(),
+            'expires':
+                now.subtract(const Duration(minutes: 1)).toIso8601String(),
             'sourceFeed': 'nws',
           },
         ],
@@ -201,7 +234,8 @@ void main() {
             'id': 'res-1',
             'event': 'Flash Flood Warning',
             'resolutionType': 'cancelled',
-            'resolvedAt': now.subtract(const Duration(minutes: 5)).toIso8601String(),
+            'resolvedAt':
+                now.subtract(const Duration(minutes: 5)).toIso8601String(),
             'affectedFacilityIds': ['fac-1'],
           },
         ],
@@ -220,7 +254,8 @@ void main() {
             'id': 'alert-1',
             'event': 'Tornado Warning',
             'severity': 'Extreme',
-            'effective': now.subtract(const Duration(minutes: 10)).toIso8601String(),
+            'effective':
+                now.subtract(const Duration(minutes: 10)).toIso8601String(),
             'expires': now.add(const Duration(minutes: 45)).toIso8601String(),
             'affectedFacilityIds': ['fac-1'],
             'sourceFeed': 'nws',
@@ -283,7 +318,9 @@ void main() {
       expect(cached.first.telemetryJson, isNotNull);
     });
 
-    test('HazardAlert.toMap() and DatabaseService.saveAlerts() reuse precomputed JSON without calling jsonEncode()', () async {
+    test(
+        'HazardAlert.toMap() and DatabaseService.saveAlerts() reuse precomputed JSON without calling jsonEncode()',
+        () async {
       final now = DateTime.utc(2026, 12, 26, 12, 0);
       // Place an unencodable object inside geometry & telemetry alongside precomputed JSON.
       // If HazardAlert.toMap() calls jsonEncode(geometry) or jsonEncode(telemetry),
@@ -309,11 +346,16 @@ void main() {
       await DatabaseService.instance.saveAlerts([preSerializedAlert]);
       final cached = await DatabaseService.instance.getCachedAlerts(now: now);
       expect(cached.length, 1);
-      expect(cached.first.geometry, {'type': 'Point', 'coordinates': [-81.0, 34.0]});
+      expect(cached.first.geometry, {
+        'type': 'Point',
+        'coordinates': [-81.0, 34.0]
+      });
       expect(cached.first.telemetry, {'maxHailSize': '1.5 in'});
     });
 
-    test('ApiService.fetchAlerts() maps malformed JSON, wrong shape, and TypeError from worker to AlertFetchFailureKind.parse', () async {
+    test(
+        'ApiService.fetchAlerts() maps malformed JSON, wrong shape, and TypeError from worker to AlertFetchFailureKind.parse',
+        () async {
       final now = DateTime.utc(2026, 12, 26, 12, 0);
 
       Future<AlertFetchResult> runWithBody(String body) {
@@ -329,24 +371,34 @@ void main() {
 
       final malformedJson = await runWithBody('{not-valid-json');
       expect(malformedJson.failureCategory, AlertFetchFailureKind.parse);
-      expect(malformedJson.errorMessage, 'Failed to parse alert data from the server.');
+      expect(malformedJson.errorMessage,
+          'Failed to parse alert data from the server.');
 
       final nonObjectPayload = await runWithBody('[]');
       expect(nonObjectPayload.failureCategory, AlertFetchFailureKind.parse);
-      expect(nonObjectPayload.errorMessage, 'Received an invalid alert payload from the server.');
+      expect(nonObjectPayload.errorMessage,
+          'Received an invalid alert payload from the server.');
 
-      final nonListAlerts = await runWithBody(jsonEncode({'alerts': {'bad': true}}));
+      final nonListAlerts = await runWithBody(jsonEncode({
+        'alerts': {'bad': true}
+      }));
       expect(nonListAlerts.failureCategory, AlertFetchFailureKind.parse);
-      expect(nonListAlerts.errorMessage, 'Received an invalid alert list from the server.');
+      expect(nonListAlerts.errorMessage,
+          'Received an invalid alert list from the server.');
 
-      final nonMapAlertItem = await runWithBody(jsonEncode({'alerts': ['not-a-map']}));
+      final nonMapAlertItem = await runWithBody(jsonEncode({
+        'alerts': ['not-a-map']
+      }));
       expect(nonMapAlertItem.failureCategory, AlertFetchFailureKind.parse);
-      expect(nonMapAlertItem.errorMessage, 'Failed to parse alert data from the server.');
+      expect(nonMapAlertItem.errorMessage,
+          'Failed to parse alert data from the server.');
     });
   });
 
   group('AlertStore O(1) digest equality and structural fallback', () {
-    test('uses O(1) digest comparison when both alerts have digests and increments on digest change', () async {
+    test(
+        'uses O(1) digest comparison when both alerts have digests and increments on digest change',
+        () async {
       final now = DateTime.utc(2026, 12, 26, 12, 0);
       var currentAlert = HazardAlert(
         id: 'dig-1',
@@ -354,7 +406,10 @@ void main() {
         severity: 'Extreme',
         effective: now.subtract(const Duration(minutes: 5)),
         expires: now.add(const Duration(minutes: 30)),
-        geometry: const {'type': 'Point', 'coordinates': [-81.0, 34.0]},
+        geometry: const {
+          'type': 'Point',
+          'coordinates': [-81.0, 34.0]
+        },
         telemetry: const {'maxWindGust': '70 mph'},
         geometryDigest: 'digest-geom-v1',
         telemetryDigest: 'digest-telem-v1',
@@ -382,7 +437,10 @@ void main() {
         severity: 'Extreme',
         effective: now.subtract(const Duration(minutes: 5)),
         expires: now.add(const Duration(minutes: 30)),
-        geometry: const {'type': 'Point', 'coordinates': [-82.0, 35.0]},
+        geometry: const {
+          'type': 'Point',
+          'coordinates': [-82.0, 35.0]
+        },
         telemetry: const {'maxWindGust': '99 mph'},
         geometryDigest: 'digest-geom-v1',
         telemetryDigest: 'digest-telem-v1',
@@ -397,7 +455,10 @@ void main() {
         severity: 'Extreme',
         effective: now.subtract(const Duration(minutes: 5)),
         expires: now.add(const Duration(minutes: 30)),
-        geometry: const {'type': 'Point', 'coordinates': [-82.0, 35.0]},
+        geometry: const {
+          'type': 'Point',
+          'coordinates': [-82.0, 35.0]
+        },
         telemetry: const {'maxWindGust': '99 mph'},
         geometryDigest: 'digest-geom-v2',
         telemetryDigest: 'digest-telem-v1',
@@ -412,7 +473,10 @@ void main() {
         severity: 'Extreme',
         effective: now.subtract(const Duration(minutes: 5)),
         expires: now.add(const Duration(minutes: 30)),
-        geometry: const {'type': 'Point', 'coordinates': [-82.0, 35.0]},
+        geometry: const {
+          'type': 'Point',
+          'coordinates': [-82.0, 35.0]
+        },
         telemetry: const {'maxWindGust': '99 mph'},
         geometryDigest: 'digest-geom-v2',
         telemetryDigest: 'digest-telem-v2',
@@ -421,7 +485,9 @@ void main() {
       expect(store.dataRevision, 3);
     });
 
-    test('falls back to structural equality when digests are absent on test-constructed HazardAlerts', () async {
+    test(
+        'falls back to structural equality when digests are absent on test-constructed HazardAlerts',
+        () async {
       final now = DateTime.utc(2026, 12, 26, 12, 0);
       var currentAlert = HazardAlert(
         id: 'fallback-1',

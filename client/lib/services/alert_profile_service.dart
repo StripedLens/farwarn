@@ -23,7 +23,8 @@ class AlertProfileService {
 
   MobileAlertProfile get profile => profileNotifier.value;
 
-  Map<String, String> get localCustomSoundUris => Map<String, String>.unmodifiable(_localCustomSoundUris);
+  Map<String, String> get localCustomSoundUris =>
+      Map<String, String>.unmodifiable(_localCustomSoundUris);
 
   Future<void> initialize({bool syncFromBackend = true}) async {
     if (!_initialized) {
@@ -64,7 +65,8 @@ class AlertProfileService {
       if (_localCustomSoundUris.isEmpty) {
         await prefs.remove(prefCustomSoundsKey);
       } else {
-        await prefs.setString(prefCustomSoundsKey, jsonEncode(_localCustomSoundUris));
+        await prefs.setString(
+            prefCustomSoundsKey, jsonEncode(_localCustomSoundUris));
       }
     } catch (_) {}
   }
@@ -83,7 +85,8 @@ class AlertProfileService {
     return base.copyWith(tiers: mergedTiers);
   }
 
-  Future<void> _syncLocalCustomSoundsFromProfile(MobileAlertProfile next) async {
+  Future<void> _syncLocalCustomSoundsFromProfile(
+      MobileAlertProfile next) async {
     final uris = <String, String>{};
     next.tiers.forEach((key, cfg) {
       final uri = cfg.customSoundUri?.trim() ?? '';
@@ -102,13 +105,15 @@ class AlertProfileService {
       if (raw != null && raw.isNotEmpty) {
         final map = jsonDecode(raw);
         if (map is Map) {
-          final parsed = MobileAlertProfile.fromJson(Map<String, dynamic>.from(map));
+          final parsed =
+              MobileAlertProfile.fromJson(Map<String, dynamic>.from(map));
           profileNotifier.value = _attachLocalCustomSounds(parsed, localUris);
           return;
         }
       }
       if (localUris.isNotEmpty) {
-        profileNotifier.value = _attachLocalCustomSounds(profileNotifier.value, localUris);
+        profileNotifier.value =
+            _attachLocalCustomSounds(profileNotifier.value, localUris);
       }
     } catch (_) {}
   }
@@ -165,7 +170,8 @@ class AlertProfileService {
     });
   }
 
-  Future<bool> updateCategoryDefault(String categoryId, AlertTierKey tierKey) async {
+  Future<bool> updateCategoryDefault(
+      String categoryId, AlertTierKey tierKey) async {
     final nextCats = Map<String, AlertTierKey>.from(profile.categoryDefaults);
     nextCats[categoryId] = tierKey;
     final nextProfile = profile.copyWith(categoryDefaults: nextCats);
@@ -181,7 +187,8 @@ class AlertProfileService {
   }
 
   Future<bool> setEventOverride(String eventKey, AlertTierKey? tierKey) async {
-    final nextOverrides = Map<String, AlertTierKey>.from(profile.eventOverrides);
+    final nextOverrides =
+        Map<String, AlertTierKey>.from(profile.eventOverrides);
     if (tierKey == null) {
       nextOverrides.remove(eventKey);
     } else {
@@ -193,7 +200,8 @@ class AlertProfileService {
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'eventOverrides': {
-          for (final entry in nextOverrides.entries) entry.key: entry.value.wire,
+          for (final entry in nextOverrides.entries)
+            entry.key: entry.value.wire,
         },
       },
     });
@@ -202,7 +210,8 @@ class AlertProfileService {
   Future<bool> resetRoutingOnly() async {
     final defaults = MobileAlertProfile.defaults();
     final nextProfile = profile.copyWith(
-      categoryDefaults: Map<String, AlertTierKey>.from(defaults.categoryDefaults),
+      categoryDefaults:
+          Map<String, AlertTierKey>.from(defaults.categoryDefaults),
       eventOverrides: Map<String, AlertTierKey>.from(defaults.eventOverrides),
     );
     profileNotifier.value = nextProfile;
@@ -210,10 +219,12 @@ class AlertProfileService {
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {
-          for (final entry in defaults.categoryDefaults.entries) entry.key: entry.value.wire,
+          for (final entry in defaults.categoryDefaults.entries)
+            entry.key: entry.value.wire,
         },
         'eventOverrides': {
-          for (final entry in defaults.eventOverrides.entries) entry.key: entry.value.wire,
+          for (final entry in defaults.eventOverrides.entries)
+            entry.key: entry.value.wire,
         },
       },
     });

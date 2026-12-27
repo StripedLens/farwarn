@@ -158,7 +158,8 @@ String formatTelemetryLabel(String key) {
   if (mapped != null) return mapped;
   final spaced = key
       .replaceAll('_', ' ')
-      .replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m.group(1)} ${m.group(2)}')
+      .replaceAllMapped(
+          RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m.group(1)} ${m.group(2)}')
       .trim();
   if (spaced.isEmpty) return key;
   return spaced
@@ -168,11 +169,14 @@ String formatTelemetryLabel(String key) {
 }
 
 /// Indexes active alerts by affected facility ID, sorting each facility's alerts by triage priority.
-Map<String, List<HazardAlert>> indexAlertsByFacility(Iterable<HazardAlert> alerts) {
+Map<String, List<HazardAlert>> indexAlertsByFacility(
+    Iterable<HazardAlert> alerts) {
   final alertsByFacility = <String, List<HazardAlert>>{};
   for (final alert in alerts) {
     for (final facilityId in alert.affectedFacilityIds) {
-      alertsByFacility.putIfAbsent(facilityId, () => <HazardAlert>[]).add(alert);
+      alertsByFacility
+          .putIfAbsent(facilityId, () => <HazardAlert>[])
+          .add(alert);
     }
   }
   for (final entry in alertsByFacility.entries) {
@@ -257,7 +261,8 @@ int _compareThreatKeys({
   return aNameLower.compareTo(bNameLower);
 }
 
-({int bestRank, DateTime? soonest}) _summarizeFacilityAlerts(List<HazardAlert> alerts) {
+({int bestRank, DateTime? soonest}) _summarizeFacilityAlerts(
+    List<HazardAlert> alerts) {
   if (alerts.isEmpty) {
     return (bestRank: 4, soonest: null);
   }
@@ -399,7 +404,8 @@ LatLngBounds expandBoundsByMargin(
 }
 
 /// Tests whether geographic coordinate ([lat], [lon]) lies within [bufferedBounds].
-bool isPointInBufferedBounds(double lat, double lon, LatLngBounds bufferedBounds) {
+bool isPointInBufferedBounds(
+    double lat, double lon, LatLngBounds bufferedBounds) {
   if (lat < bufferedBounds.south || lat > bufferedBounds.north) {
     return false;
   }
@@ -432,7 +438,8 @@ List<LatLng> _parseRing(List<dynamic> ring) {
   return points;
 }
 
-AlertPolygonData? _polygonDataFromRings(HazardAlert alert, List<dynamic> rings) {
+AlertPolygonData? _polygonDataFromRings(
+    HazardAlert alert, List<dynamic> rings) {
   if (rings.isEmpty || rings[0] is! List) return null;
   final outer = _parseRing(rings[0] as List);
   if (outer.length < 3) return null;
@@ -475,7 +482,9 @@ IconData pointHazardIcon(HazardAlert alert) {
   final feed = alert.sourceFeed.trim().toLowerCase();
   final event = alert.event.trim().toLowerCase();
 
-  if (feed == 'usgs' || event.contains('earthquake') || event.contains('seismic')) {
+  if (feed == 'usgs' ||
+      event.contains('earthquake') ||
+      event.contains('seismic')) {
     return Icons.monitor_heart;
   }
   if (feed == 'tsunami' || event.contains('tsunami')) {
@@ -493,7 +502,10 @@ IconData pointHazardIcon(HazardAlert alert) {
       event.contains('marine')) {
     return Icons.waves;
   }
-  if (feed == 'gdelt' || event.contains('news') || event.contains('outage') || event.contains('utility')) {
+  if (feed == 'gdelt' ||
+      event.contains('news') ||
+      event.contains('outage') ||
+      event.contains('utility')) {
     return Icons.newspaper;
   }
   return Icons.crisis_alert;
@@ -540,7 +552,8 @@ bool isPointInRing(LatLng point, List<LatLng> ring) {
     final yj = ring[j].latitude;
 
     final intersects = ((yi > py) != (yj > py)) &&
-        (px < (xj - xi) * (py - yi) / ((yj - yi) == 0 ? 1e-12 : (yj - yi)) + xi);
+        (px <
+            (xj - xi) * (py - yi) / ((yj - yi) == 0 ? 1e-12 : (yj - yi)) + xi);
     if (intersects) {
       inside = !inside;
     }
@@ -549,7 +562,8 @@ bool isPointInRing(LatLng point, List<LatLng> ring) {
 }
 
 /// Tests whether [point] lies inside [outerRing] and outside all [holes].
-bool isPointInPolygon(LatLng point, List<LatLng> outerRing, List<List<LatLng>> holes) {
+bool isPointInPolygon(
+    LatLng point, List<LatLng> outerRing, List<List<LatLng>> holes) {
   if (!isPointInRing(point, outerRing)) return false;
   for (final hole in holes) {
     if (isPointInRing(point, hole)) return false;

@@ -26,15 +26,73 @@ import 'package:region_alerts_client/utils/triage_helpers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final Uint8List _transparentPng = Uint8List.fromList(<int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-  0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-  0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-  0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-  0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 class _MemoryTileProvider extends TileProvider {
@@ -54,7 +112,8 @@ class _FailingImageProvider extends ImageProvider<_FailingImageProvider> {
   }
 
   @override
-  ImageStreamCompleter loadImage(_FailingImageProvider key, ImageDecoderCallback decode) {
+  ImageStreamCompleter loadImage(
+      _FailingImageProvider key, ImageDecoderCallback decode) {
     return OneFrameImageStreamCompleter(
       Future<ImageInfo>.error(Exception('Simulated tile load failure')),
     );
@@ -140,50 +199,141 @@ void main() {
   });
 
   group('triage_helpers unit tests', () {
-    test('sortAlertsByPriority orders by severity rank then soonest expiration', () {
+    test('sortAlertsByPriority orders by severity rank then soonest expiration',
+        () {
       final alerts = [
-        _makeAlert(id: 'u1', event: 'Unknown Notice', severity: 'Unknown', expiresIn: const Duration(minutes: 5)),
-        _makeAlert(id: 'm1', event: 'Moderate Watch', severity: 'Moderate', expiresIn: const Duration(minutes: 15)),
-        _makeAlert(id: 'e2', event: 'Flash Flood Emergency', severity: 'Extreme', expiresIn: const Duration(minutes: 45)),
-        _makeAlert(id: 's1', event: 'Severe Thunderstorm Warning', severity: 'Severe', expiresIn: const Duration(hours: 1)),
-        _makeAlert(id: 'e1', event: 'Tornado Warning', severity: 'Extreme', expiresIn: const Duration(minutes: 25)),
-        _makeAlert(id: 'min1', event: 'Minor Advisory', severity: 'Minor', expiresIn: const Duration(minutes: 10)),
+        _makeAlert(
+            id: 'u1',
+            event: 'Unknown Notice',
+            severity: 'Unknown',
+            expiresIn: const Duration(minutes: 5)),
+        _makeAlert(
+            id: 'm1',
+            event: 'Moderate Watch',
+            severity: 'Moderate',
+            expiresIn: const Duration(minutes: 15)),
+        _makeAlert(
+            id: 'e2',
+            event: 'Flash Flood Emergency',
+            severity: 'Extreme',
+            expiresIn: const Duration(minutes: 45)),
+        _makeAlert(
+            id: 's1',
+            event: 'Severe Thunderstorm Warning',
+            severity: 'Severe',
+            expiresIn: const Duration(hours: 1)),
+        _makeAlert(
+            id: 'e1',
+            event: 'Tornado Warning',
+            severity: 'Extreme',
+            expiresIn: const Duration(minutes: 25)),
+        _makeAlert(
+            id: 'min1',
+            event: 'Minor Advisory',
+            severity: 'Minor',
+            expiresIn: const Duration(minutes: 10)),
       ];
 
       final sorted = sortAlertsByPriority(alerts);
-      expect(sorted.map((a) => a.id).toList(), ['e1', 'e2', 's1', 'm1', 'min1', 'u1']);
+      expect(sorted.map((a) => a.id).toList(),
+          ['e1', 'e2', 's1', 'm1', 'min1', 'u1']);
     });
 
     test('formatExpirationCountdown formats relative durations cleanly', () {
       final now = DateTime.utc(2026, 6, 1, 12, 0, 0);
-      expect(formatExpirationCountdown(now.subtract(const Duration(minutes: 1)), now: now), 'Expired');
-      expect(formatExpirationCountdown(now.add(const Duration(seconds: 30)), now: now), 'Expires <1m');
-      expect(formatExpirationCountdown(now.add(const Duration(minutes: 28)), now: now), 'Expires in 28m');
-      expect(formatExpirationCountdown(now.add(const Duration(hours: 1, minutes: 15)), now: now), 'Expires in 1h 15m');
-      expect(formatExpirationCountdown(now.add(const Duration(hours: 2)), now: now), 'Expires in 2h');
-      expect(formatExpirationCountdown(now.add(const Duration(days: 1, hours: 3)), now: now), 'Expires in 1d 3h');
+      expect(
+          formatExpirationCountdown(now.subtract(const Duration(minutes: 1)),
+              now: now),
+          'Expired');
+      expect(
+          formatExpirationCountdown(now.add(const Duration(seconds: 30)),
+              now: now),
+          'Expires <1m');
+      expect(
+          formatExpirationCountdown(now.add(const Duration(minutes: 28)),
+              now: now),
+          'Expires in 28m');
+      expect(
+          formatExpirationCountdown(
+              now.add(const Duration(hours: 1, minutes: 15)),
+              now: now),
+          'Expires in 1h 15m');
+      expect(
+          formatExpirationCountdown(now.add(const Duration(hours: 2)),
+              now: now),
+          'Expires in 2h');
+      expect(
+          formatExpirationCountdown(now.add(const Duration(days: 1, hours: 3)),
+              now: now),
+          'Expires in 1d 3h');
     });
 
-    test('sortFacilitiesByThreat places threatened sites first by severity then alert count', () {
-      const fNominal = Facility(id: 'f-nom', name: 'Alpha Nominal', lat: 33.0, lon: -80.0, state: 'SC');
-      const fSevereOne = Facility(id: 'f-sev1', name: 'Bravo Severe', lat: 33.1, lon: -80.1, state: 'SC');
-      const fExtremeOne = Facility(id: 'f-ext1', name: 'Charlie Extreme 1', lat: 33.2, lon: -80.2, state: 'SC');
-      const fExtremeTwo = Facility(id: 'f-ext2', name: 'Delta Extreme 2', lat: 33.3, lon: -80.3, state: 'SC');
+    test(
+        'sortFacilitiesByThreat places threatened sites first by severity then alert count',
+        () {
+      const fNominal = Facility(
+          id: 'f-nom',
+          name: 'Alpha Nominal',
+          lat: 33.0,
+          lon: -80.0,
+          state: 'SC');
+      const fSevereOne = Facility(
+          id: 'f-sev1',
+          name: 'Bravo Severe',
+          lat: 33.1,
+          lon: -80.1,
+          state: 'SC');
+      const fExtremeOne = Facility(
+          id: 'f-ext1',
+          name: 'Charlie Extreme 1',
+          lat: 33.2,
+          lon: -80.2,
+          state: 'SC');
+      const fExtremeTwo = Facility(
+          id: 'f-ext2',
+          name: 'Delta Extreme 2',
+          lat: 33.3,
+          lon: -80.3,
+          state: 'SC');
 
       final alertsByFacility = <String, List<HazardAlert>>{
-        'f-sev1': [_makeAlert(id: 'a1', event: 'Severe T-Storm', severity: 'Severe', expiresIn: const Duration(hours: 1))],
-        'f-ext1': [_makeAlert(id: 'a2', event: 'Tornado Warning', severity: 'Extreme', expiresIn: const Duration(minutes: 30))],
+        'f-sev1': [
+          _makeAlert(
+              id: 'a1',
+              event: 'Severe T-Storm',
+              severity: 'Severe',
+              expiresIn: const Duration(hours: 1))
+        ],
+        'f-ext1': [
+          _makeAlert(
+              id: 'a2',
+              event: 'Tornado Warning',
+              severity: 'Extreme',
+              expiresIn: const Duration(minutes: 30))
+        ],
         'f-ext2': [
-          _makeAlert(id: 'a3', event: 'Tornado Warning', severity: 'Extreme', expiresIn: const Duration(minutes: 30)),
-          _makeAlert(id: 'a4', event: 'Flash Flood', severity: 'Severe', expiresIn: const Duration(minutes: 45)),
+          _makeAlert(
+              id: 'a3',
+              event: 'Tornado Warning',
+              severity: 'Extreme',
+              expiresIn: const Duration(minutes: 30)),
+          _makeAlert(
+              id: 'a4',
+              event: 'Flash Flood',
+              severity: 'Severe',
+              expiresIn: const Duration(minutes: 45)),
         ],
       };
 
-      final sorted = sortFacilitiesByThreat([fNominal, fSevereOne, fExtremeOne, fExtremeTwo], alertsByFacility);
-      expect(sorted.map((f) => f.id).toList(), ['f-ext2', 'f-ext1', 'f-sev1', 'f-nom']);
+      final sorted = sortFacilitiesByThreat(
+          [fNominal, fSevereOne, fExtremeOne, fExtremeTwo], alertsByFacility);
+      expect(sorted.map((f) => f.id).toList(),
+          ['f-ext2', 'f-ext1', 'f-sev1', 'f-nom']);
     });
 
-    test('findAlertsAtPoint handles polygons, holes, and overlapping alerts in priority order', () {
+    test(
+        'findAlertsAtPoint handles polygons, holes, and overlapping alerts in priority order',
+        () {
       final polyWithHole = {
         'type': 'Polygon',
         'coordinates': [
@@ -216,23 +366,29 @@ void main() {
         event: 'Tornado Warning',
         severity: 'Extreme',
         expiresIn: const Duration(minutes: 20),
-        geometry: _boxPolygon(minLon: -81.8, minLat: 33.2, maxLon: -80.2, maxLat: 34.8),
+        geometry: _boxPolygon(
+            minLon: -81.8, minLat: 33.2, maxLon: -80.2, maxLat: 34.8),
       );
 
       // Inside both outer rings, outside hole -> both match, Extreme first
-      final both = findAlertsAtPoint(const LatLng(33.5, -81.5), [alertSevere, alertExtreme]);
+      final both = findAlertsAtPoint(
+          const LatLng(33.5, -81.5), [alertSevere, alertExtreme]);
       expect(both.map((a) => a.id).toList(), ['ext', 'sev']);
 
       // Inside severe's hole, still inside extreme -> only extreme matches
-      final onlyExtreme = findAlertsAtPoint(const LatLng(34.0, -81.0), [alertSevere, alertExtreme]);
+      final onlyExtreme = findAlertsAtPoint(
+          const LatLng(34.0, -81.0), [alertSevere, alertExtreme]);
       expect(onlyExtreme.map((a) => a.id).toList(), ['ext']);
 
       // Outside all polygons -> empty
-      final none = findAlertsAtPoint(const LatLng(30.0, -85.0), [alertSevere, alertExtreme]);
+      final none = findAlertsAtPoint(
+          const LatLng(30.0, -85.0), [alertSevere, alertExtreme]);
       expect(none, isEmpty);
     });
 
-    test('extractPolygonsForAlert parses MultiPolygon with interior holes and skips malformed tuples and degenerate rings', () {
+    test(
+        'extractPolygonsForAlert parses MultiPolygon with interior holes and skips malformed tuples and degenerate rings',
+        () {
       final alert = _makeAlert(
         id: 'multi-mixed',
         event: 'Severe Thunderstorm Warning',
@@ -313,9 +469,16 @@ void main() {
       expect(polygons[1].holes, isEmpty);
 
       // Verify tap detection and bounds stay aligned with extracted polygons
-      expect(findAlertsAtPoint(const LatLng(33.5, -81.5), [alert]).map((a) => a.id), ['multi-mixed']);
-      expect(findAlertsAtPoint(const LatLng(34.0, -81.0), [alert]), isEmpty); // inside hole
-      expect(findAlertsAtPoint(const LatLng(32.6, -79.1), [alert]).map((a) => a.id), ['multi-mixed']);
+      expect(
+          findAlertsAtPoint(const LatLng(33.5, -81.5), [alert])
+              .map((a) => a.id),
+          ['multi-mixed']);
+      expect(findAlertsAtPoint(const LatLng(34.0, -81.0), [alert]),
+          isEmpty); // inside hole
+      expect(
+          findAlertsAtPoint(const LatLng(32.6, -79.1), [alert])
+              .map((a) => a.id),
+          ['multi-mixed']);
 
       final bounds = computeAlertBounds(alert, const []);
       expect(bounds, isNotNull);
@@ -325,7 +488,9 @@ void main() {
       expect(bounds.east, closeTo(-79.0, 1e-6));
     });
 
-    test('extractPolygonsForAlert rejects Polygon outer rings with fewer than 3 valid points', () {
+    test(
+        'extractPolygonsForAlert rejects Polygon outer rings with fewer than 3 valid points',
+        () {
       final degenerateAlert = _makeAlert(
         id: 'poly-degenerate',
         event: 'Flash Flood Warning',
@@ -351,12 +516,24 @@ void main() {
   group('ActiveAlertsListScreen triage upgrade', () {
     setUp(() {
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'fac-1', name: 'Charleston Hub', lat: 32.78, lon: -79.93, state: 'SC'),
-            Facility(id: 'fac-2', name: 'Summerville Depot', lat: 33.01, lon: -80.17, state: 'SC'),
+            Facility(
+                id: 'fac-1',
+                name: 'Charleston Hub',
+                lat: 32.78,
+                lon: -79.93,
+                state: 'SC'),
+            Facility(
+                id: 'fac-2',
+                name: 'Summerville Depot',
+                lat: 33.01,
+                lon: -80.17,
+                state: 'SC'),
           ];
     });
 
-    testWidgets('sorts Extreme above Severe and Moderate, shows countdowns, and filters by search/severity/source', (tester) async {
+    testWidgets(
+        'sorts Extreme above Severe and Moderate, shows countdowns, and filters by search/severity/source',
+        (tester) async {
       final alerts = [
         _makeAlert(
           id: 'mod-usgs',
@@ -412,8 +589,10 @@ void main() {
       // Verify severity + soonest expiration ordering by Y position
       final tornadoY = tester.getTopLeft(find.text('Tornado Warning')).dy;
       final floodY = tester.getTopLeft(find.text('Flash Flood Emergency')).dy;
-      final tstormY = tester.getTopLeft(find.text('Severe Thunderstorm Warning')).dy;
-      final quakeY = tester.getTopLeft(find.text('M4.6 Earthquake Advisory')).dy;
+      final tstormY =
+          tester.getTopLeft(find.text('Severe Thunderstorm Warning')).dy;
+      final quakeY =
+          tester.getTopLeft(find.text('M4.6 Earthquake Advisory')).dy;
 
       expect(tornadoY, lessThan(floodY));
       expect(floodY, lessThan(tstormY));
@@ -444,13 +623,16 @@ void main() {
       // Reset and filter by search query
       await tester.tap(find.byKey(const Key('alert_chip_all')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('alerts_search_field')), 'Charleston');
+      await tester.enterText(
+          find.byKey(const Key('alerts_search_field')), 'Charleston');
       await tester.pumpAndSettle();
       expect(find.text('Tornado Warning'), findsOneWidget);
       expect(find.text('M4.6 Earthquake Advisory'), findsNothing);
     });
 
-    testWidgets('supports pull-to-refresh on both populated alerts list and empty All Clear state', (tester) async {
+    testWidgets(
+        'supports pull-to-refresh on both populated alerts list and empty All Clear state',
+        (tester) async {
       int fetchCount = 0;
       ApiService.fetchAlertsOverride = () async {
         fetchCount++;
@@ -492,7 +674,8 @@ void main() {
       expect(find.byType(RefreshIndicator), findsOneWidget);
 
       // Pull to refresh on populated alerts list -> triggers another refresh
-      await tester.fling(find.text('Tornado Warning'), const Offset(0, 300), 1000);
+      await tester.fling(
+          find.text('Tornado Warning'), const Offset(0, 300), 1000);
       await tester.pumpAndSettle();
 
       expect(fetchCount, 3);
@@ -500,23 +683,58 @@ void main() {
   });
 
   group('FacilityListScreen triage upgrade', () {
-    testWidgets('sorts threatened first, filters with Threatened Only, and opens scrollable sheet for nominal & multi-alert sites with zero overflow', (tester) async {
+    testWidgets(
+        'sorts threatened first, filters with Threatened Only, and opens scrollable sheet for nominal & multi-alert sites with zero overflow',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      const nominalSite = Facility(id: 'fac-nom', name: 'Alpha Nominal Site', lat: 33.1, lon: -80.1, state: 'SC', county: 'Lexington');
-      const threatenedSite = Facility(id: 'fac-hot', name: 'Zulu Multi-Threat Site', lat: 32.8, lon: -79.9, state: 'SC', county: 'Charleston');
+      const nominalSite = Facility(
+          id: 'fac-nom',
+          name: 'Alpha Nominal Site',
+          lat: 33.1,
+          lon: -80.1,
+          state: 'SC',
+          county: 'Lexington');
+      const threatenedSite = Facility(
+          id: 'fac-hot',
+          name: 'Zulu Multi-Threat Site',
+          lat: 32.8,
+          lon: -79.9,
+          state: 'SC',
+          county: 'Charleston');
 
-      DatabaseService.getFacilitiesOverride = () async => const [nominalSite, threatenedSite];
+      DatabaseService.getFacilitiesOverride =
+          () async => const [nominalSite, threatenedSite];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: [
-              _makeAlert(id: 'a1', event: 'Tornado Warning', severity: 'Extreme', expiresIn: const Duration(minutes: 20), affectedFacilityIds: const ['fac-hot']),
-              _makeAlert(id: 'a2', event: 'Flash Flood Emergency', severity: 'Extreme', expiresIn: const Duration(minutes: 40), affectedFacilityIds: const ['fac-hot']),
-              _makeAlert(id: 'a3', event: 'Severe Thunderstorm Warning', severity: 'Severe', expiresIn: const Duration(hours: 1), affectedFacilityIds: const ['fac-hot']),
-              _makeAlert(id: 'a4', event: 'Wind Advisory', severity: 'Moderate', expiresIn: const Duration(hours: 2), affectedFacilityIds: const ['fac-hot']),
+              _makeAlert(
+                  id: 'a1',
+                  event: 'Tornado Warning',
+                  severity: 'Extreme',
+                  expiresIn: const Duration(minutes: 20),
+                  affectedFacilityIds: const ['fac-hot']),
+              _makeAlert(
+                  id: 'a2',
+                  event: 'Flash Flood Emergency',
+                  severity: 'Extreme',
+                  expiresIn: const Duration(minutes: 40),
+                  affectedFacilityIds: const ['fac-hot']),
+              _makeAlert(
+                  id: 'a3',
+                  event: 'Severe Thunderstorm Warning',
+                  severity: 'Severe',
+                  expiresIn: const Duration(hours: 1),
+                  affectedFacilityIds: const ['fac-hot']),
+              _makeAlert(
+                  id: 'a4',
+                  event: 'Wind Advisory',
+                  severity: 'Moderate',
+                  expiresIn: const Duration(hours: 2),
+                  affectedFacilityIds: const ['fac-hot']),
             ],
             source: AlertDataSource.live,
             failureCategory: AlertFetchFailureKind.none,
@@ -543,13 +761,15 @@ void main() {
       await tester.tap(find.text('Alpha Nominal Site'));
       await tester.pumpAndSettle();
       expect(find.text('NOMINAL'), findsOneWidget);
-      expect(find.byKey(const Key('facility_sheet_view_on_map')), findsOneWidget);
+      expect(
+          find.byKey(const Key('facility_sheet_view_on_map')), findsOneWidget);
       await tester.tap(find.byKey(const Key('facility_sheet_view_on_map')));
       await tester.pumpAndSettle();
       expect(mappedFacility?.id, 'fac-nom');
 
       // Activate Threatened Only chip -> nominal site hidden
-      await tester.tap(find.byKey(const Key('facility_filter_threatened_only')));
+      await tester
+          .tap(find.byKey(const Key('facility_filter_threatened_only')));
       await tester.pumpAndSettle();
       expect(find.text('Zulu Multi-Threat Site'), findsOneWidget);
       expect(find.text('Alpha Nominal Site'), findsNothing);
@@ -560,7 +780,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('THREAT DETECTED'), findsOneWidget);
       expect(find.text('Active Threats (4)'), findsOneWidget);
-      expect(find.byKey(const Key('facility_sheet_alerts_scroll')), findsOneWidget);
+      expect(find.byKey(const Key('facility_sheet_alerts_scroll')),
+          findsOneWidget);
 
       // Scroll to secondary alert and open its AlertDetailScreen
       final secondaryAlert = find.text('Wind Advisory');
@@ -572,11 +793,25 @@ void main() {
       expect(find.text('Wind Advisory'), findsWidgets);
     });
 
-    testWidgets('supports pull-to-refresh on populated and empty states and clears search via suffix icon and empty-state buttons', (tester) async {
+    testWidgets(
+        'supports pull-to-refresh on populated and empty states and clears search via suffix icon and empty-state buttons',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
 
-      const facAlpha = Facility(id: 'f-alpha', name: 'Alpha Station', lat: 33.1, lon: -80.1, state: 'SC', county: 'Lexington');
-      const facBravo = Facility(id: 'f-bravo', name: 'Bravo Depot', lat: 32.8, lon: -79.9, state: 'SC', county: 'Charleston');
+      const facAlpha = Facility(
+          id: 'f-alpha',
+          name: 'Alpha Station',
+          lat: 33.1,
+          lon: -80.1,
+          state: 'SC',
+          county: 'Lexington');
+      const facBravo = Facility(
+          id: 'f-bravo',
+          name: 'Bravo Depot',
+          lat: 32.8,
+          lon: -79.9,
+          state: 'SC',
+          county: 'Charleston');
 
       int alertFetchCount = 0;
       bool returnFacilities = false;
@@ -606,7 +841,8 @@ void main() {
       expect(alertFetchCount, 1);
 
       returnFacilities = true;
-      await tester.fling(find.text('No Facilities Cached'), const Offset(0, 300), 1000);
+      await tester.fling(
+          find.text('No Facilities Cached'), const Offset(0, 300), 1000);
       await tester.pumpAndSettle();
 
       expect(alertFetchCount, 2);
@@ -614,47 +850,60 @@ void main() {
       expect(find.text('Bravo Depot'), findsOneWidget);
 
       // Pull-to-refresh on populated facility list
-      await tester.fling(find.text('Alpha Station'), const Offset(0, 300), 1000);
+      await tester.fling(
+          find.text('Alpha Station'), const Offset(0, 300), 1000);
       await tester.pumpAndSettle();
       expect(alertFetchCount, 3);
 
       // Search clear suffixIcon appears on text entry and resets controller & list
-      expect(find.byKey(const Key('facility_search_clear_button')), findsNothing);
-      await tester.enterText(find.byKey(const Key('facility_search_field')), 'Bravo');
+      expect(
+          find.byKey(const Key('facility_search_clear_button')), findsNothing);
+      await tester.enterText(
+          find.byKey(const Key('facility_search_field')), 'Bravo');
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('facility_search_clear_button')), findsOneWidget);
+      expect(find.byKey(const Key('facility_search_clear_button')),
+          findsOneWidget);
       expect(find.text('Bravo Depot'), findsOneWidget);
       expect(find.text('Alpha Station'), findsNothing);
 
       await tester.tap(find.byKey(const Key('facility_search_clear_button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('facility_search_clear_button')), findsNothing);
+      expect(
+          find.byKey(const Key('facility_search_clear_button')), findsNothing);
       expect(find.text('Alpha Station'), findsOneWidget);
       expect(find.text('Bravo Depot'), findsOneWidget);
-      final searchFieldAfterIconClear =
-          tester.widget<TextField>(find.byKey(const Key('facility_search_field')));
+      final searchFieldAfterIconClear = tester
+          .widget<TextField>(find.byKey(const Key('facility_search_field')));
       expect(searchFieldAfterIconClear.controller?.text, isEmpty);
 
       // Zero-match search shows Clear Search button and resets query + controller
-      await tester.enterText(find.byKey(const Key('facility_search_field')), 'Nonexistent');
+      await tester.enterText(
+          find.byKey(const Key('facility_search_field')), 'Nonexistent');
       await tester.pumpAndSettle();
       expect(find.text('No matching facilities found.'), findsOneWidget);
-      expect(find.byKey(const Key('facility_empty_clear_search_button')), findsOneWidget);
+      expect(find.byKey(const Key('facility_empty_clear_search_button')),
+          findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('facility_empty_clear_search_button')));
+      await tester
+          .tap(find.byKey(const Key('facility_empty_clear_search_button')));
       await tester.pumpAndSettle();
       expect(find.text('Alpha Station'), findsOneWidget);
       expect(find.text('Bravo Depot'), findsOneWidget);
       expect(searchFieldAfterIconClear.controller?.text, isEmpty);
 
       // Combined Threatened Only + search empty state -> Show All Facilities clears both cleanly
-      await tester.tap(find.byKey(const Key('facility_filter_threatened_only')));
+      await tester
+          .tap(find.byKey(const Key('facility_filter_threatened_only')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('facility_search_field')), 'Alpha');
+      await tester.enterText(
+          find.byKey(const Key('facility_search_field')), 'Alpha');
       await tester.pumpAndSettle();
-      expect(find.text('No threatened facilities match your filter.'), findsOneWidget);
-      expect(find.byKey(const Key('facility_empty_clear_search_button')), findsOneWidget);
-      expect(find.byKey(const Key('facility_empty_show_all_button')), findsOneWidget);
+      expect(find.text('No threatened facilities match your filter.'),
+          findsOneWidget);
+      expect(find.byKey(const Key('facility_empty_clear_search_button')),
+          findsOneWidget);
+      expect(find.byKey(const Key('facility_empty_show_all_button')),
+          findsOneWidget);
 
       await tester.tap(find.byKey(const Key('facility_empty_show_all_button')));
       await tester.pumpAndSettle();
@@ -665,13 +914,25 @@ void main() {
   });
 
   group('MapScreen triage upgrade', () {
-    testWidgets('shows Re-center button after pan and restores fleet framing on tap', (tester) async {
+    testWidgets(
+        'shows Re-center button after pan and restores fleet framing on tap',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'North Hub', lat: 34.0, lon: -81.0, state: 'SC'),
-            Facility(id: 'f2', name: 'South Hub', lat: 32.8, lon: -79.9, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'North Hub',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
+            Facility(
+                id: 'f2',
+                name: 'South Hub',
+                lat: 32.8,
+                lon: -79.9,
+                state: 'SC'),
           ];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: const [],
@@ -700,18 +961,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('map_recenter_button')), findsOneWidget);
-      expect(controller.camera.center.latitude, isNot(closeTo(initialCenter.latitude, 0.01)));
+      expect(controller.camera.center.latitude,
+          isNot(closeTo(initialCenter.latitude, 0.01)));
 
       // Tap Re-center -> hides button and frames facilities again
       await tester.tap(find.byKey(const Key('map_recenter_button')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('map_recenter_button')), findsNothing);
-      expect(controller.camera.center.latitude, closeTo(initialCenter.latitude, 0.05));
-      expect(controller.camera.center.longitude, closeTo(initialCenter.longitude, 0.05));
+      expect(controller.camera.center.latitude,
+          closeTo(initialCenter.latitude, 0.05));
+      expect(controller.camera.center.longitude,
+          closeTo(initialCenter.longitude, 0.05));
     });
 
-    testWidgets('opens scrollable facility sheet with zero overflow on 360x640 viewport and opens polygon picker on overlapping polygons', (tester) async {
+    testWidgets(
+        'opens scrollable facility sheet with zero overflow on 360x640 viewport and opens polygon picker on overlapping polygons',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -719,17 +985,45 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final controller = MapController();
-      final poly = _boxPolygon(minLon: -82.0, minLat: 33.0, maxLon: -80.0, maxLat: 35.0);
+      final poly =
+          _boxPolygon(minLon: -82.0, minLat: 33.0, maxLon: -80.0, maxLat: 35.0);
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'Central Command', lat: 34.0, lon: -81.0, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'Central Command',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
           ];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: [
-              _makeAlert(id: 'a1', event: 'Tornado Warning', severity: 'Extreme', expiresIn: const Duration(minutes: 15), affectedFacilityIds: const ['f1'], geometry: poly),
-              _makeAlert(id: 'a2', event: 'Flash Flood Emergency', severity: 'Extreme', expiresIn: const Duration(minutes: 30), affectedFacilityIds: const ['f1'], geometry: poly),
-              _makeAlert(id: 'a3', event: 'Severe Thunderstorm Warning', severity: 'Severe', expiresIn: const Duration(hours: 1), affectedFacilityIds: const ['f1']),
-              _makeAlert(id: 'a4', event: 'High Wind Warning', severity: 'Moderate', expiresIn: const Duration(hours: 2), affectedFacilityIds: const ['f1']),
+              _makeAlert(
+                  id: 'a1',
+                  event: 'Tornado Warning',
+                  severity: 'Extreme',
+                  expiresIn: const Duration(minutes: 15),
+                  affectedFacilityIds: const ['f1'],
+                  geometry: poly),
+              _makeAlert(
+                  id: 'a2',
+                  event: 'Flash Flood Emergency',
+                  severity: 'Extreme',
+                  expiresIn: const Duration(minutes: 30),
+                  affectedFacilityIds: const ['f1'],
+                  geometry: poly),
+              _makeAlert(
+                  id: 'a3',
+                  event: 'Severe Thunderstorm Warning',
+                  severity: 'Severe',
+                  expiresIn: const Duration(hours: 1),
+                  affectedFacilityIds: const ['f1']),
+              _makeAlert(
+                  id: 'a4',
+                  event: 'High Wind Warning',
+                  severity: 'Moderate',
+                  expiresIn: const Duration(hours: 2),
+                  affectedFacilityIds: const ['f1']),
             ],
             source: AlertDataSource.live,
             failureCategory: AlertFetchFailureKind.none,
@@ -752,7 +1046,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Active Threats (4)'), findsOneWidget);
-      expect(find.byKey(const Key('facility_sheet_alerts_scroll')), findsOneWidget);
+      expect(find.byKey(const Key('facility_sheet_alerts_scroll')),
+          findsOneWidget);
 
       // Dismiss bottom sheet
       Navigator.of(tester.element(find.text('Active Threats (4)'))).pop();
@@ -771,13 +1066,20 @@ void main() {
       expect(find.text('Flash Flood Emergency'), findsWidgets);
     });
 
-    testWidgets('shows compact basemap error notice on tile load failure and hides it after Retry or refresh recovery', (tester) async {
+    testWidgets(
+        'shows compact basemap error notice on tile load failure and hides it after Retry or refresh recovery',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
       final tileProvider = _SwitchableTileProvider(shouldFail: true);
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'Central Command', lat: 34.0, lon: -81.0, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'Central Command',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
           ];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: const [],
@@ -836,12 +1138,24 @@ void main() {
   });
 
   group('Cross-tab navigation from AlertDetailScreen to Command Map', () {
-    testWidgets('View on Map and impacted facility tap switch to Map tab and center camera on target', (tester) async {
+    testWidgets(
+        'View on Map and impacted facility tap switch to Map tab and center camera on target',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
 
-      const facEast = Facility(id: 'f-east', name: 'Charleston Port', lat: 32.78, lon: -79.93, state: 'SC');
-      const facWest = Facility(id: 'f-west', name: 'Greenville Depot', lat: 34.85, lon: -82.39, state: 'SC');
+      const facEast = Facility(
+          id: 'f-east',
+          name: 'Charleston Port',
+          lat: 32.78,
+          lon: -79.93,
+          state: 'SC');
+      const facWest = Facility(
+          id: 'f-west',
+          name: 'Greenville Depot',
+          lat: 34.85,
+          lon: -82.39,
+          state: 'SC');
 
       final alert = _makeAlert(
         id: 'alert-west',
@@ -849,10 +1163,12 @@ void main() {
         severity: 'Extreme',
         expiresIn: const Duration(minutes: 25),
         affectedFacilityIds: const ['f-west'],
-        geometry: _boxPolygon(minLon: -82.6, minLat: 34.7, maxLon: -82.2, maxLat: 35.0),
+        geometry: _boxPolygon(
+            minLon: -82.6, minLat: 34.7, maxLon: -82.2, maxLat: 35.0),
       );
 
-      DatabaseService.getFacilitiesOverride = () async => const [facEast, facWest];
+      DatabaseService.getFacilitiesOverride =
+          () async => const [facEast, facWest];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: [alert],
             source: AlertDataSource.live,
@@ -886,7 +1202,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDetailScreen), findsNothing);
-      final navRail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      final navRail =
+          tester.widget<NavigationRail>(find.byType(NavigationRail));
       expect(navRail.selectedIndex, 0);
       expect(controller.camera.center.latitude, closeTo(34.85, 0.25));
       expect(controller.camera.center.longitude, closeTo(-82.4, 0.25));
@@ -903,7 +1220,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDetailScreen), findsNothing);
-      final navRailAfterFac = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      final navRailAfterFac =
+          tester.widget<NavigationRail>(find.byType(NavigationRail));
       expect(navRailAfterFac.selectedIndex, 0);
       expect(controller.camera.center.latitude, closeTo(facWest.lat, 0.05));
       expect(controller.camera.center.longitude, closeTo(facWest.lon, 0.05));
@@ -911,12 +1229,19 @@ void main() {
   });
 
   group('Responsive map controls, camera, and layout overhaul', () {
-    testWidgets('cold start stays in syncing state until both facilities and alerts finish loading', (tester) async {
+    testWidgets(
+        'cold start stays in syncing state until both facilities and alerts finish loading',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final alertsCompleter = Completer<AlertFetchResult>();
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'North Hub', lat: 34.0, lon: -81.0, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'North Hub',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
           ];
       final store = AlertStore(fetchAlertsFn: () => alertsCompleter.future);
       addTearDown(store.dispose);
@@ -935,8 +1260,10 @@ void main() {
 
       // Local facilities loaded, but remote alerts are still loading -> must stay syncing
       expect(find.text('Syncing hazard telemetry...'), findsOneWidget);
-      final loadingDot = tester.widget<Container>(find.byKey(const Key('map_status_dot')));
-      expect((loadingDot.decoration as BoxDecoration).color, MissionControlTheme.accentBlue);
+      final loadingDot =
+          tester.widget<Container>(find.byKey(const Key('map_status_dot')));
+      expect((loadingDot.decoration as BoxDecoration).color,
+          MissionControlTheme.accentBlue);
 
       // Now resolve remote alerts -> transitions to live nominal status
       unawaited(store.refresh());
@@ -951,18 +1278,28 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Syncing hazard telemetry...'), findsNothing);
-      expect(find.text('0 active hazard alerts | 1 monitored facilities'), findsOneWidget);
-      final liveDot = tester.widget<Container>(find.byKey(const Key('map_status_dot')));
-      expect((liveDot.decoration as BoxDecoration).color, MissionControlTheme.safeGreen);
+      expect(find.text('0 active hazard alerts | 1 monitored facilities'),
+          findsOneWidget);
+      final liveDot =
+          tester.widget<Container>(find.byKey(const Key('map_status_dot')));
+      expect((liveDot.decoration as BoxDecoration).color,
+          MissionControlTheme.safeGreen);
     });
 
-    testWidgets('Refresh button shows inline spinner and ignores duplicate taps while refreshing', (tester) async {
+    testWidgets(
+        'Refresh button shows inline spinner and ignores duplicate taps while refreshing',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       var fetchCount = 0;
       Completer<AlertFetchResult>? refreshCompleter;
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'North Hub', lat: 34.0, lon: -81.0, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'North Hub',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
           ];
       final store = AlertStore(
         fetchAlertsFn: () {
@@ -1005,9 +1342,11 @@ void main() {
       expect(fetchCount, 2);
 
       // Duplicate tap while refreshing is ignored
-      final refreshBtn = tester.widget<IconButton>(find.byKey(const Key('map_refresh_button')));
+      final refreshBtn = tester
+          .widget<IconButton>(find.byKey(const Key('map_refresh_button')));
       expect(refreshBtn.onPressed, isNull);
-      await tester.tap(find.byKey(const Key('map_refresh_button')), warnIfMissed: false);
+      await tester.tap(find.byKey(const Key('map_refresh_button')),
+          warnIfMissed: false);
       await tester.pump();
       expect(fetchCount, 2);
 
@@ -1022,17 +1361,30 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('map_refresh_spinner')), findsNothing);
-      final restoredBtn = tester.widget<IconButton>(find.byKey(const Key('map_refresh_button')));
+      final restoredBtn = tester
+          .widget<IconButton>(find.byKey(const Key('map_refresh_button')));
       expect(restoredBtn.onPressed, isNotNull);
     });
 
-    testWidgets('compass appears on rotation and resets to 0 on tap and on Re-center', (tester) async {
+    testWidgets(
+        'compass appears on rotation and resets to 0 on tap and on Re-center',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'North Hub', lat: 34.0, lon: -81.0, state: 'SC'),
-            Facility(id: 'f2', name: 'South Hub', lat: 32.8, lon: -79.9, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'North Hub',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
+            Facility(
+                id: 'f2',
+                name: 'South Hub',
+                lat: 32.8,
+                lon: -79.9,
+                state: 'SC'),
           ];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: const [],
@@ -1080,13 +1432,25 @@ void main() {
       expect(find.byKey(const Key('map_compass_button')), findsNothing);
     });
 
-    testWidgets('zoom buttons step smoothly within bounds and Layers & Filters sheet filters polygons, markers, and basemaps', (tester) async {
+    testWidgets(
+        'zoom buttons step smoothly within bounds and Layers & Filters sheet filters polygons, markers, and basemaps',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f-threat', name: 'Threatened Site', lat: 34.0, lon: -81.0, state: 'SC'),
-            Facility(id: 'f-safe', name: 'Safe Site', lat: 33.2, lon: -80.2, state: 'SC'),
+            Facility(
+                id: 'f-threat',
+                name: 'Threatened Site',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
+            Facility(
+                id: 'f-safe',
+                name: 'Safe Site',
+                lat: 33.2,
+                lon: -80.2,
+                state: 'SC'),
           ];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: [
@@ -1096,14 +1460,16 @@ void main() {
                 severity: 'Extreme',
                 expiresIn: const Duration(minutes: 30),
                 affectedFacilityIds: const ['f-threat'],
-                geometry: _boxPolygon(minLon: -81.4, minLat: 33.8, maxLon: -80.8, maxLat: 34.2),
+                geometry: _boxPolygon(
+                    minLon: -81.4, minLat: 33.8, maxLon: -80.8, maxLat: 34.2),
               ),
               _makeAlert(
                 id: 'a-mod',
                 event: 'Wind Advisory',
                 severity: 'Moderate',
                 expiresIn: const Duration(hours: 2),
-                geometry: _boxPolygon(minLon: -80.6, minLat: 33.0, maxLon: -80.0, maxLat: 33.4),
+                geometry: _boxPolygon(
+                    minLon: -80.6, minLat: 33.0, maxLon: -80.0, maxLat: 33.4),
               ),
             ],
             source: AlertDataSource.live,
@@ -1126,15 +1492,23 @@ void main() {
       final startZoom = controller.camera.zoom;
       await tester.tap(find.byKey(const Key('map_zoom_in_button')));
       await tester.pumpAndSettle();
-      expect(controller.camera.zoom, closeTo((startZoom + 1.0).clamp(3.0, 18.0), 0.05));
+      expect(controller.camera.zoom,
+          closeTo((startZoom + 1.0).clamp(3.0, 18.0), 0.05));
 
       await tester.tap(find.byKey(const Key('map_zoom_out_button')));
       await tester.pumpAndSettle();
       expect(controller.camera.zoom, closeTo(startZoom, 0.05));
 
       // Verify initial 2 polygons, 2 markers, Dark Canvas tiles
-      expect(tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons.length, 2);
-      expect(tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers.length, 2);
+      expect(
+          tester
+              .widget<PolygonLayer>(find.byType(PolygonLayer))
+              .polygons
+              .length,
+          2);
+      expect(
+          tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers.length,
+          2);
       expect(
         tester.widgetList<TileLayer>(find.byType(TileLayer)).first.urlTemplate,
         contains('World_Dark_Gray_Base'),
@@ -1149,12 +1523,19 @@ void main() {
       // Filter out Extreme alerts -> only Moderate polygon remains
       await tester.tap(find.byKey(const Key('map_filter_extreme')));
       await tester.pumpAndSettle();
-      expect(tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons.length, 1);
+      expect(
+          tester
+              .widget<PolygonLayer>(find.byType(PolygonLayer))
+              .polygons
+              .length,
+          1);
 
       // Enable Threatened facilities only -> only 1 marker remains
       await tester.tap(find.byKey(const Key('map_filter_threatened_only')));
       await tester.pumpAndSettle();
-      expect(tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers.length, 1);
+      expect(
+          tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers.length,
+          1);
 
       // Switch basemap to Street -> TileLayer updates
       await tester.tap(find.byKey(const Key('basemap_street')));
@@ -1173,24 +1554,38 @@ void main() {
       );
     });
 
-    testWidgets('focus requests render facility selection halo, emphasize alert polygon, and frame bounds below top status bar', (tester) async {
+    testWidgets(
+        'focus requests render facility selection halo, emphasize alert polygon, and frame bounds below top status bar',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
       final focusNotifier = ValueNotifier<MapFocusRequest?>(null);
       addTearDown(focusNotifier.dispose);
 
-      const facNorth = Facility(id: 'f-north', name: 'North Depot', lat: 35.0, lon: -81.0, state: 'SC');
-      const facSouth = Facility(id: 'f-south', name: 'South Depot', lat: 32.8, lon: -80.0, state: 'SC');
+      const facNorth = Facility(
+          id: 'f-north',
+          name: 'North Depot',
+          lat: 35.0,
+          lon: -81.0,
+          state: 'SC');
+      const facSouth = Facility(
+          id: 'f-south',
+          name: 'South Depot',
+          lat: 32.8,
+          lon: -80.0,
+          state: 'SC');
       final alert = _makeAlert(
         id: 'a-focus',
         event: 'Tornado Warning',
         severity: 'Extreme',
         expiresIn: const Duration(minutes: 25),
         affectedFacilityIds: const ['f-north'],
-        geometry: _boxPolygon(minLon: -81.5, minLat: 34.5, maxLon: -80.5, maxLat: 35.2),
+        geometry: _boxPolygon(
+            minLon: -81.5, minLat: 34.5, maxLon: -80.5, maxLat: 35.2),
       );
 
-      DatabaseService.getFacilitiesOverride = () async => const [facNorth, facSouth];
+      DatabaseService.getFacilitiesOverride =
+          () async => const [facNorth, facSouth];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: [alert],
             source: AlertDataSource.live,
@@ -1211,31 +1606,46 @@ void main() {
       await tester.pumpAndSettle();
 
       // Northern facility marker must sit below the top status bar after auto-fit
-      final statusBarRect = tester.getRect(find.byKey(const Key('map_status_bar_constraints')));
-      final northScreenPt = controller.camera.latLngToScreenPoint(const LatLng(35.0, -81.0));
+      final statusBarRect =
+          tester.getRect(find.byKey(const Key('map_status_bar_constraints')));
+      final northScreenPt =
+          controller.camera.latLngToScreenPoint(const LatLng(35.0, -81.0));
       final mapTopLeft = tester.getTopLeft(find.byType(FlutterMap));
-      expect(mapTopLeft.dy + northScreenPt.y, greaterThan(statusBarRect.bottom));
+      expect(
+          mapTopLeft.dy + northScreenPt.y, greaterThan(statusBarRect.bottom));
 
       // Focus facility -> selection halo renders
       focusNotifier.value = const MapFocusRequest(id: 1, facility: facNorth);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('selected_facility_halo_f-north')), findsOneWidget);
+      expect(find.byKey(const Key('selected_facility_halo_f-north')),
+          findsOneWidget);
 
       // Focus alert -> polygon border is emphasized (4.0) and facility halo clears
-      focusNotifier.value = MapFocusRequest(id: 2, alert: alert, facilities: const [facNorth, facSouth]);
+      focusNotifier.value = MapFocusRequest(
+          id: 2, alert: alert, facilities: const [facNorth, facSouth]);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('selected_facility_halo_f-north')), findsNothing);
-      final polygons = tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
+      expect(find.byKey(const Key('selected_facility_halo_f-north')),
+          findsNothing);
+      final polygons =
+          tester.widget<PolygonLayer>(find.byType(PolygonLayer)).polygons;
       expect(polygons.single.borderStrokeWidth, 4.0);
     });
 
-    testWidgets('renders narrow 360dp AppBar with active siren cleanly and collapses status bar into compact pill on short landscape', (tester) async {
+    testWidgets(
+        'renders narrow 360dp AppBar with active siren cleanly and collapses status bar into compact pill on short landscape',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       NotificationService.instance.isSirenPlaying.value = true;
-      addTearDown(() => NotificationService.instance.isSirenPlaying.value = false);
+      addTearDown(
+          () => NotificationService.instance.isSirenPlaying.value = false);
 
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'Central Hub', lat: 33.8, lon: -81.1, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'Central Hub',
+                lat: 33.8,
+                lon: -81.1,
+                state: 'SC'),
           ];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: const [],
@@ -1269,14 +1679,22 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('map_status_compact_pill')), findsOneWidget);
-      final pillRect = tester.getRect(find.byKey(const Key('map_status_compact_pill')));
+      final pillRect =
+          tester.getRect(find.byKey(const Key('map_status_compact_pill')));
       expect(pillRect.height, lessThan(44.0));
     });
 
-    testWidgets('MainNavigationShell renders NavigationRail at >= 600dp and BottomNavigationBar below 600dp', (tester) async {
+    testWidgets(
+        'MainNavigationShell renders NavigationRail at >= 600dp and BottomNavigationBar below 600dp',
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       DatabaseService.getFacilitiesOverride = () async => const [
-            Facility(id: 'f1', name: 'Central Hub', lat: 33.8, lon: -81.1, state: 'SC'),
+            Facility(
+                id: 'f1',
+                name: 'Central Hub',
+                lat: 33.8,
+                lon: -81.1,
+                state: 'SC'),
           ];
       ApiService.fetchAlertsOverride = () async => AlertFetchResult(
             alerts: const [],
@@ -1301,7 +1719,8 @@ void main() {
 
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.byType(BottomNavigationBar), findsNothing);
-      final statusRect = tester.getRect(find.byKey(const Key('map_status_bar_constraints')));
+      final statusRect =
+          tester.getRect(find.byKey(const Key('map_status_bar_constraints')));
       expect(statusRect.width, lessThanOrEqualTo(520.0));
 
       // Exact breakpoint 600dp -> still NavigationRail

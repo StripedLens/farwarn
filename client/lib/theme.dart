@@ -242,7 +242,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   }
 
   @override
-  MissionControlPalette lerp(ThemeExtension<MissionControlPalette>? other, double t) {
+  MissionControlPalette lerp(
+      ThemeExtension<MissionControlPalette>? other, double t) {
     if (other is! MissionControlPalette) return this;
     return MissionControlPalette(
       canvas: Color.lerp(canvas, other.canvas, t)!,
@@ -264,23 +265,32 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       healthySoft: Color.lerp(healthySoft, other.healthySoft, t)!,
       onHealthySoft: Color.lerp(onHealthySoft, other.onHealthySoft, t)!,
       urgencyExtreme: Color.lerp(urgencyExtreme, other.urgencyExtreme, t)!,
-      urgencyExtremeSoft: Color.lerp(urgencyExtremeSoft, other.urgencyExtremeSoft, t)!,
-      onUrgencyExtremeSoft: Color.lerp(onUrgencyExtremeSoft, other.onUrgencyExtremeSoft, t)!,
+      urgencyExtremeSoft:
+          Color.lerp(urgencyExtremeSoft, other.urgencyExtremeSoft, t)!,
+      onUrgencyExtremeSoft:
+          Color.lerp(onUrgencyExtremeSoft, other.onUrgencyExtremeSoft, t)!,
       urgencyHigh: Color.lerp(urgencyHigh, other.urgencyHigh, t)!,
       urgencyHighSoft: Color.lerp(urgencyHighSoft, other.urgencyHighSoft, t)!,
-      onUrgencyHighSoft: Color.lerp(onUrgencyHighSoft, other.onUrgencyHighSoft, t)!,
+      onUrgencyHighSoft:
+          Color.lerp(onUrgencyHighSoft, other.onUrgencyHighSoft, t)!,
       urgencyMedium: Color.lerp(urgencyMedium, other.urgencyMedium, t)!,
-      urgencyMediumSoft: Color.lerp(urgencyMediumSoft, other.urgencyMediumSoft, t)!,
-      onUrgencyMediumSoft: Color.lerp(onUrgencyMediumSoft, other.onUrgencyMediumSoft, t)!,
+      urgencyMediumSoft:
+          Color.lerp(urgencyMediumSoft, other.urgencyMediumSoft, t)!,
+      onUrgencyMediumSoft:
+          Color.lerp(onUrgencyMediumSoft, other.onUrgencyMediumSoft, t)!,
       urgencyLow: Color.lerp(urgencyLow, other.urgencyLow, t)!,
       urgencyLowSoft: Color.lerp(urgencyLowSoft, other.urgencyLowSoft, t)!,
-      onUrgencyLowSoft: Color.lerp(onUrgencyLowSoft, other.onUrgencyLowSoft, t)!,
+      onUrgencyLowSoft:
+          Color.lerp(onUrgencyLowSoft, other.onUrgencyLowSoft, t)!,
       urgencySubtle: Color.lerp(urgencySubtle, other.urgencySubtle, t)!,
-      urgencySubtleSoft: Color.lerp(urgencySubtleSoft, other.urgencySubtleSoft, t)!,
-      onUrgencySubtleSoft: Color.lerp(onUrgencySubtleSoft, other.onUrgencySubtleSoft, t)!,
+      urgencySubtleSoft:
+          Color.lerp(urgencySubtleSoft, other.urgencySubtleSoft, t)!,
+      onUrgencySubtleSoft:
+          Color.lerp(onUrgencySubtleSoft, other.onUrgencySubtleSoft, t)!,
       urgencyOff: Color.lerp(urgencyOff, other.urgencyOff, t)!,
       urgencyOffSoft: Color.lerp(urgencyOffSoft, other.urgencyOffSoft, t)!,
-      onUrgencyOffSoft: Color.lerp(onUrgencyOffSoft, other.onUrgencyOffSoft, t)!,
+      onUrgencyOffSoft:
+          Color.lerp(onUrgencyOffSoft, other.onUrgencyOffSoft, t)!,
     );
   }
 }
@@ -294,6 +304,7 @@ class MissionControlTheme {
         ? MissionControlPalette.light
         : MissionControlPalette.dark;
   }
+
   // Canonical AppThemeTokens delegates (kept for cross-platform token parity)
   static const Color bgDark = AppThemeTokens.bgDark;
   static const Color surfaceDark = AppThemeTokens.surfaceDark;
@@ -314,18 +325,21 @@ class MissionControlTheme {
   // Stitch semantic surface & border tokens (project 9548209150740247586)
   static const Color canvas = bgDark; // #0A0D14
   static const Color surface = surfaceDark; // #121824
-  static const Color surfaceCardStitch = AppThemeTokens.bgSurfaceCard; // #161E2E
+  static const Color surfaceCardStitch =
+      AppThemeTokens.bgSurfaceCard; // #161E2E
   static const Color surfaceElevated = surfaceCard; // #1A2333
   static const Color shadeBg = AppThemeTokens.bgShade; // #111318
   static const Color shadeCard = AppThemeTokens.bgShadeCard; // #1E222B
 
-  static const Color borderHairline = AppThemeTokens.bgBorderHairline; // #1F293D
+  static const Color borderHairline =
+      AppThemeTokens.bgBorderHairline; // #1F293D
   static const Color borderStrong = borderDark; // #26334A
 
   // Stitch semantic text tokens
   static const Color textPrimary = textMain; // #F1F5F9
   static const Color textSecondary = textMuted; // #94A3B8
-  static const Color textSubtle = textDim; // #7F8EA3 (WCAG AA >= 4.5:1 on all dark surfaces)
+  static const Color textSubtle =
+      textDim; // #7F8EA3 (WCAG AA >= 4.5:1 on all dark surfaces)
 
   // Stitch primary & healthy semantic tokens
   static const Color primary = accentBlue; // #3B82F6
@@ -334,31 +348,42 @@ class MissionControlTheme {
 
   static const Color healthy = AppThemeTokens.accentHealthy; // #10B981
   static const Color healthySoft = AppThemeTokens.accentHealthySoft; // #064E3B
-  static const Color onHealthySoft = AppThemeTokens.accentHealthySoftFg; // #6EE7B7
+  static const Color onHealthySoft =
+      AppThemeTokens.accentHealthySoftFg; // #6EE7B7
 
   // Stitch urgency tier tokens (solid, soft background, on-soft foreground)
   static const Color urgencyExtreme = alertRed; // #EF4444
-  static const Color urgencyExtremeSoft = AppThemeTokens.urgencyExtremeSoft; // #450A0A
-  static const Color onUrgencyExtremeSoft = AppThemeTokens.urgencyExtremeSoftFg; // #FCA5A5
+  static const Color urgencyExtremeSoft =
+      AppThemeTokens.urgencyExtremeSoft; // #450A0A
+  static const Color onUrgencyExtremeSoft =
+      AppThemeTokens.urgencyExtremeSoftFg; // #FCA5A5
 
   static const Color urgencyHigh = AppThemeTokens.urgencyHigh; // #EA580C
-  static const Color urgencyHighSoft = AppThemeTokens.urgencyHighSoft; // #431407
-  static const Color onUrgencyHighSoft = AppThemeTokens.urgencyHighSoftFg; // #FDBA74
+  static const Color urgencyHighSoft =
+      AppThemeTokens.urgencyHighSoft; // #431407
+  static const Color onUrgencyHighSoft =
+      AppThemeTokens.urgencyHighSoftFg; // #FDBA74
 
   static const Color urgencyMedium = alertYellow; // #EAB308
-  static const Color urgencyMediumSoft = AppThemeTokens.urgencyMediumSoft; // #422006
-  static const Color onUrgencyMediumSoft = AppThemeTokens.urgencyMediumSoftFg; // #FDE047
+  static const Color urgencyMediumSoft =
+      AppThemeTokens.urgencyMediumSoft; // #422006
+  static const Color onUrgencyMediumSoft =
+      AppThemeTokens.urgencyMediumSoftFg; // #FDE047
 
   static const Color urgencyLow = accentBlue; // #3B82F6
   static const Color urgencyLowSoft = AppThemeTokens.urgencyLowSoft; // #172554
-  static const Color onUrgencyLowSoft = AppThemeTokens.urgencyLowSoftFg; // #93C5FD
+  static const Color onUrgencyLowSoft =
+      AppThemeTokens.urgencyLowSoftFg; // #93C5FD
 
   static const Color urgencySubtle = AppThemeTokens.urgencySubtle; // #64748B
-  static const Color urgencySubtleSoft = AppThemeTokens.urgencySubtleSoft; // #1E293B
-  static const Color onUrgencySubtleSoft = AppThemeTokens.urgencySubtleSoftFg; // #CBD5E1
+  static const Color urgencySubtleSoft =
+      AppThemeTokens.urgencySubtleSoft; // #1E293B
+  static const Color onUrgencySubtleSoft =
+      AppThemeTokens.urgencySubtleSoftFg; // #CBD5E1
 
   static const Color urgencyOff = AppThemeTokens.urgencyOff; // #334155
-  static const Color urgencyOffSoft = AppThemeTokens.urgencySubtleSoft; // #1E293B
+  static const Color urgencyOffSoft =
+      AppThemeTokens.urgencySubtleSoft; // #1E293B
   static const Color onUrgencyOffSoft = textSecondary; // #94A3B8
 
   static const List<String> monoFontFallback = [
@@ -654,7 +679,8 @@ class MissionControlTheme {
         color: AppThemeLightTokens.surfaceCard,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: AppThemeLightTokens.borderDark, width: 1),
+          side:
+              const BorderSide(color: AppThemeLightTokens.borderDark, width: 1),
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         ),
       ),

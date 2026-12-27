@@ -23,16 +23,21 @@ const List<IanaTimeZoneOption> curatedIanaTimeZones = [
   IanaTimeZoneOption(value: 'America/Chicago', label: 'America/Chicago (CT)'),
   IanaTimeZoneOption(value: 'America/Denver', label: 'America/Denver (MT)'),
   IanaTimeZoneOption(value: 'America/Phoenix', label: 'America/Phoenix (MST)'),
-  IanaTimeZoneOption(value: 'America/Los_Angeles', label: 'America/Los_Angeles (PT)'),
-  IanaTimeZoneOption(value: 'America/Anchorage', label: 'America/Anchorage (AKT)'),
+  IanaTimeZoneOption(
+      value: 'America/Los_Angeles', label: 'America/Los_Angeles (PT)'),
+  IanaTimeZoneOption(
+      value: 'America/Anchorage', label: 'America/Anchorage (AKT)'),
   IanaTimeZoneOption(value: 'America/Adak', label: 'America/Adak (HST/HDT)'),
-  IanaTimeZoneOption(value: 'Pacific/Honolulu', label: 'Pacific/Honolulu (HST)'),
-  IanaTimeZoneOption(value: 'America/Puerto_Rico', label: 'America/Puerto_Rico (AST)'),
+  IanaTimeZoneOption(
+      value: 'Pacific/Honolulu', label: 'Pacific/Honolulu (HST)'),
+  IanaTimeZoneOption(
+      value: 'America/Puerto_Rico', label: 'America/Puerto_Rico (AST)'),
   IanaTimeZoneOption(value: 'UTC', label: 'UTC'),
   IanaTimeZoneOption(value: 'Europe/London', label: 'Europe/London (GMT/BST)'),
   IanaTimeZoneOption(value: 'Europe/Berlin', label: 'Europe/Berlin (CET)'),
   IanaTimeZoneOption(value: 'Asia/Tokyo', label: 'Asia/Tokyo (JST)'),
-  IanaTimeZoneOption(value: 'Australia/Sydney', label: 'Australia/Sydney (AET)'),
+  IanaTimeZoneOption(
+      value: 'Australia/Sydney', label: 'Australia/Sydney (AET)'),
 ];
 
 const Map<String, String> _ianaAliases = {
@@ -157,7 +162,8 @@ String? resolveDeviceTimeZone({
     }
 
     // 3. Preserve valid-looking IANA Area/Location identifiers returned by OS.
-    if (RegExp(r'^[A-Za-z_]+/[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)?$').hasMatch(normalized)) {
+    if (RegExp(r'^[A-Za-z_]+/[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)?$')
+        .hasMatch(normalized)) {
       return normalized;
     }
 
@@ -168,7 +174,9 @@ String? resolveDeviceTimeZone({
       case 'edt':
       case 'eastern standard time':
       case 'eastern daylight time':
-        if (effectiveOffsetMinutes == null || effectiveOffsetMinutes == -300 || effectiveOffsetMinutes == -240) {
+        if (effectiveOffsetMinutes == null ||
+            effectiveOffsetMinutes == -300 ||
+            effectiveOffsetMinutes == -240) {
           return 'America/New_York';
         }
         break;
@@ -177,7 +185,9 @@ String? resolveDeviceTimeZone({
       case 'central standard time':
       case 'central daylight time':
         // Disambiguate US Central (-6/-5) from China Standard Time (+8).
-        if (effectiveOffsetMinutes == null || effectiveOffsetMinutes == -360 || effectiveOffsetMinutes == -300) {
+        if (effectiveOffsetMinutes == null ||
+            effectiveOffsetMinutes == -360 ||
+            effectiveOffsetMinutes == -300) {
           return 'America/Chicago';
         }
         break;
@@ -190,7 +200,9 @@ String? resolveDeviceTimeZone({
         if (observesDst == false) {
           return 'America/Phoenix';
         }
-        if (effectiveOffsetMinutes == null || effectiveOffsetMinutes == -420 || effectiveOffsetMinutes == -360) {
+        if (effectiveOffsetMinutes == null ||
+            effectiveOffsetMinutes == -420 ||
+            effectiveOffsetMinutes == -360) {
           return 'America/Denver';
         }
         break;
@@ -198,7 +210,9 @@ String? resolveDeviceTimeZone({
       case 'pdt':
       case 'pacific standard time':
       case 'pacific daylight time':
-        if (effectiveOffsetMinutes == null || effectiveOffsetMinutes == -480 || effectiveOffsetMinutes == -420) {
+        if (effectiveOffsetMinutes == null ||
+            effectiveOffsetMinutes == -480 ||
+            effectiveOffsetMinutes == -420) {
           return 'America/Los_Angeles';
         }
         break;

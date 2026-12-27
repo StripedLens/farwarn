@@ -66,15 +66,18 @@ class NotificationService {
   static const int groupSummaryNotificationId = 0;
 
   final AudioPlayer _audioPlayer = AudioPlayer();
-  final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
   bool _isInitialized = false;
   Timer? _autoStopTimer;
   int? _activeAlarmNotificationId;
 
   final ValueNotifier<bool> isSirenPlaying = ValueNotifier<bool>(false);
-  final ValueNotifier<ActiveAlarmEvent?> activeAlarm = ValueNotifier<ActiveAlarmEvent?>(null);
+  final ValueNotifier<ActiveAlarmEvent?> activeAlarm =
+      ValueNotifier<ActiveAlarmEvent?>(null);
   final ValueNotifier<int> openAlertsTabSignal = ValueNotifier<int>(0);
-  final ValueNotifier<PendingAlertDeepLink?> pendingAlertDeepLink = ValueNotifier<PendingAlertDeepLink?>(null);
+  final ValueNotifier<PendingAlertDeepLink?> pendingAlertDeepLink =
+      ValueNotifier<PendingAlertDeepLink?>(null);
   final ValueNotifier<int> foregroundPushRefreshSignal = ValueNotifier<int>(0);
 
   @visibleForTesting
@@ -88,9 +91,14 @@ class NotificationService {
 
   /// Builds a compact [HazardAlert] stub from FCM or local notification data tokens.
   static HazardAlert buildCompactAlertFromPushData(Map<String, dynamic> data) {
-    final alertId = data['aid']?.toString() ?? 'push-${DateTime.now().millisecondsSinceEpoch}';
-    final eventName = data['ev']?.toString() ?? data['title']?.toString() ?? 'Hazard Warning';
-    final facList = (data['facs']?.toString() ?? '').split(',').where((s) => s.isNotEmpty).toList();
+    final alertId = data['aid']?.toString() ??
+        'push-${DateTime.now().millisecondsSinceEpoch}';
+    final eventName =
+        data['ev']?.toString() ?? data['title']?.toString() ?? 'Hazard Warning';
+    final facList = (data['facs']?.toString() ?? '')
+        .split(',')
+        .where((s) => s.isNotEmpty)
+        .toList();
     final rawSrc = (data['src']?.toString() ?? '').trim();
     final rawHeadline = (data['hd']?.toString() ?? '').trim();
 
@@ -100,11 +108,14 @@ class NotificationService {
       headline: rawHeadline.isNotEmpty ? rawHeadline : data['body']?.toString(),
       severity: data['sev']?.toString() ?? 'Severe',
       effective: DateTime.now(),
-      expires: DateTime.tryParse(data['exp']?.toString() ?? '') ?? DateTime.now().add(const Duration(hours: 2)),
+      expires: DateTime.tryParse(data['exp']?.toString() ?? '') ??
+          DateTime.now().add(const Duration(hours: 2)),
       affectedFacilityIds: facList,
       sourceFeed: rawSrc.isNotEmpty ? rawSrc : 'nws',
       dispatchType: data['dtype']?.toString() ?? 'new',
-      riskCode: (data['rc']?.toString() ?? '').isNotEmpty ? data['rc'].toString() : null,
+      riskCode: (data['rc']?.toString() ?? '').isNotEmpty
+          ? data['rc'].toString()
+          : null,
     );
   }
 
@@ -116,7 +127,9 @@ class NotificationService {
     HazardAlert? fallbackAlert,
     bool openOnMap = false,
   }) {
-    final resolvedId = (alertId ?? compactData?['aid']?.toString() ?? fallbackAlert?.id ?? '').trim();
+    final resolvedId =
+        (alertId ?? compactData?['aid']?.toString() ?? fallbackAlert?.id ?? '')
+            .trim();
     if (resolvedId.isEmpty) {
       openAlertsTabSignal.value++;
       return;
@@ -164,7 +177,8 @@ class NotificationService {
         }
       } catch (_) {
         // Treat non-JSON payload as a raw alert ID.
-        queuePendingAlertDeepLink(alertId: rawPayload.trim(), openOnMap: openOnMap);
+        queuePendingAlertDeepLink(
+            alertId: rawPayload.trim(), openOnMap: openOnMap);
         return;
       }
     }
@@ -191,7 +205,8 @@ class NotificationService {
   static String channelIdForTier(AlertTierKey key, [AlertTierConfig? cfg]) {
     final c = cfg ?? AlertProfileService.instance.profile.tiers[key];
     if (c == null) return 'tier_${key.wire}_v1';
-    final snd = c.soundType == SoundSourceType.bundled ? c.soundId : c.soundType.name;
+    final snd =
+        c.soundType == SoundSourceType.bundled ? c.soundId : c.soundType.name;
     final uriHash = _shortCustomSoundHash(c.customSoundUri);
     return 'tier_${key.wire}_${c.mode.name}_${snd}_${uriHash}_${c.vibrate.name}_${c.overrideSilent ? 1 : 0}_${c.bypassDnd ? 1 : 0}';
   }
@@ -217,14 +232,16 @@ class NotificationService {
     }
 
     try {
-      const androidSettings = AndroidInitializationSettings('ic_stat_region_alerts');
+      const androidSettings =
+          AndroidInitializationSettings('ic_stat_region_alerts');
       final darwinSettings = DarwinInitializationSettings(
         requestAlertPermission: requestPermissions,
         requestBadgePermission: requestPermissions,
         requestSoundPermission: requestPermissions,
         requestCriticalPermission: requestPermissions,
       );
-      const linuxSettings = LinuxInitializationSettings(defaultActionName: 'Open notification');
+      const linuxSettings =
+          LinuxInitializationSettings(defaultActionName: 'Open notification');
 
       final initSettings = InitializationSettings(
         android: androidSettings,
@@ -236,10 +253,12 @@ class NotificationService {
       await _localNotifications.initialize(
         initSettings,
         onDidReceiveNotificationResponse: handleNotificationResponse,
-        onDidReceiveBackgroundNotificationResponse: notificationBackgroundActionHandler,
+        onDidReceiveBackgroundNotificationResponse:
+            notificationBackgroundActionHandler,
       );
 
-      final launchDetails = await _localNotifications.getNotificationAppLaunchDetails();
+      final launchDetails =
+          await _localNotifications.getNotificationAppLaunchDetails();
       if (launchDetails != null &&
           launchDetails.didNotificationLaunchApp &&
           launchDetails.notificationResponse != null) {
@@ -271,8 +290,9 @@ class NotificationService {
       return requestAndroidPermissions();
     }
     if (Platform.isIOS) {
-      final iosPlugin = _localNotifications
-          .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+      final iosPlugin =
+          _localNotifications.resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>();
       if (iosPlugin == null) return false;
       try {
         final granted = await iosPlugin.requestPermissions(
@@ -287,8 +307,9 @@ class NotificationService {
       }
     }
     if (Platform.isMacOS) {
-      final macOsPlugin = _localNotifications
-          .resolvePlatformSpecificImplementation<MacOSFlutterLocalNotificationsPlugin>();
+      final macOsPlugin =
+          _localNotifications.resolvePlatformSpecificImplementation<
+              MacOSFlutterLocalNotificationsPlugin>();
       if (macOsPlugin == null) return false;
       try {
         final granted = await macOsPlugin.requestPermissions(
@@ -308,8 +329,9 @@ class NotificationService {
   /// Requests runtime notification permission on Android 13+ (API 33+)
   Future<bool> requestAndroidPermissions() async {
     if (kIsWeb || !Platform.isAndroid) return true;
-    final androidPlugin = _localNotifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final androidPlugin =
+        _localNotifications.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin == null) return false;
     try {
       final granted = await androidPlugin.requestNotificationsPermission();
@@ -331,7 +353,12 @@ class NotificationService {
 
     // Prefer native NotificationManager channel creation so setBypassDnd(true) & custom vibration apply
     final nativeSpecs = <Map<String, dynamic>>[];
-    for (final key in [AlertTierKey.subtle, AlertTierKey.standard, AlertTierKey.urgent, AlertTierKey.critical]) {
+    for (final key in [
+      AlertTierKey.subtle,
+      AlertTierKey.standard,
+      AlertTierKey.urgent,
+      AlertTierKey.critical
+    ]) {
       final cfg = profile.tiers[key];
       if (cfg == null) continue;
       nativeSpecs.add({
@@ -339,7 +366,10 @@ class NotificationService {
         'id': channelIdForTier(key, cfg),
         'name': '${cfg.label} Alerts',
         'description': '${cfg.label} tier hazard alerts (${cfg.mode.name})',
-        'importance': (key == AlertTierKey.subtle || cfg.mode == AlertDeliveryMode.silent) ? 'low' : 'high',
+        'importance':
+            (key == AlertTierKey.subtle || cfg.mode == AlertDeliveryMode.silent)
+                ? 'low'
+                : 'high',
         'bypassDnd': cfg.bypassDnd,
         'overrideSilent': cfg.overrideSilent,
         'isAlarm': cfg.mode == AlertDeliveryMode.alarm,
@@ -349,15 +379,23 @@ class NotificationService {
         'vibrate': cfg.vibrate.name,
       });
     }
-    final syncedNatively = await NativeAlarmBridge.syncNativeChannels(nativeSpecs);
+    final syncedNatively =
+        await NativeAlarmBridge.syncNativeChannels(nativeSpecs);
     if (syncedNatively) return;
 
-    final androidPlugin = _localNotifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final androidPlugin =
+        _localNotifications.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin == null) return;
 
-    final existingChannels = await androidPlugin.getNotificationChannels() ?? const [];
-    for (final key in [AlertTierKey.subtle, AlertTierKey.standard, AlertTierKey.urgent, AlertTierKey.critical]) {
+    final existingChannels =
+        await androidPlugin.getNotificationChannels() ?? const [];
+    for (final key in [
+      AlertTierKey.subtle,
+      AlertTierKey.standard,
+      AlertTierKey.urgent,
+      AlertTierKey.critical
+    ]) {
       final cfg = profile.tiers[key];
       if (cfg == null) continue;
       final nextId = channelIdForTier(key, cfg);
@@ -371,7 +409,8 @@ class NotificationService {
           await androidPlugin.deleteNotificationChannel(oldId);
         } catch (_) {}
       }
-      final isSubtle = key == AlertTierKey.subtle || cfg.mode == AlertDeliveryMode.silent;
+      final isSubtle =
+          key == AlertTierKey.subtle || cfg.mode == AlertDeliveryMode.silent;
       final channel = AndroidNotificationChannel(
         nextId,
         '${cfg.label} Alerts',
@@ -382,9 +421,10 @@ class NotificationService {
             ? RawResourceAndroidNotificationSound(cfg.soundId)
             : null,
         enableVibration: !isSubtle && cfg.vibrate != VibratePattern.none,
-        audioAttributesUsage: (cfg.overrideSilent || cfg.mode == AlertDeliveryMode.alarm)
-            ? AudioAttributesUsage.alarm
-            : AudioAttributesUsage.notification,
+        audioAttributesUsage:
+            (cfg.overrideSilent || cfg.mode == AlertDeliveryMode.alarm)
+                ? AudioAttributesUsage.alarm
+                : AudioAttributesUsage.notification,
       );
       try {
         await androidPlugin.createNotificationChannel(channel);
@@ -397,10 +437,13 @@ class NotificationService {
     if (tier.soundType == SoundSourceType.none) return;
     try {
       await _audioPlayer.stop();
-      await _audioPlayer.setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
-      await _audioPlayer.setVolume(tier.overrideSilent ? tier.overrideVolume : 0.8);
+      await _audioPlayer
+          .setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
+      await _audioPlayer
+          .setVolume(tier.overrideSilent ? tier.overrideVolume : 0.8);
 
-      if (tier.soundType == SoundSourceType.custom && (tier.customSoundUri ?? '').isNotEmpty) {
+      if (tier.soundType == SoundSourceType.custom &&
+          (tier.customSoundUri ?? '').isNotEmpty) {
         final uri = tier.customSoundUri!;
         if (uri.startsWith('http://') || uri.startsWith('https://')) {
           await _audioPlayer.play(UrlSource(uri));
@@ -419,8 +462,9 @@ class NotificationService {
 
   /// Backwards-compatible emergency siren trigger
   Future<void> playEmergencySiren() async {
-    final critical = AlertProfileService.instance.profile.tiers[AlertTierKey.critical] ??
-        MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
+    final critical =
+        AlertProfileService.instance.profile.tiers[AlertTierKey.critical] ??
+            MobileAlertProfile.defaults().tiers[AlertTierKey.critical]!;
     await testTier(critical);
   }
 
@@ -437,7 +481,8 @@ class NotificationService {
 
     bool nativeStarted = false;
     if (!kIsWeb && Platform.isAndroid) {
-      nativeStarted = await NativeAlarmBridge.startNativeAlarm(tier: tier, loop: isAlarm);
+      nativeStarted =
+          await NativeAlarmBridge.startNativeAlarm(tier: tier, loop: isAlarm);
     } else if (!kIsWeb && Platform.isIOS && tier.overrideSilent) {
       await NativeAlarmBridge.startNativeAlarm(tier: tier, loop: isAlarm);
     }
@@ -449,7 +494,8 @@ class NotificationService {
     }
 
     _autoStopTimer?.cancel();
-    _autoStopTimer = Timer(Duration(seconds: isAlarm ? tier.alarmTimeoutSec : 5), () {
+    _autoStopTimer =
+        Timer(Duration(seconds: isAlarm ? tier.alarmTimeoutSec : 5), () {
       stopAudio();
     });
   }
@@ -495,7 +541,8 @@ class NotificationService {
             tierKey: forcedTier,
             tierConfig: forcedTier == AlertTierKey.off
                 ? null
-                : (profile.tiers[forcedTier] ?? MobileAlertProfile.defaults().tiers[forcedTier]),
+                : (profile.tiers[forcedTier] ??
+                    MobileAlertProfile.defaults().tiers[forcedTier]),
           )
         : profile.resolveForAlert(alert);
 
@@ -511,15 +558,18 @@ class NotificationService {
     }
     final tier = resolved.tierConfig!;
     final isAlarm = tier.mode == AlertDeliveryMode.alarm;
-    final isSubtle = resolved.tierKey == AlertTierKey.subtle || tier.mode == AlertDeliveryMode.silent;
+    final isSubtle = resolved.tierKey == AlertTierKey.subtle ||
+        tier.mode == AlertDeliveryMode.silent;
 
-    final groupList = (peerAlerts != null && peerAlerts.isNotEmpty) ? peerAlerts : [alert];
+    final groupList =
+        (peerAlerts != null && peerAlerts.isNotEmpty) ? peerAlerts : [alert];
     final consolidated = consolidateAlertsByHazard(groupList).first;
     final hazardKey = consolidated.hazardKey;
     final notifId = stableHazardNotificationId(hazardKey);
 
     Map<String, Facility> facById = preloadedFacilitiesById ?? const {};
-    if (preloadedFacilitiesById == null && consolidated.facilityIds.isNotEmpty) {
+    if (preloadedFacilitiesById == null &&
+        consolidated.facilityIds.isNotEmpty) {
       try {
         facById = await DatabaseService.instance.getFacilitiesByIds(
           consolidated.facilityIds.toSet(),
@@ -533,7 +583,8 @@ class NotificationService {
         .map((id) => facById[id]?.name ?? '')
         .where((name) => name.isNotEmpty)
         .toList();
-    final effectiveFacNames = facNames.isNotEmpty ? facNames : fallbackFacilityNames;
+    final effectiveFacNames =
+        facNames.isNotEmpty ? facNames : fallbackFacilityNames;
     onNotificationResolvedForTesting?.call(
       alert,
       resolved,
@@ -542,17 +593,24 @@ class NotificationService {
       facilityNames: effectiveFacNames,
     );
 
-    final isAllClear = alert.dispatchType == 'all-clear' || alert.dispatchType == 'ended';
+    final isAllClear =
+        alert.dispatchType == 'all-clear' || alert.dispatchType == 'ended';
     final cleanEventTitle = alert.event
-        .replaceFirst(RegExp(r'^(?:🚨|⚠️|🔔|⏳|🌊|🟢)?\s*(?:\[[^\]]+\]\s*)?(?:ACTIVE HAZARD:|HAZARD ALERT:)?\s*'), '')
+        .replaceFirst(
+            RegExp(
+                r'^(?:🚨|⚠️|🔔|⏳|🌊|🟢)?\s*(?:\[[^\]]+\]\s*)?(?:ACTIVE HAZARD:|HAZARD ALERT:)?\s*'),
+            '')
         .trim();
     final title = isAllClear ? 'All-Clear: $cleanEventTitle' : cleanEventTitle;
     final tierLabel = isAlarm
         ? 'CRITICAL'
         : (resolved.tierKey == AlertTierKey.urgent
             ? 'URGENT'
-            : (resolved.tierKey == AlertTierKey.standard ? 'STANDARD' : 'SUBTLE'));
-    final zonePart = consolidated.zoneCount > 1 ? ' · ${consolidated.zoneCount} Zones' : '';
+            : (resolved.tierKey == AlertTierKey.standard
+                ? 'STANDARD'
+                : 'SUBTLE'));
+    final zonePart =
+        consolidated.zoneCount > 1 ? ' · ${consolidated.zoneCount} Zones' : '';
     final subText = '$tierLabel · ${alert.sourceFeed.toUpperCase()}$zonePart';
 
     final collapsedBody = formatCollapsedBody(
@@ -567,8 +625,12 @@ class NotificationService {
     );
 
     final iconRes = resolveHazardIconResource(alert);
-    final accentColor = resolveLevelAccentColor(resolved.tierKey, alert.dispatchType);
-    final letAndroidPlaySound = !silentUpdate && !isSubtle && (fromBackground || !isAlarm) && tier.soundType != SoundSourceType.none;
+    final accentColor =
+        resolveLevelAccentColor(resolved.tierKey, alert.dispatchType);
+    final letAndroidPlaySound = !silentUpdate &&
+        !isSubtle &&
+        (fromBackground || !isAlarm) &&
+        tier.soundType != SoundSourceType.none;
 
     if (!kIsWeb && !Platform.isWindows) {
       final androidDetails = AndroidNotificationDetails(
@@ -578,7 +640,9 @@ class NotificationService {
         importance: isSubtle ? Importance.low : Importance.max,
         priority: isSubtle
             ? Priority.low
-            : (isAlarm || resolved.tierKey == AlertTierKey.urgent ? Priority.max : Priority.high),
+            : (isAlarm || resolved.tierKey == AlertTierKey.urgent
+                ? Priority.max
+                : Priority.high),
         icon: iconRes,
         color: accentColor,
         subText: subText,
@@ -587,16 +651,21 @@ class NotificationService {
         onlyAlertOnce: silentUpdate,
         fullScreenIntent: isAlarm,
         ongoing: isAlarm,
-        category: isAlarm ? AndroidNotificationCategory.alarm : AndroidNotificationCategory.event,
+        category: isAlarm
+            ? AndroidNotificationCategory.alarm
+            : AndroidNotificationCategory.event,
         audioAttributesUsage: (tier.overrideSilent || isAlarm)
             ? AudioAttributesUsage.alarm
             : AudioAttributesUsage.notification,
         playSound: letAndroidPlaySound,
-        sound: (letAndroidPlaySound && tier.soundType == SoundSourceType.bundled)
-            ? RawResourceAndroidNotificationSound(tier.soundId)
-            : null,
-        enableVibration: !silentUpdate && !isSubtle && tier.vibrate != VibratePattern.none,
-        additionalFlags: (isAlarm && fromBackground) ? Int32List.fromList([4]) : null,
+        sound:
+            (letAndroidPlaySound && tier.soundType == SoundSourceType.bundled)
+                ? RawResourceAndroidNotificationSound(tier.soundId)
+                : null,
+        enableVibration:
+            !silentUpdate && !isSubtle && tier.vibrate != VibratePattern.none,
+        additionalFlags:
+            (isAlarm && fromBackground) ? Int32List.fromList([4]) : null,
         styleInformation: BigTextStyleInformation(
           expandedBigText,
           contentTitle: title,
@@ -623,14 +692,20 @@ class NotificationService {
       final isIosCritical = tier.overrideSilent || isAlarm;
       final darwinDetails = DarwinNotificationDetails(
         presentAlert: true,
-        presentSound: !silentUpdate && !isSubtle && tier.soundType != SoundSourceType.none,
-        sound: (!isSubtle && tier.soundType == SoundSourceType.bundled) ? '${tier.soundId}.wav' : null,
+        presentSound: !silentUpdate &&
+            !isSubtle &&
+            tier.soundType != SoundSourceType.none,
+        sound: (!isSubtle && tier.soundType == SoundSourceType.bundled)
+            ? '${tier.soundId}.wav'
+            : null,
         threadIdentifier: hazardGroupKey,
         interruptionLevel: isIosCritical
             ? InterruptionLevel.critical
             : (isSubtle
                 ? InterruptionLevel.passive
-                : (tier.bypassDnd ? InterruptionLevel.timeSensitive : InterruptionLevel.active)),
+                : (tier.bypassDnd
+                    ? InterruptionLevel.timeSensitive
+                    : InterruptionLevel.active)),
       );
 
       final platformDetails = NotificationDetails(
@@ -673,7 +748,8 @@ class NotificationService {
     }
   }
 
-  Future<void> _updateGroupSummary(List<ConsolidatedHazardNotification> activeGroups) async {
+  Future<void> _updateGroupSummary(
+      List<ConsolidatedHazardNotification> activeGroups) async {
     if (kIsWeb || Platform.isWindows) return;
     try {
       if (activeGroups.length < 2) {
@@ -682,10 +758,13 @@ class NotificationService {
       }
       final lines = activeGroups
           .take(6)
-          .map((g) => '${g.primaryAlert.event} (${g.facilityIds.length} site${g.facilityIds.length == 1 ? '' : 's'})')
+          .map((g) =>
+              '${g.primaryAlert.event} (${g.facilityIds.length} site${g.facilityIds.length == 1 ? '' : 's'})')
           .toList();
-      final totalSites = activeGroups.expand((g) => g.facilityIds).toSet().length;
-      final summaryText = '${activeGroups.length} Active Hazards · $totalSites Facilit${totalSites == 1 ? 'y' : 'ies'}';
+      final totalSites =
+          activeGroups.expand((g) => g.facilityIds).toSet().length;
+      final summaryText =
+          '${activeGroups.length} Active Hazards · $totalSites Facilit${totalSites == 1 ? 'y' : 'ies'}';
 
       final androidSummary = AndroidNotificationDetails(
         channelIdForTier(AlertTierKey.subtle),
@@ -733,7 +812,8 @@ class NotificationService {
       final existing = (prefs.getStringList(key) ?? const <String>[]).toSet();
       if (alert.id.isNotEmpty) {
         existing.add(alert.id);
-        await prefs.setStringList(key, existing.toList().reversed.take(200).toList());
+        await prefs.setStringList(
+            key, existing.toList().reversed.take(200).toList());
       }
     } catch (_) {}
     if (!fromBackground) {
@@ -754,14 +834,16 @@ class NotificationService {
       final prefs = await SharedPreferences.getInstance();
       const key = 'seen_alert_ids_v1';
       final raw = prefs.getStringList(key);
-      final currentIds = alerts.map((a) => a.id).where((id) => id.isNotEmpty).toList();
+      final currentIds =
+          alerts.map((a) => a.id).where((id) => id.isNotEmpty).toList();
       if (raw == null) {
         // First-ever fetch: seed seen IDs silently so we don't spam existing alerts
         await prefs.setStringList(key, currentIds.take(200).toList());
         return;
       }
       final seen = raw.toSet();
-      final newlyArrived = alerts.where((a) => a.id.isNotEmpty && !seen.contains(a.id)).toList();
+      final newlyArrived =
+          alerts.where((a) => a.id.isNotEmpty && !seen.contains(a.id)).toList();
       if (newlyArrived.isNotEmpty) {
         final allGroups = consolidateAlertsByHazard(alerts);
         final groupsByKey = {for (final g in allGroups) g.hazardKey: g};
@@ -792,7 +874,8 @@ class NotificationService {
         Map<String, Facility> preloadedFacilities = const {};
         if (affectedFacilityIds.isNotEmpty) {
           try {
-            preloadedFacilities = await DatabaseService.instance.getFacilitiesByIds(
+            preloadedFacilities =
+                await DatabaseService.instance.getFacilitiesByIds(
               affectedFacilityIds,
             );
           } catch (_) {
@@ -809,7 +892,8 @@ class NotificationService {
         }
         await _updateGroupSummary(allGroups);
         seen.addAll(currentIds);
-        await prefs.setStringList(key, seen.toList().reversed.take(200).toList());
+        await prefs.setStringList(
+            key, seen.toList().reversed.take(200).toList());
       }
     } catch (_) {}
   }

@@ -24,8 +24,10 @@ class FacilityStore extends ChangeNotifier {
   FacilityStore({
     Future<List<Facility>> Function()? loadFacilitiesFn,
     ValueListenable<int>? catalogRevisionListenable,
-  })  : _loadFacilitiesFn = loadFacilitiesFn ?? DatabaseService.instance.getFacilities,
-        _catalogRevision = catalogRevisionListenable ?? ApiService.catalogRevision {
+  })  : _loadFacilitiesFn =
+            loadFacilitiesFn ?? DatabaseService.instance.getFacilities,
+        _catalogRevision =
+            catalogRevisionListenable ?? ApiService.catalogRevision {
     _catalogRevision.addListener(_onCatalogUpdated);
   }
 
