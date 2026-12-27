@@ -35,7 +35,7 @@ npm install
 | :--- | :--- | :--- |
 | **Cloudflare Workers (Edge)** | `npm run setup` (or [`setup.bat`](setup.bat)) | Interactive, resumable installer: `.env`, `HAZARD_KV`, secrets, cron deploy |
 | **Node.js Standalone (Local / On-Prem)** | `npm start` (or [`start.bat`](start.bat)) | Bundles UI, runs [`server/src/standalone.js`](server/src/standalone.js) on `http://localhost:8787` with SQLite |
-| **Docker Compose (Headless)** | `cp .env.example .env && docker compose up -d --build` | Node 22 Alpine container with persistent SQLite volume (`./data/`) |
+| **Docker Compose (Headless)** | `cp .env.example .env && docker compose up -d --build` | Node 26 Alpine container with persistent SQLite volume (`./data/`) |
 | **Cloudflare Re-Deploy** | `npm run deploy` (or [`deploy.bat`](deploy.bat)) | Runs `npm run verify` on a clean working tree and deploys the Worker (bump the version first with `npm run version:bump`) |
 | **Flutter Client (Android, iOS, Windows, Web)** | `cd client && flutter pub get && flutter run -d android` | Offline SQLite (mobile/Windows) & Web cache, siren alarm, SitRep export ([`client/README.md`](client/README.md)) |
 

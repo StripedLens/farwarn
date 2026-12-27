@@ -148,7 +148,7 @@ docker compose up -d --build
 # 3. View live logs
 docker compose logs -f
 ```
-The container runs a lightweight Node 22 Alpine runtime with native `node:sqlite` persistence at `./data/region_alerts.db` and automatic 5-minute background feed ingestion. `docker-compose.yml` parameterizes `PORT`, `HOST`, and `CRON_INTERVAL_MS` via `${PORT:-8787}`, `${HOST:-0.0.0.0}`, and `${CRON_INTERVAL_MS:-300000}`, so overrides in `.env` take effect automatically without editing Compose files.
+The container runs a lightweight Node 26 Alpine runtime with native `node:sqlite` persistence at `./data/region_alerts.db` and automatic 5-minute background feed ingestion. `docker-compose.yml` parameterizes `PORT`, `HOST`, and `CRON_INTERVAL_MS` via `${PORT:-8787}`, `${HOST:-0.0.0.0}`, and `${CRON_INTERVAL_MS:-300000}`, so overrides in `.env` take effect automatically without editing Compose files.
 
 ### Option C: Direct Node.js Standalone Runner
 Run directly on any server with Node.js 22.5+:
