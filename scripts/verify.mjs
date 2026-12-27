@@ -466,8 +466,467 @@ export function runBiomeChecks(rootDir = process.cwd()) {
   return { skipped: false };
 }
 
+const VALID_RULESET_ENFORCEMENTS = new Set(["active", "disabled", "evaluate"]);
+const DEFAULT_RULESET_REPO = "StripedLens/farwarn";
+
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Validates every JSON file under `.github/rulesets/` for valid JSON syntax and required
+ * GitHub Repository Ruleset fields (`name`, `target`, `enforcement`, `conditions`, `rules`).
+ *
+ * @param {string} [rootDir=process.cwd()]
+ * @param {{ requireDir?: boolean }} [options]
+ * @returns {{ skipped: boolean, templates: Array<{ file: string, name: string, target: string, enforcement: string, data: object }>, errors: string[] }}
+ */
+export function validateRulesetTemplates(rootDir = process.cwd(), { requireDir = false } = {}) {
+  const rulesetsDir = path.join(rootDir, ".github", "rulesets");
+  if (!fs.existsSync(rulesetsDir)) {
+    if (requireDir) {
+      return {
+        skipped: false,
+        templates: [],
+        errors: ["Missing .github/rulesets directory."]
+      };
+    }
+    return {
+      skipped: true,
+      templates: [],
+      errors: []
+    };
+  }
+
+  let entries;
+  try {
+    entries = fs
+      .readdirSync(rulesetsDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+      .map((entry) => entry.name)
+      .sort();
+  } catch (err) {
+    return {
+      skipped: false,
+      templates: [],
+      errors: [`Failed to read .github/rulesets directory: ${err.message}`]
+    };
+  }
+
+  if (entries.length === 0) {
+    return {
+      skipped: false,
+      templates: [],
+      errors: ["No ruleset JSON files found under .github/rulesets/."]
+    };
+  }
+
+  const templates = [];
+  const errors = [];
+  const seenNames = new Map();
+
+  for (const filename of entries) {
+    const relPath = `.github/rulesets/${filename}`;
+    const absPath = path.join(rulesetsDir, filename);
+    let parsed;
+    try {
+      const raw = fs.readFileSync(absPath, "utf-8");
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      errors.push(`${relPath}: invalid JSON syntax (${err.message})`);
+      continue;
+    }
+
+    if (!isPlainObject(parsed)) {
+      errors.push(`${relPath}: root value must be a JSON object`);
+      continue;
+    }
+
+    const fileErrors = [];
+
+    if (typeof parsed.name !== "string" || parsed.name.trim().length === 0) {
+      fileErrors.push(`${relPath}: missing or invalid required string field "name"`);
+    }
+
+    if (typeof parsed.target !== "string" || parsed.target.trim().length === 0) {
+      fileErrors.push(`${relPath}: missing or invalid required string field "target"`);
+    }
+
+    if (typeof parsed.enforcement !== "string" || !VALID_RULESET_ENFORCEMENTS.has(parsed.enforcement)) {
+      fileErrors.push(
+        `${relPath}: missing or invalid required field "enforcement" (expected one of: active, disabled, evaluate)`
+      );
+    }
+
+    if (!isPlainObject(parsed.conditions)) {
+      fileErrors.push(`${relPath}: missing or invalid required object field "conditions"`);
+    }
+
+    if (!Array.isArray(parsed.rules) || parsed.rules.length === 0) {
+      fileErrors.push(`${relPath}: missing or invalid required non-empty array field "rules"`);
+    } else {
+      for (let idx = 0; idx < parsed.rules.length; idx += 1) {
+        const rule = parsed.rules[idx];
+        if (!isPlainObject(rule) || typeof rule.type !== "string" || rule.type.trim().length === 0) {
+          fileErrors.push(`${relPath}: rules[${idx}] must be an object with a non-empty string "type"`);
+        }
+      }
+    }
+
+    if (fileErrors.length > 0) {
+      errors.push(...fileErrors);
+      continue;
+    }
+
+    const trimmedName = parsed.name.trim();
+    if (seenNames.has(trimmedName)) {
+      errors.push(
+        `${relPath}: duplicate ruleset name "${trimmedName}" (already defined in ${seenNames.get(trimmedName)})`
+      );
+      continue;
+    }
+    seenNames.set(trimmedName, relPath);
+
+    templates.push({
+      file: relPath,
+      name: trimmedName,
+      target: parsed.target.trim(),
+      enforcement: parsed.enforcement,
+      data: parsed
+    });
+  }
+
+  return {
+    skipped: false,
+    templates,
+    errors
+  };
+}
+
+/**
+ * Compares validated checked-in ruleset templates against live rulesets returned by
+ * `GET /repos/{owner}/{repo}/rulesets`, verifying every template exists with `enforcement: active`.
+ *
+ * @param {Array<{ file: string, name: string, target: string, enforcement: string }>} templates
+ * @param {Array<{ id?: number, name?: string, target?: string, enforcement?: string }>} liveRulesets
+ * @returns {{ ok: boolean, activeCount: number, missingCount: number, inactiveCount: number, results: Array<{ file: string, name: string, expectedEnforcement: string, status: "active" | "missing" | "inactive", liveEnforcement: string | null, liveId: number | null, ok: boolean }> }}
+ */
+export function evaluateRulesetDrift(templates, liveRulesets) {
+  const liveByName = new Map();
+  for (const item of Array.isArray(liveRulesets) ? liveRulesets : []) {
+    if (item && typeof item.name === "string") {
+      liveByName.set(item.name.trim(), item);
+    }
+  }
+
+  const results = [];
+  let activeCount = 0;
+  let missingCount = 0;
+  let inactiveCount = 0;
+
+  for (const template of templates) {
+    const live = liveByName.get(template.name);
+    if (!live) {
+      missingCount += 1;
+      results.push({
+        file: template.file,
+        name: template.name,
+        expectedEnforcement: "active",
+        status: "missing",
+        liveEnforcement: null,
+        liveId: null,
+        ok: false
+      });
+      continue;
+    }
+
+    const liveEnforcement = typeof live.enforcement === "string" ? live.enforcement : "unknown";
+    const liveId = typeof live.id === "number" ? live.id : null;
+    if (liveEnforcement !== "active") {
+      inactiveCount += 1;
+      results.push({
+        file: template.file,
+        name: template.name,
+        expectedEnforcement: "active",
+        status: "inactive",
+        liveEnforcement,
+        liveId,
+        ok: false
+      });
+      continue;
+    }
+
+    activeCount += 1;
+    results.push({
+      file: template.file,
+      name: template.name,
+      expectedEnforcement: "active",
+      status: "active",
+      liveEnforcement,
+      liveId,
+      ok: true
+    });
+  }
+
+  return {
+    ok: missingCount === 0 && inactiveCount === 0 && results.length > 0,
+    activeCount,
+    missingCount,
+    inactiveCount,
+    results
+  };
+}
+
+/**
+ * Formats a Markdown summary for GitHub Actions `$GITHUB_STEP_SUMMARY` and console logs,
+ * including exact one-time maintainer remediation commands when drift is detected.
+ *
+ * @param {{ repo?: string, templates?: Array<{ file: string, name: string }>, evaluation?: ReturnType<typeof evaluateRulesetDrift> | null, apiError?: string | null }} options
+ * @returns {string}
+ */
+export function formatRulesetDriftSummary({
+  repo = DEFAULT_RULESET_REPO,
+  templates = [],
+  evaluation = null,
+  apiError = null
+} = {}) {
+  const lines = ["## GitHub Repository Ruleset Drift Check", "", `- **Repository**: \`${repo}\``];
+
+  if (apiError) {
+    lines.push("- **Status**: Failed to query live GitHub rulesets (read-only API check)");
+    lines.push(`- **Error**: ${apiError}`);
+    lines.push("");
+    lines.push("### Maintainer Remediation");
+    lines.push("");
+    lines.push(
+      "Verify that GitHub Repository Rulesets are enabled for this repository (public repo or GitHub Pro/Team/Enterprise) and apply checked-in templates via **Settings → Rules → Rulesets** or the GitHub CLI:"
+    );
+    lines.push("");
+    lines.push("```bash");
+    for (const template of templates) {
+      lines.push(`gh api --method POST repos/${repo}/rulesets --input ${template.file}`);
+    }
+    lines.push("```");
+    return `${lines.join("\n")}\n`;
+  }
+
+  if (!evaluation) {
+    lines.push("- **Status**: No evaluation result available.");
+    return `${lines.join("\n")}\n`;
+  }
+
+  const statusText = evaluation.ok
+    ? `Passed (${evaluation.activeCount}/${evaluation.results.length} checked-in rulesets active)`
+    : `Drift detected (${evaluation.missingCount} missing, ${evaluation.inactiveCount} inactive)`;
+  lines.push(`- **Status**: ${statusText}`);
+  lines.push("");
+  lines.push("| Template File | Ruleset Name | Expected | Live Status | Live ID |");
+  lines.push("| :--- | :--- | :--- | :--- | ---: |");
+
+  for (const row of evaluation.results) {
+    const liveStatus =
+      row.status === "active" ? "active" : row.status === "missing" ? "MISSING" : `INACTIVE (${row.liveEnforcement})`;
+    const liveIdDisplay = row.liveId !== null ? String(row.liveId) : "-";
+    lines.push(`| \`${row.file}\` | ${row.name} | \`${row.expectedEnforcement}\` | ${liveStatus} | ${liveIdDisplay} |`);
+  }
+
+  if (!evaluation.ok) {
+    lines.push("");
+    lines.push("### Maintainer Remediation (One-Time Apply)");
+    lines.push("");
+    lines.push(
+      "This workflow runs with read-only permissions (`contents: read`) and does not store an admin write token. A repository maintainer should apply or re-enable drifted rulesets via **Settings → Rules → Rulesets** or run:"
+    );
+    lines.push("");
+    lines.push("```bash");
+    for (const row of evaluation.results) {
+      if (row.status === "missing") {
+        lines.push(`gh api --method POST repos/${repo}/rulesets --input ${row.file}`);
+      } else if (row.status === "inactive" && row.liveId !== null) {
+        lines.push(`gh api --method PUT repos/${repo}/rulesets/${row.liveId} --input ${row.file}`);
+      } else if (row.status === "inactive") {
+        lines.push(`gh api --method POST repos/${repo}/rulesets --input ${row.file}`);
+      }
+    }
+    lines.push("```");
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+function parseNextLinkHeader(linkHeader) {
+  if (!linkHeader) return null;
+  for (const part of String(linkHeader).split(",")) {
+    const match = part.match(/<([^>]+)>\s*;\s*rel="next"/i);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Fetches all live repository rulesets using read-only GitHub REST API access.
+ *
+ * @param {{ repo?: string, apiUrl?: string, token?: string, fetchImpl?: typeof fetch }} [options]
+ * @returns {Promise<Array<object>>}
+ */
+export async function fetchLiveRulesets({
+  repo = process.env.GITHUB_REPOSITORY || DEFAULT_RULESET_REPO,
+  apiUrl = process.env.GITHUB_API_URL || "https://api.github.com",
+  token = process.env.GITHUB_TOKEN || "",
+  fetchImpl = globalThis.fetch
+} = {}) {
+  const baseApiUrl = String(apiUrl || "https://api.github.com").replace(/\/+$/, "");
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "farwarn-ruleset-drift-check"
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const allRulesets = [];
+  let nextUrl = `${baseApiUrl}/repos/${repo}/rulesets?per_page=100`;
+  let pageCount = 0;
+
+  while (nextUrl && pageCount < 20) {
+    pageCount += 1;
+    const response = await fetchImpl(nextUrl, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(15000)
+    });
+
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const body = await response.json();
+        if (body && body.message) detail = `: ${body.message}`;
+      } catch {
+        // Ignore non-JSON error bodies
+      }
+      throw new Error(`GitHub API GET ${nextUrl} returned HTTP ${response.status}${detail}`);
+    }
+
+    const pageData = await response.json();
+    if (!Array.isArray(pageData)) {
+      throw new Error(`Unexpected response from GitHub rulesets API (expected JSON array)`);
+    }
+    allRulesets.push(...pageData);
+    nextUrl = parseNextLinkHeader(response.headers && response.headers.get ? response.headers.get("link") : null);
+  }
+
+  return allRulesets;
+}
+
+function writeStepSummary(markdown) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryPath) {
+    fs.appendFileSync(summaryPath, markdown, "utf-8");
+  }
+}
+
+async function runRulesetDriftCheckCli(rootDir, { warnOnly = false } = {}) {
+  const repo = process.env.GITHUB_REPOSITORY || DEFAULT_RULESET_REPO;
+  const validation = validateRulesetTemplates(rootDir, { requireDir: true });
+  if (validation.errors.length > 0) {
+    console.error("\x1b[31m✖ Ruleset template validation failed:\x1b[0m");
+    for (const err of validation.errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+
+  let liveRulesets;
+  try {
+    liveRulesets = await fetchLiveRulesets({ repo });
+  } catch (err) {
+    const summary = formatRulesetDriftSummary({
+      repo,
+      templates: validation.templates,
+      apiError: err.message
+    });
+    writeStepSummary(summary);
+    const annotationLevel = warnOnly ? "warning" : "error";
+    console.error(`::${annotationLevel}::Ruleset drift check failed to query repos/${repo}/rulesets: ${err.message}`);
+    console.error(summary);
+    if (warnOnly) {
+      console.warn(
+        "\x1b[33m⚠ Ruleset drift check encountered an API error in --warn-only mode; exiting 0 for non-blocking PR feedback.\x1b[0m"
+      );
+      return;
+    }
+    process.exit(1);
+  }
+
+  const evaluation = evaluateRulesetDrift(validation.templates, liveRulesets);
+  const summary = formatRulesetDriftSummary({
+    repo,
+    templates: validation.templates,
+    evaluation
+  });
+  writeStepSummary(summary);
+  console.log(summary);
+
+  if (!evaluation.ok) {
+    const annotationLevel = warnOnly ? "warning" : "error";
+    for (const row of evaluation.results) {
+      if (row.status === "missing") {
+        console.error(
+          `::${annotationLevel}::Checked-in ruleset "${row.name}" (${row.file}) is missing on ${repo}. Apply it with: gh api --method POST repos/${repo}/rulesets --input ${row.file}`
+        );
+      } else if (row.status === "inactive") {
+        const updateCmd =
+          row.liveId !== null
+            ? `gh api --method PUT repos/${repo}/rulesets/${row.liveId} --input ${row.file}`
+            : `gh api --method POST repos/${repo}/rulesets --input ${row.file}`;
+        console.error(
+          `::${annotationLevel}::Checked-in ruleset "${row.name}" (${row.file}) has live enforcement "${row.liveEnforcement}" instead of "active". Re-enable it with: ${updateCmd}`
+        );
+      }
+    }
+    if (warnOnly) {
+      console.warn(
+        "\x1b[33m⚠ Ruleset drift detected in --warn-only mode; exiting 0 so pull requests are not blocked prior to maintainer activation.\x1b[0m"
+      );
+      return;
+    }
+    process.exit(1);
+  }
+
+  console.log(
+    `\x1b[32m✓ Ruleset drift check passed: ${evaluation.activeCount}/${evaluation.results.length} checked-in rulesets are active on ${repo}.\x1b[0m`
+  );
+}
+
 function main() {
   const ROOT = process.cwd();
+  const cliArgs = process.argv.slice(2);
+
+  if (cliArgs.includes("--validate-rulesets")) {
+    const validation = validateRulesetTemplates(ROOT, { requireDir: true });
+    if (validation.errors.length > 0) {
+      console.error("\x1b[31m✖ Ruleset template validation failed:\x1b[0m");
+      for (const err of validation.errors) {
+        console.error(`  - ${err}`);
+      }
+      process.exit(1);
+    }
+    console.log(
+      `\x1b[32m✓ Ruleset template validation passed: ${validation.templates.length} template(s) valid under .github/rulesets/.\x1b[0m`
+    );
+    return;
+  }
+
+  if (cliArgs.includes("--check-ruleset-drift")) {
+    const warnOnly = cliArgs.includes("--warn-only");
+    runRulesetDriftCheckCli(ROOT, { warnOnly }).catch((err) => {
+      console.error(`\x1b[31m✖ Ruleset drift check failed: ${err.message}\x1b[0m`);
+      process.exit(1);
+    });
+    return;
+  }
+
   const start = Date.now();
 
   try {
@@ -506,6 +965,21 @@ function main() {
       }
       console.log(
         `\x1b[32m✓ Hygiene audit passed: ${hygiene.scannedFiles} tracked/staged files checked (0 forbidden artifacts, 0 secret patterns).\x1b[0m`
+      );
+    }
+
+    // 5b. Validate checked-in GitHub repository ruleset templates when .github/rulesets/ is present
+    const rulesetValidation = validateRulesetTemplates(ROOT);
+    if (!rulesetValidation.skipped) {
+      if (rulesetValidation.errors.length > 0) {
+        console.error("\x1b[31m✖ Ruleset template validation failed:\x1b[0m");
+        for (const err of rulesetValidation.errors) {
+          console.error(`  - ${err}`);
+        }
+        throw new Error("Ruleset template validation failed");
+      }
+      console.log(
+        `\x1b[32m✓ Ruleset template validation passed: ${rulesetValidation.templates.length} template(s) valid under .github/rulesets/.\x1b[0m`
       );
     }
 

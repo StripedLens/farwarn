@@ -1,13 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseEnvContent, loadEnvFile } from "../../scripts/env-utils.mjs";
 import { parseArgs, buildNodeTestArgs } from "../../scripts/run-tests.mjs";
-import { runBiomeChecks } from "../../scripts/verify.mjs";
+import {
+  evaluateRulesetDrift,
+  formatRulesetDriftSummary,
+  runBiomeChecks,
+  validateRulesetTemplates
+} from "../../scripts/verify.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -1705,4 +1711,217 @@ test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.to
     /wrangler\\?\.example\\?\.toml/,
     ".gitleaks.toml must not globally allowlist server/wrangler.example.toml under [allowlist].paths"
   );
+  const requiredCodeownerPaths = [
+    "/.github/CODEOWNERS",
+    "/.github/rulesets/",
+    "/.github/workflows/",
+    "/.gitleaks.toml",
+    "/.husky/",
+    "/.gitignore",
+    "/.dockerignore",
+    "/scripts/verify.mjs",
+    "/scripts/scan-secrets.mjs"
+  ];
+  for (const requiredPath of requiredCodeownerPaths) {
+    const escaped = requiredPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    assert.match(
+      codeowners,
+      new RegExp(`^${escaped}\\s+@theamazingaustin\\s*$`, "m"),
+      `CODEOWNERS must assign ${requiredPath} to @theamazingaustin`
+    );
+  }
+});
+
+test("ruleset-drift-check.yml: enforces read-only permissions, SHA-pinned actions, and drift-check triggers", () => {
+  const workflowPath = path.join(REPO_ROOT, ".github", "workflows", "ruleset-drift-check.yml");
+  assert.equal(fs.existsSync(workflowPath), true, "ruleset-drift-check.yml must exist");
+
+  const workflow = fs.readFileSync(workflowPath, "utf8");
+  assert.match(workflow, /^\s*schedule:\s*$/m, "ruleset-drift-check.yml must run on a daily schedule");
+  assert.match(workflow, /^\s*workflow_dispatch:\s*$/m, "ruleset-drift-check.yml must support workflow_dispatch");
+  assert.match(workflow, /\.github\/rulesets\/\*\*/, "ruleset-drift-check.yml must trigger on .github/rulesets/**");
+  assert.match(
+    workflow,
+    /permissions:\s*\r?\n\s+contents:\s*read/,
+    "ruleset-drift-check.yml must use read-only contents: read permissions"
+  );
+  assert.doesNotMatch(workflow, /:\s*write\b/, "ruleset-drift-check.yml must not request any write permissions");
+
+  const usesMatches = [...workflow.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
+  assert.ok(usesMatches.length >= 2, "ruleset-drift-check.yml must pin GitHub Actions");
+  for (const actionRef of usesMatches) {
+    assert.match(actionRef, /@[0-9a-f]{40}$/, `Action "${actionRef}" must be pinned to a full 40-char commit SHA`);
+  }
+
+  assert.match(workflow, /node scripts\/verify\.mjs --validate-rulesets/);
+  assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift --warn-only/);
+  assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift\s*$/m);
+});
+
+test("validateRulesetTemplates: validates repository HEAD templates and CLI --validate-rulesets mode", () => {
+  const result = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
+  assert.equal(result.skipped, false);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.templates.length, 2);
+  const names = result.templates.map((t) => t.name);
+  assert.ok(names.includes("Block stitch/pr-assets branch creation and pushes"));
+  assert.ok(names.includes("Block commits adding files under pr-assets/"));
+
+  const cliResult = runNodeScript(VERIFY_SCRIPT, REPO_ROOT, process.env, ["--validate-rulesets"]);
+  assert.equal(
+    cliResult.status,
+    0,
+    `Expected exit 0, got ${cliResult.status}\n${cliResult.stdout}\n${cliResult.stderr}`
+  );
+  assert.match(cliResult.stdout, /Ruleset template validation passed/);
+});
+
+test("validateRulesetTemplates: rejects malformed JSON, missing required fields, and duplicate names", () => {
+  const tmpDir = createTempDir("nws-rulesets-invalid-");
+  try {
+    writeFile(tmpDir, ".github/rulesets/bad-syntax.json", "{ not valid json");
+    writeFile(
+      tmpDir,
+      ".github/rulesets/missing-fields.json",
+      JSON.stringify({ name: "Incomplete", enforcement: "invalid_mode", rules: [] })
+    );
+    writeFile(
+      tmpDir,
+      ".github/rulesets/dup-a.json",
+      JSON.stringify({
+        name: "Duplicate Name",
+        target: "branch",
+        enforcement: "active",
+        conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
+        rules: [{ type: "creation" }]
+      })
+    );
+    writeFile(
+      tmpDir,
+      ".github/rulesets/dup-b.json",
+      JSON.stringify({
+        name: "Duplicate Name",
+        target: "branch",
+        enforcement: "active",
+        conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
+        rules: [{ type: "update" }]
+      })
+    );
+
+    const validation = validateRulesetTemplates(tmpDir, { requireDir: true });
+    assert.equal(validation.skipped, false);
+    assert.ok(validation.errors.some((e) => e.includes("bad-syntax.json") && e.includes("invalid JSON syntax")));
+    assert.ok(validation.errors.some((e) => e.includes("missing-fields.json") && e.includes('"target"')));
+    assert.ok(validation.errors.some((e) => e.includes("missing-fields.json") && e.includes('"enforcement"')));
+    assert.ok(validation.errors.some((e) => e.includes("missing-fields.json") && e.includes('"conditions"')));
+    assert.ok(validation.errors.some((e) => e.includes("missing-fields.json") && e.includes('"rules"')));
+    assert.ok(validation.errors.some((e) => e.includes("dup-b.json") && e.includes("duplicate ruleset name")));
+
+    const cliResult = runNodeScript(VERIFY_SCRIPT, tmpDir, process.env, ["--validate-rulesets"]);
+    assert.equal(cliResult.status, 1);
+    assert.match(cliResult.stderr, /Ruleset template validation failed/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and report remediation when drifted", () => {
+  const { templates } = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
+
+  const allActive = evaluateRulesetDrift(templates, [
+    { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
+    { id: 30581999, name: "Block commits adding files under pr-assets/", enforcement: "active" }
+  ]);
+  assert.equal(allActive.ok, true);
+  assert.equal(allActive.activeCount, 2);
+  assert.equal(allActive.missingCount, 0);
+  assert.equal(allActive.inactiveCount, 0);
+  const passingSummary = formatRulesetDriftSummary({
+    repo: "StripedLens/farwarn",
+    templates,
+    evaluation: allActive
+  });
+  assert.match(passingSummary, /Passed \(2\/2 checked-in rulesets active\)/);
+  assert.doesNotMatch(passingSummary, /Maintainer Remediation/);
+
+  const drifted = evaluateRulesetDrift(templates, [
+    { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "disabled" }
+  ]);
+  assert.equal(drifted.ok, false);
+  assert.equal(drifted.activeCount, 0);
+  assert.equal(drifted.missingCount, 1);
+  assert.equal(drifted.inactiveCount, 1);
+
+  const driftedSummary = formatRulesetDriftSummary({
+    repo: "StripedLens/farwarn",
+    templates,
+    evaluation: drifted
+  });
+  assert.match(driftedSummary, /Drift detected \(1 missing, 1 inactive\)/);
+  assert.match(
+    driftedSummary,
+    /gh api --method POST repos\/StripedLens\/farwarn\/rulesets --input \.github\/rulesets\/block-pr-assets-paths\.json/
+  );
+  assert.match(
+    driftedSummary,
+    /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581897 --input \.github\/rulesets\/block-pr-assets\.json/
+  );
+});
+
+test("verify.mjs --check-ruleset-drift: fails strictly by default and warns without failing under --warn-only", async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url?.startsWith("/repos/StripedLens/farwarn/rulesets")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify([
+          { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" }
+        ])
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const runAsync = (args) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [VERIFY_SCRIPT, ...args], {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          GITHUB_REPOSITORY: "StripedLens/farwarn",
+          GITHUB_API_URL: baseUrl,
+          GITHUB_TOKEN: "test-readonly-token",
+          GITHUB_STEP_SUMMARY: ""
+        },
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+      });
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ status: code, stdout, stderr }));
+    });
+
+  try {
+    const strictResult = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(strictResult.status, 1);
+    assert.match(strictResult.stderr, /::error::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
+
+    const warnOnlyResult = await runAsync(["--check-ruleset-drift", "--warn-only"]);
+    assert.equal(warnOnlyResult.status, 0);
+    assert.match(warnOnlyResult.stderr, /::warning::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
+    assert.match(warnOnlyResult.stdout, /Drift detected \(1 missing, 0 inactive\)/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
