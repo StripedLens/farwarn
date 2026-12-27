@@ -21,7 +21,7 @@ Run all commands from the repository root:
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm run verify` | Runs the full local verification pipeline (`scripts/verify.mjs`): Biome strict lint & format checks (`npm run lint`, `npm run format:check`), non-mutating UI sync check (`scripts/sync-ui.mjs --check`), handler, DOM ID, CSS, and outbound-fetch audits, API docs audit (`npm run audit:api-docs`), env docs parity check (`npm run check:env-docs`), repository hygiene & secret scan (`npm run lint:secrets`), all Node.js test suites (`scripts/run-tests.mjs`), and optional local `graft` rebuild if installed (skipped cleanly when `graft` is absent). |
+| `npm run verify` | Runs the full local verification pipeline (`scripts/verify.mjs`): Biome strict lint & format checks (`npm run lint`, `npm run format:check`), non-mutating UI sync check (`scripts/sync-ui.mjs --check`), handler, DOM ID, CSS, outbound-fetch, and GitHub Actions workflow timeout (`scripts/audit-workflow-timeouts.mjs`) audits, API docs audit (`npm run audit:api-docs`), env docs parity check (`npm run check:env-docs`), repository hygiene & secret scan (`npm run lint:secrets`), all Node.js test suites (`scripts/run-tests.mjs`), and optional local `graft` rebuild if installed (skipped cleanly when `graft` is absent). |
 | `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across `server/src/`, `server/tests/`, `web/src/`, `web/tests/`, `scripts/`, and `mcp/` (excluding generated `web/app.js` and `server/src/ui.js`). |
 | `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode; exits non-zero on formatting drift. |
 | `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts (`*.tmp`, `client/android/local.properties`, `server/wrangler.toml`, `.env`, `.dev.vars`, keystores, etc.). |
@@ -71,7 +71,7 @@ npm test
 npx --workspace server wrangler deploy --dry-run --config wrangler.example.toml
 ```
 
-For full local pre-push verification beyond `.github/workflows/ci.yml` — including Biome strict lint/format checks (`npm run lint`, `npm run format:check`), secret scanning (`npm run lint:secrets`), UI/DOM/CSS/outbound-fetch audits, API docs audit (`npm run audit:api-docs`), and env docs parity (`npm run check:env-docs`) — run from the repository root:
+For full local pre-push verification beyond `.github/workflows/ci.yml` — including Biome strict lint/format checks (`npm run lint`, `npm run format:check`), secret scanning (`npm run lint:secrets`), UI/DOM/CSS/outbound-fetch/workflow-timeout audits, API docs audit (`npm run audit:api-docs`), and env docs parity (`npm run check:env-docs`) — run from the repository root:
 
 ```bash
 npm run verify
@@ -108,4 +108,4 @@ docker build -t nws-mission-control-alerts:ci .
 
 - **Generated UI files**: Do **not** edit `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, or `server/src/ui.js` directly. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html`, then run `npm run build:ui` and commit the regenerated outputs.
 - **Strict checks**: Do not disable lint rules in `client/analysis_options.yaml`, suppress analyzer warnings, or skip tests to make CI pass. Run `npm run verify` locally (which includes Biome checks and `npm run lint:secrets`) in addition to the `.github/workflows/ci.yml` parity steps.
-- **Workflows**: Keep `.github/workflows/ci.yml` free of top-level `paths` filters so both `server-and-web` and `flutter-client` status checks always report on pull requests.
+- **Workflows**: Keep `.github/workflows/ci.yml` free of top-level `paths` filters so both `server-and-web` and `flutter-client` status checks always report on pull requests, and ensure every job in `.github/workflows/*.yml` declares an explicit integer `timeout-minutes` value (<= 60 minutes, enforced by `scripts/audit-workflow-timeouts.mjs` via `npm run verify`).

@@ -24,6 +24,7 @@ jobs:
   pr-media-guardrail:
     name: Block Git PR Media & Verify Repo Hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Reject stitch/pr-assets branch
         run: |
@@ -77,6 +78,7 @@ jobs:
   pr-verification-media:
     name: Publish Ephemeral PR Verification Media
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: pr-media-guardrail
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     permissions:

@@ -15,12 +15,14 @@ import {
   auditHandlers
 } from "../../scripts/audit-handlers.mjs";
 import { auditOutboundFetch } from "../../scripts/audit-outbound-fetch.mjs";
+import { auditWorkflowTimeouts, parseWorkflowJobs } from "../../scripts/audit-workflow-timeouts.mjs";
 import { auditContractParity } from "../../scripts/audit-api-docs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const AUDIT_HANDLERS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-handlers.mjs");
 const AUDIT_OUTBOUND_FETCH_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-outbound-fetch.mjs");
+const AUDIT_WORKFLOW_TIMEOUTS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-workflow-timeouts.mjs");
 const AUDIT_API_DOCS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-api-docs.mjs");
 
 function createTempDir(prefix) {
@@ -578,4 +580,117 @@ test("auditContractParity: catches GET /api/alerts and Part 4 isolate-memory LRU
     cacheConstIssues.some((msg) => msg.includes("Part 4") && msg.includes("512 entries") && msg.includes("30s TTL")),
     `Expected Part 4 cache constant mismatch, got: ${JSON.stringify(cacheConstIssues)}`
   );
+});
+
+test("auditWorkflowTimeouts: passes on repository HEAD (5 workflows, 9 jobs) and secret-scan.yml bounds curl", () => {
+  const repoResult = auditWorkflowTimeouts(REPO_ROOT);
+  assert.equal(repoResult.ok, true, `Unexpected violations: ${JSON.stringify(repoResult.violations)}`);
+  assert.equal(repoResult.scannedFiles, 5);
+  assert.equal(repoResult.totalJobs, 9);
+  assert.deepEqual(repoResult.violations, []);
+
+  const cli = spawnSync(process.execPath, [AUDIT_WORKFLOW_TIMEOUTS_SCRIPT], {
+    cwd: REPO_ROOT,
+    encoding: "utf8"
+  });
+  assert.equal(cli.status, 0, `Expected exit 0, got ${cli.status}\n${cli.stdout}\n${cli.stderr}`);
+  assert.match(cli.stdout, /Workflow timeout audit passed: 5 workflow file\(s\), 9 job\(s\) checked/);
+
+  const secretScan = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "secret-scan.yml"), "utf8");
+  assert.match(secretScan, /curl\s+-fsSL\s+--connect-timeout\s+15\s+--max-time\s+60\b/);
+});
+
+test("auditWorkflowTimeouts: rejects missing, excessive (>60), non-integer, and step-only timeout-minutes while ignoring block scalars", () => {
+  const tmpDir = createTempDir("nws-audit-workflow-timeouts-");
+  try {
+    writeFile(
+      tmpDir,
+      ".github/workflows/good.yml",
+      [
+        "name: Good",
+        "on: push",
+        "jobs:",
+        "  build:",
+        "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 15 # generous headroom",
+        "    steps:",
+        "      - name: Print fake job YAML",
+        "        run: |",
+        "          jobs:",
+        "            fake-job:",
+        "              runs-on: ubuntu-latest",
+        "          timeout-minutes: 999",
+        "  deploy:",
+        "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 60",
+        "    steps:",
+        "      - run: echo ok"
+      ].join("\n") + "\n"
+    );
+
+    const cleanResult = auditWorkflowTimeouts(tmpDir);
+    assert.equal(cleanResult.ok, true, `Expected clean fixture to pass: ${JSON.stringify(cleanResult.violations)}`);
+    assert.equal(cleanResult.totalJobs, 2);
+
+    // Step-level timeout-minutes must NOT satisfy job-level timeout-minutes
+    writeFile(
+      tmpDir,
+      ".github/workflows/bad.yml",
+      [
+        "name: Bad",
+        "on: pull_request",
+        "jobs:",
+        "  missing-timeout:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - name: Step timeout only",
+        "        timeout-minutes: 5",
+        "        run: echo hi",
+        "  too-high:",
+        "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 61",
+        "    steps:",
+        "      - run: echo hi",
+        "  non-integer:",
+        "    runs-on: ubuntu-latest",
+        '    timeout-minutes: "10"',
+        "    steps:",
+        "      - run: echo hi"
+      ].join("\n") + "\n"
+    );
+
+    const parsedBad = parseWorkflowJobs(fs.readFileSync(path.join(tmpDir, ".github/workflows/bad.yml"), "utf8"));
+    assert.deepEqual(
+      parsedBad.map((j) => j.name),
+      ["missing-timeout", "too-high", "non-integer"]
+    );
+
+    const badResult = auditWorkflowTimeouts(tmpDir);
+    assert.equal(badResult.ok, false);
+    assert.equal(badResult.violations.length, 3);
+    assert.ok(
+      badResult.violations.some((v) => v.job === "missing-timeout" && v.reason.includes("missing explicit")),
+      `Expected missing-timeout violation: ${JSON.stringify(badResult.violations)}`
+    );
+    assert.ok(
+      badResult.violations.some((v) => v.job === "too-high" && v.reason.includes("exceeds the repository cap of 60")),
+      `Expected too-high violation: ${JSON.stringify(badResult.violations)}`
+    );
+    assert.ok(
+      badResult.violations.some((v) => v.job === "non-integer" && v.reason.includes("invalid")),
+      `Expected non-integer violation: ${JSON.stringify(badResult.violations)}`
+    );
+
+    const cliFail = spawnSync(process.execPath, [AUDIT_WORKFLOW_TIMEOUTS_SCRIPT], {
+      cwd: tmpDir,
+      encoding: "utf8"
+    });
+    assert.equal(cliFail.status, 1, `Expected exit 1, got ${cliFail.status}\n${cliFail.stdout}\n${cliFail.stderr}`);
+    assert.match(cliFail.stderr, /\.github\/workflows\/bad\.yml/);
+    assert.match(cliFail.stderr, /missing-timeout/);
+    assert.match(cliFail.stderr, /too-high/);
+    assert.match(cliFail.stderr, /non-integer/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
