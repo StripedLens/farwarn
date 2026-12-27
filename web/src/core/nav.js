@@ -17,6 +17,127 @@ import { createAuthFetchWrapper } from "../auth/interceptor.js";
 import { initModalController } from "./modal.js";
 import { createManagedInterval } from "./polling.js";
 
+export const MOBILE_NAV_BREAKPOINT = 900;
+let mobileNavDrawerOpen = false;
+let mobileNavEscapeBound = false;
+
+export function isMobileNavViewport() {
+  return typeof window !== "undefined" && window.innerWidth <= MOBILE_NAV_BREAKPOINT;
+}
+
+export function getActiveViewId() {
+  if (typeof document === "undefined") return "view-map";
+  const currentActivePanel = document.querySelector(".view-panel.active");
+  return currentActivePanel ? currentActivePanel.id : "view-map";
+}
+
+function setAttr(el, name, value) {
+  if (el && typeof el.setAttribute === "function") {
+    el.setAttribute(name, value);
+  }
+}
+
+export function syncHeaderMenuButton(activeView = getActiveViewId()) {
+  if (typeof document === "undefined") return;
+  const btn = document.getElementById("btn-toggle-layer-dock");
+  if (!btn) return;
+
+  if (isMobileNavViewport()) {
+    btn.hidden = false;
+    if (btn.style) btn.style.display = "";
+    setAttr(btn, "aria-controls", "mobile-nav-drawer");
+    setAttr(btn, "aria-expanded", mobileNavDrawerOpen ? "true" : "false");
+    const label = mobileNavDrawerOpen ? "Close navigation menu" : "Open navigation menu";
+    setAttr(btn, "aria-label", label);
+    setAttr(btn, "title", label);
+    return;
+  }
+
+  const isMapView = activeView === "view-map";
+  btn.hidden = !isMapView;
+  if (btn.style) btn.style.display = isMapView ? "" : "none";
+  setAttr(btn, "aria-controls", "map-layer-dock");
+  setAttr(btn, "aria-expanded", state.layerDockMode === "drawer" ? "true" : "false");
+  setAttr(btn, "aria-label", "Toggle Map Layers Sidebar");
+  setAttr(btn, "title", "Toggle Map Layers Sidebar");
+}
+
+export function setMobileNavDrawerOpen(nextOpen, { restoreFocus = false } = {}) {
+  if (typeof document === "undefined") return;
+  const drawer = document.getElementById("mobile-nav-drawer");
+  const backdrop = document.getElementById("mobile-nav-backdrop");
+  const shouldOpen = Boolean(nextOpen) && isMobileNavViewport();
+  mobileNavDrawerOpen = shouldOpen;
+
+  if (shouldOpen && typeof window !== "undefined" && typeof window.toggleMobileLayerSheet === "function") {
+    window.toggleMobileLayerSheet(false);
+  }
+
+  if (drawer) {
+    drawer.classList?.toggle("open", shouldOpen);
+    setAttr(drawer, "aria-hidden", shouldOpen ? "false" : "true");
+  }
+  if (backdrop) {
+    backdrop.classList?.toggle("open", shouldOpen);
+    setAttr(backdrop, "aria-hidden", shouldOpen ? "false" : "true");
+  }
+
+  syncHeaderMenuButton();
+
+  if (shouldOpen && drawer) {
+    const closeBtn = document.getElementById("btn-close-mobile-nav-drawer");
+    const focusTarget = closeBtn || drawer.querySelector(".mobile-nav-item.active") || drawer;
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      try {
+        focusTarget.focus();
+      } catch (_) {}
+    }
+  } else if (!shouldOpen && restoreFocus) {
+    const menuBtn = document.getElementById("btn-toggle-layer-dock");
+    if (menuBtn && typeof menuBtn.focus === "function") {
+      try {
+        menuBtn.focus();
+      } catch (_) {}
+    }
+  }
+}
+
+export function closeMobileNavDrawer(options = {}) {
+  setMobileNavDrawerOpen(false, options);
+}
+
+export function toggleMobileNavDrawer(forceState) {
+  const next = forceState !== undefined ? Boolean(forceState) : !mobileNavDrawerOpen;
+  setMobileNavDrawerOpen(next, { restoreFocus: !next });
+}
+
+export function toggleHeaderMenu() {
+  if (isMobileNavViewport()) {
+    toggleMobileNavDrawer();
+    return;
+  }
+  if (typeof window !== "undefined" && typeof window.toggleLayerDockMode === "function") {
+    window.toggleLayerDockMode();
+  }
+}
+
+export function updateNavScrollCues() {
+  if (typeof document === "undefined") return;
+  const shell = document.getElementById("nav-scroll-shell");
+  const nav = document.getElementById("primary-nav");
+  if (!shell || !nav) return;
+
+  const maxScrollLeft = Math.max(0, (nav.scrollWidth || 0) - (nav.clientWidth || 0));
+  const scrollLeft = nav.scrollLeft || 0;
+  const hasOverflow = maxScrollLeft > 2;
+  const canScrollLeft = hasOverflow && scrollLeft > 2;
+  const canScrollRight = hasOverflow && scrollLeft < maxScrollLeft - 2;
+
+  shell.classList.toggle("can-scroll-left", canScrollLeft);
+  shell.classList.toggle("can-scroll-right", canScrollRight);
+  shell.classList.toggle("at-scroll-end", !canScrollRight);
+}
+
 export function activateTab(targetView, updateUrl = true, options = {}) {
   const tab = document.querySelector(`.nav-tab[data-view="${targetView}"]`);
   if (!tab) return;
@@ -43,13 +164,35 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
 
   document.querySelectorAll(".nav-tab").forEach((t) => {
     t.classList.remove("active");
+    if (typeof t.removeAttribute === "function") t.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".mobile-nav-item").forEach((item) => {
+    const isTarget = item.getAttribute?.("data-view") === targetView;
+    item.classList.toggle("active", isTarget);
+    if (isTarget) {
+      if (typeof item.setAttribute === "function") item.setAttribute("aria-current", "page");
+    } else if (typeof item.removeAttribute === "function") {
+      item.removeAttribute("aria-current");
+    }
   });
   document.querySelectorAll(".view-panel").forEach((p) => {
     p.classList.remove("active");
   });
   tab.classList.add("active");
+  if (typeof tab.setAttribute === "function") tab.setAttribute("aria-current", "page");
   const targetEl = document.getElementById(targetView);
   if (targetEl) targetEl.classList.add("active");
+
+  if (mobileNavDrawerOpen) {
+    closeMobileNavDrawer();
+  }
+  syncHeaderMenuButton(targetView);
+  if (isMobileNavViewport() && typeof tab.scrollIntoView === "function") {
+    try {
+      tab.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    } catch (_) {}
+  }
+  updateNavScrollCues();
 
   if (updateUrl) {
     const tabParam =
@@ -133,21 +276,55 @@ export function switchMobileMapView(mode) {
 
 if (typeof window !== "undefined") {
   window.switchMobileMapView = switchMobileMapView;
+  window.toggleHeaderMenu = toggleHeaderMenu;
+  window.closeMobileNavDrawer = closeMobileNavDrawer;
 }
 
 export function initNav() {
-  document.querySelectorAll(".nav-tab").forEach((tab) => {
-    tab.addEventListener("click", async () => {
-      const targetView = tab.getAttribute("data-view");
-      if (tab.classList.contains("admin-only") && (!state.currentUser || state.currentUser.role !== "admin")) {
-        showToast("Administrator role required to access this console. Please sign in.", "warning");
-        showLoginModal();
-        return;
-      }
+  const handleTabSelection = (el) => {
+    const targetView = el.getAttribute("data-view");
+    if (el.classList.contains("admin-only") && (!state.currentUser || state.currentUser.role !== "admin")) {
+      showToast("Administrator role required to access this console. Please sign in.", "warning");
+      showLoginModal();
+      return;
+    }
 
-      activateTab(targetView, true);
-    });
+    activateTab(targetView, true);
+  };
+
+  document.querySelectorAll(".nav-tab").forEach((tab) => {
+    tab.addEventListener("click", () => handleTabSelection(tab));
   });
+
+  document.querySelectorAll(".mobile-nav-item").forEach((item) => {
+    item.addEventListener("click", () => handleTabSelection(item));
+  });
+
+  const primaryNav = document.getElementById("primary-nav");
+  if (primaryNav) {
+    primaryNav.addEventListener("scroll", updateNavScrollCues, { passive: true });
+  }
+
+  if (!mobileNavEscapeBound) {
+    mobileNavEscapeBound = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && mobileNavDrawerOpen) {
+        e.preventDefault();
+        closeMobileNavDrawer({ restoreFocus: true });
+      }
+    });
+  }
+
+  window.addEventListener("resize", () => {
+    if (!isMobileNavViewport() && mobileNavDrawerOpen) {
+      closeMobileNavDrawer();
+    }
+    syncHeaderMenuButton();
+    updateNavScrollCues();
+  });
+
+  syncHeaderMenuButton();
+  updateNavScrollCues();
 
   window.addEventListener("popstate", () => {
     if (state.isFacilityGridEditMode || state.isGroupEditMode) {

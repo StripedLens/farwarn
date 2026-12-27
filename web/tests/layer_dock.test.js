@@ -657,3 +657,206 @@ test("flight panel renders 10s auto-refresh without inline handlers, toggles no-
   assert.equal(fState.matchMode, "or");
   assert.equal(matchBtn.textContent, "Match: ANY (OR)");
 });
+
+function createNavMockElement(id = "", attrs = {}) {
+  const listeners = new Map();
+  const attrMap = new Map(Object.entries(attrs));
+  return {
+    id,
+    hidden: false,
+    focused: false,
+    scrollLeft: 0,
+    clientWidth: 366,
+    scrollWidth: 460,
+    style: {},
+    classList: new MockClassList(attrs.class || ""),
+    getAttribute(k) {
+      return attrMap.has(k) ? attrMap.get(k) : null;
+    },
+    setAttribute(k, v) {
+      attrMap.set(k, String(v));
+    },
+    removeAttribute(k) {
+      attrMap.delete(k);
+    },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of listeners.get(type) || []) {
+        fn(event);
+      }
+    },
+    focus() {
+      this.focused = true;
+    },
+    querySelector() {
+      return null;
+    }
+  };
+}
+
+function setupMobileNavTestEnv(innerWidth = 390) {
+  const views = ["view-map", "view-groups", "view-users", "view-history", "view-settings"];
+  const navTabs = views.map((v, i) =>
+    createNavMockElement(`tab-${v}`, { "data-view": v, class: i === 0 ? "nav-tab active" : "nav-tab" })
+  );
+  const drawerItems = views.map((v, i) =>
+    createNavMockElement(`drawer-${v}`, {
+      "data-view": v,
+      class: i === 0 ? "mobile-nav-item active" : "mobile-nav-item"
+    })
+  );
+  const panels = views.map((v, i) => createNavMockElement(v, { class: i === 0 ? "view-panel active" : "view-panel" }));
+
+  const btnToggle = createNavMockElement("btn-toggle-layer-dock", {
+    "aria-expanded": "false",
+    "aria-controls": "map-layer-dock"
+  });
+  const drawer = createNavMockElement("mobile-nav-drawer", { "aria-hidden": "true" });
+  const backdrop = createNavMockElement("mobile-nav-backdrop", { "aria-hidden": "true" });
+  const closeBtn = createNavMockElement("btn-close-mobile-nav-drawer");
+  const navShell = createNavMockElement("nav-scroll-shell");
+  const primaryNav = createNavMockElement("primary-nav");
+
+  const byId = new Map([
+    ["btn-toggle-layer-dock", btnToggle],
+    ["mobile-nav-drawer", drawer],
+    ["mobile-nav-backdrop", backdrop],
+    ["btn-close-mobile-nav-drawer", closeBtn],
+    ["nav-scroll-shell", navShell],
+    ["primary-nav", primaryNav],
+    ...panels.map((p) => [p.id, p])
+  ]);
+
+  const docListeners = new Map();
+  let mobileLayerSheetOpenCalls = 0;
+  let desktopDockToggleCalls = 0;
+
+  globalThis.window = {
+    innerWidth,
+    innerHeight: 844,
+    location: new URL("http://127.0.0.1:8787/?tab=map"),
+    history: {
+      replaceState: () => {},
+      pushState: () => {}
+    },
+    addEventListener: () => {},
+    toggleMobileLayerSheet: (val) => {
+      if (val !== false) mobileLayerSheetOpenCalls += 1;
+    },
+    toggleLayerDockMode: () => {
+      desktopDockToggleCalls += 1;
+    }
+  };
+
+  globalThis.document = {
+    getElementById: (id) => byId.get(id) || null,
+    querySelector: (sel) => {
+      const tabMatch = sel.match(/^\.nav-tab\[data-view="([^"]+)"\]$/);
+      if (tabMatch) return navTabs.find((t) => t.getAttribute("data-view") === tabMatch[1]) || null;
+      if (sel === ".view-panel.active") return panels.find((p) => p.classList.contains("active")) || null;
+      return null;
+    },
+    querySelectorAll: (sel) => {
+      if (sel === ".nav-tab") return navTabs;
+      if (sel === ".mobile-nav-item") return drawerItems;
+      if (sel === ".view-panel") return panels;
+      return [];
+    },
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    dispatch(type, event = {}) {
+      for (const fn of docListeners.get(type) || []) {
+        fn(event);
+      }
+    }
+  };
+
+  return {
+    btnToggle,
+    drawer,
+    backdrop,
+    navShell,
+    primaryNav,
+    getMobileLayerSheetOpenCalls: () => mobileLayerSheetOpenCalls,
+    getDesktopDockToggleCalls: () => desktopDockToggleCalls
+  };
+}
+
+test("Mobile nav drawer (<=900px) toggles via #btn-toggle-layer-dock with scroll cues and desktop hides toggle off view-map", async () => {
+  const html = fs.readFileSync(path.join(ROOT, "web", "index.html"), "utf8");
+  const css = fs.readFileSync(STYLE_CSS_PATH, "utf8");
+
+  assert.ok(html.includes('id="nav-scroll-shell"'), "Expected #nav-scroll-shell wrapper");
+  assert.ok(html.includes('id="nav-scroll-cue-right"'), "Expected right scroll indicator cue");
+  assert.ok(html.includes('id="mobile-nav-drawer"'), "Expected #mobile-nav-drawer");
+  assert.ok(html.includes('id="mobile-nav-backdrop"'), "Expected #mobile-nav-backdrop");
+  assert.ok(css.includes(".nav-scroll-shell::before"), "Expected left edge fade mask in CSS");
+  assert.ok(css.includes(".nav-scroll-cue-right"), "Expected right scroll cue style in CSS");
+
+  const mobileEnv = setupMobileNavTestEnv(390);
+  const { state } = await import("../src/core/state.js");
+  state.mapInstance = null;
+  const { initNav, toggleHeaderMenu, closeMobileNavDrawer, activateTab, syncHeaderMenuButton, updateNavScrollCues } =
+    await import("../src/core/nav.js");
+
+  initNav();
+  assert.equal(mobileEnv.btnToggle.hidden, false);
+  assert.equal(mobileEnv.btnToggle.getAttribute("aria-controls"), "mobile-nav-drawer");
+  assert.equal(mobileEnv.navShell.classList.contains("can-scroll-right"), true);
+
+  toggleHeaderMenu();
+  assert.equal(mobileEnv.drawer.classList.contains("open"), true);
+  assert.equal(mobileEnv.backdrop.classList.contains("open"), true);
+  assert.equal(mobileEnv.btnToggle.getAttribute("aria-expanded"), "true");
+  assert.equal(mobileEnv.getMobileLayerSheetOpenCalls(), 0, "Header menu must not open mobile map layer sheet");
+
+  activateTab("view-settings", false);
+  assert.equal(mobileEnv.drawer.classList.contains("open"), false, "Selecting tab should close mobile nav drawer");
+  assert.equal(mobileEnv.btnToggle.hidden, false, "Header menu stays visible on mobile Settings tab");
+
+  mobileEnv.primaryNav.scrollLeft = 94;
+  updateNavScrollCues();
+  assert.equal(mobileEnv.navShell.classList.contains("can-scroll-left"), true);
+  assert.equal(mobileEnv.navShell.classList.contains("at-scroll-end"), true);
+  closeMobileNavDrawer();
+
+  // Desktop (>900px) hides #btn-toggle-layer-dock on non-map tabs
+  const desktopEnv = setupMobileNavTestEnv(1280);
+  syncHeaderMenuButton("view-map");
+  assert.equal(desktopEnv.btnToggle.hidden, false);
+  assert.equal(desktopEnv.btnToggle.style.display, "");
+  toggleHeaderMenu();
+  assert.equal(desktopEnv.getDesktopDockToggleCalls(), 1);
+
+  for (const nonMapView of ["view-groups", "view-users", "view-history", "view-settings"]) {
+    activateTab(nonMapView, false);
+    assert.equal(desktopEnv.btnToggle.hidden, true, `Desktop toggle must hide on ${nonMapView}`);
+    assert.equal(desktopEnv.btnToggle.style.display, "none");
+  }
+  activateTab("view-map", false);
+  assert.equal(desktopEnv.btnToggle.hidden, false);
+  assert.equal(desktopEnv.btnToggle.style.display, "");
+});
+
+test("Pipeline Explorer has collapsible 260px sidebar, nowrap header buttons, zero inline handlers, and byte-for-byte sync", () => {
+  const docsHtml = fs.readFileSync(path.join(ROOT, "docs", "pipeline_explorer.html"), "utf8");
+  const webHtml = fs.readFileSync(path.join(ROOT, "web", "pipeline_explorer.html"), "utf8");
+
+  assert.equal(
+    docsHtml,
+    webHtml,
+    "docs/pipeline_explorer.html and web/pipeline_explorer.html must match byte-for-byte"
+  );
+  assert.doesNotMatch(docsHtml, /\bon[a-z]+\s*=/i, "Pipeline explorer must have zero inline event handlers");
+  assert.ok(docsHtml.includes('id="btn-toggle-sidebar"'));
+  assert.ok(docsHtml.includes('id="utility-sidebar"'));
+  assert.ok(docsHtml.includes("width: 260px;"));
+  assert.ok(docsHtml.includes("white-space: nowrap;"));
+  assert.ok(docsHtml.includes("SIDEBAR_COLLAPSE_BREAKPOINT = 1280"));
+  assert.ok(docsHtml.includes("computeHorizontalFit("));
+});

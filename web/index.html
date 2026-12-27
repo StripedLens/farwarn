@@ -16,7 +16,7 @@
   <!-- Top Navigation Header -->
   <header>
     <div class="brand">
-      <button type="button" id="btn-toggle-layer-dock" class="btn-header-sidebar-toggle" data-click-action="toggleLayerDockMode" title="Toggle Map Layers Sidebar" aria-label="Toggle Map Layers Sidebar">
+      <button type="button" id="btn-toggle-layer-dock" class="btn-header-sidebar-toggle" data-click-action="toggleHeaderMenu" title="Toggle Map Layers Sidebar" aria-label="Toggle Map Layers Sidebar" aria-expanded="false" aria-controls="map-layer-dock">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
       <span class="brand-lockup" style="display:inline-flex;align-items:center;gap:8px;font-weight:800;letter-spacing:0.06em;">
@@ -29,18 +29,63 @@
       </span>
     </div>
 
-    <nav>
-      <button class="nav-tab active" data-view="view-map">🗺️ Map</button>
-      <button class="nav-tab" data-view="view-groups">📍 Locations</button>
-      <button class="nav-tab" data-view="view-users">👥 Users</button>
-      <button class="nav-tab" data-view="view-history">📜 History</button>
-      <button class="nav-tab" data-view="view-settings">⚙️ Settings</button>
-    </nav>
+    <div class="nav-scroll-shell" id="nav-scroll-shell">
+      <nav id="primary-nav" aria-label="Primary sections">
+        <button type="button" class="nav-tab active" data-view="view-map" aria-current="page">🗺️ Map</button>
+        <button type="button" class="nav-tab" data-view="view-groups">📍 Locations</button>
+        <button type="button" class="nav-tab" data-view="view-users">👥 Users</button>
+        <button type="button" class="nav-tab" data-view="view-history">📜 History</button>
+        <button type="button" class="nav-tab" data-view="view-settings">⚙️ Settings</button>
+      </nav>
+      <span class="nav-scroll-cue nav-scroll-cue-right" id="nav-scroll-cue-right" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+      </span>
+    </div>
 
     <div class="user-menu" id="user-menu">
       <span style="color: var(--text-dim);">Connecting...</span>
     </div>
   </header>
+
+  <!-- Mobile Slide-Over Navigation Drawer (<=900px) -->
+  <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" data-click-action="closeMobileNavDrawer" aria-hidden="true"></div>
+  <aside id="mobile-nav-drawer" class="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Main navigation drawer" aria-hidden="true">
+    <div class="mobile-nav-drawer-header">
+      <span class="brand-lockup" style="display:inline-flex;align-items:center;gap:10px;font-weight:800;letter-spacing:0.06em;">
+        <svg width="24" height="26" viewBox="0 0 64 72" aria-hidden="true">
+          <path d="M32 4C18 4 8 9 8 13v20c0 18 14 29 24 35V4z" fill="#C8102E"/>
+          <path d="M32 4c14 0 24 5 24 9v20c0 18-14 29-24 35V4z" fill="#9E0B22"/>
+          <path d="M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z" fill="#FFFFFF"/>
+        </svg>
+        <span>REGION ALERTS</span>
+      </span>
+      <button type="button" id="btn-close-mobile-nav-drawer" class="mobile-nav-drawer-close" data-click-action="closeMobileNavDrawer" aria-label="Close navigation menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <nav class="mobile-nav-drawer-list" aria-label="Drawer navigation">
+      <button type="button" class="mobile-nav-item active" data-view="view-map" aria-current="page">
+        <svg class="mobile-nav-item-icon mobile-nav-icon-map" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+        <span>Map</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-view="view-groups">
+        <svg class="mobile-nav-item-icon mobile-nav-icon-locations" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span>Locations</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-view="view-users">
+        <svg class="mobile-nav-item-icon mobile-nav-icon-users" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span>Users</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-view="view-history">
+        <svg class="mobile-nav-item-icon mobile-nav-icon-history" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>History</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-view="view-settings">
+        <svg class="mobile-nav-item-icon mobile-nav-icon-settings" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </aside>
 
   <!-- Main Viewports -->
   <main>

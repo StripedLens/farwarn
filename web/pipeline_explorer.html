@@ -88,13 +88,6 @@
       line-height: 1.3;
     }
 
-    .header-badges {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-
     .badge-live {
       background: rgba(16, 185, 129, 0.15);
       color: var(--accent-green);
@@ -129,7 +122,6 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
-      flex: 1 1 auto;
       min-width: 0;
       max-width: 100%;
     }
@@ -190,8 +182,87 @@
       color: #fbbf24;
     }
 
+    .workspace-shell {
+      flex: 1;
+      display: flex;
+      position: relative;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Collapsible Left Utility Sidebar */
+    .utility-sidebar {
+      width: 260px;
+      flex: 0 0 260px;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(12px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 14px;
+      overflow-y: auto;
+      z-index: 20;
+    }
+
+    .utility-sidebar.collapsed {
+      display: none;
+    }
+
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-title,
+    .sidebar-section-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .sidebar-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar-section .badge-live,
+    .sidebar-section .badge-user-control {
+      justify-content: center;
+      text-align: center;
+      white-space: normal;
+      border-radius: 6px;
+    }
+
+    .sidebar-section .search-input {
+      flex: none;
+      width: 100%;
+      max-width: none;
+    }
+
+    .sidebar-actions .btn-control {
+      width: 100%;
+      flex: none;
+      justify-content: flex-start;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 15;
+    }
+
     #viewport-container {
       flex: 1;
+      min-width: 0;
       min-height: 0;
       position: relative;
       overflow: hidden;
@@ -390,7 +461,7 @@
 
     /* Collapsible Stage Legend */
     .stage-legend-container {
-      position: fixed;
+      position: absolute;
       bottom: 16px;
       left: 16px;
       z-index: 15;
@@ -508,6 +579,20 @@
     }
 
     /* Responsive Breakpoints */
+    @media (max-width: 900px) {
+      .utility-sidebar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        box-shadow: 8px 0 28px rgba(0, 0, 0, 0.65);
+      }
+
+      .sidebar-backdrop.open {
+        display: block;
+      }
+    }
+
     @media (max-width: 1024px) {
       header {
         padding: 10px 14px;
@@ -522,11 +607,6 @@
       .controls-bar {
         width: 100%;
       }
-
-      .search-input {
-        flex: 1 1 200px;
-        max-width: none;
-      }
     }
 
     @media (max-width: 640px) {
@@ -537,11 +617,6 @@
 
       .header-brand h2 {
         font-size: 14px;
-      }
-
-      .header-badges {
-        width: 100%;
-        gap: 6px;
       }
 
       .badge-live,
@@ -555,7 +630,6 @@
       }
 
       .search-input {
-        flex: 1 1 100%;
         min-height: 44px;
         font-size: 14px;
       }
@@ -600,47 +674,68 @@
           <div class="header-subtitle">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
         </div>
       </div>
-      <div class="header-badges">
-        <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
-        <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
-      </div>
     </div>
 
     <div class="controls-bar">
       <a href="/" class="btn-control" title="Return to Region Alerts Mission Control">← Mission Control</a>
-      <input type="text" id="search-box" class="search-input" placeholder="Search endpoint, hazard, trigger...">
-      <button type="button" class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
-      <button type="button" class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
-      <button type="button" class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
+      <button type="button" class="btn-control" id="btn-toggle-sidebar" aria-expanded="false" aria-controls="utility-sidebar">☰ Controls</button>
     </div>
   </header>
 
-  <div id="viewport-container">
-    <svg id="canvas">
-      <defs id="canvas-defs"></defs>
-      <g id="transform-group">
-        <g id="edges-layer"></g>
-        <g id="nodes-layer"></g>
-      </g>
-    </svg>
-
-    <div class="stage-legend-container">
-      <div class="legend-card" id="stage-legend-popover" hidden>
-        <div class="legend-card-header">
-          <div class="legend-card-title">VISUAL STAGE & CONTROL LEGEND</div>
-          <button type="button" class="legend-close-btn" id="btn-close-legend" aria-label="Close stage legend">✕</button>
-        </div>
-        <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
-        <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
-        <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
-        <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
-        <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
-        <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+  <div class="workspace-shell">
+    <aside id="utility-sidebar" class="utility-sidebar collapsed" aria-label="Pipeline controls" aria-hidden="true">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Controls</span>
+        <button type="button" class="drawer-close" id="btn-close-sidebar" aria-label="Close controls sidebar">✕</button>
       </div>
-      <button type="button" class="legend-toggle-btn" id="btn-stage-legend" aria-expanded="false" aria-controls="stage-legend-popover">
-        <span class="legend-toggle-dot" aria-hidden="true"></span>
-        <span>Stage Legend</span>
-      </button>
+
+      <div class="sidebar-section">
+        <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
+        <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
+      </div>
+
+      <div class="sidebar-section">
+        <label class="sidebar-section-label" for="search-box">Search Pipeline</label>
+        <input type="text" id="search-box" class="search-input" placeholder="Search endpoint, hazard, trigger...">
+      </div>
+
+      <div class="sidebar-section sidebar-actions">
+        <span class="sidebar-section-label">Filters & View</span>
+        <button type="button" class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
+        <button type="button" class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
+        <button type="button" class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
+      </div>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <div id="viewport-container">
+      <svg id="canvas">
+        <defs id="canvas-defs"></defs>
+        <g id="transform-group">
+          <g id="edges-layer"></g>
+          <g id="nodes-layer"></g>
+        </g>
+      </svg>
+
+      <div class="stage-legend-container">
+        <div class="legend-card" id="stage-legend-popover" hidden>
+          <div class="legend-card-header">
+            <div class="legend-card-title">VISUAL STAGE & CONTROL LEGEND</div>
+            <button type="button" class="legend-close-btn" id="btn-close-legend" aria-label="Close stage legend">✕</button>
+          </div>
+          <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+        </div>
+        <button type="button" class="legend-toggle-btn" id="btn-stage-legend" aria-expanded="false" aria-controls="stage-legend-popover">
+          <span class="legend-toggle-dot" aria-hidden="true"></span>
+          <span>Stage Legend</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -949,11 +1044,16 @@
     const MIN_ZOOM = 0.3;
     const MAX_ZOOM = 2.5;
     const MOBILE_MIN_FIT_ZOOM = 0.48;
+    const SIDEBAR_COLLAPSE_BREAKPOINT = 1280;
 
     let scale = 0.85;
     let panX = 40;
     let panY = 20;
     let isPanning = false;
+    let didPanDrag = false;
+    let dragOriginX = 0;
+    let dragOriginY = 0;
+    let sidebarOpen = false;
     let startX = 0;
     let startY = 0;
     let userControlsOnlyFilter = false;
@@ -970,6 +1070,10 @@
     const nodesLayer = document.getElementById("nodes-layer");
     const edgesLayer = document.getElementById("edges-layer");
     const container = document.getElementById("viewport-container");
+    const utilitySidebar = document.getElementById("utility-sidebar");
+    const sidebarBackdrop = document.getElementById("sidebar-backdrop");
+    const btnToggleSidebar = document.getElementById("btn-toggle-sidebar");
+    const btnCloseSidebar = document.getElementById("btn-close-sidebar");
 
     function truncateSvgText(textEl, fullText, maxWidth) {
       textEl.textContent = fullText;
@@ -1015,6 +1119,21 @@
       };
     }
 
+    function computeHorizontalFit(availableWidth, contentWidth) {
+      return contentWidth > 0 ? availableWidth / contentWidth : 1;
+    }
+
+    function setSidebarOpen(nextOpen, { fit = true, restoreFocus = false } = {}) {
+      sidebarOpen = Boolean(nextOpen);
+      utilitySidebar?.classList.toggle("collapsed", !sidebarOpen);
+      utilitySidebar?.setAttribute("aria-hidden", String(!sidebarOpen));
+      sidebarBackdrop?.classList.toggle("open", sidebarOpen);
+      btnToggleSidebar?.setAttribute("aria-expanded", String(sidebarOpen));
+      btnToggleSidebar?.classList.toggle("active", sidebarOpen);
+      if (fit) fitToViewport();
+      if (!sidebarOpen && restoreFocus) btnToggleSidebar?.focus();
+    }
+
     function fitToViewport() {
       const cw = container.clientWidth || window.innerWidth;
       const ch = container.clientHeight || window.innerHeight;
@@ -1027,7 +1146,7 @@
       const availW = Math.max(120, cw - padX * 2);
       const availH = Math.max(120, ch - padY * 2);
 
-      const rawFitScale = Math.min(availW / bounds.width, availH / bounds.height);
+      const rawFitScale = Math.min(computeHorizontalFit(availW, bounds.width), availH / bounds.height);
       const minFitScale = isNarrow ? MOBILE_MIN_FIT_ZOOM : MIN_ZOOM;
       scale = Math.max(minFitScale, Math.min(1.0, rawFitScale));
 
@@ -1205,12 +1324,18 @@
     container.addEventListener("mousedown", (e) => {
       if (isInteractiveOverlayTarget(e.target) || e.target.closest(".node-group")) return;
       isPanning = true;
+      didPanDrag = false;
+      dragOriginX = e.clientX;
+      dragOriginY = e.clientY;
       startX = e.clientX - panX;
       startY = e.clientY - panY;
     });
 
     window.addEventListener("mousemove", (e) => {
       if (!isPanning) return;
+      if (Math.abs(e.clientX - dragOriginX) > 4 || Math.abs(e.clientY - dragOriginY) > 4) {
+        didPanDrag = true;
+      }
       panX = e.clientX - startX;
       panY = e.clientY - startY;
       updateTransform();
@@ -1218,6 +1343,16 @@
 
     window.addEventListener("mouseup", () => {
       isPanning = false;
+    });
+
+    container.addEventListener("click", (e) => {
+      if (didPanDrag) {
+        didPanDrag = false;
+        return;
+      }
+      if (sidebarOpen && !isInteractiveOverlayTarget(e.target) && !e.target.closest(".node-group")) {
+        setSidebarOpen(false);
+      }
     });
 
     container.addEventListener("wheel", (e) => {
@@ -1468,7 +1603,23 @@
     });
     document.getElementById("btn-close-legend")?.addEventListener("click", () => setLegendOpen(false));
 
-    // Initial Render
+    btnToggleSidebar?.addEventListener("click", () => setSidebarOpen(!sidebarOpen));
+    btnCloseSidebar?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
+    sidebarBackdrop?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (document.getElementById("detail-drawer")?.classList.contains("open")) {
+        e.preventDefault();
+        closeDrawer();
+      } else if (sidebarOpen) {
+        e.preventDefault();
+        setSidebarOpen(false, { restoreFocus: true });
+      }
+    });
+
+    // Initial Render (sidebar collapsed by default at 1280px and below)
+    setSidebarOpen(window.innerWidth > SIDEBAR_COLLAPSE_BREAKPOINT, { fit: false });
     renderGraph();
     requestAnimationFrame(() => fitToViewport());
   </script>
