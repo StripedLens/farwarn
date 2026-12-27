@@ -8179,11 +8179,65 @@ input[type="range"].mini-slider {
   padding: 6px 10px;
 }
 
+.shared-dialog-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shared-dialog-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .shared-dialog-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
   margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.shared-dialog-actions.is-three-way {
+  justify-content: space-between;
+}
+
+.shared-dialog-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-danger-outline {
+  background: transparent;
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.btn-danger-outline:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Diagnostics Modal Telemetry Summary Bar */
@@ -10176,12 +10230,33 @@ input[type="range"].mini-slider {
 }
 
 .s4-banner-warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   padding: 10px 14px;
   border-radius: var(--radius-lg);
   font-size: 12.5px;
   color: var(--urgency-medium-soft-fg);
   background: var(--urgency-medium-soft);
   border: 1px solid var(--accent-amber);
+}
+
+.s4-load-error-banner {
+  margin-bottom: 12px;
+}
+
+.s4-load-error-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.s4-banner-retry-btn {
+  flex-shrink: 0;
 }
 
 .s4-qh-track {

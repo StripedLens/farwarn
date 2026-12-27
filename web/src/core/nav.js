@@ -9,12 +9,14 @@ import {
   loadFacilitiesModule,
   loadUsersModule,
   loadSettingsUnifiedModule,
+  getLoadedSettingsUnifiedModule,
   loadHistoryModule
 } from "./lazy.js";
 import { loadAuthPolicyConfig } from "../admin/settings.js";
 import { showLoginModal, refreshFirebaseTokenIfPossible, handleAuthSessionExpired } from "../auth/auth.js";
 import { createAuthFetchWrapper } from "../auth/interceptor.js";
 import { initModalController } from "./modal.js";
+import { showUnsavedSettingsDialog } from "./dialogs.js";
 import { createManagedInterval } from "./polling.js";
 
 export const MOBILE_NAV_BREAKPOINT = 900;
@@ -138,6 +140,25 @@ export function updateNavScrollCues() {
   shell.classList.toggle("at-scroll-end", !canScrollRight);
 }
 
+const VIEW_LABELS = Object.freeze({
+  "view-map": "Map",
+  "view-groups": "Locations",
+  "view-users": "Users",
+  "view-history": "History",
+  "view-settings": "Settings"
+});
+
+let settingsLeavePromptActive = false;
+
+function restoreSettingsUrlHistory() {
+  if (typeof window === "undefined" || !window.history || typeof window.history.pushState !== "function") return;
+  try {
+    const u = new URL(window.location);
+    u.searchParams.set("tab", "settings");
+    window.history.pushState({}, "", u);
+  } catch (_) {}
+}
+
 export function activateTab(targetView, updateUrl = true, options = {}) {
   const tab = document.querySelector(`.nav-tab[data-view="${targetView}"]`);
   if (!tab) return;
@@ -159,6 +180,44 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
         "warning"
       );
       return;
+    }
+    if (currentView === "view-settings" && !options.skipSettingsGuard) {
+      const settingsMod = getLoadedSettingsUnifiedModule();
+      if (settingsMod?.hasUnsavedSettingsChanges?.()) {
+        if (settingsLeavePromptActive) {
+          if (options.fromPopstate) restoreSettingsUrlHistory();
+          return;
+        }
+        settingsLeavePromptActive = true;
+        const dirtySections =
+          typeof settingsMod.getDirtySettingsLabels === "function"
+            ? settingsMod.getDirtySettingsLabels()
+            : typeof settingsMod.getDirtySettingsSlices === "function"
+              ? settingsMod.getDirtySettingsSlices()
+              : [];
+        const targetLabel = VIEW_LABELS[targetView] || "another tab";
+        showUnsavedSettingsDialog({
+          dirtySections,
+          targetLabel,
+          onSave: () => settingsMod.s4SaveAll()
+        })
+          .then((outcome) => {
+            settingsLeavePromptActive = false;
+            if (outcome === "saved") {
+              activateTab(targetView, updateUrl, { ...options, skipSettingsGuard: true });
+            } else if (outcome === "discard") {
+              settingsMod.s4DiscardAll?.();
+              activateTab(targetView, updateUrl, { ...options, skipSettingsGuard: true });
+            } else if (options.fromPopstate) {
+              restoreSettingsUrlHistory();
+            }
+          })
+          .catch(() => {
+            settingsLeavePromptActive = false;
+            if (options.fromPopstate) restoreSettingsUrlHistory();
+          });
+        return;
+      }
     }
   }
 
@@ -339,15 +398,15 @@ export function initNav() {
     }
     const tabParam = new URLSearchParams(window.location.search).get("tab") || "map";
     if (tabParam === "settings" || tabParam === "config") {
-      activateTab("view-settings", false);
+      activateTab("view-settings", false, { fromPopstate: true });
     } else if (tabParam === "users") {
-      activateTab("view-users", false);
+      activateTab("view-users", false, { fromPopstate: true });
     } else if (tabParam === "history") {
-      activateTab("view-history", false);
+      activateTab("view-history", false, { fromPopstate: true });
     } else if (tabParam === "locations" || tabParam === "directory" || tabParam === "groups") {
-      activateTab("view-groups", false);
+      activateTab("view-groups", false, { fromPopstate: true });
     } else {
-      activateTab("view-map", false);
+      activateTab("view-map", false, { fromPopstate: true });
     }
   });
 

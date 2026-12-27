@@ -8,8 +8,26 @@ import { renderAlertsScreen } from "../src/admin/settings_alerts.js";
 import { renderContactsScreen } from "../src/admin/settings_contacts.js";
 import { renderDispatchersScreen } from "../src/admin/settings_dispatchers.js";
 import { renderFeedsScreen } from "../src/admin/settings_feeds.js";
-import { closeSettingsHelpPopover, openSettingsHelpPopover } from "../src/admin/settings_unified.js";
-import { load4ScreenSettings } from "../src/admin/settings_unified.js";
+import {
+  closeSettingsHelpPopover,
+  getDirtySettingsLabels,
+  getDirtySettingsSlices,
+  hasUnsavedSettingsChanges,
+  load4ScreenSettings,
+  openSettingsHelpPopover,
+  s4ClearSecret,
+  s4DiscardAll,
+  s4RetryLoadSlice,
+  s4SaveAll,
+  s4SaveSecret,
+  s4SaveSecretBatch,
+  s4SaveSesSecrets,
+  s4SwitchTab,
+  s4ToggleUserFeed
+} from "../src/admin/settings_unified.js";
+import { loadSettingsUnifiedModule } from "../src/core/lazy.js";
+import { isModalOpen } from "../src/core/modal.js";
+import { activateTab, initNav } from "../src/core/nav.js";
 import { state } from "../src/core/state.js";
 
 const SAMPLE_CATALOG = [
@@ -1054,4 +1072,650 @@ test("renderAlertsScreen includes America/Adak alongside America/Anchorage and P
   assert.ok(html.includes('<option value="America/Anchorage" >America/Anchorage (AKT)</option>'));
   assert.ok(html.includes('<option value="America/Adak" selected>America/Adak (HST/HDT)</option>'));
   assert.ok(html.includes('<option value="Pacific/Honolulu" >Pacific/Honolulu (HST)</option>'));
+});
+
+class NavGuardClassList {
+  constructor(initial = "") {
+    this._set = new Set(String(initial).split(/\s+/).filter(Boolean));
+  }
+  add(...cls) {
+    for (const c of cls) if (c) this._set.add(c);
+  }
+  remove(...cls) {
+    for (const c of cls) this._set.delete(c);
+  }
+  contains(c) {
+    return this._set.has(c);
+  }
+}
+
+class NavGuardElement {
+  constructor(tagName = "div", id = "", className = "") {
+    this.tagName = tagName.toUpperCase();
+    this.id = id;
+    this.className = className;
+    this.classList = new NavGuardClassList(className);
+    this.style = {};
+    this.attributes = new Map();
+    this.children = [];
+    this.parentNode = null;
+    this.parentElement = null;
+    this.disabled = false;
+    this.hidden = false;
+    this.value = "";
+    this._textContent = "";
+    this.innerHTML = "";
+    this._listeners = new Map();
+  }
+  get textContent() {
+    return this._textContent;
+  }
+  set textContent(v) {
+    this._textContent = String(v);
+    if (this._textContent === "") {
+      this.children = [];
+      this.innerHTML = "";
+    }
+  }
+  appendChild(child) {
+    child.parentNode = this;
+    child.parentElement = this;
+    this.children.push(child);
+    return child;
+  }
+  setAttribute(k, v) {
+    this.attributes.set(k, String(v));
+  }
+  getAttribute(k) {
+    return this.attributes.has(k) ? this.attributes.get(k) : null;
+  }
+  contains(node) {
+    if (!node) return false;
+    if (node === this) return true;
+    return this.children.some((c) => c.contains(node));
+  }
+  focus() {
+    if (globalThis.document) globalThis.document.activeElement = this;
+  }
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+    this._listeners.get(type).add(fn);
+  }
+  removeEventListener(type, fn) {
+    this._listeners.get(type)?.delete(fn);
+  }
+  dispatchEvent(evt) {
+    evt.target = evt.target || this;
+    evt.preventDefault = evt.preventDefault || (() => {});
+    const set = this._listeners.get(evt.type);
+    if (set) {
+      for (const fn of [...set]) fn(evt);
+    }
+  }
+  click() {
+    if (this.disabled) return;
+    this.dispatchEvent({ type: "click", target: this });
+  }
+  _matchesSimple(selector) {
+    const s = selector.trim();
+    if (s === ".modal-overlay") return this.classList.contains("modal-overlay");
+    if (s === ".modal-box") return this.classList.contains("modal-box");
+    if (s === ".nav-tab") return this.classList.contains("nav-tab");
+    if (s === ".view-panel") return this.classList.contains("view-panel");
+    if (s === ".view-panel.active") return this.classList.contains("view-panel") && this.classList.contains("active");
+    if (s.startsWith('.nav-tab[data-view="')) {
+      const target = s.slice('.nav-tab[data-view="'.length, -2);
+      return this.classList.contains("nav-tab") && this.getAttribute("data-view") === target;
+    }
+    if (s.startsWith("button")) return this.tagName === "BUTTON" && !this.disabled;
+    if (s.startsWith("input")) return this.tagName === "INPUT" && !this.disabled;
+    if (s.startsWith("textarea")) return this.tagName === "TEXTAREA" && !this.disabled;
+    if (s.startsWith("select")) return this.tagName === "SELECT" && !this.disabled;
+    return false;
+  }
+  querySelectorAll(selector) {
+    const parts = selector
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const out = [];
+    const walk = (node) => {
+      for (const child of node.children) {
+        if (parts.some((p) => child._matchesSimple(p))) out.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return out;
+  }
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] || null;
+  }
+}
+
+function createDeferredPromise() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function setupNavGuardDom() {
+  const byId = new Map();
+  const body = new NavGuardElement("body");
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const pushedUrls = [];
+
+  const registerTree = (el) => {
+    if (el.id) byId.set(el.id, el);
+    for (const c of el.children) registerTree(c);
+  };
+
+  const tabs = {};
+  const panels = {};
+  for (const viewId of ["view-map", "view-groups", "view-users", "view-history", "view-settings"]) {
+    const tab = new NavGuardElement("button", `tab-${viewId}`, "nav-tab");
+    tab.setAttribute("data-view", viewId);
+    const panel = new NavGuardElement("section", viewId, "view-panel");
+    body.appendChild(tab);
+    body.appendChild(panel);
+    tabs[viewId] = tab;
+    panels[viewId] = panel;
+  }
+  tabs["view-settings"].classList.add("active");
+  panels["view-settings"].classList.add("active");
+
+  const settingsRoot = new NavGuardElement("div", "settings-4screen-root");
+  panels["view-settings"].appendChild(settingsRoot);
+
+  const sharedOverlay = new NavGuardElement("div", "modal-shared-dialog", "modal-overlay shared-dialog-overlay");
+  sharedOverlay.style.display = "none";
+  const box = new NavGuardElement("div", "", "modal-box shared-dialog-box");
+  const iconEl = new NavGuardElement("span", "shared-dialog-icon", "shared-dialog-icon");
+  const titleEl = new NavGuardElement("h3", "shared-dialog-title");
+  const closeBtn = new NavGuardElement("button", "shared-dialog-close-btn", "modal-close-btn");
+  const formEl = new NavGuardElement("form", "shared-dialog-form", "modal-body shared-dialog-body");
+  const msgEl = new NavGuardElement("p", "shared-dialog-message", "shared-dialog-message");
+  const actionsEl = new NavGuardElement("div", "shared-dialog-actions", "shared-dialog-actions");
+  const cancelBtn = new NavGuardElement("button", "shared-dialog-cancel-btn", "btn-secondary");
+  const secondaryBtn = new NavGuardElement("button", "shared-dialog-secondary-btn", "btn-danger-outline");
+  const confirmBtn = new NavGuardElement("button", "shared-dialog-confirm-btn", "btn-primary");
+  formEl.appendChild(msgEl);
+  actionsEl.appendChild(cancelBtn);
+  actionsEl.appendChild(secondaryBtn);
+  actionsEl.appendChild(confirmBtn);
+  formEl.appendChild(actionsEl);
+  box.appendChild(iconEl);
+  box.appendChild(titleEl);
+  box.appendChild(closeBtn);
+  box.appendChild(formEl);
+  sharedOverlay.appendChild(box);
+  body.appendChild(sharedOverlay);
+
+  registerTree(body);
+
+  const locationObj = {
+    href: "http://127.0.0.1:8787/?tab=settings",
+    origin: "http://127.0.0.1:8787",
+    hostname: "127.0.0.1",
+    search: "?tab=settings",
+    toString() {
+      return this.href;
+    }
+  };
+
+  const doc = {
+    body,
+    activeElement: tabs["view-map"],
+    getElementById: (id) => byId.get(id) || null,
+    querySelector: (sel) => body.querySelector(sel),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    contains: (node) => body.contains(node),
+    createElement: (tag) => new NavGuardElement(tag),
+    addEventListener: (type, fn) => {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type).add(fn);
+    },
+    removeEventListener: (type, fn) => docListeners.get(type)?.delete(fn),
+    dispatchEvent: (evt) => {
+      evt.preventDefault = evt.preventDefault || (() => {});
+      for (const fn of [...(docListeners.get(evt.type) || [])]) fn(evt);
+    }
+  };
+
+  const win = {
+    location: locationObj,
+    history: {
+      pushState(_s, _t, url) {
+        const str = String(url);
+        pushedUrls.push(str);
+        locationObj.href = str;
+        locationObj.search = new URL(str).search;
+      },
+      replaceState(_s, _t, url) {
+        const str = String(url);
+        locationObj.href = str;
+        locationObj.search = new URL(str).search;
+      }
+    },
+    addEventListener: (type, fn) => {
+      if (!winListeners.has(type)) winListeners.set(type, new Set());
+      winListeners.get(type).add(fn);
+    },
+    removeEventListener: (type, fn) => winListeners.get(type)?.delete(fn),
+    dispatchEvent: (evt) => {
+      for (const fn of [...(winListeners.get(evt.type) || [])]) fn(evt);
+    }
+  };
+
+  return {
+    doc,
+    win,
+    byId,
+    tabs,
+    panels,
+    settingsRoot,
+    titleEl,
+    msgEl,
+    formEl,
+    cancelBtn,
+    secondaryBtn,
+    confirmBtn,
+    pushedUrls
+  };
+}
+
+function makeJsonRes(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json" }
+  });
+}
+
+test("load4ScreenSettings preserves dirty slices unless force=true and renders per-slice admin load error banners with Retry", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+
+  const env = setupNavGuardDom();
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "admin-token";
+  state.currentUser = { uid: "admin-1", role: "admin" };
+
+  let feedsShouldFail = true;
+  let feedsRequests = 0;
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/api/me/alerts")) {
+      return makeJsonRes({
+        alerts: { feeds: { nws: { enabled: true } } },
+        feedCatalog: [{ id: "nws", label: "NWS", cadenceMinutes: 5, defaultLevel: "urgent", categories: [] }],
+        soundCatalog: []
+      });
+    }
+    if (u.includes("/api/me/contacts")) {
+      return makeJsonRes({ contacts: { devices: [] }, dispatcherAvailability: {} });
+    }
+    if (u.includes("/api/admin/feeds")) {
+      feedsRequests += 1;
+      if (feedsShouldFail) {
+        return makeJsonRes({ error: "feeds_500", message: "Feeds store unavailable" }, 500);
+      }
+      return makeJsonRes({ feeds: { feeds: { nws: { enabled: true } } } });
+    }
+    if (u.includes("/api/admin/dispatchers")) {
+      return makeJsonRes({ dispatchers: { push: { configured: true, serviceAccount: { configured: true } } } });
+    }
+    return makeJsonRes({});
+  };
+
+  try {
+    await load4ScreenSettings({ force: true });
+    assert.equal(hasUnsavedSettingsChanges(), false);
+    assert.ok(env.settingsRoot.innerHTML.includes("Unable to load Feed Endpoints"));
+    assert.ok(env.settingsRoot.innerHTML.includes("Feeds store unavailable"));
+    assert.ok(env.settingsRoot.innerHTML.includes('data-click-action="s4RetryLoadSlice" data-action-arg="feeds"'));
+
+    s4ToggleUserFeed("nws", false);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+    assert.deepEqual(getDirtySettingsSlices(), ["alerts"]);
+    assert.deepEqual(getDirtySettingsLabels(), ["Alerts"]);
+
+    await load4ScreenSettings();
+    assert.equal(hasUnsavedSettingsChanges(), true);
+    assert.deepEqual(getDirtySettingsSlices(), ["alerts"]);
+
+    feedsShouldFail = false;
+    const prevCount = feedsRequests;
+    await s4RetryLoadSlice("feeds");
+    assert.equal(feedsRequests, prevCount + 1);
+    assert.ok(!env.settingsRoot.innerHTML.includes("Unable to load Feed Endpoints"));
+    assert.equal(hasUnsavedSettingsChanges(), true);
+
+    await load4ScreenSettings({ force: true });
+    assert.equal(hasUnsavedSettingsChanges(), false);
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
+});
+
+test("load4ScreenSettings fatal error banner includes a working Retry button that reloads settings", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+
+  const env = setupNavGuardDom();
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "user-token";
+  state.currentUser = { uid: "u-1", role: "user" };
+
+  let shouldFail = true;
+  globalThis.fetch = async (url) => {
+    if (shouldFail) {
+      return makeJsonRes({ message: "Database offline" }, 500);
+    }
+    if (String(url).includes("/api/me/alerts")) {
+      return makeJsonRes({ alerts: { feeds: {} }, feedCatalog: [], soundCatalog: [] });
+    }
+    return makeJsonRes({ contacts: { devices: [] }, dispatcherAvailability: {} });
+  };
+
+  try {
+    await load4ScreenSettings({ force: true });
+    assert.equal(env.settingsRoot.children.length, 1);
+    const banner = env.settingsRoot.children[0];
+    assert.equal(banner.className, "s4-banner-warn");
+    const retryBtn = banner.children.find((c) => c.tagName === "BUTTON");
+    assert.ok(retryBtn, "Fatal error banner must contain a Retry button");
+    assert.equal(retryBtn.textContent, "Retry");
+
+    shouldFail = false;
+    retryBtn.click();
+    assert.equal(retryBtn.disabled, true);
+    assert.equal(retryBtn.textContent, "Retrying…");
+
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(env.settingsRoot.innerHTML.includes("s4-workspace"));
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
+});
+
+test("activateTab and popstate guard unsaved settings changes with Stay, Escape, Discard & Leave, and Save & Leave", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+
+  const env = setupNavGuardDom();
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "user-token";
+  state.currentUser = { uid: "u-1", role: "user" };
+
+  let putShouldFail = false;
+  let putCount = 0;
+
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (opts.method === "PUT") {
+      putCount += 1;
+      if (putShouldFail) {
+        return makeJsonRes({ message: "Save rejected" }, 500);
+      }
+      return makeJsonRes({ success: true });
+    }
+    if (u.includes("/api/me/alerts")) {
+      return makeJsonRes({
+        alerts: { feeds: { nws: { enabled: true } } },
+        feedCatalog: [{ id: "nws", label: "NWS", cadenceMinutes: 5, defaultLevel: "urgent", categories: [] }],
+        soundCatalog: []
+      });
+    }
+    return makeJsonRes({ contacts: { devices: [] }, dispatcherAvailability: {} });
+  };
+
+  try {
+    await loadSettingsUnifiedModule();
+    initNav();
+    await load4ScreenSettings({ force: true });
+
+    s4ToggleUserFeed("nws", false);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+
+    activateTab("view-map", true);
+    assert.equal(isModalOpen("modal-shared-dialog"), true);
+    assert.equal(env.titleEl.textContent, "Unsaved Settings Changes");
+    assert.ok(env.msgEl.textContent.includes("Alerts"));
+    assert.ok(env.msgEl.textContent.includes("Map"));
+    assert.equal(env.panels["view-settings"].classList.contains("active"), true);
+
+    env.cancelBtn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(isModalOpen("modal-shared-dialog"), false);
+    assert.equal(env.panels["view-settings"].classList.contains("active"), true);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+
+    activateTab("view-map", true);
+    env.doc.dispatchEvent({ type: "keydown", key: "Escape" });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(isModalOpen("modal-shared-dialog"), false);
+    assert.equal(env.panels["view-settings"].classList.contains("active"), true);
+
+    putShouldFail = true;
+    activateTab("view-map", true);
+    env.formEl.dispatchEvent({ type: "submit" });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(putCount, 1);
+    assert.equal(env.panels["view-settings"].classList.contains("active"), true);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+
+    putShouldFail = false;
+    activateTab("view-map", true);
+    env.formEl.dispatchEvent({ type: "submit" });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(putCount, 2);
+    assert.equal(hasUnsavedSettingsChanges(), false);
+    assert.equal(env.panels["view-map"].classList.contains("active"), true);
+
+    activateTab("view-settings", true);
+    await new Promise((r) => setTimeout(r, 20));
+    s4ToggleUserFeed("nws", false);
+
+    env.win.location.search = "?tab=map";
+    env.win.location.href = "http://127.0.0.1:8787/?tab=map";
+    env.win.dispatchEvent({ type: "popstate" });
+    assert.equal(isModalOpen("modal-shared-dialog"), true);
+    env.cancelBtn.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(env.panels["view-settings"].classList.contains("active"), true);
+    assert.ok(env.pushedUrls.some((u) => u.includes("tab=settings")));
+
+    activateTab("view-map", true);
+    env.secondaryBtn.click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(hasUnsavedSettingsChanges(), false);
+    assert.equal(env.panels["view-map"].classList.contains("active"), true);
+  } finally {
+    s4DiscardAll();
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
+});
+
+test("in-flight mutation busy states disable buttons with Saving/Clearing labels and prevent duplicate requests", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+
+  const env = setupNavGuardDom();
+  const airnowInput = new NavGuardElement("input", "s4-secret-airnow");
+  airnowInput.value = "AIRNOW_KEY_123";
+  const sesKeyInput = new NavGuardElement("input", "s4-secret-ses-key");
+  sesKeyInput.value = "AKIA_123";
+  const sesSecInput = new NavGuardElement("input", "s4-secret-ses-sec");
+  sesSecInput.value = "SECRET_123";
+  const batchInput = new NavGuardElement("input", "s4-secret-telegram");
+  batchInput.value = "BOT_TOKEN_123";
+  env.byId.set("s4-secret-airnow", airnowInput);
+  env.byId.set("s4-secret-ses-key", sesKeyInput);
+  env.byId.set("s4-secret-ses-sec", sesSecInput);
+  env.byId.set("s4-secret-telegram", batchInput);
+
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "admin-token";
+  state.currentUser = { uid: "admin-1", role: "admin" };
+
+  let activePutDeferred = null;
+  let putCalls = 0;
+
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (opts.method === "PUT") {
+      putCalls += 1;
+      if (activePutDeferred) {
+        return activePutDeferred.promise;
+      }
+      return makeJsonRes({ success: true, feeds: {}, dispatchers: {} });
+    }
+    if (u.includes("/api/me/alerts")) {
+      return makeJsonRes({
+        alerts: { feeds: { nws: { enabled: true } } },
+        feedCatalog: [{ id: "nws", label: "NWS", cadenceMinutes: 5, defaultLevel: "urgent", categories: [] }],
+        soundCatalog: []
+      });
+    }
+    if (u.includes("/api/me/contacts")) {
+      return makeJsonRes({ contacts: { devices: [] }, dispatcherAvailability: {} });
+    }
+    if (u.includes("/api/admin/feeds")) {
+      return makeJsonRes({
+        feeds: { feeds: { nws: { enabled: true } }, airnow: { apiKey: { configured: false, source: null } } }
+      });
+    }
+    return makeJsonRes({
+      dispatchers: {
+        push: { configured: true, serviceAccount: { configured: true, source: "saved" } },
+        email: { enabled: true, provider: "ses", configured: false },
+        telegram: { enabled: true, configured: false, botToken: { configured: false, source: null } }
+      }
+    });
+  };
+
+  try {
+    const feedsSavingHtml = renderFeedsScreen({
+      systemFeeds: { feeds: { airnow: { enabled: true } }, airnow: { apiKey: { configured: true, source: "saved" } } },
+      catalog: [{ id: "airnow", label: "AirNow", cadenceMinutes: 60, requiresAdminConfig: true }],
+      expandedFeedConfigId: "airnow",
+      pendingMutations: new Set(["save:feed:airnow.apiKey"])
+    });
+    assert.match(feedsSavingHtml, /data-click-action="s4SaveSecret"[^>]*disabled>Saving…<\/button>/);
+    assert.match(feedsSavingHtml, /data-click-action="s4ClearSecret"[^>]*disabled>Clear<\/button>/);
+
+    const feedsClearingHtml = renderFeedsScreen({
+      systemFeeds: { feeds: { airnow: { enabled: true } }, airnow: { apiKey: { configured: true, source: "saved" } } },
+      catalog: [{ id: "airnow", label: "AirNow", cadenceMinutes: 60, requiresAdminConfig: true }],
+      expandedFeedConfigId: "airnow",
+      pendingMutations: new Set(["clear:feed:airnow.apiKey"])
+    });
+    assert.match(feedsClearingHtml, /data-click-action="s4ClearSecret"[^>]*disabled>Clearing…<\/button>/);
+
+    const dispSesSavingHtml = renderDispatchersScreen({
+      systemDispatchers: {
+        push: { configured: true, serviceAccount: { configured: true, source: "saved" } },
+        email: { enabled: true, provider: "ses", configured: false }
+      },
+      expandedDispatcherId: "email",
+      pendingMutations: new Set(["save:dispatcher:email.ses", "clear:dispatcher:push.serviceAccount"])
+    });
+    assert.match(dispSesSavingHtml, /data-click-action="s4SaveSesSecrets"[^>]*disabled>Saving…<\/button>/);
+    assert.match(dispSesSavingHtml, /data-click-action="s4ClearSecret"[^>]*disabled>Clearing…<\/button>/);
+
+    await load4ScreenSettings({ force: true });
+    s4SwitchTab("alerts");
+    s4ToggleUserFeed("nws", false);
+
+    activePutDeferred = createDeferredPromise();
+    const save1 = s4SaveAll();
+    assert.ok(env.settingsRoot.innerHTML.includes("Saving…"));
+    assert.match(env.settingsRoot.innerHTML, /data-click-action="s4SaveAll"\s+disabled/);
+    const save2 = s4SaveAll();
+    assert.equal(await save2, false);
+    assert.equal(putCalls, 1);
+    activePutDeferred.resolve(makeJsonRes({ success: true }));
+    assert.equal(await save1, true);
+
+    activePutDeferred = createDeferredPromise();
+    const sec1 = s4SaveSecret("feed", "airnow.apiKey", "s4-secret-airnow");
+    const sec2 = s4SaveSecret("feed", "airnow.apiKey", "s4-secret-airnow");
+    const clrWhileSaving = s4ClearSecret("feed", "airnow.apiKey");
+    await Promise.all([sec2, clrWhileSaving]);
+    assert.equal(putCalls, 2);
+    activePutDeferred.resolve(makeJsonRes({ feeds: { airnow: { apiKey: { configured: true, source: "saved" } } } }));
+    await sec1;
+
+    activePutDeferred = createDeferredPromise();
+    const ses1 = s4SaveSesSecrets();
+    const ses2 = s4SaveSesSecrets();
+    await ses2;
+    assert.equal(putCalls, 3);
+    activePutDeferred.resolve(
+      makeJsonRes({ dispatchers: { email: { enabled: true, provider: "ses", configured: true } } })
+    );
+    await ses1;
+
+    activePutDeferred = createDeferredPromise();
+    const batch1 = s4SaveSecretBatch("dispatcher", [{ fieldPath: "telegram.botToken", inputId: "s4-secret-telegram" }]);
+    const batch2 = s4SaveSecretBatch("dispatcher", [{ fieldPath: "telegram.botToken", inputId: "s4-secret-telegram" }]);
+    await batch2;
+    assert.equal(putCalls, 4);
+    activePutDeferred.resolve(
+      makeJsonRes({
+        dispatchers: { telegram: { configured: true, botToken: { configured: true, source: "saved" } } }
+      })
+    );
+    await batch1;
+
+    activePutDeferred = createDeferredPromise();
+    const clear1 = s4ClearSecret("dispatcher", "push.serviceAccount");
+    const clear2 = s4ClearSecret("dispatcher", "push.serviceAccount");
+    await clear2;
+    assert.equal(putCalls, 5);
+    activePutDeferred.resolve(
+      makeJsonRes({ dispatchers: { push: { configured: false, serviceAccount: { configured: false, source: null } } } })
+    );
+    await clear1;
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
 });
