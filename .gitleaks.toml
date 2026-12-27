@@ -36,6 +36,7 @@ regexes = [
   '''sk_live_1234567890''',
   '''re_secret_key_abcdef12345''',
   '''re_live_123456''',
+  '''^re_123456789\.\.\.$''',
   '''SG\.test_key_456''',
   '''tok_existing_123456''',
 ]
