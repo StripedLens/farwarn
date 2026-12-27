@@ -19,11 +19,19 @@ class MissionCatalog {
 
   factory MissionCatalog.fromJson(Map<String, dynamic> json) {
     final facilityList = (json['facilities'] as List? ?? [])
-        .map((f) => Facility.fromJson(Map<String, dynamic>.from(f as Map)))
+        .map(
+          (f) => Facility.fromJson(
+            f is Map<String, dynamic> ? f : Map<String, dynamic>.from(f as Map),
+          ),
+        )
         .toList();
 
     final groupList = (json['groups'] as List? ?? [])
-        .map((g) => FacilityGroup.fromJson(Map<String, dynamic>.from(g as Map)))
+        .map(
+          (g) => FacilityGroup.fromJson(
+            g is Map<String, dynamic> ? g : Map<String, dynamic>.from(g as Map),
+          ),
+        )
         .toList();
 
     return MissionCatalog(

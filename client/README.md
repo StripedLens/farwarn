@@ -44,7 +44,7 @@ client/lib/
 ├── theme.dart            # Shared dark Mission Control Material 3 color palette and typography tokens
 ├── models/               # Immutable domain models (alert, alert_fetch_result, alert_tier, catalog, facility, feed_status, group, notification_history, unified_settings)
 ├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
-├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, update_service.dart)
+├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, update_service.dart)
 ├── utils/                # Shared helper utilities (alert_navigation.dart, iana_timezones.dart, notification_formatter.dart, triage_helpers.dart)
 └── widgets/              # Reusable UI components (dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```
@@ -119,11 +119,12 @@ flutter analyze
 flutter test
 ```
 
-`client/test/` currently contains **18 test files**:
+`client/test/` currently contains **19 test files**:
 - `alarm_overlay_test.dart`: Full-screen alarm overlay briefing card, small-viewport overflow checks, silence/dismiss, and detail handoff.
 - `alert_store_and_deep_links_test.dart`: Central alert store freshness, telemetry unification, and deep-link navigation.
 - `alert_tier_test.dart`: 4-level alert profile models (`critical`/`urgent`/`standard`/`subtle`/`off`), per-event routing defaults, scoped resets, and slider/filter sync.
 - `api_service_transport_test.dart`: Consolidated `ApiService` HTTP transport, client lifecycle non-disposal, facility-write status/error mapping, and timeout/network exception handling.
+- `json_compute_workers_test.dart`: Top-level `compute()` catalog/alert JSON workers, pre-serialized SQLite row reuse, deterministic SHA-256 digests, and `AlertStore` O(1) digest equality.
 - `location_management_test.dart`: Mobile location management sheet, CRUD flows, and empty-state CTA.
 - `map_screen_polygons_test.dart`: GeoJSON `Polygon` / `MultiPolygon` rendering and command map framing.
 - `alert_telemetry_parity_test.dart`: Unified alert telemetry parsing, SQLite v4 -> v5 migration, timezone formatting, tornado verification badges, stale-feed caveats, and collapsible Recent All-Clear Resolutions.

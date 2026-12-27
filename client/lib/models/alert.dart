@@ -24,6 +24,10 @@ class HazardAlert {
   final bool isBasinWide;
   final bool feedStale;
   final int? feedUnreachableMins;
+  final String? geometryJson;
+  final String? telemetryJson;
+  final String? geometryDigest;
+  final String? telemetryDigest;
 
   const HazardAlert({
     required this.id,
@@ -46,6 +50,10 @@ class HazardAlert {
     this.isBasinWide = false,
     this.feedStale = false,
     this.feedUnreachableMins,
+    this.geometryJson,
+    this.telemetryJson,
+    this.geometryDigest,
+    this.telemetryDigest,
   });
 
   bool get isExtreme => severity.toLowerCase() == 'extreme';
@@ -216,8 +224,8 @@ class HazardAlert {
       'expires': expires.toIso8601String(),
       'affectedFacilityIds': affectedFacilityIds.join(','),
       'sourceFeed': sourceFeed,
-      'geometry': geometry != null ? jsonEncode(geometry) : null,
-      'telemetry': telemetry != null ? jsonEncode(telemetry) : null,
+      'geometry': geometryJson ?? (geometry != null ? jsonEncode(geometry) : null),
+      'telemetry': telemetryJson ?? (telemetry != null ? jsonEncode(telemetry) : null),
       'isBasinWide': isBasinWide ? 1 : 0,
       'feedStale': feedStale ? 1 : 0,
       'feedUnreachableMins': feedUnreachableMins,
