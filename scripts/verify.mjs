@@ -27,9 +27,33 @@ const FORBIDDEN_BASENAMES = new Set([
   "service-account.json"
 ]);
 
-const FORBIDDEN_EXTENSIONS = [".tmp", ".har", ".keystore", ".jks", ".pem", ".key", ".p8", ".p12"];
+const FORBIDDEN_DIR_SEGMENTS = new Set(["data", "pr-assets", "graft", "temp-user"]);
 
-const ALLOWLISTED_SECRET_VALUES = new Set(["AKIAIOSFODNN7EXAMPLE", "HAZARD_KV_ID_PLACEHOLDER", "AIzaSyD-testKey123"]);
+const FORBIDDEN_EXTENSIONS = [
+  ".tmp",
+  ".har",
+  ".keystore",
+  ".jks",
+  ".pem",
+  ".key",
+  ".p8",
+  ".p12",
+  ".db",
+  ".sqlite",
+  ".sqlite3",
+  ".map",
+  ".apk",
+  ".aab",
+  ".ipa",
+  ".tar.gz"
+];
+
+const ALLOWLISTED_SECRET_VALUES = new Set([
+  "AKIAIOSFODNN7EXAMPLE",
+  "HAZARD_KV_ID_PLACEHOLDER",
+  "AIzaSyD-testKey123",
+  "re_secret_key_abcdef12345"
+]);
 
 export const SECRET_RULES = [
   {
@@ -64,6 +88,26 @@ export const SECRET_RULES = [
     id: "github-pat",
     description: "GitHub personal access token",
     regex: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/g
+  },
+  {
+    id: "telegram-bot-token",
+    description: "Telegram Bot API token",
+    regex: /(?<=\bbot|\b)[0-9]{8,10}:[A-Za-z0-9_-]{35,}(?![A-Za-z0-9_-])/g
+  },
+  {
+    id: "sendgrid-api-key",
+    description: "SendGrid API key (SG....)",
+    regex: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g
+  },
+  {
+    id: "resend-api-key",
+    description: "Resend API key (re_...)",
+    regex: /\bre_[A-Za-z0-9_]{20,}\b/g
+  },
+  {
+    id: "whatsapp-cloud-token",
+    description: "WhatsApp Cloud API access token (EAA...)",
+    regex: /\bEAA[A-Za-z0-9]{30,}\b/g
   }
 ];
 
@@ -155,8 +199,19 @@ export function checkForbiddenFilePath(relPath) {
     return `Tracked local config file is forbidden (${normalized}); keep untracked and use the *.example.* template.`;
   }
 
+  const dirSegments = lowerPath.split("/").slice(0, -1);
+  for (const segment of dirSegments) {
+    if (FORBIDDEN_DIR_SEGMENTS.has(segment)) {
+      return `Tracked file under forbidden directory "${segment}/" is forbidden (${normalized}).`;
+    }
+  }
+
   if (FORBIDDEN_BASENAMES.has(lowerBase) || lowerBase.endsWith("-service-account.json")) {
     return `Tracked sensitive config file is forbidden (${normalized}).`;
+  }
+
+  if (lowerBase.includes("backup") && lowerBase.endsWith(".json")) {
+    return `Tracked backup export file is forbidden (${normalized}).`;
   }
 
   if ((lowerBase === ".env" || lowerBase.startsWith(".env.")) && lowerBase !== ".env.example") {
