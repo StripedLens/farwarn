@@ -1655,7 +1655,7 @@ export async function renderViewportAlerts() {
           if (m) {
             const action = m[1];
             if (action === "CAN" || action === "EXP" || action === "UPG") continue;
-            vtecKey = m[4] === "A" ? `nws:watch:${m[3]}:${m[5]}` : `nws:${m[2]}:${m[3]}:${m[4]}:${m[5]}`;
+            vtecKey = `nws:${m[2]}:${m[3]}:${m[4]}:${m[5]}`;
           }
         }
 

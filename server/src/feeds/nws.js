@@ -883,12 +883,9 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
           const phenomena = m[3];
           const significance = m[4];
           const etn = m[5];
-          // For Watches (significance === 'A'), ETN is nationwide from SPC across all local WFO offices (e.g. Watch #0679).
-          // Unify watch bulletins nationwide/statewide under the same Watch ID!
-          const parsedKey =
-            significance === "A"
-              ? `nws:watch:${phenomena}:${etn}`
-              : `nws:${office}:${phenomena}:${significance}:${etn}`;
+          // Scope all VTEC keys by issuing forecast office so concurrent watches across
+          // different WFOs with the same phenomenon and ETN never collide.
+          const parsedKey = `nws:${office}:${phenomena}:${significance}:${etn}`;
           parsedVtecs.push({
             raw: candidate,
             action,
