@@ -1066,7 +1066,8 @@ test("scan-secrets.mjs --staged: rejects staged mock CLOUDFLARE_API_TOKEN, *.tmp
 
   const mockTokenAssign = ["CLOUDFLARE_API_TOKEN", ' = "mock_live_token_987654"'].join("");
   assert.equal(scanContentForSecrets("config.toml", mockTokenAssign).length, 1);
-  assert.equal(scanContentForSecrets(".env.example", mockTokenAssign).length, 0);
+  assert.equal(scanContentForSecrets(".env.example", mockTokenAssign).length, 1);
+  assert.equal(scanContentForSecrets(".env.example", "CLOUDFLARE_API_TOKEN=your_cloudflare_api_token_here").length, 0);
   assert.equal(scanContentForSecrets("config.toml", 'CLOUDFLARE_API_TOKEN = "your_token_here"').length, 0);
 
   // Verify AGENTS.md is tracked and not ignored, while local.properties and web/app.js.tmp are untracked & ignored
@@ -1620,4 +1621,19 @@ test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.to
   const codeowners = fs.readFileSync(codeownersPath, "utf8");
   assert.match(codeowners, /^\/?\.github\/workflows\/\s+@\S+/m, "CODEOWNERS must protect .github/workflows/");
   assert.match(codeowners, /^\/?\.gitleaks\.toml\s+@\S+/m, "CODEOWNERS must protect .gitleaks.toml");
+
+  const gitleaksConfig = fs.readFileSync(gitleaksConfigPath, "utf8");
+  const allowlistSection = (gitleaksConfig.split(/^\[allowlist\]\s*$/m)[1] || "").split(/^\[/m)[0];
+  const allowlistPathsMatch = allowlistSection.match(/^\s*paths\s*=\s*\[([\s\S]*?)\]/m);
+  const allowlistPathsBody = allowlistPathsMatch ? allowlistPathsMatch[1] : "";
+  assert.doesNotMatch(
+    allowlistPathsBody,
+    /\.env\\?\.example/,
+    ".gitleaks.toml must not globally allowlist .env.example under [allowlist].paths"
+  );
+  assert.doesNotMatch(
+    allowlistPathsBody,
+    /wrangler\\?\.example\\?\.toml/,
+    ".gitleaks.toml must not globally allowlist server/wrangler.example.toml under [allowlist].paths"
+  );
 });
