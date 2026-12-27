@@ -10,7 +10,7 @@
 The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 12 lazy JavaScript chunks with zero external asset hops.
 
 ```text
-web/src/main.js (+ 38 ES modules)
+web/src/main.js (+ 37 ES modules)
         │
         ▼  scripts/build-ui.mjs  (esbuild: format: "esm", splitting: true,
         │                         chunkNames: "assets/[name]-[hash]", ES2022,
@@ -33,7 +33,7 @@ web/src/main.js (+ 38 ES modules)
 | Command | Script | What It Does |
 | :--- | :--- | :--- |
 | `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 12 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, `web/style.css`, `web/app.js`, the 12 `web/assets/` chunks, and [`docs/pipeline_explorer.html`](pipeline_explorer.html) (served at `/pipeline`) into [`server/src/ui.js`](../server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`). |
-| `npm test` | `node --test ...` | Runs all 40 Node.js test suites: 13 server/doc-sync/audit-script suites in `server/tests/` and all 27 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
+| `npm test` | `node --test ...` | Runs all 40 Node.js test suites: 14 server/doc-sync/audit-script suites in `server/tests/` and all 26 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
 | `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Atomic check: `sync-ui.mjs` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → `node --test` suite → optional local `graft/` graph rebuild on demand (gitignored, not checked into git). |
 | `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
 
@@ -41,7 +41,7 @@ web/src/main.js (+ 38 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 39 ES Modules)
+## 2. Module Layout (`web/src/`, 38 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -52,7 +52,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`, `ALL_FEED_PROVIDERS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 14 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 13 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -67,7 +67,6 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/core/polling.js`](../web/src/core/polling.js) | Shared visibility-aware interval controller (`createManagedInterval`) using a single `visibilitychange` listener, per-controller single-flight async guards, and stale catch-up on tab resume. |
 | [`web/src/core/diagnostics.js`](../web/src/core/diagnostics.js) | In-app diagnostics terminal (`DIAGNOSTIC_LOGS`, `logDiagnostic`, filtering, copy/clear, global `error`/`unhandledrejection` listeners). |
 | [`web/src/core/geocoder.js`](../web/src/core/geocoder.js) | Shared frontend geocoding client with parallel US Census + Photon lookups, rate-limited Nominatim fallback queue, `AbortSignal` cancellation, in-flight deduplication, and bounded LRU cache. |
-| [`web/src/core/geocoding.js`](../web/src/core/geocoding.js) | DOM-free US address geocoding cascade (`searchUsAddressCandidates`) and `normalizeAddressCandidate` helper. |
 | [`web/src/core/tropical_format.js`](../web/src/core/tropical_format.js) | Pure leaf formatting helpers (`getTropicalPctColor`, `parseTropicalDisturbanceProbabilities`) for NHC tropical disturbance probabilities and badges. |
 | [`web/src/core/utils.js`](../web/src/core/utils.js) | HTML escaping (`escapeHtml`), toasts (`showToast`), dialog re-exports, Haversine distance, GeoJSON longitude wrapping/smoothing, time-window formatters, and group select helpers. |
 
@@ -247,7 +246,6 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 | [`web/tests/map_resilience.test.js`](../web/tests/map_resilience.test.js) | Map Resilience Status Bar, debounced tile error tracker, radar fallback controls, inline errors, and Leaflet CDN fallback banner. |
 | [`web/tests/polling.test.js`](../web/tests/polling.test.js) | Visibility-aware `createManagedInterval` controller, single-flight async guards, resume catch-up, and hidden-tab timer audits. |
 | [`web/tests/geocoder.test.js`](../web/tests/geocoder.test.js) | Shared `core/geocoder.js` concurrency, cancellation, LRU cache, Nominatim rate-limiting, and admin/map search integrations. |
-| [`web/tests/geocoding.test.js`](../web/tests/geocoding.test.js) | US address geocoding cascade (`Census -> Photon -> Nominatim`) and candidate normalization. |
 | [`web/tests/flights_filter_cache.test.js`](../web/tests/flights_filter_cache.test.js) | Flight filtering memoization, precompiled wildcard matchers, and sorting in `web/src/radar/flights.js`. |
 | [`web/tests/notification_history.test.js`](../web/tests/notification_history.test.js) | Notification Delivery History tab filter queries, status/channel/resolution rendering, expandable per-channel error details, pagination, and zero-acknowledgment guardrails in `web/src/alerts/history.js`. |
 | [`web/tests/alert_telemetry_parity.test.js`](../web/tests/alert_telemetry_parity.test.js) | Unified alert telemetry parity: timezone-aware formatters, human-readable telemetry labels, collapsible Recent All-Clear Resolutions, modal verification/stale banners, SitRep exports, and compact map popups. |

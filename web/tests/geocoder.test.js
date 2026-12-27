@@ -603,3 +603,143 @@ test("shared parallel geocoder skips Nominatim when primary providers match and 
     `Expected significant batch HTTP request reduction (baseline=${baselineBatchRequests}, optimized=${optBatchRequests})`
   );
 });
+
+// ---------------------------------------------------------------------------
+// 8. Candidate normalization, US territory retention, and blank/non-string queries
+// ---------------------------------------------------------------------------
+test("normalizeAddressCandidate normalizes Census, Photon, Nominatim, and handles null", () => {
+  assert.equal(normalizeAddressCandidate("census", null), null);
+
+  const censusNorm = normalizeAddressCandidate(
+    "census",
+    {
+      coordinates: { x: -77.0365, y: 38.8977 },
+      addressComponents: {
+        fromAddress: "1600",
+        preDirection: "NW",
+        streetName: "Pennsylvania",
+        suffixType: "Ave",
+        city: "Washington",
+        state: "DC",
+        zip: "20500"
+      }
+    },
+    "1602"
+  );
+  assert.equal(censusNorm.source, "census");
+  assert.equal(censusNorm.lat, 38.8977);
+  assert.equal(censusNorm.lon, -77.0365);
+  assert.equal(censusNorm.street, "1602 NW Pennsylvania Ave");
+  assert.equal(censusNorm.city, "Washington");
+  assert.equal(censusNorm.state, "DC");
+  assert.equal(censusNorm.zip, "20500");
+  assert.equal(censusNorm.primaryDisplay, "1602 NW Pennsylvania Ave, Washington, DC");
+
+  const photonNorm = normalizeAddressCandidate("photon", {
+    geometry: { coordinates: [-97.7431, 30.2672] },
+    properties: {
+      housenumber: "",
+      street: "",
+      city: "",
+      type: "city",
+      name: "Austin",
+      state: "Texas",
+      countrycode: "US",
+      country: "United States"
+    }
+  });
+  assert.equal(photonNorm.source, "photon");
+  assert.equal(photonNorm.city, "Austin");
+  assert.equal(photonNorm.state, "TX");
+  assert.equal(photonNorm.primaryDisplay, "Austin, TX");
+
+  const nomNorm = normalizeAddressCandidate(
+    "nominatim",
+    {
+      lat: "29.7604",
+      lon: "-95.3698",
+      address: {
+        house_number: "901",
+        road: "Bagby St",
+        city: "Houston",
+        state: "Texas",
+        postcode: "77002",
+        county: "Harris County",
+        country_code: "us",
+        country: "United States"
+      }
+    },
+    "905"
+  );
+  assert.equal(nomNorm.source, "nominatim");
+  assert.equal(nomNorm.lat, 29.7604);
+  assert.equal(nomNorm.lon, -95.3698);
+  assert.equal(nomNorm.street, "905 Bagby St");
+  assert.equal(nomNorm.city, "Houston");
+  assert.equal(nomNorm.state, "TX");
+  assert.equal(nomNorm.zip, "77002");
+  assert.equal(nomNorm.county, "Harris County");
+});
+
+test("searchAddressCandidates filters out non-US jurisdictions and keeps US territories", async () => {
+  resetGeocoderState({ nominatimMinIntervalMs: 5 });
+
+  globalThis.fetch = async (url) => {
+    const provider = detectProvider(url);
+    if (provider === "census") {
+      return { ok: true, json: async () => ({ result: { addressMatches: [] } }) };
+    }
+    if (provider === "photon") {
+      return {
+        ok: true,
+        json: async () => ({
+          features: [
+            makePhotonFeature({
+              street: "Champs-Elysees",
+              city: "Paris",
+              stateName: "Ile-de-France",
+              countrycode: "FR"
+            }),
+            makePhotonFeature({
+              housenumber: "100",
+              street: "Calle Fortaleza",
+              city: "San Juan",
+              stateName: "Puerto Rico",
+              countrycode: "PR"
+            })
+          ]
+        })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => [
+        makeNominatimItem({
+          road: "Baker St",
+          city: "London",
+          stateName: "England",
+          country_code: "gb"
+        })
+      ]
+    };
+  };
+
+  const results = await searchAddressCandidates("100 Fortaleza");
+  assert.equal(results.length, 1);
+  assert.equal(results[0].city, "San Juan");
+  assert.equal(results[0].state, "PR");
+});
+
+test("searchAddressCandidates returns empty array for blank or non-string queries without calling fetch", async () => {
+  resetGeocoderState({ nominatimMinIntervalMs: 5 });
+  let called = false;
+  globalThis.fetch = async () => {
+    called = true;
+    return { ok: true, json: async () => ({}) };
+  };
+
+  assert.deepEqual(await searchAddressCandidates(""), []);
+  assert.deepEqual(await searchAddressCandidates("   "), []);
+  assert.deepEqual(await searchAddressCandidates(null), []);
+  assert.equal(called, false);
+});
