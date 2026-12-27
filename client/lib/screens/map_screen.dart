@@ -120,6 +120,8 @@ class _MapScreenState extends State<MapScreen> {
   bool _showSevereAlerts = true;
   bool _showModerateOtherAlerts = true;
   bool _threatenedFacilitiesOnly = false;
+  bool _basemapLoadFailed = false;
+  int _basemapRetryEpoch = 0;
 
   AlertFetchResult? get _fetchResult => _alertStore.fetchResult;
   List<HazardAlert> get _alerts => _alertStore.activeAlerts;
@@ -458,10 +460,33 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _loadData() async {
+    if (_basemapLoadFailed) {
+      _retryBasemapTiles();
+    }
     await Future.wait([
       _facilityStore.refresh(),
       _alertStore.refresh(),
     ]);
+  }
+
+  void _onTileError(TileImage tile, Object error, StackTrace? stackTrace) {
+    if (_basemapLoadFailed || !mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      _basemapLoadFailed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() => _basemapLoadFailed = true);
+    }
+  }
+
+  void _retryBasemapTiles() {
+    if (!mounted) return;
+    setState(() {
+      _basemapLoadFailed = false;
+      _basemapRetryEpoch++;
+    });
   }
 
   void _frameFacilities(List<Facility> facilities) {
@@ -526,40 +551,50 @@ class _MapScreenState extends State<MapScreen> {
       case MapBasemap.darkCanvas:
         return [
           TileLayer(
+            key: ValueKey('tile_dark_base_$_basemapRetryEpoch'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
+            errorTileCallback: _onTileError,
           ),
           TileLayer(
+            key: ValueKey('tile_dark_ref_$_basemapRetryEpoch'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
+            errorTileCallback: _onTileError,
           ),
         ];
       case MapBasemap.street:
         return [
           TileLayer(
+            key: ValueKey('tile_street_$_basemapRetryEpoch'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
+            errorTileCallback: _onTileError,
           ),
         ];
       case MapBasemap.satelliteTopo:
         return [
           TileLayer(
+            key: ValueKey('tile_sat_base_$_basemapRetryEpoch'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
+            errorTileCallback: _onTileError,
           ),
           TileLayer(
+            key: ValueKey('tile_sat_ref_$_basemapRetryEpoch'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             tileProvider: widget.tileProvider,
+            errorTileCallback: _onTileError,
           ),
         ];
     }
@@ -575,24 +610,18 @@ class _MapScreenState extends State<MapScreen> {
       return _cachedPolygons;
     }
 
+    final filteredEntries = _cachedParsedPolygons
+        .where((entry) => _matchesAlertFilter(entry.alert))
+        .toList();
+    filteredEntries.sort(
+      (a, b) => severityRank(b.alert.severity).compareTo(severityRank(a.alert.severity)),
+    );
+
     final polygons = <Polygon>[];
-    for (final entry in _cachedParsedPolygons) {
+    for (final entry in filteredEntries) {
       final alert = entry.alert;
-      if (!_matchesAlertFilter(alert)) continue;
-
       final isSelected = _selectedAlertId != null && alert.id == _selectedAlertId;
-
-      Color color;
-      switch (alert.severity.toLowerCase()) {
-        case 'extreme':
-          color = MissionControlTheme.alertRed;
-          break;
-        case 'severe':
-          color = MissionControlTheme.alertOrange;
-          break;
-        default:
-          color = MissionControlTheme.alertYellow;
-      }
+      final color = severityColor(alert.severity);
 
       for (final poly in entry.polygons) {
         polygons.add(
@@ -616,6 +645,79 @@ class _MapScreenState extends State<MapScreen> {
     return _cachedPolygons;
   }
 
+  List<Marker> _buildPointHazardMarkers(LatLngBounds? cullBounds) {
+    final pointEntries = <({HazardAlert alert, LatLng point})>[];
+    for (final alert in _visibleAlerts) {
+      final pt = extractPointForAlert(alert);
+      if (pt == null) continue;
+      if (cullBounds != null && !isPointInBufferedBounds(pt.latitude, pt.longitude, cullBounds)) {
+        continue;
+      }
+      pointEntries.add((alert: alert, point: pt));
+    }
+
+    // Sort by severityRank descending (Unknown/Minor -> Severe -> Extreme) so highest severity paints on top.
+    pointEntries.sort(
+      (a, b) => severityRank(b.alert.severity).compareTo(severityRank(a.alert.severity)),
+    );
+
+    return pointEntries.map((entry) {
+      final alert = entry.alert;
+      final pt = entry.point;
+      final color = severityColor(alert.severity);
+
+      return Marker(
+        point: pt,
+        width: 44.0,
+        height: 44.0,
+        child: GestureDetector(
+          key: Key('point_hazard_marker_${alert.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _handlePointHazardTap(alert, pt),
+          child: Center(
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.45),
+                    blurRadius: 6,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(
+                  pointHazardIcon(alert),
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }).toList(growable: false);
+  }
+
+  void _handlePointHazardTap(HazardAlert tappedAlert, LatLng point) {
+    final matched = findAlertsAtPoint(point, _visibleAlerts);
+    final byId = <String, HazardAlert>{
+      for (final alert in matched) alert.id: alert,
+      tappedAlert.id: tappedAlert,
+    };
+    final ordered = sortAlertsByPriority(byId.values);
+    if (ordered.length == 1) {
+      _openAlertDetail(ordered.first);
+      return;
+    }
+    _showPolygonAlertsPicker(ordered);
+  }
+
   @override
   Widget build(BuildContext context) {
     _scheduleStatusBarMeasurement();
@@ -637,6 +739,7 @@ class _MapScreenState extends State<MapScreen> {
         : filteredFacilities
             .where((f) => isPointInBufferedBounds(f.lat, f.lon, cullBounds))
             .toList(growable: false);
+    final List<Marker> pointHazardMarkers = _buildPointHazardMarkers(cullBounds);
 
     // Calculate map center
     LatLng center = const LatLng(33.8361, -81.1637); // Default SC/US center
@@ -794,8 +897,17 @@ class _MapScreenState extends State<MapScreen> {
             children: [
               ..._buildTileLayers(),
               PolygonLayer(polygons: _buildPolygons()),
+              if (pointHazardMarkers.isNotEmpty)
+                MarkerLayer(
+                  key: const Key('map_point_hazard_layer'),
+                  markers: pointHazardMarkers,
+                ),
               MarkerLayer(
-                markers: visibleFacilities.map((f) {
+                key: const Key('map_facility_layer'),
+                markers: [
+                  ...visibleFacilities.where((f) => !affectedIds.contains(f.id)),
+                  ...visibleFacilities.where((f) => affectedIds.contains(f.id)),
+                ].map((f) {
                   final isThreatened = affectedIds.contains(f.id);
                   final isSelected = _selectedFacilityId == f.id;
                   final Color markerColor = isThreatened
@@ -830,9 +942,10 @@ class _MapScreenState extends State<MapScreen> {
 
                   return Marker(
                     point: LatLng(f.lat, f.lon),
-                    width: isSelected ? 48 : 36,
-                    height: isSelected ? 48 : 36,
+                    width: isSelected ? 48.0 : 44.0,
+                    height: isSelected ? 48.0 : 44.0,
                     child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => _showFacilityDetails(f),
                       child: isSelected
                           ? Container(
@@ -848,10 +961,10 @@ class _MapScreenState extends State<MapScreen> {
                               alignment: Alignment.center,
                               child: innerMarker,
                             )
-                          : innerMarker,
+                          : Center(child: innerMarker),
                     ),
                   );
-                }).toList(),
+                }).toList(growable: false),
               ),
             ],
           ),
@@ -868,9 +981,18 @@ class _MapScreenState extends State<MapScreen> {
                 child: ConstrainedBox(
                   key: const Key('map_status_bar_constraints'),
                   constraints: const BoxConstraints(maxWidth: 520),
-                  child: KeyedSubtree(
-                    key: _statusBarKey,
-                    child: _buildTopStatusBar(isCompactLandscape: isCompactLandscape),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      KeyedSubtree(
+                        key: _statusBarKey,
+                        child: _buildTopStatusBar(isCompactLandscape: isCompactLandscape),
+                      ),
+                      if (_basemapLoadFailed) ...[
+                        const SizedBox(height: 6),
+                        _buildBasemapErrorNotice(),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -1041,6 +1163,58 @@ class _MapScreenState extends State<MapScreen> {
         padding: EdgeInsets.zero,
         icon: child,
         onPressed: onPressed,
+      ),
+    );
+  }
+
+  Widget _buildBasemapErrorNotice() {
+    return Container(
+      key: const Key('map_basemap_error_notice'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: MissionControlTheme.surfaceDark.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: MissionControlTheme.alertAmber.withValues(alpha: 0.75),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.map_outlined,
+            size: 14,
+            color: MissionControlTheme.alertAmber,
+          ),
+          const SizedBox(width: 8),
+          const Flexible(
+            child: Text(
+              'Basemap tiles unavailable',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: MissionControlTheme.alertAmber,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            key: const Key('map_basemap_retry_button'),
+            onPressed: _retryBasemapTiles,
+            style: TextButton.styleFrom(
+              foregroundColor: MissionControlTheme.accentBlue,
+              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 28),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'Reload',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
       ),
     );
   }
