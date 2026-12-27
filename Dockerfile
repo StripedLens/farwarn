@@ -1,6 +1,6 @@
 # Multi-Hazard Disaster Early Warning System - Docker Container
 # Stage 1: Install build dependencies (esbuild) and bundle/embed UI assets
-FROM node:22-alpine AS builder
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ COPY scripts/ ./scripts/
 RUN node scripts/sync-ui.mjs
 
 # Stage 2: Minimal production runtime (Zero external runtime dependencies, native node:sqlite and Web Crypto)
-FROM node:22-alpine
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 
 LABEL maintainer="Region Alerts Team"
 LABEL description="Headless on-premise runner for Region Alerts Mission Control"
@@ -51,6 +51,6 @@ VOLUME ["/app/data"]
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -q -O - http://127.0.0.1:8787/api/health || exit 1
+  CMD wget -q -O - "http://127.0.0.1:${PORT:-8787}/api/health" || exit 1
 
 CMD ["node", "server/src/standalone.js"]

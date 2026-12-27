@@ -1,11 +1,9 @@
-version: "3.8"
-
 services:
   region-alerts:
     build:
       context: .
       dockerfile: Dockerfile
-    image: region-alerts-mission-control:latest
+    image: region-alerts-mission-control:${IMAGE_TAG:-local}
     container_name: region_alerts_mission_control
     restart: unless-stopped
     ports:
