@@ -388,129 +388,158 @@ export function clearOnDemandLayerState(layerKey) {
   }
 }
 
-/**
- * Fetch and render NOAA NDBC Ocean Buoys for the active map viewport.
- */
-export async function loadAndRenderMapBuoys(_force = false) {
-  const grp = getLayerGroup("buoys");
-  if (!grp || !isOnDemandLayerActive("buoys")) {
-    clearOnDemandLayerState("buoys");
+async function loadAndRenderOnDemandLayer({
+  layerKey,
+  layerState,
+  label,
+  statusElementId = null,
+  prepareContext = null,
+  onRequestStart = null,
+  getLoadingStatusText = null,
+  buildUrl,
+  handlePayload = null,
+  createMarker,
+  buildPopupHtml,
+  onLoadedState = null,
+  getEmptyStatusText = null,
+  getEmptyErrorText,
+  getLoadedStatusText = null,
+  errorLogPrefix,
+  onRetry
+}) {
+  const grp = getLayerGroup(layerKey);
+  if (!grp || !isOnDemandLayerActive(layerKey)) {
+    clearOnDemandLayerState(layerKey);
     return null;
   }
 
   const bbox = getMapViewportBbox();
   if (!bbox) return null;
 
-  const layerState = state.mapBuoysState;
+  const context = typeof prepareContext === "function" ? prepareContext(layerState) : null;
   const seq = ++layerState.requestSeq;
   layerState.loading = true;
-  const ctrl = createAbortControllerForLayer("buoys");
+  if (typeof onRequestStart === "function") {
+    onRequestStart(layerState, context);
+  }
+  const ctrl = createAbortControllerForLayer(layerKey);
 
-  reportMapLayerError("buoys", {
-    label: "Ocean Buoys (NDBC)",
+  if (statusElementId && typeof getLoadingStatusText === "function") {
+    updateElementText(statusElementId, getLoadingStatusText(context));
+  }
+  reportMapLayerError(layerKey, {
+    label,
     statusText: "Loading...",
     severity: "warning"
   });
 
   try {
-    const payload = await apiRequest(`/api/map/buoys?bbox=${encodeURIComponent(bbox)}`, {
+    const payload = await apiRequest(buildUrl(bbox, context), {
       signal: ctrl?.signal,
       logErrors: false
     });
 
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("buoys")) {
+    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive(layerKey)) {
       return null;
     }
 
-    const features = Array.isArray(payload?.features) ? payload.features : [];
     if (typeof grp.clearLayers === "function") grp.clearLayers();
 
+    if (typeof handlePayload === "function" && handlePayload(payload, { layerState, context })) {
+      return payload;
+    }
+
+    const features = Array.isArray(payload?.features) ? payload.features : [];
     for (const feat of features) {
       const coords = feat?.geometry?.coordinates;
       const lon = Number(coords?.[0]);
       const lat = Number(coords?.[1]);
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
       const props = feat?.properties || {};
-      const marker = createBuoyMarker(lat, lon, props);
+      const marker = createMarker(lat, lon, props);
       if (!marker) continue;
-      bindReadOnlyPopup(marker, buildBuoyPopupHtml(props));
+      bindReadOnlyPopup(marker, buildPopupHtml(props));
       if (typeof grp.addLayer === "function") grp.addLayer(marker);
     }
 
     layerState.loading = false;
     layerState.count = features.length;
+    if (typeof onLoadedState === "function") {
+      onLoadedState(layerState, context);
+    }
     layerState.lastFetched = Date.now();
 
     if (features.length === 0) {
-      reportMapLayerError("buoys", {
-        label: "Ocean Buoys (NDBC)",
-        statusText: "No buoys in view",
+      if (statusElementId && typeof getEmptyStatusText === "function") {
+        updateElementText(statusElementId, getEmptyStatusText(context));
+      }
+      reportMapLayerError(layerKey, {
+        label,
+        statusText: typeof getEmptyErrorText === "function" ? getEmptyErrorText(context) : getEmptyErrorText,
         severity: "warning"
       });
     } else {
-      clearMapLayerError("buoys");
+      if (statusElementId && typeof getLoadedStatusText === "function") {
+        updateElementText(statusElementId, getLoadedStatusText(features, payload, context));
+      }
+      clearMapLayerError(layerKey);
     }
 
     return payload;
   } catch (err) {
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("buoys")) {
+    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive(layerKey)) {
       return null;
     }
     layerState.loading = false;
     const msg = err?.status ? `HTTP ${err.status}` : formatApiError(err, "Unavailable");
-    logDiagnostic("error", "MAP", `Failed to load NDBC map buoys: ${msg}`);
-    reportMapLayerError("buoys", {
-      label: "Ocean Buoys (NDBC)",
+    logDiagnostic("error", "MAP", `${errorLogPrefix}: ${msg}`);
+    if (statusElementId) {
+      updateElementText(statusElementId, `Unavailable (${msg})`);
+    }
+    reportMapLayerError(layerKey, {
+      label,
       statusText: msg,
       severity: "error",
-      onRetry: () => loadAndRenderMapBuoys(true)
+      onRetry
     });
     return null;
   } finally {
-    if (controllers.buoys === ctrl) {
-      controllers.buoys = null;
+    if (controllers[layerKey] === ctrl) {
+      controllers[layerKey] = null;
     }
   }
+}
+
+/**
+ * Fetch and render NOAA NDBC Ocean Buoys for the active map viewport.
+ */
+export async function loadAndRenderMapBuoys(_force = false) {
+  return loadAndRenderOnDemandLayer({
+    layerKey: "buoys",
+    layerState: state.mapBuoysState,
+    label: "Ocean Buoys (NDBC)",
+    buildUrl: (bbox) => `/api/map/buoys?bbox=${encodeURIComponent(bbox)}`,
+    createMarker: createBuoyMarker,
+    buildPopupHtml: buildBuoyPopupHtml,
+    getEmptyErrorText: "No buoys in view",
+    errorLogPrefix: "Failed to load NDBC map buoys",
+    onRetry: () => loadAndRenderMapBuoys(true)
+  });
 }
 
 /**
  * Fetch and render USGS River Height Gauges for the active map viewport.
  */
 export async function loadAndRenderMapRivers(_force = false) {
-  const grp = getLayerGroup("rivers");
-  if (!grp || !isOnDemandLayerActive("rivers")) {
-    clearOnDemandLayerState("rivers");
-    return null;
-  }
-
-  const bbox = getMapViewportBbox();
-  if (!bbox) return null;
-
-  const layerState = state.mapRiversState;
-  const seq = ++layerState.requestSeq;
-  layerState.loading = true;
-  const ctrl = createAbortControllerForLayer("rivers");
-
-  updateElementText("rivers-map-status", "Loading USGS river gauges...");
-  reportMapLayerError("rivers", {
+  return loadAndRenderOnDemandLayer({
+    layerKey: "rivers",
+    layerState: state.mapRiversState,
     label: "River Gauges (USGS)",
-    statusText: "Loading...",
-    severity: "warning"
-  });
-
-  try {
-    const payload = await apiRequest(`/api/map/rivers?bbox=${encodeURIComponent(bbox)}`, {
-      signal: ctrl?.signal,
-      logErrors: false
-    });
-
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("rivers")) {
-      return null;
-    }
-
-    if (typeof grp.clearLayers === "function") grp.clearLayers();
-
-    if (payload?.zoomRequired) {
+    statusElementId: "rivers-map-status",
+    getLoadingStatusText: () => "Loading USGS river gauges...",
+    buildUrl: (bbox) => `/api/map/rivers?bbox=${encodeURIComponent(bbox)}`,
+    handlePayload: (payload, { layerState }) => {
+      if (!payload?.zoomRequired) return false;
       layerState.loading = false;
       layerState.count = 0;
       layerState.zoomRequired = true;
@@ -522,262 +551,91 @@ export async function loadAndRenderMapRivers(_force = false) {
         statusText: guidance,
         severity: "warning"
       });
-      return payload;
-    }
-
-    const features = Array.isArray(payload?.features) ? payload.features : [];
-    for (const feat of features) {
-      const coords = feat?.geometry?.coordinates;
-      const lon = Number(coords?.[0]);
-      const lat = Number(coords?.[1]);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const props = feat?.properties || {};
-      const marker = createRiverMarker(lat, lon, props);
-      if (!marker) continue;
-      bindReadOnlyPopup(marker, buildRiverPopupHtml(props));
-      if (typeof grp.addLayer === "function") grp.addLayer(marker);
-    }
-
-    layerState.loading = false;
-    layerState.count = features.length;
-    layerState.zoomRequired = false;
-    layerState.lastFetched = Date.now();
-
-    if (features.length === 0) {
-      updateElementText("rivers-map-status", "No river gauges in view");
-      reportMapLayerError("rivers", {
-        label: "River Gauges (USGS)",
-        statusText: "No river gauges in view",
-        severity: "warning"
-      });
-    } else {
+      return true;
+    },
+    createMarker: createRiverMarker,
+    buildPopupHtml: buildRiverPopupHtml,
+    onLoadedState: (layerState) => {
+      layerState.zoomRequired = false;
+    },
+    getEmptyStatusText: () => "No river gauges in view",
+    getEmptyErrorText: "No river gauges in view",
+    getLoadedStatusText: (features, payload) => {
       const suffix = payload?.truncated
         ? ` (showing ${features.length} of ${payload.totalInViewport || features.length})`
         : "";
-      updateElementText(
-        "rivers-map-status",
-        `${features.length} ${features.length === 1 ? "gauge" : "gauges"} in view${suffix}`
-      );
-      clearMapLayerError("rivers");
-    }
-
-    return payload;
-  } catch (err) {
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("rivers")) {
-      return null;
-    }
-    layerState.loading = false;
-    const msg = err?.status ? `HTTP ${err.status}` : formatApiError(err, "Unavailable");
-    logDiagnostic("error", "MAP", `Failed to load USGS river gauges: ${msg}`);
-    updateElementText("rivers-map-status", `Unavailable (${msg})`);
-    reportMapLayerError("rivers", {
-      label: "River Gauges (USGS)",
-      statusText: msg,
-      severity: "error",
-      onRetry: () => loadAndRenderMapRivers(true)
-    });
-    return null;
-  } finally {
-    if (controllers.rivers === ctrl) {
-      controllers.rivers = null;
-    }
-  }
+      return `${features.length} ${features.length === 1 ? "gauge" : "gauges"} in view${suffix}`;
+    },
+    errorLogPrefix: "Failed to load USGS river gauges",
+    onRetry: () => loadAndRenderMapRivers(true)
+  });
 }
 
 /**
  * Fetch and render NOAA CO-OPS Coastal Tide stations for the active map viewport.
  */
 export async function loadAndRenderMapTides(_force = false) {
-  const grp = getLayerGroup("tides");
-  if (!grp || !isOnDemandLayerActive("tides")) {
-    clearOnDemandLayerState("tides");
-    return null;
-  }
-
-  const bbox = getMapViewportBbox();
-  if (!bbox) return null;
-
-  const layerState = state.mapTidesState;
-  const seq = ++layerState.requestSeq;
-  layerState.loading = true;
-  const ctrl = createAbortControllerForLayer("tides");
-
-  updateElementText("tides-map-status", "Loading NOAA CO-OPS stations...");
-  reportMapLayerError("tides", {
+  return loadAndRenderOnDemandLayer({
+    layerKey: "tides",
+    layerState: state.mapTidesState,
     label: "Coastal Tides (CO-OPS)",
-    statusText: "Loading...",
-    severity: "warning"
-  });
-
-  try {
-    const payload = await apiRequest(`/api/map/tides?bbox=${encodeURIComponent(bbox)}`, {
-      signal: ctrl?.signal,
-      logErrors: false
-    });
-
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("tides")) {
-      return null;
-    }
-
-    const features = Array.isArray(payload?.features) ? payload.features : [];
-    if (typeof grp.clearLayers === "function") grp.clearLayers();
-
-    for (const feat of features) {
-      const coords = feat?.geometry?.coordinates;
-      const lon = Number(coords?.[0]);
-      const lat = Number(coords?.[1]);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const props = feat?.properties || {};
-      const marker = createTideMarker(lat, lon, props);
-      if (!marker) continue;
-      bindReadOnlyPopup(marker, buildTidePopupHtml(props));
-      if (typeof grp.addLayer === "function") grp.addLayer(marker);
-    }
-
-    layerState.loading = false;
-    layerState.count = features.length;
-    layerState.lastFetched = Date.now();
-
-    if (features.length === 0) {
-      updateElementText("tides-map-status", "No CO-OPS stations in view");
-      reportMapLayerError("tides", {
-        label: "Coastal Tides (CO-OPS)",
-        statusText: "No tide stations in view",
-        severity: "warning"
-      });
-    } else {
+    statusElementId: "tides-map-status",
+    getLoadingStatusText: () => "Loading NOAA CO-OPS stations...",
+    buildUrl: (bbox) => `/api/map/tides?bbox=${encodeURIComponent(bbox)}`,
+    createMarker: createTideMarker,
+    buildPopupHtml: buildTidePopupHtml,
+    getEmptyStatusText: () => "No CO-OPS stations in view",
+    getEmptyErrorText: "No tide stations in view",
+    getLoadedStatusText: (features, payload) => {
       const suffix = payload?.truncated
         ? ` (showing ${features.length} of ${payload.totalInViewport || features.length})`
         : "";
-      updateElementText(
-        "tides-map-status",
-        `${features.length} ${features.length === 1 ? "station" : "stations"} in view${suffix}`
-      );
-      clearMapLayerError("tides");
-    }
-
-    return payload;
-  } catch (err) {
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("tides")) {
-      return null;
-    }
-    layerState.loading = false;
-    const msg = err?.status ? `HTTP ${err.status}` : formatApiError(err, "Unavailable");
-    logDiagnostic("error", "MAP", `Failed to load CO-OPS map tides: ${msg}`);
-    updateElementText("tides-map-status", `Unavailable (${msg})`);
-    reportMapLayerError("tides", {
-      label: "Coastal Tides (CO-OPS)",
-      statusText: msg,
-      severity: "error",
-      onRetry: () => loadAndRenderMapTides(true)
-    });
-    return null;
-  } finally {
-    if (controllers.tides === ctrl) {
-      controllers.tides = null;
-    }
-  }
+      return `${features.length} ${features.length === 1 ? "station" : "stations"} in view${suffix}`;
+    },
+    errorLogPrefix: "Failed to load CO-OPS map tides",
+    onRetry: () => loadAndRenderMapTides(true)
+  });
 }
 
 /**
  * Fetch and render VIIRS Satellite Thermal Hotspots for the active map viewport.
  */
 export async function loadAndRenderMapThermalHotspots(_force = false) {
-  const grp = getLayerGroup("thermalHotspots");
-  if (!grp || !isOnDemandLayerActive("thermalHotspots")) {
-    clearOnDemandLayerState("thermalHotspots");
-    return null;
-  }
-
-  const bbox = getMapViewportBbox();
-  if (!bbox) return null;
-
-  const hours = VALID_THERMAL_HOURS.includes(Number(state.thermalHotspotsHours))
-    ? Number(state.thermalHotspotsHours)
-    : 24;
-  const windowLabel = formatThermalWindowLabel(hours);
-
-  const layerState = state.mapThermalState;
-  const seq = ++layerState.requestSeq;
-  layerState.loading = true;
-  layerState.hours = hours;
-  const ctrl = createAbortControllerForLayer("thermalHotspots");
-
-  updateElementText("thermal-map-status", `Loading hotspots (${windowLabel})...`);
-  reportMapLayerError("thermalHotspots", {
+  return loadAndRenderOnDemandLayer({
+    layerKey: "thermalHotspots",
+    layerState: state.mapThermalState,
     label: "Thermal Hotspots (VIIRS)",
-    statusText: "Loading...",
-    severity: "warning"
-  });
-
-  try {
-    const payload = await apiRequest(
+    statusElementId: "thermal-map-status",
+    prepareContext: () => {
+      const hours = VALID_THERMAL_HOURS.includes(Number(state.thermalHotspotsHours))
+        ? Number(state.thermalHotspotsHours)
+        : 24;
+      return {
+        hours,
+        windowLabel: formatThermalWindowLabel(hours)
+      };
+    },
+    onRequestStart: (layerState, { hours }) => {
+      layerState.hours = hours;
+    },
+    getLoadingStatusText: ({ windowLabel }) => `Loading hotspots (${windowLabel})...`,
+    buildUrl: (bbox, { hours }) =>
       `/api/map/thermal-hotspots?bbox=${encodeURIComponent(bbox)}&hours=${encodeURIComponent(String(hours))}`,
-      {
-        signal: ctrl?.signal,
-        logErrors: false
-      }
-    );
-
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("thermalHotspots")) {
-      return null;
-    }
-
-    const features = Array.isArray(payload?.features) ? payload.features : [];
-    if (typeof grp.clearLayers === "function") grp.clearLayers();
-
-    for (const feat of features) {
-      const coords = feat?.geometry?.coordinates;
-      const lon = Number(coords?.[0]);
-      const lat = Number(coords?.[1]);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      const props = feat?.properties || {};
-      const marker = createHotspotMarker(lat, lon, props);
-      if (!marker) continue;
-      bindReadOnlyPopup(marker, buildThermalHotspotPopupHtml(props));
-      if (typeof grp.addLayer === "function") grp.addLayer(marker);
-    }
-
-    layerState.loading = false;
-    layerState.count = features.length;
-    layerState.hours = hours;
-    layerState.lastFetched = Date.now();
-
-    if (features.length === 0) {
-      updateElementText("thermal-map-status", `0 hotspots in view (${windowLabel})`);
-      reportMapLayerError("thermalHotspots", {
-        label: "Thermal Hotspots (VIIRS)",
-        statusText: `No hotspots in view (${windowLabel})`,
-        severity: "warning"
-      });
-    } else {
+    createMarker: createHotspotMarker,
+    buildPopupHtml: buildThermalHotspotPopupHtml,
+    onLoadedState: (layerState, { hours }) => {
+      layerState.hours = hours;
+    },
+    getEmptyStatusText: ({ windowLabel }) => `0 hotspots in view (${windowLabel})`,
+    getEmptyErrorText: ({ windowLabel }) => `No hotspots in view (${windowLabel})`,
+    getLoadedStatusText: (features, payload, { windowLabel }) => {
       const unit = features.length === 1 ? "hotspot" : "hotspots";
       const truncatedSuffix = payload?.truncated ? "+" : "";
-      updateElementText("thermal-map-status", `${features.length}${truncatedSuffix} ${unit} in view (${windowLabel})`);
-      clearMapLayerError("thermalHotspots");
-    }
-
-    return payload;
-  } catch (err) {
-    if (seq !== layerState.requestSeq || ctrl?.signal?.aborted || !isOnDemandLayerActive("thermalHotspots")) {
-      return null;
-    }
-    layerState.loading = false;
-    const msg = err?.status ? `HTTP ${err.status}` : formatApiError(err, "Unavailable");
-    logDiagnostic("error", "MAP", `Failed to load VIIRS thermal hotspots: ${msg}`);
-    updateElementText("thermal-map-status", `Unavailable (${msg})`);
-    reportMapLayerError("thermalHotspots", {
-      label: "Thermal Hotspots (VIIRS)",
-      statusText: msg,
-      severity: "error",
-      onRetry: () => loadAndRenderMapThermalHotspots(true)
-    });
-    return null;
-  } finally {
-    if (controllers.thermalHotspots === ctrl) {
-      controllers.thermalHotspots = null;
-    }
-  }
+      return `${features.length}${truncatedSuffix} ${unit} in view (${windowLabel})`;
+    },
+    errorLogPrefix: "Failed to load VIIRS thermal hotspots",
+    onRetry: () => loadAndRenderMapThermalHotspots(true)
+  });
 }
 
 /**
