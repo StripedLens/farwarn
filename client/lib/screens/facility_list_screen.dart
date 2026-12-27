@@ -626,11 +626,26 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                         fontWeight: FontWeight.w600,
                                         fontSize: 14),
                                   ),
-                                  subtitle: Text(
-                                    "${f.state} ${f.county != null ? '• ${f.county}' : ''} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})",
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        color: MissionControlTheme.textMuted),
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        "${f.state} ${f.county != null ? '• ${f.county}' : ''} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})",
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            color:
+                                                MissionControlTheme.textMuted),
+                                      ),
+                                      if (f.zoneCodesWarning != null)
+                                        Text(
+                                          '⚠ ${f.zoneCodesWarning}',
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              color: MissionControlTheme
+                                                  .alertAmber),
+                                        ),
+                                    ],
                                   ),
                                   trailing: hasThreat
                                       ? Container(

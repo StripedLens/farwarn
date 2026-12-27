@@ -125,6 +125,14 @@ Future<void> showFacilityDetailSheet({
                   style: const TextStyle(
                       fontSize: 12, color: MissionControlTheme.textMuted),
                 ),
+                if (facility.zoneCodesWarning != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '⚠ ${facility.zoneCodesWarning}',
+                    style: const TextStyle(
+                        fontSize: 12, color: MissionControlTheme.alertAmber),
+                  ),
+                ],
                 if (onViewOnMap != null ||
                     onEdit != null ||
                     onDelete != null) ...[

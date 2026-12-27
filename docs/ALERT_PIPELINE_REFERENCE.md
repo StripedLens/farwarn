@@ -584,13 +584,13 @@ flowchart TD
 ### 3.9. FEMA IPAWS Emergency Alerts (`ipaws`)
 * **URLs:**
   * **Optional Custom CAP-XML Feed:** Fetched only when `env.IPAWS_OPEN_URL` or `config.ipaws.feedUrl` is configured (SSRF-validated via `validateOutboundUrl` with `redirect: "error"` and `fetchWithTimeout`). No hardcoded external IPAWS endpoint is queried by default.
-  * **OpenFEMA Disaster Declarations API:** `https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries` (last 7 days, top 50 declarations, enabled unless `config.ipaws.includeOpenFema === false`).
+  * **OpenFEMA Disaster Declarations API:** `https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries` (last 7 days, only the states with monitored facilities, 1,000 county rows per page, up to 3 pages, enabled unless `config.ipaws.includeOpenFema === false`).
 * **Data Extracted:**
   * Custom CAP-XML: `identifier`, `event`, `headline`, `description`, `severity`, `urgency`, `areaDesc`, `expires`, mapped against the 11 official EAS SAME civil emergency event codes (`CEM`, `CDW`, `LEW`, `SPW`, `EVI`, `HMW`, `CAE`, `BLU`, `TOE`, `LAE`, `EAN`).
   * OpenFEMA: Major Disaster Declarations, Emergency Declarations, and Fire Management Assistance grouped by `disasterNumber` with `state` and `designatedArea`.
 * **Spatial Matching Rules:**
   * **Custom CAP-XML:** Case-insensitive substring matching on `areaDesc` against each facility's `state`, `county`, or `name`. If no facility matches any substring, the alert falls back to all monitored facilities.
-  * **OpenFEMA Declarations:** Matches facilities by `state` and `designatedArea` (matching statewide / `"all counties"` declarations or cleaned county/parish name substring).
+  * **OpenFEMA Declarations:** Matches facilities by `state` plus county FIPS code, falling back to the normalized `designatedArea` county name; statewide / `"all counties"` declarations match the whole state. A facility whose county is unknown gets a separate `fema:dec:<number>:unconfirmed` alert labelled `[County not confirmed]` instead of being skipped.
 * **Sub-Alert Classification & 12 Dedicated Individual Toggles:**
   Instead of lumped aggregate toggles, FEMA IPAWS alerts provide **12 granular hazard toggles**:
   1. `CEM` — **Civil Emergency Message**: Broad non-weather civil crisis or municipal hazard directive.

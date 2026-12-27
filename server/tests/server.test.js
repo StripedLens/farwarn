@@ -1759,7 +1759,16 @@ test("Optimization: scheduled delta-writing consolidates HAZARD_TELEMETRY and sk
   // Seed facility
   await rawStorage.put(
     "FACILITY_REGISTRY",
-    JSON.stringify([{ id: "fac_1", name: "Greenville Plant", lat: 34.85, lon: -82.39 }])
+    JSON.stringify([
+      {
+        id: "fac_1",
+        name: "Greenville Plant",
+        countyFips: "SCC045",
+        zoneUgc: "SCZ006",
+        lat: 34.85,
+        lon: -82.39
+      }
+    ])
   );
 
   const env = { HAZARD_STORAGE: storage, ADMIN_API_KEY: "secret" };
@@ -10091,6 +10100,7 @@ test("Multi-User Scheduled Cron: Union ingestion polls once and fans out indepen
         groupId: "default:u_alice",
         state: "SC",
         zoneUgc: "SCZ007",
+        countyFips: "SCC083",
         lat: 34.95,
         lon: -81.93
       },
@@ -10101,6 +10111,7 @@ test("Multi-User Scheduled Cron: Union ingestion polls once and fans out indepen
         groupId: "default:u_bob",
         state: "SC",
         zoneUgc: "SCZ007",
+        countyFips: "SCC083",
         lat: 34.96,
         lon: -81.94
       }
@@ -10282,6 +10293,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
         groupId: "default:u_alice",
         state: "SC",
         zoneUgc: "SCZ007",
+        countyFips: "SCC083",
         lat: 34.95,
         lon: -81.93
       },
@@ -10292,6 +10304,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
         groupId: "default:u_bob",
         state: "SC",
         zoneUgc: "SCZ007",
+        countyFips: "SCC083",
         lat: 34.96,
         lon: -81.94
       },
@@ -10302,6 +10315,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
         groupId: "default:u_carol",
         state: "SC",
         zoneUgc: "SCZ007",
+        countyFips: "SCC083",
         lat: 34.97,
         lon: -81.95
       }
@@ -16712,6 +16726,7 @@ test("Scheduled Cron Concurrency: batches 5 startup reads, overlaps NIFC with ma
     id: `FAC-${st}`,
     name: `${st} Facility`,
     state: st,
+    countyFips: `${st}C001`,
     zoneUgc: `${st}Z001`,
     lat: 34.0 + i * 0.5,
     lon: -82.0 - i * 0.5
@@ -17095,7 +17110,17 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
   // Part 2: Skipped-interval cron run retains legacy alerts (without sourceFeed) across all 14 feeds and stamps canonical sourceFeed
   try {
     const storage = new MemoryStorageAdapter();
-    const facilities = [{ id: "FAC-SC", name: "Charleston Hub", state: "SC", lat: 32.78, lon: -79.93 }];
+    const facilities = [
+      {
+        id: "FAC-SC",
+        name: "Charleston Hub",
+        state: "SC",
+        countyFips: "SCC019",
+        zoneUgc: "SCZ050",
+        lat: 32.78,
+        lon: -79.93
+      }
+    ];
     const allFeedKeys = ["nws", "usgs", "nhc", "nifc", "spc", "airnow", "space", "ipaws", "wpc", "tsunami", "gdelt"];
     const feedsConfig = {};
     const feedState = {};
@@ -27059,4 +27084,323 @@ test("FEMA IPAWS: fetchIpawsAlerts matches OpenFEMA Alaska descriptors, county F
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+// ---------------------------------------------------------------------------
+// Facility NWS county/zone codes: lookup on save, outdated-code detection, cron retry
+// ---------------------------------------------------------------------------
+const NWS_POINTS = {
+  "34.0000,-81.0000": { cwa: "CAE", county: "SCC079", zone: "SCZ029", radar: "KCAE" },
+  "32.7800,-79.9400": { cwa: "CHS", county: "SCC019", zone: "SCZ050", radar: "KCLX" },
+  "33.7500,-84.3900": { cwa: "FFC", county: "GAC121", zone: "GAZ033", radar: "KFFC" }
+};
+
+/** Runs fn with isolated zone caches and a stubbed NWS; `nws.down` simulates an outage. */
+async function withZoneHarness(fn) {
+  const saved = [
+    globalThis.fetch,
+    globalThis.__zoneCache,
+    globalThis.__countyNameCache,
+    globalThis.__zoneInflight,
+    globalThis.__countyNameInflight
+  ];
+  const nws = { down: false, lookups: 0, alerts: [], messages: [] };
+  const storage = new MemoryStorageAdapter();
+  const env = { ADMIN_API_KEY: "secret123", ALLOW_TEST_TOKENS: "true", HAZARD_STORAGE: storage };
+  globalThis.__zoneCache = new Map();
+  globalThis.__countyNameCache = new Map();
+  globalThis.__zoneInflight = new Map();
+  globalThis.__countyNameInflight = new Map();
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov/points/")) {
+      nws.lookups++;
+      if (nws.down) return new Response("", { status: 503 });
+      const p = NWS_POINTS[u.split("/points/")[1]];
+      if (!p) return new Response("{}", { status: 404 });
+      const zones = "https://api.weather.gov/zones";
+      return new Response(
+        JSON.stringify({
+          properties: {
+            cwa: p.cwa,
+            county: `${zones}/county/${p.county}`,
+            forecastZone: `${zones}/forecast/${p.zone}`,
+            fireWeatherZone: `${zones}/fire/${p.zone}`,
+            radarStation: p.radar
+          }
+        })
+      );
+    }
+    if (u.includes("/zones/county/GAC121")) return new Response(JSON.stringify({ properties: { name: "Fulton" } }));
+    if (u.includes("alerts/active")) return new Response(JSON.stringify({ features: nws.alerts }));
+    return new Response(JSON.stringify({ features: [], items: [] }));
+  };
+
+  const call = async (method, body) => {
+    const res = await worker.fetch(
+      new Request("http://localhost/api/facilities", {
+        method,
+        headers: { "X-Admin-Key": "secret123", "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined
+      }),
+      env,
+      {}
+    );
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const get = async (id) => (await call("GET")).find((f) => f.id === id);
+  try {
+    await fn({ nws, storage, env, save: (body) => call("POST", body), get });
+  } finally {
+    [
+      globalThis.fetch,
+      globalThis.__zoneCache,
+      globalThis.__countyNameCache,
+      globalThis.__zoneInflight,
+      globalThis.__countyNameInflight
+    ] = saved;
+  }
+}
+
+function countyWatch(office, ugc) {
+  const ends = new Date(Date.now() + 5 * 3600 * 1000).toISOString();
+  return {
+    id: `watch-${office}`,
+    geometry: null,
+    properties: {
+      id: `watch-${office}`,
+      event: "Tornado Watch",
+      severity: "Extreme",
+      status: "Actual",
+      ends,
+      expires: ends,
+      headline: `Tornado Watch ${office}`,
+      geocode: { UGC: [ugc] },
+      parameters: { VTEC: [`/O.NEW.${office}.TO.A.0050.261227T1800Z-270101T0000Z/`] }
+    }
+  };
+}
+
+const ONLY_NWS_FEEDS = Object.fromEntries(
+  ["usgs", "nhc", "nifc", "spc", "airnow", "rivers", "space", "tides", "ipaws", "wpc", "tsunami", "ndbc", "gdelt"].map(
+    (k) => [k, { enabled: false }]
+  )
+);
+
+test("Zone Codes: a location saved with only coordinates gets its codes and its tornado watch", async () => {
+  await withZoneHarness(async ({ nws, storage, env, save, get }) => {
+    const res = await save([{ id: "n1", name: "New", lat: 32.78, lon: -79.94 }]);
+    assert.deepEqual(res.missingZoneCodes, []);
+    const fac = await get("n1");
+    assert.equal(fac.county, "Charleston");
+    assert.equal(fac.countyFips, "SCC019");
+    assert.equal(fac.zoneUgc, "SCZ050");
+    assert.equal(fac.wfo, "CHS");
+    assert.equal(fac.state, "SC");
+    assert.equal(fac.zoneCodesStatus, "ok");
+
+    await storage.put("SYSTEM_CONFIG", JSON.stringify({ feeds: ONLY_NWS_FEEDS }));
+    nws.alerts = [countyWatch("KCHS", "SCC019"), countyWatch("KCAE", "SCC079")];
+    await worker.scheduled({}, env, {});
+    const telemetry = await storage.get("HAZARD_TELEMETRY", "json");
+    assert.deepEqual(
+      telemetry.alerts.map((a) => a.id),
+      ["nws:KCHS:TO:A:0050"]
+    );
+  });
+});
+
+test("Zone Codes: moving a location replaces outdated codes, even when the client echoes them back", async () => {
+  await withZoneHarness(async ({ nws, save, get }) => {
+    await save([{ id: "m1", name: "Moved", state: "SC", lat: 34, lon: -81 }]);
+    const before = await get("m1");
+    assert.equal(before.countyFips, "SCC079");
+
+    // Full echo of the stored record with new coordinates (web grid behaviour), across a state line
+    await save([{ ...before, lat: 33.75, lon: -84.39 }]);
+    const after = await get("m1");
+    assert.equal(after.countyFips, "GAC121");
+    assert.equal(after.zoneUgc, "GAZ033");
+    assert.equal(after.county, "Fulton");
+    assert.equal(after.state, "GA");
+    assert.equal(after.wfo, "FFC");
+
+    // Coordinates only (API behaviour)
+    await save([{ id: "m1", lat: 32.78, lon: -79.94 }]);
+    assert.equal((await get("m1")).countyFips, "SCC019");
+
+    // Unrelated edits and 4-decimal rounding do not trigger another lookup
+    const lookups = nws.lookups;
+    await save([{ id: "m1", name: "Renamed", lat: 32.78004, lon: -79.94 }]);
+    assert.equal(nws.lookups, lookups);
+    assert.equal((await get("m1")).countyFips, "SCC019");
+  });
+});
+
+test("Zone Codes: codes the client already looked up are kept without a second lookup", async () => {
+  await withZoneHarness(async ({ nws, save, get }) => {
+    await save([{ id: "c1", name: "C", state: "SC", lat: 34, lon: -81 }]);
+    const lookups = nws.lookups;
+    await save([
+      { id: "c1", lat: 32.78, lon: -79.94, state: "SC", county: "Charleston", countyFips: "SCC019", zoneUgc: "SCZ050" }
+    ]);
+    const fac = await get("c1");
+    assert.equal(nws.lookups, lookups);
+    assert.equal(fac.countyFips, "SCC019");
+    assert.equal(fac.county, "Charleston");
+    assert.equal(fac.wfo, "", "the old office must not survive the move");
+  });
+});
+
+test("Zone Codes: a failed lookup clears outdated codes, warns, and is retried without rewriting the registry", async () => {
+  await withZoneHarness(async ({ nws, storage, env, save, get }) => {
+    await save([{ id: "r1", name: "Retry", state: "SC", lat: 34, lon: -81 }]);
+    nws.down = true;
+    const res = await save([
+      { id: "r1", lat: 32.78, lon: -79.94, zoneCodesStatus: "ok", zoneCodesCheckedAt: "2000-01-01T00:00:00Z" }
+    ]);
+    assert.deepEqual(res.missingZoneCodes, ["r1"]);
+    let fac = await get("r1");
+    assert.equal(fac.countyFips, "");
+    assert.equal(fac.county, "");
+    assert.equal(fac.zoneCodesStatus, "pending", "a client cannot mark its own location as resolved");
+
+    await storage.put("SYSTEM_CONFIG", JSON.stringify({ feeds: ONLY_NWS_FEEDS }));
+    nws.down = false;
+
+    // Tried moments ago, so the next poll waits
+    const lookups = nws.lookups;
+    await worker.scheduled({}, env, {});
+    assert.equal(nws.lookups, lookups);
+
+    const registry = await storage.get("FACILITY_REGISTRY", "json");
+    registry[0].zoneCodesCheckedAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+    await storage.put("FACILITY_REGISTRY", JSON.stringify(registry));
+    const registryBefore = await storage.get("FACILITY_REGISTRY");
+    await worker.scheduled({}, env, {});
+    assert.equal(await storage.get("FACILITY_REGISTRY"), registryBefore);
+
+    fac = await get("r1");
+    assert.equal(fac.countyFips, "SCC019");
+    assert.equal(fac.county, "Charleston");
+    assert.equal(fac.zoneCodesStatus, "ok");
+
+    // Retry results belong to those coordinates only
+    nws.down = true;
+    await save([{ id: "r1", lat: 33.75, lon: -84.39 }]);
+    assert.equal((await get("r1")).countyFips, "");
+  });
+});
+
+test("Zone Codes: coordinates NWS does not cover are flagged and left alone for a day", async () => {
+  await withZoneHarness(async ({ nws, storage, env, save, get }) => {
+    await save([{ id: "u1", name: "London", lat: 51.5, lon: -0.12 }]);
+    assert.equal((await get("u1")).zoneCodesStatus, "unavailable");
+    await storage.put("SYSTEM_CONFIG", JSON.stringify({ feeds: ONLY_NWS_FEEDS }));
+    const lookups = nws.lookups;
+    await worker.scheduled({}, env, {});
+    await save([{ id: "u1", name: "London HQ" }]);
+    assert.equal(nws.lookups, lookups);
+  });
+});
+
+test("Zone Codes: large saves cap lookups and the cron works through the rest a few at a time", async () => {
+  await withZoneHarness(async ({ nws, storage, env, save }) => {
+    nws.down = true;
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `b${i}`, name: `B${i}`, lat: 35 + i / 10, lon: -81 }));
+    const res = await save(many);
+    assert.equal(nws.lookups, 20);
+    assert.equal(res.missingZoneCodes.length, 30);
+
+    await storage.put("SYSTEM_CONFIG", JSON.stringify({ feeds: ONLY_NWS_FEEDS }));
+    for (const expected of [25, 30, 30]) {
+      await worker.scheduled({}, env, {});
+      assert.equal(nws.lookups, expected);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// OpenFEMA: complete results and unknown counties
+// ---------------------------------------------------------------------------
+async function runOpenFema(facilities, rows) {
+  const origFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url));
+    urls.push(u);
+    const skip = Number(u.searchParams.get("$skip") || 0);
+    const top = Number(u.searchParams.get("$top"));
+    return new Response(JSON.stringify({ DisasterDeclarationsSummaries: rows.slice(skip, skip + top) }));
+  };
+  try {
+    const alerts = await fetchIpawsAlerts({}, { ipaws: { enabled: true, includeOpenFema: true } }, facilities);
+    return { alerts, urls };
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+}
+
+function femaCountyRows(count, extra = {}) {
+  return Array.from({ length: count }, (_, i) => ({
+    disasterNumber: 4898,
+    state: "TN",
+    declarationType: "DR",
+    declarationTitle: "SEVERE WINTER STORM",
+    declarationDate: "2026-12-20T00:00:00.000Z",
+    incidentType: "Winter Storm",
+    designatedArea: `Area${i} (County)`,
+    fipsStateCode: "47",
+    fipsCountyCode: String(i * 2 + 1).padStart(3, "0"),
+    ...extra
+  }));
+}
+
+test("OpenFEMA: queries only monitored states and matches a county far past the 50th row", async () => {
+  const facilities = [
+    { id: "late", name: "Late", state: "TN", county: "Area90", countyFips: "TNC181", lat: 35, lon: -90 },
+    { id: "other", name: "Other", state: "TN", county: "Elsewhere", countyFips: "TNC999", lat: 35, lon: -90 },
+    { id: "abroad", name: "Abroad", state: "ZZ", lat: 51, lon: 0 }
+  ];
+  const { alerts, urls } = await runOpenFema(facilities, femaCountyRows(95));
+  assert.equal(urls.length, 1);
+  const filter = urls[0].searchParams.get("$filter");
+  assert.ok(filter.includes("state eq 'TN'"));
+  assert.ok(!filter.includes("ZZ"), "unknown state codes must not reach the query");
+  assert.deepEqual(
+    alerts.map((a) => [a.id, a.affectedFacilityIds]),
+    [["fema:dec:4898", ["late"]]]
+  );
+});
+
+test("OpenFEMA: follows pages when a result is full", async () => {
+  const facilities = [{ id: "p2", name: "P2", state: "TN", countyFips: "TNC777", lat: 35, lon: -90 }];
+  const rows = [...femaCountyRows(1000, { fipsCountyCode: "001" }), ...femaCountyRows(1, { fipsCountyCode: "777" })];
+  const { alerts, urls } = await runOpenFema(facilities, rows);
+  assert.equal(urls.length, 2);
+  assert.deepEqual(alerts[0].affectedFacilityIds, ["p2"]);
+});
+
+test("OpenFEMA: an unknown county gets one separately labelled notice", async () => {
+  const facilities = [
+    { id: "known", name: "Known", state: "TN", countyFips: "TNC001", lat: 35, lon: -90 },
+    { id: "blank", name: "Blank", state: "TN", county: "", lat: 35, lon: -90 }
+  ];
+  const { alerts } = await runOpenFema(facilities, femaCountyRows(60));
+  assert.equal(alerts.length, 2);
+  const [confirmed, unconfirmed] = alerts;
+  assert.deepEqual(confirmed.affectedFacilityIds, ["known"]);
+  assert.ok(!confirmed.headline.includes("not confirmed"));
+  assert.equal(unconfirmed.id, "fema:dec:4898:unconfirmed");
+  assert.deepEqual(unconfirmed.affectedFacilityIds, ["blank"]);
+  assert.ok(unconfirmed.headline.startsWith("[County not confirmed]"));
+
+  // A statewide row covers it for certain, whatever order the rows arrive in
+  const statewide = femaCountyRows(1, { designatedArea: "Statewide", fipsCountyCode: "000" });
+  const covered = await runOpenFema(facilities, [...femaCountyRows(3), ...statewide]);
+  assert.deepEqual(
+    covered.alerts.map((a) => [a.id, a.affectedFacilityIds]),
+    [["fema:dec:4898", ["known", "blank"]]]
+  );
 });

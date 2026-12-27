@@ -59,7 +59,7 @@ class DatabaseService {
 
     return await openDatabase(
       dbPath,
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
         await db.execute('PRAGMA journal_mode = WAL;');
         await db.execute('PRAGMA synchronous = NORMAL;');
@@ -107,6 +107,15 @@ class DatabaseService {
             'ALTER TABLE cached_alerts ADD COLUMN isBasinWide INTEGER DEFAULT 0');
       }
     }
+    if (oldVersion < 6) {
+      final columns = await db.rawQuery('PRAGMA table_info(facilities)');
+      final existingNames = columns.map((c) => c['name']?.toString()).toSet();
+      if (existingNames.isNotEmpty &&
+          !existingNames.contains('zone_codes_status')) {
+        await db.execute(
+            'ALTER TABLE facilities ADD COLUMN zone_codes_status TEXT');
+      }
+    }
   }
 
   Future<void> _createSchema(Database db) async {
@@ -128,6 +137,7 @@ class DatabaseService {
         fire_zone TEXT,
         radar_station TEXT,
         imported_at TEXT,
+        zone_codes_status TEXT,
         groupIds TEXT
       )
     ''');

@@ -313,6 +313,43 @@ void main() {
     });
   });
 
+  test('Facility keeps zoneCodesStatus through SQLite rows and explains it',
+      () {
+    Facility withStatus(String? status) => Facility.fromJson({
+          'id': 'f',
+          'name': 'F',
+          'lat': 1.0,
+          'lon': 2.0,
+          'state': 'SC',
+          if (status != null) 'zoneCodesStatus': status,
+        });
+
+    final pending = Facility.fromMap(withStatus('pending').toMap());
+    expect(pending.zoneCodesStatus, 'pending');
+    expect(pending.zoneCodesWarning, contains('Alert codes missing'));
+    expect(
+        withStatus('unavailable').zoneCodesWarning, contains('No NWS codes'));
+    expect(withStatus('ok').zoneCodesWarning, isNull);
+    expect(withStatus(null).zoneCodesWarning, isNull);
+  });
+
+  test('v5 databases gain the zone status column without losing locations',
+      () async {
+    sqfliteFfiInit();
+    final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await db.execute(
+        'CREATE TABLE facilities (id TEXT PRIMARY KEY, name TEXT, lat REAL, lon REAL, state TEXT)');
+    await db.insert('facilities',
+        {'id': 'old', 'name': 'Old', 'lat': 1.0, 'lon': 2.0, 'state': 'SC'});
+
+    await DatabaseService.instance.migrateSchema(db, 5, 6);
+
+    final row = (await db.query('facilities')).single;
+    expect(row['id'], 'old');
+    expect(row.containsKey('zone_codes_status'), isTrue);
+    await db.close();
+  });
+
   group('FacilityListScreen & LocationFormSheet widget flows', () {
     AlertFetchResult liveEmptyAlerts() => AlertFetchResult(
           alerts: const [],
@@ -628,6 +665,7 @@ void main() {
           wfo: 'CHS',
           countyFips: 'GAC051',
           zoneUgc: 'GAZ119',
+          zoneCodesStatus: 'pending',
           groupIds: ['grp-coastal'],
         ),
       ];
@@ -668,6 +706,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+
+      expect(find.textContaining('Alert codes missing'), findsOneWidget);
 
       // Open detail sheet and tap Edit
       await tester.tap(find.text('Savannah Port Terminal'));

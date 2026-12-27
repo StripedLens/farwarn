@@ -6,6 +6,7 @@ import { isNwsEventTypeDisabled } from "./feeds/nws.js";
 import { AUTH_POLICY, FEED_DEFAULTS, KV_KEYS } from "./pipeline-metadata.js";
 import { LEGACY_TIER_MAP, ACTIVE_URGENCY_LEVELS } from "./hazard-catalog.js";
 import { isInQuietHours } from "./engine/time.js";
+import { overlayFacilityZoneCodes } from "./zones.js";
 
 export const DEFAULT_MOBILE_ALERT_PROFILE = {
   version: 2,
@@ -786,7 +787,7 @@ export async function getConfig(storage) {
 
 export async function getFacilities(storage) {
   const facs = await storage.get(KV_KEYS.FACILITY_REGISTRY, "json");
-  return Array.isArray(facs) ? facs : [];
+  return Array.isArray(facs) ? overlayFacilityZoneCodes(storage, facs) : [];
 }
 
 export async function getGroups(storage) {

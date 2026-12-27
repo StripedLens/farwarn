@@ -18,6 +18,10 @@ class Facility {
   final String? fireZone;
   final String? radarStation;
   final String? importedAt;
+
+  /// Server lookup state for the county/zone codes: `ok`, `pending` or
+  /// `unavailable`. Null when cached before the server reported it.
+  final String? zoneCodesStatus;
   final List<String> groupIds;
   final Map<String, dynamic> metadata;
 
@@ -38,9 +42,20 @@ class Facility {
     this.fireZone,
     this.radarStation,
     this.importedAt,
+    this.zoneCodesStatus,
     this.groupIds = const [],
     this.metadata = const {},
   });
+
+  /// Explains why alerts issued by county or zone may be missed, or null when
+  /// the location can be matched normally.
+  String? get zoneCodesWarning => switch (zoneCodesStatus) {
+        'pending' =>
+          'Alert codes missing, retrying. Some watches may be missed.',
+        'unavailable' =>
+          'No NWS codes for these coordinates. Watches cannot be matched.',
+        _ => null,
+      };
 
   factory Facility.fromMap(Map<String, dynamic> map) {
     List<String> parsedGroups = [];
@@ -82,6 +97,8 @@ class Facility {
           map['radarStation']?.toString() ?? map['radar_station']?.toString(),
       importedAt:
           map['importedAt']?.toString() ?? map['imported_at']?.toString(),
+      zoneCodesStatus: map['zoneCodesStatus']?.toString() ??
+          map['zone_codes_status']?.toString(),
       groupIds: parsedGroups,
       metadata: map['metadata'] is Map<String, dynamic>
           ? map['metadata'] as Map<String, dynamic>
@@ -110,6 +127,7 @@ class Facility {
       'fire_zone': fireZone,
       'radar_station': radarStation,
       'imported_at': importedAt,
+      'zone_codes_status': zoneCodesStatus,
       'groupIds': groupIds.join(','),
     };
   }

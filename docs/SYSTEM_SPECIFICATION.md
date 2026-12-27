@@ -176,6 +176,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | `SYSTEM_DISPATCHERS` | JSON Object | None (Permanent) | Admin-only outbound gateway settings (`push`, `email`, `telegram`, `whatsapp`, `signal`) with write-only credentials. |
 | `GROUPS` | JSON Array | None (Permanent) | Hierarchical group tree (`id`, `name`, `parentId`, `ownerUid`) supporting up to 20 levels. |
 | `FACILITY_REGISTRY` | JSON Array | None (Permanent) | Array of registered facilities with coordinates, `groupId`, and resolved geocode/zone tags (`POST /api/facilities` strips contact fields on write). |
+| `FACILITY_ZONE_CODES` | JSON Object | None (Permanent) | County/zone codes found by the 5-minute retry for facilities saved without them, keyed by facility ID and valid only for the coordinates looked up. Kept apart from `FACILITY_REGISTRY` so the cron never overwrites a user's edit. |
 | `USERS_REGISTRY` | JSON Object | None (Permanent) | Consolidated map of compact user identity & lifecycle metadata keyed by `uid` for single-read workspace loading (mutable `prefs`, silenced groups, alert profiles, and devices live exclusively in `USER:<uid>`). |
 | `USER:<uid>` | JSON Object | None (Permanent) | User profile, approval status (`pending_approval`, `approved`, `disabled`), role (`user`, `admin`), personal preferences, and registered FCM devices. |
 | `USER_ALERTS:<uid>` | JSON Object | None (Permanent) | Per-user isolated alert rules (`mobileAlertProfile` v2, `quietHours`, `snooze`, `allClear`, `displayRollup`, thresholds). |

@@ -791,3 +791,12 @@ test("POST /api/facilities rejects invalid zone code characters with HTTP 400 an
   );
   assert.equal(emptyRes.status, 200);
 });
+
+test("renderZoneBadgesHtml warns when a location's alert codes are missing or unavailable", () => {
+  assert.match(renderZoneBadgesHtml(null, { id: "a", zoneCodesStatus: "pending" }), /Alert codes missing, retrying/);
+  const partial = renderZoneBadgesHtml({ wfo: "CAE" }, { id: "a", zoneCodesStatus: "pending" });
+  assert.match(partial, /Alert codes missing/);
+  assert.match(partial, /WFO: CAE/);
+  assert.match(renderZoneBadgesHtml(null, { id: "a", zoneCodesStatus: "unavailable" }), /No NWS codes here/);
+  assert.doesNotMatch(renderZoneBadgesHtml({ wfo: "CAE" }, { id: "a", zoneCodesStatus: "ok" }), /missing/);
+});
