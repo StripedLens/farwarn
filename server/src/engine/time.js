@@ -151,15 +151,13 @@ export function getLocalClockParts(nowDate, timeZone = "America/New_York") {
 
 /**
  * Parses an "HH:mm" time string into minutes since midnight.
- * Wraps hours modulo 24, falls back to defaultMinutes on invalid/non-string input,
- * and optionally snaps minutes to the nearest snapMinutes interval.
+ * Wraps hours modulo 24 and falls back to defaultMinutes on invalid/non-string input.
  *
  * @param {string} timeStr - Time string in "HH:mm" format
  * @param {number} defaultMinutes - Fallback value in minutes
- * @param {{ snapMinutes?: number }} [options] - Optional rounding configuration
  * @returns {number} Minutes since midnight
  */
-export function parseTimeToMinutes(timeStr, defaultMinutes, options = {}) {
+export function parseTimeToMinutes(timeStr, defaultMinutes) {
   if (!timeStr || typeof timeStr !== "string") return defaultMinutes;
   const parts = timeStr.split(":");
   if (parts.length < 2 || parts[0].trim() === "" || parts[1].trim() === "") {
@@ -168,20 +166,7 @@ export function parseTimeToMinutes(timeStr, defaultMinutes, options = {}) {
   const h = Number(parts[0]);
   const m = Number(parts[1]);
   if (isNaN(h) || isNaN(m)) return defaultMinutes;
-  const snapMinutes = options?.snapMinutes || 0;
-  const hourMinutes = (h % 24) * 60;
-  if (snapMinutes > 0) {
-    return hourMinutes + Math.round((m % 60) / snapMinutes) * snapMinutes;
-  }
-  return hourMinutes + m;
-}
-
-/**
- * @deprecated Periodic reminders were removed in favor of event-driven alerts and quietHours.
- * Retained as a safe no-op export for backwards compatibility with legacy callers.
- */
-export function isReminderSlotDue() {
-  return { isDue: false, reason: "reminders_removed" };
+  return (h % 24) * 60 + m;
 }
 
 /**
