@@ -64,7 +64,7 @@ export function parseTsunamiAtomXml(xmlText) {
           const [latStr, lonStr] = pair.split(",");
           return [Number(lonStr), Number(latStr)];
         })
-        .filter((pt) => !isNaN(pt[0]) && !isNaN(pt[1]));
+        .filter((pt) => !Number.isNaN(pt[0]) && !Number.isNaN(pt[1]));
 
       if (coordPairs.length >= 3) {
         if (
@@ -79,7 +79,7 @@ export function parseTsunamiAtomXml(xmlText) {
       const [latStr, lonStr] = pointMatch[1].trim().split(/\s+/);
       const lat = Number(latStr);
       const lon = Number(lonStr);
-      if (!isNaN(lat) && !isNaN(lon)) {
+      if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
         geometry = { type: "Point", coordinates: [lon, lat] };
       }
     }

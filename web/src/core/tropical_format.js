@@ -9,7 +9,7 @@ export function parseTropicalDisturbanceProbabilities(disturbance = {}) {
   const d = disturbance || {};
   const p48 = d.genesisPercent48h ?? (d.prob48h ? parseInt(String(d.prob48h), 10) : null);
   const p7d = d.genesisPercent7d ?? (d.prob7d ? parseInt(String(d.prob7d), 10) : (d.genesisPercent ?? 10));
-  const hasDual = p48 !== null && !isNaN(p48);
+  const hasDual = p48 !== null && !Number.isNaN(Number(p48));
   const maxPct = Math.max(hasDual ? p48 : 0, p7d ?? 0);
 
   const severityTier = maxPct > 60 ? "high" : maxPct >= 40 ? "med" : "low";

@@ -53,7 +53,7 @@ export function formatAbbreviatedTimeWindow(alert, timeZone = "America/New_York"
 function parseDate(val) {
   if (!val) return null;
   const d = new Date(val);
-  return isNaN(d.getTime()) ? null : d;
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 function getPartInfo(date, timeZone) {
@@ -165,7 +165,7 @@ export function parseTimeToMinutes(timeStr, defaultMinutes) {
   }
   const h = Number(parts[0]);
   const m = Number(parts[1]);
-  if (isNaN(h) || isNaN(m)) return defaultMinutes;
+  if (Number.isNaN(h) || Number.isNaN(m)) return defaultMinutes;
   return (h % 24) * 60 + m;
 }
 

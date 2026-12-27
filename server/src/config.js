@@ -1221,12 +1221,12 @@ export function computeUnionIngestionConfig(systemConfig = DEFAULT_CONFIG, appro
   const numMin = (vals, def) => (vals.length > 0 ? Math.min(...vals) : def);
   const numMax = (vals, def) => (vals.length > 0 ? Math.max(...vals) : def);
 
-  const regMags = userSlices.map((p) => Number(p.earthquakes?.minMagnitude ?? 2.8)).filter((n) => !isNaN(n));
-  const eqRads = userSlices.map((p) => Number(p.earthquakes?.maxRadiusMiles ?? 300)).filter((n) => !isNaN(n));
+  const regMags = userSlices.map((p) => Number(p.earthquakes?.minMagnitude ?? 2.8)).filter((n) => !Number.isNaN(n));
+  const eqRads = userSlices.map((p) => Number(p.earthquakes?.maxRadiusMiles ?? 300)).filter((n) => !Number.isNaN(n));
   const globalUsers = userSlices.filter((p) => p.earthquakes?.global?.enabled === true);
   const globalMags = globalUsers
     .map((p) => Number(p.earthquakes?.global?.minMagnitude ?? 6.5))
-    .filter((n) => !isNaN(n));
+    .filter((n) => !Number.isNaN(n));
 
   union.earthquakes = {
     ...(union.earthquakes || {}),
@@ -1241,33 +1241,33 @@ export function computeUnionIngestionConfig(systemConfig = DEFAULT_CONFIG, appro
   union.spc = {
     ...(union.spc || {}),
     minRiskLevel: numMin(
-      userSlices.map((p) => Number(p.spc?.minRiskLevel ?? 2)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.spc?.minRiskLevel ?? 2)).filter((n) => !Number.isNaN(n)),
       2
     ),
     bufferMiles: numMax(
-      userSlices.map((p) => Number(p.spc?.bufferMiles ?? 5.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.spc?.bufferMiles ?? 5.0)).filter((n) => !Number.isNaN(n)),
       5.0
     )
   };
   union.wpc = {
     ...(union.wpc || {}),
     minRiskLevel: numMin(
-      userSlices.map((p) => Number(p.wpc?.minRiskLevel ?? 2)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.wpc?.minRiskLevel ?? 2)).filter((n) => !Number.isNaN(n)),
       2
     ),
     bufferMiles: numMax(
-      userSlices.map((p) => Number(p.wpc?.bufferMiles ?? 5.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.wpc?.bufferMiles ?? 5.0)).filter((n) => !Number.isNaN(n)),
       5.0
     )
   };
   union.wildfires = {
     ...(union.wildfires || {}),
     standardBufferMiles: numMax(
-      userSlices.map((p) => Number(p.wildfires?.standardBufferMiles ?? 5.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.wildfires?.standardBufferMiles ?? 5.0)).filter((n) => !Number.isNaN(n)),
       5.0
     ),
     escalatedBufferMiles: numMax(
-      userSlices.map((p) => Number(p.wildfires?.escalatedBufferMiles ?? 15.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.wildfires?.escalatedBufferMiles ?? 15.0)).filter((n) => !Number.isNaN(n)),
       15.0
     )
   };
@@ -1275,18 +1275,18 @@ export function computeUnionIngestionConfig(systemConfig = DEFAULT_CONFIG, appro
     ...(union.nws || {}),
     contactEmail: baseWithFeeds.nws?.contactEmail || "",
     bufferMiles: numMax(
-      userSlices.map((p) => Number(p.nws?.bufferMiles ?? 2.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.nws?.bufferMiles ?? 2.0)).filter((n) => !Number.isNaN(n)),
       2.0
     )
   };
   union.airnow = {
     ...(union.airnow || {}),
     maxRadiusMiles: numMax(
-      userSlices.map((p) => Number(p.airnow?.maxRadiusMiles ?? 25.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.airnow?.maxRadiusMiles ?? 25.0)).filter((n) => !Number.isNaN(n)),
       25.0
     ),
     minAqi: numMin(
-      userSlices.map((p) => Number(p.airnow?.minAqi ?? 101)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.airnow?.minAqi ?? 101)).filter((n) => !Number.isNaN(n)),
       101
     )
   };
@@ -1300,7 +1300,7 @@ export function computeUnionIngestionConfig(systemConfig = DEFAULT_CONFIG, appro
     trackCentralPacific: userSlices.some((p) => p.nhc?.trackCentralPacific !== false),
     filterThreatOnly: userSlices.every((p) => p.nhc?.filterThreatOnly !== false),
     bufferMiles: numMax(
-      userSlices.map((p) => Number(p.nhc?.bufferMiles ?? 25.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.nhc?.bufferMiles ?? 25.0)).filter((n) => !Number.isNaN(n)),
       25.0
     ),
     disturbances: {
@@ -1345,7 +1345,7 @@ export function computeUnionIngestionConfig(systemConfig = DEFAULT_CONFIG, appro
   union.gdelt = {
     ...(union.gdelt || {}),
     maxRadiusMiles: numMax(
-      userSlices.map((p) => Number(p.gdelt?.maxRadiusMiles ?? 10)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.gdelt?.maxRadiusMiles ?? 10)).filter((n) => !Number.isNaN(n)),
       10
     ),
     utilityKeywordsEnabled: userSlices.some((p) => p.gdelt?.utilityKeywordsEnabled !== false),
@@ -1359,7 +1359,7 @@ export function computeUnionIngestionConfig(systemConfig = DEFAULT_CONFIG, appro
     includeOpenFema:
       systemFeeds?.ipaws?.includeOpenFema !== false && userSlices.some((p) => p.ipaws?.includeOpenFema !== false),
     bufferMiles: numMax(
-      userSlices.map((p) => Number(p.ipaws?.bufferMiles ?? 2.0)).filter((n) => !isNaN(n)),
+      userSlices.map((p) => Number(p.ipaws?.bufferMiles ?? 2.0)).filter((n) => !Number.isNaN(n)),
       2.0
     )
   };

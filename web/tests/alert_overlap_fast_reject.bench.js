@@ -36,7 +36,7 @@ function baselineAlertOverlapsFacilityRadius(alert, radiusMiles) {
   for (const fac of activeFacilities) {
     const fLat = Number(fac.lat ?? fac.latitude);
     const fLon = Number(fac.lon ?? fac.longitude);
-    if (isNaN(fLat) || isNaN(fLon)) continue;
+    if (Number.isNaN(fLat) || Number.isNaN(fLon)) continue;
 
     if (alert.affectedFacilityIds && alert.affectedFacilityIds.includes(fac.id)) return true;
 

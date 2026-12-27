@@ -84,7 +84,7 @@ function lerpTrackAngle(a, b, t) {
 }
 
 function computeDeadReckonedPosition(lat, lon, speedKts, trackDeg, dtSec) {
-  if (!speedKts || speedKts < 5 || trackDeg == null || isNaN(trackDeg) || dtSec <= 0) {
+  if (!speedKts || speedKts < 5 || trackDeg == null || Number.isNaN(Number(trackDeg)) || dtSec <= 0) {
     return { lat, lon };
   }
   const cappedDt = Math.min(MAX_DEAD_RECKON_SEC, dtSec);
@@ -135,7 +135,7 @@ function normalizeBrowserAdsbRecord(raw) {
   const hex = String(raw.hex || "")
     .trim()
     .toUpperCase();
-  if (!hex || isNaN(lat) || isNaN(lon)) return null;
+  if (!hex || Number.isNaN(lat) || Number.isNaN(lon)) return null;
   const altRaw = raw.alt_baro ?? raw.alt_geom ?? raw.altitude;
   const onGround = altRaw === "ground" || Boolean(raw.gnd) || Number(altRaw) === 0;
   const altitude = onGround ? 0 : Number.isFinite(Number(altRaw)) ? Number(altRaw) : 0;
@@ -593,7 +593,7 @@ export function toggleFlightSettingsTray() {
 
 export function setFlightRadius(val) {
   const num = Number(val);
-  fState.radiusNm = isNaN(num) ? 150 : Math.max(25, Math.min(250, num));
+  fState.radiusNm = Number.isNaN(num) ? 150 : Math.max(25, Math.min(250, num));
   localStorage.setItem("flight_radius_nm", String(fState.radiusNm));
   const panelBadge = document.getElementById("flight-panel-radius-badge");
   if (panelBadge) panelBadge.innerText = `${fState.radiusNm} NM`;

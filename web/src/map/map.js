@@ -914,7 +914,7 @@ export function toggleBasemapControlMenu(e) {
 
 export function setTropicalPastDays(val) {
   const days = Number(val);
-  state.tropicalPastDays = isNaN(days) ? 10 : Math.max(1, Math.min(10, days));
+  state.tropicalPastDays = Number.isNaN(days) ? 10 : Math.max(1, Math.min(10, days));
   const text =
     state.tropicalPastDays === 10
       ? "ALL (Full History)"
@@ -943,7 +943,7 @@ export function toggleTropicalPast(checked) {
 
 export function setMapEarthquakeMinMag(val) {
   const m = Number(val);
-  state.mapEarthquakeMinMag = isNaN(m) ? 2.5 : Math.max(2.0, Math.min(7.0, m));
+  state.mapEarthquakeMinMag = Number.isNaN(m) ? 2.5 : Math.max(2.0, Math.min(7.0, m));
   localStorage.setItem("map_eq_min_mag", String(state.mapEarthquakeMinMag));
   const badge = document.getElementById("map-eq-mag-badge");
   if (badge) badge.innerText = `M${state.mapEarthquakeMinMag.toFixed(1)}+`;
@@ -1963,7 +1963,7 @@ export const SpotlightCanvasLayer =
             if (f.isSilenced) continue;
             const lat = Number(f.lat ?? f.latitude);
             const lon = Number(f.lon ?? f.longitude);
-            if (isNaN(lat) || isNaN(lon)) continue;
+            if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
             if (bounds && (lat < minLat || lat > maxLat)) continue;
 
             const lonPad = bounds
@@ -2039,7 +2039,7 @@ export function renderSpotlightMask({ coalesce = false } = {}) {
 
 export function setSpotlightOpacity(val) {
   let pct = Number(val);
-  if (isNaN(pct)) pct = 65;
+  if (Number.isNaN(pct)) pct = 65;
   pct = Math.max(10, Math.min(100, pct));
   state.spotlightOpacity = pct / 100;
   localStorage.setItem("spotlight_opacity", String(state.spotlightOpacity));
@@ -2062,7 +2062,7 @@ let facilityRadiusShouldSave = false;
 
 export function setFacilityRadius(val) {
   let miles = Number(val);
-  if (isNaN(miles)) miles = 1.0;
+  if (Number.isNaN(miles)) miles = 1.0;
   miles = Math.max(0.5, Math.min(20.0, miles));
   state.facilityRadiusMiles = miles;
   localStorage.setItem("facility_radius_miles", String(miles));

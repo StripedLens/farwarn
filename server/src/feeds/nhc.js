@@ -82,7 +82,7 @@ export function parseCoordinatesString(coordsStr) {
     if (parts.length >= 2) {
       const lon = parseFloat(parts[0]);
       const lat = parseFloat(parts[1]);
-      if (!isNaN(lon) && !isNaN(lat)) {
+      if (!Number.isNaN(lon) && !Number.isNaN(lat)) {
         ring.push([Math.round(lon * 10000) / 10000, Math.round(lat * 10000) / 10000]);
       }
     }
@@ -359,7 +359,7 @@ export function parseKmlDisturbances(kmlText, basinCode, basinName) {
       if (parts.length >= 2) {
         const lon = parseFloat(parts[0]);
         const lat = parseFloat(parts[1]);
-        if (!isNaN(lon) && !isNaN(lat)) {
+        if (!Number.isNaN(lon) && !Number.isNaN(lat)) {
           pointPlacemarks.set(distNum, { lat, lon });
         }
       }
@@ -616,7 +616,7 @@ export async function fetchNhcTropical(config, facilities = []) {
 
     const stormLat = Number(storm.latitudeNumeric ?? storm.latitude);
     const stormLon = Number(storm.longitudeNumeric ?? storm.longitude);
-    if (isNaN(stormLat) || isNaN(stormLon)) continue;
+    if (Number.isNaN(stormLat) || Number.isNaN(stormLon)) continue;
 
     const basin = isAtlantic ? "Atlantic" : upperId.startsWith("CP") ? "Central Pacific" : "Eastern Pacific";
     eligibleStorms.push({ storm, stormId, stormLat, stormLon, basin });

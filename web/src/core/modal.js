@@ -440,7 +440,7 @@ export function updateProgressModal({ title, percent, stepText, subtext } = {}) 
     }
   }
 
-  if (percent !== undefined && !isNaN(Number(percent))) {
+  if (percent !== undefined && !Number.isNaN(Number(percent))) {
     const clamped = Math.max(0, Math.min(100, Math.round(Number(percent))));
     const barFill = document.getElementById("import-progress-bar-fill");
     const badge = document.getElementById("import-progress-badge");

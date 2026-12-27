@@ -63,7 +63,6 @@
       "suspicious": {
         "noAssignInExpressions": "off",
         "noControlCharactersInRegex": "off",
-        "noGlobalIsNan": "off",
         "noPrototypeBuiltins": "off",
         "useIterableCallbackReturn": "off"
       }

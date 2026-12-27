@@ -140,7 +140,7 @@ export function getHurricaneCategoryStyles(catNum) {
 
 export function focusTropicalSystem(id, lat, lon) {
   if (!state.mapInstance) return;
-  if (!isNaN(lat) && !isNaN(lon)) {
+  if (!Number.isNaN(Number(lat)) && !Number.isNaN(Number(lon))) {
     state.mapInstance.flyTo([lat, lon], 6, { duration: 1.2 });
     setTimeout(() => {
       handleMapPointClick(L.latLng(lat, lon));
@@ -162,7 +162,7 @@ export function renderTropicalOnMap(storms) {
     if (!s || isTropicalDisabledOnMap(s)) continue;
     const lat = Number(s.position?.lat ?? s.lat);
     const lon = Number(s.position?.lon ?? s.lon);
-    if (isNaN(lat) || isNaN(lon)) continue;
+    if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
 
     const stormKey = String(s.id || s.name || `tropical_${desired.size}`);
     const targetGroup = s.isDisturbance ? distGroup : stormsGroup;
@@ -460,7 +460,7 @@ export function renderTropicalOnMap(storms) {
         for (const pt of pointsToShow) {
           const pLat = Number(pt.lat);
           const pLon = Number(pt.lon);
-          if (isNaN(pLat) || isNaN(pLon)) continue;
+          if (Number.isNaN(pLat) || Number.isNaN(pLon)) continue;
           const pastDotIcon = L.divIcon({
             className: "tropical-past-dot-marker",
             html: '<div class="past-track-dot"></div>',
@@ -530,7 +530,7 @@ export function renderTropicalOnMap(storms) {
           const wp = s.waypoints[i];
           const wpLat = Number(wp.lat);
           const wpLon = Number(wp.lon);
-          if (isNaN(wpLat) || isNaN(wpLon)) continue;
+          if (Number.isNaN(wpLat) || Number.isNaN(wpLon)) continue;
 
           const isInitial = wp.stage === "X" || (Math.abs(wpLat - lat) < 0.15 && Math.abs(wpLon - lon) < 0.15);
           if (isInitial && i === 0) continue;

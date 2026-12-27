@@ -348,7 +348,8 @@ async function main() {
               );
               const pick = await promptWithDefault(rl, "Select project number or type a new Project ID", "1");
               const pickIdx = Number(pick) - 1;
-              firebaseProjectId = !isNaN(pickIdx) && projects[pickIdx] ? projects[pickIdx].projectId : pick.trim();
+              firebaseProjectId =
+                !Number.isNaN(pickIdx) && projects[pickIdx] ? projects[pickIdx].projectId : pick.trim();
             } else if (!firebaseProjectId) {
               firebaseProjectId = await promptWithDefault(rl, "Enter new or existing Firebase Project ID", "");
             }

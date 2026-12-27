@@ -57,7 +57,7 @@ export async function fetchAirNowAqi(env, config, facilities = []) {
     const alerts = [];
     for (const obs of data) {
       const aqi = Number(obs.AQI);
-      if (isNaN(aqi) || aqi < minAqi) continue;
+      if (Number.isNaN(aqi) || aqi < minAqi) continue;
 
       const pollutant = obs.ParameterName || "Air Quality";
       const category = obs.Category?.Name || "Unhealthy";
