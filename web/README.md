@@ -1,6 +1,6 @@
 # Web Command Center (`web/`)
 
-The Web Command Center is authored as **40 native ES modules** under [`src/`](src/) and compiled via `esbuild` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into [`app.js`](app.js) plus 13 lazy JavaScript chunks under [`assets/`](assets/).
+The Web Command Center is authored as **41 native ES modules** under [`src/`](src/) and compiled via `esbuild` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into [`app.js`](app.js) plus 13 lazy JavaScript chunks under [`assets/`](assets/).
 
 > **Do NOT edit `web/app.js`, `web/assets/`, or `server/src/ui.js` directly.**  
 > All three are auto-generated build artifacts and will be overwritten on the next build.

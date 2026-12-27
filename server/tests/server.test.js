@@ -4892,13 +4892,13 @@ test("Tropical Radar: getHurricaneCategoryNumber and getHurricaneCategoryStyles 
   assert.equal(cat5.color, "#a855f7");
 
   const cat4 = getHurricaneCategoryStyles("4");
-  assert.equal(cat4.color, "#ef4444");
+  assert.equal(cat4.color, "#dc2626");
 
   const cat3 = getHurricaneCategoryStyles("3");
   assert.equal(cat3.color, "#f87171");
 
   const cat2 = getHurricaneCategoryStyles("2");
-  assert.equal(cat2.color, "#ea580c");
+  assert.equal(cat2.color, "#c2410c");
 
   const cat1 = getHurricaneCategoryStyles("1");
   assert.equal(cat1.color, "#f97316");

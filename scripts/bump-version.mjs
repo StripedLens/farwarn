@@ -93,13 +93,15 @@ export function bumpVersion(forceVersion = null) {
       ? `${semverParts[0]}.${semverParts[1]}.${semverParts[2]}`
       : `${semverParts[0] || "1"}.${semverParts[1] || "0"}.0`;
 
+  let flutterBuild = null;
   const PUBSPEC_FILE = path.join(ROOT_DIR, "client", "pubspec.yaml");
   if (fs.existsSync(PUBSPEC_FILE)) {
     let pubspec = fs.readFileSync(PUBSPEC_FILE, "utf-8");
-    pubspec = pubspec.replace(
-      /^version:\s*[^\s+]+(\+\d+)?$/m,
-      (_match, buildSuffix) => `version: ${flutterSemver}${buildSuffix || "+1"}`
-    );
+    // Android rejects an update whose versionCode is lower, so every bump raises the build number.
+    pubspec = pubspec.replace(/^version:\s*[^\s+]+(?:\+(\d+))?$/m, (_match, build) => {
+      flutterBuild = Number(build || 0) + 1;
+      return `version: ${flutterSemver}+${flutterBuild}`;
+    });
     fs.writeFileSync(PUBSPEC_FILE, pubspec, "utf-8");
   }
 
@@ -110,6 +112,12 @@ export function bumpVersion(forceVersion = null) {
       /String\.fromEnvironment\('APP_VERSION',\s*defaultValue:\s*'[^']*'\)/,
       `String.fromEnvironment('APP_VERSION', defaultValue: '${flutterSemver}')`
     );
+    if (flutterBuild !== null) {
+      updateDart = updateDart.replace(
+        /int\.fromEnvironment\('APP_BUILD',\s*defaultValue:\s*\d+\)/,
+        `int.fromEnvironment('APP_BUILD', defaultValue: ${flutterBuild})`
+      );
+    }
     fs.writeFileSync(UPDATE_SERVICE_FILE, updateDart, "utf-8");
   }
 

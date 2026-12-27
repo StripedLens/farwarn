@@ -28,7 +28,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 - Deferred Flutter push initialization post-frame and parallelized local startup (`client/lib/`).
 - Removed dead `window.*` bridges, uncalled exports, dead alert card code, and redundant countdown timers, with audit guardrails in `scripts/audit-handlers.mjs`.
 - Gated `.github/workflows/release-android-apk.yml` on SemVer tags (`v*.*.*`) matching `client/pubspec.yaml`, added `workflow_dispatch` `draft` (default `true`) and `prerelease` (default `false`) inputs, and added `scripts/check-client-version.mjs` (`npm run check:client-version`) to `scripts/verify.mjs`.
-- Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 21 `scripts/*.mjs` utilities, 42 Node.js test suites (14 server, 28 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
+- Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 server, 28 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
 
 ### Fixed
 - Cleared IP auth failure counters only after full authorization succeeds (`server/src/auth/gate.js`).

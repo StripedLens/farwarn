@@ -10,7 +10,7 @@
 The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 13 lazy JavaScript chunks with zero external asset hops.
 
 ```text
-web/src/main.js (+ 38 ES modules)
+web/src/main.js (+ 40 ES modules)
         │
         ▼  scripts/build-ui.mjs  (esbuild: format: "esm", splitting: true,
         │                         chunkNames: "assets/[name]-[hash]", ES2022,
@@ -41,7 +41,7 @@ web/src/main.js (+ 38 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 40 ES Modules)
+## 2. Module Layout (`web/src/`, 41 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 

@@ -582,11 +582,11 @@ test("auditContractParity: catches GET /api/alerts and Part 4 isolate-memory LRU
   );
 });
 
-test("auditWorkflowTimeouts: passes on repository HEAD (5 workflows, 9 jobs) and secret-scan.yml bounds curl", () => {
+test("auditWorkflowTimeouts: passes on repository HEAD (6 workflows, 12 jobs) and secret-scan.yml bounds curl", () => {
   const repoResult = auditWorkflowTimeouts(REPO_ROOT);
   assert.equal(repoResult.ok, true, `Unexpected violations: ${JSON.stringify(repoResult.violations)}`);
-  assert.equal(repoResult.scannedFiles, 5);
-  assert.equal(repoResult.totalJobs, 9);
+  assert.equal(repoResult.scannedFiles, 6);
+  assert.equal(repoResult.totalJobs, 12);
   assert.deepEqual(repoResult.violations, []);
 
   const cli = spawnSync(process.execPath, [AUDIT_WORKFLOW_TIMEOUTS_SCRIPT], {
@@ -594,7 +594,7 @@ test("auditWorkflowTimeouts: passes on repository HEAD (5 workflows, 9 jobs) and
     encoding: "utf8"
   });
   assert.equal(cli.status, 0, `Expected exit 0, got ${cli.status}\n${cli.stdout}\n${cli.stderr}`);
-  assert.match(cli.stdout, /Workflow timeout audit passed: 5 workflow file\(s\), 9 job\(s\) checked/);
+  assert.match(cli.stdout, /Workflow timeout audit passed: 6 workflow file\(s\), 12 job\(s\) checked/);
 
   const secretScan = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "secret-scan.yml"), "utf8");
   assert.match(secretScan, /curl\s+-fsSL\s+--connect-timeout\s+15\s+--max-time\s+60\b/);
