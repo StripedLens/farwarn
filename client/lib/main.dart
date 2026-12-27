@@ -29,6 +29,8 @@ import 'widgets/stitch_alert_card.dart';
 import 'widgets/sync_status_banner.dart';
 import 'theme.dart';
 
+import 'design_tokens.g.dart';
+
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<bool> shouldShowOnboardingOnStartup() async {
@@ -431,12 +433,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
         duration: Duration(seconds: isError ? 6 : 3),
         content: Text(
           msg,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: AppThemeTokens.textWhite),
         ),
         action: isError
             ? SnackBarAction(
                 label: 'RETRY',
-                textColor: Colors.white,
+                textColor: AppThemeTokens.textWhite,
                 onPressed: () {
                   AuthService.instance.signInWithGoogle();
                 },
@@ -477,11 +479,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> with WidgetsB
             backgroundColor: MissionControlTheme.alertRed,
             content: const Text(
               'Initial facility catalog sync failed. Check your connection and retry.',
-              style: TextStyle(color: Colors.white),
+              style: TextStyle(color: AppThemeTokens.textWhite),
             ),
             action: SnackBarAction(
               label: 'RETRY',
-              textColor: Colors.white,
+              textColor: AppThemeTokens.textWhite,
               onPressed: _syncCatalogIfNeeded,
             ),
           ),
@@ -1006,7 +1008,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: MissionControlTheme.surfaceCard,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(color: MissionControlTheme.borderDark),
       ),
       child: Row(
@@ -1014,40 +1016,40 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
         children: [
           InkWell(
             key: const Key('alerts_segment_active'),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
             onTap: () => _selectAlertsViewMode(false),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
               decoration: BoxDecoration(
                 color: !_showHistoryTab ? MissionControlTheme.accentBlue : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
               ),
               child: Text(
                 'Active',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: !_showHistoryTab ? Colors.white : MissionControlTheme.textMuted,
+                  color: !_showHistoryTab ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                 ),
               ),
             ),
           ),
           InkWell(
             key: const Key('alerts_segment_history'),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
             onTap: () => _selectAlertsViewMode(true),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
               decoration: BoxDecoration(
                 color: _showHistoryTab ? MissionControlTheme.accentBlue : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
               ),
               child: Text(
                 'History',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: _showHistoryTab ? Colors.white : MissionControlTheme.textMuted,
+                  color: _showHistoryTab ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                 ),
               ),
             ),
@@ -1062,7 +1064,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
         border: Border.all(color: color.withValues(alpha: 0.42)),
       ),
       child: Row(
@@ -1293,7 +1295,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                     labelStyle: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : MissionControlTheme.textMuted,
+                      color: selected ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                     ),
                   ),
                 );
@@ -1325,7 +1327,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                     labelStyle: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: selected ? Colors.white : MissionControlTheme.textMuted,
+                      color: selected ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                     ),
                   ),
                 );
@@ -1574,7 +1576,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
           key: const Key('recent_resolutions_card'),
           decoration: BoxDecoration(
             color: MissionControlTheme.surfaceDark,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
             border: Border.all(color: MissionControlTheme.borderDark),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1590,7 +1592,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                       const Icon(
                         Icons.check_circle_outline,
                         size: 18,
-                        color: Color(0xFF4CD7F6),
+                        color: AppThemeTokens.accentCyan,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -1599,7 +1601,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                           style: const TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF4CD7F6),
+                            color: AppThemeTokens.accentCyan,
                           ),
                         ),
                       ),
@@ -1630,25 +1632,25 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                       ? 'Cancelled Early by Issuing Agency'
                       : 'Scheduled Expiration';
                   final badgeColor = r.isCancelled
-                      ? const Color(0xFF4CD7F6)
+                      ? AppThemeTokens.accentCyan
                       : MissionControlTheme.textMuted;
 
                   return Container(
                     margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                     decoration: BoxDecoration(
                       color: MissionControlTheme.surfaceCardStitch,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                       border: Border.all(color: MissionControlTheme.borderHairline),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           border: Border(
                             left: BorderSide(
                               color: r.isCancelled
-                                  ? const Color(0xFF4CD7F6)
+                                  ? AppThemeTokens.accentCyan
                                   : MissionControlTheme.safeGreen,
                               width: 3,
                             ),
@@ -1670,7 +1672,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: badgeColor.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                                 border: Border.all(color: badgeColor.withValues(alpha: 0.4)),
                               ),
                               child: Text(
@@ -1736,7 +1738,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
           key: const Key('recently_expired_card'),
           decoration: BoxDecoration(
             color: MissionControlTheme.surfaceDark,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
             border: Border.all(color: MissionControlTheme.borderDark),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1830,7 +1832,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: MissionControlTheme.bgDark,
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
                               border: Border.all(color: MissionControlTheme.borderDark),
                             ),
                             child: const Text(
@@ -1889,7 +1891,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
         labelStyle: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: selected ? Colors.white : accentColor,
+          color: selected ? AppThemeTokens.textWhite : accentColor,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       ),
@@ -1973,15 +1975,15 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
               fillColor: MissionControlTheme.surfaceDark,
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                 borderSide: const BorderSide(color: MissionControlTheme.borderDark),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                 borderSide: const BorderSide(color: MissionControlTheme.borderDark),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                 borderSide: const BorderSide(color: MissionControlTheme.accentBlue),
               ),
             ),
@@ -2019,7 +2021,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                   labelStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: isAllSelected ? Colors.white : MissionControlTheme.textMuted,
+                    color: isAllSelected ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                   ),
                 ),
               ),
@@ -2060,7 +2062,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                     labelStyle: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: isSelected ? Colors.white : MissionControlTheme.textMuted,
+                      color: isSelected ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                     ),
                   ),
                 );
@@ -2242,7 +2244,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen> with Wi
                               height: 60,
                               decoration: BoxDecoration(
                                 color: MissionControlTheme.alertAmber.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
                                 border: Border.all(
                                   color: MissionControlTheme.alertAmber.withValues(alpha: 0.45),
                                 ),

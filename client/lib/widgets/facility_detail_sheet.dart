@@ -11,6 +11,8 @@ import '../utils/alert_navigation.dart';
 import '../utils/triage_helpers.dart';
 import 'stitch_alert_card.dart';
 
+import '../design_tokens.g.dart';
+
 Future<void> showFacilityDetailSheet({
   required BuildContext context,
   required Facility facility,
@@ -62,7 +64,7 @@ Future<void> showFacilityDetailSheet({
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
                       color: MissionControlTheme.borderDark,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusXs),
                     ),
                   ),
                 ),
@@ -99,7 +101,7 @@ Future<void> showFacilityDetailSheet({
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
                         border: Border.all(color: statusColor),
                       ),
                       child: Text(

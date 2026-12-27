@@ -24,6 +24,8 @@ import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
 import 'settings_screen.dart';
 
+import '../design_tokens.g.dart';
+
 enum MapBasemap {
   darkCanvas('Dark Canvas'),
   street('Street'),
@@ -687,7 +689,7 @@ class _MapScreenState extends State<MapScreen> {
                   color: color,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isSelected ? MissionControlTheme.accentBlue : Colors.white,
+                    color: isSelected ? MissionControlTheme.accentBlue : AppThemeTokens.textWhite,
                     width: isSelected ? 2.5 : 2,
                   ),
                   boxShadow: [
@@ -701,7 +703,7 @@ class _MapScreenState extends State<MapScreen> {
                 child: Icon(
                   pointHazardIcon(alert),
                   size: 16,
-                  color: Colors.white,
+                  color: AppThemeTokens.textWhite,
                 ),
               ),
             ),
@@ -742,7 +744,7 @@ class _MapScreenState extends State<MapScreen> {
         decoration: BoxDecoration(
           color: markerColor,
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 2),
+          border: Border.all(color: AppThemeTokens.textWhite, width: 2),
           boxShadow: [
             BoxShadow(
               color: markerColor.withValues(alpha: 0.5),
@@ -755,7 +757,7 @@ class _MapScreenState extends State<MapScreen> {
           child: Icon(
             isThreatened ? Icons.warning_amber_rounded : Icons.business,
             size: 18,
-            color: Colors.white,
+            color: AppThemeTokens.textWhite,
           ),
         ),
       );
@@ -860,7 +862,7 @@ class _MapScreenState extends State<MapScreen> {
                   key: const Key('map_silence_siren_button'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: MissionControlTheme.alertRed,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppThemeTokens.textWhite,
                     padding: EdgeInsets.symmetric(
                       horizontal: isNarrowAppBar ? 8 : 10,
                       vertical: 4,
@@ -1085,7 +1087,7 @@ class _MapScreenState extends State<MapScreen> {
                   backgroundColor: MissionControlTheme.surfaceDark,
                   foregroundColor: MissionControlTheme.textMain,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXxl),
                     side: const BorderSide(color: MissionControlTheme.accentBlue),
                   ),
                   icon: const Icon(
@@ -1129,7 +1131,7 @@ class _MapScreenState extends State<MapScreen> {
         Container(
           decoration: BoxDecoration(
             color: MissionControlTheme.surfaceDark.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
             border: Border.all(color: MissionControlTheme.borderDark),
           ),
           child: Column(
@@ -1213,7 +1215,7 @@ class _MapScreenState extends State<MapScreen> {
       height: 44,
       decoration: BoxDecoration(
         color: MissionControlTheme.surfaceDark.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
         border: Border.all(
           color: isHighlighted ? MissionControlTheme.accentBlue : MissionControlTheme.borderDark,
         ),
@@ -1288,7 +1290,7 @@ class _MapScreenState extends State<MapScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: MissionControlTheme.surfaceDark.withValues(alpha: 0.94),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXxl),
             border: Border.all(color: borderColor),
           ),
           child: Row(
@@ -1330,7 +1332,7 @@ class _MapScreenState extends State<MapScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: MissionControlTheme.surfaceDark.withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(color: borderColor),
       ),
       child: Column(
@@ -1457,7 +1459,7 @@ class _MapScreenState extends State<MapScreen> {
                         margin: const EdgeInsets.only(bottom: 14),
                         decoration: BoxDecoration(
                           color: MissionControlTheme.borderDark,
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXs),
                         ),
                       ),
                     ),
@@ -1723,7 +1725,7 @@ class _MapScreenState extends State<MapScreen> {
                       margin: const EdgeInsets.only(bottom: 14),
                       decoration: BoxDecoration(
                         color: MissionControlTheme.borderDark,
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXs),
                       ),
                     ),
                   ),
@@ -1794,7 +1796,7 @@ class _MapScreenState extends State<MapScreen> {
           backgroundColor: MissionControlTheme.safeGreen,
           content: Text(
             'Location updated successfully.',
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: AppThemeTokens.textWhite),
           ),
         ),
       );

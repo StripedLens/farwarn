@@ -14,6 +14,8 @@ import '../theme.dart';
 import '../utils/notification_formatter.dart';
 import '../utils/triage_helpers.dart';
 
+import '../design_tokens.g.dart';
+
 /// Maps a feed ID (nws, usgs, nhc, etc.) to a Material icon.
 IconData resolveFeedMaterialIcon(String feedId) {
   switch (feedId.trim().toLowerCase()) {
@@ -191,7 +193,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
       margin: margin,
       decoration: BoxDecoration(
         color: MissionControlTheme.shadeCard,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
         border: Border.all(color: MissionControlTheme.borderHairline, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
@@ -330,7 +332,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: MissionControlTheme.urgencyMediumSoft,
-                                  borderRadius: BorderRadius.circular(5),
+                                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
                                   border: Border.all(
                                     color: MissionControlTheme.urgencyMedium.withValues(alpha: 0.6),
                                   ),
@@ -351,7 +353,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                                 icon: Icons.ac_unit,
                                 label:
                                     'Hail: ${alert.maxHailSize}${alert.hailLabel != null ? ' (${alert.hailLabel})' : ''}',
-                                accentColor: const Color(0xFF38BDF8),
+                                accentColor: AppThemeTokens.accentCyan,
                                 compact: true,
                               ),
                             if (alert.maxWindGust != null)
@@ -423,7 +425,7 @@ class StitchExpandedAlertCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: MissionControlTheme.shadeCard,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXxl),
         border: Border.all(color: MissionControlTheme.borderHairline, width: 1),
       ),
       child: Column(
@@ -453,7 +455,7 @@ class StitchExpandedAlertCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: MissionControlTheme.alertAmber.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
                     border: Border.all(
                       color: MissionControlTheme.alertAmber.withValues(alpha: 0.55),
                     ),
@@ -530,7 +532,7 @@ class StitchExpandedAlertCard extends StatelessWidget {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                   onTap: fac != null && onFacilityTap != null
                       ? () => onFacilityTap!(fac)
                       : null,
@@ -704,16 +706,16 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
         : (isVerified ? 'VERIFIED: SPOTTED ON GROUND' : 'RADAR: ROTATION INDICATED');
 
     final Color bg = isVerified
-        ? const Color(0xFFA40217)
+        ? AppThemeTokens.accentRedDark
         : MissionControlTheme.urgencyHigh.withValues(alpha: 0.22);
     final Color border = isVerified
-        ? const Color(0xFFFFB4AB).withValues(alpha: 0.65)
+        ? AppThemeTokens.urgencyExtremeSoftFg.withValues(alpha: 0.65)
         : MissionControlTheme.urgencyHigh.withValues(alpha: 0.65);
     final Color fg = isVerified
-        ? const Color(0xFFFFDAD6)
+        ? AppThemeTokens.urgencyExtremeSoftFg
         : MissionControlTheme.onUrgencyHighSoft;
     final Color dotColor = isVerified
-        ? const Color(0xFFFFB4AB)
+        ? AppThemeTokens.urgencyExtremeSoftFg
         : MissionControlTheme.urgencyHigh;
 
     return Container(
@@ -723,7 +725,7 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
         border: Border.all(color: border),
       ),
       child: Row(
@@ -776,7 +778,7 @@ class AlertTelemetryChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: accentColor.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
         border: Border.all(color: accentColor.withValues(alpha: 0.45)),
       ),
       child: Row(
@@ -825,7 +827,7 @@ class AlertTelemetryWrap extends StatelessWidget {
             icon: Icons.ac_unit,
             label:
                 'Max Hail: ${alert.maxHailSize}${alert.hailLabel != null ? ' (${alert.hailLabel})' : ''}',
-            accentColor: const Color(0xFF38BDF8),
+            accentColor: AppThemeTokens.accentCyan,
             compact: compact,
           ),
         if (alert.maxWindGust != null)
@@ -856,7 +858,7 @@ class AlertStaleCaveatBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: MissionControlTheme.alertAmber.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(
           color: MissionControlTheme.alertAmber.withValues(alpha: 0.7),
         ),

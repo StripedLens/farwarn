@@ -219,6 +219,315 @@
         "cssVar": "--urgency-off",
         "shared": false,
         "description": "Disabled/off urgency tier track and pill surface"
+      },
+      "bgBlack": {
+        "value": "#000000",
+        "cssVar": "--bg-black",
+        "shared": false,
+        "description": "Pure black background for high-contrast overlays and map vignettes"
+      },
+      "bgSlateDeep": {
+        "value": "#0f172a",
+        "cssVar": "--bg-slate-deep",
+        "shared": false,
+        "description": "Deep slate container and panel surface"
+      },
+      "bgSlate": {
+        "value": "#1e293b",
+        "cssVar": "--bg-slate",
+        "shared": false,
+        "description": "Slate elevated button and control surface"
+      },
+      "borderMuted": {
+        "value": "#334155",
+        "cssVar": "--border-muted",
+        "shared": false,
+        "description": "Medium slate border for interactive controls and inputs"
+      },
+      "borderLight": {
+        "value": "#475569",
+        "cssVar": "--border-light",
+        "shared": false,
+        "description": "Highlighted slate border and muted inactive indicator"
+      },
+      "textWhite": {
+        "value": "#ffffff",
+        "cssVar": "--text-white",
+        "shared": false,
+        "description": "Pure white foreground for primary buttons and active badges"
+      },
+      "textBright": {
+        "value": "#f8fafc",
+        "cssVar": "--text-bright",
+        "shared": false,
+        "description": "High-emphasis heading and active label foreground"
+      },
+      "textLight": {
+        "value": "#e2e8f0",
+        "cssVar": "--text-light",
+        "shared": false,
+        "description": "Light slate body and secondary heading foreground"
+      },
+      "textSecondaryLight": {
+        "value": "#cbd5e1",
+        "cssVar": "--text-slate-light",
+        "shared": false,
+        "description": "Soft light slate label foreground"
+      },
+      "accentBlueLight": {
+        "value": "#60a5fa",
+        "cssVar": "--accent-blue-light",
+        "shared": false,
+        "description": "Light blue link and highlight accent"
+      },
+      "accentBlueDark": {
+        "value": "#1d4ed8",
+        "cssVar": "--accent-blue-dark",
+        "shared": false,
+        "description": "Deep blue active/pressed button accent"
+      },
+      "accentCyan": {
+        "value": "#38bdf8",
+        "cssVar": "--accent-cyan",
+        "shared": false,
+        "description": "Cyan telemetry, marine, and interactive highlight accent"
+      },
+      "accentCyanDark": {
+        "value": "#06b6d4",
+        "cssVar": "--accent-cyan-dark",
+        "shared": false,
+        "description": "Deep cyan accent for map tracks and pipeline edges"
+      },
+      "accentCyanLight": {
+        "value": "#7dd3fc",
+        "cssVar": "--accent-cyan-light",
+        "shared": false,
+        "description": "Light cyan foreground accent"
+      },
+      "accentGreenLight": {
+        "value": "#4ade80",
+        "cssVar": "--accent-green-light",
+        "shared": false,
+        "description": "Light green healthy indicator and status text"
+      },
+      "accentGreenDark": {
+        "value": "#16a34a",
+        "cssVar": "--accent-green-dark",
+        "shared": false,
+        "description": "Deep green positive action accent"
+      },
+      "accentAmberLight": {
+        "value": "#fbbf24",
+        "cssVar": "--accent-amber-light",
+        "shared": false,
+        "description": "Light amber warning highlight and badge text"
+      },
+      "accentAmberDark": {
+        "value": "#d97706",
+        "cssVar": "--accent-amber-dark",
+        "shared": false,
+        "description": "Deep amber border and active warning accent"
+      },
+      "accentOrangeLight": {
+        "value": "#fb923c",
+        "cssVar": "--accent-orange-light",
+        "shared": false,
+        "description": "Light orange severe alert foreground"
+      },
+      "accentYellowLight": {
+        "value": "#facc15",
+        "cssVar": "--accent-yellow-light",
+        "shared": false,
+        "description": "Light yellow moderate advisory foreground"
+      },
+      "accentYellowDark": {
+        "value": "#ca8a04",
+        "cssVar": "--accent-yellow-dark",
+        "shared": false,
+        "description": "Deep yellow advisory border and stroke"
+      },
+      "accentRedLight": {
+        "value": "#f87171",
+        "cssVar": "--accent-red-light",
+        "shared": false,
+        "description": "Light red error and extreme alert foreground"
+      },
+      "accentRedDark": {
+        "value": "#dc2626",
+        "cssVar": "--accent-red-dark",
+        "shared": false,
+        "description": "Deep red danger button and stroke accent"
+      },
+      "accentPurple": {
+        "value": "#8b5cf6",
+        "cssVar": "--accent-purple",
+        "shared": false,
+        "description": "Purple radar, airspace, and pipeline stage accent"
+      },
+      "accentPurpleVivid": {
+        "value": "#a855f7",
+        "cssVar": "--accent-purple-vivid",
+        "shared": false,
+        "description": "Vivid purple Category 5 hurricane and high-altitude flight accent"
+      },
+      "accentPurpleLight": {
+        "value": "#c084fc",
+        "cssVar": "--accent-purple-light",
+        "shared": false,
+        "description": "Light purple badge foreground"
+      },
+      "accentRose": {
+        "value": "#f43f5e",
+        "cssVar": "--accent-rose",
+        "shared": false,
+        "description": "Rose facility marker and critical callout accent"
+      }
+    },
+    "overlays": {
+      "surfaceGlass": {
+        "value": "rgba(15, 23, 42, 0.92)",
+        "cssVar": "--surface-glass",
+        "description": "Translucent glassmorphic panel and floating map control surface"
+      },
+      "surfaceGlassStrong": {
+        "value": "rgba(15, 23, 42, 0.98)",
+        "cssVar": "--surface-glass-strong",
+        "description": "High-opacity translucent drawer and modal panel surface"
+      },
+      "surfaceBackdrop": {
+        "value": "rgba(0, 0, 0, 0.65)",
+        "cssVar": "--surface-backdrop",
+        "description": "Modal and overlay scrim backdrop"
+      },
+      "surfaceInput": {
+        "value": "rgba(0, 0, 0, 0.35)",
+        "cssVar": "--surface-input",
+        "description": "Recessed dark input and code field background"
+      },
+      "overlaySubtle": {
+        "value": "rgba(255, 255, 255, 0.04)",
+        "cssVar": "--overlay-subtle",
+        "description": "Subtle white surface tint for cards and table rows"
+      },
+      "overlayMuted": {
+        "value": "rgba(255, 255, 255, 0.06)",
+        "cssVar": "--overlay-muted",
+        "description": "Muted white surface tint for hover and pill backgrounds"
+      },
+      "overlayHover": {
+        "value": "rgba(255, 255, 255, 0.1)",
+        "cssVar": "--overlay-hover",
+        "description": "Interactive white hover overlay"
+      },
+      "overlayBorder": {
+        "value": "rgba(255, 255, 255, 0.12)",
+        "cssVar": "--overlay-border",
+        "description": "Translucent hairline border on dark glass surfaces"
+      },
+      "overlayBorderStrong": {
+        "value": "rgba(255, 255, 255, 0.2)",
+        "cssVar": "--overlay-border-strong",
+        "description": "Emphasized translucent border on interactive elements"
+      },
+      "tintBlue": {
+        "value": "rgba(59, 130, 246, 0.18)",
+        "cssVar": "--tint-blue",
+        "description": "Translucent blue highlight surface"
+      },
+      "tintBlueStrong": {
+        "value": "rgba(59, 130, 246, 0.28)",
+        "cssVar": "--tint-blue-strong",
+        "description": "Emphasized translucent blue active surface"
+      },
+      "tintBlueBorder": {
+        "value": "rgba(59, 130, 246, 0.42)",
+        "cssVar": "--tint-blue-border",
+        "description": "Translucent blue border"
+      },
+      "tintRed": {
+        "value": "rgba(239, 68, 68, 0.18)",
+        "cssVar": "--tint-red",
+        "description": "Translucent red critical alert surface"
+      },
+      "tintRedStrong": {
+        "value": "rgba(239, 68, 68, 0.28)",
+        "cssVar": "--tint-red-strong",
+        "description": "Emphasized translucent red surface"
+      },
+      "tintRedBorder": {
+        "value": "rgba(239, 68, 68, 0.45)",
+        "cssVar": "--tint-red-border",
+        "description": "Translucent red border"
+      },
+      "tintOrange": {
+        "value": "rgba(249, 115, 22, 0.18)",
+        "cssVar": "--tint-orange",
+        "description": "Translucent orange severe alert surface"
+      },
+      "tintOrangeBorder": {
+        "value": "rgba(249, 115, 22, 0.45)",
+        "cssVar": "--tint-orange-border",
+        "description": "Translucent orange border"
+      },
+      "tintAmber": {
+        "value": "rgba(245, 158, 11, 0.18)",
+        "cssVar": "--tint-amber",
+        "description": "Translucent amber warning surface"
+      },
+      "tintAmberBorder": {
+        "value": "rgba(245, 158, 11, 0.45)",
+        "cssVar": "--tint-amber-border",
+        "description": "Translucent amber border"
+      },
+      "tintYellow": {
+        "value": "rgba(234, 179, 8, 0.18)",
+        "cssVar": "--tint-yellow",
+        "description": "Translucent yellow advisory surface"
+      },
+      "tintYellowBorder": {
+        "value": "rgba(234, 179, 8, 0.45)",
+        "cssVar": "--tint-yellow-border",
+        "description": "Translucent yellow border"
+      },
+      "tintGreen": {
+        "value": "rgba(34, 197, 94, 0.18)",
+        "cssVar": "--tint-green",
+        "description": "Translucent green healthy surface"
+      },
+      "tintGreenBorder": {
+        "value": "rgba(34, 197, 94, 0.42)",
+        "cssVar": "--tint-green-border",
+        "description": "Translucent green border"
+      },
+      "tintCyan": {
+        "value": "rgba(56, 189, 248, 0.18)",
+        "cssVar": "--tint-cyan",
+        "description": "Translucent cyan marine/telemetry surface"
+      },
+      "tintCyanBorder": {
+        "value": "rgba(56, 189, 248, 0.42)",
+        "cssVar": "--tint-cyan-border",
+        "description": "Translucent cyan border"
+      },
+      "tintPurple": {
+        "value": "rgba(139, 92, 246, 0.18)",
+        "cssVar": "--tint-purple",
+        "description": "Translucent purple radar/pipeline surface"
+      },
+      "tintPurpleBorder": {
+        "value": "rgba(139, 92, 246, 0.45)",
+        "cssVar": "--tint-purple-border",
+        "description": "Translucent purple border"
+      },
+      "tintSlate": {
+        "value": "rgba(148, 163, 184, 0.16)",
+        "cssVar": "--tint-slate",
+        "description": "Translucent neutral slate badge surface"
+      },
+      "tintSlateBorder": {
+        "value": "rgba(148, 163, 184, 0.3)",
+        "cssVar": "--tint-slate-border",
+        "description": "Translucent neutral slate border"
       }
     }
   },
@@ -245,11 +554,53 @@
     "xl": 24
   },
   "radii": {
+    "xs": 3,
     "sm": 4,
     "md": 6,
     "lg": 8,
     "xl": 12,
+    "xxl": 16,
     "pill": 9999
+  },
+  "shadows": {
+    "none": "none",
+    "xs": "0 1px 2px rgba(0, 0, 0, 0.25)",
+    "sm": "0 2px 8px rgba(0, 0, 0, 0.3)",
+    "md": "0 4px 14px rgba(0, 0, 0, 0.38)",
+    "lg": "0 10px 28px rgba(0, 0, 0, 0.5)",
+    "xl": "0 20px 50px rgba(0, 0, 0, 0.65)",
+    "focusRing": "0 0 0 2px rgba(59, 130, 246, 0.35)",
+    "focusRingStrong": "0 0 0 3px rgba(59, 130, 246, 0.4)",
+    "glowBlue": "0 0 12px rgba(59, 130, 246, 0.45)",
+    "glowRed": "0 0 12px rgba(239, 68, 68, 0.5)",
+    "glowGreen": "0 0 10px rgba(34, 197, 94, 0.45)",
+    "glowAmber": "0 0 12px rgba(245, 158, 11, 0.45)",
+    "glowOrange": "0 0 12px rgba(249, 115, 22, 0.45)",
+    "glowCyan": "0 0 12px rgba(56, 189, 248, 0.45)"
+  },
+  "elevation": {
+    "none": 0,
+    "xs": 1,
+    "sm": 2,
+    "md": 4,
+    "lg": 8,
+    "xl": 16
+  },
+  "zIndex": {
+    "base": 1,
+    "raised": 2,
+    "sticky": 10,
+    "header": 40,
+    "mapOverlay": 500,
+    "mapControl": 1000,
+    "sidebar": 1050,
+    "drawer": 1100,
+    "dropdown": 1200,
+    "popover": 1400,
+    "modalBackdrop": 9990,
+    "modal": 9998,
+    "toast": 10000,
+    "critical": 10050
   },
   "controlSizes": {
     "minTouchTarget": 44,

@@ -41,6 +41,33 @@ abstract final class AppThemeTokens {
   static const Color urgencySubtleSoft = Color(0xFF1E293B);
   static const Color urgencySubtleSoftFg = Color(0xFFCBD5E1);
   static const Color urgencyOff = Color(0xFF334155);
+  static const Color bgBlack = Color(0xFF000000);
+  static const Color bgSlateDeep = Color(0xFF0F172A);
+  static const Color bgSlate = Color(0xFF1E293B);
+  static const Color borderMuted = Color(0xFF334155);
+  static const Color borderLight = Color(0xFF475569);
+  static const Color textWhite = Color(0xFFFFFFFF);
+  static const Color textBright = Color(0xFFF8FAFC);
+  static const Color textLight = Color(0xFFE2E8F0);
+  static const Color textSecondaryLight = Color(0xFFCBD5E1);
+  static const Color accentBlueLight = Color(0xFF60A5FA);
+  static const Color accentBlueDark = Color(0xFF1D4ED8);
+  static const Color accentCyan = Color(0xFF38BDF8);
+  static const Color accentCyanDark = Color(0xFF06B6D4);
+  static const Color accentCyanLight = Color(0xFF7DD3FC);
+  static const Color accentGreenLight = Color(0xFF4ADE80);
+  static const Color accentGreenDark = Color(0xFF16A34A);
+  static const Color accentAmberLight = Color(0xFFFBBF24);
+  static const Color accentAmberDark = Color(0xFFD97706);
+  static const Color accentOrangeLight = Color(0xFFFB923C);
+  static const Color accentYellowLight = Color(0xFFFACC15);
+  static const Color accentYellowDark = Color(0xFFCA8A04);
+  static const Color accentRedLight = Color(0xFFF87171);
+  static const Color accentRedDark = Color(0xFFDC2626);
+  static const Color accentPurple = Color(0xFF8B5CF6);
+  static const Color accentPurpleVivid = Color(0xFFA855F7);
+  static const Color accentPurpleLight = Color(0xFFC084FC);
+  static const Color accentRose = Color(0xFFF43F5E);
 
   // Typography tokens
   static const String fontFamily = 'Roboto';
@@ -61,11 +88,37 @@ abstract final class AppThemeTokens {
   static const double spaceXl = 24.0;
 
   // Border radius tokens
+  static const double radiusXs = 3.0;
   static const double radiusSm = 4.0;
   static const double radiusMd = 6.0;
   static const double radiusLg = 8.0;
   static const double radiusXl = 12.0;
+  static const double radiusXxl = 16.0;
   static const double radiusPill = 9999.0;
+
+  // Elevation tokens
+  static const double elevationNone = 0.0;
+  static const double elevationXs = 1.0;
+  static const double elevationSm = 2.0;
+  static const double elevationMd = 4.0;
+  static const double elevationLg = 8.0;
+  static const double elevationXl = 16.0;
+
+  // Z-index layer tokens
+  static const int zBase = 1;
+  static const int zRaised = 2;
+  static const int zSticky = 10;
+  static const int zHeader = 40;
+  static const int zMapOverlay = 500;
+  static const int zMapControl = 1000;
+  static const int zSidebar = 1050;
+  static const int zDrawer = 1100;
+  static const int zDropdown = 1200;
+  static const int zPopover = 1400;
+  static const int zModalBackdrop = 9990;
+  static const int zModal = 9998;
+  static const int zToast = 10000;
+  static const int zCritical = 10050;
 
   // Control size tokens
   static const double minTouchTarget = 44.0;

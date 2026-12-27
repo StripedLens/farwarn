@@ -13,6 +13,8 @@ import '../services/auth_service.dart';
 import '../services/database_service.dart';
 import '../theme.dart';
 
+import '../design_tokens.g.dart';
+
 Future<bool> showLocationFormSheet({
   required BuildContext context,
   Facility? existingFacility,
@@ -45,11 +47,11 @@ Future<bool> confirmAndDeleteFacility(
         backgroundColor: MissionControlTheme.alertRed,
         content: const Text(
           'Sign in required before deleting locations.',
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: AppThemeTokens.textWhite),
         ),
         action: SnackBarAction(
           label: 'Sign In',
-          textColor: Colors.white,
+          textColor: AppThemeTokens.textWhite,
           onPressed: () => AuthService.instance.signInWithGoogle(),
         ),
       ),
@@ -63,7 +65,7 @@ Future<bool> confirmAndDeleteFacility(
       return AlertDialog(
         backgroundColor: MissionControlTheme.surfaceCard,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
           side: const BorderSide(color: MissionControlTheme.borderDark),
         ),
         title: const Text(
@@ -84,7 +86,7 @@ Future<bool> confirmAndDeleteFacility(
             key: const Key('confirm_delete_location_button'),
             style: ElevatedButton.styleFrom(
               backgroundColor: MissionControlTheme.alertRed,
-              foregroundColor: Colors.white,
+              foregroundColor: AppThemeTokens.textWhite,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Delete'),
@@ -105,7 +107,7 @@ Future<bool> confirmAndDeleteFacility(
         backgroundColor: MissionControlTheme.alertRed,
         content: Text(
           writeResult.errorMessage ?? 'Failed to delete location.',
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: AppThemeTokens.textWhite),
         ),
       ),
     );
@@ -121,7 +123,7 @@ Future<bool> confirmAndDeleteFacility(
           synced
               ? 'Deleted "${facility.name}".'
               : 'Deleted "${facility.name}", but catalog refresh failed. Pull to sync.',
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: AppThemeTokens.textWhite),
         ),
       ),
     );
@@ -441,15 +443,15 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         borderSide: const BorderSide(color: MissionControlTheme.borderDark),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         borderSide: const BorderSide(color: MissionControlTheme.borderDark),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         borderSide: const BorderSide(color: MissionControlTheme.accentBlue, width: 1.5),
       ),
     );
@@ -478,12 +480,12 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
   }) {
     return ClipRRect(
       key: key,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
           color: MissionControlTheme.surfaceDark,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
           border: Border.all(color: MissionControlTheme.borderDark),
         ),
         child: IntrinsicHeight(
@@ -543,7 +545,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: MissionControlTheme.borderDark,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXs),
                   ),
                 ),
               ),
@@ -666,7 +668,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                             foregroundColor: MissionControlTheme.accentBlue,
                             side: const BorderSide(color: MissionControlTheme.accentBlue),
                             padding: const EdgeInsets.symmetric(vertical: 11),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg)),
                           ),
                           icon: _isGeocoding
                               ? const SizedBox(
@@ -811,7 +813,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: MissionControlTheme.alertRed.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                             border: Border.all(color: MissionControlTheme.alertRed),
                           ),
                           child: Column(
@@ -843,8 +845,8 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                                 OutlinedButton.icon(
                                   key: const Key('location_signin_prompt_button'),
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    side: const BorderSide(color: Colors.white70),
+                                    foregroundColor: AppThemeTokens.textWhite,
+                                    side: const BorderSide(color: AppThemeTokens.textLight),
                                     visualDensity: VisualDensity.compact,
                                   ),
                                   icon: const Icon(Icons.login, size: 16),
@@ -875,15 +877,15 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                     key: const Key('location_save_button'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: MissionControlTheme.accentBlue,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      foregroundColor: AppThemeTokens.textWhite,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg)),
                     ),
                     onPressed: (_isSaving || _isGeocoding) ? null : _saveLocation,
                     child: _isSaving
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite),
                           )
                         : Text(
                             _isEditing ? 'Save Changes' : 'Save Location',

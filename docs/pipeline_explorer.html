@@ -5,22 +5,155 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Region Alerts Mission Control — Interactive Alert Pipeline Explorer</title>
   <style>
+    /* BEGIN GENERATED DESIGN TOKENS — DO NOT EDIT DIRECTLY (run `npm run build:ui`) */
     :root {
-      --bg-dark: #0a0e17;
-      --bg-card: #111827;
-      --bg-card-hover: #1e293b;
-      --border: rgba(255, 255, 255, 0.12);
+      --bg-primary: #0a0d14;
+      --bg-surface: #121824;
+      --bg-surface-elevated: #1a2333;
+      --bg-border: #26334a;
       --accent-blue: #3b82f6;
-      --accent-cyan: #06b6d4;
-      --accent-green: #10b981;
-      --accent-amber: #f59e0b;
-      --accent-amber-glow: rgba(245, 158, 11, 0.45);
+      --accent-blue-hover: #2563eb;
       --accent-red: #ef4444;
-      --accent-purple: #8b5cf6;
-      --text-main: #f8fafc;
+      --accent-orange: #f97316;
+      --accent-amber: #f59e0b;
+      --accent-yellow: #eab308;
+      --accent-green: #22c55e;
+      --text-main: #f1f5f9;
       --text-muted: #94a3b8;
-      --text-dim: #64748b;
+      --text-dim: #7f8ea3;
+      --bg-surface-card: #161e2e;
+      --bg-border-hairline: #1f293d;
+      --bg-shade: #111318;
+      --bg-shade-card: #1e222b;
+      --accent-blue-soft: #172554;
+      --accent-blue-soft-fg: #93c5fd;
+      --accent-healthy: #10b981;
+      --accent-healthy-soft: #064e3b;
+      --accent-healthy-soft-fg: #6ee7b7;
+      --urgency-extreme-soft: #450a0a;
+      --urgency-extreme-soft-fg: #fca5a5;
+      --urgency-high: #ea580c;
+      --urgency-high-soft: #431407;
+      --urgency-high-soft-fg: #fdba74;
+      --urgency-medium-soft: #422006;
+      --urgency-medium-soft-fg: #fde047;
+      --urgency-low-soft: #172554;
+      --urgency-low-soft-fg: #93c5fd;
+      --urgency-subtle: #64748b;
+      --urgency-subtle-soft: #1e293b;
+      --urgency-subtle-soft-fg: #cbd5e1;
+      --urgency-off: #334155;
+      --bg-black: #000000;
+      --bg-slate-deep: #0f172a;
+      --bg-slate: #1e293b;
+      --border-muted: #334155;
+      --border-light: #475569;
+      --text-white: #ffffff;
+      --text-bright: #f8fafc;
+      --text-light: #e2e8f0;
+      --text-slate-light: #cbd5e1;
+      --accent-blue-light: #60a5fa;
+      --accent-blue-dark: #1d4ed8;
+      --accent-cyan: #38bdf8;
+      --accent-cyan-dark: #06b6d4;
+      --accent-cyan-light: #7dd3fc;
+      --accent-green-light: #4ade80;
+      --accent-green-dark: #16a34a;
+      --accent-amber-light: #fbbf24;
+      --accent-amber-dark: #d97706;
+      --accent-orange-light: #fb923c;
+      --accent-yellow-light: #facc15;
+      --accent-yellow-dark: #ca8a04;
+      --accent-red-light: #f87171;
+      --accent-red-dark: #dc2626;
+      --accent-purple: #8b5cf6;
+      --accent-purple-vivid: #a855f7;
+      --accent-purple-light: #c084fc;
+      --accent-rose: #f43f5e;
+      --surface-glass: rgba(15, 23, 42, 0.92);
+      --surface-glass-strong: rgba(15, 23, 42, 0.98);
+      --surface-backdrop: rgba(0, 0, 0, 0.65);
+      --surface-input: rgba(0, 0, 0, 0.35);
+      --overlay-subtle: rgba(255, 255, 255, 0.04);
+      --overlay-muted: rgba(255, 255, 255, 0.06);
+      --overlay-hover: rgba(255, 255, 255, 0.1);
+      --overlay-border: rgba(255, 255, 255, 0.12);
+      --overlay-border-strong: rgba(255, 255, 255, 0.2);
+      --tint-blue: rgba(59, 130, 246, 0.18);
+      --tint-blue-strong: rgba(59, 130, 246, 0.28);
+      --tint-blue-border: rgba(59, 130, 246, 0.42);
+      --tint-red: rgba(239, 68, 68, 0.18);
+      --tint-red-strong: rgba(239, 68, 68, 0.28);
+      --tint-red-border: rgba(239, 68, 68, 0.45);
+      --tint-orange: rgba(249, 115, 22, 0.18);
+      --tint-orange-border: rgba(249, 115, 22, 0.45);
+      --tint-amber: rgba(245, 158, 11, 0.18);
+      --tint-amber-border: rgba(245, 158, 11, 0.45);
+      --tint-yellow: rgba(234, 179, 8, 0.18);
+      --tint-yellow-border: rgba(234, 179, 8, 0.45);
+      --tint-green: rgba(34, 197, 94, 0.18);
+      --tint-green-border: rgba(34, 197, 94, 0.42);
+      --tint-cyan: rgba(56, 189, 248, 0.18);
+      --tint-cyan-border: rgba(56, 189, 248, 0.42);
+      --tint-purple: rgba(139, 92, 246, 0.18);
+      --tint-purple-border: rgba(139, 92, 246, 0.45);
+      --tint-slate: rgba(148, 163, 184, 0.16);
+      --tint-slate-border: rgba(148, 163, 184, 0.3);
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-size-xs: 12px;
+      --font-size-sm: 13px;
+      --font-size-md: 14px;
+      --font-size-lg: 16px;
+      --font-size-xl: 18px;
+      --font-size-headline-sm: 20px;
+      --font-size-headline-md: 24px;
+      --space-xs: 4px;
+      --space-sm: 8px;
+      --space-md: 12px;
+      --space-lg: 16px;
+      --space-xl: 24px;
+      --radius-xs: 3px;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --radius-xl: 12px;
+      --radius-xxl: 16px;
+      --radius-pill: 9999px;
+      --shadow-none: none;
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.38);
+      --shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.5);
+      --shadow-xl: 0 20px 50px rgba(0, 0, 0, 0.65);
+      --shadow-focus-ring: 0 0 0 2px rgba(59, 130, 246, 0.35);
+      --shadow-focus-ring-strong: 0 0 0 3px rgba(59, 130, 246, 0.4);
+      --shadow-glow-blue: 0 0 12px rgba(59, 130, 246, 0.45);
+      --shadow-glow-red: 0 0 12px rgba(239, 68, 68, 0.5);
+      --shadow-glow-green: 0 0 10px rgba(34, 197, 94, 0.45);
+      --shadow-glow-amber: 0 0 12px rgba(245, 158, 11, 0.45);
+      --shadow-glow-orange: 0 0 12px rgba(249, 115, 22, 0.45);
+      --shadow-glow-cyan: 0 0 12px rgba(56, 189, 248, 0.45);
+      --z-base: 1;
+      --z-raised: 2;
+      --z-sticky: 10;
+      --z-header: 40;
+      --z-map-overlay: 500;
+      --z-map-control: 1000;
+      --z-sidebar: 1050;
+      --z-drawer: 1100;
+      --z-dropdown: 1200;
+      --z-popover: 1400;
+      --z-modal-backdrop: 9990;
+      --z-modal: 9998;
+      --z-toast: 10000;
+      --z-critical: 10050;
+      --control-min-touch-target: 44px;
+      --control-toggle-track-width: 44px;
+      --control-toggle-track-height: 24px;
+      --control-toggle-thumb-size: 18px;
     }
+    /* END GENERATED DESIGN TOKENS */
 
     * {
       box-sizing: border-box;
@@ -35,9 +168,9 @@
     }
 
     body {
-      background-color: var(--bg-dark);
+      background-color: var(--bg-primary);
       color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: var(--font-sans);
       overflow: hidden;
       width: 100%;
       height: 100vh;
@@ -47,15 +180,15 @@
     }
 
     header {
-      background: rgba(17, 24, 39, 0.95);
+      background: var(--surface-glass-strong);
       backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--bg-border);
       padding: 10px 18px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      z-index: 10;
+      z-index: var(--z-header);
       gap: 12px 16px;
       flex-shrink: 0;
     }
@@ -89,26 +222,26 @@
     }
 
     .badge-live {
-      background: rgba(16, 185, 129, 0.15);
-      color: var(--accent-green);
-      border: 1px solid var(--accent-green);
+      background: var(--tint-green);
+      color: var(--accent-healthy);
+      border: 1px solid var(--accent-healthy);
       font-size: 12px;
       font-weight: 700;
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       letter-spacing: 0.04em;
       white-space: nowrap;
       flex-shrink: 0;
     }
 
     .badge-user-control {
-      background: rgba(56, 189, 248, 0.15);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      background: var(--tint-cyan);
+      color: var(--accent-cyan);
+      border: 1px solid var(--tint-cyan-border);
       font-size: 12px;
       font-weight: 700;
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       letter-spacing: 0.04em;
       display: inline-flex;
       align-items: center;
@@ -127,8 +260,8 @@
     }
 
     .search-input {
-      background: rgba(0, 0, 0, 0.4);
-      border: 1px solid var(--border);
+      background: var(--surface-input);
+      border: 1px solid var(--bg-border);
       color: var(--text-main);
       padding: 7px 12px;
       border-radius: 6px;
@@ -144,11 +277,12 @@
 
     .search-input:focus {
       border-color: var(--accent-blue);
+      box-shadow: var(--shadow-focus-ring);
     }
 
     .btn-control {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
+      background: var(--bg-surface-card);
+      border: 1px solid var(--bg-border);
       color: var(--text-main);
       padding: 7px 12px;
       border-radius: 6px;
@@ -166,20 +300,20 @@
     }
 
     .btn-control:hover {
-      background: var(--bg-card-hover);
+      background: var(--bg-surface-elevated);
       border-color: var(--accent-blue);
     }
 
     .btn-control.active {
-      background: rgba(59, 130, 246, 0.2);
+      background: var(--tint-blue);
       border-color: var(--accent-blue);
-      color: #60a5fa;
+      color: var(--accent-blue-light);
     }
 
     .btn-control.active-amber {
-      background: rgba(245, 158, 11, 0.25);
+      background: var(--tint-amber);
       border-color: var(--accent-amber);
-      color: #fbbf24;
+      color: var(--accent-amber-light);
     }
 
     .workspace-shell {
@@ -194,9 +328,9 @@
     .utility-sidebar {
       width: 260px;
       flex: 0 0 260px;
-      background: rgba(15, 23, 42, 0.96);
+      background: var(--surface-glass-strong);
       backdrop-filter: blur(12px);
-      border-right: 1px solid var(--border);
+      border-right: 1px solid var(--bg-border);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -214,7 +348,7 @@
       align-items: center;
       justify-content: space-between;
       padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--bg-border);
     }
 
     .sidebar-title,
@@ -267,7 +401,7 @@
       position: relative;
       overflow: hidden;
       cursor: grab;
-      background: radial-gradient(circle at 50% 50%, #111a2e 0%, #070a12 100%);
+      background: radial-gradient(circle at 50% 50%, var(--bg-surface) 0%, var(--bg-primary) 100%);
     }
 
     #viewport-container:active {
@@ -290,7 +424,7 @@
 
     .node-group:hover rect.node-rect {
       stroke-width: 2.2px;
-      filter: drop-shadow(0 0 10px rgba(59, 130, 246, 0.5));
+      filter: drop-shadow(0 0 10px var(--tint-blue-border));
     }
 
     .node-rect {
@@ -302,13 +436,13 @@
 
     .edge-path {
       fill: none;
-      stroke: rgba(148, 163, 184, 0.25);
+      stroke: var(--tint-slate-border);
       stroke-width: 2px;
       transition: stroke 0.3s ease, stroke-width 0.3s ease;
     }
 
     .edge-path.highlighted {
-      stroke: var(--accent-cyan);
+      stroke: var(--accent-cyan-dark);
       stroke-width: 3.5px;
       stroke-dasharray: 6 3;
       animation: dash 1s linear infinite;
@@ -329,15 +463,15 @@
       height: 100vh;
       height: 100dvh;
       max-height: 100dvh;
-      background: rgba(15, 23, 42, 0.98);
+      background: var(--surface-glass-strong);
       backdrop-filter: blur(16px);
-      border-left: 1px solid var(--border);
-      box-shadow: -8px 0 24px rgba(0, 0, 0, 0.6);
+      border-left: 1px solid var(--bg-border);
+      box-shadow: var(--shadow-lg);
       transform: translateX(100%);
       visibility: hidden;
       pointer-events: none;
       transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s;
-      z-index: 30;
+      z-index: var(--z-drawer);
       display: flex;
       flex-direction: column;
       padding: 20px 24px;
@@ -359,12 +493,12 @@
       gap: 12px;
       margin-bottom: 16px;
       padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--bg-border);
     }
 
     .drawer-close {
       background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
+      border: 1px solid var(--bg-border);
       border-radius: 6px;
       color: var(--text-muted);
       font-size: 16px;
@@ -380,7 +514,7 @@
 
     .drawer-close:hover {
       color: var(--text-main);
-      background: var(--bg-card-hover);
+      background: var(--bg-surface-elevated);
       border-color: var(--accent-blue);
     }
 
@@ -398,12 +532,12 @@
     }
 
     .drawer-field {
-      font-size: 13px;
+      font-size: var(--font-size-sm);
       color: var(--text-main);
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      padding: 8px 12px;
-      border-radius: 6px;
+      background: var(--surface-input);
+      border: 1px solid var(--bg-border-hairline);
+      padding: var(--space-sm) var(--space-md);
+      border-radius: var(--radius-md);
       margin-bottom: 6px;
       word-break: break-word;
       line-height: 1.45;
@@ -416,20 +550,20 @@
     }
 
     .user-control-banner {
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      border-radius: 8px;
+      background: var(--tint-amber);
+      border: 1px solid var(--tint-amber-border);
+      border-radius: var(--radius-lg);
       padding: 10px 14px;
-      margin-bottom: 16px;
+      margin-bottom: var(--space-lg);
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: var(--space-xs);
     }
 
     .user-control-banner-title {
-      font-size: 12px;
+      font-size: var(--font-size-xs);
       font-weight: 700;
-      color: #fbbf24;
+      color: var(--accent-amber-light);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -437,7 +571,7 @@
 
     .user-control-banner-text {
       font-size: 12px;
-      color: #fef3c7;
+      color: var(--text-bright);
       line-height: 1.45;
     }
 
@@ -446,17 +580,17 @@
       font-size: 12px;
       padding: 3px 8px;
       border-radius: 4px;
-      background: rgba(59, 130, 246, 0.15);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.3);
+      background: var(--tint-blue);
+      color: var(--accent-blue-light);
+      border: 1px solid var(--tint-blue-border);
       margin-right: 4px;
       margin-bottom: 4px;
     }
 
     .tag-pill-amber {
-      background: rgba(245, 158, 11, 0.2);
-      color: #fbbf24;
-      border-color: rgba(245, 158, 11, 0.4);
+      background: var(--tint-amber);
+      color: var(--accent-amber-light);
+      border-color: var(--tint-amber-border);
     }
 
     /* Collapsible Stage Legend */
@@ -473,10 +607,10 @@
     }
 
     .legend-toggle-btn {
-      background: rgba(15, 23, 42, 0.94);
+      background: var(--surface-glass);
       backdrop-filter: blur(10px);
-      border: 1px solid var(--border);
-      border-radius: 999px;
+      border: 1px solid var(--bg-border);
+      border-radius: var(--radius-pill);
       color: var(--text-main);
       font-size: 12px;
       font-weight: 600;
@@ -486,34 +620,34 @@
       align-items: center;
       gap: 8px;
       cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      box-shadow: var(--shadow-lg);
       transition: background 0.2s, border-color 0.2s;
     }
 
     .legend-toggle-btn:hover {
-      background: var(--bg-card-hover);
+      background: var(--bg-surface-elevated);
       border-color: var(--accent-blue);
     }
 
     .legend-toggle-dot {
       width: 8px;
       height: 8px;
-      border-radius: 999px;
-      background: #38bdf8;
+      border-radius: var(--radius-pill);
+      background: var(--accent-cyan);
       flex-shrink: 0;
     }
 
     .legend-card {
-      background: rgba(15, 23, 42, 0.96);
+      background: var(--surface-glass-strong);
       backdrop-filter: blur(12px);
-      border: 1px solid var(--border);
+      border: 1px solid var(--bg-border);
       border-radius: 10px;
       padding: 14px 16px;
       font-size: 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--shadow-lg);
       max-width: min(360px, calc(100vw - 32px));
       max-height: 60dvh;
       overflow-y: auto;
@@ -555,8 +689,8 @@
 
     .legend-close-btn:hover {
       color: var(--text-main);
-      background: var(--bg-card-hover);
-      border-color: var(--border);
+      background: var(--bg-surface-elevated);
+      border-color: var(--bg-border);
     }
 
     .legend-item {
@@ -574,8 +708,8 @@
     }
 
     .legend-color-dashed {
-      border: 2px dashed #f59e0b;
-      background: rgba(245, 158, 11, 0.3);
+      border: 2px dashed var(--accent-amber);
+      background: var(--tint-amber);
     }
 
     /* Responsive Breakpoints */
@@ -724,12 +858,12 @@
             <div class="legend-card-title">VISUAL STAGE & CONTROL LEGEND</div>
             <button type="button" class="legend-close-btn" id="btn-close-legend" aria-label="Close stage legend">✕</button>
           </div>
-          <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+          <div class="legend-item"><span style="color: var(--accent-cyan); font-weight: 700; font-size: 13px;">👤</span><span style="color: var(--accent-cyan); font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-blue);"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-cyan-dark);"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-cyan-dark);"></div><span>3. Configuration & Filter Gate</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-purple);"></div><span>4. Lifecycle State Engine</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-red);"></div><span>5. Dispatched Notification Type</span></div>
         </div>
         <button type="button" class="legend-toggle-btn" id="btn-stage-legend" aria-expanded="false" aria-controls="stage-legend-popover">
           <span class="legend-toggle-dot" aria-hidden="true"></span>

@@ -17,6 +17,8 @@ import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
 
+import '../design_tokens.g.dart';
+
 class FacilityListScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
   final AlertStore? alertStore;
@@ -230,7 +232,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             synced
                 ? 'Facility catalog synced successfully.'
                 : 'Catalog sync failed. Check your server connection or sign in again.',
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: AppThemeTokens.textWhite),
           ),
         ),
       );
@@ -252,7 +254,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             existingFacility != null
                 ? 'Location updated successfully.'
                 : 'Location added successfully.',
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: AppThemeTokens.textWhite),
           ),
         ),
       );
@@ -308,7 +310,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                     key: const Key('empty_state_add_location_button'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: MissionControlTheme.accentBlue,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppThemeTokens.textWhite,
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     ),
                     icon: const Icon(Icons.add_location_alt_outlined, size: 18),
@@ -340,8 +342,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             else ...[
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black87,
+                  backgroundColor: AppThemeTokens.textWhite,
+                  foregroundColor: AppThemeTokens.bgDark,
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 ),
                 icon: const Icon(Icons.login, size: 18),
@@ -420,11 +422,11 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                 fillColor: MissionControlTheme.surfaceDark,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                   borderSide: const BorderSide(color: MissionControlTheme.borderDark),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                   borderSide: const BorderSide(color: MissionControlTheme.borderDark),
                 ),
               ),
@@ -454,7 +456,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                       labelStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: !_threatenedOnly ? Colors.white : MissionControlTheme.textMuted,
+                        color: !_threatenedOnly ? AppThemeTokens.textWhite : MissionControlTheme.textMuted,
                       ),
                       showCheckmark: false,
                     ),
@@ -583,7 +585,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                       decoration: BoxDecoration(
                                         color: dotColor.withValues(alpha: 0.2),
-                                        borderRadius: BorderRadius.circular(4),
+                                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
                                         border: Border.all(color: dotColor),
                                       ),
                                       child: Text(

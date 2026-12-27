@@ -7,6 +7,8 @@ import '../models/unified_settings.dart';
 import '../services/settings_store.dart';
 import '../theme.dart';
 
+import '../design_tokens.g.dart';
+
 class DryRunCheckSheet extends StatefulWidget {
   const DryRunCheckSheet({super.key});
 
@@ -145,7 +147,7 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
             const SizedBox(height: 14),
             ElevatedButton.icon(
               icon: _running
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite))
                   : const Icon(Icons.play_arrow),
               label: Text(_running ? 'Checking...' : 'Run Check'),
               onPressed: _running ? null : _runCheck,
@@ -161,7 +163,7 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                 decoration: BoxDecoration(
                   color: (_result!.willNotify ? MissionControlTheme.safeGreen : MissionControlTheme.textDim)
                       .withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                   border: Border.all(
                     color: _result!.willNotify ? MissionControlTheme.safeGreen : MissionControlTheme.borderDark,
                   ),

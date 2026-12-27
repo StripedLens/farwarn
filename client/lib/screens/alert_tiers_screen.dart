@@ -792,7 +792,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
                                 fontSize: 12,
                                 fontWeight: activePreset == preset ? FontWeight.w700 : FontWeight.w500,
                                 color: activePreset == preset
-                                    ? Colors.white
+                                    ? AppThemeTokens.textWhite
                                     : MissionControlTheme.textSecondary,
                               ),
                             ),
@@ -1424,7 +1424,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen> with WidgetsBinding
               label: Text(isTesting ? 'STOP TEST' : 'TEST ${tier.label.toUpperCase()} TIER'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: isTesting ? MissionControlTheme.alertRed : color,
-                foregroundColor: Colors.white,
+                foregroundColor: AppThemeTokens.textWhite,
               ),
               onPressed: () => _toggleTest(key, tier),
             ),

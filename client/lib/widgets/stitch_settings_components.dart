@@ -236,7 +236,7 @@ Future<void> showStitchTierPickerSheet({
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
                   color: MissionControlTheme.borderStrong,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusXs),
                 ),
               ),
             ),
@@ -255,7 +255,7 @@ Future<void> showStitchTierPickerSheet({
             if (allowInherit)
               ListTile(
                 dense: true,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg)),
                 leading: const Icon(
                   Icons.subdirectory_arrow_right,
                   color: MissionControlTheme.textSecondary,
@@ -288,7 +288,7 @@ Future<void> showStitchTierPickerSheet({
                       ? MissionControlTheme.tierSoftBg(key)
                       : MissionControlTheme.canvas,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                     side: BorderSide(
                       color: current == key
                           ? MissionControlTheme.tierColor(key)
@@ -453,7 +453,7 @@ class StitchHelpButton extends StatelessWidget {
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
                     color: MissionControlTheme.borderStrong,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(AppThemeTokens.radiusXs),
                   ),
                 ),
               ),
@@ -540,7 +540,7 @@ class StitchHelpButton extends StatelessWidget {
       child: Tooltip(
         message: tooltipText,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
           onTap: () => showGuideSheet(
             context: context,
             title: title,

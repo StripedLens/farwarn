@@ -67,7 +67,7 @@ void main() {
 
       expect(MissionControlTheme.textPrimary, AppThemeTokens.textMain);
       expect(MissionControlTheme.textSecondary, AppThemeTokens.textMuted);
-      expect(MissionControlTheme.textSubtle, AppThemeTokens.urgencySubtle);
+      expect(MissionControlTheme.textSubtle, AppThemeTokens.textDim);
 
       expect(MissionControlTheme.primary, AppThemeTokens.accentBlue);
       expect(MissionControlTheme.primarySoft, AppThemeTokens.accentBlueSoft);
@@ -115,6 +115,28 @@ void main() {
       expect(resolveLevelAccentColor(AlertTierKey.standard, 'new'), AppThemeTokens.alertYellow);
       expect(resolveLevelAccentColor(AlertTierKey.subtle, 'new'), AppThemeTokens.urgencySubtle);
       expect(resolveLevelAccentColor(AlertTierKey.off, 'new'), AppThemeTokens.urgencyOff);
+    });
+
+    test('AppThemeTokens exposes complete radii, elevation, and z-index layer scales', () {
+      expect(AppThemeTokens.radiusXs, 3.0);
+      expect(AppThemeTokens.radiusSm, 4.0);
+      expect(AppThemeTokens.radiusMd, 6.0);
+      expect(AppThemeTokens.radiusLg, 8.0);
+      expect(AppThemeTokens.radiusXl, 12.0);
+      expect(AppThemeTokens.radiusXxl, 16.0);
+      expect(AppThemeTokens.radiusPill, 9999.0);
+
+      expect(AppThemeTokens.elevationNone, 0.0);
+      expect(AppThemeTokens.elevationSm, 2.0);
+      expect(AppThemeTokens.elevationMd, 4.0);
+      expect(AppThemeTokens.elevationLg, 8.0);
+      expect(AppThemeTokens.elevationXl, 16.0);
+
+      expect(AppThemeTokens.zBase, 1);
+      expect(AppThemeTokens.zHeader, 40);
+      expect(AppThemeTokens.zMapControl, 1000);
+      expect(AppThemeTokens.zModal, 9998);
+      expect(AppThemeTokens.zCritical, 10050);
     });
   });
 }

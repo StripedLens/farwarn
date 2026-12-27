@@ -11,6 +11,8 @@ import '../services/auth_service.dart';
 import '../services/push_service.dart';
 import '../theme.dart';
 
+import '../design_tokens.g.dart';
+
 class OnboardingScreen extends StatefulWidget {
   final VoidCallback onCompleted;
   final Future<bool> Function()? onSignInWithGoogle;
@@ -333,13 +335,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   shape: BoxShape.circle,
                                 ),
                                 child: _serverVerified
-                                    ? const Icon(Icons.check, size: 15, color: Colors.white)
+                                    ? const Icon(Icons.check, size: 15, color: AppThemeTokens.textWhite)
                                     : const Text(
                                         '1',
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
-                                          color: Colors.white,
+                                          color: AppThemeTokens.textWhite,
                                         ),
                                       ),
                               ),
@@ -382,7 +384,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 ? const SizedBox(
                                     width: 16,
                                     height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite),
                                   )
                                 : Icon(_serverVerified ? Icons.verified_outlined : Icons.check_circle_outline),
                             label: Text(
@@ -394,7 +396,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               backgroundColor: _serverVerified
                                   ? MissionControlTheme.safeGreen
                                   : MissionControlTheme.accentBlue,
-                              foregroundColor: Colors.white,
+                              foregroundColor: AppThemeTokens.textWhite,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                             ),
                             onPressed: _isVerifying || _isBusy ? null : _handleVerifyServer,
@@ -471,7 +473,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
-                                          color: Colors.white,
+                                          color: AppThemeTokens.textWhite,
                                         ),
                                       ),
                                     ),
@@ -554,13 +556,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ? const SizedBox(
                                             width: 18,
                                             height: 18,
-                                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                            child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.textWhite),
                                           )
                                         : const Icon(Icons.sync),
                                     label: Text(_isBusy ? 'SYNCING FACILITY CATALOG...' : 'RETRY CATALOG SYNC'),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: MissionControlTheme.safeGreen,
-                                      foregroundColor: Colors.white,
+                                      foregroundColor: AppThemeTokens.textWhite,
                                       padding: const EdgeInsets.symmetric(vertical: 14),
                                     ),
                                     onPressed: _isBusy ? null : _handleManualConnectAndSync,
@@ -574,7 +576,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       side: const BorderSide(color: MissionControlTheme.borderDark),
                                       padding: const EdgeInsets.symmetric(vertical: 13),
                                       shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                                       ),
                                     ),
                                     onPressed: _isBusy ? null : _handleSignOut,
@@ -585,13 +587,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ? const SizedBox(
                                             width: 18,
                                             height: 18,
-                                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black87),
+                                            child: CircularProgressIndicator(strokeWidth: 2, color: AppThemeTokens.bgDark),
                                           )
                                         : const Icon(Icons.login),
                                     label: Text(_isBusy ? 'CONNECTING...' : 'SIGN IN WITH GOOGLE'),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.white,
-                                      foregroundColor: Colors.black87,
+                                      backgroundColor: AppThemeTokens.textWhite,
+                                      foregroundColor: AppThemeTokens.bgDark,
                                       padding: const EdgeInsets.symmetric(vertical: 14),
                                     ),
                                     onPressed: (_isBusy || !_googleAuthEnabled) ? null : _handleGoogleSignIn,
@@ -652,7 +654,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           child: ElevatedButton.icon(
                                             style: ElevatedButton.styleFrom(
                                               backgroundColor: MissionControlTheme.safeGreen,
-                                              foregroundColor: Colors.white,
+                                              foregroundColor: AppThemeTokens.textWhite,
                                               padding: const EdgeInsets.symmetric(vertical: 12),
                                             ),
                                             icon: _isBusy
@@ -661,7 +663,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                                     height: 16,
                                                     child: CircularProgressIndicator(
                                                       strokeWidth: 2,
-                                                      color: Colors.white,
+                                                      color: AppThemeTokens.textWhite,
                                                     ),
                                                   )
                                                 : const Icon(Icons.cloud_sync_outlined, size: 18),
@@ -682,7 +684,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       color: _isError
                                           ? MissionControlTheme.alertRed.withValues(alpha: 0.12)
                                           : MissionControlTheme.accentBlue.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(8),
+                                      borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                                       border: Border.all(
                                         color: _isError
                                             ? MissionControlTheme.alertRed
@@ -737,7 +739,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                               ElevatedButton.icon(
                                                 style: ElevatedButton.styleFrom(
                                                   backgroundColor: MissionControlTheme.alertRed,
-                                                  foregroundColor: Colors.white,
+                                                  foregroundColor: AppThemeTokens.textWhite,
                                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                                 ),
                                                 icon: const Icon(Icons.refresh, size: 16),

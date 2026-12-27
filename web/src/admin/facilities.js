@@ -35,6 +35,8 @@ import {
   isAbortError
 } from "../core/geocoder.js";
 
+import { getCssToken } from "../core/theme-tokens.js";
+
 export { normalizeAddressCandidate };
 
 export let isFacilityGridEditMode = false;
@@ -876,7 +878,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
                 <td data-label="Select" style="text-align: center; width: 38px;" title="Owned by ${escapeHtml(f.ownerName || f.ownerUid)}">🔒</td>
                 <td data-label="ID" style="font-size: 11px; font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
                 <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: 10px; color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
-                <td data-label="Assigned Group">${assignedGroup ? `<span style="color: #60a5fa; font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
+                <td data-label="Assigned Group">${assignedGroup ? `<span style="color: var(--accent-blue-light); font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
                 <td data-label="Address">${escapeHtml(combinedAddress)}</td>
                 <td data-label="County">${escapeHtml(f.county || "—")}</td>
                 <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: 11px;">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
@@ -926,7 +928,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
           <tr data-fac-id="${escapeHtml(f.id)}">
             <td data-label="ID" style="font-size: 11px; font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
             <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: 10px; color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
-            <td data-label="Assigned Group">${assignedGroup ? `<span style="color: #60a5fa; font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>${f.isSilenced ? ` <span title="Group silenced for you" style="font-size: 11px; color: #fbbf24;">🔕</span>` : ""}` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
+            <td data-label="Assigned Group">${assignedGroup ? `<span style="color: var(--accent-blue-light); font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>${f.isSilenced ? ` <span title="Group silenced for you" style="font-size: 11px; color: var(--accent-amber-light);">🔕</span>` : ""}` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
             <td data-label="Address">${escapeHtml(combinedAddress)}</td>
             <td data-label="County">${escapeHtml(f.county || "—")}</td>
             <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: 11px;">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
@@ -2519,7 +2521,7 @@ export const ZONE_CODE_METADATA = {
     category: "Forecast Office",
     badgeLabel: "WFO",
     icon: "📡",
-    color: "#38bdf8",
+    color: getCssToken("--accent-cyan"),
     bg: "rgba(56, 189, 248, 0.15)",
     border: "rgba(56, 189, 248, 0.4)",
     desc: "The designated NOAA National Weather Service regional forecast office responsible for local meteorological warnings, Area Forecast Discussions (AFD), and hydrologic operations.",
@@ -2555,7 +2557,7 @@ export const ZONE_CODE_METADATA = {
     category: "County Jurisdiction",
     badgeLabel: "County Code",
     icon: "🏛️",
-    color: "#fbbf24",
+    color: getCssToken("--accent-amber-light"),
     bg: "rgba(251, 191, 36, 0.15)",
     border: "rgba(251, 191, 36, 0.4)",
     desc: "Universal Geographic Code (UGC) for county-level emergency alerting and civil jurisdiction. Used by government agencies to target county-wide hazard declarations.",
@@ -2603,7 +2605,7 @@ export const ZONE_CODE_METADATA = {
     category: "Public Forecast Zone",
     badgeLabel: "Forecast Zone",
     icon: "⛅",
-    color: "#c084fc",
+    color: getCssToken("--accent-purple-light"),
     bg: "rgba(192, 132, 252, 0.15)",
     border: "rgba(192, 132, 252, 0.4)",
     desc: "Sub-county meteorological public zone used by NOAA for non-precipitation ambient weather advisories where conditions vary by elevation, terrain, or microclimate.",
@@ -2628,7 +2630,7 @@ export const ZONE_CODE_METADATA = {
     category: "Fire Weather Zone",
     badgeLabel: "Fire Zone",
     icon: "🔥",
-    color: "#f87171",
+    color: getCssToken("--accent-red-light"),
     bg: "rgba(248, 113, 113, 0.15)",
     border: "rgba(248, 113, 113, 0.4)",
     desc: "Specialized meteorological zone for wildland fire behavior forecasting, monitoring relative humidity, sustained wind velocity, and fuel moisture levels.",
@@ -2649,7 +2651,7 @@ export const ZONE_CODE_METADATA = {
     category: "Doppler Radar",
     badgeLabel: "Doppler Radar",
     icon: "📡",
-    color: "#4ade80",
+    color: getCssToken("--accent-green-light"),
     bg: "rgba(74, 222, 128, 0.15)",
     border: "rgba(74, 222, 128, 0.4)",
     desc: "WSR-88D Next Generation Weather Radar station scanning this facility's airspace with base reflectivity, velocity azimuth display, and dual-polarization debris tracking.",
@@ -2704,7 +2706,7 @@ export function showZoneBadgeHover(event, type, code, _facId) {
       <div class="zone-tooltip-title">${meta.icon} ${escapeHtml(meta.title)}</div>
       <span class="zone-tooltip-chip" style="background: ${meta.bg}; color: ${meta.color}; border: 1px solid ${meta.border};">${escapeHtml(code)}</span>
     </div>
-    <div style="font-weight: 600; font-size: 11.5px; color: #f8fafc; margin-bottom: 4px;">${escapeHtml(formatted)}</div>
+    <div style="font-weight: 600; font-size: 11.5px; color: var(--text-bright); margin-bottom: 4px;">${escapeHtml(formatted)}</div>
     <div class="zone-tooltip-desc">${escapeHtml(meta.desc)}</div>
     <div class="zone-tooltip-services">
       <div style="font-size: 10px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; margin-bottom: 2px;">Services Utilizing This Code:</div>
@@ -2778,9 +2780,9 @@ export function openZoneCodeDetail(event, type, code, facId) {
       <div>
         <div style="font-size: 11px; text-transform: uppercase; font-weight: 700; color: ${meta.color}; margin-bottom: 2px;">Active Operational Code</div>
         <div class="zone-detail-code-pill" style="color: ${meta.color};">${escapeHtml(code)}</div>
-        <div style="font-size: 12.5px; font-weight: 600; color: #f8fafc; margin-top: 2px;">${escapeHtml(formatted)}</div>
+        <div style="font-size: 12.5px; font-weight: 600; color: var(--text-bright); margin-top: 2px;">${escapeHtml(formatted)}</div>
       </div>
-      <button type="button" class="btn-primary" data-action="copy-zone-code" data-zone-code="${escapeHtml(code)}" style="padding: 7px 14px; font-size: 12px; font-weight: 700; background: ${meta.color}; border-color: ${meta.color}; color: #000;">
+      <button type="button" class="btn-primary" data-action="copy-zone-code" data-zone-code="${escapeHtml(code)}" style="padding: 7px 14px; font-size: 12px; font-weight: 700; background: ${meta.color}; border-color: ${meta.color}; color: var(--bg-black);">
         📋 Copy Code
       </button>
     </div>
@@ -2790,7 +2792,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
         ? `
       <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid var(--bg-border); border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px;">
         <span style="color: var(--text-dim);">Monitored Location:</span>
-        <strong style="color: #60a5fa; margin-left: 4px;">${escapeHtml(fac.name || fac.id)}</strong>
+        <strong style="color: var(--accent-blue-light); margin-left: 4px;">${escapeHtml(fac.name || fac.id)}</strong>
         ${fac.address ? `<span style="color: var(--text-muted); margin-left: 6px;">(${escapeHtml(fac.address)}, ${escapeHtml(fac.city || "")})</span>` : ""}
       </div>
     `

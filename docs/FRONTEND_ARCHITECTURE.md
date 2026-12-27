@@ -41,7 +41,7 @@ web/src/main.js (+ 38 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 39 ES Modules)
+## 2. Module Layout (`web/src/`, 40 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -52,7 +52,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 14 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 15 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -68,6 +68,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/core/polling.js`](../web/src/core/polling.js) | Shared visibility-aware interval controller (`createManagedInterval`) using a single `visibilitychange` listener, per-controller single-flight async guards, and stale catch-up on tab resume. |
 | [`web/src/core/diagnostics.js`](../web/src/core/diagnostics.js) | In-app diagnostics terminal (`DIAGNOSTIC_LOGS`, `logDiagnostic`, filtering, copy/clear, global `error`/`unhandledrejection` listeners). |
 | [`web/src/core/geocoder.js`](../web/src/core/geocoder.js) | Shared frontend geocoding client with parallel US Census + Photon lookups, rate-limited Nominatim fallback queue, `AbortSignal` cancellation, in-flight deduplication, and bounded LRU cache. |
+| [`web/src/core/theme-tokens.js`](../web/src/core/theme-tokens.js) | Shared CSS custom-property reader (`getCssToken`, `getThemeColor`, `clearTokenCache`) backed by `:root` design tokens with canonical `shared/design-tokens.json` fallbacks. |
 | [`web/src/core/tropical_format.js`](../web/src/core/tropical_format.js) | Pure leaf formatting helpers (`getTropicalPctColor`, `parseTropicalDisturbanceProbabilities`) for NHC tropical disturbance probabilities and badges. |
 | [`web/src/core/utils.js`](../web/src/core/utils.js) | HTML escaping (`escapeHtml`), toasts (`showToast`), dialog re-exports, Haversine distance, GeoJSON longitude wrapping/smoothing, time-window formatters, and group select helpers. |
 

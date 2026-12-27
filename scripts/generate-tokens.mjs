@@ -45,6 +45,12 @@ export function generateWebTokensCss(tokens) {
     lines.push(`  ${entry.cssVar}: ${normalizeHex(entry.value)};`);
   }
 
+  if (tokens.colors.overlays) {
+    for (const [, entry] of Object.entries(tokens.colors.overlays)) {
+      lines.push(`  ${entry.cssVar}: ${String(entry.value).trim()};`);
+    }
+  }
+
   lines.push(`  --font-mono: ${tokens.typography.fontMono};`);
   lines.push(`  --font-sans: ${tokens.typography.fontSans};`);
 
@@ -60,6 +66,18 @@ export function generateWebTokensCss(tokens) {
     lines.push(`  --radius-${toKebabCase(key)}: ${px}px;`);
   }
 
+  if (tokens.shadows) {
+    for (const [key, value] of Object.entries(tokens.shadows)) {
+      lines.push(`  --shadow-${toKebabCase(key)}: ${String(value).trim()};`);
+    }
+  }
+
+  if (tokens.zIndex) {
+    for (const [key, value] of Object.entries(tokens.zIndex)) {
+      lines.push(`  --z-${toKebabCase(key)}: ${Number(value)};`);
+    }
+  }
+
   for (const [key, px] of Object.entries(tokens.controlSizes)) {
     lines.push(`  --control-${toKebabCase(key)}: ${px}px;`);
   }
@@ -69,23 +87,34 @@ export function generateWebTokensCss(tokens) {
   return lines.join("\n");
 }
 
+function indentBlock(block, indent) {
+  if (!indent) return block;
+  return block
+    .split("\n")
+    .map((line) => `${indent}${line}`)
+    .join("\n");
+}
+
 export function applyWebTokensToStyleCss(styleCssContent, generatedBlock) {
   const startIdx = styleCssContent.indexOf(WEB_TOKENS_START);
   const endIdx = styleCssContent.indexOf(WEB_TOKENS_END);
 
   if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    return styleCssContent.slice(0, startIdx) + generatedBlock + styleCssContent.slice(endIdx + WEB_TOKENS_END.length);
+    const lineStart = styleCssContent.lastIndexOf("\n", startIdx) + 1;
+    const indent = styleCssContent.slice(lineStart, startIdx).match(/^[ \t]*/)?.[0] || "";
+    const indented = indentBlock(generatedBlock, indent);
+    return styleCssContent.slice(0, lineStart) + indented + styleCssContent.slice(endIdx + WEB_TOKENS_END.length);
   }
 
-  const rootMatch = styleCssContent.match(/:root\s*\{[\s\S]*?\}/);
+  const rootMatch = styleCssContent.match(/([ \t]*):root\s*\{[\s\S]*?\}/);
   if (!rootMatch || rootMatch.index === undefined) {
-    throw new Error("Could not find :root block or generated token markers in web/style.css");
+    throw new Error("Could not find :root block or generated token markers in stylesheet");
   }
 
+  const indent = rootMatch[1] || "";
+  const indented = indentBlock(generatedBlock, indent);
   return (
-    styleCssContent.slice(0, rootMatch.index) +
-    generatedBlock +
-    styleCssContent.slice(rootMatch.index + rootMatch[0].length)
+    styleCssContent.slice(0, rootMatch.index) + indented + styleCssContent.slice(rootMatch.index + rootMatch[0].length)
   );
 }
 
@@ -127,6 +156,24 @@ export function generateFlutterTokensDart(tokens) {
     lines.push(`  static const double ${dartName} = ${Number(px).toFixed(1)};`);
   }
 
+  if (tokens.elevation) {
+    lines.push("");
+    lines.push("  // Elevation tokens");
+    for (const [key, value] of Object.entries(tokens.elevation)) {
+      const dartName = `elevation${key[0].toUpperCase()}${key.slice(1)}`;
+      lines.push(`  static const double ${dartName} = ${Number(value).toFixed(1)};`);
+    }
+  }
+
+  if (tokens.zIndex) {
+    lines.push("");
+    lines.push("  // Z-index layer tokens");
+    for (const [key, value] of Object.entries(tokens.zIndex)) {
+      const dartName = `z${key[0].toUpperCase()}${key.slice(1)}`;
+      lines.push(`  static const int ${dartName} = ${Number(value)};`);
+    }
+  }
+
   lines.push("");
   lines.push("  // Control size tokens");
   for (const [key, px] of Object.entries(tokens.controlSizes)) {
@@ -141,21 +188,44 @@ export function generateFlutterTokensDart(tokens) {
 export function syncDesignTokens({ rootDir = DEFAULT_ROOT_DIR, check = false } = {}) {
   const tokens = loadDesignTokens(rootDir);
   const stylePath = path.join(rootDir, "web", "style.css");
+  const docsPipelinePath = path.join(rootDir, "docs", "pipeline_explorer.html");
+  const webPipelinePath = path.join(rootDir, "web", "pipeline_explorer.html");
   const dartPath = path.join(rootDir, "client", "lib", "design_tokens.g.dart");
 
-  const currentCss = fs.readFileSync(stylePath, "utf8");
   const expectedCssBlock = generateWebTokensCss(tokens);
+
+  const currentCss = fs.readFileSync(stylePath, "utf8");
   const expectedCss = applyWebTokensToStyleCss(currentCss, expectedCssBlock);
+  const cssInSync = currentCss === expectedCss;
+
+  const hasTokenTarget = (content) =>
+    content.includes(WEB_TOKENS_START) || /([ \t]*):root\s*\{[\s\S]*?\}/.test(content);
+
+  const hasDocsPipeline = fs.existsSync(docsPipelinePath);
+  const currentDocsPipeline = hasDocsPipeline ? fs.readFileSync(docsPipelinePath, "utf8") : "";
+  const canSyncDocsPipeline = hasDocsPipeline && hasTokenTarget(currentDocsPipeline);
+  const expectedDocsPipeline = canSyncDocsPipeline
+    ? applyWebTokensToStyleCss(currentDocsPipeline, expectedCssBlock)
+    : currentDocsPipeline;
+  const docsPipelineInSync = !canSyncDocsPipeline || currentDocsPipeline === expectedDocsPipeline;
+
+  const hasWebPipeline = fs.existsSync(webPipelinePath);
+  const currentWebPipeline = hasWebPipeline ? fs.readFileSync(webPipelinePath, "utf8") : "";
+  const canSyncWebPipeline = hasWebPipeline && hasTokenTarget(currentWebPipeline);
+  const expectedWebPipeline = canSyncWebPipeline
+    ? applyWebTokensToStyleCss(currentWebPipeline, expectedCssBlock)
+    : currentWebPipeline;
+  const webPipelineInSync = !canSyncWebPipeline || currentWebPipeline === expectedWebPipeline;
 
   const expectedDart = generateFlutterTokensDart(tokens);
   const currentDart = fs.existsSync(dartPath) ? fs.readFileSync(dartPath, "utf8") : "";
-
-  const cssInSync = currentCss === expectedCss;
   const dartInSync = currentDart === expectedDart;
 
   if (check) {
     const outOfSync = [];
     if (!cssInSync) outOfSync.push("web/style.css");
+    if (!docsPipelineInSync) outOfSync.push("docs/pipeline_explorer.html");
+    if (!webPipelineInSync) outOfSync.push("web/pipeline_explorer.html");
     if (!dartInSync) outOfSync.push("client/lib/design_tokens.g.dart");
     return { inSync: outOfSync.length === 0, outOfSync };
   }
@@ -163,12 +233,24 @@ export function syncDesignTokens({ rootDir = DEFAULT_ROOT_DIR, check = false } =
   if (!cssInSync) {
     fs.writeFileSync(stylePath, expectedCss, "utf8");
   }
+  if (hasDocsPipeline && !docsPipelineInSync) {
+    fs.writeFileSync(docsPipelinePath, expectedDocsPipeline, "utf8");
+  }
+  if (hasWebPipeline && !webPipelineInSync) {
+    fs.writeFileSync(webPipelinePath, expectedWebPipeline, "utf8");
+  }
   if (!dartInSync) {
     fs.mkdirSync(path.dirname(dartPath), { recursive: true });
     fs.writeFileSync(dartPath, expectedDart, "utf8");
   }
 
-  return { inSync: true, updatedCss: !cssInSync, updatedDart: !dartInSync };
+  return {
+    inSync: true,
+    updatedCss: !cssInSync,
+    updatedDocsPipeline: hasDocsPipeline && !docsPipelineInSync,
+    updatedWebPipeline: hasWebPipeline && !webPipelineInSync,
+    updatedDart: !dartInSync
+  };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -180,9 +262,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.exit(1);
     }
     console.log(
-      "✓ Design tokens in web/style.css and client/lib/design_tokens.g.dart match shared/design-tokens.json."
+      "✓ Design tokens in web/style.css, pipeline_explorer.html, and client/lib/design_tokens.g.dart match shared/design-tokens.json."
     );
   } else {
-    console.log("✓ Generated design tokens for web/style.css and client/lib/design_tokens.g.dart");
+    console.log(
+      "✓ Generated design tokens for web/style.css, pipeline_explorer.html, and client/lib/design_tokens.g.dart"
+    );
   }
 }
