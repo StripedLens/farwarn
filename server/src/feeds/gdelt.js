@@ -379,7 +379,7 @@ async function fetchStateBatchedRssAlerts(config, indexedFacilities, activeKeywo
       const items = parseGoogleNewsRss(xml, 25);
       for (const item of items) {
         const pubMs = item.pubDate ? Date.parse(item.pubDate) : NaN;
-        if (!isNaN(pubMs) && nowMs - pubMs > maxAgeMs) continue;
+        if (!Number.isNaN(pubMs) && nowMs - pubMs > maxAgeMs) continue;
 
         const matchedKw = headlineMatchesKeywords(item.title, activeKeywords);
         if (!matchedKw) continue;
@@ -389,7 +389,7 @@ async function fetchStateBatchedRssAlerts(config, indexedFacilities, activeKeywo
 
         const topicInfo = classifyIncidentTopic(item.title);
         const primaryLocSlug = (matchedTokens[0] || bucket.stateCode).toLowerCase().replace(/[^a-z0-9]+/g, "_");
-        const dayBucket = new Date(!isNaN(pubMs) ? pubMs : nowMs).toISOString().slice(0, 10);
+        const dayBucket = new Date(!Number.isNaN(pubMs) ? pubMs : nowMs).toISOString().slice(0, 10);
         const incidentId = `gdelt:news:${bucket.stateCode.toLowerCase()}:${primaryLocSlug}:${topicInfo.topic}:${dayBucket}`;
 
         const firstCoords = getFacilityCoords(matched[0]);
@@ -419,7 +419,7 @@ async function fetchStateBatchedRssAlerts(config, indexedFacilities, activeKeywo
             description: `Localized news monitoring detected a ${topicInfo.label.toLowerCase()} impacting ${matchedTokens.join(", ")}, ${bucket.stateCode}.\nHeadline: "${item.title}" (${item.publisher})${safeArticleUrl ? `\nSource: ${safeArticleUrl}` : ""}`,
             geometry: firstCoords ? { type: "Point", coordinates: [firstCoords.lon, firstCoords.lat] } : undefined,
             affectedFacilityIds: facIds,
-            effective: !isNaN(pubMs) ? new Date(pubMs).toISOString() : new Date().toISOString(),
+            effective: !Number.isNaN(pubMs) ? new Date(pubMs).toISOString() : new Date().toISOString(),
             expires: new Date(nowMs + 6 * 3600 * 1000).toISOString(),
             telemetry: {
               articleUrl: safeArticleUrl,
@@ -525,7 +525,7 @@ export async function fetchGdeltIncidents(config = {}, facilities = []) {
           const coords = feat.geometry?.coordinates;
           if (!coords || coords.length < 2) continue;
           const [lon, lat] = coords;
-          if (isNaN(lat) || isNaN(lon)) continue;
+          if (Number.isNaN(Number(lat)) || Number.isNaN(Number(lon))) continue;
 
           const props = feat.properties || {};
           const title = props.name || props.title || "Emergency Incident Reported";

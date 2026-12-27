@@ -165,7 +165,7 @@ export function getActiveFacilitiesForOverlap(facilities = state.currentFaciliti
     if (!fac || fac.isSilenced) continue;
     const lat = Number(fac.lat ?? fac.latitude);
     const lon = Number(fac.lon ?? fac.longitude);
-    if (isNaN(lat) || isNaN(lon)) continue;
+    if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
     active.push({ id: fac.id, lat, lon });
   }
   return active;
@@ -250,7 +250,7 @@ export function alertOverlapsFacilityRadius(alert, radiusMiles, prefilteredFacil
     const fac = activeFacilities[fIdx];
     const fLat = typeof fac.lat === "number" ? fac.lat : Number(fac.lat ?? fac.latitude);
     const fLon = typeof fac.lon === "number" ? fac.lon : Number(fac.lon ?? fac.longitude);
-    if (isNaN(fLat) || isNaN(fLon)) continue;
+    if (Number.isNaN(fLat) || Number.isNaN(fLon)) continue;
 
     // O(1) buffered bounding-box fast-reject
     if (fLat < minLatBuf || fLat > maxLatBuf) continue;
@@ -314,7 +314,7 @@ function isPointGeometryHit(normalizedLatLng, geometry, radiusPx = 18) {
   }
   const ptLon = Number(geometry.coordinates[0]);
   const ptLat = Number(geometry.coordinates[1]);
-  if (isNaN(ptLat) || isNaN(ptLon)) return false;
+  if (Number.isNaN(ptLat) || Number.isNaN(ptLon)) return false;
   const p1 = state.mapInstance.latLngToLayerPoint(normalizedLatLng);
   const p2 = state.mapInstance.latLngToLayerPoint([ptLat, ptLon]);
   return Math.hypot(p1.x - p2.x, p1.y - p2.y) <= radiusPx;
@@ -341,7 +341,7 @@ export function findIntersectingMapItems(latlng, clickEvent = null) {
     if (f.isSilenced) continue;
     const fLat = Number(f.lat ?? f.latitude);
     const fLon = Number(f.lon ?? f.longitude);
-    if (!isNaN(fLat) && !isNaN(fLon) && state.mapInstance) {
+    if (!Number.isNaN(fLat) && !Number.isNaN(fLon) && state.mapInstance) {
       const p1 = state.mapInstance.latLngToLayerPoint(normalizedLatLng);
       const p2 = state.mapInstance.latLngToLayerPoint([fLat, fLon]);
       if (Math.hypot(p1.x - p2.x, p1.y - p2.y) <= 24) {
@@ -393,7 +393,7 @@ export function findIntersectingMapItems(latlng, clickEvent = null) {
     if (!isHit && alert.coordinates && Array.isArray(alert.coordinates) && alert.coordinates.length >= 2) {
       const aLat = Number(alert.coordinates[1]);
       const aLon = Number(alert.coordinates[0]);
-      if (!isNaN(aLat) && !isNaN(aLon)) {
+      if (!Number.isNaN(aLat) && !Number.isNaN(aLon)) {
         const radMiles = alert.radiusMiles || state.facilityRadiusMiles || 5.0;
         if (haversineDistance(normalizedLatLng.lat, normalizedLatLng.lng, aLat, aLon) <= radMiles) {
           isHit = true;
@@ -489,7 +489,7 @@ export function findIntersectingMapItems(latlng, clickEvent = null) {
       } else {
         const sLat = Number(storm.position?.lat ?? storm.lat);
         const sLon = Number(storm.position?.lon ?? storm.lon);
-        if (!isNaN(sLat) && !isNaN(sLon) && state.mapInstance) {
+        if (!Number.isNaN(sLat) && !Number.isNaN(sLon) && state.mapInstance) {
           const p1 = state.mapInstance.latLngToLayerPoint(normalizedLatLng);
           const p2 = state.mapInstance.latLngToLayerPoint([sLat, sLon]);
           if (Math.hypot(p1.x - p2.x, p1.y - p2.y) <= 28) {
@@ -515,7 +515,7 @@ export function findIntersectingMapItems(latlng, clickEvent = null) {
       if (!isHit) {
         const sLat = Number(storm.position?.lat ?? storm.lat);
         const sLon = Number(storm.position?.lon ?? storm.lon);
-        if (!isNaN(sLat) && !isNaN(sLon) && state.mapInstance) {
+        if (!Number.isNaN(sLat) && !Number.isNaN(sLon) && state.mapInstance) {
           const p1 = state.mapInstance.latLngToLayerPoint(normalizedLatLng);
           const p2 = state.mapInstance.latLngToLayerPoint([sLat, sLon]);
           if (Math.hypot(p1.x - p2.x, p1.y - p2.y) <= 28) {
@@ -1765,7 +1765,7 @@ export function focusAlert(alertId) {
     const targetFacilities = state.currentFacilities.filter((f) => alert.affectedFacilityIds.includes(f.id));
     const coords = targetFacilities
       .map((f) => [Number(f.lat ?? f.latitude), Number(f.lon ?? f.longitude)])
-      .filter(([lat, lon]) => !isNaN(lat) && !isNaN(lon));
+      .filter(([lat, lon]) => !Number.isNaN(lat) && !Number.isNaN(lon));
 
     if (coords.length === 1) {
       state.mapInstance.setView(coords[0], 12);
@@ -1781,7 +1781,7 @@ export function focusAlert(alertId) {
     if (firstFacility) {
       const fLat = Number(firstFacility.lat ?? firstFacility.latitude);
       const fLon = Number(firstFacility.lon ?? firstFacility.longitude);
-      if (!isNaN(fLat) && !isNaN(fLon)) {
+      if (!Number.isNaN(fLat) && !Number.isNaN(fLon)) {
         targetLatLng = L.latLng(fLat, fLon);
       }
     }
@@ -1800,7 +1800,7 @@ export function focusAlert(alertId) {
 
 export function setPastTornadoesHours(val) {
   const hours = Number(val);
-  state.pastTornadoesHours = isNaN(hours) ? 24 : Math.max(1, Math.min(72, Math.round(hours)));
+  state.pastTornadoesHours = Number.isNaN(hours) ? 24 : Math.max(1, Math.min(72, Math.round(hours)));
   const text = `${state.pastTornadoesHours} ${state.pastTornadoesHours === 1 ? "Hour" : "Hours"}`;
 
   const badge = document.getElementById("past-tornadoes-hours-badge");

@@ -11,7 +11,7 @@ import { GMPE_CONSTANTS } from "../pipeline-metadata.js";
 export function calculateEarthquakeFeltRadius(magnitude, depthKm = GMPE_CONSTANTS.defaultDepthKm) {
   const m = Number(magnitude);
   const d = Math.max(GMPE_CONSTANTS.minDepthKm, Number(depthKm));
-  if (isNaN(m) || m < GMPE_CONSTANTS.minMagnitudeForRadius) return 0;
+  if (Number.isNaN(m) || m < GMPE_CONSTANTS.minMagnitudeForRadius) return 0;
 
   // Logarithmic empirical attenuation formula: R = 10^(0.43*M - 0.003*depth - 0.75)
   const exponent = GMPE_CONSTANTS.magnitudeCoeff * m - GMPE_CONSTANTS.depthCoeff * d - GMPE_CONSTANTS.intercept;
@@ -73,7 +73,7 @@ export const HAIL_SIZE_REFERENCE_TABLE = [
  */
 export function getHailReferenceLabel(inches) {
   const num = Number(inches);
-  if (isNaN(num) || num <= 0) return null;
+  if (Number.isNaN(num) || num <= 0) return null;
   let closest = HAIL_SIZE_REFERENCE_TABLE[0];
   let minDiff = Math.abs(closest.size - num);
   for (const entry of HAIL_SIZE_REFERENCE_TABLE) {
@@ -91,7 +91,7 @@ export function getHailReferenceLabel(inches) {
  */
 export function classifyHailDamageThreat(inches) {
   const num = Number(inches);
-  if (isNaN(num) || num <= 0) return "Unknown";
+  if (Number.isNaN(num) || num <= 0) return "Unknown";
   if (num < 1.0) return "Sub-Severe";
   if (num < 1.75) return "Severe";
   if (num < 2.5) return "Very Severe";
@@ -115,12 +115,12 @@ export function parseHailAndWindTelemetry(props = {}) {
   // 1. Direct machine-readable parameters in NWS CAP 1.2
   if (params.maxHailSize && Array.isArray(params.maxHailSize) && params.maxHailSize.length > 0) {
     const val = parseFloat(params.maxHailSize[0]);
-    if (!isNaN(val) && val > 0) {
+    if (!Number.isNaN(val) && val > 0) {
       hailSizeInches = val;
     }
   } else if (typeof params.maxHailSize === "string" || typeof params.maxHailSize === "number") {
     const val = parseFloat(params.maxHailSize);
-    if (!isNaN(val) && val > 0) hailSizeInches = val;
+    if (!Number.isNaN(val) && val > 0) hailSizeInches = val;
   }
 
   if (params.hailThreat && Array.isArray(params.hailThreat) && params.hailThreat.length > 0) {
@@ -156,7 +156,7 @@ export function parseHailAndWindTelemetry(props = {}) {
     );
     if (hailMatch) {
       const val = parseFloat(hailMatch[1]);
-      if (!isNaN(val) && val > 0) hailSizeInches = val;
+      if (!Number.isNaN(val) && val > 0) hailSizeInches = val;
     } else {
       if (/softball(?:\s+size)?\s+hail/i.test(fullText)) hailSizeInches = 4.5;
       else if (/grapefruit(?:\s+size)?\s+hail/i.test(fullText)) hailSizeInches = 4.0;

@@ -900,7 +900,7 @@ async function runScopeLifecycleAndDispatch({
         const parsePct = (val) => {
           if (val === null || val === undefined) return null;
           const n = typeof val === "number" ? val : parseInt(String(val), 10);
-          return isNaN(n) ? null : n;
+          return Number.isNaN(n) ? null : n;
         };
         const prev48 = parsePct(record.prob48h ?? record.genesisPercent48h);
         const curr48 = parsePct(alert.prob48h ?? alert.genesisPercent48h);
@@ -2047,7 +2047,7 @@ export default {
           const hasPoint = rawLat !== null && rawLon !== null && rawLat.trim() !== "" && rawLon.trim() !== "";
           const lat = hasPoint ? Number(rawLat) : undefined;
           const lon = hasPoint ? Number(rawLon) : undefined;
-          if (hasPoint && (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)) {
+          if (hasPoint && (Number.isNaN(lat) || Number.isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)) {
             return jsonResponse({ error: "bad_request", message: "Invalid lat/lon" }, 400, env);
           }
           if (!hasPoint && lookups.length === 0) {
@@ -3620,7 +3620,7 @@ export default {
         if (path === "/api/tornadoes/past" && req.method === "GET") {
           const now = Date.now();
           const parsedHours = parseInt(url.searchParams.get("hours"));
-          const hoursParam = !isNaN(parsedHours) ? Math.max(1, Math.min(72, parsedHours)) : 72;
+          const hoursParam = !Number.isNaN(parsedHours) ? Math.max(1, Math.min(72, parsedHours)) : 72;
 
           // In-memory cache for 2 minutes to serve clients instantly while preventing NWS API rate limits
           if (pastTornadoesCache.data && now - pastTornadoesCache.timestamp < 120000) {
@@ -3789,7 +3789,7 @@ export default {
 
             const centerLat = Number(storm.position?.lat ?? storm.lat);
             const centerLon = Number(storm.position?.lon ?? storm.lon);
-            if (isNaN(centerLat) || isNaN(centerLon)) continue;
+            if (Number.isNaN(centerLat) || Number.isNaN(centerLon)) continue;
 
             const baseWaypoints = Array.isArray(storm.waypoints) && storm.waypoints.length > 0 ? storm.waypoints : null;
 
@@ -3825,7 +3825,7 @@ export default {
                 const wp = waypoints[i];
                 const stepLat = Number(wp.lat);
                 const stepLon = Number(wp.lon);
-                if (isNaN(stepLat) || isNaN(stepLon)) continue;
+                if (Number.isNaN(stepLat) || Number.isNaN(stepLon)) continue;
 
                 const spreadFactor = i === 0 ? 0 : Math.pow(i, 1.25) * 0.22;
                 const ptLat = Math.round((stepLat + seed.latDrift * spreadFactor) * 1000) / 1000;

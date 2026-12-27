@@ -861,7 +861,7 @@ export async function dispatchBatchMultiChannel(env, config, alertItems, deepLin
   if (alertItems.length === 1) {
     const item = alertItems[0];
     const expTimestamp =
-      item.alert?.expires && !isNaN(new Date(item.alert.expires).getTime())
+      item.alert?.expires && !Number.isNaN(new Date(item.alert.expires).getTime())
         ? Math.floor(new Date(item.alert.expires).getTime() / 1000)
         : 0;
     const tz = config?.timeZone || "America/New_York";

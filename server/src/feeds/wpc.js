@@ -33,14 +33,14 @@ function parseIsoUtc(dtStr) {
   const str = String(dtStr).trim();
   if (str.includes("T")) {
     const d = new Date(str);
-    return isNaN(d.getTime()) ? null : d.toISOString();
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
   }
   if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(str)) {
     const d = new Date(str.replace(/\s+/, "T") + "Z");
-    return isNaN(d.getTime()) ? null : d.toISOString();
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
   }
   const d = new Date(str);
-  return isNaN(d.getTime()) ? null : d.toISOString();
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 const WPC_URLS = [FEED_ENDPOINTS.wpc];

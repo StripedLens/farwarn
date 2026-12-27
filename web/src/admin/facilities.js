@@ -1321,7 +1321,7 @@ export async function addFacility(e) {
     }
   }
 
-  if (!latVal || !lonVal || isNaN(latVal) || isNaN(lonVal) || (latVal === 0 && lonVal === 0)) {
+  if (!latVal || !lonVal || Number.isNaN(latVal) || Number.isNaN(lonVal) || (latVal === 0 && lonVal === 0)) {
     showToast("Please enter a valid street address or Latitude and Longitude coordinates before saving.", "warning");
     return;
   }
@@ -2499,7 +2499,7 @@ export function initAddressAutofill() {
   const onCoordsBlur = () => {
     const lat = parseFloat(latEl?.value);
     const lon = parseFloat(lonEl?.value);
-    if (!isNaN(lat) && !isNaN(lon) && (lat !== 0 || lon !== 0)) {
+    if (!Number.isNaN(lat) && !Number.isNaN(lon) && (lat !== 0 || lon !== 0)) {
       resolveLocationMetadata(lat, lon);
     }
   };
