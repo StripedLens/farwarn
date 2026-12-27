@@ -68,6 +68,11 @@ data/
 # Credentials, Firebase Configs & Private Keys (CRITICAL)
 service-account.json
 *-service-account.json
+*firebase-adminsdk*.json
+client_secret*.json
+key.properties
+wrangler.toml
+facilities_import*.csv
 client/android/app/google-services.json
 
 google-services.json
