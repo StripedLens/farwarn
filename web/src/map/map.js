@@ -2462,7 +2462,8 @@ export function initMap() {
     "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",
     {
       attribution: '&copy; <a href="https://www.usgs.gov/">USGS</a> The National Map',
-      maxZoom: 16
+      maxNativeZoom: 16,
+      maxZoom: 19
     }
   );
 

@@ -1141,3 +1141,32 @@ test("initIemFallbackRadar stops radarAnimationController and stopRadarTimers cl
     resetTestEnv();
   }
 });
+
+// ---------------------------------------------------------------------------
+// 13. Basemap zoom configuration (usgsTopo maxNativeZoom & high-zoom coverage)
+// ---------------------------------------------------------------------------
+test("initMap configures usgsTopo with maxNativeZoom 16 and maxZoom 19, and all basemaps support maxZoom >= 19", () => {
+  resetTestEnv();
+  installMockLeaflet();
+  localStorage.setItem(
+    getMapSettingsStorageKey(),
+    JSON.stringify({ version: 1, activeLayers: { facilities: true, radar: false } })
+  );
+
+  try {
+    initMap();
+    const usgsTopo = state.baseMaps["🏔️ Topographic Relief (USGS)"];
+    assert.ok(usgsTopo, "USGS Topographic Relief basemap should be registered");
+    assert.equal(usgsTopo.options.maxNativeZoom, 16, "usgsTopo should cap native tile requests at zoom 16");
+    assert.equal(usgsTopo.options.maxZoom, 19, "usgsTopo should upscale tiles up to map maxZoom 19");
+
+    for (const [name, layer] of Object.entries(state.baseMaps)) {
+      assert.ok(
+        layer.options.maxZoom >= 19,
+        `basemap "${name}" must support maxZoom >= 19 to avoid high-zoom dead zones (got ${layer.options.maxZoom})`
+      );
+    }
+  } finally {
+    resetTestEnv();
+  }
+});
