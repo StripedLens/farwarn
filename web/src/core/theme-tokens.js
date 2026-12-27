@@ -62,6 +62,17 @@ export function getCssToken(cssVar, fallback = "") {
 }
 
 /**
+ * Replaces `var(--token)` references with canonical design-tokens.json values.
+ * Required for HTML that leaves the page (e.g. emails), where CSS variables are undefined.
+ *
+ * @param {string} html
+ * @returns {string}
+ */
+export function inlineCanonicalCssTokens(html) {
+  return String(html ?? "").replace(/var\((--[a-z0-9-]+)\)/gi, (ref, name) => FALLBACK_BY_VAR[name] || ref);
+}
+
+/**
  * Reads a semantic color token by its canonical shared/design-tokens.json key.
  *
  * @param {string} tokenKey - e.g. "accentBlue", "alertRed", "textMuted".

@@ -1,5 +1,5 @@
 // client/lib/main.dart
-// Region Alerts Cross-Platform Client Application Entrypoint.
+// FarWarn Cross-Platform Client Application Entrypoint.
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -199,7 +199,7 @@ class _RegionAlertsAppState extends State<RegionAlertsApp> {
 
     return MaterialApp(
       navigatorKey: appNavigatorKey,
-      title: 'Region Alerts Mission Control',
+      title: 'FarWarn Mission Control',
       debugShowCheckedModeBanner: false,
       theme: MissionControlTheme.darkTheme,
       home: homeWidget,

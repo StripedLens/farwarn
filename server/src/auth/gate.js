@@ -333,7 +333,7 @@ export const AUTH_ERROR_MESSAGES = Object.freeze({
     "Sign-in verification is temporarily unavailable. Please try again shortly or contact your administrator.",
   mobileBadRequest: "The sign-in request could not be read. Please start sign-in again from the app.",
   mobileSessionInvalid:
-    "Your mobile sign-in session is missing or expired. Please start sign-in again from the Region Alerts app.",
+    "Your mobile sign-in session is missing or expired. Please start sign-in again from the FarWarn app.",
   mobileGoogleNotConfigured:
     "Google sign-in is not configured on this server. Contact your administrator or sign in with an administrator key.",
   mobileHandshakeFailed: "Sign-in could not be completed. Please return to the app and sign in again.",

@@ -280,7 +280,7 @@ export async function sendSmtpEmail({
         lookup: pinnedLookup,
         body: JSON.stringify({
           personalizations: [{ to: toAddresses.map((email) => ({ email })) }],
-          from: { email: cleanFrom, name: "Region Alerts Mission Control" },
+          from: { email: cleanFrom, name: "FarWarn Mission Control" },
           subject: cleanSubject,
           content: [
             { type: "text/plain", value: text || cleanSubject },

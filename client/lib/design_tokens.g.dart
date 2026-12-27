@@ -9,6 +9,8 @@ abstract final class AppThemeTokens {
   static const Color surfaceDark = Color(0xFF121824);
   static const Color surfaceCard = Color(0xFF1A2333);
   static const Color borderDark = Color(0xFF26334A);
+  static const Color brandPrimary = Color(0xFFC8102E);
+  static const Color brandPrimaryShade = Color(0xFF9E0B22);
   static const Color accentBlue = Color(0xFF3B82F6);
   static const Color accentBlueHover = Color(0xFF2563EB);
   static const Color alertRed = Color(0xFFEF4444);

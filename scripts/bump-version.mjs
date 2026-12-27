@@ -75,6 +75,44 @@ export function bumpVersion(forceVersion = null) {
     }
   }
 
+  // Inject version into docs/pipeline_explorer.html (synced to web/pipeline_explorer.html by sync-ui.mjs)
+  const PIPELINE_HTML_FILE = path.join(ROOT_DIR, "docs", "pipeline_explorer.html");
+  if (fs.existsSync(PIPELINE_HTML_FILE)) {
+    let pHtml = fs.readFileSync(PIPELINE_HTML_FILE, "utf-8");
+    pHtml = pHtml.replace(
+      /id="pipeline-version-badge"[^>]*>v[^<]*</g,
+      `id="pipeline-version-badge">v${targetVersion}<`
+    );
+    fs.writeFileSync(PIPELINE_HTML_FILE, pHtml, "utf-8");
+  }
+
+  // Synchronize Flutter client/pubspec.yaml (SemVer X.Y.Z+build) and UpdateService defaultVersion
+  const semverParts = String(targetVersion).split(".");
+  const flutterSemver =
+    semverParts.length >= 3
+      ? `${semverParts[0]}.${semverParts[1]}.${semverParts[2]}`
+      : `${semverParts[0] || "1"}.${semverParts[1] || "0"}.0`;
+
+  const PUBSPEC_FILE = path.join(ROOT_DIR, "client", "pubspec.yaml");
+  if (fs.existsSync(PUBSPEC_FILE)) {
+    let pubspec = fs.readFileSync(PUBSPEC_FILE, "utf-8");
+    pubspec = pubspec.replace(
+      /^version:\s*[^\s+]+(\+\d+)?$/m,
+      (_match, buildSuffix) => `version: ${flutterSemver}${buildSuffix || "+1"}`
+    );
+    fs.writeFileSync(PUBSPEC_FILE, pubspec, "utf-8");
+  }
+
+  const UPDATE_SERVICE_FILE = path.join(ROOT_DIR, "client", "lib", "services", "update_service.dart");
+  if (fs.existsSync(UPDATE_SERVICE_FILE)) {
+    let updateDart = fs.readFileSync(UPDATE_SERVICE_FILE, "utf-8");
+    updateDart = updateDart.replace(
+      /String\.fromEnvironment\('APP_VERSION',\s*defaultValue:\s*'[^']*'\)/,
+      `String.fromEnvironment('APP_VERSION', defaultValue: '${flutterSemver}')`
+    );
+    fs.writeFileSync(UPDATE_SERVICE_FILE, updateDart, "utf-8");
+  }
+
   // Synchronize compiled UI into server/src/ui.js
   console.log("Synchronizing web assets into server/src/ui.js...");
   try {

@@ -465,7 +465,7 @@ export function renderUserBadge(user) {
   const roleUpper = String(user.role || "user").toUpperCase();
   const avatarHtml = user.picture
     ? `<img src="${escapeHtml(user.picture)}" alt="${escapeHtml(user.name || "Profile")}" referrerpolicy="no-referrer" style="width: 24px; height: 24px; border-radius: 50%; object-fit: cover; display: block;" data-avatar-fallback="true">`
-    : `<span class="user-avatar-icon">👤</span>`;
+    : `<span class="user-avatar-icon" style="display:inline-flex;align-items:center;"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>`;
 
   container.innerHTML = `
     <div class="user-dropdown-wrap">

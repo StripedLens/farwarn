@@ -570,13 +570,13 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.textContaining('Region Alerts Mission Control v${UpdateService.currentVersion}'),
+        find.textContaining('FarWarn Mission Control v${UpdateService.currentVersion}'),
         300,
       );
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('Region Alerts Mission Control v${UpdateService.currentVersion}'),
+        find.textContaining('FarWarn Mission Control v${UpdateService.currentVersion}'),
         findsOneWidget,
       );
       expect(find.textContaining('v2.0.0'), findsNothing);

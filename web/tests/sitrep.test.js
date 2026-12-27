@@ -225,7 +225,7 @@ test("formatSitRepText formats threats, facilities, telemetry, notes, and comman
     origin: "https://alerts.example.com"
   });
 
-  assert.match(text, /REGION ALERTS MISSION CONTROL - SITUATION REPORT/);
+  assert.match(text, /FARWARN MISSION CONTROL - SITUATION REPORT/);
   assert.match(text, /Issued: 2026-12-25 14:30 UTC/);
   assert.match(text, /Active Threats: 2/);
   assert.match(text, /Monitored Facilities: 3/);

@@ -28,7 +28,7 @@ import { loadTropicalModule, getLoadedTropicalModule } from "../core/lazy.js";
 import { getAlertTierInfo as getSharedAlertTierInfo } from "../core/alert_tiers.js";
 import { renderTelemetrySectionsHtml } from "./telemetry.js";
 
-import { getCssToken } from "../core/theme-tokens.js";
+import { inlineCanonicalCssTokens } from "../core/theme-tokens.js";
 
 let lastAlertsEtag = null;
 let lastAlertsUserKey = null;
@@ -1961,7 +1961,7 @@ export function formatSitRepText({
   const nowStr = issuedAt instanceof Date ? formatDateTimeWithZone(issuedAt) : String(issuedAt);
   const trimmedNotes = String(notes || "").trim();
 
-  let text = "🚨 REGION ALERTS MISSION CONTROL - SITUATION REPORT\n";
+  let text = "🚨 FARWARN MISSION CONTROL - SITUATION REPORT\n";
   text += `📅 Issued: ${nowStr}\n`;
   text += `📊 Active Threats: ${alertList.length}\n`;
   text += `🏢 Monitored Facilities: ${facilityList.length}\n`;
@@ -2080,7 +2080,7 @@ export async function submitSitRepEmail() {
 
   let htmlBody = `
     <div style="font-family: Arial, sans-serif; color: var(--bg-slate); max-width: 650px; margin: 0 auto; line-height: 1.5;">
-      <h2 style="color: var(--accent-red); border-bottom: 2px solid var(--accent-red); padding-bottom: 8px;">🚨 REGION ALERTS MISSION CONTROL - SITUATION REPORT</h2>
+      <h2 style="color: var(--accent-red); border-bottom: 2px solid var(--accent-red); padding-bottom: 8px;">🚨 FARWARN MISSION CONTROL - SITUATION REPORT</h2>
       <p style="font-size: 13px; color: var(--text-dim);">Issued: <strong>${escapeHtml(nowStr)}</strong> | Threats: <strong>${state.currentAlerts.length}</strong> | Facilities: <strong>${facilities.length}</strong></p>
       ${notes ? `<div style="background: var(--text-main); border-left: 4px solid var(--accent-blue); padding: 10px; border-radius: 4px; margin-bottom: 14px; font-size: 13px;"><strong>Commander Notes:</strong> ${escapeHtml(notes)}</div>` : ""}
       <div style="margin: 16px 0;">
@@ -2096,7 +2096,7 @@ export async function submitSitRepEmail() {
       <div style="border: 1px solid var(--text-light); border-left: 4px solid var(--accent-red); border-radius: 6px; padding: 12px; margin-bottom: 10px; background: var(--text-bright);">
         <h4 style="margin: 0 0 6px 0; color: var(--bg-slate-deep);">${idx + 1}. ${escapeHtml(a.event)} <span style="font-size: 11px; background: var(--urgency-extreme-soft-fg); color: var(--accent-red-dark); padding: 2px 6px; border-radius: 4px;">${sev}</span></h4>
         <div style="font-size: 12px; color: var(--border-light);">
-          ${tornadoInfo ? `<div style="color: ${tornadoInfo.cls === "is-verified" ? getCssToken("--accent-red-dark") : getCssToken("--urgency-high")}; font-weight: 700;">${escapeHtml(tornadoInfo.label)}</div>` : ""}
+          ${tornadoInfo ? `<div style="color: ${tornadoInfo.cls === "is-verified" ? "var(--accent-red-dark)" : "var(--urgency-high)"}; font-weight: 700;">${escapeHtml(tornadoInfo.label)}</div>` : ""}
           ${a.feedStale ? `<div style="color: var(--accent-amber-dark); font-weight: 600;">Cached Feed (${escapeHtml(String(a.feedUnreachableMins || 10))}m offline)</div>` : ""}
           <div>Scope: <strong>${a.isBasinWide ? "Enterprise-Wide" : `${facCount} Facility/Facilities Impacted`}</strong></div>
           <div>Expires: <strong>${escapeHtml(exp)}</strong></div>
@@ -2121,8 +2121,8 @@ export async function submitSitRepEmail() {
       method: "POST",
       body: {
         to: recipient,
-        subject: `🚨 [SITREP] Region Alerts Mission Control - ${state.currentAlerts.length} Active Threat(s)`,
-        html: htmlBody,
+        subject: `🚨 [SITREP] FarWarn Mission Control - ${state.currentAlerts.length} Active Threat(s)`,
+        html: inlineCanonicalCssTokens(htmlBody),
         text
       }
     });

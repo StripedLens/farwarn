@@ -1,5 +1,5 @@
 // web/src/main.js
-// Region Alerts Mission Control — Application Entry Point
+// FarWarn Mission Control — Application Entry Point
 // Version 2.0 (Modular Architecture)
 
 import {

@@ -509,7 +509,7 @@ export async function startStandaloneServer(options = {}) {
 
   // Start Server & Timers
   server.listen(PORT, HOST, () => {
-    console.log(`🚀 Region Alerts Mission Control running at http://${HOST}:${PORT}`);
+    console.log(`🚀 FarWarn Mission Control running at http://${HOST}:${PORT}`);
     console.log(`   Mode: Standalone Docker / On-Premise Runtime`);
     console.log(`   Cron: Ingestion scheduled every ${CRON_INTERVAL_MS / 1000}s (single-flight)`);
 

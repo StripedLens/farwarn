@@ -1,11 +1,11 @@
 {
-    "name": "Region Alerts Mission Control",
-    "short_name": "Region Alerts",
+    "name": "FarWarn Mission Control",
+    "short_name": "FarWarn",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0a0d14",
     "theme_color": "#0a0d14",
-    "description": "Region Alerts Mission Control - Cross-Platform Emergency Operations Client",
+    "description": "FarWarn Mission Control - Cross-Platform Client",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

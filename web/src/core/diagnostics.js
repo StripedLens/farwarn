@@ -145,7 +145,7 @@ export async function copyDiagnosticsLogs() {
       `[${l.timestamp}] [${l.level.toUpperCase()}] [${l.category}] ${l.message}${l.details ? ` (${l.details})` : ""}`
   );
   const text =
-    `Region Alerts Mission Control Diagnostics Log (v${APP_VERSION})\n` +
+    `FarWarn Mission Control Diagnostics Log (v${APP_VERSION})\n` +
     `Generated: ${new Date().toISOString()}\n\n` +
     lines.join("\n");
   try {

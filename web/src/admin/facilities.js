@@ -73,7 +73,7 @@ export async function toggleFacilityGridEditMode() {
     const cancelBtn = document.getElementById("btn-cancel-facility-grid");
     const delSelBtn = document.getElementById("btn-delete-selected-facilities");
     if (btn) {
-      btn.textContent = "💾 Save Grid";
+      btn.innerHTML = `<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Grid</span>`;
       btn.classList.remove("btn-secondary");
       btn.classList.add("btn-success");
     }
@@ -97,7 +97,7 @@ export async function cancelFacilityGridEditMode() {
   const cancelBtn = document.getElementById("btn-cancel-facility-grid");
   const delSelBtn = document.getElementById("btn-delete-selected-facilities");
   if (btn) {
-    btn.textContent = "✏️ Edit Grid";
+    btn.innerHTML = `<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span>`;
     btn.classList.remove("btn-success");
     btn.classList.add("btn-secondary");
   }
@@ -302,7 +302,7 @@ export async function saveFacilityGridChanges() {
     const cancelBtn = document.getElementById("btn-cancel-facility-grid");
     const delSelBtn = document.getElementById("btn-delete-selected-facilities");
     if (btn) {
-      btn.textContent = "✏️ Edit Grid";
+      btn.innerHTML = `<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span>`;
       btn.classList.remove("btn-success");
       btn.classList.add("btn-secondary");
     }
@@ -840,7 +840,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
 
     if (!Array.isArray(state.currentFacilities) || state.currentFacilities.length === 0) {
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="${isFacilityGridEditMode ? 9 : 8}" style="text-align: center; color: var(--text-dim); padding: 18px;">No facilities registered yet. <button type="button" class="btn-primary" style="margin-left: 8px; font-size: 11px; font-weight: 700;" onclick="openAddFacilityModal()">➕ Add Facility</button> or import CSV.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${isFacilityGridEditMode ? 9 : 8}" style="text-align: center; color: var(--text-dim); padding: 18px;">No facilities registered yet. <button type="button" class="btn-primary btn-icon-inline" style="margin-left: 8px; font-size: 11px; font-weight: 700;" onclick="openAddFacilityModal()"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Add Facility</span></button> or import CSV.</td></tr>`;
       }
       return;
     }
@@ -918,7 +918,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
                 ${renderZoneBadgesHtml(cachedCodes, f)}
               </td>
               <td data-label="Actions" style="text-align: right;">
-                <button type="button" class="btn-danger" style="padding: 2px 7px; font-size: 11px;" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility">🗑️</button>
+                <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 7px; font-size: 11px;" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility" aria-label="Delete Facility"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
               </td>
             </tr>
           `;
@@ -940,8 +940,8 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
                 isForeign
                   ? `<span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: 11px; color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 2px 6px; border-radius: 4px;">🔒 Read-only</span>`
                   : `<div style="display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end;">
-                    <button type="button" class="btn-secondary" style="padding: 3px 8px; font-size: 11px;" data-action="edit-facility" data-fac-id="${escapeHtml(f.id)}" title="Edit Facility">✏️ Edit</button>
-                    <button type="button" class="btn-danger" style="padding: 3px 8px; font-size: 11px;" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility">🗑️ Delete</button>
+                    <button type="button" class="btn-secondary btn-icon-inline" style="padding: 3px 8px; font-size: 11px;" data-action="edit-facility" data-fac-id="${escapeHtml(f.id)}" title="Edit Facility"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit</span></button>
+                    <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 8px; font-size: 11px;" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete</span></button>
                   </div>`
               }
             </td>

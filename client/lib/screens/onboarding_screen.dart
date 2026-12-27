@@ -1,6 +1,6 @@
 // client/lib/screens/onboarding_screen.dart
 // Dedicated first-run onboarding and authentication gate for Mission Control.
-// Step 1: Enter and verify the Region Alerts server address.
+// Step 1: Enter and verify the FarWarn server address.
 // Step 2: Sign in with Google or an Admin Key / Bearer Token.
 
 // ignore: deprecated_member_use
@@ -300,12 +300,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       'assets/images/logo_lockup_dark.png',
                       height: 140,
                       fit: BoxFit.contain,
-                      semanticLabel: 'Region Alerts Mission Control',
+                      semanticLabel: 'FarWarn Mission Control',
                     ),
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Enter your Region Alerts server address to get started, then sign in to sync your monitored facilities.',
+                    'Enter your FarWarn server address to get started, then sign in to sync your monitored facilities.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14,

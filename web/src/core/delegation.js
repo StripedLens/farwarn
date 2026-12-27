@@ -622,7 +622,9 @@ function attachDelegatedListeners(root, doc, { isDocument = false } = {}) {
         markEventHandled(event);
         const span = doc.createElement("span");
         span.className = "user-avatar-icon";
-        span.textContent = "👤";
+        span.style.display = "inline-flex";
+        span.style.alignItems = "center";
+        span.innerHTML = `<svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
         target.replaceWith(span);
       },
       true
