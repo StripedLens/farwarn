@@ -1,12 +1,299 @@
 // client/lib/theme.dart
-// Mission Control Dark Theme for Mobile & Desktop.
+// Mission Control Dual Theme (Calibrated Dark & Daylight Field Light) for Mobile & Desktop.
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'design_tokens.g.dart';
 import 'models/alert_tier.dart';
 
+@immutable
+class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
+  final Color canvas;
+  final Color surface;
+  final Color surfaceCard;
+  final Color surfaceElevated;
+  final Color shadeBg;
+  final Color shadeCard;
+  final Color borderHairline;
+  final Color borderStrong;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textDim;
+  final Color textSubtle;
+  final Color primary;
+  final Color primarySoft;
+  final Color onPrimarySoft;
+  final Color healthy;
+  final Color healthySoft;
+  final Color onHealthySoft;
+  final Color urgencyExtreme;
+  final Color urgencyExtremeSoft;
+  final Color onUrgencyExtremeSoft;
+  final Color urgencyHigh;
+  final Color urgencyHighSoft;
+  final Color onUrgencyHighSoft;
+  final Color urgencyMedium;
+  final Color urgencyMediumSoft;
+  final Color onUrgencyMediumSoft;
+  final Color urgencyLow;
+  final Color urgencyLowSoft;
+  final Color onUrgencyLowSoft;
+  final Color urgencySubtle;
+  final Color urgencySubtleSoft;
+  final Color onUrgencySubtleSoft;
+  final Color urgencyOff;
+  final Color urgencyOffSoft;
+  final Color onUrgencyOffSoft;
+
+  const MissionControlPalette({
+    required this.canvas,
+    required this.surface,
+    required this.surfaceCard,
+    required this.surfaceElevated,
+    required this.shadeBg,
+    required this.shadeCard,
+    required this.borderHairline,
+    required this.borderStrong,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.textDim,
+    required this.textSubtle,
+    required this.primary,
+    required this.primarySoft,
+    required this.onPrimarySoft,
+    required this.healthy,
+    required this.healthySoft,
+    required this.onHealthySoft,
+    required this.urgencyExtreme,
+    required this.urgencyExtremeSoft,
+    required this.onUrgencyExtremeSoft,
+    required this.urgencyHigh,
+    required this.urgencyHighSoft,
+    required this.onUrgencyHighSoft,
+    required this.urgencyMedium,
+    required this.urgencyMediumSoft,
+    required this.onUrgencyMediumSoft,
+    required this.urgencyLow,
+    required this.urgencyLowSoft,
+    required this.onUrgencyLowSoft,
+    required this.urgencySubtle,
+    required this.urgencySubtleSoft,
+    required this.onUrgencySubtleSoft,
+    required this.urgencyOff,
+    required this.urgencyOffSoft,
+    required this.onUrgencyOffSoft,
+  });
+
+  static const MissionControlPalette dark = MissionControlPalette(
+    canvas: AppThemeTokens.bgDark,
+    surface: AppThemeTokens.surfaceDark,
+    surfaceCard: AppThemeTokens.bgSurfaceCard,
+    surfaceElevated: AppThemeTokens.surfaceCard,
+    shadeBg: AppThemeTokens.bgShade,
+    shadeCard: AppThemeTokens.bgShadeCard,
+    borderHairline: AppThemeTokens.bgBorderHairline,
+    borderStrong: AppThemeTokens.borderDark,
+    textPrimary: AppThemeTokens.textMain,
+    textSecondary: AppThemeTokens.textMuted,
+    textDim: AppThemeTokens.textDim,
+    textSubtle: AppThemeTokens.urgencySubtle,
+    primary: AppThemeTokens.accentBlue,
+    primarySoft: AppThemeTokens.accentBlueSoft,
+    onPrimarySoft: AppThemeTokens.accentBlueSoftFg,
+    healthy: AppThemeTokens.accentHealthy,
+    healthySoft: AppThemeTokens.accentHealthySoft,
+    onHealthySoft: AppThemeTokens.accentHealthySoftFg,
+    urgencyExtreme: AppThemeTokens.alertRed,
+    urgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoft,
+    onUrgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoftFg,
+    urgencyHigh: AppThemeTokens.urgencyHigh,
+    urgencyHighSoft: AppThemeTokens.urgencyHighSoft,
+    onUrgencyHighSoft: AppThemeTokens.urgencyHighSoftFg,
+    urgencyMedium: AppThemeTokens.alertYellow,
+    urgencyMediumSoft: AppThemeTokens.urgencyMediumSoft,
+    onUrgencyMediumSoft: AppThemeTokens.urgencyMediumSoftFg,
+    urgencyLow: AppThemeTokens.accentBlue,
+    urgencyLowSoft: AppThemeTokens.urgencyLowSoft,
+    onUrgencyLowSoft: AppThemeTokens.urgencyLowSoftFg,
+    urgencySubtle: AppThemeTokens.urgencySubtle,
+    urgencySubtleSoft: AppThemeTokens.urgencySubtleSoft,
+    onUrgencySubtleSoft: AppThemeTokens.urgencySubtleSoftFg,
+    urgencyOff: AppThemeTokens.urgencyOff,
+    urgencyOffSoft: AppThemeTokens.urgencySubtleSoft,
+    onUrgencyOffSoft: AppThemeTokens.textMuted,
+  );
+
+  static const MissionControlPalette light = MissionControlPalette(
+    canvas: AppThemeLightTokens.bgDark,
+    surface: AppThemeLightTokens.surfaceDark,
+    surfaceCard: AppThemeLightTokens.bgSurfaceCard,
+    surfaceElevated: AppThemeLightTokens.surfaceCard,
+    shadeBg: AppThemeLightTokens.bgShade,
+    shadeCard: AppThemeLightTokens.bgShadeCard,
+    borderHairline: AppThemeLightTokens.bgBorderHairline,
+    borderStrong: AppThemeLightTokens.borderDark,
+    textPrimary: AppThemeLightTokens.textMain,
+    textSecondary: AppThemeLightTokens.textMuted,
+    textDim: AppThemeLightTokens.textDim,
+    textSubtle: AppThemeLightTokens.urgencySubtle,
+    primary: AppThemeLightTokens.accentBlue,
+    primarySoft: AppThemeLightTokens.accentBlueSoft,
+    onPrimarySoft: AppThemeLightTokens.accentBlueSoftFg,
+    healthy: AppThemeLightTokens.accentHealthy,
+    healthySoft: AppThemeLightTokens.accentHealthySoft,
+    onHealthySoft: AppThemeLightTokens.accentHealthySoftFg,
+    urgencyExtreme: AppThemeLightTokens.alertRed,
+    urgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoft,
+    onUrgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoftFg,
+    urgencyHigh: AppThemeLightTokens.urgencyHigh,
+    urgencyHighSoft: AppThemeLightTokens.urgencyHighSoft,
+    onUrgencyHighSoft: AppThemeLightTokens.urgencyHighSoftFg,
+    urgencyMedium: AppThemeLightTokens.alertYellow,
+    urgencyMediumSoft: AppThemeLightTokens.urgencyMediumSoft,
+    onUrgencyMediumSoft: AppThemeLightTokens.urgencyMediumSoftFg,
+    urgencyLow: AppThemeLightTokens.accentBlue,
+    urgencyLowSoft: AppThemeLightTokens.urgencyLowSoft,
+    onUrgencyLowSoft: AppThemeLightTokens.urgencyLowSoftFg,
+    urgencySubtle: AppThemeLightTokens.urgencySubtle,
+    urgencySubtleSoft: AppThemeLightTokens.urgencySubtleSoft,
+    onUrgencySubtleSoft: AppThemeLightTokens.urgencySubtleSoftFg,
+    urgencyOff: AppThemeLightTokens.urgencyOff,
+    urgencyOffSoft: AppThemeLightTokens.urgencySubtleSoft,
+    onUrgencyOffSoft: AppThemeLightTokens.textMuted,
+  );
+
+  @override
+  MissionControlPalette copyWith({
+    Color? canvas,
+    Color? surface,
+    Color? surfaceCard,
+    Color? surfaceElevated,
+    Color? shadeBg,
+    Color? shadeCard,
+    Color? borderHairline,
+    Color? borderStrong,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? textDim,
+    Color? textSubtle,
+    Color? primary,
+    Color? primarySoft,
+    Color? onPrimarySoft,
+    Color? healthy,
+    Color? healthySoft,
+    Color? onHealthySoft,
+    Color? urgencyExtreme,
+    Color? urgencyExtremeSoft,
+    Color? onUrgencyExtremeSoft,
+    Color? urgencyHigh,
+    Color? urgencyHighSoft,
+    Color? onUrgencyHighSoft,
+    Color? urgencyMedium,
+    Color? urgencyMediumSoft,
+    Color? onUrgencyMediumSoft,
+    Color? urgencyLow,
+    Color? urgencyLowSoft,
+    Color? onUrgencyLowSoft,
+    Color? urgencySubtle,
+    Color? urgencySubtleSoft,
+    Color? onUrgencySubtleSoft,
+    Color? urgencyOff,
+    Color? urgencyOffSoft,
+    Color? onUrgencyOffSoft,
+  }) {
+    return MissionControlPalette(
+      canvas: canvas ?? this.canvas,
+      surface: surface ?? this.surface,
+      surfaceCard: surfaceCard ?? this.surfaceCard,
+      surfaceElevated: surfaceElevated ?? this.surfaceElevated,
+      shadeBg: shadeBg ?? this.shadeBg,
+      shadeCard: shadeCard ?? this.shadeCard,
+      borderHairline: borderHairline ?? this.borderHairline,
+      borderStrong: borderStrong ?? this.borderStrong,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
+      textDim: textDim ?? this.textDim,
+      textSubtle: textSubtle ?? this.textSubtle,
+      primary: primary ?? this.primary,
+      primarySoft: primarySoft ?? this.primarySoft,
+      onPrimarySoft: onPrimarySoft ?? this.onPrimarySoft,
+      healthy: healthy ?? this.healthy,
+      healthySoft: healthySoft ?? this.healthySoft,
+      onHealthySoft: onHealthySoft ?? this.onHealthySoft,
+      urgencyExtreme: urgencyExtreme ?? this.urgencyExtreme,
+      urgencyExtremeSoft: urgencyExtremeSoft ?? this.urgencyExtremeSoft,
+      onUrgencyExtremeSoft: onUrgencyExtremeSoft ?? this.onUrgencyExtremeSoft,
+      urgencyHigh: urgencyHigh ?? this.urgencyHigh,
+      urgencyHighSoft: urgencyHighSoft ?? this.urgencyHighSoft,
+      onUrgencyHighSoft: onUrgencyHighSoft ?? this.onUrgencyHighSoft,
+      urgencyMedium: urgencyMedium ?? this.urgencyMedium,
+      urgencyMediumSoft: urgencyMediumSoft ?? this.urgencyMediumSoft,
+      onUrgencyMediumSoft: onUrgencyMediumSoft ?? this.onUrgencyMediumSoft,
+      urgencyLow: urgencyLow ?? this.urgencyLow,
+      urgencyLowSoft: urgencyLowSoft ?? this.urgencyLowSoft,
+      onUrgencyLowSoft: onUrgencyLowSoft ?? this.onUrgencyLowSoft,
+      urgencySubtle: urgencySubtle ?? this.urgencySubtle,
+      urgencySubtleSoft: urgencySubtleSoft ?? this.urgencySubtleSoft,
+      onUrgencySubtleSoft: onUrgencySubtleSoft ?? this.onUrgencySubtleSoft,
+      urgencyOff: urgencyOff ?? this.urgencyOff,
+      urgencyOffSoft: urgencyOffSoft ?? this.urgencyOffSoft,
+      onUrgencyOffSoft: onUrgencyOffSoft ?? this.onUrgencyOffSoft,
+    );
+  }
+
+  @override
+  MissionControlPalette lerp(ThemeExtension<MissionControlPalette>? other, double t) {
+    if (other is! MissionControlPalette) return this;
+    return MissionControlPalette(
+      canvas: Color.lerp(canvas, other.canvas, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surfaceCard: Color.lerp(surfaceCard, other.surfaceCard, t)!,
+      surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t)!,
+      shadeBg: Color.lerp(shadeBg, other.shadeBg, t)!,
+      shadeCard: Color.lerp(shadeCard, other.shadeCard, t)!,
+      borderHairline: Color.lerp(borderHairline, other.borderHairline, t)!,
+      borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
+      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
+      textDim: Color.lerp(textDim, other.textDim, t)!,
+      textSubtle: Color.lerp(textSubtle, other.textSubtle, t)!,
+      primary: Color.lerp(primary, other.primary, t)!,
+      primarySoft: Color.lerp(primarySoft, other.primarySoft, t)!,
+      onPrimarySoft: Color.lerp(onPrimarySoft, other.onPrimarySoft, t)!,
+      healthy: Color.lerp(healthy, other.healthy, t)!,
+      healthySoft: Color.lerp(healthySoft, other.healthySoft, t)!,
+      onHealthySoft: Color.lerp(onHealthySoft, other.onHealthySoft, t)!,
+      urgencyExtreme: Color.lerp(urgencyExtreme, other.urgencyExtreme, t)!,
+      urgencyExtremeSoft: Color.lerp(urgencyExtremeSoft, other.urgencyExtremeSoft, t)!,
+      onUrgencyExtremeSoft: Color.lerp(onUrgencyExtremeSoft, other.onUrgencyExtremeSoft, t)!,
+      urgencyHigh: Color.lerp(urgencyHigh, other.urgencyHigh, t)!,
+      urgencyHighSoft: Color.lerp(urgencyHighSoft, other.urgencyHighSoft, t)!,
+      onUrgencyHighSoft: Color.lerp(onUrgencyHighSoft, other.onUrgencyHighSoft, t)!,
+      urgencyMedium: Color.lerp(urgencyMedium, other.urgencyMedium, t)!,
+      urgencyMediumSoft: Color.lerp(urgencyMediumSoft, other.urgencyMediumSoft, t)!,
+      onUrgencyMediumSoft: Color.lerp(onUrgencyMediumSoft, other.onUrgencyMediumSoft, t)!,
+      urgencyLow: Color.lerp(urgencyLow, other.urgencyLow, t)!,
+      urgencyLowSoft: Color.lerp(urgencyLowSoft, other.urgencyLowSoft, t)!,
+      onUrgencyLowSoft: Color.lerp(onUrgencyLowSoft, other.onUrgencyLowSoft, t)!,
+      urgencySubtle: Color.lerp(urgencySubtle, other.urgencySubtle, t)!,
+      urgencySubtleSoft: Color.lerp(urgencySubtleSoft, other.urgencySubtleSoft, t)!,
+      onUrgencySubtleSoft: Color.lerp(onUrgencySubtleSoft, other.onUrgencySubtleSoft, t)!,
+      urgencyOff: Color.lerp(urgencyOff, other.urgencyOff, t)!,
+      urgencyOffSoft: Color.lerp(urgencyOffSoft, other.urgencyOffSoft, t)!,
+      onUrgencyOffSoft: Color.lerp(onUrgencyOffSoft, other.onUrgencyOffSoft, t)!,
+    );
+  }
+}
+
 class MissionControlTheme {
+  static MissionControlPalette paletteOf(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = theme.extension<MissionControlPalette>();
+    if (ext != null) return ext;
+    return theme.brightness == Brightness.light
+        ? MissionControlPalette.light
+        : MissionControlPalette.dark;
+  }
   // Canonical AppThemeTokens delegates (kept for cross-platform token parity)
   static const Color bgDark = AppThemeTokens.bgDark;
   static const Color surfaceDark = AppThemeTokens.surfaceDark;
@@ -266,6 +553,127 @@ class MissionControlTheme {
     }
   }
 
+  static const TextTheme lightTextTheme = TextTheme(
+    headlineMedium: TextStyle(
+      fontSize: AppThemeTokens.fontSizeHeadlineMd,
+      fontWeight: FontWeight.w600,
+      color: AppThemeLightTokens.textMain,
+    ),
+    headlineSmall: TextStyle(
+      fontSize: AppThemeTokens.fontSizeHeadlineSm,
+      fontWeight: FontWeight.w600,
+      color: AppThemeLightTokens.textMain,
+    ),
+    titleLarge: TextStyle(
+      fontSize: AppThemeTokens.fontSizeXl,
+      fontWeight: FontWeight.w600,
+      color: AppThemeLightTokens.textMain,
+    ),
+    titleMedium: TextStyle(
+      fontSize: AppThemeTokens.fontSizeLg,
+      fontWeight: FontWeight.w600,
+      color: AppThemeLightTokens.textMain,
+    ),
+    titleSmall: TextStyle(
+      fontSize: AppThemeTokens.fontSizeMd,
+      fontWeight: FontWeight.w700,
+      color: AppThemeLightTokens.textMain,
+    ),
+    bodyLarge: TextStyle(
+      fontSize: AppThemeTokens.fontSizeLg,
+      fontWeight: FontWeight.w400,
+      color: AppThemeLightTokens.textMain,
+    ),
+    bodyMedium: TextStyle(
+      fontSize: AppThemeTokens.fontSizeMd,
+      fontWeight: FontWeight.w400,
+      color: AppThemeLightTokens.textMain,
+    ),
+    bodySmall: TextStyle(
+      fontSize: AppThemeTokens.fontSizeXs,
+      fontWeight: FontWeight.w400,
+      color: AppThemeLightTokens.textDim,
+    ),
+    labelLarge: TextStyle(
+      fontSize: AppThemeTokens.fontSizeMd,
+      fontWeight: FontWeight.w600,
+      color: AppThemeLightTokens.textMain,
+    ),
+    labelMedium: TextStyle(
+      fontSize: AppThemeTokens.fontSizeSm,
+      fontWeight: FontWeight.w600,
+      color: AppThemeLightTokens.textMain,
+    ),
+    labelSmall: TextStyle(
+      fontSize: AppThemeTokens.fontSizeXs,
+      fontWeight: FontWeight.w500,
+      color: AppThemeLightTokens.textDim,
+    ),
+  );
+
+  static ThemeData get lightTheme {
+    final base = ThemeData.light();
+    return base.copyWith(
+      brightness: Brightness.light,
+      scaffoldBackgroundColor: AppThemeLightTokens.bgDark,
+      primaryColor: AppThemeLightTokens.accentBlue,
+      colorScheme: const ColorScheme.light(
+        primary: AppThemeLightTokens.accentBlue,
+        onPrimary: Colors.white,
+        secondary: AppThemeLightTokens.accentBlue,
+        onSecondary: Colors.white,
+        surface: AppThemeLightTokens.surfaceDark,
+        onSurface: AppThemeLightTokens.textMain,
+        error: AppThemeLightTokens.alertRed,
+        onError: Colors.white,
+      ),
+      textTheme: lightTextTheme,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppThemeLightTokens.surfaceDark,
+        foregroundColor: AppThemeLightTokens.textMain,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: AppThemeLightTokens.textMain,
+          fontSize: AppThemeTokens.fontSizeLg,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.5,
+        ),
+      ),
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        backgroundColor: AppThemeLightTokens.surfaceDark,
+        selectedItemColor: AppThemeLightTokens.accentBlue,
+        unselectedItemColor: AppThemeLightTokens.textDim,
+        selectedLabelStyle: TextStyle(
+          fontSize: AppThemeTokens.fontSizeXs,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(fontSize: AppThemeTokens.fontSizeXs),
+        type: BottomNavigationBarType.fixed,
+      ),
+      cardTheme: CardThemeData(
+        color: AppThemeLightTokens.surfaceCard,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: AppThemeLightTokens.borderDark, width: 1),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppThemeLightTokens.accentBlue,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      dividerColor: AppThemeLightTokens.borderDark,
+      extensions: const <ThemeExtension<dynamic>>[MissionControlPalette.light],
+    );
+  }
+
   static ThemeData get darkTheme {
     return ThemeData(
       brightness: Brightness.dark,
@@ -273,9 +681,13 @@ class MissionControlTheme {
       primaryColor: accentBlue,
       colorScheme: const ColorScheme.dark(
         primary: accentBlue,
+        onPrimary: Colors.white,
         secondary: accentBlue,
+        onSecondary: Colors.white,
         surface: surfaceDark,
+        onSurface: textMain,
         error: alertRed,
+        onError: Colors.white,
       ),
       textTheme: darkTextTheme,
       appBarTheme: const AppBarTheme(
@@ -319,7 +731,9 @@ class MissionControlTheme {
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
+      dividerColor: borderDark,
       fontFamily: AppThemeTokens.fontFamily,
+      extensions: const <ThemeExtension<dynamic>>[MissionControlPalette.dark],
     );
   }
 }

@@ -3,6 +3,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:region_alerts_client/design_tokens.g.dart';
 import 'package:region_alerts_client/models/alert.dart';
 import 'package:region_alerts_client/models/alert_tier.dart';
 import 'package:region_alerts_client/models/catalog.dart';
@@ -82,7 +83,7 @@ void main() {
     expect(big, contains('Columbia HQ (SC)'));
     expect(big, contains('Charleston Port (SC)'));
     expect(big, contains('2 overlapping zones consolidated'));
-    expect(resolveLevelAccentColor(AlertTierKey.critical, 'new').toARGB32(), 0xFFEF4444);
+    expect(resolveLevelAccentColor(AlertTierKey.critical, 'new').toARGB32(), AppThemeTokens.alertRed.toARGB32());
   });
 
   group('DatabaseService.getFacilitiesByIds', () {

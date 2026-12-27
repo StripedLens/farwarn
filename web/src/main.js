@@ -144,6 +144,7 @@ import {
 // Nav & Core
 import { initDomEventDelegation } from "./core/delegation.js";
 import { createManagedInterval } from "./core/polling.js";
+import { initTheme, setThemeMode, toggleThemeMenu } from "./core/theme.js";
 import {
   initNav,
   restoreUrlTab,
@@ -281,7 +282,9 @@ window.emailSitRep = emailSitRep;
 window.closeSitRepModal = closeSitRepModal;
 window.submitSitRepEmail = submitSitRepEmail;
 
-// Navigation
+// Navigation & Theme
+window.toggleThemeMenu = toggleThemeMenu;
+window.setThemeMode = setThemeMode;
 window.updateFooterTelemetry = updateFooterTelemetry;
 window.renderDiagnosticsTelemetry = renderDiagnosticsTelemetry;
 window.fetchTelemetryStats = fetchTelemetryStats;
@@ -289,9 +292,11 @@ window.fetchTelemetryStats = fetchTelemetryStats;
 // ==========================================================================
 // APPLICATION LIFECYCLE BOOTSTRAP
 // ==========================================================================
+initTheme();
 initDiagnostics();
 
 export async function bootstrapApp() {
+  initTheme();
   initDomEventDelegation();
   initNav();
   initMap();

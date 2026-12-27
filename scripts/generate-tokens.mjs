@@ -65,6 +65,35 @@ export function generateWebTokensCss(tokens) {
   }
 
   lines.push("}");
+
+  if (tokens.colors.light && Object.keys(tokens.colors.light).length > 0) {
+    lines.push("");
+    lines.push('[data-theme="light"] {');
+    lines.push("  color-scheme: light;");
+    for (const [, entry] of Object.entries(tokens.colors.light)) {
+      lines.push(`  ${entry.cssVar}: ${normalizeHex(entry.value)};`);
+    }
+    lines.push("}");
+
+    lines.push("");
+    lines.push('[data-theme="dark"] {');
+    lines.push("  color-scheme: dark;");
+    for (const [, entry] of Object.entries(tokens.colors.dark)) {
+      lines.push(`  ${entry.cssVar}: ${normalizeHex(entry.value)};`);
+    }
+    lines.push("}");
+
+    lines.push("");
+    lines.push("@media (prefers-color-scheme: light) {");
+    lines.push('  :root:not([data-theme="dark"]) {');
+    lines.push("    color-scheme: light;");
+    for (const [, entry] of Object.entries(tokens.colors.light)) {
+      lines.push(`    ${entry.cssVar}: ${normalizeHex(entry.value)};`);
+    }
+    lines.push("  }");
+    lines.push("}");
+  }
+
   lines.push(WEB_TOKENS_END);
   return lines.join("\n");
 }
@@ -134,6 +163,17 @@ export function generateFlutterTokensDart(tokens) {
   }
 
   lines.push("}");
+
+  if (tokens.colors.light && Object.keys(tokens.colors.light).length > 0) {
+    lines.push("");
+    lines.push("abstract final class AppThemeLightTokens {");
+    lines.push("  // Light theme (Daylight Field) color tokens");
+    for (const [name, entry] of Object.entries(tokens.colors.light)) {
+      lines.push(`  static const Color ${name} = ${toDartColorLiteral(entry.value)};`);
+    }
+    lines.push("}");
+  }
+
   lines.push("");
   return lines.join("\n");
 }

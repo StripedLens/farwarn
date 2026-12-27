@@ -33,7 +33,7 @@ web/src/main.js (+ 38 ES modules)
 | Command | Script | What It Does |
 | :--- | :--- | :--- |
 | `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 12 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, `web/style.css`, `web/app.js`, the 12 `web/assets/` chunks, and [`docs/pipeline_explorer.html`](pipeline_explorer.html) (served at `/pipeline`) into [`server/src/ui.js`](../server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`). |
-| `npm test` | `node --test ...` | Runs all 40 Node.js test suites: 13 server/doc-sync/audit-script suites in `server/tests/` and all 27 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
+| `npm test` | `node --test ...` | Runs all 42 Node.js test suites: 14 server/doc-sync/audit-script suites in `server/tests/` and all 28 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
 | `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Atomic check: `sync-ui.mjs` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → `node --test` suite → optional local `graft/` graph rebuild on demand (gitignored, not checked into git). |
 | `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
 
@@ -41,7 +41,7 @@ web/src/main.js (+ 38 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 39 ES Modules)
+## 2. Module Layout (`web/src/`, 40 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -59,6 +59,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/core/state.js`](../web/src/core/state.js) | Central plain-object reactive `state` store (auth token/user, facilities, groups, alerts, map instance, layer groups, flight/radar state, dock mode) and `getDefaultLayerDockMode()`. |
 | [`web/src/core/api.js`](../web/src/core/api.js) | Centralized HTTP client: `ApiError`, `parseErrorResponse`, `formatApiError`, and `apiRequest`. |
 | [`web/src/core/delegation.js`](../web/src/core/delegation.js) | Document-level DOM event delegation (`initDomEventDelegation`) dispatching `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, and `data-keydown-action` attributes with zero inline HTML event handlers. |
+| [`web/src/core/theme.js`](../web/src/core/theme.js) | Dual-theme controller (`System`, `Dark`, `Light`) with `prefers-color-scheme: light` detection, `localStorage` persistence, and theme-change subscriptions for basemap synchronization. |
 | [`web/src/core/errorBanner.js`](../web/src/core/errorBanner.js) | Reusable dark-theme inline error UI (`renderInlineError`, `clearInlineError`) with `block`, `tableRow`, and `compact` variants, Retry wiring, and automatic 401 Sign-In action. |
 | [`web/src/core/dialogs.js`](../web/src/core/dialogs.js) | Accessible Promise-based shared dialogs (`showConfirmDialog`, `showPromptDialog`, `showCopyTextDialog`) backed by `#modal-shared-dialog`. |
 | [`web/src/core/lazy.js`](../web/src/core/lazy.js) | Lazy ESM chunk loader with in-flight promise deduplication, recoverable error toasts, and dynamic import hooks for secondary tabs (`groups`, `facilities`, `users`, `history`, `settings_unified`) and optional map overlays (`flights`, `tropical`). |
@@ -238,7 +239,8 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 | [`web/tests/admin_users.test.js`](../web/tests/admin_users.test.js) | Multi-email invite parsing and inline feedback, inline role selectors, signed-in admin self-session lockouts, and in-flight busy states in `web/src/admin/users.js`. |
 | [`web/tests/api_request.test.js`](../web/tests/api_request.test.js) | Centralized `apiRequest` client: `acceptedStatuses` (`304`, `401`, `403`), default `ApiError` throwing and diagnostic logging, `auth`/`logErrors` flags, and custom headers in `web/src/core/api.js`. |
 | [`web/tests/batch_zone_enrichment.test.js`](../web/tests/batch_zone_enrichment.test.js) | Batched `POST /api/zones/resolve` and atomic `POST /api/facilities` commits across `enrichAllFacilitiesNow`, `importCsv`, and `queueResolveFacilityZones` in `web/src/admin/facilities.js`. |
-| [`web/tests/design_tokens.test.js`](../web/tests/design_tokens.test.js) | Cross-platform design token codegen parity (`shared/design-tokens.json` -> `web/style.css` & `client/lib/design_tokens.g.dart`), WCAG AA contrast checks, and `#view-settings` semantic CSS hygiene. |
+| [`web/tests/design_tokens.test.js`](../web/tests/design_tokens.test.js) | Cross-platform design token codegen parity (`shared/design-tokens.json` -> `web/style.css` & `client/lib/design_tokens.g.dart`), dual-theme WCAG 2.2 AA contrast checks, and `#view-settings` semantic CSS hygiene. |
+| [`web/tests/theme.test.js`](../web/tests/theme.test.js) | Dual-theme controller (`System` / `Dark` / `Light`) `localStorage` persistence, `prefers-color-scheme: light` detection, and theme-synchronized default basemap selection with manual pin preservation. |
 | [`web/tests/incremental_render.test.js`](../web/tests/incremental_render.test.js) | Incremental Leaflet marker/polygon diffing, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), payload fingerprinting (`computeAlertsFingerprint`), keyed sidebar reconciliation (`reconcileSidebarNodes`), and scaling benchmarks. |
 | [`web/tests/layer_dock.test.js`](../web/tests/layer_dock.test.js) | Split-action icon rail, flyout master switches, provider filter jumps, map filter persistence, and mobile map click/sheet behavior. |
 | [`web/tests/modal_controller.test.js`](../web/tests/modal_controller.test.js) | Unified `modal.js` stacking, z-index ordering, focus trapping, scroll lock, and markup invariants across all web modals. |

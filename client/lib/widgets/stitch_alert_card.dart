@@ -178,21 +178,22 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
     final untilTime = formatTimeWithZone(alert.expires);
     final facSummary = _formatFacilitiesSummary();
     final headline = normalizeHeadlineCase(alert.headline ?? alert.areaDesc ?? '');
+    final palette = MissionControlTheme.paletteOf(context);
     final accent = MissionControlTheme.severityUrgencyColor(alert.severity);
     final countdownStyle = MissionControlTheme.monoStyle(
       fontSize: 11,
       color: alert.isExtreme
-          ? MissionControlTheme.severitySoftFg(alert.severity)
-          : MissionControlTheme.textSecondary,
+          ? palette.onUrgencyExtremeSoft
+          : palette.textSecondary,
       fontWeight: FontWeight.w600,
     );
 
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: MissionControlTheme.shadeCard,
+        color: palette.shadeCard,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: MissionControlTheme.borderHairline, width: 1),
+        border: Border.all(color: palette.borderHairline, width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(

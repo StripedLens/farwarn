@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:region_alerts_client/design_tokens.g.dart';
 import 'package:region_alerts_client/models/alert_tier.dart';
+import 'package:region_alerts_client/screens/map_screen.dart';
+import 'package:region_alerts_client/services/theme_controller.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:region_alerts_client/utils/notification_formatter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('MissionControlTheme & AppThemeTokens parity', () {
@@ -115,6 +118,64 @@ void main() {
       expect(resolveLevelAccentColor(AlertTierKey.standard, 'new'), AppThemeTokens.alertYellow);
       expect(resolveLevelAccentColor(AlertTierKey.subtle, 'new'), AppThemeTokens.urgencySubtle);
       expect(resolveLevelAccentColor(AlertTierKey.off, 'new'), AppThemeTokens.urgencyOff);
+    });
+
+    test('lightTheme uses Daylight Field light tokens and MissionControlPalette.light extension', () {
+      final light = MissionControlTheme.lightTheme;
+      final dark = MissionControlTheme.darkTheme;
+
+      expect(light.brightness, Brightness.light);
+      expect(light.scaffoldBackgroundColor, AppThemeLightTokens.bgDark);
+      expect(light.colorScheme.surface, AppThemeLightTokens.surfaceDark);
+      expect(light.colorScheme.primary, AppThemeLightTokens.accentBlue);
+      expect(light.textTheme.bodySmall?.color, AppThemeLightTokens.textDim);
+
+      final lightPalette = light.extension<MissionControlPalette>();
+      final darkPalette = dark.extension<MissionControlPalette>();
+      expect(lightPalette, isNotNull);
+      expect(darkPalette, isNotNull);
+      expect(lightPalette!.canvas, AppThemeLightTokens.bgDark);
+      expect(lightPalette.textPrimary, AppThemeLightTokens.textMain);
+      expect(darkPalette!.canvas, AppThemeTokens.bgDark);
+      expect(darkPalette.textPrimary, AppThemeTokens.textMain);
+    });
+
+    test('ThemeController persists ThemeMode across System, Dark, and Light', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final controller = ThemeController.instance;
+      controller.resetForTesting();
+
+      await controller.initialize();
+      expect(controller.themeMode, ThemeMode.system);
+
+      await controller.setThemeMode(ThemeMode.light);
+      expect(controller.themeMode, ThemeMode.light);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(ThemeController.prefThemeModeKey), 'light');
+
+      controller.resetForTesting();
+      await controller.initialize();
+      expect(controller.themeMode, ThemeMode.light);
+
+      await controller.setThemeMode(ThemeMode.dark);
+      expect(controller.themeMode, ThemeMode.dark);
+      expect(prefs.getString(ThemeController.prefThemeModeKey), 'dark');
+
+      await controller.setThemeMode(ThemeMode.system);
+      expect(controller.themeMode, ThemeMode.system);
+      expect(prefs.getString(ThemeController.prefThemeModeKey), 'system');
+    });
+
+    test('MapScreen defaultBasemapForBrightness synchronizes with light and dark brightness', () {
+      expect(
+        MapScreen.defaultBasemapForBrightness(Brightness.light),
+        MapBasemap.street,
+      );
+      expect(
+        MapScreen.defaultBasemapForBrightness(Brightness.dark),
+        MapBasemap.darkCanvas,
+      );
     });
   });
 }
