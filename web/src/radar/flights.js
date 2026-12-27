@@ -128,7 +128,7 @@ function getInterpolatedAircraftPose(kin, nowMs) {
   };
 }
 
-function normalizeBrowserAdsbRecord(raw) {
+export function normalizeBrowserAdsbRecord(raw) {
   if (!raw || typeof raw !== "object") return null;
   const lat = Number(raw.lat ?? raw.rr_lat);
   const lon = Number(raw.lon ?? raw.rr_lon);
@@ -154,7 +154,9 @@ function normalizeBrowserAdsbRecord(raw) {
   return {
     hex,
     callsign: String(raw.flight || raw.r || hex).trim(),
-    reg: String(raw.r || "").trim(),
+    registration: String(raw.r || "")
+      .trim()
+      .toUpperCase(),
     type: String(raw.t || "").trim(),
     lat,
     lon,
@@ -169,116 +171,134 @@ function normalizeBrowserAdsbRecord(raw) {
   };
 }
 
-const FlightCanvasLayer =
-  typeof L !== "undefined" && L.Layer
-    ? L.Layer.extend({
-        onAdd: function (map) {
-          this._map = map;
-          if (!this._canvas) {
-            this._canvas = L.DomUtil.create("canvas", "leaflet-flight-canvas-layer leaflet-zoom-animated");
-            this._canvas.style.position = "absolute";
-            this._canvas.style.top = "0";
-            this._canvas.style.left = "0";
-            this._canvas.style.pointerEvents = "none";
-            this._canvas.style.zIndex = "460";
-          }
-          const pane = map.getPane("overlayPane");
-          if (pane && !this._canvas.parentNode) {
-            pane.appendChild(this._canvas);
-          }
-          map.on("move", this.redraw, this);
-          map.on("resize", this.redraw, this);
-          map.on("zoom", this.redraw, this);
-          map.on("viewreset", this.redraw, this);
-          map.on("zoomanim", this._onZoomAnim, this);
-          this.redraw();
-        },
-        onRemove: function (map) {
-          if (this._canvas && this._canvas.parentNode) {
-            this._canvas.parentNode.removeChild(this._canvas);
-          }
-          map.off("move", this.redraw, this);
-          map.off("resize", this.redraw, this);
-          map.off("zoom", this.redraw, this);
-          map.off("viewreset", this.redraw, this);
-          map.off("zoomanim", this._onZoomAnim, this);
-        },
-        _onZoomAnim: function (e) {
-          if (!this._canvas || !this._map) return;
-          const scale = this._map.getZoomScale(e.zoom);
-          const offset = this._map._getCenterOffset(e.center)._multiplyBy(-scale).add(this._map._getMapPanePos());
-          if (L.DomUtil.setTransform) {
-            L.DomUtil.setTransform(this._canvas, offset, scale);
-          }
-        },
-        redraw: function () {
-          if (!this._canvas || !this._map || !isLayerActive("flights")) return;
-          const size = this._map.getSize();
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          const topLeft = this._map.containerPointToLayerPoint([0, 0]);
-          if (L.DomUtil.setTransform) {
-            L.DomUtil.setTransform(this._canvas, topLeft, 1);
-          } else {
-            L.DomUtil.setPosition(this._canvas, topLeft);
-          }
-          if (this._canvas.width !== Math.round(size.x * dpr) || this._canvas.height !== Math.round(size.y * dpr)) {
-            this._canvas.width = Math.round(size.x * dpr);
-            this._canvas.height = Math.round(size.y * dpr);
-            this._canvas.style.width = `${size.x}px`;
-            this._canvas.style.height = `${size.y}px`;
-          }
-          const ctx = this._canvas.getContext("2d");
-          if (!ctx) return;
-          ctx.save();
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, size.x, size.y);
+let FlightCanvasLayer = null;
 
-          const list = getFilteredFlights();
-          const nowMs = performance.now();
-          const nextScreenPts = [];
-          const margin = 28;
-
-          for (const ac of list) {
-            const kin = flightKinematics.get(ac.hex);
-            const pose = kin
-              ? getInterpolatedAircraftPose(kin, nowMs)
-              : { lat: ac.lat, lon: ac.lon, track: ac.track || 0 };
-            const pt = this._map.latLngToContainerPoint([pose.lat, pose.lon]);
-            if (pt.x < -margin || pt.x > size.x + margin || pt.y < -margin || pt.y > size.y + margin) {
-              continue;
-            }
-            const isSelected = fState.selectedHex === ac.hex;
-            const color = getAltitudeColor(ac);
-            const sprite = getAircraftSprite(color);
-            const rad = (pose.track * Math.PI) / 180;
-
-            ctx.save();
-            ctx.translate(pt.x, pt.y);
-            if (isSelected) {
-              ctx.beginPath();
-              ctx.arc(0, 0, 14, 0, Math.PI * 2);
-              ctx.strokeStyle = "#38bdf8";
-              ctx.lineWidth = 2;
-              ctx.stroke();
-            }
-            ctx.rotate(rad);
-            ctx.drawImage(sprite, -11, -11, 22, 22);
-            ctx.restore();
-
-            nextScreenPts.push({ ac, x: pt.x, y: pt.y, lat: pose.lat, lon: pose.lon });
-          }
-          lastRenderedScreenPts = nextScreenPts;
-          ctx.restore();
+function getFlightCanvasLayerClass() {
+  if (FlightCanvasLayer) return FlightCanvasLayer;
+  if (typeof L !== "undefined" && L.Layer) {
+    FlightCanvasLayer = L.Layer.extend({
+      onAdd: function (map) {
+        this._map = map;
+        if (!this._canvas) {
+          this._canvas = L.DomUtil.create("canvas", "leaflet-flight-canvas-layer leaflet-zoom-animated");
+          this._canvas.style.position = "absolute";
+          this._canvas.style.top = "0";
+          this._canvas.style.left = "0";
+          this._canvas.style.pointerEvents = "none";
         }
-      })
-    : null;
+        let pane = typeof map.getPane === "function" ? map.getPane("flightsPane") : null;
+        if (!pane && typeof map.createPane === "function") {
+          pane = map.createPane("flightsPane");
+          pane.style.zIndex = "470";
+          pane.style.pointerEvents = "none";
+        }
+        if (!pane && typeof map.getPane === "function") {
+          pane = map.getPane("overlayPane");
+        }
+        if (pane && !this._canvas.parentNode) {
+          pane.appendChild(this._canvas);
+        }
+        map.on("move", this.redraw, this);
+        map.on("resize", this.redraw, this);
+        map.on("zoom", this.redraw, this);
+        map.on("viewreset", this.redraw, this);
+        map.on("zoomanim", this._onZoomAnim, this);
+        this.redraw();
+      },
+      onRemove: function (map) {
+        if (this._canvas && this._canvas.parentNode) {
+          this._canvas.parentNode.removeChild(this._canvas);
+        }
+        map.off("move", this.redraw, this);
+        map.off("resize", this.redraw, this);
+        map.off("zoom", this.redraw, this);
+        map.off("viewreset", this.redraw, this);
+        map.off("zoomanim", this._onZoomAnim, this);
+      },
+      _onZoomAnim: function (e) {
+        if (!this._canvas || !this._map) return;
+        const scale = this._map.getZoomScale(e.zoom);
+        const offset = this._map._getCenterOffset(e.center)._multiplyBy(-scale).add(this._map._getMapPanePos());
+        if (L.DomUtil.setTransform) {
+          L.DomUtil.setTransform(this._canvas, offset, scale);
+        }
+      },
+      redraw: function () {
+        if (!this._canvas || !this._map || !isLayerActive("flights")) return;
+        const size = this._map.getSize();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        if (L.DomUtil.setTransform) {
+          L.DomUtil.setTransform(this._canvas, topLeft, 1);
+        } else {
+          L.DomUtil.setPosition(this._canvas, topLeft);
+        }
+        if (this._canvas.width !== Math.round(size.x * dpr) || this._canvas.height !== Math.round(size.y * dpr)) {
+          this._canvas.width = Math.round(size.x * dpr);
+          this._canvas.height = Math.round(size.y * dpr);
+          this._canvas.style.width = `${size.x}px`;
+          this._canvas.style.height = `${size.y}px`;
+        }
+        const ctx = this._canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, size.x, size.y);
+
+        const list = getFilteredFlights();
+        const nowMs = performance.now();
+        const nextScreenPts = [];
+        const margin = 28;
+
+        for (const ac of list) {
+          const kin = flightKinematics.get(ac.hex);
+          const pose = kin
+            ? getInterpolatedAircraftPose(kin, nowMs)
+            : { lat: ac.lat, lon: ac.lon, track: ac.track || 0 };
+          const pt = this._map.latLngToContainerPoint([pose.lat, pose.lon]);
+          if (pt.x < -margin || pt.x > size.x + margin || pt.y < -margin || pt.y > size.y + margin) {
+            continue;
+          }
+          const isSelected = fState.selectedHex === ac.hex;
+          const color = getAltitudeColor(ac);
+          const sprite = getAircraftSprite(color);
+          const rad = (pose.track * Math.PI) / 180;
+
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          if (isSelected) {
+            ctx.beginPath();
+            ctx.arc(0, 0, 14, 0, Math.PI * 2);
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ctx.rotate(rad);
+          ctx.drawImage(sprite, -11, -11, 22, 22);
+          ctx.restore();
+
+          nextScreenPts.push({ ac, x: pt.x, y: pt.y, lat: pose.lat, lon: pose.lon });
+        }
+        lastRenderedScreenPts = nextScreenPts;
+        ctx.restore();
+      }
+    });
+  }
+  return FlightCanvasLayer;
+}
+
+export function createFlightCanvasLayer() {
+  const LayerClass = getFlightCanvasLayerClass();
+  return LayerClass ? new LayerClass() : null;
+}
 
 function ensureFlightCanvasAttached() {
   const grp = state.layerGroups.flights;
-  if (!grp || !FlightCanvasLayer) return;
+  if (!grp) return;
   if (!flightCanvasLayer) {
-    flightCanvasLayer = new FlightCanvasLayer();
+    flightCanvasLayer = createFlightCanvasLayer();
   }
+  if (!flightCanvasLayer) return;
   if (!grp.hasLayer(flightCanvasLayer)) {
     grp.addLayer(flightCanvasLayer);
   }
@@ -438,13 +458,38 @@ function stopFlightAnimationLoop() {
   }
 }
 
+export function shouldPollLiveFlights() {
+  const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
+  if (currentZoom >= 8) return true;
+  const hasChips = Array.isArray(fState.searchChips) && fState.searchChips.length > 0;
+  const hasTextFilter = Boolean(String(fState.textFilter || "").trim());
+  const hasPresets = Boolean(fState.emergencyOnly || fState.militaryOnly || fState.airborneOnly || fState.groundOnly);
+  return Boolean(fState.showAll) || hasChips || hasTextFilter || hasPresets;
+}
+
+function isFlightDataEmptyOrStale() {
+  if (!Array.isArray(fState.data) || fState.data.length === 0) return true;
+  if (!fState.lastFetched) return true;
+  const fetchedMs = fState.lastFetched instanceof Date ? fState.lastFetched.getTime() : Number(fState.lastFetched);
+  if (!Number.isFinite(fetchedMs)) return true;
+  return Date.now() - fetchedMs >= POLL_INTERVAL_MS;
+}
+
+function maybeFetchFlightsIfStale() {
+  if (isLayerActive("flights") && !fState.loading && isFlightDataEmptyOrStale()) {
+    fetchLiveFlights();
+  }
+}
+
 function handleFlightVisibilityChange() {
   if (typeof document === "undefined" || !isLayerActive("flights")) return;
   if (document.hidden) {
     stopFlightRefresh();
     stopFlightAnimationLoop();
   } else {
-    fetchLiveFlights();
+    if (shouldPollLiveFlights()) {
+      fetchLiveFlights();
+    }
     if (fState.autoRefresh) startFlightRefresh();
     startFlightAnimationLoop();
   }
@@ -474,12 +519,14 @@ export function enableFlightTrackingLayer() {
     document.addEventListener("visibilitychange", handleFlightVisibilityChange);
     visibilityListenerAttached = true;
   }
-  const currentZoom = state.mapInstance ? state.mapInstance.getZoom() : 8;
+  const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
   if (currentZoom >= 8 && fState.searchChips.length === 0 && !fState.textFilter) {
     fState.showAll = true;
   }
   updateFlightPanelUI();
-  fetchLiveFlights();
+  if (shouldPollLiveFlights()) {
+    fetchLiveFlights();
+  }
   startFlightRefresh();
   startFlightAnimationLoop();
 }
@@ -505,14 +552,16 @@ export function onFlightMapMoveEnd() {
   fState.moveDebounceTimer = setTimeout(() => {
     fState.moveDebounceTimer = null;
     if (isLayerActive("flights")) {
-      fetchLiveFlights();
+      if (shouldPollLiveFlights()) {
+        fetchLiveFlights();
+      }
       startFlightRefresh();
     }
   }, 400);
 }
 
 export function toggleFlightShowAll(enabled) {
-  const currentZoom = state.mapInstance ? state.mapInstance.getZoom() : 8;
+  const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
   if (enabled && currentZoom < 8) {
     fState.showAll = false;
     showToast("Cannot show all flights at zoom wider than 8. Please zoom in closer first.", "warning", 4000);
@@ -522,6 +571,9 @@ export function toggleFlightShowAll(enabled) {
   fState.showAll = Boolean(enabled);
   renderFlightMarkers();
   updateFlightPanelUI();
+  if (fState.showAll) {
+    maybeFetchFlightsIfStale();
+  }
 }
 
 export function disableFlightTrackingLayer() {
@@ -552,7 +604,9 @@ export function startFlightRefresh() {
   fState.timer = setInterval(() => {
     if (typeof document !== "undefined" && document.hidden) return;
     if (isLayerActive("flights")) {
-      fetchLiveFlights();
+      if (shouldPollLiveFlights()) {
+        fetchLiveFlights();
+      }
     } else {
       stopFlightRefresh();
     }
@@ -642,10 +696,13 @@ export function addFlightFilterFromInput() {
   renderFlightMarkers();
   updateFlightPanelUI();
 
-  if (
-    tokens.some((t) => ["callsign", "reg", "hex", "squawk"].includes(field) && !t.includes("*") && !t.includes("?"))
-  ) {
+  const needsLookupFetch = tokens.some(
+    (t) => ["callsign", "reg", "hex", "squawk"].includes(field) && !t.includes("*") && !t.includes("?")
+  );
+  if (needsLookupFetch) {
     fetchLiveFlights();
+  } else {
+    maybeFetchFlightsIfStale();
   }
 }
 
@@ -674,6 +731,7 @@ export function addFlightTextFilterAsChip() {
   fState.showAll = false;
   renderFlightMarkers();
   updateFlightPanelUI();
+  maybeFetchFlightsIfStale();
 }
 
 export function addFlightFilterChip(field, value) {
@@ -689,8 +747,12 @@ export function addFlightFilterChip(field, value) {
   fState.showAll = false;
   renderFlightMarkers();
   updateFlightPanelUI();
-  if (["callsign", "reg", "hex", "squawk"].includes(field) && !cleanVal.includes("*") && !cleanVal.includes("?")) {
+  const needsLookupFetch =
+    ["callsign", "reg", "hex", "squawk"].includes(field) && !cleanVal.includes("*") && !cleanVal.includes("?");
+  if (needsLookupFetch) {
     fetchLiveFlights();
+  } else {
+    maybeFetchFlightsIfStale();
   }
 }
 
@@ -719,6 +781,9 @@ export function setFlightTextFilter(val) {
   }
   renderFlightMarkers();
   updateFlightPanelUI();
+  if (fState.textFilter.trim()) {
+    maybeFetchFlightsIfStale();
+  }
 }
 
 export function toggleFlightEmergencyFilter() {
@@ -726,6 +791,9 @@ export function toggleFlightEmergencyFilter() {
   if (fState.emergencyOnly) fState.showAll = false;
   renderFlightMarkers();
   updateFlightPanelUI();
+  if (fState.emergencyOnly) {
+    maybeFetchFlightsIfStale();
+  }
 }
 
 export function toggleFlightMilitaryFilter() {
@@ -733,6 +801,9 @@ export function toggleFlightMilitaryFilter() {
   if (fState.militaryOnly) fState.showAll = false;
   renderFlightMarkers();
   updateFlightPanelUI();
+  if (fState.militaryOnly) {
+    maybeFetchFlightsIfStale();
+  }
 }
 
 export function toggleFlightAirborneFilter() {
@@ -743,6 +814,9 @@ export function toggleFlightAirborneFilter() {
   }
   renderFlightMarkers();
   updateFlightPanelUI();
+  if (fState.airborneOnly) {
+    maybeFetchFlightsIfStale();
+  }
 }
 
 export function toggleFlightGroundFilter() {
@@ -753,6 +827,9 @@ export function toggleFlightGroundFilter() {
   }
   renderFlightMarkers();
   updateFlightPanelUI();
+  if (fState.groundOnly) {
+    maybeFetchFlightsIfStale();
+  }
 }
 
 export function setFlightSort(val) {
@@ -1006,7 +1083,7 @@ export function matchAircraftField(ac, field, value) {
     case "callsign":
       return matchWildcard(ac.callsign, val);
     case "reg":
-      return matchWildcard(ac.registration, val);
+      return matchWildcard(ac.registration || ac.reg, val);
     case "hex":
       return matchWildcard(ac.hex, val);
     case "type":
@@ -1019,7 +1096,7 @@ export function matchAircraftField(ac, field, value) {
       return (
         matchWildcard(ac.callsign, val) ||
         matchWildcard(ac.hex, val) ||
-        matchWildcard(ac.registration, val) ||
+        matchWildcard(ac.registration || ac.reg, val) ||
         matchWildcard(ac.type, val) ||
         matchWildcard(ac.typeDesc, val) ||
         matchWildcard(ac.airline, val) ||
