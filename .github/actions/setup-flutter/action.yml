@@ -1,0 +1,60 @@
+name: Set up Flutter
+description: Reads the pinned Flutter SDK version from client/.fvmrc and configures subosito/flutter-action with caching.
+
+inputs:
+  fvmrc-path:
+    description: Path to the .fvmrc file containing the pinned Flutter SDK version.
+    required: false
+    default: client/.fvmrc
+
+outputs:
+  flutter-version:
+    description: The pinned Flutter SDK semantic version resolved from .fvmrc.
+    value: ${{ steps.read-version.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read pinned Flutter version from .fvmrc
+      id: read-version
+      shell: bash
+      env:
+        FVMRC_PATH: ${{ inputs.fvmrc-path }}
+      run: |
+        set -euo pipefail
+        if [ ! -f "$FVMRC_PATH" ]; then
+          echo "::error::Pinned Flutter version file not found at '$FVMRC_PATH'."
+          exit 1
+        fi
+        FLUTTER_VERSION="$(python3 - "$FVMRC_PATH" <<'PY'
+        import json
+        import re
+        import sys
+
+        path = sys.argv[1]
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except Exception as exc:
+            print(f"::error::Failed to parse JSON in '{path}': {exc}", file=sys.stderr)
+            sys.exit(1)
+
+        version = data.get("flutter") if isinstance(data, dict) else None
+        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            print(
+                f"::error::Invalid or non-pinned Flutter version in '{path}': {version!r}. Expected a concrete semantic version like '3.50.1'.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        print(version)
+        PY
+        )"
+        echo "version=${FLUTTER_VERSION}" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Flutter ${{ steps.read-version.outputs.version }}
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        channel: stable
+        flutter-version: ${{ steps.read-version.outputs.version }}
+        cache: true

@@ -5,7 +5,7 @@ This repository is a monorepo containing the Node.js / Cloudflare Workers backen
 ## Prerequisites & Dependency Installation
 
 - **Node.js**: `>= 22.5.0` (required for native `node:sqlite`, `node:test`, and Web Crypto).
-- **Flutter / Dart (`client/`)**: Dart `>= 3.2.0 < 4.0.0`, Flutter `>= 3.16.0` (`stable` channel).
+- **Flutter / Dart (`client/`)**: Pinned Flutter SDK version in `client/.fvmrc` (`3.50.1`, `stable` channel; `client/pubspec.yaml` supports Dart `>= 3.2.0 < 4.0.0`, Flutter `>= 3.16.0`, lockfile floor Flutter `>= 3.44.0` / Dart `>= 3.13.0 < 4.0.0`). Use a direct Flutter installation matching `client/.fvmrc` or optional FVM (`fvm use`).
 - **Install development & build dependencies** before linting, formatting, building UI assets, or running verification:
   - **Local development**: `npm install` installs workspace dependencies and automatically sets up Husky pre-commit hooks via the `prepare` script.
   - **CI & clean local parity**: `npm ci` performs a clean, reproducible install from `package-lock.json` across workspaces (including `wrangler` in `server/` for dry-run bundle checks and deployments).
@@ -79,8 +79,13 @@ npm run verify
 
 ### 2. Flutter Client (`client/`)
 
+Match the pinned Flutter SDK version in `client/.fvmrc` (used by CI and Android releases via `.github/actions/setup-flutter`; works with either a direct Flutter install or optional FVM):
+
 ```bash
 cd client
+
+# Verify local Flutter SDK matches client/.fvmrc
+flutter --version
 
 # Fetch Dart/Flutter dependencies
 flutter pub get

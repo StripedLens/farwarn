@@ -54,7 +54,7 @@ client/lib/
 ## 🚀 Getting Started
 
 ### 1. Prerequisites
-Ensure you have the Flutter SDK (`>=3.16.0`, Dart `>=3.2.0`) installed:
+Ensure you have the Flutter SDK matching the pinned version in `client/.fvmrc` (used by CI and Android releases via `.github/actions/setup-flutter`; compatible with `pubspec.yaml` bounds `>=3.16.0`, Dart `>=3.2.0`). You can use a direct Flutter installation or optionally manage the SDK with FVM (`fvm use`):
 ```bash
 flutter --version
 ```
@@ -110,9 +110,12 @@ flutter pub get
 
 ## 🧪 Testing
 
-Run the full Flutter unit and widget test suite from the `client/` directory:
+Run the local CI parity checks (`flutter --version`, `flutter pub get`, strict `flutter analyze`, and `flutter test`) from the `client/` directory:
 ```bash
 cd client
+flutter --version
+flutter pub get
+flutter analyze
 flutter test
 ```
 
