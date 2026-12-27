@@ -347,7 +347,8 @@ void main() {
       expect(bigText, contains('VERIFIED: Spotted on Ground'));
       expect(bigText, contains('Max Hail: 2.75" (Baseball Size)'));
       expect(bigText, contains('Max Wind: 80 mph'));
-      expect(bigText, contains(tz));
+      // The window uses the alert's own dates, which may be on the other side of a DST change from dt.
+      expect(bigText, contains(localTimeZoneAbbr(tor.expires)));
     });
   });
 

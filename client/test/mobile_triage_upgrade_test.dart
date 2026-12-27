@@ -896,6 +896,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tornado Warning'));
       await tester.pumpAndSettle();
+      // Long local time zone names can wrap and push this row below the fold.
+      await tester.ensureVisible(find.text('Greenville Depot'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Greenville Depot'));
       await tester.pumpAndSettle();
 
