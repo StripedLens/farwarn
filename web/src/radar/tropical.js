@@ -138,7 +138,7 @@ export function getHurricaneCategoryStyles(catNum) {
   }
 }
 
-export function focusTropicalSystem(id, lat, lon) {
+export function focusTropicalSystem(_id, lat, lon) {
   if (!state.mapInstance) return;
   if (!Number.isNaN(Number(lat)) && !Number.isNaN(Number(lon))) {
     state.mapInstance.flyTo([lat, lon], 6, { duration: 1.2 });
@@ -239,7 +239,7 @@ export function renderTropicalOnMap(storms) {
               lineCap: "round",
               lineJoin: "round"
             },
-            onEachFeature: (feature, layer) => {
+            onEachFeature: (_feature, layer) => {
               if (typeof window !== "undefined" && typeof window.registerHazardLayer === "function") {
                 window.registerHazardLayer(spec.hazardKey, layer);
               }
@@ -370,7 +370,7 @@ export function renderTropicalOnMap(storms) {
               lineCap: "round",
               lineJoin: "round"
             },
-            onEachFeature: (feature, layer) => {
+            onEachFeature: (_feature, layer) => {
               if (typeof window !== "undefined" && typeof window.registerHazardLayer === "function") {
                 window.registerHazardLayer(spec.hazardKey, layer);
               }
@@ -411,7 +411,7 @@ export function renderTropicalOnMap(storms) {
                 lineCap: "round",
                 lineJoin: "round"
               },
-              onEachFeature: (feature, layer) => {
+              onEachFeature: (_feature, layer) => {
                 layer.bindTooltip(`<strong>${escapeHtml(s.name)} — ${label}</strong>`, { sticky: true });
               }
             }).addTo(stormsGroup);

@@ -56,12 +56,7 @@ import {
   validateGroupHierarchy
 } from "./engine/rollup.js";
 import { getFacilityCoords } from "./engine/spatial.js";
-import {
-  formatAbbreviatedTimeWindow,
-  getLocalClockParts,
-  parseTimeToMinutes,
-  resolveSimulatedPeriodTimestamp
-} from "./engine/time.js";
+import { formatAbbreviatedTimeWindow, resolveSimulatedPeriodTimestamp } from "./engine/time.js";
 import { fetchAirNowAqi } from "./feeds/airnow.js";
 import { fetchAircraft, parseLookups } from "./feeds/flights.js";
 import { fetchGdeltIncidents, fetchRawGdeltArticles, resolveEffectiveGdeltKeywords } from "./feeds/gdelt.js";
@@ -87,7 +82,6 @@ import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSyntax } from "./security/outbound.js";
 import {
-  CONTACT_METHODS,
   getSystemDispatchers,
   getSystemFeeds,
   getUserAlerts,
@@ -609,12 +603,6 @@ function conditionalCachedResponse(req, body, etag, env = {}) {
     return new Response(null, { status: 304, headers });
   }
   return new Response(body, { status: 200, headers });
-}
-
-async function conditionalJsonResponse(req, data, env = {}) {
-  const body = JSON.stringify(data);
-  const etag = await computePayloadEtag(body);
-  return conditionalCachedResponse(req, body, etag, env);
 }
 
 function jsonResponse(data, status = 200, env = {}, extraHeaders = {}) {
@@ -5120,7 +5108,7 @@ export default {
   },
 
   // --- CRON ORCHESTRATOR (Every 5 minutes) ---
-  async scheduled(event, env, ctx) {
+  async scheduled(event, env, _ctx) {
     const loopStartTime = Date.now();
     try {
       const storage = getStorage(env);
@@ -6006,7 +5994,7 @@ export default {
   },
 
   // --- CLOUDFLARE QUEUES CONSUMER (Per-User Isolated Dispatch) ---
-  async queue(batch, rawEnv, ctx) {
+  async queue(batch, rawEnv, _ctx) {
     const env = rawEnv || {};
     const messages = Array.isArray(batch?.messages) ? batch.messages : [];
     if (messages.length === 0) return;

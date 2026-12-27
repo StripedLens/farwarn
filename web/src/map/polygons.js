@@ -1246,7 +1246,7 @@ export function renderHazardPolygons(alerts) {
     for (const off of lonOffsets) {
       const shiftedGeom = cloneGeometryWithLonOffset(spec.alert.geometry, off);
       const geoLayer = L.geoJSON(shiftedGeom, {
-        pointToLayer: (feature, latlng) => {
+        pointToLayer: (_feature, latlng) => {
           if (spec.src === "usgs") {
             const mag = Number(spec.alert.magnitude ?? 3.0);
             const r = Math.max(7, Math.min(22, 6 + (mag - 2) * 3));
@@ -1276,7 +1276,7 @@ export function renderHazardPolygons(alerts) {
           fillColor: spec.color,
           fillOpacity: 0.25
         },
-        onEachFeature: (feature, layer) => {
+        onEachFeature: (_feature, layer) => {
           registerHazardLayer(entry.alertId, layer);
           if (spec.src === "usgs") {
             const mag = Number(spec.alert.magnitude ?? 0);
@@ -1575,7 +1575,7 @@ function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp) {
     const shiftedGeom = cloneGeometryWithLonOffset(feat.geometry, off);
     L.geoJSON(shiftedGeom, {
       interactive: true,
-      pointToLayer: (feature, latlng) => {
+      pointToLayer: (_feature, latlng) => {
         return L.circleMarker(latlng, {
           radius: 7,
           fillColor: fillColor,
@@ -1594,7 +1594,7 @@ function drawViewportAlertFeatureOnGroup(feat, featId, adaptedAlert, grp) {
         fillColor: fillColor,
         fillOpacity: 0.34
       },
-      onEachFeature: (feature, layer) => {
+      onEachFeature: (_feature, layer) => {
         registerHazardLayer(featId, layer);
       }
     }).addTo(grp);
@@ -1937,7 +1937,7 @@ export function renderPastTornadoes(data) {
           fillColor: color,
           fillOpacity: 0.25
         },
-        onEachFeature: (f, layer) => {
+        onEachFeature: (_f, layer) => {
           registerHazardLayer(featId, layer);
         }
       }).addTo(grp);

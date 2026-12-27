@@ -407,7 +407,7 @@ export async function fetchTelemetryStats() {
           telemetryPollingController.markRun();
         }
       }
-    } catch (err) {
+    } catch {
       // Non-blocking telemetry stats fetch
     } finally {
       telemetryFetchInFlight = null;

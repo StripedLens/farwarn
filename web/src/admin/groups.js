@@ -26,7 +26,6 @@ const TREE_BASE_OFFSET_PX = 14;
 
 let draggedItemType = null;
 let draggedItemId = null;
-let activeGroupMenuId = null;
 let activeDropResolution = null;
 let touchDragData = null;
 let otherUsersSectionExpanded = false;
@@ -55,7 +54,6 @@ export function hideGroupMenus() {
   document.querySelectorAll(".group-menu-container.menu-active").forEach((el) => el.classList.remove("menu-active"));
   document.querySelectorAll(".group-tree-row.menu-active").forEach((el) => el.classList.remove("menu-active"));
   document.querySelectorAll(".group-tree-branch.menu-active").forEach((el) => el.classList.remove("menu-active"));
-  activeGroupMenuId = null;
 }
 
 export function toggleGroupMenu(e, groupId) {
@@ -66,7 +64,6 @@ export function toggleGroupMenu(e, groupId) {
   hideGroupMenus();
   if (!wasShown) {
     dropdown.classList.add("show");
-    activeGroupMenuId = groupId;
 
     const container = dropdown.closest(".group-menu-container");
     const row = dropdown.closest(".group-tree-row");

@@ -176,11 +176,11 @@ test("web/src/admin/settings.js: exports only the 8 active helpers and executes 
   const authDomainsEl = makeEl("cfg-auth-domains", { value: "" });
   const authDomainsWrapper = makeEl("cfg-auth-domains-wrapper");
   const toastContainer = makeEl("toast-container");
-  const sharedDialog = makeEl("modal-shared-dialog");
+  makeEl("modal-shared-dialog");
   makeEl("shared-dialog-title");
   makeEl("shared-dialog-message");
   const dialogForm = makeEl("shared-dialog-form");
-  const confirmBtn = makeEl("shared-dialog-confirm-btn");
+  makeEl("shared-dialog-confirm-btn");
   const cancelBtn = makeEl("shared-dialog-cancel-btn");
   makeEl("shared-dialog-icon");
 

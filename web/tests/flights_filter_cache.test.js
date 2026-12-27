@@ -15,8 +15,9 @@ import {
 installFlightsTestGlobals();
 
 const { state } = await import("../src/core/state.js");
-const { matchWildcard, matchAircraftField, applyFlightSorting, getFilteredFlights, getFilteredAndSortedFlights } =
-  await import("../src/radar/flights.js");
+const { matchWildcard, matchAircraftField, getFilteredFlights, getFilteredAndSortedFlights } = await import(
+  "../src/radar/flights.js"
+);
 
 const fState = state.flights;
 

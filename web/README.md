@@ -23,7 +23,7 @@ The Web Command Center is authored as **38 native ES modules** under [`src/`](sr
 
 Before writing new UI or API code, reuse the shared primitives in `src/core/` and `src/auth/`:
 
-- **HTTP & error handling:** [`src/core/api.js`](src/core/api.js) (`apiRequest`, `ApiError`, `formatApiError`) and [`src/core/errorBanner.js`](src/core/errorBanner.js) (`renderInlineError`, `clearInlineError`).
+- **HTTP & error handling:** [`src/core/api.js`](src/core/api.js) (`apiRequest`, `ApiError`, `formatApiError`) and [`src/core/errorBanner.js`](src/core/errorBanner.js) (`renderInlineError`).
 - **Dialogs & modals:** [`src/core/dialogs.js`](src/core/dialogs.js) (`showConfirmDialog`, `showPromptDialog`, `showCopyTextDialog`) and [`src/core/modal.js`](src/core/modal.js) (`openModal`, `closeModal`, `#modal-import-progress` helpers).
 - **Polling & geocoding:** [`src/core/polling.js`](src/core/polling.js) (`createManagedInterval`) and [`src/core/geocoder.js`](src/core/geocoder.js).
 - **Delegated DOM events:** Use `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, or `data-keydown-action` attributes wired through `initDomEventDelegation()` ([`src/core/delegation.js`](src/core/delegation.js), initialized in [`src/main.js`](src/main.js) `L292-L298`). Export action handlers from their domain module and register them on `window.*` (or via lazy module dispatchers in [`src/core/lazy.js`](src/core/lazy.js)).

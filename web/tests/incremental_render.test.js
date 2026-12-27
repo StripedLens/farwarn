@@ -429,7 +429,6 @@ function setupMapAndGroups(zoom = 8) {
   Object.assign(state.layerGroups, groups);
 
   // Simple equirectangular projection scaled by 2^zoom for deterministic pixel coordinates
-  const scale = Math.pow(2, zoom) * 0.5;
   state.mapInstance = {
     _zoom: zoom,
     getZoom() {

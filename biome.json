@@ -47,9 +47,6 @@
         "useOptionalChain": "off"
       },
       "correctness": {
-        "noUnusedFunctionParameters": "off",
-        "noUnusedImports": "off",
-        "noUnusedVariables": "off",
         "useParseIntRadix": "off"
       },
       "performance": {

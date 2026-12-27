@@ -253,7 +253,7 @@ async function fetchPointAircraft(lat, lon, radiusNm) {
       }
       if (list.length > 0) return { list, provider: "flightradar24" };
     }
-  } catch (err) {
+  } catch {
     // try next provider
   }
 
@@ -265,7 +265,7 @@ async function fetchPointAircraft(lat, lon, radiusNm) {
       const list = data.states.map(normalizeOpenSkyState).filter(Boolean);
       if (list.length > 0) return { list, provider: "opensky" };
     }
-  } catch (err) {
+  } catch {
     // try next provider
   }
 
