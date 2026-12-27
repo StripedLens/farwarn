@@ -28,13 +28,20 @@
       padding: 0;
     }
 
+    html,
+    body {
+      overflow-x: hidden;
+      width: 100%;
+    }
+
     body {
       background-color: var(--bg-dark);
       color: var(--text-main);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       overflow: hidden;
-      width: 100vw;
+      width: 100%;
       height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
     }
@@ -43,59 +50,102 @@
       background: rgba(17, 24, 39, 0.95);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
-      padding: 12px 20px;
+      padding: 10px 18px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       z-index: 10;
-      gap: 16px;
+      gap: 12px 16px;
+      flex-shrink: 0;
     }
 
     .header-title {
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 10px;
+      min-width: 0;
+    }
+
+    .header-brand {
+      display: flex;
       align-items: center;
       gap: 10px;
+      min-width: 0;
+    }
+
+    .header-brand h2 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.25;
+    }
+
+    .header-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .header-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
     }
 
     .badge-live {
       background: rgba(16, 185, 129, 0.15);
       color: var(--accent-green);
       border: 1px solid var(--accent-green);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
-      padding: 2px 8px;
+      padding: 4px 10px;
       border-radius: 999px;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .badge-user-control {
       background: rgba(56, 189, 248, 0.15);
       color: #38bdf8;
       border: 1px solid rgba(56, 189, 248, 0.4);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
-      padding: 2px 8px;
+      padding: 4px 10px;
       border-radius: 999px;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.04em;
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .controls-bar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
+      flex: 1 1 auto;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .search-input {
       background: rgba(0, 0, 0, 0.4);
       border: 1px solid var(--border);
       color: var(--text-main);
-      padding: 6px 12px;
+      padding: 7px 12px;
       border-radius: 6px;
       font-size: 12px;
-      width: 220px;
+      flex: 1 1 200px;
+      width: auto;
+      min-width: 0;
+      max-width: 260px;
+      min-height: 36px;
       outline: none;
       transition: border-color 0.2s;
     }
@@ -108,13 +158,18 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       color: var(--text-main);
-      padding: 6px 12px;
+      padding: 7px 12px;
       border-radius: 6px;
       font-size: 12px;
+      font-weight: 500;
+      min-height: 36px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
+      white-space: nowrap;
+      text-decoration: none;
       transition: all 0.2s;
     }
 
@@ -137,6 +192,7 @@
 
     #viewport-container {
       flex: 1;
+      min-height: 0;
       position: relative;
       overflow: hidden;
       cursor: grab;
@@ -150,7 +206,9 @@
     svg#canvas {
       width: 100%;
       height: 100%;
+      display: block;
       user-select: none;
+      touch-action: none;
     }
 
     /* Node Styles */
@@ -193,46 +251,66 @@
 
     /* Side Detail Drawer */
     #detail-drawer {
-      position: absolute;
+      position: fixed;
       top: 0;
-      right: -440px;
-      width: 420px;
-      height: 100%;
+      right: 0;
+      width: min(420px, 100vw);
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
       background: rgba(15, 23, 42, 0.98);
       backdrop-filter: blur(16px);
       border-left: 1px solid var(--border);
       box-shadow: -8px 0 24px rgba(0, 0, 0, 0.6);
-      transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-      z-index: 20;
+      transform: translateX(100%);
+      visibility: hidden;
+      pointer-events: none;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s;
+      z-index: 30;
       display: flex;
       flex-direction: column;
-      padding: 24px;
+      padding: 20px 24px;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
     }
 
     #detail-drawer.open {
-      right: 0;
+      transform: translateX(0);
+      visibility: visible;
+      pointer-events: auto;
     }
 
     .drawer-header {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
+      gap: 12px;
       margin-bottom: 16px;
       padding-bottom: 12px;
       border-bottom: 1px solid var(--border);
     }
 
     .drawer-close {
-      background: transparent;
-      border: none;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 6px;
       color: var(--text-muted);
-      font-size: 20px;
+      font-size: 16px;
+      min-width: 36px;
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
       cursor: pointer;
+      transition: color 0.2s, background 0.2s, border-color 0.2s;
     }
 
     .drawer-close:hover {
       color: var(--text-main);
+      background: var(--bg-card-hover);
+      border-color: var(--accent-blue);
     }
 
     .drawer-section {
@@ -240,11 +318,11 @@
     }
 
     .drawer-section h4 {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
-      color: var(--text-dim);
+      color: var(--text-muted);
       text-transform: uppercase;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.06em;
       margin-bottom: 6px;
     }
 
@@ -257,6 +335,13 @@
       border-radius: 6px;
       margin-bottom: 6px;
       word-break: break-word;
+      line-height: 1.45;
+    }
+
+    .drawer-field-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
     }
 
     .user-control-banner {
@@ -280,14 +365,14 @@
     }
 
     .user-control-banner-text {
-      font-size: 11.5px;
+      font-size: 12px;
       color: #fef3c7;
-      line-height: 1.4;
+      line-height: 1.45;
     }
 
     .tag-pill {
       display: inline-block;
-      font-size: 11px;
+      font-size: 12px;
       padding: 3px 8px;
       border-radius: 4px;
       background: rgba(59, 130, 246, 0.15);
@@ -303,39 +388,204 @@
       border-color: rgba(245, 158, 11, 0.4);
     }
 
-    /* Floating Legend */
-    .legend-card {
-      position: absolute;
-      bottom: 20px;
-      left: 20px;
-      background: rgba(17, 24, 39, 0.92);
-      backdrop-filter: blur(10px);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px 18px;
-      font-size: 11px;
-      z-index: 5;
+    /* Collapsible Stage Legend */
+    .stage-legend-container {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      z-index: 15;
       display: flex;
       flex-direction: column;
-      gap: 7px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      align-items: flex-start;
+      gap: 8px;
+      max-width: calc(100vw - 32px);
+    }
+
+    .legend-toggle-btn {
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 14px;
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .legend-toggle-btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--accent-blue);
+    }
+
+    .legend-toggle-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #38bdf8;
+      flex-shrink: 0;
+    }
+
+    .legend-card {
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      max-width: min(360px, calc(100vw - 32px));
+      max-height: 60dvh;
+      overflow-y: auto;
+    }
+
+    .legend-card[hidden] {
+      display: none;
+    }
+
+    .legend-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 2px;
+    }
+
+    .legend-card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .legend-close-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--text-muted);
+      font-size: 14px;
+      min-width: 36px;
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .legend-close-btn:hover {
+      color: var(--text-main);
+      background: var(--bg-card-hover);
+      border-color: var(--border);
     }
 
     .legend-item {
       display: flex;
       align-items: center;
       gap: 8px;
+      line-height: 1.35;
     }
 
     .legend-color {
       width: 12px;
       height: 12px;
       border-radius: 3px;
+      flex-shrink: 0;
     }
 
     .legend-color-dashed {
       border: 2px dashed #f59e0b;
       background: rgba(245, 158, 11, 0.3);
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1024px) {
+      header {
+        padding: 10px 14px;
+        gap: 10px;
+      }
+
+      .header-title {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .controls-bar {
+        width: 100%;
+      }
+
+      .search-input {
+        flex: 1 1 200px;
+        max-width: none;
+      }
+    }
+
+    @media (max-width: 640px) {
+      header {
+        padding: 10px 12px;
+        gap: 8px;
+      }
+
+      .header-brand h2 {
+        font-size: 14px;
+      }
+
+      .header-badges {
+        width: 100%;
+        gap: 6px;
+      }
+
+      .badge-live,
+      .badge-user-control {
+        font-size: 12px;
+        padding: 3px 8px;
+      }
+
+      .controls-bar {
+        gap: 6px;
+      }
+
+      .search-input {
+        flex: 1 1 100%;
+        min-height: 44px;
+        font-size: 14px;
+      }
+
+      .btn-control {
+        min-height: 44px;
+        padding: 8px 10px;
+        flex: 1 1 auto;
+      }
+
+      .drawer-close,
+      .legend-toggle-btn,
+      .legend-close-btn {
+        min-height: 44px;
+      }
+
+      .drawer-close,
+      .legend-close-btn {
+        min-width: 44px;
+      }
+
+      #detail-drawer {
+        width: 100vw;
+        padding: 16px;
+      }
+
+      .stage-legend-container {
+        bottom: 12px;
+        left: 12px;
+      }
     }
   </style>
 </head>
@@ -343,40 +593,54 @@
 
   <header>
     <div class="header-title">
-      <span style="font-size: 20px;">⚡</span>
-      <div>
-        <h2 style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">Alert Pipeline & Ingestion Explorer</h2>
-        <div style="font-size: 11px; color: var(--text-dim);">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
+      <div class="header-brand">
+        <span style="font-size: 20px;">⚡</span>
+        <div>
+          <h2>Alert Pipeline & Ingestion Explorer</h2>
+          <div class="header-subtitle">Region Alerts Mission Control 2.0 • Interactive Architecture Canvas</div>
+        </div>
       </div>
-      <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
-      <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
+      <div class="header-badges">
+        <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
+        <span class="badge-user-control">👤 USER INPUTS & TOGGLES INDICATED</span>
+      </div>
     </div>
 
     <div class="controls-bar">
-      <a href="/" class="btn-control" style="text-decoration: none; color: var(--text-main);" title="Return to Region Alerts Mission Control">← Mission Control</a>
+      <a href="/" class="btn-control" title="Return to Region Alerts Mission Control">← Mission Control</a>
       <input type="text" id="search-box" class="search-input" placeholder="Search endpoint, hazard, trigger...">
-      <button class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
-      <button class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
-      <button class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
+      <button type="button" class="btn-control" id="btn-user-filter">👤 User Controls Only</button>
+      <button type="button" class="btn-control" id="btn-reset-zoom">🔍 Reset View</button>
+      <button type="button" class="btn-control" id="btn-clear-highlights">✕ Clear Path</button>
     </div>
   </header>
 
   <div id="viewport-container">
     <svg id="canvas">
+      <defs id="canvas-defs"></defs>
       <g id="transform-group">
         <g id="edges-layer"></g>
         <g id="nodes-layer"></g>
       </g>
     </svg>
 
-    <div class="legend-card">
-      <div style="font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">VISUAL STAGE & CONTROL LEGEND</div>
-      <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
-      <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+    <div class="stage-legend-container">
+      <div class="legend-card" id="stage-legend-popover" hidden>
+        <div class="legend-card-header">
+          <div class="legend-card-title">VISUAL STAGE & CONTROL LEGEND</div>
+          <button type="button" class="legend-close-btn" id="btn-close-legend" aria-label="Close stage legend">✕</button>
+        </div>
+        <div class="legend-item"><span style="color: #38bdf8; font-weight: 700; font-size: 13px;">👤</span><span style="color: #38bdf8; font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #3b82f6;"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #06b6d4;"></div><span>3. Configuration & Filter Gate</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #8b5cf6;"></div><span>4. Lifecycle State Engine</span></div>
+        <div class="legend-item"><div class="legend-color" style="background: #ef4444;"></div><span>5. Dispatched Notification Type</span></div>
+      </div>
+      <button type="button" class="legend-toggle-btn" id="btn-stage-legend" aria-expanded="false" aria-controls="stage-legend-popover">
+        <span class="legend-toggle-dot" aria-hidden="true"></span>
+        <span>Stage Legend</span>
+      </button>
     </div>
   </div>
 
@@ -387,7 +651,7 @@
         <span id="drawer-user-badge" class="tag-pill tag-pill-amber" style="display: none;">⚙️ USER CONTROLLED</span>
         <h3 id="drawer-title" style="font-size: 16px; margin-top: 4px;">Node Title</h3>
       </div>
-      <button class="drawer-close" id="btn-drawer-close">✕</button>
+      <button type="button" class="drawer-close" id="btn-drawer-close" aria-label="Close detail drawer">✕</button>
     </div>
 
     <!-- Prominent User Control Box -->
@@ -418,7 +682,7 @@
 
     <div class="drawer-section" id="section-dispatch">
       <h4>Dispatched Notification Envelope</h4>
-      <div id="drawer-dispatch" class="drawer-field" style="font-family: monospace; font-size: 11.5px; white-space: pre-wrap;">...</div>
+      <div id="drawer-dispatch" class="drawer-field drawer-field-mono">...</div>
     </div>
   </div>
 
@@ -675,29 +939,154 @@
     ];
 
     // --- CANVAS RENDERING & PAN/ZOOM ENGINE ---
-    const COL_X = [60, 390, 700, 1010, 1320];
-    const ROW_HEIGHT = 68;
-    const NODE_WIDTH = 240;
-    const NODE_HEIGHT = 52;
+    const COL_X = [40, 380, 720, 1060, 1400];
+    const ROW_HEIGHT = 74;
+    const NODE_WIDTH = 280;
+    const NODE_HEIGHT = 60;
+    const BADGE_WIDTH = 72;
+    const BADGE_HEIGHT = 20;
+    const BADGE_RIGHT_PAD = 10;
+    const MIN_ZOOM = 0.3;
+    const MAX_ZOOM = 2.5;
+    const MOBILE_MIN_FIT_ZOOM = 0.48;
 
     let scale = 0.85;
     let panX = 40;
     let panY = 20;
     let isPanning = false;
-    let startX, startY;
+    let startX = 0;
+    let startY = 0;
     let userControlsOnlyFilter = false;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    let pinchMidX = 0;
+    let pinchMidY = 0;
+    let activeTouchPan = false;
+    let resizeTimer = null;
 
     const svg = document.getElementById("canvas");
+    const canvasDefs = document.getElementById("canvas-defs");
     const transformGroup = document.getElementById("transform-group");
     const nodesLayer = document.getElementById("nodes-layer");
     const edgesLayer = document.getElementById("edges-layer");
+    const container = document.getElementById("viewport-container");
+
+    function truncateSvgText(textEl, fullText, maxWidth) {
+      textEl.textContent = fullText;
+      if (typeof textEl.getComputedTextLength !== "function") return;
+      if (textEl.getComputedTextLength() <= maxWidth) return;
+
+      let low = 0;
+      let high = fullText.length;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        textEl.textContent = `${fullText.slice(0, mid).trimEnd()}…`;
+        if (textEl.getComputedTextLength() <= maxWidth) {
+          low = mid;
+        } else {
+          high = mid - 1;
+        }
+      }
+      textEl.textContent = low > 0 ? `${fullText.slice(0, low).trimEnd()}…` : "…";
+    }
+
+    function getGraphBounds() {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+
+      NODES.forEach((n) => {
+        const x = COL_X[n.col];
+        const y = n.row * ROW_HEIGHT;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x + NODE_WIDTH > maxX) maxX = x + NODE_WIDTH;
+        if (y + NODE_HEIGHT > maxY) maxY = y + NODE_HEIGHT;
+      });
+
+      return {
+        minX,
+        minY,
+        maxX,
+        maxY,
+        width: maxX - minX,
+        height: maxY - minY
+      };
+    }
+
+    function fitToViewport() {
+      const cw = container.clientWidth || window.innerWidth;
+      const ch = container.clientHeight || window.innerHeight;
+      if (cw <= 0 || ch <= 0) return;
+
+      const bounds = getGraphBounds();
+      const isNarrow = cw <= 640;
+      const padX = isNarrow ? 16 : 28;
+      const padY = isNarrow ? 16 : 24;
+      const availW = Math.max(120, cw - padX * 2);
+      const availH = Math.max(120, ch - padY * 2);
+
+      const rawFitScale = Math.min(availW / bounds.width, availH / bounds.height);
+      const minFitScale = isNarrow ? MOBILE_MIN_FIT_ZOOM : MIN_ZOOM;
+      scale = Math.max(minFitScale, Math.min(1.0, rawFitScale));
+
+      const scaledW = bounds.width * scale;
+      const scaledH = bounds.height * scale;
+
+      if (scaledW <= availW) {
+        panX = (cw - scaledW) / 2 - bounds.minX * scale;
+      } else {
+        panX = padX - bounds.minX * scale;
+      }
+
+      if (scaledH <= availH) {
+        panY = (ch - scaledH) / 2 - bounds.minY * scale;
+      } else {
+        panY = padY - bounds.minY * scale;
+      }
+
+      updateTransform();
+    }
 
     function renderGraph() {
+      canvasDefs.innerHTML = "";
       nodesLayer.innerHTML = "";
       edgesLayer.innerHTML = "";
 
+      // Shared clipPaths for title/subtitle text so labels never collide with USER badges or card borders
+      const clipTitleUser = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+      clipTitleUser.setAttribute("id", "clip-title-user");
+      const clipTitleUserRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      clipTitleUserRect.setAttribute("x", 12);
+      clipTitleUserRect.setAttribute("y", 4);
+      clipTitleUserRect.setAttribute("width", NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD - 22);
+      clipTitleUserRect.setAttribute("height", 26);
+      clipTitleUser.appendChild(clipTitleUserRect);
+      canvasDefs.appendChild(clipTitleUser);
+
+      const clipTitleFull = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+      clipTitleFull.setAttribute("id", "clip-title-full");
+      const clipTitleFullRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      clipTitleFullRect.setAttribute("x", 12);
+      clipTitleFullRect.setAttribute("y", 4);
+      clipTitleFullRect.setAttribute("width", NODE_WIDTH - 24);
+      clipTitleFullRect.setAttribute("height", 26);
+      clipTitleFull.appendChild(clipTitleFullRect);
+      canvasDefs.appendChild(clipTitleFull);
+
+      const clipSubFull = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+      clipSubFull.setAttribute("id", "clip-sub-full");
+      const clipSubFullRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      clipSubFullRect.setAttribute("x", 12);
+      clipSubFullRect.setAttribute("y", 28);
+      clipSubFullRect.setAttribute("width", NODE_WIDTH - 24);
+      clipSubFullRect.setAttribute("height", 26);
+      clipSubFull.appendChild(clipSubFullRect);
+      canvasDefs.appendChild(clipSubFull);
+
       // 1. Draw Edges
-      EDGES.forEach((edge, i) => {
+      EDGES.forEach((edge) => {
         const fromNode = NODES.find(n => n.id === edge.from);
         const toNode = NODES.find(n => n.id === edge.to);
         if (!fromNode || !toNode) return;
@@ -718,6 +1107,10 @@
       });
 
       // 2. Draw Nodes
+      const titleMaxUser = NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD - 24;
+      const titleMaxFull = NODE_WIDTH - 28;
+      const subMaxFull = NODE_WIDTH - 28;
+
       NODES.forEach((n) => {
         const x = COL_X[n.col];
         const y = n.row * ROW_HEIGHT;
@@ -726,7 +1119,10 @@
         g.setAttribute("class", `node-group${n.isUserControlled ? " is-user-controlled" : ""}`);
         g.setAttribute("id", `node-${n.id}`);
         g.setAttribute("transform", `translate(${x}, ${y})`);
-        g.onclick = () => selectNode(n.id);
+        g.addEventListener("click", () => selectNode(n.id));
+
+        const tooltip = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        tooltip.textContent = `${n.label} — ${n.sub}`;
 
         const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         rect.setAttribute("class", "node-rect");
@@ -737,43 +1133,49 @@
         rect.setAttribute("stroke-width", "1.5px");
 
         const title = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        title.setAttribute("class", "node-title");
         title.setAttribute("x", 14);
-        title.setAttribute("y", 22);
+        title.setAttribute("y", 24);
         title.setAttribute("fill", "#f8fafc");
-        title.setAttribute("font-size", "12px");
+        title.setAttribute("font-size", "13px");
         title.setAttribute("font-weight", "600");
+        title.setAttribute("clip-path", n.isUserControlled ? "url(#clip-title-user)" : "url(#clip-title-full)");
         title.textContent = n.label;
 
         const sub = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        sub.setAttribute("class", "node-sub");
         sub.setAttribute("x", 14);
-        sub.setAttribute("y", 39);
+        sub.setAttribute("y", 45);
         sub.setAttribute("fill", "#94a3b8");
-        sub.setAttribute("font-size", "10px");
+        sub.setAttribute("font-size", "12px");
+        sub.setAttribute("clip-path", "url(#clip-sub-full)");
         sub.textContent = n.sub;
 
+        g.appendChild(tooltip);
         g.appendChild(rect);
         g.appendChild(title);
         g.appendChild(sub);
 
-        // Clear, bright, elegant User-Controlled indicator icon badge (👤 USER)
+        // Clear, non-overlapping User-Controlled indicator badge (👤 USER)
         if (n.isUserControlled) {
           const badgeG = document.createElementNS("http://www.w3.org/2000/svg", "g");
-          badgeG.setAttribute("transform", `translate(${NODE_WIDTH - 58}, 8)`);
+          badgeG.setAttribute("class", "node-user-badge");
+          badgeG.setAttribute("transform", `translate(${NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD}, 9)`);
 
           const bRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-          bRect.setAttribute("width", 50);
-          bRect.setAttribute("height", 16);
+          bRect.setAttribute("width", BADGE_WIDTH);
+          bRect.setAttribute("height", BADGE_HEIGHT);
           bRect.setAttribute("rx", 4);
           bRect.setAttribute("fill", "rgba(56, 189, 248, 0.15)");
           bRect.setAttribute("stroke", "#38bdf8");
           bRect.setAttribute("stroke-width", "1");
 
           const bText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-          bText.setAttribute("x", 25);
-          bText.setAttribute("y", 11.5);
+          bText.setAttribute("x", BADGE_WIDTH / 2);
+          bText.setAttribute("y", 14);
           bText.setAttribute("text-anchor", "middle");
           bText.setAttribute("fill", "#38bdf8");
-          bText.setAttribute("font-size", "9px");
+          bText.setAttribute("font-size", "12px");
           bText.setAttribute("font-weight", "700");
           bText.textContent = "👤 USER";
 
@@ -783,19 +1185,25 @@
         }
 
         nodesLayer.appendChild(g);
+
+        truncateSvgText(title, n.label, n.isUserControlled ? titleMaxUser : titleMaxFull);
+        truncateSvgText(sub, n.sub, subMaxFull);
       });
 
-      updateTransform();
+      fitToViewport();
     }
 
     function updateTransform() {
       transformGroup.setAttribute("transform", `translate(${panX}, ${panY}) scale(${scale})`);
     }
 
-    // Pan & Zoom Events
-    const container = document.getElementById("viewport-container");
+    function isInteractiveOverlayTarget(target) {
+      return Boolean(target && target.closest && target.closest("#detail-drawer, .stage-legend-container"));
+    }
+
+    // Pan & Zoom Events (Mouse + Wheel + Touch Pan & Pinch-Zoom)
     container.addEventListener("mousedown", (e) => {
-      if (e.target.closest(".node-group")) return;
+      if (isInteractiveOverlayTarget(e.target) || e.target.closest(".node-group")) return;
       isPanning = true;
       startX = e.clientX - panX;
       startY = e.clientY - panY;
@@ -808,12 +1216,15 @@
       updateTransform();
     });
 
-    window.addEventListener("mouseup", () => isPanning = false);
+    window.addEventListener("mouseup", () => {
+      isPanning = false;
+    });
 
     container.addEventListener("wheel", (e) => {
+      if (isInteractiveOverlayTarget(e.target)) return;
       e.preventDefault();
       const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
-      const newScale = Math.max(0.3, Math.min(2.5, scale * zoomFactor));
+      const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale * zoomFactor));
 
       const rect = container.getBoundingClientRect();
       const mouseX = e.clientX - rect.left;
@@ -825,12 +1236,69 @@
       updateTransform();
     }, { passive: false });
 
-    function resetZoom() {
-      scale = 0.85;
-      panX = 40;
-      panY = 20;
-      updateTransform();
+    function getTouchDistance(t1, t2) {
+      const dx = t2.clientX - t1.clientX;
+      const dy = t2.clientY - t1.clientY;
+      return Math.hypot(dx, dy);
     }
+
+    container.addEventListener("touchstart", (e) => {
+      if (isInteractiveOverlayTarget(e.target)) return;
+      if (e.touches.length === 1) {
+        activeTouchPan = true;
+        pinchStartDist = 0;
+        startX = e.touches[0].clientX - panX;
+        startY = e.touches[0].clientY - panY;
+      } else if (e.touches.length === 2) {
+        activeTouchPan = false;
+        pinchStartDist = getTouchDistance(e.touches[0], e.touches[1]);
+        pinchStartScale = scale;
+        const rect = container.getBoundingClientRect();
+        pinchMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+        pinchMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
+      }
+    }, { passive: true });
+
+    container.addEventListener("touchmove", (e) => {
+      if (isInteractiveOverlayTarget(e.target)) return;
+      if (e.touches.length === 1 && activeTouchPan) {
+        e.preventDefault();
+        panX = e.touches[0].clientX - startX;
+        panY = e.touches[0].clientY - startY;
+        updateTransform();
+      } else if (e.touches.length === 2 && pinchStartDist > 0) {
+        e.preventDefault();
+        const currDist = getTouchDistance(e.touches[0], e.touches[1]);
+        const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartScale * (currDist / pinchStartDist)));
+        panX = pinchMidX - (pinchMidX - panX) * (newScale / scale);
+        panY = pinchMidY - (pinchMidY - panY) * (newScale / scale);
+        scale = newScale;
+        updateTransform();
+      }
+    }, { passive: false });
+
+    container.addEventListener("touchend", (e) => {
+      if (e.touches.length === 0) {
+        activeTouchPan = false;
+        pinchStartDist = 0;
+      } else if (e.touches.length === 1) {
+        pinchStartDist = 0;
+        activeTouchPan = true;
+        startX = e.touches[0].clientX - panX;
+        startY = e.touches[0].clientY - panY;
+      }
+    }, { passive: true });
+
+    function resetZoom() {
+      fitToViewport();
+    }
+
+    window.addEventListener("resize", () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        fitToViewport();
+      }, 150);
+    });
 
     function toggleUserControlledOnly(btn) {
       userControlsOnlyFilter = !userControlsOnlyFilter;
@@ -980,15 +1448,29 @@
       });
     }
 
+    function setLegendOpen(open) {
+      const btn = document.getElementById("btn-stage-legend");
+      const popover = document.getElementById("stage-legend-popover");
+      if (!btn || !popover) return;
+      popover.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+    }
+
     // Bind UI controls via addEventListener (strict CSP compatible)
     document.getElementById("search-box")?.addEventListener("input", (e) => handleSearch(e.target.value));
     document.getElementById("btn-user-filter")?.addEventListener("click", (e) => toggleUserControlledOnly(e.currentTarget));
     document.getElementById("btn-reset-zoom")?.addEventListener("click", () => resetZoom());
     document.getElementById("btn-clear-highlights")?.addEventListener("click", () => clearHighlights());
     document.getElementById("btn-drawer-close")?.addEventListener("click", () => closeDrawer());
+    document.getElementById("btn-stage-legend")?.addEventListener("click", () => {
+      const popover = document.getElementById("stage-legend-popover");
+      setLegendOpen(Boolean(popover && popover.hidden));
+    });
+    document.getElementById("btn-close-legend")?.addEventListener("click", () => setLegendOpen(false));
 
     // Initial Render
     renderGraph();
+    requestAnimationFrame(() => fitToViewport());
   </script>
 </body>
 </html>
