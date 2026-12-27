@@ -16,8 +16,31 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Set up Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze Flutter client
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        run: flutter test
+
+  build-and-sign:
+    runs-on: ubuntu-latest
+    needs: verify
     timeout-minutes: 30
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -52,10 +75,12 @@ jobs:
           ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           set -euo pipefail
+          umask 077
           if ! printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 --decode > client/android/app/google-services.json; then
             echo "::error::Failed to base64-decode ANDROID_GOOGLE_SERVICES_JSON_BASE64 into client/android/app/google-services.json. Verify the secret value in repository Settings > Secrets and variables > Actions (see client/README.md)."
             exit 1
           fi
+          chmod 600 client/android/app/google-services.json
           if [ ! -s client/android/app/google-services.json ]; then
             echo "::error::Decoded client/android/app/google-services.json is missing or empty."
             exit 1
@@ -81,23 +106,126 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > client/android/release.keystore; then
-            echo "::error::Failed to base64-decode ANDROID_KEYSTORE_BASE64 into client/android/release.keystore. Verify the secret value in repository Settings > Secrets and variables > Actions (see client/README.md)."
+          umask 077
+
+          KEYSTORE_PATH="client/android/release.keystore"
+          TMP_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/keystore-validate.XXXXXX")"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+
+          sanitize_reason() {
+            python3 -c '
+          import os, re, sys
+          raw = sys.stdin.read()
+          lines = [line.strip() for line in raw.splitlines() if line.strip()]
+          picked = next((l for l in lines if "keytool error:" in l or l.startswith("REASON=")), lines[0] if lines else "unknown error")
+          picked = re.sub(r"^REASON=", "", picked)
+          picked = re.sub(r"Alias <[^>]*> does not exist", "Alias <REDACTED> does not exist", picked)
+          for key in ("ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"):
+              val = os.environ.get(key, "")
+              if val:
+                  picked = picked.replace(val, "[REDACTED]")
+          picked = re.sub(r"\s+", " ", picked).strip()
+          print(picked[:240])
+          '
+          }
+
+          # Stage 1: Base64 decode & non-empty file check
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null; then
+            echo "::error::[Stage 1/5: base64 decode] Failed to base64-decode ANDROID_KEYSTORE_BASE64 into ${KEYSTORE_PATH}. Verify the secret value in repository Settings > Secrets and variables > Actions (see client/README.md)."
             exit 1
           fi
-          if [ ! -s client/android/release.keystore ]; then
-            echo "::error::Decoded client/android/release.keystore is missing or empty."
+          chmod 600 "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::[Stage 1/5: base64 decode] Decoded ${KEYSTORE_PATH} is missing or empty."
             exit 1
           fi
-          if ! keytool -list \
-            -keystore client/android/release.keystore \
-            -storepass:env ANDROID_KEYSTORE_PASSWORD \
-            -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::Android release keystore validation failed. Verify that ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS match in repository Settings > Secrets and variables > Actions (see client/README.md)."
+
+          # Stage 2 & 3: Keystore format and store password validation
+          set +e
+          LIST_OUT="$(keytool -list -keystore "$KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD 2>&1)"
+          LIST_RC=$?
+          set -e
+          if [ "$LIST_RC" -ne 0 ]; then
+            REASON="$(printf '%s\n' "$LIST_OUT" | sanitize_reason)"
+            if grep -qiE "Unrecognized keystore format|Invalid keystore format" <<< "$LIST_OUT"; then
+              echo "::error::[Stage 2/5: keystore format] Decoded ${KEYSTORE_PATH} is not a recognized JKS or PKCS12 keystore (${REASON}). Verify ANDROID_KEYSTORE_BASE64 (see client/README.md)."
+            elif grep -qiE "password was incorrect|tampered with|Password verification failed" <<< "$LIST_OUT"; then
+              echo "::error::[Stage 3/5: store password] ANDROID_KEYSTORE_PASSWORD failed to unlock ${KEYSTORE_PATH} (${REASON}). Verify ANDROID_KEYSTORE_PASSWORD matches ANDROID_KEYSTORE_BASE64 (see client/README.md)."
+            else
+              echo "::error::[Stage 2-3/5: keystore load] Failed to open ${KEYSTORE_PATH} (${REASON}). Verify ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD (see client/README.md)."
+            fi
             exit 1
           fi
+
+          # Stage 4: Key alias validation
+          set +e
+          ALIAS_OUT="$(keytool -list -keystore "$KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" 2>&1)"
+          ALIAS_RC=$?
+          set -e
+          if [ "$ALIAS_RC" -ne 0 ]; then
+            REASON="$(printf '%s\n' "$ALIAS_OUT" | sanitize_reason)"
+            echo "::error::[Stage 4/5: key alias] Configured ANDROID_KEY_ALIAS was not found in ${KEYSTORE_PATH} (${REASON}). Verify ANDROID_KEY_ALIAS matches an entry in the keystore (see client/README.md)."
+            exit 1
+          fi
+
+          # Stage 5: Private key entry & ANDROID_KEY_PASSWORD decryption validation
+          cat <<'EOF' > "$TMP_DIR/VerifyKeystore.java"
+          import java.io.File;
+          import java.security.Key;
+          import java.security.KeyStore;
+          import java.security.PrivateKey;
+          import java.security.UnrecoverableKeyException;
+
+          public class VerifyKeystore {
+              public static void main(String[] args) {
+                  String path = args[0];
+                  String storePass = System.getenv("ANDROID_KEYSTORE_PASSWORD");
+                  String alias = System.getenv("ANDROID_KEY_ALIAS");
+                  String keyPass = System.getenv("ANDROID_KEY_PASSWORD");
+                  try {
+                      KeyStore ks = KeyStore.getInstance(new File(path), storePass.toCharArray());
+                      if (!ks.containsAlias(alias)) {
+                          System.err.println("REASON=Configured ANDROID_KEY_ALIAS was not found in keystore");
+                          System.exit(12);
+                      }
+                      if (!ks.isKeyEntry(alias)) {
+                          System.err.println("REASON=Configured ANDROID_KEY_ALIAS is not a private key entry");
+                          System.exit(13);
+                      }
+                      Key key = ks.getKey(alias, keyPass.toCharArray());
+                      if (!(key instanceof PrivateKey)) {
+                          System.err.println("REASON=Recovered key for ANDROID_KEY_ALIAS is not a PrivateKey");
+                          System.exit(14);
+                      }
+                      System.out.println("Validated Android release keystore (type=" + ks.getType() + "): format, store password, alias, and private key decryption succeeded.");
+                  } catch (UnrecoverableKeyException e) {
+                      System.err.println("REASON=" + e.getClass().getSimpleName() + ": " + e.getMessage());
+                      System.exit(15);
+                  } catch (Exception e) {
+                      System.err.println("REASON=" + e.getClass().getSimpleName() + ": " + e.getMessage());
+                      System.exit(16);
+                  }
+              }
+          }
+          EOF
+
+          set +e
+          KEY_OUT="$(java "$TMP_DIR/VerifyKeystore.java" "$KEYSTORE_PATH" 2>&1)"
+          KEY_RC=$?
+          set -e
+          if [ "$KEY_RC" -ne 0 ]; then
+            REASON="$(printf '%s\n' "$KEY_OUT" | sanitize_reason)"
+            if [ "$KEY_RC" -eq 13 ]; then
+              echo "::error::[Stage 4/5: key alias] Configured ANDROID_KEY_ALIAS in ${KEYSTORE_PATH} is not a private key entry (${REASON}). Verify ANDROID_KEY_ALIAS points to the signing key pair (see client/README.md)."
+            else
+              echo "::error::[Stage 5/5: key password] ANDROID_KEY_PASSWORD failed to decrypt the private key for ANDROID_KEY_ALIAS in ${KEYSTORE_PATH} (${REASON}). Verify ANDROID_KEY_PASSWORD matches the key entry (see client/README.md)."
+            fi
+            exit 1
+          fi
+          echo "$KEY_OUT"
 
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
@@ -105,14 +233,6 @@ jobs:
       - name: Install Flutter dependencies
         working-directory: client
         run: flutter pub get
-
-      - name: Analyze Flutter client
-        working-directory: client
-        run: flutter analyze
-
-      - name: Run Flutter tests
-        working-directory: client
-        run: flutter test
 
       - name: Compute release version
         id: ver
@@ -214,10 +334,16 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      - name: Clean up Android signing and Firebase secrets
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -f client/android/release.keystore client/android/app/google-services.json
+
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: build
+    needs: build-and-sign
     permissions:
       contents: write
       id-token: write
@@ -226,7 +352,7 @@ jobs:
       - name: Download APK and checksum artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: android-apk-${{ needs.build.outputs.tag }}-${{ github.run_id }}
+          name: android-apk-${{ needs.build-and-sign.outputs.tag }}-${{ github.run_id }}
           path: release-assets
 
       - name: Verify APK SHA-256 checksum
@@ -243,8 +369,8 @@ jobs:
       - name: Publish GitHub Release with APK and checksum
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ needs.build.outputs.tag }}
-          name: Region Alerts Android ${{ needs.build.outputs.tag }}
+          tag_name: ${{ needs.build-and-sign.outputs.tag }}
+          name: Region Alerts Android ${{ needs.build-and-sign.outputs.tag }}
           generate_release_notes: true
           files: |
             release-assets/app-release.apk
