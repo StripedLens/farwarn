@@ -1603,6 +1603,11 @@ test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.to
     /(?:GITLEAKS_CONFIG:\s*\.gitleaks\.toml|--config\s+\.gitleaks\.toml)/,
     "secret-scan.yml must use .gitleaks.toml"
   );
+  assert.doesNotMatch(
+    secretScan,
+    /--log-opts/,
+    "secret-scan.yml must scan every branch, not only HEAD history (do not pass --log-opts to gitleaks)"
+  );
   assert.match(secretScan, /run:\s*npm run lint:secrets/, "secret-scan.yml must run npm run lint:secrets");
 
   const ci = fs.readFileSync(ciPath, "utf8");
@@ -1612,6 +1617,11 @@ test("CI workflows & CODEOWNERS: secret-scan.yml runs Gitleaks with .gitleaks.to
   assert.match(ci, /^\s*workflow_dispatch:\s*$/m, "ci.yml must support workflow_dispatch");
   assert.match(ci, /permissions:\s*\r?\n\s+contents:\s*read/, "ci.yml must use contents: read");
   assert.match(ci, /run:\s*npm run verify/, "ci.yml must run npm run verify");
+  assert.match(
+    ci,
+    /run:\s*npx --workspace server wrangler deploy --dry-run --config wrangler\.example\.toml\s*$/m,
+    "ci.yml must run the credential-free Cloudflare Worker dry-run bundle check"
+  );
   assert.match(
     ci,
     /git diff --exit-code -- web\/app\.js server\/src\/ui\.js/,

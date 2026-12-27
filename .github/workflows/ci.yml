@@ -34,6 +34,9 @@ jobs:
       - name: Run verification suite
         run: npm run verify
 
+      - name: Validate Cloudflare Worker bundle (dry-run)
+        run: npx --workspace server wrangler deploy --dry-run --config wrangler.example.toml
+
       - name: Verify generated UI files have no uncommitted drift
         run: |
           set -euo pipefail
