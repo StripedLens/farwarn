@@ -76,9 +76,10 @@ test("design tokens: 12/12 shared dark-theme color parity between web CSS vars a
 
 test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast across surfaces, solid buttons, and soft pills", () => {
   const tokens = loadDesignTokens(ROOT_DIR);
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
   const surfaces = ["bgDark", "surfaceDark", "bgSurfaceCard", "surfaceCard", "bgShade", "bgShadeCard"];
   const textTiers = ["textMain", "textMuted", "textDim", "urgencySubtle"];
-  const solidButtons = ["accentBlue", "accentBlueHover", "alertRed", "urgencyHigh", "accentHealthy"];
+  const solidButtons = ["accentBlue", "accentBlueHover", "alertRed", "urgencyHigh", "urgencyDegraded", "accentHealthy"];
   const softPillPairs = [
     ["accentBlueSoftFg", "accentBlueSoft"],
     ["accentHealthySoftFg", "accentHealthySoft"],
@@ -92,6 +93,21 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
   for (const themeName of ["dark", "light"]) {
     const palette = tokens.colors[themeName];
     assert.ok(palette, `Missing colors.${themeName} in shared/design-tokens.json`);
+    assert.equal(
+      palette.textOnAccent?.cssVar,
+      "--text-on-accent",
+      `[${themeName}] Expected textOnAccent cssVar --text-on-accent`
+    );
+    assert.equal(
+      palette.textOnAccent?.value.toLowerCase(),
+      "#ffffff",
+      `[${themeName}] Expected textOnAccent value #ffffff`
+    );
+    assert.equal(
+      palette.urgencyDegraded?.cssVar,
+      "--urgency-degraded",
+      `[${themeName}] Expected urgencyDegraded cssVar --urgency-degraded`
+    );
 
     for (const fgKey of textTiers) {
       for (const bgKey of surfaces) {
@@ -104,10 +120,10 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
     }
 
     for (const btnKey of solidButtons) {
-      const ratio = contrastRatio("#ffffff", palette[btnKey].value);
+      const ratio = contrastRatio(palette.textOnAccent.value, palette[btnKey].value);
       assert.ok(
         ratio >= 4.5,
-        `[${themeName}] Expected #ffffff on ${btnKey} (${palette[btnKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
+        `[${themeName}] Expected textOnAccent (${palette.textOnAccent.value}) on ${btnKey} (${palette[btnKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
       );
     }
 
@@ -118,7 +134,21 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
         `[${themeName}] Expected ${fgKey} (${palette[fgKey].value}) on ${bgKey} (${palette[bgKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
       );
     }
+
+    // Tropical genesis chip percentage tiers must stay >= 4.5:1 on map chip surfaces
+    for (const fgKey of ["urgencyMediumSoftFg", "urgencyHighSoftFg", "urgencyExtremeSoftFg"]) {
+      const ratio = contrastRatio(palette[fgKey].value, palette.surfaceDark.value);
+      assert.ok(
+        ratio >= 4.5,
+        `[${themeName}] Expected ${fgKey} (${palette[fgKey].value}) on surfaceDark (${palette.surfaceDark.value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
+      );
+    }
   }
+
+  // Verify generated --text-on-accent token and primary button rules use --text-on-accent
+  assert.match(styleCss, /--text-on-accent:\s*#ffffff;/);
+  assert.match(styleCss, /\.s4-btn-primary\s*\{[^}]*color:\s*var\(--text-on-accent\);/);
+  assert.match(styleCss, /\.alert-detail-actions\s+\.s4-btn-primary\s*\{[^}]*color:\s*var\(--text-on-accent\);/);
 });
 
 test("design tokens: web CSS and Flutter Dart emit dual-theme light and dark blocks", () => {

@@ -1426,7 +1426,7 @@ export function renderAlertSidebar(alerts) {
                   safeAdvisoryUrl
                     ? `
                   <div style="margin-top: 6px; display: flex; justify-content: flex-end;">
-                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center website in a new tab">View on NOAA NHC &#8599;</a>
+                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="s4-btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center website in a new tab">View on NOAA NHC &#8599;</a>
                   </div>
                 `
                     : ""
@@ -1472,7 +1472,7 @@ export function renderAlertSidebar(alerts) {
                   safeAdvisoryUrl
                     ? `
                   <div style="margin-top: 6px; display: flex; justify-content: flex-end;">
-                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center advisory in a new tab">View on NOAA NHC &#8599;</a>
+                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="s4-btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center advisory in a new tab">View on NOAA NHC &#8599;</a>
                   </div>
                 `
                     : ""

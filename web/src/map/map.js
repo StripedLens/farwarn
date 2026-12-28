@@ -2326,14 +2326,14 @@ export function updateMapAlertFilterCountBadge() {
   }
   if (disabledCount === 0) {
     badge.innerText = "All Active";
-    badge.style.background = "rgba(34, 197, 94, 0.15)";
-    badge.style.color = "var(--accent-green-light)";
-    badge.style.borderColor = "rgba(34, 197, 94, 0.3)";
+    badge.style.background = "var(--accent-healthy-soft)";
+    badge.style.color = "var(--accent-healthy-soft-fg)";
+    badge.style.borderColor = "var(--tint-green-border)";
   } else {
     badge.innerText = `${disabledCount} Disabled`;
-    badge.style.background = "rgba(249, 115, 22, 0.18)";
-    badge.style.color = "var(--accent-orange-light)";
-    badge.style.borderColor = "rgba(249, 115, 22, 0.4)";
+    badge.style.background = "var(--urgency-high-soft)";
+    badge.style.color = "var(--urgency-high-soft-fg)";
+    badge.style.borderColor = "var(--tint-orange-border)";
   }
 }
 

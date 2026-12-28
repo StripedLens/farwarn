@@ -5,7 +5,7 @@ import { state } from "../core/state.js";
 import { apiRequest } from "../core/api.js";
 import { escapeHtml, smoothGeoJsonGeometry, cloneGeometryWithLonOffset, formatWaypointTimeTag } from "../core/utils.js";
 import { registerTropicalModule } from "../core/lazy.js";
-import { parseTropicalDisturbanceProbabilities, getTropicalPctColor } from "../core/tropical_format.js";
+import { parseTropicalDisturbanceProbabilities, getTropicalPctTier } from "../core/tropical_format.js";
 import { isTropicalDisabledOnMap, isLayerActive } from "../map/map.js";
 import { handleMapPointClick, unregisterHazardLayer } from "../map/polygons.js";
 
@@ -322,17 +322,17 @@ export function renderTropicalOnMap(storms) {
             hasDual
               ? `
             <div class="genesis-stack-row">
-              <span class="genesis-pct" style="color: ${getTropicalPctColor(p48)};">${p48}%</span>
+              <span class="genesis-pct genesis-tier-${getTropicalPctTier(p48)}">${p48}%</span>
               <span class="genesis-period">48H</span>
             </div>
             <div class="genesis-stack-row">
-              <span class="genesis-pct" style="color: ${getTropicalPctColor(p7d)};">${p7d}%</span>
+              <span class="genesis-pct genesis-tier-${getTropicalPctTier(p7d)}">${p7d}%</span>
               <span class="genesis-period">7D</span>
             </div>
           `
               : `
             <div class="genesis-stack-row">
-              <span class="genesis-pct">${p7d}%</span>
+              <span class="genesis-pct genesis-tier-${severityTier}">${p7d}%</span>
               <span class="genesis-period">7-DAY</span>
             </div>
           `
