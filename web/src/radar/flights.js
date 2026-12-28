@@ -1365,16 +1365,16 @@ export function updateFlightPanelUI() {
 
   if (fState.boxCollapsed) {
     panel.innerHTML = `
-      <div class="flight-panel-header" data-click-action="toggleFlightBoxCollapse">
-        <div class="flight-panel-title">
+      <div class="flight-panel-header">
+        <button type="button" class="btn-reset flight-panel-title flight-panel-title-btn" data-click-action="toggleFlightBoxCollapse" aria-expanded="false">
           <span class="flight-live-dot"></span>
           <span>✈️ LIVE FLIGHTS (${filtered.length}/${fState.rawCount})</span>
-        </div>
+        </button>
         <div class="flight-panel-actions">
-          <button class="btn-flight-action" data-click-action="fetchLiveFlights" data-stop-propagation="true" title="Refresh Flights">
+          <button type="button" class="btn-flight-action" data-click-action="fetchLiveFlights" title="Refresh Flights">
             <span ${spinStyle}>🔄</span>
           </button>
-          <button class="btn-flight-action" title="Expand Flights Panel">▾ Expand</button>
+          <button type="button" class="btn-flight-action" data-click-action="toggleFlightBoxCollapse" title="Expand Flights Panel">▾ Expand</button>
         </div>
       </div>
     `;
@@ -1387,7 +1387,7 @@ export function updateFlightPanelUI() {
       return `
       <span class="flight-chip">
         <span>${fieldLabel}: <strong>${escapeHtml(c.value)}</strong></span>
-        <span class="chip-remove" data-click-action="removeFlightFilterChip" data-action-arg="${escapeHtml(c.id)}" title="Remove filter">✕</span>
+        <button type="button" class="btn-reset chip-remove" data-click-action="removeFlightFilterChip" data-action-arg="${escapeHtml(c.id)}" title="Remove filter" aria-label="Remove filter ${escapeHtml(c.value)}">✕</button>
       </span>
     `;
     })
@@ -1418,22 +1418,22 @@ export function updateFlightPanelUI() {
             const altColor = getAltitudeColor(ac);
             const isSelected = fState.selectedHex === ac.hex ? "selected" : "";
             return `
-          <div class="flight-item-row ${isSelected}" data-click-action="focusFlightOnMap" data-action-arg="${escapeHtml(ac.hex)}">
-            <div class="flight-item-callsign">
+          <button type="button" class="btn-reset flight-item-row ${isSelected}" data-click-action="focusFlightOnMap" data-action-arg="${escapeHtml(ac.hex)}">
+            <span class="flight-item-callsign">
               <span style="color: ${altColor}; font-size: 12px;">✈️</span>
               <span>${escapeHtml(ac.callsign || ac.hex)}</span>
               ${ac.type ? `<span class="flight-item-type">${escapeHtml(ac.type)}</span>` : ""}
               ${ac.emergency ? '<span style="color: var(--accent-red-light); font-weight: 800; font-size: var(--font-size-xs);">🚨 7700</span>' : ""}
               ${ac.military ? '<span style="color: var(--accent-amber); font-weight: 800; font-size: var(--font-size-xs);">MIL</span>' : ""}
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
+            </span>
+            <span style="display: flex; align-items: center; gap: 8px;">
               <span class="flight-item-alt" style="color: ${altColor};">
                 <span>${trend}</span>
                 <span>${altStr}</span>
               </span>
               <span class="flight-item-spd">${ac.speedKts != null ? `${ac.speedKts}kt` : ""}</span>
-            </div>
-          </div>
+            </span>
+          </button>
         `;
           })
           .join("")
@@ -1545,28 +1545,28 @@ export function updateFlightPanelUI() {
 
   panel.innerHTML = `
     <!-- Header -->
-    <div class="flight-panel-header" data-click-action="toggleFlightBoxCollapse">
-      <div class="flight-panel-title">
+    <div class="flight-panel-header">
+      <button type="button" class="btn-reset flight-panel-title flight-panel-title-btn" data-click-action="toggleFlightBoxCollapse" aria-expanded="true">
         <span class="flight-live-dot"></span>
         <span>LIVE FLIGHT RADAR</span>
         <span class="panel-badge flight-panel-count-badge" style="background: rgba(56, 189, 248, 0.15); color: var(--accent-cyan); border-color: rgba(56, 189, 248, 0.35);">
           ${fState.showAll ? `${filtered.length} all / ${fState.rawCount} tracked` : `${filtered.length} matching / ${fState.rawCount} tracked`}
         </span>
-      </div>
-      <div class="flight-panel-actions" data-stop-propagation="true">
-        <button class="btn-flight-action" data-click-action="fetchLiveFlights" title="Refresh Now">
+      </button>
+      <div class="flight-panel-actions">
+        <button type="button" class="btn-flight-action" data-click-action="fetchLiveFlights" title="Refresh Now">
           <span class="flight-refresh-spin" ${spinStyle}>🔄</span>
         </button>
-        <button class="btn-flight-action ${fState.autoRefresh ? "active" : ""}" id="btn-flight-refresh-toggle" data-click-action="toggleFlightAutoRefresh" title="Toggle 10s Auto-Refresh">
+        <button type="button" class="btn-flight-action ${fState.autoRefresh ? "active" : ""}" id="btn-flight-refresh-toggle" data-click-action="toggleFlightAutoRefresh" title="Toggle 10s Auto-Refresh">
           ⏱️ 10s
         </button>
-        <button class="btn-flight-action ${fState.settingsOpen ? "active" : ""}" id="btn-flight-settings-toggle" data-click-action="toggleFlightSettingsTray" title="Flight Options & Coverage Radius">
+        <button type="button" class="btn-flight-action ${fState.settingsOpen ? "active" : ""}" id="btn-flight-settings-toggle" data-click-action="toggleFlightSettingsTray" title="Flight Options & Coverage Radius">
           ⚙️
         </button>
-        <button class="btn-flight-action" data-click-action="toggleFlightBoxCollapse" title="Minimize Panel">
+        <button type="button" class="btn-flight-action" data-click-action="toggleFlightBoxCollapse" title="Minimize Panel">
           ➖
         </button>
-        <button class="btn-flight-action" data-click-action="toggleMapLayer" data-action-arg="flights" data-action-arg2="false" title="Disable Flights Layer">
+        <button type="button" class="btn-flight-action" data-click-action="toggleMapLayer" data-action-arg="flights" data-action-arg2="false" title="Disable Flights Layer">
           ✕
         </button>
       </div>
@@ -1592,7 +1592,7 @@ export function updateFlightPanelUI() {
       <div id="flight-settings-tray" style="display: ${fState.settingsOpen ? "flex" : "none"}; flex-direction: column; gap: 9px; background: rgba(8, 14, 26, 0.9); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px;">
         <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
           <span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">⚙️ Flight Layer Settings</span>
-          <span style="font-size: var(--font-size-xs); color: var(--text-muted); cursor: pointer;" data-click-action="toggleFlightSettingsTray">✕ Close</span>
+          <button type="button" class="btn-reset flight-settings-close-btn" data-click-action="toggleFlightSettingsTray">✕ Close</button>
         </div>
         <div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -1639,7 +1639,7 @@ export function updateFlightPanelUI() {
             ${fState.matchMode === "or" ? "Match: ANY (OR)" : "Match: ALL (AND)"}
           </button>
           <span id="flight-chips-list" style="display: inline-flex; flex-wrap: wrap; gap: 4px;">${chipsHtml}</span>
-          <span id="flight-chips-clear-btn" class="flight-chips-clear" data-click-action="clearAllFlightChips" style="display: ${fState.searchChips.length > 0 ? "inline" : "none"};">Clear All</span>
+          <button type="button" id="flight-chips-clear-btn" class="btn-link-reset flight-chips-clear" data-click-action="clearAllFlightChips" style="display: ${fState.searchChips.length > 0 ? "inline" : "none"};">Clear All</button>
         </div>
 
         <div class="flight-controls-row">

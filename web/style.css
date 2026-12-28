@@ -1154,8 +1154,81 @@ main {
   border: 1px solid var(--bg-border-hairline);
   border-radius: var(--radius-xl);
   padding: 12px 14px;
-  cursor: pointer;
   transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+.btn-reset {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.btn-reset:focus-visible,
+.btn-link-reset:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.btn-link-reset {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  display: inline;
+}
+
+.feed-status-bar {
+  font-size: var(--font-size-xs);
+  color: var(--text-dim);
+  margin-top: 3px;
+}
+
+.feed-status-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  color: inherit;
+}
+
+.feed-status-details-btn {
+  font-size: var(--font-size-xs);
+  margin-left: 4px;
+}
+
+.alert-card-focus-btn {
+  display: block;
+  width: 100%;
+}
+
+.facility-cluster-threat-btn {
+  display: block;
+  width: 100%;
+  font-size: var(--font-size-xs);
+  color: var(--urgency-extreme-soft-fg);
+  margin-top: 2px;
+}
+
+.flight-panel-title-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.flight-settings-close-btn {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
 }
 
 .alert-card:hover {
@@ -4245,13 +4318,37 @@ input[type="range"].mini-slider {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius-md);
-  cursor: pointer;
   transition: all 0.12s ease;
   user-select: none;
   background: var(--overlay-subtle);
   border: 1px solid transparent;
+}
+
+.dock-layer-row-btn {
+  width: 100%;
+}
+
+.dock-layer-trigger {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dock-layer-trigger:disabled {
+  cursor: not-allowed;
+}
+
+.dock-layer-row-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .dock-layer-row:hover {
@@ -4825,6 +4922,7 @@ input[type="range"].mini-slider {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 6px 8px;
   border-radius: var(--radius-md);
   font-size: var(--font-size-xs);
@@ -5460,11 +5558,13 @@ input[type="range"].mini-slider {
 }
 
 .address-suggestion-item {
+  width: 100%;
   padding: 9px 12px;
   cursor: pointer;
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: 2px;
   border-bottom: 1px solid var(--overlay-border);
   transition: background 0.15s ease, border-left 0.15s ease;
   user-select: none;
@@ -6614,9 +6714,9 @@ button[aria-busy="true"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   flex-shrink: 0;
   user-select: none;
-  cursor: pointer;
 }
 
 .flight-panel-title {
@@ -6869,6 +6969,7 @@ button[aria-busy="true"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
   padding: 5px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -7383,6 +7484,7 @@ button[aria-busy="true"] {
   .mobile-layer-sheet-handle-bar {
     display: flex;
     justify-content: center;
+    width: 100%;
     padding: 8px 0 4px;
     cursor: pointer;
     flex-shrink: 0;
@@ -7677,6 +7779,7 @@ button[aria-busy="true"] {
 }
 
 .map-top-search-item {
+  width: 100%;
   padding: 9px 12px;
   cursor: pointer;
   border-bottom: 1px solid var(--overlay-border);

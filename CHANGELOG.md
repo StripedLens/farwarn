@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 23 `scripts/*.mjs` utilities, 46 Node.js test suites (14 in `server/tests/` and 32 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 23 `scripts/*.mjs` utilities, 47 Node.js test suites (14 in `server/tests/` and 33 in `web/tests/`), and 20 Flutter test files.
 
 ### Changed
 - Enforced WCAG 2.2 SC 2.5.8 minimum 24x24 CSS pixel pointer targets across all 7 shared web control classes (`.sitrep-split-toggle`, `.rail-split-action`, `.switch-toggle`, `.sidebar-search-clear`, desktop `.map-top-search-clear`, `.address-clear-btn`, and `.group-menu-btn`) with `--control-min-pointer-target` token, adjacent input padding clearance, coarse-pointer scaling, unit tests, and Playwright + axe-core CI regression checks (`scripts/audit-target-size.mjs`).

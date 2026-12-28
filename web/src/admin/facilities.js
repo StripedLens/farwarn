@@ -1404,10 +1404,10 @@ export function renderAddressSuggestions(items, query) {
   dropdown.innerHTML = items
     .map(
       (item, idx) => `
-    <div class="address-suggestion-item" data-idx="${idx}" onclick="selectAddressSuggestion(${idx})" style="padding: 8px 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px;">
-      <div style="font-weight: 600; color: var(--text-main);">${escapeHtml(item.primaryDisplay || item.street)}</div>
-      <div style="font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">${escapeHtml([item.city, item.state, item.zip].filter(Boolean).join(", "))} <span style="opacity: 0.6;">(${escapeHtml(item.source)})</span></div>
-    </div>
+    <button type="button" class="btn-reset address-suggestion-item" data-idx="${idx}" data-click-action="selectAddressSuggestion" data-action-arg="${idx}" style="font-size: 12px;">
+      <span style="display: block; font-weight: 600; color: var(--text-main);">${escapeHtml(item.primaryDisplay || item.street)}</span>
+      <span style="display: block; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">${escapeHtml([item.city, item.state, item.zip].filter(Boolean).join(", "))} <span style="opacity: 0.6;">(${escapeHtml(item.source)})</span></span>
+    </button>
   `
     )
     .join("");

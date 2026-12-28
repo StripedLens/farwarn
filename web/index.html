@@ -82,7 +82,7 @@
   </header>
 
   <!-- Mobile Slide-Over Navigation Drawer (<=900px) -->
-  <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" data-click-action="closeMobileNavDrawer" aria-hidden="true"></div>
+  <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" aria-hidden="true"></div>
   <aside id="mobile-nav-drawer" class="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Main navigation drawer" aria-hidden="true">
     <div class="mobile-nav-drawer-header">
       <span class="brand-lockup" style="display:inline-flex;align-items:center;gap:10px;font-weight:800;letter-spacing:0.06em;">
@@ -190,7 +190,7 @@
         <div class="sidebar-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
           <div class="sidebar-header-title-wrap">
             <h2>Active Hazard Feed</h2>
-            <div id="feed-status-bar" style="font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 3px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics">Syncing feeds...</div>
+            <div id="feed-status-bar" class="feed-status-bar"><button type="button" class="btn-reset feed-status-trigger" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics">Syncing feeds...</button></div>
           </div>
           <div class="sitrep-split-wrap" id="sitrep-split-wrap">
             <div class="sitrep-split-group" role="group" aria-label="Situation Report actions">
