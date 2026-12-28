@@ -133,15 +133,10 @@ const CLICK_ACTIONS = {
   s4SaveAll: () => window.s4SaveAll?.(),
   s4RetryLoadSlice: (el) => window.s4RetryLoadSlice?.(el.dataset.actionArg),
   s4OpenUsersAccessPolicy: () => window.s4OpenUsersAccessPolicy?.(),
-  s4SwitchTab: (el) => window.s4SwitchTab?.(el.dataset.actionArg),
-  s4SwitchTabAndOpenLevels: () => {
-    window.s4SwitchTab?.("alerts");
-    window.s4ToggleLevelEditor?.(true);
-  },
+  s4SwitchTab: (el) => window.s4SwitchTab?.(el.dataset.actionArg, el.dataset.actionArg2),
   s4PreviewTone: (el) => window.s4PreviewTone?.(el.dataset.actionArg),
   s4ToggleExpandFeed: (el) => window.s4ToggleExpandFeed?.(el.dataset.actionArg),
   s4ToggleAllFeeds: () => window.s4ToggleAllFeeds?.(),
-  s4ToggleLevelEditor: () => window.s4ToggleLevelEditor?.(),
   s4SetFilter: (el) => window.s4SetFilter?.(el.dataset.actionArg),
   s4SetSnooze: (el) => window.s4SetSnooze?.(Number(el.dataset.actionArg)),
   s4TestContactMethod: (el) => window.s4TestContactMethod?.(el.dataset.actionArg),
@@ -231,7 +226,6 @@ const CLICK_ACTIONS = {
 };
 
 const CHANGE_ACTIONS = {
-  toggleShowGroupFacilities: (el) => window.toggleShowGroupFacilities?.(el.checked),
   onHistoryFilterChange: () => window.onHistoryFilterChange?.(),
   importCsv: (_el, event) => window.importCsv?.(event),
   toggleSelectAllFacilities: (el) => window.toggleSelectAllFacilities?.(el.checked),
