@@ -249,7 +249,7 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 ### 8. Maintenance, Updates & Cloudflare Free-Tier Safety
 * **Zero Maintenance Worker**: Feed ingestion runs automatically every 5 minutes via Cloudflare cron triggers.
 * **KV Free-Tier Optimization**: Telemetry delta-writing ensures that when hazard feeds are unchanged, zero KV writes occur. Daily writes remain under 75/day (well below Cloudflare's 1,000 writes/day free quota).
-* **Updating the Codebase**: Pull updates with `git pull`, run `npm run build:ui` to bundle `web/src/` and sync `server/src/ui.js` when UI files change, run `npm run verify` to check UI sync in non-mutating mode (`node scripts/sync-ui.mjs --check`) and validate audits and tests, commit any changes, then deploy with `npm run deploy` (or `docker compose up -d --build`).
+* **Updating the Codebase**: Pull updates with `git pull`, run `npm run build:ui`build:ui` whenever frontend, design-token, or pipeline explorer sources change to regenerate and sync assets (`web/style.css` tokens, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/`, `web/pipeline_explorer.html`, and sync `server/src/ui.js` when UI files change, run `npm run verify` to check UI sync in non-mutating mode (`node scripts/sync-ui.mjs --check`) and validate audits and `server/src/ui-fonts.js`), run `npm run verify` to check generated assets non-mutatingly (`scripts/sync-ui.mjs --check`) alongside lint, audits, and tests, commit any changes, then deploy with `npm run deploy` (or `docker compose up -d --build`).
 
 ---
 

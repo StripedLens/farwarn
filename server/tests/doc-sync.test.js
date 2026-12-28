@@ -133,7 +133,10 @@ export function validateDocInventories({
     errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected client/test/ file count of ${clientCount}`);
   }
 
-  // 3. docs/FRONTEND_ARCHITECTURE.md and web/README.md web/tests/ counts and listings
+  // 3. docs/FRONTEND_ARCHITECTURE.md and web/README.md web/tests/ and total Node.js suite counts and listings
+  if (!new RegExp(`all\\s+${totalNodeCount}\\s+Node\\.js\\s+test\\s+suites`).test(frontendDoc)) {
+    errors.push(`docs/FRONTEND_ARCHITECTURE.md: expected total Node.js test suite count of ${totalNodeCount}`);
+  }
   if (!new RegExp(`all\\s+${webCount}\\s+Node-native frontend test suites`).test(frontendDoc)) {
     errors.push(`docs/FRONTEND_ARCHITECTURE.md: expected web/tests/ suite count of ${webCount}`);
   }
@@ -141,6 +144,9 @@ export function validateDocInventories({
     if (!frontendDoc.includes(`web/tests/${testFile}`)) {
       errors.push(`docs/FRONTEND_ARCHITECTURE.md: missing web/tests/${testFile} (expected all ${webCount} suites)`);
     }
+  }
+  if (webReadme && !new RegExp(`\\b${totalNodeCount}\\s+Node\\.js\\s+(?:test\\s+)?suites\\b`).test(webReadme)) {
+    errors.push(`web/README.md: expected total Node.js test suite count of ${totalNodeCount}`);
   }
   if (!new RegExp(`all\\s+${webCount}\\s+Node-native\\s+web/tests/\\s+suites`).test(webReadme)) {
     errors.push(`web/README.md: expected web/tests/ suite count of ${webCount}`);
@@ -181,10 +187,13 @@ export function validateDocInventories({
     }
   }
 
-  // 6. Reject stale hardcoded 2.44.0 MCP version string across docs
+  // 6. Reject stale hardcoded 2.44.0 MCP version string and removed flyout-basemap references across docs
   for (const [relPath, content] of Object.entries(docs)) {
     if (/\b2\.44\.0\b/.test(content)) {
       errors.push(`Stale hardcoded MCP version "2.44.0" found in ${relPath}`);
+    }
+    if (/\bflyout-basemap\b/i.test(content)) {
+      errors.push(`Removed "flyout-basemap" reference found in ${relPath}`);
     }
   }
 
@@ -923,6 +932,18 @@ const BANNED_FRONTEND_DOC_PATTERNS = Object.freeze([
   {
     label: "unconditional sourcemap claim (IIFE, ES2022, sourcemap)",
     regex: /IIFE,\s*ES2022,\s*sourcemap\b/i
+  },
+  {
+    label: "removed flyout-basemap popover",
+    regex: /\bflyout-basemap\b/i
+  },
+  {
+    label: "brittle shifted main.js line citation (L292-L298)",
+    regex: /\bL292\s*[–-]\s*L?298\b/i
+  },
+  {
+    label: "brittle shifted nav.js line citation (L421-L439)",
+    regex: /\bL421\s*[–-]\s*L?439\b/i
   }
 ]);
 
@@ -1002,10 +1023,20 @@ export function validateFrontendDocs({
     }
   }
 
-  // 5. Key frontend contracts: unusedInMain dead-bridge check and apiRequest acceptedStatuses
+  // 5. Key frontend contracts: unusedInMain dead-bridge check, apiRequest acceptedStatuses, design-token codegen, and Coastal Tides layer
   for (const token of ["unusedInMain", "acceptedStatuses"]) {
     if (!new RegExp(`\\b${token}\\b`).test(frontendArchDoc)) {
       errors.push(`Missing frontend contract "${token}" in ${archFile}`);
+    }
+  }
+  for (const requiredRef of ["generate-tokens.mjs", "shared/design-tokens.json", "GET /api/map/tides"]) {
+    if (!String(frontendArchDoc || "").includes(requiredRef)) {
+      errors.push(`Missing frontend contract "${requiredRef}" in ${archFile}`);
+    }
+  }
+  for (const requiredRef of ["generate-tokens.mjs", "shared/design-tokens.json"]) {
+    if (!String(webReadmeDoc || "").includes(requiredRef)) {
+      errors.push(`Missing frontend contract "${requiredRef}" in ${webReadmeFile}`);
     }
   }
 
@@ -2047,6 +2078,47 @@ test("Doc-Sync (Negative): reintroducing stale window.* counts, line ranges, or 
   );
 });
 
+test("Doc-Sync (Negative): missing token codegen/tides contracts or reintroducing flyout-basemap and brittle line citations fails clearly", () => {
+  const docs = loadRepoDocs();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"));
+  const uiExports = extractUiExports(fs.readFileSync(path.join(REPO_ROOT, "scripts", "sync-ui.mjs"), "utf8"));
+
+  const mutatedArch =
+    docs["docs/FRONTEND_ARCHITECTURE.md"]
+      .replaceAll("generate-tokens.mjs", "removed-token-script.mjs")
+      .replaceAll("shared/design-tokens.json", "removed-tokens.json")
+      .replaceAll("GET /api/map/tides", "GET /api/map/removed") +
+    "\nSee `web/src/main.js` (`L292-L298`), `web/src/core/nav.js` (`L421-L439`), and `flyout-basemap`.\n";
+
+  const errors = validateFrontendDocs({
+    frontendArchDoc: mutatedArch,
+    webReadmeDoc: docs["web/README.md"].replaceAll("generate-tokens.mjs", "removed-token-script.mjs"),
+    readmeDoc: docs["README.md"],
+    webTestFiles,
+    uiExports
+  });
+
+  for (const expectedFragment of [
+    "generate-tokens.mjs",
+    "shared/design-tokens.json",
+    "GET /api/map/tides",
+    "removed flyout-basemap popover",
+    "brittle shifted main.js line citation (L292-L298)",
+    "brittle shifted nav.js line citation (L421-L439)"
+  ]) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes(expectedFragment)),
+      `Expected error naming docs/FRONTEND_ARCHITECTURE.md and "${expectedFragment}", got: ${errors.join("; ")}`
+    );
+  }
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md") && e.includes("generate-tokens.mjs")),
+    `Expected error naming web/README.md and generate-tokens.mjs, got: ${errors.join("; ")}`
+  );
+});
+
 test("Doc-Sync: SCHEDULED_FEED_CADENCES and MAP_ONLY_PROVIDERS align with DEFAULT_CONFIG.feeds", () => {
   const expectedEnabled = buildExpectedScheduledFeedMap(DEFAULT_CONFIG.feeds);
   const cadenceKeys = Object.keys(SCHEDULED_FEED_CADENCES).sort();
@@ -2548,6 +2620,29 @@ test("Doc-Sync (Negative): drifted inventory counts or stale 2.44.0 MCP version 
   assert.ok(
     errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("2.44.0")),
     `Expected stale MCP version 2.44.0 error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes(String(expectedTotal))),
+    `Expected docs/FRONTEND_ARCHITECTURE.md error with total count ${expectedTotal}, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md") && e.includes(String(expectedTotal))),
+    `Expected web/README.md error with total count ${expectedTotal}, got: ${errors.join("; ")}`
+  );
+
+  const flyoutErrors = validateDocInventories({
+    docs: {
+      ...docs,
+      "docs/SYSTEM_SPECIFICATION.md": `${docs["docs/SYSTEM_SPECIFICATION.md"]}\nUses \`flyout-basemap\`.\n`
+    },
+    serverTestFiles,
+    webTestFiles,
+    clientTestFiles,
+    scriptFiles
+  });
+  assert.ok(
+    flyoutErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("flyout-basemap")),
+    `Expected docs/SYSTEM_SPECIFICATION.md flyout-basemap error, got: ${flyoutErrors.join("; ")}`
   );
 });
 
