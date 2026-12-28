@@ -89,7 +89,7 @@ Located at [`server/src/auth/gate.js`](../server/src/auth/gate.js).
 * **User (`user`, In-App)**: Read-write tenant-scoped workspace access (managing their own facilities, groups, preferences, and registered devices isolated by `ownerUid`) alongside the live command map and active alert feed. Legacy `viewer` and `operator` role values are normalized to `user`.
 
 ### User Registration & Access Policies
-Administrators can toggle the registration policy directly in **System Settings**:
+Administrators can toggle the registration policy directly in the **Users** tab (**User Registration & Access Gate Policy**, also linked from **Settings > Feed Endpoints**):
 1. **Invite-Only (`invite_only`, Default - Recommended)**: Only pre-approved email addresses can sign in. Uninvited attempts are rejected with an informative banner without writing any unverified accounts to database storage.
 2. **Domain Allowlist (`domain_whitelist`)**: Restricts registration to specific organizational email domains (e.g. `noaa.gov, weather.gov, company.com`). Authorized domain users enter the pending queue; unauthorized domains are blocked immediately.
 3. **Open Registration (`open`)**: Anyone can register into the `pending_approval` queue. Zero access to facilities or hazard telemetry is granted until an admin approves the account.
@@ -200,44 +200,47 @@ Located in [`client/`](../client/) (source in [`client/lib/`](../client/lib/)). 
 
 ## 7. Complete Application Lifetime & Operational Guide
 
+For step-by-step operator instructions across every Web Command Center control, see the [Web Command Center User Guide](WEB_USER_GUIDE.md).
+
 ### 1. Installation & Initial Configuration
 1. Clone the repository and install root dependencies: `npm install`.
 2. Run the interactive installer: `npm run setup` (or configure `.env` and run `docker compose up -d --build`).
 3. Access your web dashboard URL (e.g. `https://your-worker.workers.dev` or `http://localhost:8787`).
 
 ### 2. First-Time Bootstrap Admin Login
-1. On the login screen, click **Team Sign-In** and sign in using the email set in `BOOTSTRAP_ADMIN_EMAIL`.
+1. On the login screen, open the **Team Sign-In** tab, click **Continue with Google**, and sign in using the email set in `BOOTSTRAP_ADMIN_EMAIL`.
 2. The server recognizes the bootstrap email and instantly promotes the user to **Administrator**.
-3. All admin navigation tabs (**Users & Groups**, **Safety Ops**, **System Settings**) become accessible.
-*(Alternative: Use the **Admin API Key** tab to log in directly using your master `ADMIN_API_KEY`).*
+3. All five navigation tabs (**Map**, **Locations**, **Users**, **History**, **Settings**) are available, including admin-only panels in **Users** and the **Feed Endpoints** / **Dispatchers** screens inside **Settings**.
+*(Alternative: Switch to the **Admin API Key** tab to log in directly using your master `ADMIN_API_KEY`).*
 
 ### 3. User Management & Onboarding
-* **Inviting New Team Members**: In **Users & Groups > Pre-Approved Email Invites**, enter the user's email and select their role (`User` or `Admin`). When the user signs in with a configured OAuth provider (Google, Microsoft, Apple, GitHub, or Facebook), they are auto-approved immediately.
-* **Reviewing Pending Registrations**: If using Domain Allowlist or Open registration, pending accounts appear under **Pending User Approvals**. Click **Approve User** or **Approve Admin**.
-* **Offboarding**: Under **Authorized Team Directory**, click **Deactivate** (or **Revoke Access**) to instantly disable an account.
+* **Configuring Registration Policy**: In **Users > User Registration & Access Gate Policy**, select `Invite-Only`, `Domain Allowlist`, or `Open Registration` and click **Update Access Policy**.
+* **Inviting New Team Members**: In **Users > Pre-Approved Email Invites (Allowlist)**, enter one or more email addresses and select a role (`User (Standard)` or `Administrator`). Invited users are approved immediately on their first sign-in.
+* **Reviewing Pending Registrations & Offboarding**: In **Users > User Directory & Active Accounts**, approve pending accounts (**Approve User** / **Approve Admin**) or deactivate departing staff to revoke access immediately.
 
 ### 4. Facility Directory & Hierarchy Setup
-* **Adding Facilities**: In **Safety Ops > Facility Directory**, manually add facilities with latitude, longitude, and assigned group, or use **Bulk CSV Import** to upload your complete location inventory.
-* **Organizing Groups**: In **Users & Groups > Facility Group Hierarchy**, construct nested regional groups up to 20 levels deep (e.g. `Global > Americas > East Coast > Carolinas > Charleston District`). The engine prevents circular links with automated cycle detection.
+* **Organizing Groups**: In **Locations > Hierarchical Alert Groups**, click **Add Group** to build nested regional groups up to 20 levels deep (e.g. `Global > Americas > East Coast > Carolinas > Charleston District`), or click **Edit Hierarchy** to drag-and-drop folders in batch mode. Automated cycle detection prevents circular links.
+* **Adding Facilities**: In **Locations > Registered Facility Directory**, click **Add Facility** to enter a facility with address auto-suggest or coordinates, use **Edit Grid** for inline batch edits, or click **CSV Template** and **Import CSV** to upload your facility inventory. Click **Resolve & Enrich Codes** to populate missing NWS zone and county codes.
 
-### 5. Multi-Hazard Sensitivity Settings
-In **System Settings**, configure operational thresholds:
-* **Earthquakes**: Adjust minimum magnitude (default `2.8`) and GMPE shaking radius ceiling.
-* **Wildfires**: Set standard buffer (default `5.0 mi`) and high-risk fire weather expansion distance (default `15.0 mi`).
-* **Tropical Cyclones**: Toggle Atlantic, Eastern Pacific, and Central Pacific basin tracking, enable threat-only filtering (`filterThreatOnly`), and configure proximity buffer distance (`bufferMiles`, default `25.0 mi`).
-* **SPC Severe Storms**: Set minimum convective risk level (Marginal, Slight, Enhanced, Moderate, High).
-* **Outbound Channels**: Toggle FCM Push, Telegram, WhatsApp, Signal, and Email.
-* **Email Gateway**: Choose any built-in provider (**Amazon SES**, **SMTP**, **Resend**, **SendGrid**, or **Postmark**), provide sender address and default recipients, and click **Send Test Email** to verify delivery.
+### 5. Multi-Hazard Sensitivity & Outbound Gateway Settings
+The **Settings** tab provides a four-screen workflow (**Alerts**, **Dispatch**, **Feed Endpoints**, **Dispatchers**)—see [Settings View in the Web Command Center User Guide](WEB_USER_GUIDE.md#6-settings-view-4-screen-configuration--drills):
+* **Personal Alerts (`Settings > Alerts`)**: Choose a posture preset (`High-Alert (24/7)`, `Balanced`, `Critical Only`), assign urgency levels (`Critical`, `Urgent`, `Standard`, `Subtle`, `Off`), configure Quiet Hours, Snooze, and All-Clear notices, and tune per-feed sensitivity thresholds (USGS earthquake magnitude/radius, NIFC wildfire standard `5.0 mi` / Red Flag `15.0 mi` buffers, NHC tropical proximity buffer, SPC/WPC convective risk levels).
+* **Personal Dispatch (`Settings > Dispatch`)**: Inspect connected Flutter mobile/desktop devices, test push delivery, and route urgency levels to personal Email, Telegram, WhatsApp, or Signal destinations.
+* **Global Feed Endpoints (`Settings > Feed Endpoints`, Admin)**: Enable/disable scheduled alerting feeds, set the NWS compliance email, manage the write-only AirNow API key, and run per-feed live tests.
+* **Global Dispatchers (`Settings > Dispatchers`, Admin)**: Configure Push (FCM v1), Email (**Amazon SES**, **SMTP**, **Resend**, **SendGrid**, or **Postmark**), Telegram, WhatsApp, and Signal gateways with write-only secret storage, and click **Send Test** on each gateway to verify delivery.
 
-### 6. Emergency Drills & Testing
-Under **Safety Ops > Emergency Drill & Test Dispatcher**:
-* Choose a simulated scenario (`Tornado Warning Drill`, `Hurricane 5-Day Cone Notice`, `Wildfire Proximity Alert`, `All Clear Notice`, or `Custom Scenario`).
-* Click **⚡ Dispatch Test Alert Now** to trigger an end-to-end notification drill across all enabled channels.
+### 6. Simulated Alert Drills & Testing
+Under **Settings > Dispatchers > Simulated Alert Drills**:
+* Click **Launch Drill** and confirm the **Dispatch Emergency Drill** dialog.
+* Mission Control sends a clearly labeled `custom` scenario drill (`⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness`) via `POST /api/admin/drill` across all enabled notification channels.
+* For custom scenario payloads or automated testing, use `POST /api/admin/drill` or the `trigger_emergency_drill` MCP tool (see [AI Agent & MCP Guide](AI_AGENT_API_GUIDE.md)).
 
-### 7. Daily Operations & SitRep Sharing
-* Monitor the **Command Map** for live threat statuses (Green = Nominal, Red = Threat Detected), active radar/ADS-B flight layers, and interactive pipeline diagnostics at `/pipeline` ([`docs/pipeline_explorer.html`](pipeline_explorer.html)).
-* In **Tropical Radar**, view active storm tracks, forecast cones of uncertainty, and NHC disturbance polygons.
-* Click **📋 Copy SitRep** at any time to copy a clean operational summary for Slack, Teams, or leadership briefings.
+### 7. Daily Operations, Airspace/Tropical Monitoring & SitRep Sharing
+* In the **Map** tab, monitor facility status pins and triage alerts in the **Active Hazard Feed** using scope pills (**All Threats**, **Inland**, **Marine & Tropical**), search, severity chips (**Critical**, **Urgent**, **Standard**, **Notice**), tracked facility filtering, and **Recent All-Clear Resolutions**.
+* Open **Tropical Track Options** (`flyout-tropical`) in the map layer dock to toggle active NHC tropical tracks, **Spaghetti Models** (ATCF ensemble tracks), and **Past Track Positions** with a configurable history window.
+* Enable the **Flights** layer to filter live ADS-B aircraft using wildcard chips (`callsign`, `reg`, `hex`, `squawk`, `type`, `airline`, `any`), `OR`/`AND` matching, and quick status pills (**Emergency**, **Military**, **Airborne**, **Ground**).
+* Click **Copy SitRep** in the Active Hazard Feed header to copy a formatted summary for Slack, Teams, or leadership briefings (Administrators can open the split menu `▾` and click **Email SitRep**).
+* Review the last 7 days of dispatches and resolved alerts in the **History** tab, and inspect interactive pipeline diagnostics at `/pipeline` ([`docs/pipeline_explorer.html`](pipeline_explorer.html)).
 
 ### 8. Maintenance, Updates & Cloudflare Free-Tier Safety
 * **Zero Maintenance Worker**: Feed ingestion runs automatically every 5 minutes via Cloudflare cron triggers.

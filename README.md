@@ -145,6 +145,7 @@ For full per-file specifications, schemas, and environment variable matrices, se
 
 | Guide | Purpose |
 | :--- | :--- |
+| [Web Command Center User Guide](docs/WEB_USER_GUIDE.md) | Task-focused operator guide for all 5 web tabs (`Map`, `Locations`, `Users`, `History`, `Settings`), hazard triage, SitRep, ADS-B flights, tropical tracks & drills |
 | [Setup & Credentials Guide](docs/SETUP_AND_CREDENTIALS.md) | Required & optional API keys, Cloudflare/Firebase/Email setup, `npm run setup` walkthrough |
 | [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md) | All 15 feeds & physics models, 20-level rollup, dispatch, RBAC, Docker/Node/Cloudflare/Flutter ops & testing |
 | [Roadmap & Backlog](docs/ROADMAP.md) | Shipped capabilities summary and unbuilt future candidate backlog |
