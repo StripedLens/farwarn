@@ -875,7 +875,7 @@ Region Alerts runs as a single shared instance supporting strictly two roles (`a
 1. **Ownership & Mandatory Group Membership (`server/src/users.js`):**
    * Every facility must belong to a non-root operational group (`default:<uid>` auto-provisioned as `"My Locations"` under the user's hidden master root `root:<uid>`).
    * Standard `user` accounts create, edit, and view only their own facilities and groups (`ownerUid === user.uid`), without seeing `root:<uid>`.
-   * `admin` accounts view and manage all users' facilities and groups, and see every user's `root:<uid>` node at top level in the Locations tree.
+   * `admin` accounts have cross-tenant read visibility over all users' facilities and groups (seeing every user's `root:<uid>` node at top level in the Locations tree) and can edit or delete only their own facilities and groups; cross-user facility and group mutations require `system_admin` (`ADMIN_API_KEY`, `isSysAdmin: true`) and return HTTP `403` for non-sysadmin callers.
 2. **Independent Per-User Tree Silencing (`prefs.silencedGroupIds`):**
    * Silencing or un-silencing a group affects **only the signed-in user** (neither Admins nor other Users can silence groups on someone else's behalf).
    * Silencing parent `G` cascades downward to all descendants; un-silencing subgroup `C` cascades upward along its ancestors up to `root:<uid>` while preserving silence on sibling branches (`computeToggledSilencedGroups`).
