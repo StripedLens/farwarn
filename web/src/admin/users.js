@@ -2,7 +2,7 @@
 // Admin user directory, invites, and role access approvals.
 
 import { state } from "../core/state.js";
-import { escapeHtml, showToast, showConfirmDialog, formatUserStatusLabel } from "../core/utils.js";
+import { escapeHtml, showToast, showConfirmDialog, formatUserStatusLabel, setControlBusy } from "../core/utils.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
 
@@ -29,25 +29,6 @@ export function parseInviteEmails(rawInput) {
   return {
     valid: Array.from(validSet),
     invalid
-  };
-}
-
-function setControlBusy(control, busyLabel) {
-  if (!control) return () => {};
-  const isSelect = String(control.tagName || "").toUpperCase() === "SELECT";
-  const prevDisabled = Boolean(control.disabled);
-  const prevText = isSelect ? null : control.textContent;
-  control.disabled = true;
-  control.setAttribute?.("aria-busy", "true");
-  if (!isSelect && busyLabel) {
-    control.textContent = busyLabel;
-  }
-  return () => {
-    control.disabled = prevDisabled;
-    control.removeAttribute?.("aria-busy");
-    if (!isSelect && prevText !== null) {
-      control.textContent = prevText;
-    }
   };
 }
 
