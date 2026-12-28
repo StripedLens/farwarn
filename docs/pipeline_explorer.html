@@ -1279,7 +1279,7 @@
       </div>
 
       <div class="sidebar-section">
-        <span class="badge-live">12 ALERT FEEDS + 4 MAP LAYERS</span>
+        <span class="badge-live">11 ALERT FEEDS + 5 MAP LAYERS</span>
         <span class="badge-user-control"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>USER INPUTS &amp; TOGGLES INDICATED</span></span>
       </div>
 
@@ -1406,13 +1406,13 @@
         dispatch: "🗺️ MAP LAYER: Live USGS River Height Gauges (ft)",
         desc: "On-demand browsable USGS stream gauge height markers with direct hydrograph links. Strictly map-only." },
 
-      { id: "e_tides", col: 0, row: 4, type: "endpoint", isUserControlled: true, label: "CO-OPS Coastal Tides", sub: "tidesandcurrents.noaa.gov", color: "#3b82f6",
-        userHelp: "User Settings: Master Toggle (feeds.tides.enabled), Minimum Tide Stage (tides.minStage: 'minor' | 'moderate' | 'major'), Storm Surge Threshold (tides.surgeThresholdFt: 6.5ft), and Search Radius (tides.maxRadiusMiles: 20mi).",
-        source: "NOAA CO-OPS water levels API (nearest 8 stations, bounded concurrency 4, fetchWithTimeout)",
-        spatial: "Coastal maritime radius around up to 8 nearest reporting tide stations (maxRadiusMiles: 20mi)",
-        rules: "tides.minStage ('minor'), tides.surgeThresholdFt (6.5), tides.maxRadiusMiles (20)",
-        dispatch: "🚨 HAZARD ALERT: Coastal Flood / Surge (MLLW +2.4 ft)",
-        desc: "Ocean tide gauges, storm surge anomaly residuals, and astronomical high tide inundation." },
+      { id: "e_tides", col: 0, row: 4, type: "endpoint", isUserControlled: false, label: "CO-OPS Coastal Tides (Map Only)", sub: "/api/map/tides (On-Demand)", color: "#64748b",
+        userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches user alerts. Queries NOAA CO-OPS coastal water level stations in viewport (datum=MLLW, 5m cache).",
+        source: "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter + mdapi stations.json?type=waterlevels (5m in-memory cache)",
+        spatial: "On-demand Leaflet viewport bBox (/api/map/tides, max 24 stations, datum=MLLW)",
+        rules: "Map-Only Layer (no cron polling, no alert dispatch)",
+        dispatch: "🗺️ MAP LAYER: Live NOAA CO-OPS Coastal Water Levels (MLLW ft)",
+        desc: "On-demand browsable NOAA CO-OPS coastal water level stations displaying real-time MLLW elevation in feet. Strictly map-only." },
 
       { id: "e_spc", col: 0, row: 5, type: "endpoint", isUserControlled: true, label: "SPC Convective", sub: "spc.noaa.gov/products", color: "#3b82f6",
         userHelp: "User Settings: Master Toggle (feeds.spc.enabled), Minimum Convective Risk Threshold (spc.minRiskLevel: 1=Marginal, 2=Slight, 3=Enhanced, 4=Moderate, 5=High), and Spatial Buffer (spc.bufferMiles: 5.0mi).",
@@ -1525,9 +1525,9 @@
         rules: "config.disabledAlertTypes.<provider>",
         desc: "Collision-safe exact matching (Wind Advisory vs Lake Wind; Flood vs Flash Flood; High Surf Advisory vs Warning; exact SPS keys; 12 IPAWS codes)." },
 
-      { id: "f_thresh", col: 2, row: 6, type: "filter", isUserControlled: true, label: "Threshold & Severity", sub: "minRisk, minStage, minAqi", color: "#06b6d4",
-        userHelp: "User Settings: Dropdowns and sliders defining the minimum threshold required to trigger an alert (spc.minRiskLevel, tides.minStage, airnow.minAqi, usgs.minMagnitude, and feedStaleThresholdMinutes: 20 min default upstream outage alert threshold).",
-        rules: "spc.minRiskLevel, tides.minStage, airnow.minAqi, usgs.minMagnitude, feedStaleThresholdMinutes (20m)",
+      { id: "f_thresh", col: 2, row: 6, type: "filter", isUserControlled: true, label: "Threshold & Severity", sub: "minRisk, minAqi, minMag", color: "#06b6d4",
+        userHelp: "User Settings: Dropdowns and sliders defining the minimum threshold required to trigger an alert (spc.minRiskLevel, airnow.minAqi, usgs.minMagnitude, and feedStaleThresholdMinutes: 20 min default upstream outage alert threshold).",
+        rules: "spc.minRiskLevel, airnow.minAqi, usgs.minMagnitude, feedStaleThresholdMinutes (20m)",
         desc: "Enforces per-user minimum severity thresholds after union ingestion." },
 
       { id: "f_silence", col: 2, row: 8, type: "filter", isUserControlled: true, label: "Ownership & Tree Silence", sub: "silencedGroupIds (per user)", color: "#06b6d4",
@@ -1586,7 +1586,6 @@
       { from: "e_nifc", to: "p_poly" },
       { from: "e_usgs", to: "p_radial" },
       { from: "e_usgs", to: "p_grid" },
-      { from: "e_tides", to: "p_radial" },
       { from: "e_gdelt", to: "p_radial" },
       { from: "e_airnow", to: "p_radial" },
       { from: "e_ipaws", to: "p_grid" },

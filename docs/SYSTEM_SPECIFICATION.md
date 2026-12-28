@@ -50,7 +50,7 @@ This section details every external account, credential, and API used by the sys
 | **EPA AirNow AQI** | EPA / AirNow | Free ($0) | **Yes (Free API Key)** | `https://www.airnowapi.org/aq/observation/latLong/current/?format=application/json&API_KEY={KEY}` |
 | **USGS River Gauges** *(Map Only)* | USGS Water Services (NWIS) | Free ($0) | **No** | `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox={W,S,E,N}&parameterCd=00065&siteStatus=active` (On-demand `/api/map/rivers`) |
 | **NOAA Space Weather** | Space Weather Prediction Center | Free ($0) | **No** | `https://services.swpc.noaa.gov/products/alerts.json` |
-| **NOAA CO-OPS Tides** | Center for Operational Oceanographic Products | Free ($0) | **No** | `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` |
+| **NOAA CO-OPS Tides** *(Map Only)* | Center for Operational Oceanographic Products | Free ($0) | **No** | `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` (On-demand `/api/map/tides`) |
 | **FEMA IPAWS-OPEN** | Federal Emergency Management Agency | Free ($0) | **No** | `https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries` |
 
 #### How to Obtain the Free EPA AirNow API Key:
@@ -172,7 +172,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | Key Name | Value Type | TTL | Purpose |
 | :--- | :--- | :--- | :--- |
 | `SYSTEM_CONFIG` | JSON Object | None (Permanent) | Legacy monolithic config fallback read during lazy migration into the 4 isolated settings slices. |
-| `SYSTEM_FEEDS` | JSON Object | None (Permanent) | Admin-only 12-feed inbound settings (`enabled`, NWS email, write-only API keys, outage threshold, auth policy). |
+| `SYSTEM_FEEDS` | JSON Object | None (Permanent) | Admin-only 11-feed inbound settings (`enabled`, NWS email, write-only API keys, outage threshold, auth policy). |
 | `SYSTEM_DISPATCHERS` | JSON Object | None (Permanent) | Admin-only outbound gateway settings (`push`, `email`, `telegram`, `whatsapp`, `signal`) with write-only credentials. |
 | `GROUPS` | JSON Array | None (Permanent) | Hierarchical group tree (`id`, `name`, `parentId`, `ownerUid`) supporting up to 20 levels. |
 | `FACILITY_REGISTRY` | JSON Array | None (Permanent) | Array of registered facilities with coordinates, `groupId`, and resolved geocode/zone tags (`POST /api/facilities` strips contact fields on write). |
@@ -312,10 +312,10 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 
 * **Screen 1 — My Alerts (`GET/PUT /api/me/alerts`, `USER_ALERTS:<uid>`):**
   * **Monitored Places & Rollup:** Configure per-group silencing (`silencedGroupIds`), shared external groups (`enabledExternalGroupIds`), per-place overrides (`placeOverrides`), and `displayRollup`.
-  * **12-Feed `HAZARD_CATALOG` & Sensitivity Thresholds:** Enable/disable individual scheduled alerting feeds (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `tides`, `ipaws`, `wpc`, `tsunami`, `gdelt`) and tune per-hazard thresholds:
+  * **11-Feed `HAZARD_CATALOG` & Sensitivity Thresholds:** Enable/disable individual scheduled alerting feeds (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `ipaws`, `wpc`, `tsunami`, `gdelt`) and tune per-hazard thresholds:
     * *Earthquakes (USGS GMPE):* Dynamic attenuation toggle, minimum magnitude (default `2.8`), and `earthquakes.maxRadiusMiles` (default `300 mi`; `calculateEarthquakeFeltRadius` enforces a 15-mile floor for $M \ge 3.0$, 5-mile floor for $2.5 \le M < 3.0$, and a **500-mile** hard ceiling cap).
     * *Wildfires (NIFC):* Standard proximity buffer (range `1.0`–`25.0 mi`, default `5.0 mi`, minimum `1.0 mi` floor) and high-risk Red Flag / Fire Weather escalation buffer (default `15.0 mi`).
-    * *Tropical Cyclones (NHC), SPC/WPC Outlooks, AirNow AQI, Coastal Tides, Space Weather, IPAWS, Tsunami, and GDELT:* Feed-specific thresholds, risk levels, and proximity buffers.
+    * *Tropical Cyclones (NHC), SPC/WPC Outlooks, AirNow AQI, Space Weather, IPAWS, Tsunami, and GDELT:* Feed-specific thresholds, risk levels, and proximity buffers.
   * **v2 Urgency Levels:** Assign every hazard type or preset to one of five urgency levels: `critical`, `urgent`, `standard`, `subtle`, or `off` (with bi-directional sync between `mobileAlertProfile.eventOverrides` and `disabledAlertTypes`).
   * **Quiet Hours & Snooze:** Configure `quietHours` (`enabled`, `startTime`, `endTime`, and `quietHours.bypassLevels`, default `["critical"]`) and temporary `snooze` (`untilIso`, `criticalBypass`).
   * **All-Clear Controls:** Configure `allClear` in either `uniform` mode (`defaultLevel`, default `"subtle"`) or `per_level` mode (`perLevel` overrides for `critical`, `urgent`, `standard`, and `subtle`) to deliver `"ALL-CLEAR"` / `"CANCELLED EARLY"` notices when hazards end.
@@ -324,7 +324,7 @@ Settings are partitioned across four focused screens backed by four isolated KV 
   * **Always-On Connected App (FCM):** Displays registered mobile/desktop devices (`devices`) linked via the Flutter app and OS notification health flags (server-managed; tokens are never blindly overwritten by contact saves).
   * **Personal Outbound Destinations:** Configure personal destinations (`email`, `telegram`, `whatsapp`, `signal`), select per-channel urgency-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`), and send per-channel verification tests.
 * **Screen 3 — Feed Endpoints (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `SYSTEM_FEEDS`):**
-  * Toggle any of the **12 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
+  * Toggle any of the **11 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
   * **Write-Only Secret Redaction:** The EPA AirNow API key is write-only; `GET` responses never return raw keys and instead return `{ configured: boolean, source: "env" | "saved" | null }`.
 * **Screen 4 — Dispatchers (Admin, `GET/PUT /api/admin/dispatchers`, `POST /api/admin/dispatchers/:channel/test`, `SYSTEM_DISPATCHERS`):**
   * Configure global outbound providers: Always-On FCM v1 push relay (`push`), Email (`ses`, `smtp`, `resend`, `sendgrid`, `postmark`), Telegram, WhatsApp Cloud API, and Signal REST Gateway.
@@ -371,11 +371,11 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 
 ### 4.1 Parallel Interval-Gated Ingestion Orchestration
 
-The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`](../server/src/index.js)) loads configuration, facilities, groups, user registry, `HAZARD_TELEMETRY`, and `HAZARD_DISPATCH_STATE` in parallel, computes the union ingestion configuration across approved users (`computeUnionIngestionConfig`), and executes all **12 active scheduled alert feeds** concurrently via `Promise.allSettled`:
+The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`](../server/src/index.js)) loads configuration, facilities, groups, user registry, `HAZARD_TELEMETRY`, and `HAZARD_DISPATCH_STATE` in parallel, computes the union ingestion configuration across approved users (`computeUnionIngestionConfig`), and executes all **11 active scheduled alert feeds** concurrently via `Promise.allSettled`:
 
 * **Enable & Interval Gating (`isFeedEnabled`, `isFeedDue`, `runFeedIfDue`):** Each feed checks `config.feeds[key].enabled !== false` and compares `Date.now() - initialFeedState[key].lastSuccessTime` against `(intervalMins * 60 * 1000) - 30000` (a 30-second jitter margin). Feeds with `intervalMinutes <= 5` (`nws`, `usgs`, `ipaws`) or invocations with `event?.forcePoll` run every cycle; skipped feeds return `{ skippedInterval: true }` or `{ skippedDisabled: true }`.
 * **Stale Alert Retention (`retainUnexpiredForFeed`):** When a scheduled feed is skipped by interval or temporarily unreachable, unexpired alerts from `HAZARD_TELEMETRY` are retained (and tagged `feedStale: true` on upstream failure) so coverage never flickers.
-* **Map-Only Exclusion:** On-demand map-only layers (`rivers`, `ndbc`, `iem`, `thermalHotspots`) and live ADS-B aircraft queries (`flights`) are **never** polled inside `scheduled()`.
+* **Map-Only Exclusion:** On-demand map-only layers (`rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots` — 5 map-only layers) and live ADS-B aircraft queries (`flights`) are **never** polled inside `scheduled()`.
 
 ```javascript
 // Simplified summary of server/src/index.js scheduled(event, env, ctx)
@@ -395,7 +395,7 @@ const runFeedIfDue = (key, fn) => {
   return fn();
 };
 
-const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, tideRes, ipawsRes, wpcRes, tsunamiRes, gdeltRes] =
+const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes, gdeltRes] =
   await Promise.allSettled([
     runFeedIfDue("nws", () => fetchNwsActiveAlerts(env, config, facilities)),
     runFeedIfDue("usgs", () => fetchUsgsEarthquakes(config, facilities)),
@@ -404,7 +404,6 @@ const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, tideRes, ipaw
     runFeedIfDue("spc", () => fetchSpcOutlooks(config, facilities)),
     runFeedIfDue("airnow", () => fetchAirNowAqi(env, config, facilities)),
     runFeedIfDue("space", () => fetchSpaceWeather(config)),
-    runFeedIfDue("tides", () => fetchCoOpsTides(config, facilities)),
     runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
     runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
     runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities)),
@@ -421,7 +420,7 @@ Regardless of whether an alert originates from CAP XML, GeoJSON REST, or proprie
 ```typescript
 interface NormalizedHazardAlert {
   id: string;                     // Deterministic unique identifier: `${feed}:${externalId}`
-  source: string;                 // Source feed tag: 'nws' | 'usgs' | 'nhc' | 'nifc' | 'spc' | 'airnow' | 'space' | 'tides' | 'ipaws' | 'wpc' | 'tsunami' | 'gdelt'
+  source: string;                 // Source feed tag: 'nws' | 'usgs' | 'nhc' | 'nifc' | 'spc' | 'airnow' | 'space' | 'ipaws' | 'wpc' | 'tsunami' | 'gdelt'
   event: string;                  // Canonical alert event name (e.g. 'Tornado Warning', 'M 5.8 Earthquake')
   severity: string;               // Normalized severity: 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown'
   headline?: string;              // High-level operational summary (1–2 sentences)
@@ -869,29 +868,19 @@ interface NormalizedHazardAlert {
 
 ---
 
-#### Feed 9: NOAA CO-OPS Tides & Coastal Currents (Tide Watch)
-* **Ingestion Source:** `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` (station discovery via `mdapi/prod/webapi/stations.json?type=waterlevels`, up to 8 nearest stations within `20` miles)
-* **Format:** REST JSON
-* **Frequency:** Evaluated every 15 minutes
-* **Inundation Thresholds:** Queries `datum=MLLW` (English feet) and compares water level against `station.floodLevelFt || config.tides.surgeThresholdFt || 6.5`. Because all core and dynamic stations define a truthy `floodLevelFt`, `config.tides.surgeThresholdFt` acts only as a fallback when a station omits `floodLevelFt`. Stages trigger at `minor` ($\ge 0\text{ ft}$ above threshold), `moderate` ($\ge 1.0\text{ ft}$), and `major` ($\ge 2.0\text{ ft}$).
-
-##### Supported Coastal Inundation Categories:
-1. `Astronomical King Tide` — Highest seasonal astronomical tide without atmospheric storm surge.
-2. `Minor Coastal Inundation` — Water level $\ge 1.0\text{ ft}$ above MHHW (flooding of coastal roadways and parking lots).
-3. `Moderate Coastal Inundation` — Water level $\ge 2.0\text{ ft}$ above MHHW (widespread coastal road closures and low-lying structural ingress).
-4. `Major Coastal Inundation / Storm Surge` — Water level $\ge 3.0\text{ ft}$ above MHHW (severe coastal destruction, seawall breaches, mandatory evacuations).
-5. `Tsunami / Harbor Seiche Anomaly` — Abrupt water displacement exceeding $1.0\text{ ft}$ in under 15 minutes.
+#### Feed 9: NOAA CO-OPS Coastal Tides (Map-Only On-Demand Layer)
+* **Ingestion Source:** `GET /api/map/tides?bbox=w,s,e,n` → `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` (24h-cached station discovery via `mdapi/prod/webapi/stations.json?type=waterlevels`, up to `24` stations per viewport)
+* **Format:** REST JSON → GeoJSON `FeatureCollection` (`mapOnly: true`)
+* **Execution Mode:** On-demand viewport query only (5-minute per-station in-memory cache; **never polled by cron and never dispatches alerts**).
+* **Datum & Units:** Queries `product=water_level`, `datum=MLLW`, `units=english` (feet).
 
 ##### NOAA CO-OPS Attached Data Fields:
 * `stationId` — 7-digit NOAA station number (e.g. `"8665530"` Charleston Harbor, SC).
 * `stationName` — Coastal harbor / pier name.
 * `latitude` / `longitude` — Sensor geographic location.
-* `datum` — Vertical reference datum (`"MHHW"`, `"NAVD88"`, `"MLLW"`).
+* `datum` — Vertical reference datum (`"MLLW"`).
 * `timestamp` — UTC observation timestamp.
-* `waterLevel` — Measured real-time water elevation in feet.
-* `predictedTide` — Astronomically calculated harmonic tide elevation in feet.
-* `surgeResidual` — Meteorological storm surge anomaly: $\text{waterLevel} - \text{predictedTide}$.
-* `inundationStatus` — Severity classification: `"Nominal"`, `"Minor"`, `"Moderate"`, or `"Major"`.
+* `waterLevelFt` — Measured real-time water elevation in feet (MLLW).
 
 ---
 

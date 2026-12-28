@@ -262,5 +262,10 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "theamazingaustin/NWS-Mission-Control-Alerts",
   "view and manage all users' facilities and groups",
   "regionalerts://auth-callback",
-  "iOS 13+"
+  "iOS 13+",
+  "fetchCoOpsTides",
+  "tides.minStage",
+  "tides.surgeThresholdFt",
+  "tides.maxRadiusMiles",
+  "feeds.tides.enabled"
 ]);

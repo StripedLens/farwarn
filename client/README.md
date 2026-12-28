@@ -141,7 +141,7 @@ flutter test
 - `startup_performance_test.dart`: Parallel local startup ordering, post-frame push/permission deferral, `PushService` concurrency/timeout hardening, and non-blocking cold-launch OAuth handling.
 - `sync_status_test.dart`: Live vs. cached offline fallback banners, feed health propagation, and retry states.
 - `theme_and_settings_tokens_test.dart`: Design token parity with generated `AppThemeTokens`, dark `TextTheme` completeness, and `SettingsScreen` typography rendering.
-- `unified_4screen_settings_test.dart`: Unified 4-Screen Settings models (`QuietHoursConfig`, `AllClearConfig`, `UserContactsSettings`, `SecretStatus`, 12-feed `AlertingFeedSpec`).
+- `unified_4screen_settings_test.dart`: Unified 4-Screen Settings models (`QuietHoursConfig`, `AllClearConfig`, `UserContactsSettings`, `SecretStatus`, 11-feed `AlertingFeedSpec`).
 
 ---
 
