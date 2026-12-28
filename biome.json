@@ -42,7 +42,7 @@
         "useOptionalChain": "off"
       },
       "style": {
-        "useTemplate": "off"
+        "useTemplate": "warn"
       }
     }
   }

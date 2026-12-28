@@ -372,6 +372,7 @@ void main() {
         'fontFamily',
         'elevation',
         'z',
+        'minTouchTarget',
       ];
 
       final files = <File>[

@@ -584,11 +584,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 12),
-                                  const Text(
+                                  Text(
                                     'Zero facilities are currently synced. Retry catalog sync or continue to the workspace to add your first location.',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: MissionControlTheme.textMuted,
+                                      color: palette.textMuted,
                                     ),
                                   ),
                                   const SizedBox(height: 14),
@@ -596,9 +596,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     icon: const Icon(Icons.arrow_forward),
                                     label: const Text('CONTINUE TO WORKSPACE'),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                          MissionControlTheme.accentBlue,
-                                      foregroundColor: AppThemeTokens.textWhite,
+                                      backgroundColor: palette.accentBlue,
+                                      foregroundColor: palette.onAccent,
                                       padding: const EdgeInsets.symmetric(
                                           vertical: 14),
                                     ),
