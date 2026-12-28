@@ -1493,7 +1493,6 @@ test("worker.scheduled: partial cancellation dispatches CANCELLED EARLY for cont
   await storage.put(
     "SYSTEM_CONFIG",
     JSON.stringify({
-      quietHours: { enabled: false },
       feeds: {
         nws: { enabled: true },
         usgs: { enabled: false },
