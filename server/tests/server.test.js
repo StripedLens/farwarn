@@ -21089,6 +21089,66 @@ test("Mobile release endpoints: /api/mobile/download is removed and /api/mobile/
   }
 });
 
+test("Mobile release endpoint: /api/mobile/version defaults to StripedLens/farwarn when GITHUB_REPO is unset", async () => {
+  const mem = new MemoryStorageAdapter();
+  const ctx = { waitUntil: () => {} };
+  const origFetch = globalThis.fetch;
+  const fetchCalls = [];
+
+  globalThis.fetch = async (url, init = {}) => {
+    fetchCalls.push({ url: String(url), headers: init?.headers || {} });
+    if (String(url) === "https://api.github.com/repos/StripedLens/farwarn/releases/latest") {
+      return new Response(
+        JSON.stringify({
+          tag_name: "v2.1.5",
+          name: "Release v2.1.5",
+          body: "Default repo release notes",
+          published_at: "2026-10-25T12:00:00Z",
+          assets: [
+            {
+              id: 123456,
+              name: "farwarn-v2.1.5.apk",
+              browser_download_url: "https://github.com/StripedLens/farwarn/releases/download/v2.1.5/farwarn-v2.1.5.apk"
+            }
+          ]
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        }
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  };
+
+  try {
+    const envWithoutGithubRepo = {
+      HAZARD_STORAGE: mem,
+      ADMIN_API_KEY: "test_admin_key_mobile_default"
+    };
+
+    const versionRes = await worker.fetch(
+      new Request("https://alerts.example.org/api/mobile/version"),
+      envWithoutGithubRepo,
+      ctx
+    );
+    assert.equal(versionRes.status, 200);
+    const versionBody = await versionRes.json();
+    assert.equal(versionBody.version, "2.1.5");
+    assert.equal(
+      versionBody.downloadUrl,
+      "https://github.com/StripedLens/farwarn/releases/download/v2.1.5/farwarn-v2.1.5.apk"
+    );
+    assert.equal(versionBody.releaseNotes, "Default repo release notes");
+    assert.equal(versionBody.publishedAt, "2026-10-25T12:00:00Z");
+
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(fetchCalls[0].url, "https://api.github.com/repos/StripedLens/farwarn/releases/latest");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("Hazard catalog plain-language guides cover all 11 feeds, 41 sub-events, thresholds, and soundCatalog", async () => {
   assert.equal(HAZARD_CATALOG.length, 11);
 
