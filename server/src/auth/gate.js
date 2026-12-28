@@ -335,7 +335,7 @@ export const AUTH_ERROR_MESSAGES = Object.freeze({
   mobileSessionInvalid:
     "Your mobile sign-in session is missing or expired. Please start sign-in again from the FarWarn app.",
   mobileGoogleNotConfigured:
-    "Google sign-in is not configured on this server. Contact your administrator or sign in with an administrator key.",
+    "Team sign-in is not configured on this server. Contact your administrator or sign in with an administrator key.",
   mobileHandshakeFailed: "Sign-in could not be completed. Please return to the app and sign in again.",
   mobileCodeInFlight: "This sign-in attempt is already being completed. Please wait a moment or try signing in again.",
   mobileCodeUsedOrInvalid:

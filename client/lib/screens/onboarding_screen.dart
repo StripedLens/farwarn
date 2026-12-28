@@ -224,7 +224,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() {
       _isBusy = true;
       _isError = false;
-      _statusMessage = 'Opening Google Sign-In...';
+      _statusMessage = 'Opening Team Sign-In...';
     });
 
     final signInFn =
@@ -239,7 +239,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _isError = true;
         _statusMessage = (msg != null && msg.isNotEmpty)
             ? msg
-            : 'Could not open browser for Google Sign-In.';
+            : 'Could not open browser for Team Sign-In.';
       });
     } else {
       setState(() {
@@ -590,7 +590,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'Zero facilities are currently synced. Retry catalog sync or continue to the workspace to add your first location.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: MissionControlTheme.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  ElevatedButton.icon(
+                                    icon: const Icon(Icons.arrow_forward),
+                                    label: const Text('CONTINUE TO WORKSPACE'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor:
+                                          MissionControlTheme.accentBlue,
+                                      foregroundColor: AppThemeTokens.textWhite,
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 14),
+                                    ),
+                                    onPressed:
+                                        _isBusy ? null : _completeOnboarding,
+                                  ),
+                                  const SizedBox(height: 10),
                                   ElevatedButton.icon(
                                     icon: _isBusy
                                         ? const SizedBox(
@@ -649,7 +671,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         : const Icon(Icons.login),
                                     label: Text(_isBusy
                                         ? 'CONNECTING...'
-                                        : 'SIGN IN WITH GOOGLE'),
+                                        : 'SIGN IN WITH TEAM ACCOUNT'),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppThemeTokens.textWhite,
                                       foregroundColor: AppThemeTokens.bgDark,
@@ -663,8 +685,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   const SizedBox(height: 8),
                                   Text(
                                     _googleAuthEnabled
-                                        ? 'Uses your authorized Google account and automatically syncs your facility catalog.'
-                                        : 'Google Sign-In is not configured on this server. Use an administrator key or sign-in token below.',
+                                        ? 'Uses your authorized team account (Google, Microsoft, Apple, GitHub, or Facebook) and automatically syncs your facility catalog.'
+                                        : 'Team Sign-In is not configured on this server. Use an administrator key or sign-in token below.',
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
                                         fontSize: 12,

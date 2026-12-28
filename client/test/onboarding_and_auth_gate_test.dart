@@ -173,10 +173,10 @@ void main() {
     });
 
     test(
-        'shouldShowOnboardingOnStartup returns true when auth token is saved but zero facilities are cached',
+        'shouldShowOnboardingOnStartup returns false when auth token is saved even with zero facilities cached',
         () async {
       await ApiService.setAuthToken('admin-secret-token');
-      expect(await shouldShowOnboardingOnStartup(), isTrue);
+      expect(await shouldShowOnboardingOnStartup(), isFalse);
     });
 
     test(
@@ -312,7 +312,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Sign-in is locked until server URL is verified
-      expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
+      expect(find.text('SIGN IN WITH TEAM ACCOUNT'), findsNothing);
 
       await tester.enterText(find.widgetWithText(TextField, 'Server URL'),
           'https://weather.example.com');
@@ -320,8 +320,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('SERVER VERIFIED'), findsOneWidget);
-      await tester.ensureVisible(find.text('SIGN IN WITH GOOGLE'));
-      await tester.tap(find.text('SIGN IN WITH GOOGLE'));
+      await tester.ensureVisible(find.text('SIGN IN WITH TEAM ACCOUNT'));
+      await tester.tap(find.text('SIGN IN WITH TEAM ACCOUNT'));
       await tester.pump();
       expect(signInCalled, isTrue);
       expect(completed, isFalse);

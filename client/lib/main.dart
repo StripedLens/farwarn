@@ -34,6 +34,13 @@ import 'theme.dart';
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<bool> shouldShowOnboardingOnStartup() async {
+  if (AuthService.instance.currentUser != null) return false;
+
+  try {
+    final token = await ApiService.getAuthToken();
+    if (token.trim().isNotEmpty) return false;
+  } catch (_) {}
+
   try {
     final facilityCount = await DatabaseService.instance.getFacilityCount();
     if (facilityCount > 0) return false;
