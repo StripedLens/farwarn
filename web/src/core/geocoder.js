@@ -631,19 +631,6 @@ export async function geocodeAddressWithFallbacks(query, options = {}) {
   return null;
 }
 
-export function configureGeocoder(opts = {}) {
-  if (typeof opts.cacheMaxSize === "number" && opts.cacheMaxSize >= 0) {
-    cacheMaxSize = opts.cacheMaxSize;
-    while (geocodeCache.size > cacheMaxSize) {
-      const oldestKey = geocodeCache.keys().next().value;
-      geocodeCache.delete(oldestKey);
-    }
-  }
-  if (typeof opts.nominatimMinIntervalMs === "number" && opts.nominatimMinIntervalMs >= 0) {
-    nominatimMinIntervalMs = opts.nominatimMinIntervalMs;
-  }
-}
-
 export function resetGeocoderState(opts = {}) {
   for (const entry of inFlightRequests.values()) {
     try {

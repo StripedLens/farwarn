@@ -2754,34 +2754,6 @@ export function initMap() {
 
 const boundMapContainers = new WeakSet();
 
-export function bindLayerDockDelegation(container) {
-  if (!container || boundMapContainers.has(container) || typeof container.addEventListener !== "function") return;
-  boundMapContainers.add(container);
-
-  container.addEventListener("change", (e) => {
-    const input = e.target?.closest?.('[data-action="toggle-map-alert-type"]');
-    if (!input || !container.contains(input)) return;
-    toggleMapAlertType(input.dataset.provider, input.dataset.alertType, input.checked);
-  });
-
-  container.addEventListener("click", (e) => {
-    const option = e.target?.closest?.('[data-action="select-basemap"]');
-    if (!option || !container.contains(option)) return;
-    selectBasemap(option.dataset.basemap);
-  });
-}
-
-export function bindBasemapPopoverDelegation(pop) {
-  if (!pop || boundMapContainers.has(pop) || typeof pop.addEventListener !== "function") return;
-  boundMapContainers.add(pop);
-
-  pop.addEventListener("click", (e) => {
-    const option = e.target?.closest?.('[data-action="select-basemap"]');
-    if (!option || !pop.contains(option)) return;
-    selectBasemap(option.dataset.basemap);
-  });
-}
-
 export function bindPopupDelegation(popupEl) {
   if (!popupEl || boundMapContainers.has(popupEl) || typeof popupEl.addEventListener !== "function") return;
   boundMapContainers.add(popupEl);
