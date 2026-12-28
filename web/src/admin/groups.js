@@ -14,6 +14,7 @@ export { facilityMatchesGroup, resolveFacilityGroup };
 import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
 import { openModal, closeModal } from "../core/modal.js";
+import { renderIconButton } from "../core/a11yControls.js";
 
 export let isGroupEditMode = false;
 export let isGroupDirty = false;
@@ -1226,7 +1227,16 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                 `
                     : `
                 <div class="group-menu-container" style="position: relative; display: inline-block;">
-                  <button type="button" class="group-menu-btn" data-action="toggle-group-menu" data-group-id="${escapeHtml(g.id)}" aria-label="Actions for ${escapeHtml(g.name)}" title="Group Actions">⋮</button>
+                  ${renderIconButton({
+                    label: `Group actions for ${g.name}`,
+                    title: "Group Actions",
+                    className: "group-menu-btn",
+                    icon: "⋮",
+                    attrs: {
+                      "data-action": "toggle-group-menu",
+                      "data-group-id": g.id
+                    }
+                  })}
                   <div id="group-menu-${escapeHtml(g.id)}" class="group-menu-dropdown">
                     <button type="button" class="group-menu-item" data-action="open-add-group-modal" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">➕ Add Subgroup</button>
                     ${

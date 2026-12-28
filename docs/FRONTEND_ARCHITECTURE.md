@@ -7,7 +7,7 @@
 
 ## 1. Build & Inline Pipeline
 
-The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 13 lazy JavaScript chunks with zero external asset hops.
+The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 14 lazy JavaScript chunks with zero external asset hops.
 
 ```text
 shared/design-tokens.json
@@ -15,20 +15,20 @@ shared/design-tokens.json
         ▼  scripts/generate-tokens.mjs  (invoked by scripts/sync-ui.mjs: regenerates
         │                                CSS custom-property token block in web/style.css
         │                                and Dart constants in client/lib/design_tokens.g.dart)
-web/src/main.js (+ 43 ES modules)
+web/src/main.js (+ 44 ES modules)
         │
         ▼  scripts/build-ui.mjs  (esbuild: format: "esm", splitting: true,
         │                         chunkNames: "assets/[name]-[hash]", target: ["es2022"],
         │                         minify: true, banner.js; sourcemaps opt-in via
         │                         DEBUG_SOURCEMAPS=1|true|yes, deletes stale
         │                         web/app.js.map & web/assets/*.js.map when disabled)
-   web/app.js  +  13 lazy chunks in web/assets/*.js
+   web/app.js  +  14 lazy chunks in web/assets/*.js
         │
         ▼  scripts/sync-ui.mjs   (runs generate-tokens.mjs; runs build-ui.mjs; minifies
         │                         web/index.html via minifyHtml() and web/style.css via
         │                         esbuild.transform; syncs docs/pipeline_explorer.html ->
         │                         web/pipeline_explorer.html; inlines HTML, CSS, web/app.js,
-        │                         13 web/assets/*.js chunks into UI_JS_CHUNKS, and
+        │                         14 web/assets/*.js chunks into UI_JS_CHUNKS, and
         │                         docs/pipeline_explorer.html + computes SHA-256 ETags;
         │                         also syncs web/fonts/*.woff2 -> server/src/ui-fonts.js)
  server/src/ui.js  (9 exports: HTML_PAGE, CSS_PAGE, JS_PAGE, UI_JS_CHUNKS,
@@ -40,17 +40,17 @@ web/src/main.js (+ 43 ES modules)
 
 | Command | Script | What It Does |
 | :--- | :--- | :--- |
-| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) to regenerate the design-token block in [`web/style.css`](../web/style.css) and [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart) from [`shared/design-tokens.json`](../shared/design-tokens.json); runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`, `target: ["es2022"]`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 13 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/index.html` via `minifyHtml()` (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` blocks verbatim), minifies `web/style.css` via `esbuild.transform`, copies [`docs/pipeline_explorer.html`](pipeline_explorer.html) to [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), computes SHA-256 strong ETags, writes [`server/src/ui.js`](../server/src/ui.js) with 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`), and inlines `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js). |
+| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) to regenerate the design-token block in [`web/style.css`](../web/style.css) and [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart) from [`shared/design-tokens.json`](../shared/design-tokens.json); runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`, `target: ["es2022"]`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 14 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/index.html` via `minifyHtml()` (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` blocks verbatim), minifies `web/style.css` via `esbuild.transform`, copies [`docs/pipeline_explorer.html`](pipeline_explorer.html) to [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), computes SHA-256 strong ETags, writes [`server/src/ui.js`](../server/src/ui.js) with 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`), and inlines `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js). |
 | `npm run check:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) `--check` | Non-mutating parity check verifying that `web/style.css` tokens, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js` are all in sync without modifying disk files. |
-| `npm test` | [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) | Runs all 47 Node.js test suites: 14 server/doc-sync/audit-script suites in `server/tests/` and all 33 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
-| `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Non-mutating verification pipeline: Biome strict lint & format checks (`runBiomeChecks`) → non-mutating `scripts/sync-ui.mjs --check` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → [`audit-outbound-fetch.mjs`](../scripts/audit-outbound-fetch.mjs) → [`audit-workflow-timeouts.mjs`](../scripts/audit-workflow-timeouts.mjs) → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → [`check-client-version.mjs`](../scripts/check-client-version.mjs) → repository hygiene & secret scan (`runHygieneAudit`) → GitHub ruleset template validation (`validateRulesetTemplates`) → [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) (all 47 Node.js test suites) → optional local `graft/` graph rebuild on demand when `graft` CLI is installed (gitignored, not checked into git). |
+| `npm test` | [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) | Runs all 48 Node.js test suites: 14 server/doc-sync/audit-script suites in `server/tests/` and all 34 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
+| `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Non-mutating verification pipeline: Biome strict lint & format checks (`runBiomeChecks`) → non-mutating `scripts/sync-ui.mjs --check` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-a11y-labels.mjs` → `audit-css.mjs` → [`audit-outbound-fetch.mjs`](../scripts/audit-outbound-fetch.mjs) → [`audit-workflow-timeouts.mjs`](../scripts/audit-workflow-timeouts.mjs) → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → [`check-client-version.mjs`](../scripts/check-client-version.mjs) → repository hygiene & secret scan (`runHygieneAudit`) → GitHub ruleset template validation (`validateRulesetTemplates`) → [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) (all 48 Node.js test suites) → optional local `graft/` graph rebuild on demand when `graft` CLI is installed (gitignored, not checked into git). |
 | `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
 
 > **Generated-file guards:** Both [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) (`banner.js` on `web/app.js` and `web/assets/*.js`) and [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) (header on `server/src/ui.js` and `server/src/ui-fonts.js`) emit plain JavaScript do-not-edit warning banners so sourcemaps and JSON-stringified inlining remain valid. Likewise, [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) delimits the generated CSS custom-property block in [`web/style.css`](../web/style.css) with `/* BEGIN GENERATED DESIGN TOKENS ... */` and `/* END GENERATED DESIGN TOKENS */` — **do not hand-edit generated token blocks in `web/style.css`**; edit [`shared/design-tokens.json`](../shared/design-tokens.json) instead. Whenever you edit files in `shared/design-tokens.json`, `web/`, or `docs/pipeline_explorer.html`, run `npm run build:ui` and commit the regenerated outputs alongside your source changes.
 
 ---
 
-## 2. Module Layout (`web/src/`, 43 ES Modules)
+## 2. Module Layout (`web/src/`, 44 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -61,10 +61,11 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 18 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 19 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
+| [`web/src/core/a11yControls.js`](../web/src/core/a11yControls.js) | Shared accessible UI control builders (`renderSwitchToggle`, `renderIconButton`) enforcing non-empty programmatic `aria-label` attributes and `aria-hidden="true"` on decorative glyphs and slider tracks. |
 | [`web/src/core/alert_tiers.js`](../web/src/core/alert_tiers.js) | Shared operational alert tier taxonomy (`ALERT_TIERS`, `ALERT_TIER_ORDER`, `resolveAlertTier`, `getAlertTierInfo`) mapping CAP severities (`extreme`, `severe`, `moderate`, `minor`) to unified `Critical`, `Urgent`, `Standard`, and `Notice` labels across sidebar cards, detail modals, delivery history, and settings. |
 | [`web/src/core/state.js`](../web/src/core/state.js) | Central plain-object reactive `state` store (auth token/user, facilities, groups, alerts, map instance, layer groups, flight/radar state, dock mode) and `getDefaultLayerDockMode()`. |
 | [`web/src/core/api.js`](../web/src/core/api.js) | Centralized HTTP client: `ApiError`, `parseErrorResponse`, `formatApiError`, and `apiRequest`. |
@@ -280,6 +281,7 @@ Frontend logic is verified directly in **Node.js 26 (`node:test` + `node:assert/
 
 | Test Suite | Coverage |
 | :--- | :--- |
+| [`web/tests/a11y_controls.test.js`](../web/tests/a11y_controls.test.js) | Shared accessible control helpers (`renderSwitchToggle`, `renderIconButton`), shared dialog label binding (`dialogs.js`), `.s4-qh-track` graphic role, and static accessibility label audit gate (`scripts/audit-a11y-labels.mjs`). |
 | [`web/tests/admin_groups_tree.test.js`](../web/tests/admin_groups_tree.test.js) | Collapsible folder tree with nested locations, staged facility save diffing, group/user collapse toggles, and scaling regression checks in `web/src/admin/groups.js`. |
 | [`web/tests/admin_users.test.js`](../web/tests/admin_users.test.js) | Multi-email invite parsing and inline feedback, inline role selectors, signed-in admin self-session lockouts, and in-flight busy states in `web/src/admin/users.js`. |
 | [`web/tests/api_request.test.js`](../web/tests/api_request.test.js) | Centralized `apiRequest` client: `acceptedStatuses` (`304`, `401`, `403`), default `ApiError` throwing and diagnostic logging, `auth`/`logErrors` flags, and custom headers in `web/src/core/api.js`. |

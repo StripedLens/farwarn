@@ -5,6 +5,7 @@ import { state } from "../core/state.js";
 import { escapeHtml, showToast, haversineDistance } from "../core/utils.js";
 import { ApiError, apiRequest } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
+import { renderSwitchToggle, renderIconButton } from "../core/a11yControls.js";
 import { registerFlightsModule } from "../core/lazy.js";
 import { isLayerActive } from "../map/map.js";
 import { reportMapLayerError, clearMapLayerError } from "../map/resilience.js";
@@ -1361,7 +1362,7 @@ export function updateFlightPanelUI() {
   const currentZoom = state.mapInstance ? state.mapInstance.getZoom() : 8;
   const isZoomPast8 = currentZoom < 8;
   const filtered = getFilteredAndSortedFlights();
-  const spinStyle = fState.loading ? 'style="animation: spin 1s linear infinite; display: inline-block;"' : "";
+  const spinInlineStyle = fState.loading ? "animation: spin 1s linear infinite; display: inline-block;" : "";
 
   if (fState.boxCollapsed) {
     panel.innerHTML = `
@@ -1371,9 +1372,14 @@ export function updateFlightPanelUI() {
           <span>✈️ LIVE FLIGHTS (${filtered.length}/${fState.rawCount})</span>
         </button>
         <div class="flight-panel-actions">
-          <button type="button" class="btn-flight-action" data-click-action="fetchLiveFlights" title="Refresh Flights">
-            <span ${spinStyle}>🔄</span>
-          </button>
+          ${renderIconButton({
+            label: "Refresh flights",
+            title: "Refresh Flights",
+            className: "btn-flight-action",
+            icon: "🔄",
+            iconStyle: spinInlineStyle,
+            attrs: { "data-click-action": "fetchLiveFlights" }
+          })}
           <button type="button" class="btn-flight-action" data-click-action="toggleFlightBoxCollapse" title="Expand Flights Panel">▾ Expand</button>
         </div>
       </div>
@@ -1554,21 +1560,44 @@ export function updateFlightPanelUI() {
         </span>
       </button>
       <div class="flight-panel-actions">
-        <button type="button" class="btn-flight-action" data-click-action="fetchLiveFlights" title="Refresh Now">
-          <span class="flight-refresh-spin" ${spinStyle}>🔄</span>
-        </button>
+        ${renderIconButton({
+          label: "Refresh flights",
+          title: "Refresh Now",
+          className: "btn-flight-action",
+          icon: "🔄",
+          iconClassName: "flight-refresh-spin",
+          iconStyle: spinInlineStyle,
+          attrs: { "data-click-action": "fetchLiveFlights" }
+        })}
         <button type="button" class="btn-flight-action ${fState.autoRefresh ? "active" : ""}" id="btn-flight-refresh-toggle" data-click-action="toggleFlightAutoRefresh" title="Toggle 10s Auto-Refresh">
           ⏱️ 10s
         </button>
-        <button type="button" class="btn-flight-action ${fState.settingsOpen ? "active" : ""}" id="btn-flight-settings-toggle" data-click-action="toggleFlightSettingsTray" title="Flight Options & Coverage Radius">
-          ⚙️
-        </button>
-        <button type="button" class="btn-flight-action" data-click-action="toggleFlightBoxCollapse" title="Minimize Panel">
-          ➖
-        </button>
-        <button type="button" class="btn-flight-action" data-click-action="toggleMapLayer" data-action-arg="flights" data-action-arg2="false" title="Disable Flights Layer">
-          ✕
-        </button>
+        ${renderIconButton({
+          id: "btn-flight-settings-toggle",
+          label: "Flight options and coverage radius",
+          title: "Flight Options & Coverage Radius",
+          className: `btn-flight-action ${fState.settingsOpen ? "active" : ""}`.trim(),
+          icon: "⚙️",
+          attrs: { "data-click-action": "toggleFlightSettingsTray" }
+        })}
+        ${renderIconButton({
+          label: "Minimize flights panel",
+          title: "Minimize Panel",
+          className: "btn-flight-action",
+          icon: "➖",
+          attrs: { "data-click-action": "toggleFlightBoxCollapse" }
+        })}
+        ${renderIconButton({
+          label: "Disable flights layer",
+          title: "Disable Flights Layer",
+          className: "btn-flight-action",
+          icon: "✕",
+          attrs: {
+            "data-click-action": "toggleMapLayer",
+            "data-action-arg": "flights",
+            "data-action-arg2": "false"
+          }
+        })}
       </div>
     </div>
 
@@ -1599,7 +1628,7 @@ export function updateFlightPanelUI() {
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-slate-light);">Coverage Radius:</span>
             <span id="flight-panel-radius-badge" class="panel-badge" style="background: rgba(56, 189, 248, 0.15); color: var(--accent-cyan);">${fState.radiusNm} NM</span>
           </div>
-          <input type="range" id="flight-panel-radius-slider" min="25" max="250" step="25" value="${fState.radiusNm}" data-input-action="setFlightRadius" class="mini-slider" style="width: 100%; accent-color: var(--accent-cyan);">
+          <input type="range" id="flight-panel-radius-slider" aria-label="Flight coverage radius" min="25" max="250" step="25" value="${fState.radiusNm}" data-input-action="setFlightRadius" class="mini-slider" style="width: 100%; accent-color: var(--accent-cyan);">
           <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
             <span>25 NM (Local)</span>
             <span>150 NM (Standard)</span>
@@ -1608,10 +1637,12 @@ export function updateFlightPanelUI() {
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06);">
           <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">Auto-Refresh Airspace (10s):</span>
-          <label class="switch-toggle">
-            <input type="checkbox" id="chk-flight-panel-refresh" ${fState.autoRefresh ? "checked" : ""} data-change-action="toggleFlightAutoRefreshChecked">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "chk-flight-panel-refresh",
+            label: "Auto-refresh airspace every 10 seconds",
+            checked: Boolean(fState.autoRefresh),
+            attrs: { "data-change-action": "toggleFlightAutoRefreshChecked" }
+          })}
         </div>
       </div>
 
@@ -1621,7 +1652,7 @@ export function updateFlightPanelUI() {
 
       <div id="flight-search-section" style="display: ${fState.showAll ? "none" : "flex"}; flex-direction: column; gap: 8px;">
         <div class="flight-add-bar">
-          <select id="flight-field-input" class="flight-field-select">
+          <select id="flight-field-input" class="flight-field-select" aria-label="Flight search field">
             <option value="callsign">Flight / Callsign</option>
             <option value="any">Any Field / Text</option>
             <option value="reg">Tail / Reg</option>
@@ -1630,7 +1661,7 @@ export function updateFlightPanelUI() {
             <option value="hex">ICAO Hex</option>
             <option value="squawk">Squawk (e.g. 7700)</option>
           </select>
-          <input type="text" id="flight-multi-input" class="flight-search-input" placeholder="Search (supports * wildcard, e.g. AA*, *738*)..." data-keydown-action="flightMultiInputKeydown">
+          <input type="text" id="flight-multi-input" class="flight-search-input" aria-label="Search flights" placeholder="Search (supports * wildcard, e.g. AA*, *738*)..." data-keydown-action="flightMultiInputKeydown">
           <button type="button" class="btn-flight-add" data-click-action="addFlightFilterFromInput">+ Add</button>
         </div>
 
@@ -1644,10 +1675,10 @@ export function updateFlightPanelUI() {
 
         <div class="flight-controls-row">
           <div style="display: flex; flex: 1; gap: 4px;">
-            <input type="text" id="flight-text-filter-input" class="flight-search-input" placeholder="Filter any text (* wildcard supported)..." value="${escapeHtml(fState.textFilter)}" data-input-action="setFlightTextFilter" data-keydown-action="flightTextFilterKeydown">
+            <input type="text" id="flight-text-filter-input" class="flight-search-input" aria-label="Filter flights by text" placeholder="Filter any text (* wildcard supported)..." value="${escapeHtml(fState.textFilter)}" data-input-action="setFlightTextFilter" data-keydown-action="flightTextFilterKeydown">
             <button type="button" class="btn-flight-add" data-click-action="addFlightTextFilterAsChip" title="Add as active filter chip">+ Add</button>
           </div>
-          <select class="flight-sort-select" data-change-action="setFlightSort">
+          <select class="flight-sort-select" aria-label="Sort flights" data-change-action="setFlightSort">
             <option value="callsign" ${fState.sortBy === "callsign" ? "selected" : ""}>Sort: Callsign</option>
             <option value="alt_desc" ${fState.sortBy === "alt_desc" ? "selected" : ""}>Sort: Alt (High-Low)</option>
             <option value="alt_asc" ${fState.sortBy === "alt_asc" ? "selected" : ""}>Sort: Alt (Low-High)</option>

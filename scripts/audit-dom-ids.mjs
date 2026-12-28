@@ -19,6 +19,9 @@ for (const file of jsFiles) {
   for (const match of content.matchAll(/\.id\s*=(?!=)\s*["']([^"'${}]+)["']/g)) {
     dynamicIds.add(match[1]);
   }
+  for (const match of content.matchAll(/\bid\s*:\s*["']([^"'${}]+)["']/g)) {
+    dynamicIds.add(match[1]);
+  }
 }
 
 const allKnownIds = new Set([...htmlIds, ...dynamicIds]);
