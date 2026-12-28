@@ -1177,7 +1177,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                    : ""
                }>
             <div class="group-tree-row-header">
-              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <div class="group-tree-row-title">
                 ${
                   nameToggleAction
                     ? renderFolderToggle({
@@ -1205,7 +1205,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
 
               <div style="display: flex; align-items: center; gap: 8px;">
                 <button type="button"
-                        style="${silenceBtnStyle}"
+                        style="white-space: nowrap; ${silenceBtnStyle}"
                         data-action="toggle-group-silence"
                         data-group-id="${escapeHtml(g.id)}"
                         data-silence-next="${!isSilenced}"
@@ -1317,7 +1317,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
       <div class="locations-section-ungrouped">
         <div class="group-tree-row">
           <div class="group-tree-row-header">
-            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <div class="group-tree-row-title">
               ${renderFolderToggle({
                 action: "toggle-group-locations",
                 folderId: UNGROUPED_FOLDER_ID,

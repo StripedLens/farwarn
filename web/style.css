@@ -1932,7 +1932,7 @@ main {
 
 .alert-detail-actions .s4-btn-primary {
   background: var(--accent-blue);
-  color: var(--text-main);
+  color: #ffffff;
   border-color: var(--accent-blue);
 }
 
@@ -7022,10 +7022,20 @@ input[type="range"].mini-slider {
   justify-content: space-between;
   gap: 8px;
 }
+/* The arrow hangs in the padding, so wrapped text lines up under the name */
+.group-tree-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+  padding-left: 30px;
+}
 .group-tree-toggle,
 .group-tree-toggle-spacer {
   flex: 0 0 24px;
   width: 24px;
+  margin-left: -30px;
 }
 .group-tree-toggle {
   height: 24px;
@@ -7066,7 +7076,7 @@ input[type="range"].mini-slider {
   align-items: center;
   flex-wrap: wrap;
   gap: 2px 6px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 38px;
   font-size: 12px;
   border-radius: var(--radius-sm);
   background: inherit !important; /* Matches parent group background */
@@ -10208,18 +10218,26 @@ input[type="range"].mini-slider {
 
 /* The dot carries the level color, so a long list of pickers stays quiet */
 .s4-level-select {
-  --level-color: transparent;
   min-width: 118px;
 }
 .s4-level-select[class*="s4-lvl-"] {
   padding-left: 26px;
-  background-image: radial-gradient(circle at 13px 50%, var(--level-color) 4px, transparent 4.5px);
 }
-.s4-level-select.s4-lvl-critical { --level-color: var(--accent-red); }
-.s4-level-select.s4-lvl-urgent { --level-color: var(--urgency-high); }
-.s4-level-select.s4-lvl-standard { --level-color: var(--accent-yellow); }
-.s4-level-select.s4-lvl-subtle { --level-color: var(--urgency-subtle); }
-.s4-level-select.s4-lvl-off { --level-color: var(--urgency-off); }
+.s4-level-select.s4-lvl-critical {
+  background-image: radial-gradient(circle at 13px 50%, var(--accent-red) 4px, transparent 4.5px);
+}
+.s4-level-select.s4-lvl-urgent {
+  background-image: radial-gradient(circle at 13px 50%, var(--urgency-high) 4px, transparent 4.5px);
+}
+.s4-level-select.s4-lvl-standard {
+  background-image: radial-gradient(circle at 13px 50%, var(--accent-yellow) 4px, transparent 4.5px);
+}
+.s4-level-select.s4-lvl-subtle {
+  background-image: radial-gradient(circle at 13px 50%, var(--urgency-subtle) 4px, transparent 4.5px);
+}
+.s4-level-select.s4-lvl-off {
+  background-image: radial-gradient(circle at 13px 50%, var(--urgency-off) 4px, transparent 4.5px);
+}
 .s4-event-controls .s4-level-select { width: 172px; }
 
 .s4-textarea {
@@ -11214,7 +11232,7 @@ input[type="range"].mini-slider {
 
 .s4-btn-primary {
   background: var(--accent-blue);
-  color: var(--text-main);
+  color: #ffffff;
   border: 1px solid transparent;
 }
 
