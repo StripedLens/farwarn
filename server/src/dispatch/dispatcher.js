@@ -132,6 +132,36 @@ async function recordDispatchHistoryEntry(env, entry, historyOptions = {}) {
   }
 }
 
+function buildSuppressedFcmOutcome() {
+  return {
+    channel: "fcm",
+    success: false,
+    suppressed: true,
+    status: "suppressed",
+    reason: "Suppressed by active mobile alert profile (tier off)",
+    durationMs: 0
+  };
+}
+
+async function settleDispatchTasks(tasks, suppressedHistoryOutcomes = []) {
+  const settled = await Promise.allSettled(tasks);
+  const outcomes = settled.map((r) =>
+    r.status === "fulfilled" ? r.value.raw : { success: false, error: String(r.reason) }
+  );
+  const historyOutcomes = [
+    ...suppressedHistoryOutcomes,
+    ...settled.map((r) =>
+      r.status === "fulfilled" ? r.value.history : { success: false, status: "failed", error: String(r.reason) }
+    )
+  ];
+  return { outcomes, historyOutcomes };
+}
+
+async function finalizeDispatchHistory(env, entryParams, historyOptions = {}) {
+  const historyEntry = buildDispatchHistoryEntry(entryParams);
+  await recordDispatchHistoryEntry(env, historyEntry, historyOptions);
+}
+
 function dispatchFcmDevices(serviceAccount, devices, notification, dataTokens, tierRes, maxConcurrency = 5) {
   const configured = Number(maxConcurrency ?? 5);
   const limit = Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 5;
@@ -427,20 +457,31 @@ function resolveEnabledChatDispatchers(env, channels) {
   return dispatchers;
 }
 
+function createChatChunkDispatchTask(channel, send, chunks) {
+  return withTimedOutcome(async () => {
+    const sent = [];
+    for (const chunk of chunks) {
+      sent.push(await send(chunk));
+    }
+    return { channel, success: true, count: sent.length };
+  }, channel);
+}
+
 function createChatDispatchTasks(env, channels, textOrChunks) {
   const isBatch = Array.isArray(textOrChunks);
   return resolveEnabledChatDispatchers(env, channels).map(({ channel, send }) => {
     if (!isBatch) {
       return withTimedOutcome(() => send(textOrChunks), channel);
     }
-    return withTimedOutcome(async () => {
-      const sent = [];
-      for (const chunk of textOrChunks) {
-        sent.push(await send(chunk));
-      }
-      return { channel, success: true, count: sent.length };
-    }, channel);
+    return createChatChunkDispatchTask(channel, send, textOrChunks);
   });
+}
+
+function createEmailDispatchTask(env, config, emailPayload) {
+  return withTimedOutcome(
+    () => dispatchEmail(env, config, emailPayload).then(() => ({ channel: "email", success: true })),
+    "email"
+  );
 }
 
 function classifyBatchAlertItems(alertItems) {
@@ -739,14 +780,7 @@ export async function dispatchMultiChannel(env, config, dispatchPayload, history
         )
       );
     } else {
-      suppressedHistoryOutcomes.push({
-        channel: "fcm",
-        success: false,
-        suppressed: true,
-        status: "suppressed",
-        reason: "Suppressed by active mobile alert profile (tier off)",
-        durationMs: 0
-      });
+      suppressedHistoryOutcomes.push(buildSuppressedFcmOutcome());
     }
   }
 
@@ -789,32 +823,19 @@ export async function dispatchMultiChannel(env, config, dispatchPayload, history
   ) {
     const safeDeepLinkUrl = sanitizeHttpUrl(deepLinkUrl);
     tasks.push(
-      withTimedOutcome(
-        () =>
-          dispatchEmail(env, config, {
-            subject: title,
-            text: fullMessageText,
-            html: `<div style="font-family: sans-serif; max-width: 600px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 8px;">
+      createEmailDispatchTask(env, config, {
+        subject: title,
+        text: fullMessageText,
+        html: `<div style="font-family: sans-serif; max-width: 600px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 8px;">
           <h2 style="color: #dc2626; margin-top: 0;">${escapeHtml(title)}</h2>
           <pre style="white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 1.6; color: #1e293b;">${escapeHtml(effectiveSummary)}</pre>
           ${safeDeepLinkUrl ? `<p style="margin-top: 16px;"><a href="${escapeHtml(safeDeepLinkUrl)}" style="display: inline-block; background: #2563eb; color: #ffffff; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-weight: 600;">View Live Command Map</a></p>` : ""}
         </div>`
-          }).then(() => ({ channel: "email", success: true })),
-        "email"
-      )
+      })
     );
   }
 
-  const settled = await Promise.allSettled(tasks);
-  const outcomes = settled.map((r) =>
-    r.status === "fulfilled" ? r.value.raw : { success: false, error: String(r.reason) }
-  );
-  const historyOutcomes = [
-    ...suppressedHistoryOutcomes,
-    ...settled.map((r) =>
-      r.status === "fulfilled" ? r.value.history : { success: false, status: "failed", error: String(r.reason) }
-    )
-  ];
+  const { outcomes, historyOutcomes } = await settleDispatchTasks(tasks, suppressedHistoryOutcomes);
 
   const locationIds =
     historyOptions.locationIds ||
@@ -830,22 +851,24 @@ export async function dispatchMultiChannel(env, config, dispatchPayload, history
       dataTokens.facilityIds === "all"
   );
 
-  const historyEntry = buildDispatchHistoryEntry({
-    channelResults: historyOutcomes,
-    alertId: dataTokens.alertId || alertObj.id || "",
-    event: resolvedEvent,
-    severity: dataTokens.severity || alertObj.severity || "Moderate",
-    source: resolvedSource,
-    dispatchType: resolvedDispatchType,
-    locationIds,
-    locationNames: historyOptions.locationNames || facNamesList,
-    areaDesc: alertObj.areaDesc || historyOptions.areaDesc || "",
-    isEnterpriseWide,
-    scopeUid: historyOptions.scopeUid || null,
-    batchCount: 1
-  });
-
-  await recordDispatchHistoryEntry(env, historyEntry, historyOptions);
+  await finalizeDispatchHistory(
+    env,
+    {
+      channelResults: historyOutcomes,
+      alertId: dataTokens.alertId || alertObj.id || "",
+      event: resolvedEvent,
+      severity: dataTokens.severity || alertObj.severity || "Moderate",
+      source: resolvedSource,
+      dispatchType: resolvedDispatchType,
+      locationIds,
+      locationNames: historyOptions.locationNames || facNamesList,
+      areaDesc: alertObj.areaDesc || historyOptions.areaDesc || "",
+      isEnterpriseWide,
+      scopeUid: historyOptions.scopeUid || null,
+      batchCount: 1
+    },
+    historyOptions
+  );
   return outcomes;
 }
 
@@ -999,14 +1022,7 @@ export async function dispatchBatchMultiChannel(env, config, alertItems, deepLin
         )
       );
     } else {
-      suppressedHistoryOutcomes.push({
-        channel: "fcm",
-        success: false,
-        suppressed: true,
-        status: "suppressed",
-        reason: "Suppressed by active mobile alert profile (tier off)",
-        durationMs: 0
-      });
+      suppressedHistoryOutcomes.push(buildSuppressedFcmOutcome());
     }
   }
 
@@ -1026,15 +1042,7 @@ export async function dispatchBatchMultiChannel(env, config, alertItems, deepLin
     if (allowedItems.length === 0) continue;
     const channelChunks = buildTextChunks(allowedItems, deepLinkUrl, 3800, tz);
     if (channelChunks.length === 0) continue;
-    tasks.push(
-      withTimedOutcome(async () => {
-        const sent = [];
-        for (const chunk of channelChunks) {
-          sent.push(await send(chunk));
-        }
-        return { channel, success: true, count: sent.length };
-      }, channel)
-    );
+    tasks.push(createChatChunkDispatchTask(channel, send, channelChunks));
   }
 
   // 6. Pluggable Email Gateway (Single unified HTML digest for email-eligible batch items)
@@ -1090,28 +1098,15 @@ export async function dispatchBatchMultiChannel(env, config, alertItems, deepLin
     `;
 
     tasks.push(
-      withTimedOutcome(
-        () =>
-          dispatchEmail(env, config, {
-            subject: emailSubject,
-            text: emailChunks.join("\n\n---\n\n"),
-            html: emailHtml
-          }).then(() => ({ channel: "email", success: true })),
-        "email"
-      )
+      createEmailDispatchTask(env, config, {
+        subject: emailSubject,
+        text: emailChunks.join("\n\n---\n\n"),
+        html: emailHtml
+      })
     );
   }
 
-  const settled = await Promise.allSettled(tasks);
-  const outcomes = settled.map((r) =>
-    r.status === "fulfilled" ? r.value.raw : { success: false, error: String(r.reason) }
-  );
-  const historyOutcomes = [
-    ...suppressedHistoryOutcomes,
-    ...settled.map((r) =>
-      r.status === "fulfilled" ? r.value.history : { success: false, status: "failed", error: String(r.reason) }
-    )
-  ];
+  const { outcomes, historyOutcomes } = await settleDispatchTasks(tasks, suppressedHistoryOutcomes);
 
   const batchEventLabel =
     distinctEvents.length === 1
@@ -1123,21 +1118,23 @@ export async function dispatchBatchMultiChannel(env, config, alertItems, deepLin
   );
   const batchDispatchType = isAllClearOnly ? "all-clear" : primaryItem?.dispatchType || "new";
 
-  const historyEntry = buildDispatchHistoryEntry({
-    channelResults: historyOutcomes,
-    alertId: primaryItem?.alert?.id || "",
-    event: batchEventLabel,
-    severity: primaryItem?.alert?.severity || "Moderate",
-    source: resolveAlertSource(primaryItem?.alert, primaryItem?.alert?.source || primaryItem?.alert?.sourceFeed),
-    dispatchType: batchDispatchType,
-    locationIds: historyOptions.locationIds || allFacilityIds,
-    locationNames: historyOptions.locationNames || [],
-    areaDesc: primaryItem?.alert?.areaDesc || "",
-    isEnterpriseWide,
-    scopeUid: historyOptions.scopeUid || null,
-    batchCount: alertItems.length
-  });
-
-  await recordDispatchHistoryEntry(env, historyEntry, historyOptions);
+  await finalizeDispatchHistory(
+    env,
+    {
+      channelResults: historyOutcomes,
+      alertId: primaryItem?.alert?.id || "",
+      event: batchEventLabel,
+      severity: primaryItem?.alert?.severity || "Moderate",
+      source: resolveAlertSource(primaryItem?.alert, primaryItem?.alert?.source || primaryItem?.alert?.sourceFeed),
+      dispatchType: batchDispatchType,
+      locationIds: historyOptions.locationIds || allFacilityIds,
+      locationNames: historyOptions.locationNames || [],
+      areaDesc: primaryItem?.alert?.areaDesc || "",
+      isEnterpriseWide,
+      scopeUid: historyOptions.scopeUid || null,
+      batchCount: alertItems.length
+    },
+    historyOptions
+  );
   return outcomes;
 }
