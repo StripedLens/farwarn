@@ -2071,3 +2071,32 @@ test("CI/Workflow guardrails: release-android-apk.yml is tag-gated, reads pubspe
   assert.match(workflow, /^\s*run:\s*flutter test\s*$/m, "must preserve flutter test");
   assert.match(workflow, /actions\/attest-build-provenance@/, "must preserve build provenance attestation");
 });
+
+test("CI/Workflow guardrails: release-android-apk.yml verify job enforces Dart formatting and client version parity", () => {
+  const workflowPath = path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml");
+  const workflow = fs.readFileSync(workflowPath, "utf8");
+  const verifySectionMatch = workflow.match(/^\s{2}verify:\r?\n([\s\S]*?)^\s{2}build-and-sign:/m);
+  assert.ok(verifySectionMatch, "release-android-apk.yml must define a verify job before build-and-sign");
+  const verifyJob = verifySectionMatch[1];
+
+  assert.match(
+    verifyJob,
+    /uses:\s*actions\/setup-node@[0-9a-f]{40}\b[\s\S]*?node-version:\s*["']22["']/,
+    "verify job must set up Node.js 22 with a SHA-pinned actions/setup-node"
+  );
+  assert.doesNotMatch(
+    verifyJob,
+    /cache:\s*["']?npm["']?/,
+    "verify job should not enable npm caching for zero-dependency check-client-version.mjs"
+  );
+  assert.match(
+    verifyJob,
+    /working-directory:\s*\.\s*\r?\n\s*run:\s*node scripts\/check-client-version\.mjs\s*$/m,
+    "verify job must run node scripts/check-client-version.mjs from repository root (working-directory: .)"
+  );
+  assert.match(
+    verifyJob,
+    /^\s*run:\s*dart format --output=none --set-exit-if-changed lib test\s*$/m,
+    "verify job must run dart format --output=none --set-exit-if-changed lib test"
+  );
+});
