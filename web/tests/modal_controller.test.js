@@ -245,7 +245,7 @@ test("web/index.html: zero duplicate id attributes and valid dialog ARIA on ever
 
   // Check every .modal-overlay has role="dialog", aria-modal="true", and valid aria-labelledby
   const overlays = [...html.matchAll(/<div\b([^>]*class="[^"]*\bmodal-overlay\b[^"]*"[^>]*)>/g)];
-  assert.equal(overlays.length, 11, `Expected 11 .modal-overlay dialogs, found ${overlays.length}`);
+  assert.equal(overlays.length, 12, `Expected 12 .modal-overlay dialogs, found ${overlays.length}`);
 
   for (const match of overlays) {
     const attrs = match[1];
@@ -631,7 +631,9 @@ test("Semantic shell a11y: skip links, landmarks, per-view h1s, table scopes/cap
   assert.match(indexHtml, /<body>\s*<a href="#main-content" class="skip-link">Skip to main content<\/a>/);
   assert.match(indexHtml, /<main id="main-content" tabindex="-1">/);
   assert.match(pipelineHtml, /<body>\s*<a href="#viewport-container" class="skip-link">Skip to main content<\/a>/);
-  assert.match(pipelineHtml, /<main id="viewport-container" tabindex="-1">/);
+  // Settings sub-headings are h3s inside .s4-card, so their small size must outrank the ".s4-card h3" title style.
+  assert.match(styleCss, /\.s4-card \.s4-hazard-title,\s*\.s4-card \.s4-block-heading \{/);
+  assert.match(pipelineHtml, /<main id="viewport-container" tabindex="0" aria-label="[^"]+">/);
   assert.match(styleCss, /\.sr-only\s*\{/);
   assert.match(styleCss, /\.skip-link\s*\{/);
   assert.match(pipelineHtml, /\.sr-only\s*\{/);

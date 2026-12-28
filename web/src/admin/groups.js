@@ -150,7 +150,7 @@ export function toggleGroupEditMode() {
     if (banner) banner.style.display = "flex";
     if (actions) actions.style.display = "flex";
     if (editBtn) editBtn.style.display = "none";
-    showToast("Hierarchy Edit Mode activated. Drag-and-drop enabled.", "info");
+    showToast("Hierarchy Edit Mode activated. Drag-and-drop or Move buttons enabled.", "info");
   } else {
     clearAllDragState();
     if (card) card.classList.remove("groups-edit-mode-active");
@@ -829,6 +829,8 @@ export function bindGroupTreeDelegation(container) {
       openAddGroupModal(groupId, groupName);
     } else if (action === "open-add-facility-to-group") {
       openAddFacilityToGroup(groupId);
+    } else if (action === "open-move-hierarchy-modal") {
+      openMoveHierarchyModal(el.dataset.moveType, el.dataset.moveId, { triggerEl: el });
     } else if (action === "move-group-to-root") {
       moveGroupToRoot(groupId);
     } else if (action === "rename-group") {
@@ -1099,9 +1101,14 @@ export function renderGroupTreeHtml(groups, facilities = []) {
              style="margin-left: ${depth * TREE_INDENT_STEP_PX}px;"
              draggable="${canDragFac}"${dragAttrs}>
           <span class="group-tree-toggle-spacer" aria-hidden="true"></span>
-          ${canDragFac ? `<span class="group-tree-drag-handle">⠿</span>` : ""}
+          ${canDragFac ? `<span class="group-tree-drag-handle" aria-hidden="true">⠿</span>` : ""}
           <span>🏢 ${escapeHtml(f.name)}</span>
           <span class="facility-in-group-id">(${escapeHtml(f.id)})</span>
+          ${
+            canDragFac
+              ? `<button type="button" class="facility-move-btn" data-action="open-move-hierarchy-modal" data-move-type="facility" data-move-id="${escapeHtml(f.id)}" aria-label="Move ${escapeHtml(f.name)} to another group" title="Move ${escapeHtml(f.name)} to another group">Move</button>`
+              : ""
+          }
           ${isFacForeign ? `<span class="facility-in-group-note">🔒 Read-only</span>` : ""}
         </div>`;
       })
@@ -1219,7 +1226,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                 `
                     : `
                 <div class="group-menu-container" style="position: relative; display: inline-block;">
-                  <button type="button" class="group-menu-btn" data-action="toggle-group-menu" data-group-id="${escapeHtml(g.id)}" title="Group Actions">⋮</button>
+                  <button type="button" class="group-menu-btn" data-action="toggle-group-menu" data-group-id="${escapeHtml(g.id)}" aria-label="Actions for ${escapeHtml(g.name)}" title="Group Actions">⋮</button>
                   <div id="group-menu-${escapeHtml(g.id)}" class="group-menu-dropdown">
                     <button type="button" class="group-menu-item" data-action="open-add-group-modal" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">➕ Add Subgroup</button>
                     ${
@@ -1227,6 +1234,11 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                         ? ""
                         : `
                       <button type="button" class="group-menu-item" data-action="open-add-facility-to-group" data-group-id="${escapeHtml(g.id)}">🏢 Add Facility</button>
+                      ${
+                        isGroupEditMode
+                          ? `<button type="button" class="group-menu-item" data-action="open-move-hierarchy-modal" data-move-type="group" data-move-id="${escapeHtml(g.id)}" aria-label="Move ${escapeHtml(g.name)} to another group">↔️ Move to Group</button>`
+                          : ""
+                      }
                       ${g.parentId && !String(g.parentId).startsWith("root:") ? `<button type="button" class="group-menu-item" data-action="move-group-to-root" data-group-id="${escapeHtml(g.id)}">⬆️ Move to Top Level</button>` : ""}
                       <button type="button" class="group-menu-item" data-action="rename-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">✏️ Rename</button>
                       <button type="button" class="group-menu-item danger" data-action="delete-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">🗑️ Delete</button>
@@ -1327,7 +1339,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
               <span data-action="toggle-group-locations" data-group-id="${UNGROUPED_FOLDER_ID}" style="cursor: pointer;"><strong>Not in a group</strong></span>
               <span class="group-tree-count">${locationCountLabel(ungrouped.length)}</span>
             </div>
-            ${isGroupEditMode ? `<span class="facility-in-group-note">Drag into a group</span>` : ""}
+            ${isGroupEditMode ? `<span class="facility-in-group-note">Drag into a group or use Move</span>` : ""}
           </div>
         </div>
         ${expanded ? renderLocationRows(ungrouped, "", 1) : ""}
@@ -1365,6 +1377,273 @@ export function openAddGroupModal(parentId = null, parentName = null) {
 
 export function closeAddGroupModal() {
   closeModal("modal-add-group");
+}
+
+export function getValidMoveDestinations(itemType, itemId, groupsList = stagedGroups, currentUser = state.currentUser) {
+  const destinations = [
+    {
+      id: "",
+      label: itemType === "group" ? "Top Level (No Parent Group)" : "Ungrouped (Not in a group)",
+      depth: 0
+    }
+  ];
+
+  const allGroups = Array.isArray(groupsList) ? groupsList : [];
+  const eligible = allGroups.filter((g) => {
+    if (!g?.id) return false;
+    if (isGroupMasterNode(g)) return false;
+    if (g.isCyclic) return false;
+    if (isForeignItemForUser(g, currentUser)) return false;
+    if (itemType === "group") {
+      if (g.id === itemId) return false;
+      if (isGroupDescendant(allGroups, g.id, itemId)) return false;
+    }
+    return true;
+  });
+
+  const eligibleIdSet = new Set(eligible.map((g) => g.id));
+  const childrenByParent = new Map();
+  const roots = [];
+
+  for (const g of eligible) {
+    if (!g.parentId || !eligibleIdSet.has(g.parentId)) {
+      roots.push(g);
+    } else {
+      let siblings = childrenByParent.get(g.parentId);
+      if (!siblings) {
+        siblings = [];
+        childrenByParent.set(g.parentId, siblings);
+      }
+      siblings.push(g);
+    }
+  }
+
+  const sortAlpha = (list) =>
+    [...list].sort((a, b) =>
+      String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" })
+    );
+  const visited = new Set();
+
+  function visit(list, depth, pathPrefix) {
+    for (const g of sortAlpha(list)) {
+      if (visited.has(g.id)) continue;
+      visited.add(g.id);
+      const label = pathPrefix ? `${pathPrefix} / ${g.name}` : g.name;
+      destinations.push({ id: g.id, label, depth });
+      const children = childrenByParent.get(g.id);
+      if (children && children.length > 0) {
+        visit(children, depth + 1, label);
+      }
+    }
+  }
+
+  visit(roots, 0, "");
+  return destinations;
+}
+
+export function resolveDirectHierarchyMove(
+  itemType,
+  itemId,
+  targetParentId,
+  groupsList = stagedGroups,
+  facilitiesList = stagedFacilities,
+  currentUser = state.currentUser
+) {
+  if (!itemType || !itemId) {
+    return { valid: false, reason: "no-item" };
+  }
+
+  const allGroups = Array.isArray(groupsList) ? groupsList : [];
+  const allFacilities = Array.isArray(facilitiesList) ? facilitiesList : [];
+
+  if (itemType === "group") {
+    const srcGroup = allGroups.find((g) => g.id === itemId);
+    if (!srcGroup || isGroupMasterNode(srcGroup) || isForeignItemForUser(srcGroup, currentUser)) {
+      return { valid: false, reason: "readonly" };
+    }
+  } else if (itemType === "facility") {
+    const fac = allFacilities.find((f) => f.id === itemId);
+    if (!fac || isForeignItemForUser(fac, currentUser)) {
+      return { valid: false, reason: "readonly" };
+    }
+  } else {
+    return { valid: false, reason: "invalid-type" };
+  }
+
+  const normalizedTargetId = targetParentId ? String(targetParentId) : null;
+  if (!normalizedTargetId) {
+    return {
+      valid: true,
+      targetParentId: null,
+      targetParentName: null,
+      depth: 0,
+      slot: "below",
+      isNestTarget: false
+    };
+  }
+
+  const targetGroup = allGroups.find((g) => g.id === normalizedTargetId);
+  if (!targetGroup || isGroupMasterNode(targetGroup)) {
+    return { valid: false, reason: "invalid-target" };
+  }
+  if (isForeignItemForUser(targetGroup, currentUser)) {
+    return { valid: false, reason: "foreign" };
+  }
+  if (itemType === "group") {
+    if (normalizedTargetId === itemId) {
+      return { valid: false, reason: "self" };
+    }
+    if (isGroupDescendant(allGroups, normalizedTargetId, itemId)) {
+      return { valid: false, reason: "cycle" };
+    }
+  }
+
+  return {
+    valid: true,
+    targetParentId: targetGroup.id,
+    targetParentName: targetGroup.name,
+    depth: 1,
+    slot: "onto",
+    isNestTarget: true
+  };
+}
+
+export function openMoveHierarchyModal(itemType, itemId, { triggerEl = null } = {}) {
+  if (!isGroupEditMode) return false;
+  if (itemType !== "group" && itemType !== "facility") return false;
+
+  const modal = document.getElementById("modal-move-hierarchy");
+  const titleEl = document.getElementById("move-hierarchy-modal-title");
+  const summaryEl = document.getElementById("move-hierarchy-item-summary");
+  const typeInput = document.getElementById("move-hierarchy-item-type");
+  const idInput = document.getElementById("move-hierarchy-item-id");
+  const selectEl = document.getElementById("move-hierarchy-destination-select");
+  if (!modal || !selectEl) return false;
+
+  let itemName = "";
+  let currentDestinationId = "";
+
+  if (itemType === "group") {
+    const srcGroup = stagedGroups.find((g) => g.id === itemId);
+    if (!srcGroup || isGroupMasterNode(srcGroup) || isForeignItemForUser(srcGroup)) return false;
+    itemName = srcGroup.name || srcGroup.id;
+    currentDestinationId =
+      srcGroup.parentId && !String(srcGroup.parentId).startsWith("root:") ? String(srcGroup.parentId) : "";
+  } else {
+    const fac = stagedFacilities.find((f) => f.id === itemId);
+    if (!fac || isForeignItemForUser(fac)) return false;
+    itemName = fac.name || fac.id;
+    const directMatch = stagedGroups.find(
+      (g) => g.id === fac.groupId && !isGroupMasterNode(g) && !isForeignItemForUser(g)
+    );
+    const matchedGroup =
+      directMatch ||
+      stagedGroups.find((g) => !isGroupMasterNode(g) && !isForeignItemForUser(g) && facilityMatchesGroup(fac, g));
+    currentDestinationId = matchedGroup ? matchedGroup.id : "";
+  }
+
+  // If triggered from inside a group dropdown menu, close menus and focus the visible menu button
+  // so modal.js restores focus to a visible control when the modal is dismissed.
+  const menuBtn = triggerEl?.closest?.(".group-menu-container")?.querySelector?.(".group-menu-btn") || null;
+  hideGroupMenus();
+  if (menuBtn && typeof menuBtn.focus === "function") {
+    menuBtn.focus();
+  } else if (triggerEl && typeof triggerEl.focus === "function") {
+    triggerEl.focus();
+  }
+
+  const destinations = getValidMoveDestinations(itemType, itemId, stagedGroups, state.currentUser);
+  const validDestIds = new Set(destinations.map((d) => d.id));
+  const selectedId = validDestIds.has(currentDestinationId) ? currentDestinationId : "";
+
+  if (typeInput) typeInput.value = itemType;
+  if (idInput) idInput.value = itemId;
+  if (titleEl) {
+    titleEl.textContent = itemType === "group" ? "Move Group" : "Move Location";
+  }
+  if (summaryEl) {
+    summaryEl.textContent = itemType === "group" ? `Moving group: ${itemName}` : `Moving location: ${itemName}`;
+  }
+
+  selectEl.innerHTML = destinations
+    .map(
+      (dest) =>
+        `<option value="${escapeHtml(dest.id)}"${dest.id === selectedId ? " selected" : ""}>${escapeHtml(dest.label)}</option>`
+    )
+    .join("");
+  selectEl.value = selectedId;
+
+  openModal(modal, { initialFocus: selectEl });
+  return true;
+}
+
+export function closeMoveHierarchyModal() {
+  return closeModal("modal-move-hierarchy");
+}
+
+function focusMovedTreeItem(itemType, itemId) {
+  const container = document.getElementById("groups-tree-container");
+  if (!container || typeof container.querySelectorAll !== "function") return;
+
+  if (itemType === "facility") {
+    const btn = Array.from(
+      container.querySelectorAll('button[data-action="open-move-hierarchy-modal"][data-move-type="facility"]')
+    ).find((el) => el.dataset?.moveId === itemId);
+    btn?.focus?.();
+  } else if (itemType === "group") {
+    const btn = Array.from(container.querySelectorAll('button[data-action="toggle-group-menu"]')).find(
+      (el) => el.dataset?.groupId === itemId
+    );
+    btn?.focus?.();
+  }
+}
+
+export function submitMoveHierarchyModal(e) {
+  if (e) e.preventDefault();
+  if (!isGroupEditMode) {
+    closeMoveHierarchyModal();
+    return false;
+  }
+
+  const typeInput = document.getElementById("move-hierarchy-item-type");
+  const idInput = document.getElementById("move-hierarchy-item-id");
+  const selectEl = document.getElementById("move-hierarchy-destination-select");
+
+  const itemType = typeInput?.value || "";
+  const itemId = idInput?.value || "";
+  const targetParentId = selectEl?.value || null;
+
+  const itemName =
+    itemType === "group"
+      ? stagedGroups.find((g) => g.id === itemId)?.name || itemId
+      : stagedFacilities.find((f) => f.id === itemId)?.name || itemId;
+
+  const prevParentId =
+    itemType === "group"
+      ? stagedGroups.find((g) => g.id === itemId)?.parentId || null
+      : stagedFacilities.find((f) => f.id === itemId)?.groupId || null;
+
+  const resolution = resolveDirectHierarchyMove(
+    itemType,
+    itemId,
+    targetParentId,
+    stagedGroups,
+    stagedFacilities,
+    state.currentUser
+  );
+
+  const applied = applyStagedHierarchyDrop(itemType, itemId, resolution);
+  closeMoveHierarchyModal();
+
+  if (applied) {
+    const changed = (prevParentId || null) !== (resolution.targetParentId || null);
+    if (changed) {
+      const destLabel = resolution.targetParentName || (itemType === "group" ? "Top Level" : "Ungrouped");
+      showToast(`Staged move of "${itemName}" to ${destLabel}. Click Save Changes to apply.`, "success");
+      focusMovedTreeItem(itemType, itemId);
+    }
+  }
+  return applied;
 }
 
 export async function submitAddGroupModal(e) {
@@ -1469,5 +1748,8 @@ if (typeof window !== "undefined") {
   window.openAddGroupModal = openAddGroupModal;
   window.closeAddGroupModal = closeAddGroupModal;
   window.submitAddGroupModal = submitAddGroupModal;
+  window.openMoveHierarchyModal = openMoveHierarchyModal;
+  window.closeMoveHierarchyModal = closeMoveHierarchyModal;
+  window.submitMoveHierarchyModal = submitMoveHierarchyModal;
   window.renderCurrentGroupTree = renderCurrentGroupTree;
 }

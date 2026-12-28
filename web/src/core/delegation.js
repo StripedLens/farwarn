@@ -91,6 +91,7 @@ const CLICK_ACTIONS = {
   closeSitRepModal: () => window.closeSitRepModal?.(),
   submitSitRepEmail: () => window.submitSitRepEmail?.(),
   closeAddGroupModal: () => window.closeAddGroupModal?.(),
+  closeMoveHierarchyModal: () => window.closeMoveHierarchyModal?.(),
   closeDiagnosticsModal: () => window.closeDiagnosticsModal?.(),
   filterDiagLogs: (el) => window.filterDiagLogs?.(el.dataset.actionArg, el),
   copyDiagnosticsLogs: () => window.copyDiagnosticsLogs?.(),
@@ -306,7 +307,8 @@ const SUBMIT_ACTIONS = {
   submitAuthToken: (_el, event) => window.submitAuthToken?.(event),
   submitAdminKey: (_el, event) => window.submitAdminKey?.(event),
   addFacility: (_el, event) => window.addFacility?.(event),
-  submitAddGroupModal: (_el, event) => window.submitAddGroupModal?.(event)
+  submitAddGroupModal: (_el, event) => window.submitAddGroupModal?.(event),
+  submitMoveHierarchyModal: (_el, event) => window.submitMoveHierarchyModal?.(event)
 };
 
 const KEYDOWN_ACTIONS = {

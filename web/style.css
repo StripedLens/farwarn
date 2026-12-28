@@ -4751,6 +4751,15 @@ input[type="range"].mini-slider {
   color: var(--text-bright);
 }
 
+.group-menu-btn:focus-visible,
+.group-menu-item:focus-visible,
+.group-tree-toggle:focus-visible,
+.facility-move-btn:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-focus-ring);
+}
+
 .group-menu-container {
   position: relative;
   display: inline-block;
@@ -5983,6 +5992,24 @@ button[aria-busy="true"] {
 }
 .facility-in-group-row:hover {
   background: var(--tint-blue) !important;
+  color: var(--text-bright);
+}
+.facility-move-btn {
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--accent-cyan-light);
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  line-height: 1.4;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.facility-move-btn:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: var(--accent-cyan);
   color: var(--text-bright);
 }
 
@@ -9240,8 +9267,8 @@ button[aria-busy="true"] {
   padding: 0 0 var(--space-md) 28px;
 }
 
-.s4-hazard-title,
-.s4-block-heading {
+.s4-card .s4-hazard-title,
+.s4-card .s4-block-heading {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
