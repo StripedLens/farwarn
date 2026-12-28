@@ -208,10 +208,16 @@ export async function saveFacilityGridChanges() {
   const updates = [];
   const validationErrors = [];
   let firstInvalidInput = null;
+  const facilitiesById = new Map();
+  for (const facility of state.currentFacilities || []) {
+    if (facility && facility.id != null && !facilitiesById.has(facility.id)) {
+      facilitiesById.set(facility.id, facility);
+    }
+  }
 
   rows.forEach((row) => {
     const id = row.getAttribute("data-fac-id");
-    const existing = state.currentFacilities.find((f) => f.id === id) || {};
+    const existing = facilitiesById.get(id) || {};
     const isForeign = Boolean(
       !state.currentUser?.isSysAdmin &&
         existing.ownerUid &&
@@ -405,10 +411,64 @@ export async function queueResolveFacilityZones(facilities) {
 }
 
 const boundFacilityContainers = new WeakSet();
+const selectableGroupOptionsCache = new WeakMap();
+
+function getSelectableGroupOptionsData(groups = state.currentGroups) {
+  if (!Array.isArray(groups) || groups.length === 0) {
+    return { byId: new Map(), optionsHtml: "" };
+  }
+  const cached = selectableGroupOptionsCache.get(groups);
+  if (cached && cached.length === groups.length) {
+    return cached;
+  }
+
+  const byId = new Map();
+  const optionParts = [];
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (!g || g.isMasterRoot || String(g.id).startsWith("root:")) continue;
+    const escapedId = escapeHtml(g.id);
+    const escapedName = escapeHtml(g.name);
+    if (!byId.has(g.id)) {
+      byId.set(g.id, { escapedId, escapedName });
+    }
+    optionParts.push(`<option value="${escapedId}">${escapedName}</option>`);
+  }
+
+  const data = {
+    length: groups.length,
+    byId,
+    optionsHtml: optionParts.join("")
+  };
+  selectableGroupOptionsCache.set(groups, data);
+  return data;
+}
+
+export function hydrateGridGroupSelect(selectEl, groups = state.currentGroups) {
+  if (!selectEl || selectEl.getAttribute?.("data-group-options-hydrated") === "true") {
+    return false;
+  }
+  const currentValue = selectEl.value ?? "";
+  const { optionsHtml } = getSelectableGroupOptionsData(groups);
+  selectEl.innerHTML = optionsHtml;
+  selectEl.value = currentValue;
+  selectEl.setAttribute?.("data-group-options-hydrated", "true");
+  return true;
+}
 
 export function bindFacilitiesTableDelegation(tbody) {
   if (!tbody || boundFacilityContainers.has(tbody) || typeof tbody.addEventListener !== "function") return;
   boundFacilityContainers.add(tbody);
+
+  const handleGroupSelectHydration = (e) => {
+    const select = e.target?.closest?.(".fac-grid-group");
+    if (!select || !tbody.contains(select)) return;
+    hydrateGridGroupSelect(select);
+  };
+
+  tbody.addEventListener("focusin", handleGroupSelectHydration);
+  tbody.addEventListener("mousedown", handleGroupSelectHydration);
+  tbody.addEventListener("keydown", handleGroupSelectHydration);
 
   tbody.addEventListener("click", (e) => {
     const btn = e.target?.closest?.("[data-action]");
@@ -475,73 +535,78 @@ export function renderZoneBadgesHtml(codes, fac = null) {
     return warning || `<span class="zone-badge loading">N/A</span>`;
   }
   const badges = warning ? [warning] : [];
-  const facId = fac?.id || "";
+  const escapedFacId = escapeHtml(fac?.id || "");
 
   if (codes.wfo) {
+    const escapedWfo = escapeHtml(codes.wfo);
     badges.push(`
       <button type="button" class="zone-badge wfo interactive"
         data-action="zone-code-detail"
         data-zone-type="wfo"
-        data-zone-code="${escapeHtml(codes.wfo)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedWfo}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for WFO details">
-        WFO: ${escapeHtml(codes.wfo)}
+        WFO: ${escapedWfo}
       </button>
     `);
   }
 
   const ctyCode = codes.county || codes.countyFips;
   if (ctyCode) {
+    const escapedCty = escapeHtml(ctyCode);
     badges.push(`
       <button type="button" class="zone-badge county interactive"
         data-action="zone-code-detail"
         data-zone-type="county"
-        data-zone-code="${escapeHtml(ctyCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedCty}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for County Code details">
-        Cty: ${escapeHtml(ctyCode)}
+        Cty: ${escapedCty}
       </button>
     `);
   }
 
   const zoneCode = codes.zone || codes.zoneUgc;
   if (zoneCode) {
+    const escapedZone = escapeHtml(zoneCode);
     badges.push(`
       <button type="button" class="zone-badge zone interactive"
         data-action="zone-code-detail"
         data-zone-type="zone"
-        data-zone-code="${escapeHtml(zoneCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedZone}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for Forecast Zone details">
-        Zone: ${escapeHtml(zoneCode)}
+        Zone: ${escapedZone}
       </button>
     `);
   }
 
   const fireCode = codes.fire || codes.fireZone;
   if (fireCode) {
+    const escapedFire = escapeHtml(fireCode);
     badges.push(`
       <button type="button" class="zone-badge fire interactive"
         data-action="zone-code-detail"
         data-zone-type="fire"
-        data-zone-code="${escapeHtml(fireCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedFire}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for Fire Zone details">
-        Fire: ${escapeHtml(fireCode)}
+        Fire: ${escapedFire}
       </button>
     `);
   }
 
   const radarCode = codes.radar || codes.radarStation;
   if (radarCode) {
+    const escapedRadar = escapeHtml(radarCode);
     badges.push(`
       <button type="button" class="zone-badge radar interactive"
         data-action="zone-code-detail"
         data-zone-type="radar"
-        data-zone-code="${escapeHtml(radarCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedRadar}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for Doppler Radar details">
-        Radar: ${escapeHtml(radarCode)}
+        Radar: ${escapedRadar}
       </button>
     `);
   }
@@ -859,6 +924,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
     }
 
     if (tbody) {
+      const selectableGroupData = isFacilityGridEditMode ? getSelectableGroupOptionsData(state.currentGroups) : null;
       tbody.innerHTML = state.currentFacilities
         .map((f) => {
           const coords = getFacilityCoords(f) || { lat: 0, lon: 0 };
@@ -900,23 +966,24 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
               </tr>
             `;
             }
+            const escapedFacId = escapeHtml(f.id);
+            const assignedOption =
+              assignedGroup && selectableGroupData?.byId.has(assignedGroup.id)
+                ? selectableGroupData.byId.get(assignedGroup.id)
+                : null;
+            const initialGroupOptionHtml = assignedOption
+              ? `<option value="${assignedOption.escapedId}" selected>${assignedOption.escapedName}</option>`
+              : `<option value="" selected></option>`;
             return `
-            <tr data-fac-id="${escapeHtml(f.id)}">
+            <tr data-fac-id="${escapedFacId}">
               <td data-label="Select" style="text-align: center; width: 38px;">
-                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapeHtml(f.id)}" onchange="updateSelectedFacilitiesCount()" />
+                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapedFacId}" onchange="updateSelectedFacilitiesCount()" />
               </td>
-              <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
+              <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapedFacId}</td>
               <td data-label="Facility Name"><input type="text" class="grid-edit-input fac-grid-name" value="${escapeHtml(f.name)}" /></td>
               <td data-label="Assigned Group">
-                <select class="grid-edit-select fac-grid-group">
-                  ${(state.currentGroups || [])
-                    .filter((g) => !g.isMasterRoot && !String(g.id).startsWith("root:"))
-                    .map(
-                      (g) => `
-                    <option value="${escapeHtml(g.id)}" ${assignedGroup && g.id === assignedGroup.id ? "selected" : ""}>${escapeHtml(g.name)}</option>
-                  `
-                    )
-                    .join("")}
+                <select class="grid-edit-select fac-grid-group" data-group-options-hydrated="false">
+                  ${initialGroupOptionHtml}
                 </select>
               </td>
               <td data-label="Address"><input type="text" class="grid-edit-input fac-grid-address" value="${escapeHtml(combinedAddress === "—" ? "" : combinedAddress)}" /></td>
@@ -927,11 +994,11 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
                   <input type="number" step="any" class="grid-edit-input fac-grid-lon" value="${lon.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Longitude" />
                 </div>
               </td>
-              <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapeHtml(f.id)}">
+              <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapedFacId}">
                 ${renderZoneBadgesHtml(cachedCodes, f)}
               </td>
               <td data-label="Actions" style="text-align: right;">
-                <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 7px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility" aria-label="Delete Facility"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 7px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapedFacId}" title="Delete Facility" aria-label="Delete Facility"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
               </td>
             </tr>
           `;
