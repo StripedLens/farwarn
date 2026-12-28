@@ -1405,7 +1405,7 @@ async function processUserDispatch({
   };
 }
 
-export default {
+const worker = {
   async fetch(req, rawEnv, ctx) {
     const env = rawEnv || {};
     let parsedUrl = null;
@@ -2986,6 +2986,39 @@ export default {
           const sysFeeds = await getSystemFeeds(storage, env);
           const probeRes = await probeFeedEndpoint(feedId, sysFeeds, env);
           return jsonResponse(probeRes.body, probeRes.httpStatus, env);
+        }
+
+        if (path === "/api/admin/feeds/poll" && req.method === "POST") {
+          if (currentUser.role !== "admin") {
+            return jsonResponse({ error: "forbidden", message: "Admin role required" }, 403, env);
+          }
+          const rateLimitUserKey = currentUser.uid || currentUser.email || "admin";
+          const rateLimit = await checkAndRecordChannelTestRateLimit(
+            storage,
+            rateLimitUserKey,
+            Date.now(),
+            KV_KEYS.FEED_POLL_RL_PREFIX,
+            CHANNEL_TEST_RATE_LIMIT_MAX
+          );
+          if (!rateLimit.allowed) {
+            return jsonResponse(
+              {
+                success: false,
+                status: "error",
+                error: "rate_limited",
+                message: `Too many force-poll requests. Please wait ${rateLimit.retryAfter}s before retrying.`,
+                retryAfter: rateLimit.retryAfter
+              },
+              429,
+              env,
+              { "Retry-After": String(rateLimit.retryAfter) }
+            );
+          }
+          await worker.scheduled({ forcePoll: true }, env, ctx);
+          const telemetry = await storage.get(KV_KEYS.HAZARD_TELEMETRY, "json");
+          const feedStatus = normalizeFeedStatus(telemetry?.feedStatus || null);
+          const polledAt = feedStatus?.lastRun || new Date().toISOString();
+          return jsonResponse({ success: true, feedStatus, polledAt }, 200, env);
         }
 
         // --- 4-SLICE SETTINGS: 4. ADMIN DISPATCHERS (/api/admin/dispatchers & /api/admin/dispatchers/:id/test) ---
@@ -6001,6 +6034,7 @@ export default {
       if (
         !currentTelemetry ||
         hasLegacyDispatchFields ||
+        event?.forcePoll ||
         alertsChanged ||
         stormsChanged ||
         feedStatusChanged ||
@@ -6267,3 +6301,5 @@ export default {
     }
   }
 };
+
+export default worker;

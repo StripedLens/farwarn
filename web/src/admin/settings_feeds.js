@@ -25,6 +25,11 @@ export function renderFeedsScreen({
   subPage = null
 }) {
   const feedsState = systemFeeds?.feeds || {};
+  const isForcePollingAll = Boolean(testingKeys?.has?.("feed:poll_all"));
+  const forcePollResult = testResults?.["feed:poll_all"] || null;
+  const forcePollStrip = renderTestDiagnosticStrip(forcePollResult, {
+    isTesting: isForcePollingAll
+  });
   const isSavingAirNow = Boolean(pendingMutations?.has?.("save:feed:airnow.apiKey"));
   const isClearingAirNow = Boolean(pendingMutations?.has?.("clear:feed:airnow.apiKey"));
   const isAirNowBusy = isSavingAirNow || isClearingAirNow;
@@ -169,10 +174,14 @@ export function renderFeedsScreen({
 
   const feedsPage = `
       <div class="s4-card">
-        <h3>Feeds</h3>
+        <div class="s4-card-head">
+          <h3>Feeds</h3>
+          <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4ForcePollAllFeeds" ${isForcePollingAll ? "disabled" : ""}>${isForcePollingAll ? "Polling All Feeds…" : "Force Poll All Feeds"}</button>
+        </div>
         <p class="s4-muted">
           Turning a feed off here stops it for everyone and marks it "Feed off" on their Alerts screen; their own rules are kept. Map-only layers (Rivers, NDBC, IEM, Flights) load in the browser when switched on.
         </p>
+        ${forcePollStrip}
         <div class="s4-feed-list">${rowsHtml}</div>
       </div>
   `;

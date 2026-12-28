@@ -11,6 +11,7 @@ import worker from "../src/index.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
 import { FEED_ENDPOINTS, KV_KEYS } from "../src/pipeline-metadata.js";
 import { authenticateAndAuthorize } from "../src/auth/gate.js";
+import { _resetJwtKeyCache } from "../src/auth/jwt.js";
 import { buildFourSliceScopeConfig, isAdminUser } from "../src/config.js";
 import { getUserContacts, sanitizeUserContacts } from "../src/settings-store.js";
 import { probeFeedEndpoint, testDispatcherGateway, testUserContactMethod } from "../src/settings-tests.js";
@@ -850,6 +851,202 @@ test("probeFeedEndpoint checks the same wildfire and tsunami addresses the feeds
     const locked = await probeFeedEndpoint("nifc");
     assert.equal(locked.body.success, false);
     assert.equal(locked.body.error, "http_499");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("POST /api/admin/feeds/poll rejects non-admin callers with HTTP 403", async () => {
+  _resetJwtKeyCache();
+  const { storage, env } = createTestEnv({ FIREBASE_PROJECT_ID: "demo-proj-poll" });
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
+  const b64url = (obj) =>
+    Buffer.from(JSON.stringify(obj)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const header = b64url({ alg: "RS256", typ: "JWT", kid: "poll-kid-1" });
+  const payload = b64url({
+    iss: "https://securetoken.google.com/demo-proj-poll",
+    aud: "demo-proj-poll",
+    sub: "uid-operator-1",
+    user_id: "uid-operator-1",
+    email: "operator@example.gov",
+    email_verified: true,
+    iat: nowSec - 10,
+    exp: nowSec + 3600,
+    firebase: { sign_in_provider: "google.com" }
+  });
+  const sigBuf = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    keyPair.privateKey,
+    new TextEncoder().encode(`${header}.${payload}`)
+  );
+  const sig = Buffer.from(sigBuf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const operatorToken = `${header}.${payload}.${sig}`;
+
+  const operatorRecord = {
+    uid: "uid-operator-1",
+    email: "operator@example.gov",
+    role: "user",
+    status: "approved"
+  };
+  await storage.put("USERS_REGISTRY", JSON.stringify({ "uid-operator-1": operatorRecord }));
+  await storage.put("USER:uid-operator-1", JSON.stringify(operatorRecord));
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("googleapis.com")) {
+      return new Response(JSON.stringify({ keys: [{ ...jwk, kid: "poll-kid-1", alg: "RS256", use: "sig" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" }
+      });
+    }
+    return new Response("not found", { status: 404 });
+  };
+
+  try {
+    const res = await worker.fetch(
+      new Request("https://example.test/api/admin/feeds/poll", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${operatorToken}` }
+      }),
+      env,
+      {}
+    );
+    assert.equal(res.status, 403);
+    const body = await res.json();
+    assert.equal(body.error, "forbidden");
+  } finally {
+    _resetJwtKeyCache();
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("POST /api/admin/feeds/poll runs forcePoll sweep, refreshes HAZARD_TELEMETRY, preserves cached alerts on upstream failure, and enforces FEED_POLL_RL rate limit", async () => {
+  const { storage, env } = createTestEnv();
+
+  // Disable all feeds except nws and usgs so the test sweep is fast and deterministic
+  await storage.put(
+    KV_KEYS.SYSTEM_FEEDS,
+    JSON.stringify({
+      version: 1,
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: true },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      }
+    })
+  );
+
+  // Seed a cached USGS alert and stale feedStatus prior to the forced poll
+  const futureExpiry = new Date(Date.now() + 3600 * 1000).toISOString();
+  await storage.put(
+    KV_KEYS.HAZARD_TELEMETRY,
+    JSON.stringify({
+      alerts: [
+        {
+          id: "usgs:cached-1",
+          source: "usgs",
+          sourceFeed: "usgs",
+          event: "Earthquake",
+          magnitude: 4.8,
+          severity: "Moderate",
+          expires: futureExpiry,
+          affectedFacilityIds: ["fac-1"]
+        }
+      ],
+      tropicalStorms: [],
+      feedStatus: {
+        lastRun: "2026-01-01T00:00:00.000Z",
+        feeds: {
+          nws: { ok: false, isStale: true, status: "stale", error: "Prior outage" },
+          usgs: { ok: true, count: 1 }
+        }
+      },
+      lastUpdated: Date.now() - 30 * 60 * 1000
+    })
+  );
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return new Response(JSON.stringify({ features: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/geo+json" }
+      });
+    }
+    if (u.includes("earthquake.usgs.gov")) {
+      return new Response("Upstream Unavailable", { status: 503 });
+    }
+    return new Response(JSON.stringify({ features: [] }), { status: 200 });
+  };
+
+  try {
+    // 1st force-poll succeeds, recovers NWS, preserves cached USGS alert
+    const res1 = await worker.fetch(
+      new Request("https://example.test/api/admin/feeds/poll", {
+        method: "POST",
+        headers: adminHeaders()
+      }),
+      env,
+      {}
+    );
+    assert.equal(res1.status, 200);
+    const body1 = await res1.json();
+    assert.equal(body1.success, true);
+    assert.ok(body1.polledAt);
+    assert.ok(body1.feedStatus?.feeds);
+    assert.equal(body1.feedStatus.feeds.nws?.ok, true, "NWS should recover to ok after forced poll");
+    assert.equal(body1.feedStatus.feeds.usgs?.ok, false, "USGS should reflect upstream 503 failure");
+
+    const persisted = await storage.get(KV_KEYS.HAZARD_TELEMETRY, "json");
+    assert.ok(persisted?.feedStatus?.lastRun, "HAZARD_TELEMETRY should be updated with refreshed feedStatus");
+    assert.ok(
+      Array.isArray(persisted.alerts) && persisted.alerts.some((a) => a.id === "usgs:cached-1"),
+      "Cached alert for unreachable feed must remain intact during a forced poll"
+    );
+
+    // 2nd and 3rd calls succeed within rate limit (max 3 per 15m)
+    const res2 = await worker.fetch(
+      new Request("https://example.test/api/admin/feeds/poll", { method: "POST", headers: adminHeaders() }),
+      env,
+      {}
+    );
+    assert.equal(res2.status, 200);
+    const res3 = await worker.fetch(
+      new Request("https://example.test/api/admin/feeds/poll", { method: "POST", headers: adminHeaders() }),
+      env,
+      {}
+    );
+    assert.equal(res3.status, 200);
+
+    // 4th call is rate-limited with 429 and Retry-After header
+    const res4 = await worker.fetch(
+      new Request("https://example.test/api/admin/feeds/poll", { method: "POST", headers: adminHeaders() }),
+      env,
+      {}
+    );
+    assert.equal(res4.status, 429);
+    const retryAfterHeader = Number(res4.headers.get("Retry-After"));
+    assert.ok(Number.isFinite(retryAfterHeader) && retryAfterHeader > 0, "Expected positive Retry-After header");
+    const body4 = await res4.json();
+    assert.equal(body4.success, false);
+    assert.equal(body4.error, "rate_limited");
+    assert.equal(body4.retryAfter, retryAfterHeader);
   } finally {
     globalThis.fetch = origFetch;
   }

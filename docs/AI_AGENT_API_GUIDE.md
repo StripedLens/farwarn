@@ -993,6 +993,29 @@ Runs a live upstream HTTP probe against one of the 11 alerting feeds (`ALERTING_
   - `429`: `{"success": false, "status": "error", "latencyMs": 0, "checkedAt": "...", "error": "rate_limited", "message": "...", "retryAfter": <seconds>}` (includes `Retry-After` header)
   - `502`: `{"feedId": "<id>", "httpStatusCode": 503, "success": false, "status": "error", "latencyMs": 420, "checkedAt": "...", "message": "...", "error": "http_503" | "<sanitized error>"}` when the upstream HTTP probe returns a non-OK status or fails.
 
+#### `POST /api/admin/feeds/poll`
+Triggers an immediate on-demand sweep across all enabled alerting feeds (`scheduled({ forcePoll: true })`), persists refreshed `HAZARD_TELEMETRY` status while preserving cached alerts for unreachable feeds, and returns the updated `feedStatus` and `polledAt` timestamp.
+- **Auth**: `Admin` (`403` for non-admin callers)
+- **Rate Limit**: 3 requests per 15 minutes per user (tracked under `FEED_POLL_RL:<userKey>`, returning `429` with `Retry-After` header and `retryAfter` seconds when exceeded).
+- **Request Body**: *(none required)*
+- **Response** (`200`):
+```json
+{
+  "success": true,
+  "feedStatus": {
+    "lastRun": "2026-10-10T19:06:00.000Z",
+    "summary": "11/11 operational",
+    "activeFeeds": 11,
+    "totalFeeds": 11,
+    "feeds": { ... }
+  },
+  "polledAt": "2026-10-10T19:06:00.000Z"
+}
+```
+- **Errors**:
+  - `403`: `{"error": "forbidden", "message": "Admin role required"}`
+  - `429`: `{"success": false, "status": "error", "error": "rate_limited", "message": "...", "retryAfter": <seconds>}` (includes `Retry-After` header)
+
 #### `GET /api/admin/dispatchers`
 Returns `SYSTEM_DISPATCHERS` gateway settings (`push`, `email`, `telegram`, `whatsapp`, `signal`) with write-only secret redaction.
 - **Auth**: `Admin` (`403` for non-admin callers)
