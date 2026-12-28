@@ -29529,3 +29529,393 @@ test("Response Header Finalization: reuses parsed URL without reparsing req.url 
   assert.equal(finalizedAgain.headers.get("Vary"), "Origin");
   assert.equal(finalizedAgain.headers.get("Strict-Transport-Security"), null);
 });
+
+test("NWS Marine Fallback (Mixed AK + PKZ011): nationwide HTTP 503 queries only ?area=AK, returns partial with marine:PK, retains marine alert, clears ended AK alert, and recovers cleanly", async () => {
+  const origFetch = globalThis.fetch;
+  const futureIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  const facilities = [
+    {
+      id: "FAC-AK",
+      name: "Anchorage Terminal",
+      state: "AK",
+      zoneUgc: "AKZ101",
+      lat: 61.2181,
+      lon: -149.9003
+    },
+    {
+      id: "FAC-PK",
+      name: "Kodiak Offshore Platform",
+      zoneUgc: "PKZ011",
+      lat: 57.79,
+      lon: -152.4072
+    }
+  ];
+  const baseDisabledFeeds = {
+    usgs: { enabled: false },
+    nhc: { enabled: false },
+    nifc: { enabled: false },
+    spc: { enabled: false },
+    airnow: { enabled: false },
+    space: { enabled: false },
+    tides: { enabled: false },
+    ipaws: { enabled: false },
+    wpc: { enabled: false },
+    tsunami: { enabled: false },
+    gdelt: { enabled: false }
+  };
+
+  let nationwideMode = "503";
+  const requestedUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    requestedUrls.push(urlStr);
+
+    if (urlStr.startsWith("https://api.weather.gov/alerts/active?") && !urlStr.includes("area=")) {
+      if (nationwideMode === "503") {
+        return new Response("Service Unavailable", { status: 503 });
+      }
+      if (nationwideMode === "ok_with_marine") {
+        return new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                id: "nws:pk-gale",
+                properties: {
+                  id: "nws:pk-gale",
+                  status: "Actual",
+                  messageType: "Alert",
+                  event: "Gale Warning",
+                  severity: "Severe",
+                  headline: "Gale Warning for PKZ011",
+                  expires: futureIso,
+                  geocode: { UGC: ["PKZ011"], SAME: [] }
+                },
+                geometry: null
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
+    }
+
+    if (urlStr.includes("area=AK")) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:ak-active",
+              properties: {
+                id: "nws:ak-active",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Winter Storm Warning",
+                severity: "Severe",
+                headline: "Winter Storm Warning for Anchorage",
+                expires: futureIso,
+                geocode: { UGC: ["AKZ101"], SAME: [] }
+              },
+              geometry: null
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+
+    throw new Error(`Unexpected NWS request URL: ${urlStr}`);
+  };
+
+  try {
+    // 1. Direct fetchNwsActiveAlerts check under nationwide HTTP 503
+    const directRes = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(directRes.status, "partial");
+    assert.deepEqual(directRes.failedPartitions, ["marine:PK"]);
+    assert.ok(directRes.errors.length > 0 && directRes.errors.some((e) => e.includes("503")));
+    assert.equal(
+      requestedUrls.filter((u) => u.includes("area=")).length,
+      1,
+      "Mixed fleet must only issue one ?area= fallback query"
+    );
+    assert.ok(requestedUrls.some((u) => u.includes("area=AK")));
+    assert.ok(!requestedUrls.some((u) => u.includes("area=PK") || u.includes("area=SC")));
+
+    // 2. Full worker.scheduled integration check
+    requestedUrls.length = 0;
+    const mem = new MemoryStorageAdapter();
+    const env = { HAZARD_STORAGE: mem };
+    await mem.put("FACILITY_REGISTRY", JSON.stringify(facilities));
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds: { ...baseDisabledFeeds, nws: { enabled: true } } }));
+    await mem.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: Date.now() - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: "nws:pk-gale",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "Gale Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PK"]
+          },
+          {
+            id: "nws:ak-ended",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "High Wind Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-AK"]
+          }
+        ],
+        recentResolutions: []
+      })
+    );
+
+    await worker.scheduled({ forcePoll: true }, env, {});
+    let updated = await mem.get("HAZARD_TELEMETRY", "json");
+    let dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    const retainedPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    const freshAk = updated.alerts.find((a) => a.id === "nws:ak-active");
+    const endedAk = updated.alerts.find((a) => a.id === "nws:ak-ended");
+
+    assert.ok(retainedPk, "Unexpired PKZ011 marine alert must be retained during nationwide HTTP 503");
+    assert.equal(retainedPk.feedStale, true, "Retained PKZ011 alert must be marked feedStale: true");
+    assert.ok(freshAk, "Fresh AK land alert must be ingested from ?area=AK");
+    assert.equal(freshAk.feedStale, undefined, "Fresh AK alert must not be stale");
+    assert.equal(endedAk, undefined, "Ended AK land alert must clear normally when ?area=AK succeeds");
+
+    assert.equal(updated.feedStatus.feeds.nws.ok, false);
+    assert.equal(updated.feedStatus.feeds.nws.status, "degraded");
+    assert.equal(updated.feedStatus.feeds.nws.partial, true);
+    assert.deepEqual(updated.feedStatus.feeds.nws.failedPartitions, ["marine:PK"]);
+    assert.ok(String(updated.feedStatus.feeds.nws.error || "").includes("503"));
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 1);
+
+    const pkResolution = (updated.recentResolutions || []).find((r) => r.id === "nws:pk-gale");
+    const akResolution = (updated.recentResolutions || []).find((r) => r.id === "nws:ak-ended");
+    assert.equal(pkResolution, undefined, "PKZ011 must not emit a false All-Clear during nationwide outage");
+    assert.ok(akResolution, "Ended AK alert must still record a real resolution");
+    assert.equal(akResolution.resolutionType, "cancelled");
+
+    // 3. Recovery poll: nationwide returns HTTP 200 with active PKZ011 warning -> clears feedStale and restores active health
+    nationwideMode = "ok_with_marine";
+    await worker.scheduled({ forcePoll: true }, env, {});
+    updated = await mem.get("HAZARD_TELEMETRY", "json");
+    dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    assert.equal(updated.feedStatus.feeds.nws.ok, true);
+    assert.equal(updated.feedStatus.feeds.nws.status, "active");
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 0);
+    const recoveredPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    assert.ok(recoveredPk);
+    assert.equal(recoveredPk.feedStale, undefined, "Recovered PKZ011 alert must clear feedStale");
+
+    // 4. Subsequent healthy poll where marine warning genuinely ends -> processes real marine expiration normally
+    nationwideMode = "ok_empty";
+    await worker.scheduled({ forcePoll: true }, env, {});
+    updated = await mem.get("HAZARD_TELEMETRY", "json");
+    assert.equal(
+      updated.alerts.find((a) => a.id === "nws:pk-gale"),
+      undefined
+    );
+    const realPkResolution = (updated.recentResolutions || []).find((r) => r.id === "nws:pk-gale");
+    assert.ok(realPkResolution, "Real marine alert clearance on HTTP 200 must enter recentResolutions");
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("NWS Marine Fallback (Marine-Only PKZ011 + PHZ115): nationwide HTTP 503 or thrown error makes zero ?area=SC requests, returns failed with nationwide partition, retains marine alerts, and recovers", async () => {
+  const origFetch = globalThis.fetch;
+  const futureIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  const facilities = [
+    {
+      id: "FAC-PK",
+      name: "Kodiak Buoy",
+      zoneUgc: "PKZ011",
+      lat: 57.79,
+      lon: -152.4072
+    },
+    {
+      id: "FAC-PH",
+      name: "Oahu Offshore",
+      zoneUgc: "PHZ115",
+      lat: 21.3069,
+      lon: -157.8583
+    }
+  ];
+  const baseDisabledFeeds = {
+    usgs: { enabled: false },
+    nhc: { enabled: false },
+    nifc: { enabled: false },
+    spc: { enabled: false },
+    airnow: { enabled: false },
+    space: { enabled: false },
+    tides: { enabled: false },
+    ipaws: { enabled: false },
+    wpc: { enabled: false },
+    tsunami: { enabled: false },
+    gdelt: { enabled: false }
+  };
+
+  let mode = "503";
+  const requestedUrls = [];
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    requestedUrls.push(urlStr);
+    if (urlStr.includes("area=")) {
+      throw new Error(`Marine-only fleet must never query per-state endpoint: ${urlStr}`);
+    }
+    if (mode === "503") {
+      return new Response("Service Unavailable", { status: 503 });
+    }
+    if (mode === "throw") {
+      throw new Error("Simulated nationwide timeout");
+    }
+    return new Response(
+      JSON.stringify({
+        type: "FeatureCollection",
+        features: [
+          {
+            id: "nws:pk-gale",
+            properties: {
+              id: "nws:pk-gale",
+              status: "Actual",
+              messageType: "Alert",
+              event: "Gale Warning",
+              severity: "Severe",
+              headline: "Gale Warning for PKZ011",
+              expires: futureIso,
+              geocode: { UGC: ["PKZ011"], SAME: [] }
+            },
+            geometry: null
+          }
+        ]
+      }),
+      { status: 200 }
+    );
+  };
+
+  try {
+    // 1. Direct fetchNwsActiveAlerts under HTTP 503
+    const res503 = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(res503.status, "failed");
+    assert.deepEqual(res503.failedPartitions, ["nationwide"]);
+    assert.ok(res503.errors.some((e) => e.includes("503")));
+    assert.equal(requestedUrls.filter((u) => u.includes("area=SC")).length, 0);
+    assert.equal(requestedUrls.filter((u) => u.includes("area=")).length, 0);
+
+    // 2. Direct fetchNwsActiveAlerts under thrown exception
+    mode = "throw";
+    const resThrow = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(resThrow.status, "failed");
+    assert.deepEqual(resThrow.failedPartitions, ["nationwide"]);
+    assert.ok(resThrow.errors.some((e) => e.includes("Simulated nationwide timeout")));
+
+    // 3. Full worker.scheduled integration check under HTTP 503
+    mode = "503";
+    const mem = new MemoryStorageAdapter();
+    const env = { HAZARD_STORAGE: mem };
+    await mem.put("FACILITY_REGISTRY", JSON.stringify(facilities));
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds: { ...baseDisabledFeeds, nws: { enabled: true } } }));
+    await mem.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: Date.now() - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: "nws:pk-gale",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "Gale Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PK"]
+          },
+          {
+            id: "nws:ph-sca",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "Small Craft Advisory",
+            severity: "Moderate",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PH"]
+          }
+        ],
+        recentResolutions: []
+      })
+    );
+
+    await worker.scheduled({ forcePoll: true }, env, {});
+    let updated = await mem.get("HAZARD_TELEMETRY", "json");
+    let dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    const retainedPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    const retainedPh = updated.alerts.find((a) => a.id === "nws:ph-sca");
+    assert.ok(retainedPk && retainedPk.feedStale === true, "PKZ011 alert must be retained as stale");
+    assert.ok(retainedPh && retainedPh.feedStale === true, "PHZ115 alert must be retained as stale");
+    assert.equal((updated.recentResolutions || []).length, 0, "Marine-only outage must emit zero false All-Clears");
+    assert.equal(updated.feedStatus.feeds.nws.ok, false);
+    assert.equal(updated.feedStatus.feeds.nws.status, "degraded");
+    assert.ok(String(updated.feedStatus.feeds.nws.error || "").includes("503"));
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 1);
+
+    // 4. Recovery on nationwide HTTP 200: clears stale flag on PKZ011, processes PHZ115 clearance normally
+    mode = "ok";
+    await worker.scheduled({ forcePoll: true }, env, {});
+    updated = await mem.get("HAZARD_TELEMETRY", "json");
+    dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    assert.equal(updated.feedStatus.feeds.nws.ok, true);
+    assert.equal(updated.feedStatus.feeds.nws.status, "active");
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 0);
+    const recoveredPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    assert.ok(recoveredPk && recoveredPk.feedStale === undefined);
+    assert.equal(
+      updated.alerts.find((a) => a.id === "nws:ph-sca"),
+      undefined
+    );
+    assert.ok((updated.recentResolutions || []).some((r) => r.id === "nws:ph-sca"));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("NWS Marine Fallback (Total Outage): mixed AK + PKZ011 fleet returns status failed when both nationwide and ?area=AK fail", async () => {
+  const origFetch = globalThis.fetch;
+  const facilities = [
+    { id: "FAC-AK", name: "Anchorage", state: "AK", zoneUgc: "AKZ101", lat: 61.2, lon: -149.9 },
+    { id: "FAC-PK", name: "Kodiak", state: "PK", zoneUgc: "PKZ011", lat: 57.8, lon: -152.4 }
+  ];
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    if (!urlStr.includes("area=")) {
+      throw new Error("Nationwide DNS failure");
+    }
+    return new Response("Service Unavailable", { status: 503 });
+  };
+
+  try {
+    const res = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(res.status, "failed");
+    assert.deepEqual(res.failedPartitions, ["marine:PK", "state:AK"]);
+    assert.ok(res.errors.some((e) => e.includes("Nationwide DNS failure")));
+    assert.ok(res.errors.some((e) => e.includes("503")));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

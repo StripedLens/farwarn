@@ -590,7 +590,8 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
 
   const states = extractFacilityStates(facilities, "SC");
   const validStates = states.filter((s) => VALID_NWS_AREAS.has(s));
-  const hasMarineOrTerritoryZones = states.some((s) => !VALID_NWS_AREAS.has(s));
+  const marineCodes = states.filter((s) => !VALID_NWS_AREAS.has(s));
+  const hasMarineOrTerritoryZones = marineCodes.length > 0;
 
   let alertsGeojsonList = [];
   let succeededCount = 0;
@@ -613,16 +614,42 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
         const data = await res.json();
         alertsGeojsonList = [{ partition: "nationwide", data }];
         succeededCount = 1;
+      } else {
+        const errMsg = `NWS API nationwide error HTTP ${res.status}`;
+        errors.push(errMsg);
+        console.warn(`Nationwide NWS query failed (${errMsg}), falling back to state queries`);
       }
     } catch (e) {
+      errors.push(e?.message || "Nationwide NWS API request failed");
       console.warn("Nationwide NWS query failed, falling back to state queries:", e.message);
     }
   }
 
   if (alertsGeojsonList.length === 0) {
-    const queryStates = validStates.length > 0 ? validStates : ["SC"];
+    if (validStates.length === 0) {
+      failedPartitions.push("nationwide");
+      if (errors.length === 0) {
+        errors.push("No valid NWS area codes available for fallback");
+      }
+      return {
+        matchedAlerts: [],
+        facilityAlertMap: new Map(),
+        items: [],
+        status: "failed",
+        failedPartitions,
+        errors,
+        isFeedResultEnvelope: true
+      };
+    }
+
+    if (hasMarineOrTerritoryZones) {
+      for (const code of marineCodes) {
+        failedPartitions.push(`marine:${code}`);
+      }
+    }
+
     const stateQueries = await Promise.allSettled(
-      queryStates.map(async (state) => {
+      validStates.map(async (state) => {
         const url = `https://api.weather.gov/alerts/active?area=${state}&status=actual&message_type=alert,update`;
         const res = await fetchWithTimeout(
           url,
@@ -640,7 +667,7 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
 
     for (let i = 0; i < stateQueries.length; i++) {
       const r = stateQueries[i];
-      const state = queryStates[i];
+      const state = validStates[i];
       if (r.status === "fulfilled" && r.value) {
         succeededCount++;
         alertsGeojsonList.push(r.value);
