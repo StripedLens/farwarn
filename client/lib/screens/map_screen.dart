@@ -826,6 +826,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   List<Marker> _buildPointHazardMarkers(LatLngBounds? cullBounds) {
+    final palette = context.palette;
     final markers = <Marker>[];
     for (final entry in _cachedParsedPoints) {
       final alert = entry.alert;
@@ -857,9 +858,7 @@ class _MapScreenState extends State<MapScreen> {
                   color: color,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isSelected
-                        ? MissionControlTheme.accentBlue
-                        : AppThemeTokens.textWhite,
+                    color: isSelected ? palette.accentBlue : palette.onAccent,
                     width: isSelected ? 2.5 : 2,
                   ),
                   boxShadow: [
@@ -873,7 +872,7 @@ class _MapScreenState extends State<MapScreen> {
                 child: Icon(
                   pointHazardIcon(alert),
                   size: 16,
-                  color: AppThemeTokens.textWhite,
+                  color: palette.onAccent,
                 ),
               ),
             ),
@@ -888,6 +887,7 @@ class _MapScreenState extends State<MapScreen> {
     List<Facility> visibleFacilities,
     Set<String> affectedIds,
   ) {
+    final palette = context.palette;
     final nominal = <Facility>[];
     final threatened = <Facility>[];
     for (final f in visibleFacilities) {
@@ -903,10 +903,8 @@ class _MapScreenState extends State<MapScreen> {
       final isThreatened = affectedIds.contains(f.id);
       final isSelected = _selectedFacilityId == f.id;
       final Color markerColor = isThreatened
-          ? MissionControlTheme.alertRed
-          : (_isFullyHealthy
-              ? MissionControlTheme.safeGreen
-              : MissionControlTheme.alertAmber);
+          ? palette.alertRed
+          : (_isFullyHealthy ? palette.safeGreen : palette.alertAmber);
 
       final Widget innerMarker = Container(
         width: 36,
@@ -914,7 +912,7 @@ class _MapScreenState extends State<MapScreen> {
         decoration: BoxDecoration(
           color: markerColor,
           shape: BoxShape.circle,
-          border: Border.all(color: AppThemeTokens.textWhite, width: 2),
+          border: Border.all(color: palette.onAccent, width: 2),
           boxShadow: [
             BoxShadow(
               color: markerColor.withValues(alpha: 0.5),
@@ -927,7 +925,7 @@ class _MapScreenState extends State<MapScreen> {
           child: Icon(
             isThreatened ? Icons.warning_amber_rounded : Icons.business,
             size: 18,
-            color: AppThemeTokens.textWhite,
+            color: palette.onAccent,
           ),
         ),
       );
@@ -947,10 +945,9 @@ class _MapScreenState extends State<MapScreen> {
                     height: 48,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: MissionControlTheme.accentBlue
-                          .withValues(alpha: 0.24),
+                      color: palette.accentBlue.withValues(alpha: 0.24),
                       border: Border.all(
-                        color: MissionControlTheme.accentBlue,
+                        color: palette.accentBlue,
                         width: 2.5,
                       ),
                     ),
@@ -966,6 +963,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     _scheduleStatusBarMeasurement();
     _ensureAlertDerivedCache();
 
@@ -995,7 +993,6 @@ class _MapScreenState extends State<MapScreen> {
       center = LatLng(_facilities.first.lat, _facilities.first.lon);
     }
 
-    final palette = MissionControlTheme.paletteOf(context);
     final double controlsTopOffset = (_statusBarHeight > 0
             ? _statusBarHeight
             : (isCompactLandscape ? 36.0 : 52.0)) +
@@ -1016,7 +1013,7 @@ class _MapScreenState extends State<MapScreen> {
               TextSpan(
                 text: "COMMAND MAP",
                 style: TextStyle(
-                  color: MissionControlTheme.accentBlue,
+                  color: palette.accentBlue,
                   fontSize: isNarrowAppBar ? 11 : 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1036,8 +1033,8 @@ class _MapScreenState extends State<MapScreen> {
                 child: ElevatedButton.icon(
                   key: const Key('map_silence_siren_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: MissionControlTheme.alertRed,
-                    foregroundColor: AppThemeTokens.textWhite,
+                    backgroundColor: palette.alertRed,
+                    foregroundColor: palette.onAccent,
                     padding: EdgeInsets.symmetric(
                       horizontal: isNarrowAppBar ? 8 : 10,
                       vertical: 4,
@@ -1063,13 +1060,13 @@ class _MapScreenState extends State<MapScreen> {
           IconButton(
             key: const Key('map_refresh_button'),
             icon: isRefreshing
-                ? const SizedBox(
-                    key: Key('map_refresh_spinner'),
+                ? SizedBox(
+                    key: const Key('map_refresh_spinner'),
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: MissionControlTheme.accentBlue,
+                      color: palette.accentBlue,
                     ),
                   )
                 : const Icon(Icons.refresh, size: 20),
@@ -2057,9 +2054,9 @@ class _MapScreenState extends State<MapScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: palette.safeGreen,
-          content: const Text(
+          content: Text(
             'Location updated successfully.',
-            style: TextStyle(color: AppThemeTokens.textWhite),
+            style: TextStyle(color: palette.onAccent),
           ),
         ),
       );

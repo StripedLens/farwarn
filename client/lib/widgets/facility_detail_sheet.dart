@@ -25,13 +25,12 @@ Future<void> showFacilityDetailSheet({
   void Function(HazardAlert alert, List<Facility> facilities)? onViewAlertOnMap,
   void Function(Facility facility)? onViewFacilityOnMap,
 }) {
+  final palette = MissionControlTheme.paletteOf(context);
   final sortedAlerts = sortAlertsByPriority(alerts);
   final hasThreat = sortedAlerts.isNotEmpty;
   final Color statusColor = hasThreat
-      ? MissionControlTheme.alertRed
-      : (isLiveSync
-          ? MissionControlTheme.safeGreen
-          : MissionControlTheme.alertAmber);
+      ? palette.urgencyExtreme
+      : (isLiveSync ? palette.safeGreen : palette.alertAmber);
   final String statusText =
       hasThreat ? 'THREAT DETECTED' : (isLiveSync ? 'NOMINAL' : 'UNVERIFIED');
 
@@ -39,12 +38,13 @@ Future<void> showFacilityDetailSheet({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: MissionControlTheme.surfaceDark,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      side: BorderSide(color: MissionControlTheme.borderDark),
+    backgroundColor: palette.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      side: BorderSide(color: palette.borderStrong),
     ),
     builder: (sheetContext) {
+      final sheetPalette = MissionControlTheme.paletteOf(sheetContext);
       final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.78;
 
       return SafeArea(
@@ -63,7 +63,7 @@ Future<void> showFacilityDetailSheet({
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
-                      color: MissionControlTheme.borderDark,
+                      color: sheetPalette.borderStrong,
                       borderRadius:
                           BorderRadius.circular(AppThemeTokens.radiusXs),
                     ),
@@ -78,10 +78,10 @@ Future<void> showFacilityDetailSheet({
                         children: [
                           Text(
                             facility.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
-                              color: MissionControlTheme.textMain,
+                              color: sheetPalette.textPrimary,
                             ),
                           ),
                           if (facility.code != null &&
@@ -89,9 +89,9 @@ Future<void> showFacilityDetailSheet({
                             const SizedBox(height: 2),
                             Text(
                               'Code: ${facility.code}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: AppThemeTokens.fontSizeXs,
-                                color: MissionControlTheme.textDim,
+                                color: sheetPalette.textDim,
                               ),
                             ),
                           ],
@@ -122,15 +122,15 @@ Future<void> showFacilityDetailSheet({
                 const SizedBox(height: 8),
                 Text(
                   "Coords: ${facility.lat.toStringAsFixed(4)}, ${facility.lon.toStringAsFixed(4)} | State: ${facility.state} ${facility.county != null ? '(${facility.county})' : ''}",
-                  style: const TextStyle(
-                      fontSize: 12, color: MissionControlTheme.textMuted),
+                  style: TextStyle(
+                      fontSize: 12, color: sheetPalette.textSecondary),
                 ),
                 if (facility.zoneCodesWarning != null) ...[
                   const SizedBox(height: 6),
                   Text(
                     '⚠ ${facility.zoneCodesWarning}',
-                    style: const TextStyle(
-                        fontSize: 12, color: MissionControlTheme.alertAmber),
+                    style:
+                        TextStyle(fontSize: 12, color: sheetPalette.alertAmber),
                   ),
                 ],
                 if (onViewOnMap != null ||
@@ -145,9 +145,8 @@ Future<void> showFacilityDetailSheet({
                         icon: const Icon(Icons.map_outlined, size: 18),
                         label: const Text('View on Map'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: MissionControlTheme.accentBlue,
-                          side: const BorderSide(
-                              color: MissionControlTheme.accentBlue),
+                          foregroundColor: sheetPalette.primary,
+                          side: BorderSide(color: sheetPalette.primary),
                           padding: const EdgeInsets.symmetric(vertical: 10),
                         ),
                         onPressed: () {
@@ -169,9 +168,9 @@ Future<void> showFacilityDetailSheet({
                               icon: const Icon(Icons.edit_outlined, size: 16),
                               label: const Text('Edit'),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: MissionControlTheme.textMain,
-                                side: const BorderSide(
-                                    color: MissionControlTheme.borderDark),
+                                foregroundColor: sheetPalette.textPrimary,
+                                side: BorderSide(
+                                    color: sheetPalette.borderStrong),
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 9),
                               ),
@@ -190,9 +189,9 @@ Future<void> showFacilityDetailSheet({
                               icon: const Icon(Icons.delete_outline, size: 16),
                               label: const Text('Delete'),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: MissionControlTheme.alertRed,
-                                side: const BorderSide(
-                                    color: MissionControlTheme.alertRed),
+                                foregroundColor: sheetPalette.urgencyExtreme,
+                                side: BorderSide(
+                                    color: sheetPalette.urgencyExtreme),
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 9),
                               ),
@@ -205,14 +204,13 @@ Future<void> showFacilityDetailSheet({
                       ],
                     ),
                 ],
-                const Divider(
-                    color: MissionControlTheme.borderDark, height: 24),
+                Divider(color: sheetPalette.borderStrong, height: 24),
                 Text(
                   'Active Threats (${sortedAlerts.length})',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: MissionControlTheme.textMain,
+                    color: sheetPalette.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -225,8 +223,8 @@ Future<void> showFacilityDetailSheet({
                               isLiveSync
                                   ? 'No active weather, seismic, or fire alerts for this facility.'
                                   : 'Live alert telemetry is currently unverified for this facility.',
-                              style: const TextStyle(
-                                color: MissionControlTheme.textDim,
+                              style: TextStyle(
+                                color: sheetPalette.textDim,
                                 fontSize: 13,
                               ),
                             ),

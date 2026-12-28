@@ -294,6 +294,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -313,13 +314,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
+                  Text(
                     'Enter your FarWarn server address to get started, then sign in to sync your monitored facilities.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.45,
-                      color: MissionControlTheme.textMuted,
+                      color: palette.textMuted,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -339,20 +340,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   color: _serverVerified
-                                      ? MissionControlTheme.safeGreen
-                                      : MissionControlTheme.accentBlue,
+                                      ? palette.safeGreen
+                                      : palette.accentBlue,
                                   shape: BoxShape.circle,
                                 ),
                                 child: _serverVerified
-                                    ? const Icon(Icons.check,
-                                        size: 15,
-                                        color: AppThemeTokens.textWhite)
-                                    : const Text(
+                                    ? Icon(Icons.check,
+                                        size: 15, color: palette.onAccent)
+                                    : Text(
                                         '1',
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
-                                          color: AppThemeTokens.textWhite,
+                                          color: palette.onAccent,
                                         ),
                                       ),
                               ),
@@ -387,19 +387,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               prefixIcon:
                                   const Icon(Icons.dns_outlined, size: 20),
                               filled: true,
-                              fillColor: MissionControlTheme.surfaceDark,
+                              fillColor: palette.surfaceDark,
                               border: const OutlineInputBorder(),
                             ),
                           ),
                           const SizedBox(height: 12),
                           ElevatedButton.icon(
                             icon: _isVerifying
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 16,
                                     height: 16,
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: AppThemeTokens.textWhite),
+                                        color: palette.onAccent),
                                   )
                                 : Icon(_serverVerified
                                     ? Icons.verified_outlined
@@ -413,9 +413,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: _serverVerified
-                                  ? MissionControlTheme.safeGreen
-                                  : MissionControlTheme.accentBlue,
-                              foregroundColor: AppThemeTokens.textWhite,
+                                  ? palette.safeGreen
+                                  : palette.accentBlue,
+                              foregroundColor: palette.onAccent,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                             ),
                             onPressed: _isVerifying || _isBusy
@@ -435,10 +435,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           : Icons.info_outline),
                                   size: 16,
                                   color: _verifyIsError
-                                      ? MissionControlTheme.alertRed
+                                      ? palette.alertRed
                                       : (_serverVerified
-                                          ? MissionControlTheme.safeGreen
-                                          : MissionControlTheme.accentBlue),
+                                          ? palette.safeGreen
+                                          : palette.accentBlue),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -447,8 +447,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: _verifyIsError
-                                          ? MissionControlTheme.alertRed
-                                          : MissionControlTheme.textMuted,
+                                          ? palette.alertRed
+                                          : palette.textMuted,
                                     ),
                                   ),
                                 ),
@@ -490,16 +490,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       alignment: Alignment.center,
                                       decoration: BoxDecoration(
                                         color: _serverVerified
-                                            ? MissionControlTheme.accentBlue
-                                            : MissionControlTheme.borderDark,
+                                            ? palette.accentBlue
+                                            : palette.borderDark,
                                         shape: BoxShape.circle,
                                       ),
-                                      child: const Text(
+                                      child: Text(
                                         '2',
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
-                                          color: AppThemeTokens.textWhite,
+                                          color: palette.onAccent,
                                         ),
                                       ),
                                     ),
@@ -520,20 +520,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 ),
                                 const SizedBox(height: 14),
                                 if (!_serverVerified) ...[
-                                  const Text(
+                                  Text(
                                     'Verify your server address above to unlock sign-in.',
                                     style: TextStyle(
-                                        fontSize: 13,
-                                        color: MissionControlTheme.textDim),
+                                        fontSize: 13, color: palette.textDim),
                                   ),
                                 ] else if (isSignedInPendingSync) ...[
                                   Container(
                                     padding: const EdgeInsets.only(bottom: 14),
-                                    decoration: const BoxDecoration(
+                                    decoration: BoxDecoration(
                                       border: Border(
                                         bottom: BorderSide(
-                                            color:
-                                                MissionControlTheme.borderDark),
+                                            color: palette.borderDark),
                                       ),
                                     ),
                                     child: Row(
@@ -542,21 +540,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           width: 36,
                                           height: 36,
                                           decoration: BoxDecoration(
-                                            color: MissionControlTheme
-                                                .accentBlue
+                                            color: palette.accentBlue
                                                 .withValues(alpha: 0.16),
                                             shape: BoxShape.circle,
                                             border: Border.all(
-                                              color: MissionControlTheme
-                                                  .accentBlue
+                                              color: palette.accentBlue
                                                   .withValues(alpha: 0.4),
                                             ),
                                           ),
-                                          child: const Icon(
+                                          child: Icon(
                                             Icons.person_outline,
                                             size: 20,
-                                            color:
-                                                MissionControlTheme.accentBlue,
+                                            color: palette.accentBlue,
                                           ),
                                         ),
                                         const SizedBox(width: 12),
@@ -565,23 +560,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              const Text(
+                                              Text(
                                                 'Signed in as',
                                                 style: TextStyle(
                                                   fontSize: 12,
-                                                  color: MissionControlTheme
-                                                      .textMuted,
+                                                  color: palette.textMuted,
                                                 ),
                                               ),
                                               Text(
                                                 activeEmail,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 15,
                                                   fontWeight: FontWeight.w600,
-                                                  color: MissionControlTheme
-                                                      .textMain,
+                                                  color: palette.textMain,
                                                 ),
                                               ),
                                             ],
@@ -615,22 +608,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   const SizedBox(height: 10),
                                   ElevatedButton.icon(
                                     icon: _isBusy
-                                        ? const SizedBox(
+                                        ? SizedBox(
                                             width: 18,
                                             height: 18,
                                             child: CircularProgressIndicator(
                                                 strokeWidth: 2,
-                                                color:
-                                                    AppThemeTokens.textWhite),
+                                                color: palette.onAccent),
                                           )
                                         : const Icon(Icons.sync),
                                     label: Text(_isBusy
                                         ? 'SYNCING FACILITY CATALOG...'
                                         : 'RETRY CATALOG SYNC'),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                          MissionControlTheme.safeGreen,
-                                      foregroundColor: AppThemeTokens.textWhite,
+                                      backgroundColor: palette.safeGreen,
+                                      foregroundColor: palette.onAccent,
                                       padding: const EdgeInsets.symmetric(
                                           vertical: 14),
                                     ),
@@ -644,11 +635,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     label:
                                         const Text('Sign Out / Switch Account'),
                                     style: OutlinedButton.styleFrom(
-                                      foregroundColor:
-                                          MissionControlTheme.textMain,
-                                      side: const BorderSide(
-                                          color:
-                                              MissionControlTheme.borderDark),
+                                      foregroundColor: palette.textMain,
+                                      side:
+                                          BorderSide(color: palette.borderDark),
                                       padding: const EdgeInsets.symmetric(
                                           vertical: 13),
                                       shape: RoundedRectangleBorder(
@@ -661,20 +650,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 ] else ...[
                                   ElevatedButton.icon(
                                     icon: _isBusy
-                                        ? const SizedBox(
+                                        ? SizedBox(
                                             width: 18,
                                             height: 18,
                                             child: CircularProgressIndicator(
                                                 strokeWidth: 2,
-                                                color: AppThemeTokens.bgDark),
+                                                color: palette.inkOnWhite),
                                           )
                                         : const Icon(Icons.login),
                                     label: Text(_isBusy
                                         ? 'CONNECTING...'
                                         : 'SIGN IN WITH TEAM ACCOUNT'),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppThemeTokens.textWhite,
-                                      foregroundColor: AppThemeTokens.bgDark,
+                                      backgroundColor: palette.onAccent,
+                                      foregroundColor: palette.inkOnWhite,
                                       padding: const EdgeInsets.symmetric(
                                           vertical: 14),
                                     ),
@@ -688,9 +677,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         ? 'Uses your authorized team account (Google, Microsoft, Apple, GitHub, or Facebook) and automatically syncs your facility catalog.'
                                         : 'Team Sign-In is not configured on this server. Use an administrator key or sign-in token below.',
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                        fontSize: 12,
-                                        color: MissionControlTheme.textDim),
+                                    style: TextStyle(
+                                        fontSize: 12, color: palette.textDim),
                                   ),
                                   const SizedBox(height: 12),
                                   Theme(
@@ -707,9 +695,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                         setState(
                                             () => _advancedExpanded = expanded);
                                       },
-                                      leading: const Icon(
+                                      leading: Icon(
                                         Icons.key_outlined,
-                                        color: MissionControlTheme.textMuted,
+                                        color: palette.textMuted,
                                         size: 18,
                                       ),
                                       title: const Text(
@@ -728,8 +716,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                             hintText:
                                                 'Enter administrator key or sign-in token...',
                                             filled: true,
-                                            fillColor:
-                                                MissionControlTheme.surfaceDark,
+                                            fillColor: palette.surfaceDark,
                                             border: const OutlineInputBorder(),
                                             suffixIcon: IconButton(
                                               tooltip: _obscureToken
@@ -754,22 +741,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           child: ElevatedButton.icon(
                                             style: ElevatedButton.styleFrom(
                                               backgroundColor:
-                                                  MissionControlTheme.safeGreen,
-                                              foregroundColor:
-                                                  AppThemeTokens.textWhite,
+                                                  palette.safeGreen,
+                                              foregroundColor: palette.onAccent,
                                               padding:
                                                   const EdgeInsets.symmetric(
                                                       vertical: 12),
                                             ),
                                             icon: _isBusy
-                                                ? const SizedBox(
+                                                ? SizedBox(
                                                     width: 16,
                                                     height: 16,
                                                     child:
                                                         CircularProgressIndicator(
                                                       strokeWidth: 2,
-                                                      color: AppThemeTokens
-                                                          .textWhite,
+                                                      color: palette.onAccent,
                                                     ),
                                                   )
                                                 : const Icon(
@@ -794,16 +779,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     padding: const EdgeInsets.all(12),
                                     decoration: BoxDecoration(
                                       color: _isError
-                                          ? MissionControlTheme.alertRed
+                                          ? palette.alertRed
                                               .withValues(alpha: 0.12)
-                                          : MissionControlTheme.accentBlue
+                                          : palette.accentBlue
                                               .withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(
                                           AppThemeTokens.radiusLg),
                                       border: Border.all(
                                         color: _isError
-                                            ? MissionControlTheme.alertRed
-                                            : MissionControlTheme.accentBlue
+                                            ? palette.alertRed
+                                            : palette.accentBlue
                                                 .withValues(alpha: 0.5),
                                       ),
                                     ),
@@ -816,17 +801,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             if (_isBusy && !_isError)
-                                              const Padding(
-                                                padding:
-                                                    EdgeInsets.only(top: 2),
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    top: 2),
                                                 child: SizedBox(
                                                   width: 16,
                                                   height: 16,
                                                   child:
                                                       CircularProgressIndicator(
                                                     strokeWidth: 2,
-                                                    color: MissionControlTheme
-                                                        .accentBlue,
+                                                    color: palette.accentBlue,
                                                   ),
                                                 ),
                                               )
@@ -837,10 +821,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                                     : Icons.info_outline,
                                                 size: 18,
                                                 color: _isError
-                                                    ? MissionControlTheme
-                                                        .alertRed
-                                                    : MissionControlTheme
-                                                        .accentBlue,
+                                                    ? palette.alertRed
+                                                    : palette.accentBlue,
                                               ),
                                             const SizedBox(width: 10),
                                             Expanded(
@@ -849,10 +831,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                                 style: TextStyle(
                                                   fontSize: 13,
                                                   color: _isError
-                                                      ? MissionControlTheme
-                                                          .textMain
-                                                      : MissionControlTheme
-                                                          .textMuted,
+                                                      ? palette.textMain
+                                                      : palette.textMuted,
                                                 ),
                                               ),
                                             ),
@@ -867,10 +847,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                               ElevatedButton.icon(
                                                 style: ElevatedButton.styleFrom(
                                                   backgroundColor:
-                                                      MissionControlTheme
-                                                          .alertRed,
+                                                      palette.alertRed,
                                                   foregroundColor:
-                                                      AppThemeTokens.textWhite,
+                                                      palette.onAccent,
                                                   padding: const EdgeInsets
                                                       .symmetric(
                                                       horizontal: 14,
