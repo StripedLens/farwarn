@@ -292,7 +292,19 @@ export function isLayerActive(key) {
 }
 
 export const MAP_SETTINGS_STORAGE_KEY = "mission_control_map_settings";
+const MAP_SETTINGS_VERSION = 2;
+// Layers that fetch their own data when shown. They wait until the account's saved choices are known.
+const ON_DEMAND_LAYER_KEYS = [
+  "buoys",
+  "rivers",
+  "tides",
+  "thermalHotspots",
+  "pastTornadoes",
+  "flights",
+  "viewportAlerts"
+];
 let isApplyingMapSettings = false;
+let appliedMapSettingsKey = null; // Storage key whose settings are on the map; only that key may be written
 
 export function getMapSettingsStorageKey() {
   return state.currentUser?.uid ? `${MAP_SETTINGS_STORAGE_KEY}_${state.currentUser.uid}` : MAP_SETTINGS_STORAGE_KEY;
@@ -379,7 +391,7 @@ export function getDefaultMapSettingsFromConfig(cfg) {
   });
 
   return {
-    version: 1,
+    version: MAP_SETTINGS_VERSION,
     activeLayers: {
       facilities: true,
       spotlight: false,
@@ -430,7 +442,7 @@ export function getUserMapSettings() {
   }
 
   return {
-    version: 1,
+    version: MAP_SETTINGS_VERSION,
     activeLayers,
     radarOpacity: state.radarOpacity,
     spotlightOpacity: state.spotlightOpacity,
@@ -452,9 +464,12 @@ export function getUserMapSettings() {
 
 export function saveUserMapSettings() {
   if (isApplyingMapSettings) return;
+  const storageKey = getMapSettingsStorageKey();
+  // Before an account's own settings are applied, the map still shows someone else's (or the defaults).
+  if (!state.mapInstance || storageKey !== appliedMapSettingsKey) return;
   try {
     const settings = getUserMapSettings();
-    localStorage.setItem(getMapSettingsStorageKey(), JSON.stringify(settings));
+    localStorage.setItem(storageKey, JSON.stringify(settings));
   } catch (err) {
     console.warn("Failed to persist user map settings:", err);
   }
@@ -563,8 +578,15 @@ export function loadAndApplyMapSettings() {
 
   if (!settings) {
     settings = getDefaultMapSettingsFromConfig(state.systemConfig);
-  } else if (settings.activeLayers && typeof settings.activeLayers === "object") {
-    // Self-heal if stored settings were saved while layers were uninitialized (all primary layers false)
+  } else if (
+    !(Number(settings.version) >= MAP_SETTINGS_VERSION) &&
+    settings.activeLayers &&
+    typeof settings.activeLayers === "object"
+  ) {
+    // Version 1 -> 2: buoys go off once; later choices are remembered.
+    settings.activeLayers.buoys = false;
+    // Version 1 could be saved before its layers existed, leaving every primary layer off. Later versions
+    // can't, so all-off there is a deliberate choice.
     const anyPrimaryActive = Boolean(
       settings.activeLayers.facilities ||
         settings.activeLayers.severe ||
@@ -574,8 +596,7 @@ export function loadAndApplyMapSettings() {
         settings.activeLayers.wildfires ||
         settings.activeLayers.rivers ||
         settings.activeLayers.wpc ||
-        settings.activeLayers.tides ||
-        settings.activeLayers.buoys
+        settings.activeLayers.tides
     );
     if (!anyPrimaryActive) {
       try {
@@ -585,7 +606,23 @@ export function loadAndApplyMapSettings() {
     }
   }
 
+  if (!state.currentUser && settings.activeLayers) {
+    settings = { ...settings, activeLayers: { ...settings.activeLayers } };
+    for (const key of ON_DEMAND_LAYER_KEYS) settings.activeLayers[key] = false;
+  }
+
   applyMapSettings(settings);
+  if (state.mapInstance) appliedMapSettingsKey = storageKey;
+
+  if (state.mapInstance && state.radarEnabled && !state.radarLayer && typeof window.initAnimatedRadar === "function") {
+    window.initAnimatedRadar();
+  }
+}
+
+/** The map starts before sign-in, so the account's saved layers are applied once the account is known. */
+export function applyAccountMapSettings() {
+  if (!state.mapInstance || appliedMapSettingsKey === getMapSettingsStorageKey()) return;
+  loadAndApplyMapSettings();
 }
 
 const LAYER_PROVIDER_MAP = {
@@ -2670,10 +2707,6 @@ export function initMap() {
   state.layerGroups.pastTornadoes = L.layerGroup();
 
   loadAndApplyMapSettings();
-
-  if (state.radarEnabled && !state.radarLayer && typeof window.initAnimatedRadar === "function") {
-    window.initAnimatedRadar();
-  }
 
   initLayerDock();
 
