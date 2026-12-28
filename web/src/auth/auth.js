@@ -6,7 +6,7 @@ import { apiRequest } from "../core/api.js";
 import { escapeHtml } from "../core/utils.js";
 import { logDiagnostic } from "../core/diagnostics.js";
 import { fetchSystemConfig } from "../admin/settings.js";
-import { initMap, renderSpotlightMask } from "../map/map.js";
+import { applyAccountMapSettings, initMap, renderSpotlightMask } from "../map/map.js";
 import { loadFacilitiesOnMap, resetFacilityMarkerRegistry } from "../map/facilities.js";
 import { loadActiveAlerts, renderStaleFeedStatus, resetAlertsEtag, resetAlertRenderState } from "../alerts/alerts.js";
 import { resetHazardPolygonRegistry } from "../map/polygons.js";
@@ -592,6 +592,7 @@ async function completeAuthenticatedBootstrap(user) {
   }
 
   initMap();
+  applyAccountMapSettings();
 
   // Parallelize startup fetches while preserving deterministic render order:
   // session alert filters from fetchSystemConfig apply before alerts and facilities render.

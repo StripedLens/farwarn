@@ -6,7 +6,7 @@
 
 import { ALERT_TIERS } from "../core/alert_tiers.js";
 import { escapeHtml } from "../core/utils.js";
-import { LEVEL_META, LEVEL_ORDER, renderHelpTrigger } from "./settings_alerts.js";
+import { LEVEL_META, LEVEL_ORDER, renderHelpTrigger, renderSubPages } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
 
 const METHODS = [
@@ -57,7 +57,8 @@ export function renderContactsScreen({
   isAdmin = false,
   displayRollup = true,
   testResults = {},
-  testingKeys = new Set()
+  testingKeys = new Set(),
+  subPage = null
 }) {
   const devices = Array.isArray(userContacts?.devices) ? userContacts.devices : [];
   const fcmReady = Boolean(dispatcherAvailability?.push?.configured);
@@ -96,24 +97,24 @@ export function renderContactsScreen({
 
     if (!avail.enabled) {
       return `
-        <article class="s4-card s4-card-collapsed">
+        <article class="s4-list-row is-off">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h3>${escapeHtml(m.label)}</h3>
+              <h4>${escapeHtml(m.label)}</h4>
               <span class="s4-subtle-pill">Disabled by admin</span>
             </div>
-            ${isAdmin ? `<button type="button" class="s4-btn-ghost s4-btn-link" data-click-action="s4SwitchTab" data-action-arg="dispatchers">Configure in Dispatchers →</button>` : ""}
+            ${isAdmin ? `<button type="button" class="s4-btn-ghost s4-btn-link" data-click-action="s4SwitchTab" data-action-arg="dispatchers" data-action-arg2="gateways">Configure in Dispatchers →</button>` : ""}
           </div>
         </article>
       `;
     }
 
     return `
-      <article class="s4-card s4-method-card">
+      <article class="s4-list-row">
         <div class="s4-method-body">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h3>${escapeHtml(m.label)}</h3>
+              <h4>${escapeHtml(m.label)}</h4>
               <span class="s4-status-pill ${avail.configured ? "ok" : "warn"}">${avail.configured ? "Ready" : "Needs Config"}</span>
             </div>
             <label class="switch-toggle" title="Enable ${escapeHtml(m.label)} notifications">
@@ -147,9 +148,8 @@ export function renderContactsScreen({
     `;
   }).join("");
 
-  return `
-    <section class="s4-section">
-      <div class="s4-card s4-pinned-card">
+  const appPage = `
+      <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-pinned-head-left">
             <span class="s4-icon-badge s4-icon-badge-primary">${DEVICE_ICONS.smartphone}</span>
@@ -169,7 +169,7 @@ export function renderContactsScreen({
               <p class="s4-muted">Primary push delivery to your signed-in devices. Cannot be switched off.</p>
             </div>
           </div>
-          <button type="button" class="s4-btn-secondary s4-btn-icon-text" data-click-action="s4SwitchTabAndOpenLevels">
+          <button type="button" class="s4-btn-secondary s4-btn-icon-text" data-click-action="s4SwitchTab" data-action-arg="alerts" data-action-arg2="levels">
             ${DEVICE_ICONS.tune}
             <span>Device Notification Settings</span>
           </button>
@@ -192,7 +192,9 @@ export function renderContactsScreen({
           <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="s4TestContactMethod" data-action-arg="push" ${isTestingContact("push") ? "disabled" : ""}>${isTestingContact("push") ? "Testing…" : "Test Connected App"}</button>
         </div>
       </div>
+  `;
 
+  const placesPage = `
       <div class="s4-card">
         <div class="s4-card-head">
           <div>
@@ -215,19 +217,24 @@ export function renderContactsScreen({
         </div>
       </div>
 
-      <div class="s4-section-block-head">
+  `;
+
+  const methodsPage = `
+      <div class="s4-card">
         <div class="s4-inline-title">
-          <h3 class="s4-block-title">Optional External Contact Methods</h3>
+          <h3>Other Contact Methods</h3>
           ${renderHelpTrigger({
             id: "section:external-contacts",
-            title: "Optional External Contact Methods",
+            title: "Other Contact Methods",
             description:
               "Forward matching location alerts to Email, Telegram, WhatsApp, or Signal based on the alert levels you choose.",
             helpText: "Each method must be enabled by an administrator in Dispatchers before you can activate it."
           })}
         </div>
+        <p class="s4-muted">Optional. Also send matching alerts by email or messaging app.</p>
+        <div class="s4-row-list">${methodCardsHtml}</div>
       </div>
-      <div class="s4-methods-grid">${methodCardsHtml}</div>
-    </section>
   `;
+
+  return renderSubPages({ app: appPage, places: placesPage, methods: methodsPage }, subPage);
 }

@@ -3,7 +3,7 @@
 // Email, Telegram, WhatsApp, Signal gateways with write-only secrets and Simulated Alert Drills.
 
 import { escapeHtml } from "../core/utils.js";
-import { renderHelpTrigger } from "./settings_alerts.js";
+import { renderHelpTrigger, renderSubPages } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
 
 const BELL_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
@@ -27,7 +27,8 @@ export function renderDispatchersScreen({
   expandedDispatcherId = null,
   testResults = {},
   testingKeys = new Set(),
-  pendingMutations = new Set()
+  pendingMutations = new Set(),
+  subPage = null
 }) {
   const d = systemDispatchers || {};
   const push = d.push || { configured: false, serviceAccount: {} };
@@ -54,11 +55,10 @@ export function renderDispatchersScreen({
         ? email.smtpPass
         : email[`${email.provider}Key`];
 
-  return `
-    <section class="s4-section">
+  const pushPage = `
       ${!push.configured ? `<div class="s4-banner-warn">Mobile Push credentials are not configured. Background mobile push notifications will not be delivered until configured below.</div>` : ""}
 
-      <div class="s4-card s4-pinned-card">
+      <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-pinned-head-left">
             <span class="s4-icon-badge s4-icon-badge-primary">${BELL_ICON}</span>
@@ -113,13 +113,19 @@ export function renderDispatchersScreen({
         }
       </div>
 
-      <div class="s4-dispatchers-grid">
+  `;
+
+  const gatewaysPage = `
+      <div class="s4-card">
+        <h3>Email &amp; Messaging Gateways</h3>
+        <p class="s4-muted">Turn on a gateway here before anyone can choose it under Dispatch.</p>
+        <div class="s4-row-list">
         <!-- Email Gateway -->
-        <article class="s4-card s4-dispatcher-card ${!email.enabled ? "is-disabled-card" : ""}">
+        <article class="s4-list-row ${!email.enabled ? "is-off" : ""}">
           <div class="s4-method-body">
             <div class="s4-card-head">
               <div class="s4-inline-title">
-                <h3>Email Gateway</h3>
+                <h4>Email Gateway</h4>
                 <span class="s4-status-pill ${email.enabled ? (email.configured ? "ok" : "warn") : "off"}">${email.enabled ? (email.configured ? "Ready" : "Needs Config") : "Disabled"}</span>
                 ${renderHelpTrigger({
                   id: "dispatcher:email",
@@ -261,11 +267,11 @@ export function renderDispatchersScreen({
         ]
           .map(
             (g) => `
-          <article class="s4-card s4-dispatcher-card ${!g.obj.enabled ? "is-disabled-card" : ""}">
+          <article class="s4-list-row ${!g.obj.enabled ? "is-off" : ""}">
             <div class="s4-method-body">
               <div class="s4-card-head">
                 <div class="s4-inline-title">
-                  <h3>${escapeHtml(g.label)}</h3>
+                  <h4>${escapeHtml(g.label)}</h4>
                   <span class="s4-status-pill ${g.obj.enabled ? (g.obj.configured ? "ok" : "warn") : "off"}">${g.obj.enabled ? (g.obj.configured ? "Ready" : "Needs Config") : "Disabled"}</span>
                   ${renderHelpTrigger({
                     id: `dispatcher:${g.id}`,
@@ -322,8 +328,11 @@ export function renderDispatchersScreen({
         `
           )
           .join("")}
+        </div>
       </div>
+  `;
 
+  const drillsPage = `
       <div class="s4-card">
         <div class="s4-card-head">
           <div>
@@ -342,6 +351,7 @@ export function renderDispatchersScreen({
           <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="triggerEmergencyDrill">Launch Drill</button>
         </div>
       </div>
-    </section>
   `;
+
+  return renderSubPages({ push: pushPage, gateways: gatewaysPage, drills: drillsPage }, subPage);
 }

@@ -123,7 +123,14 @@ import {
   pointInGeometry,
   pointNearGeometry
 } from "../src/engine/spatial.js";
-import { DEFAULT_FETCH_TIMEOUT_MS, FETCH_TIMEOUTS, fetchPinnedWithTimeout, fetchWithTimeout } from "../src/http.js";
+import {
+  DEFAULT_FETCH_TIMEOUT_MS,
+  FETCH_TIMEOUTS,
+  fetchPinnedWithTimeout,
+  fetchRefusingRedirects,
+  fetchWithRetry,
+  fetchWithTimeout
+} from "../src/http.js";
 import {
   formatAbbreviatedTimeWindow,
   getLocalClockParts,
@@ -1780,7 +1787,7 @@ test("Optimization: scheduled delta-writing consolidates HAZARD_TELEMETRY and sk
     if (urlStr.includes("alerts/active")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
     if (urlStr.includes("earthquakes")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
     if (urlStr.includes("CurrentStorms")) return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
-    if (urlStr.includes("Wildfire")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    if (urlStr.includes("WFIGS")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
     if (urlStr.includes("day1otlk")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
     if (urlStr.includes("waterservices"))
       return new Response(JSON.stringify({ value: { timeSeries: [] } }), { status: 200 });
@@ -2999,8 +3006,10 @@ test("Tsunami: parseTsunamiAtomXml and fetchTsunamiAlerts parse NTWC/PTWC warnin
 
   const origFetch = globalThis.fetch;
   try {
-    globalThis.fetch = async (url) => {
+    const userAgents = [];
+    globalThis.fetch = async (url, init) => {
       const urlStr = String(url);
+      userAgents.push(init?.headers?.["User-Agent"] || "");
       if (urlStr.includes("PAAQAtom.xml")) {
         return new Response(sampleAtom, { status: 200, headers: { "Content-Type": "application/xml" } });
       }
@@ -3012,7 +3021,13 @@ test("Tsunami: parseTsunamiAtomXml and fetchTsunamiAlerts parse NTWC/PTWC warnin
       { id: "FAC-ATLANTA", name: "Atlanta Inland Hub", state: "GA", lat: 33.75, lon: -84.39 }
     ];
 
-    const alerts = await fetchTsunamiAlerts({}, facilities);
+    const alerts = await fetchTsunamiAlerts({}, facilities, { NWS_CONTACT_EMAIL: "env@example.com" });
+    assert.equal(userAgents.length, 2);
+    assert.ok(userAgents.every((ua) => ua.includes("env@example.com")));
+    await fetchTsunamiAlerts({ nws: { contactEmail: "settings@example.com" } }, facilities, {
+      NWS_CONTACT_EMAIL: "env@example.com"
+    });
+    assert.ok(userAgents.slice(2).every((ua) => ua.includes("settings@example.com")));
     assert.equal(alerts.length, 1);
     assert.equal(alerts[0].source, "tsunami_gov");
     assert.equal(alerts[0].event, "Tsunami Warning");
@@ -14199,7 +14214,7 @@ test("Outbound Security: all four dynamic loopback paths fail safely with zero c
       );
       assert.equal(sesFetchCalls, 0);
 
-      // Valid region succeeds and passes redirect: "error"
+      // Valid region succeeds and refuses redirects without the runtime-specific "error" mode
       await sendAmazonSesEmail({
         accessKeyId: "AKIAEXAMPLE",
         secretAccessKey: "SECRETEXAMPLE",
@@ -14210,7 +14225,7 @@ test("Outbound Security: all four dynamic loopback paths fail safely with zero c
         text: "t"
       });
       assert.equal(sesFetchCalls, 1);
-      assert.equal(capturedRedirect, "error");
+      assert.equal(capturedRedirect, "manual");
     } finally {
       globalThis.fetch = origFetch;
     }
@@ -14292,6 +14307,52 @@ test("Outbound Pinning: createPinnedLookup pins dual-stack records, filters by f
   assert.equal(hostRes.hostname, "smtp.example.com");
   assert.deepEqual(hostRes.records, [{ address: "198.51.100.10", family: 4 }]);
   assert.equal(typeof hostRes.lookup, "function");
+});
+
+test("Outbound redirects: refused without following, retrying, or using the unsupported Workers mode", async () => {
+  const origFetch = globalThis.fetch;
+  const noTimeout = AbortSignal.timeout;
+  let calls = 0;
+  let cancelled = 0;
+  let status = 302;
+  globalThis.fetch = async (_url, init) => {
+    calls++;
+    assert.notEqual(init.redirect, "error", "Workers rejects redirect: error on older compatibility dates");
+    const body = new ReadableStream({ cancel: () => void cancelled++ });
+    return new Response(body, { status, headers: { Location: "http://169.254.169.254/" } });
+  };
+  try {
+    for (status of [301, 302, 303, 307, 308]) {
+      calls = 0;
+      await assert.rejects(
+        () => fetchWithRetry("https://example.com/feed", { redirect: "error" }),
+        (err) => /redirect refused/.test(err.message) && err.retryable === false
+      );
+      assert.equal(calls, 1);
+    }
+    assert.equal(cancelled, 5, "Every refused reply is released");
+
+    // Caller-signal and AbortController fallback branches
+    await assert.rejects(
+      () => fetchWithTimeout("https://example.com", { redirect: "error", signal: new AbortController().signal }),
+      /redirect refused/
+    );
+    AbortSignal.timeout = undefined;
+    await assert.rejects(() => fetchWithTimeout("https://example.com", { redirect: "error" }), /redirect refused/);
+    AbortSignal.timeout = noTimeout;
+
+    // DNS-over-HTTPS goes through the same guard
+    await assert.rejects(
+      () => fetchRefusingRedirects("https://doh.example/dns", { redirect: "error" }, globalThis.fetch),
+      /redirect refused/
+    );
+
+    status = 200;
+    assert.equal((await fetchWithTimeout("https://example.com", { redirect: "error" })).status, 200);
+  } finally {
+    AbortSignal.timeout = noTimeout;
+    globalThis.fetch = origFetch;
+  }
 });
 
 test("Outbound Pinning: fetchPinnedWithTimeout uses pinned lookup, rejects 3xx redirects, and enforces timeout", async () => {
@@ -24252,7 +24313,12 @@ test("NIFC: fetchNifcWildfireFeatures supports multi-cluster deduplication, part
   const sharedFire = {
     type: "Feature",
     id: "fire_shared",
-    properties: { UniqueFireIdentifier: "2026-US-SHARED", IncidentName: "Shared Fire", DailyAcres: 300 },
+    properties: {
+      attr_UniqueFireIdentifier: "2026-US-SHARED",
+      attr_IncidentName: "Shared Fire",
+      attr_IncidentSize: null,
+      poly_GISAcres: 300.4
+    },
     geometry: { type: "Point", coordinates: [-122.3, 47.6] }
   };
   const fallbackFire = {
@@ -24273,7 +24339,16 @@ test("NIFC: fetchNifcWildfireFeatures supports multi-cluster deduplication, part
     const deduped = await fetchNifcWildfireFeatures({}, { feeds: { nifc: { enabled: true } } }, twoClusterFacilities);
     assert.equal(multiClusterUrls.length, 2);
     assert.ok(multiClusterUrls.every((u) => u.includes("geometryType=esriGeometryEnvelope")));
-    assert.ok(multiClusterUrls.every((u) => u.includes("outFields=UniqueFireIdentifier,IncidentName,DailyAcres")));
+    assert.ok(multiClusterUrls.every((u) => u.includes("WFIGS_Interagency_Perimeters_Current")));
+    assert.ok(
+      multiClusterUrls.every((u) =>
+        u.includes("outFields=attr_UniqueFireIdentifier,attr_IncidentName,attr_IncidentSize,poly_GISAcres")
+      )
+    );
+    assert.ok(
+      multiClusterUrls.every((u) => decodeURIComponent(u).includes("IS NULL OR attr_IncidentTypeCategory<>'RX'")),
+      "Complexes and unlabelled fires must stay in; only prescribed burns are left out"
+    );
     assert.equal(deduped.status, "ok");
     assert.equal(deduped.length, 1);
     assert.equal(deduped[0]._feedPartitions.length, 2);
@@ -24319,6 +24394,19 @@ test("NIFC: fetchNifcWildfireFeatures supports multi-cluster deduplication, part
     assert.equal(batchFailed.status, "failed");
     assert.deepEqual(batchFailed.failedPartitions, ["all"]);
     assert.deepEqual(batchFailed.errors, ["NIFC API error HTTP 503"]);
+
+    // 5. WFIGS attribute names reach matching under the names used for alert IDs and text
+    const [matched] = matchNifcWildfires(deduped, {}, twoClusterFacilities);
+    assert.equal(matched.id, "nifc:2026-US-SHARED");
+    assert.equal(matched.event, "Wildfire: Shared Fire");
+    assert.equal(matched.acres, 300);
+
+    // 6. An ArcGIS error inside HTTP 200 is a failure, not "no wildfires"
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: { code: 499, message: "Token Required" } }), { status: 200 });
+    const tokenError = await fetchNifcWildfireFeatures({}, {}, sixClusterFacilities);
+    assert.equal(tokenError.status, "failed");
+    assert.deepEqual(tokenError.errors, ["NIFC API error HTTP 499"]);
   } finally {
     globalThis.fetch = origFetch;
   }

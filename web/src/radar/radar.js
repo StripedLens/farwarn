@@ -9,9 +9,16 @@ const RADAR_REFRESH_MS = 5 * 60 * 1000;
 let activeRadarTileTracker = null;
 let activeRadarTrackedLayer = null;
 let radarLayerSource = null; // "rainviewer" | "iem" | null
-let radarFrameHost = null;
 let radarInitInFlight = null;
-const radarFrameLayers = new Map();
+const radarFrameLayers = new Map(); // host + frame path -> buffered tile layer
+const failedRadarPreloads = new WeakSet();
+let pendingRadarFrame = null; // { layer, onLoad, since } while a requested frame loads behind the visible one
+const RADAR_CROSSFADE_MS = 250; // Matches .radar-frame-layer in style.css
+const RADAR_FRAME_MAX_WAIT_MS = 8000;
+
+function radarFrameKey(frame, hostUrl) {
+  return `${hostUrl}${frame.path}`;
+}
 
 function ensureRadarRefreshInterval() {
   if (!radarRefreshController) {
@@ -92,27 +99,21 @@ function removeRadarLayerFromMap(layer) {
   }
 }
 
+/** Drops frames that left the feed. The visible image is only forgotten here; it leaves the map when replaced. */
 function pruneStaleRadarFrameLayers(frames, hostUrl) {
-  if (radarFrameHost && radarFrameHost !== hostUrl) {
-    detachRadarLayer();
-    return;
-  }
-  const validPaths = new Set((frames || []).map((f) => f?.path).filter(Boolean));
-  for (const [path, layer] of radarFrameLayers.entries()) {
-    if (!validPaths.has(path)) {
-      if (activeRadarTrackedLayer === layer) {
-        detachRadarTileResilience();
-      }
-      removeRadarLayerFromMap(layer);
-      radarFrameLayers.delete(path);
-      if (state.radarLayer === layer) {
-        state.radarLayer = null;
-      }
-    }
+  const validKeys = new Set((frames || []).filter((f) => f?.path).map((f) => radarFrameKey(f, hostUrl)));
+  for (const [key, layer] of radarFrameLayers.entries()) {
+    if (validKeys.has(key)) continue;
+    radarFrameLayers.delete(key);
+    if (pendingRadarFrame?.layer === layer) cancelPendingRadarFrame();
+    if (layer === state.radarLayer) continue;
+    if (activeRadarTrackedLayer === layer) detachRadarTileResilience();
+    removeRadarLayerFromMap(layer);
   }
 }
 
 function detachRadarLayer() {
+  cancelPendingRadarFrame();
   detachRadarTileResilience();
   for (const layer of radarFrameLayers.values()) {
     removeRadarLayerFromMap(layer);
@@ -123,7 +124,6 @@ function detachRadarLayer() {
   }
   state.radarLayer = null;
   radarLayerSource = null;
-  radarFrameHost = null;
 }
 
 function attachRadarTileResilience(layer, sourceType) {
@@ -132,7 +132,7 @@ function attachRadarTileResilience(layer, sourceType) {
   activeRadarTileTracker = createTileErrorTracker({
     threshold: 3,
     windowMs: 4000,
-    isActive: () => state.radarLayer === layer && state.radarEnabled,
+    isActive: () => (state.radarLayer === layer || pendingRadarFrame?.layer === layer) && state.radarEnabled,
     onDegraded: (failedCount) => {
       if (sourceType === "rainviewer") {
         initIemFallbackRadar("RainViewer radar tiles failed");
@@ -243,11 +243,7 @@ export async function initAnimatedRadar() {
         return false;
       }
 
-      if (radarLayerSource !== "rainviewer") {
-        detachRadarLayer();
-      } else {
-        pruneStaleRadarFrameLayers(pastFrames, host);
-      }
+      pruneStaleRadarFrameLayers(pastFrames, host);
 
       state.radarHost = host;
       state.radarFrames = pastFrames;
@@ -288,63 +284,118 @@ export async function retryAnimatedRadar() {
   }
 }
 
-export function showRadarFrame(index, hostUrl = state.radarHost || "https://tilecache.rainviewer.com") {
-  if (!state.radarFrames || state.radarFrames.length === 0 || !state.mapInstance || typeof L === "undefined") return;
-  const frame = state.radarFrames[index];
-  if (!frame) return;
+function cancelPendingRadarFrame() {
+  if (!pendingRadarFrame) return;
+  pendingRadarFrame.layer.off?.("load", pendingRadarFrame.onLoad);
+  pendingRadarFrame = null;
+}
 
-  if (radarLayerSource !== "rainviewer" || (radarFrameHost && radarFrameHost !== hostUrl)) {
-    detachRadarLayer();
-  }
-  radarLayerSource = "rainviewer";
-  radarFrameHost = hostUrl;
-
+function getOrCreateRadarFrameLayer(frame, hostUrl) {
   const grp = state.layerGroups.radar;
-  let frameLayer = radarFrameLayers.get(frame.path);
-  if (!frameLayer) {
-    const tileUrl = `${hostUrl}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
-    frameLayer = L.tileLayer(tileUrl, {
+  const key = radarFrameKey(frame, hostUrl);
+  let layer = radarFrameLayers.get(key);
+  if (!layer) {
+    layer = L.tileLayer(`${key}/256/{z}/{x}/{y}/2/1_1.png`, {
       opacity: 0,
       zIndex: 200,
       maxNativeZoom: 7,
       maxZoom: 19,
       attribution: "Radar: RainViewer",
-      fadeAnimation: false
+      className: "radar-frame-layer"
     });
-    radarFrameLayers.set(frame.path, frameLayer);
+    radarFrameLayers.set(key, layer);
     if (grp && typeof grp.addLayer === "function") {
-      grp.addLayer(frameLayer);
+      grp.addLayer(layer);
     } else if (state.radarEnabled) {
-      frameLayer.addTo(state.mapInstance);
+      layer.addTo(state.mapInstance);
     }
-  } else if (grp && typeof grp.hasLayer === "function" && !grp.hasLayer(frameLayer)) {
-    grp.addLayer(frameLayer);
+  } else if (grp && typeof grp.hasLayer === "function" && !grp.hasLayer(layer)) {
+    grp.addLayer(layer);
+  }
+  return layer;
+}
+
+/** Loads the next playback frame behind the visible one, so playback rarely has to wait. */
+function preloadNextRadarFrame() {
+  if (!state.radarIsPlaying || state.radarFrames.length < 2) return;
+  const frame = state.radarFrames[(state.radarFrameIndex + 1) % state.radarFrames.length];
+  if (radarFrameLayers.has(radarFrameKey(frame, state.radarHost))) return;
+  const layer = getOrCreateRadarFrameLayer(frame, state.radarHost);
+  layer.on?.("tileerror", () => {
+    // Shown frames have their own error tracking; one that failed while hidden is loaded afresh when shown.
+    if (layer !== state.radarLayer && layer !== pendingRadarFrame?.layer) failedRadarPreloads.add(layer);
+  });
+}
+
+/** Swaps the visible radar image. The outgoing image stays on the map until the crossfade ends. */
+function activateRadarFrame(layer, frame) {
+  cancelPendingRadarFrame();
+  const outgoing = state.radarLayer;
+  state.radarLayer = layer;
+  layer.setOpacity?.(state.radarOpacity);
+  if (outgoing && outgoing !== layer) {
+    outgoing.setOpacity?.(0);
+    const isBuffered = Array.from(radarFrameLayers.values()).includes(outgoing);
+    if (!isBuffered) setTimeout(() => removeRadarLayerFromMap(outgoing), RADAR_CROSSFADE_MS);
   }
 
-  if (state.radarLayer && state.radarLayer !== frameLayer && typeof state.radarLayer.setOpacity === "function") {
-    state.radarLayer.setOpacity(0);
+  if (typeof document !== "undefined") {
+    const index = state.radarFrames.indexOf(frame);
+    const timeSlider = document.getElementById("radar-time-slider");
+    if (timeSlider) {
+      timeSlider.disabled = false;
+      timeSlider.max = String(state.radarFrames.length - 1);
+      timeSlider.value = String(index);
+    }
+    const tsEl = document.getElementById("radar-timestamp");
+    if (tsEl) {
+      const scanDate = new Date(frame.time * 1000);
+      const isLatest = index === state.radarFrames.length - 1;
+      tsEl.textContent = `${isLatest ? "Live: " : "Loop: "}${scanDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    }
   }
-  state.radarLayer = frameLayer;
-  if (typeof frameLayer.setOpacity === "function") {
-    frameLayer.setOpacity(state.radarOpacity);
-  }
-  if (activeRadarTrackedLayer !== frameLayer) {
-    attachRadarTileResilience(frameLayer, "rainviewer");
+  preloadNextRadarFrame();
+}
+
+/**
+ * Requests a radar frame. The image already on the map stays until the requested one has fully loaded;
+ * a newer request replaces one that is still loading.
+ */
+export function showRadarFrame(index, hostUrl = state.radarHost || "https://tilecache.rainviewer.com") {
+  if (!state.radarFrames || state.radarFrames.length === 0 || !state.mapInstance || typeof L === "undefined") return;
+  const frame = state.radarFrames[index];
+  if (!frame) return;
+
+  radarLayerSource = "rainviewer";
+  cancelPendingRadarFrame();
+
+  const cached = radarFrameLayers.get(radarFrameKey(frame, hostUrl));
+  if (cached && failedRadarPreloads.has(cached)) {
+    failedRadarPreloads.delete(cached);
+    removeRadarLayerFromMap(cached);
+    radarFrameLayers.delete(radarFrameKey(frame, hostUrl));
   }
 
-  const timeSlider = typeof document !== "undefined" ? document.getElementById("radar-time-slider") : null;
-  if (timeSlider) {
-    timeSlider.disabled = false;
-    timeSlider.max = String(state.radarFrames.length - 1);
-    timeSlider.value = String(index);
+  const layer = getOrCreateRadarFrameLayer(frame, hostUrl);
+  if (activeRadarTrackedLayer !== layer) {
+    attachRadarTileResilience(layer, "rainviewer");
   }
 
-  const tsEl = typeof document !== "undefined" ? document.getElementById("radar-timestamp") : null;
-  if (tsEl) {
-    const scanDate = new Date(frame.time * 1000);
-    const isLatest = index === state.radarFrames.length - 1;
-    tsEl.textContent = `${isLatest ? "Live: " : "Loop: "}${scanDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  // With nothing on the map yet there is no image to hold, so tiles appear as they arrive.
+  if (!state.radarLayer || layer === state.radarLayer || !layer.isLoading?.()) {
+    activateRadarFrame(layer, frame);
+    return;
   }
+  const onLoad = () => activateRadarFrame(layer, frame);
+  pendingRadarFrame = { layer, onLoad, since: Date.now() };
+  layer.on("load", onLoad);
+}
+
+/** One playback tick: waits for the frame still loading, but skips it after RADAR_FRAME_MAX_WAIT_MS. */
+export function advanceRadarPlayback() {
+  if (pendingRadarFrame && Date.now() - pendingRadarFrame.since < RADAR_FRAME_MAX_WAIT_MS) return;
+  state.radarFrameIndex = (state.radarFrameIndex + 1) % state.radarFrames.length;
+  showRadarFrame(state.radarFrameIndex);
 }
 
 export function initIemFallbackRadar() {
@@ -423,20 +474,14 @@ export function toggleRadarAnimation() {
     if (btn) btn.textContent = "⏸";
 
     if (radarAnimationController) radarAnimationController.stop();
-    radarAnimationController = createManagedInterval(
-      () => {
-        state.radarFrameIndex = (state.radarFrameIndex + 1) % state.radarFrames.length;
-        showRadarFrame(state.radarFrameIndex);
-      },
-      700,
-      {
-        shouldRun: () => Boolean(state.radarEnabled && state.radarIsPlaying && state.radarMode === "animated"),
-        onTimerChange: (id) => {
-          state.radarAnimationTimer = id;
-        }
+    radarAnimationController = createManagedInterval(advanceRadarPlayback, 700, {
+      shouldRun: () => Boolean(state.radarEnabled && state.radarIsPlaying && state.radarMode === "animated"),
+      onTimerChange: (id) => {
+        state.radarAnimationTimer = id;
       }
-    );
+    });
     radarAnimationController.start();
+    preloadNextRadarFrame();
   }
 }
 
