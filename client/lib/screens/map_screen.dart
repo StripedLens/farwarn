@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/facility.dart';
 import '../models/alert.dart';
@@ -135,6 +136,46 @@ class _MapScreenState extends State<MapScreen> {
   bool _basemapPinnedByUser = false;
   Brightness? _lastThemeBrightness;
 
+  // Map choices saved on this phone only. An empty list means the defaults.
+  static const String _prefMapChoicesKey = 'map_choices_v1';
+  bool _mapChoicesTouched = false;
+
+  Future<void> _restoreMapChoices() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_prefMapChoicesKey);
+      // A choice made while loading is newer than the saved one.
+      if (saved == null || !mounted || _mapChoicesTouched) return;
+      setState(() {
+        for (final basemap in MapBasemap.values) {
+          if (saved.contains('basemap:${basemap.name}')) {
+            _basemapPinnedByUser = true;
+            _selectedBasemap = basemap;
+          }
+        }
+        _showExtremeAlerts = !saved.contains('hide:extreme');
+        _showSevereAlerts = !saved.contains('hide:severe');
+        _showModerateOtherAlerts = !saved.contains('hide:moderateOther');
+        _threatenedFacilitiesOnly = saved.contains('threatenedOnly');
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveMapChoices() async {
+    _mapChoicesTouched = true;
+    final choices = [
+      if (_basemapPinnedByUser) 'basemap:${_selectedBasemap.name}',
+      if (!_showExtremeAlerts) 'hide:extreme',
+      if (!_showSevereAlerts) 'hide:severe',
+      if (!_showModerateOtherAlerts) 'hide:moderateOther',
+      if (_threatenedFacilitiesOnly) 'threatenedOnly',
+    ];
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefMapChoicesKey, choices);
+    } catch (_) {}
+  }
+
   static MapBasemap defaultBasemapForBrightness(Brightness brightness) {
     return brightness == Brightness.light
         ? MapBasemap.street
@@ -165,6 +206,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreMapChoices());
     _mapController = widget.mapController ?? MapController();
     _ownsAlertStore = widget.alertStore == null;
     _alertStore = widget.alertStore ?? AlertStore();
@@ -1539,6 +1581,7 @@ class _MapScreenState extends State<MapScreen> {
             void updateMapState(VoidCallback fn) {
               setState(fn);
               setSheetState(() {});
+              unawaited(_saveMapChoices());
             }
 
             return SafeArea(

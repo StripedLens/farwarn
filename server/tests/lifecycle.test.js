@@ -1493,7 +1493,6 @@ test("worker.scheduled: partial cancellation dispatches CANCELLED EARLY for cont
   await storage.put(
     "SYSTEM_CONFIG",
     JSON.stringify({
-      quietHours: { enabled: false },
       feeds: {
         nws: { enabled: true },
         usgs: { enabled: false },
@@ -1508,6 +1507,7 @@ test("worker.scheduled: partial cancellation dispatches CANCELLED EARLY for cont
         tsunami: { enabled: false },
         gdelt: { enabled: false }
       },
+      quietHours: { enabled: false },
       channels: {
         telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
       }
