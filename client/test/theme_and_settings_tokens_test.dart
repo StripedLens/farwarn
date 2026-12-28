@@ -195,8 +195,23 @@ void main() {
       expect(darkPalette, isNotNull);
       expect(lightPalette!.canvas, AppThemeLightTokens.bgDark);
       expect(lightPalette.textPrimary, AppThemeLightTokens.textMain);
+      expect(lightPalette.alertAmber, AppThemeLightTokens.alertAmber);
+      expect(lightPalette.safeGreen, AppThemeLightTokens.safeGreen);
       expect(darkPalette!.canvas, AppThemeTokens.bgDark);
       expect(darkPalette.textPrimary, AppThemeTokens.textMain);
+      expect(darkPalette.alertAmber, AppThemeTokens.alertAmber);
+      expect(darkPalette.safeGreen, AppThemeTokens.safeGreen);
+
+      final copied = lightPalette.copyWith(
+        alertAmber: AppThemeTokens.alertAmber,
+        safeGreen: AppThemeTokens.safeGreen,
+      );
+      expect(copied.alertAmber, AppThemeTokens.alertAmber);
+      expect(copied.safeGreen, AppThemeTokens.safeGreen);
+
+      final lerped = darkPalette.lerp(lightPalette, 1.0);
+      expect(lerped.alertAmber, AppThemeLightTokens.alertAmber);
+      expect(lerped.safeGreen, AppThemeLightTokens.safeGreen);
     });
 
     test('ThemeController persists ThemeMode across System, Dark, and Light',

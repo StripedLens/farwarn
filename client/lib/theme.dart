@@ -26,6 +26,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color healthy;
   final Color healthySoft;
   final Color onHealthySoft;
+  final Color safeGreen;
+  final Color alertAmber;
   final Color urgencyExtreme;
   final Color urgencyExtremeSoft;
   final Color onUrgencyExtremeSoft;
@@ -64,6 +66,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     required this.healthy,
     required this.healthySoft,
     required this.onHealthySoft,
+    required this.safeGreen,
+    required this.alertAmber,
     required this.urgencyExtreme,
     required this.urgencyExtremeSoft,
     required this.onUrgencyExtremeSoft,
@@ -103,6 +107,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     healthy: AppThemeTokens.accentHealthy,
     healthySoft: AppThemeTokens.accentHealthySoft,
     onHealthySoft: AppThemeTokens.accentHealthySoftFg,
+    safeGreen: AppThemeTokens.safeGreen,
+    alertAmber: AppThemeTokens.alertAmber,
     urgencyExtreme: AppThemeTokens.alertRed,
     urgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoftFg,
@@ -142,6 +148,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     healthy: AppThemeLightTokens.accentHealthy,
     healthySoft: AppThemeLightTokens.accentHealthySoft,
     onHealthySoft: AppThemeLightTokens.accentHealthySoftFg,
+    safeGreen: AppThemeLightTokens.safeGreen,
+    alertAmber: AppThemeLightTokens.alertAmber,
     urgencyExtreme: AppThemeLightTokens.alertRed,
     urgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoftFg,
@@ -182,6 +190,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     Color? healthy,
     Color? healthySoft,
     Color? onHealthySoft,
+    Color? safeGreen,
+    Color? alertAmber,
     Color? urgencyExtreme,
     Color? urgencyExtremeSoft,
     Color? onUrgencyExtremeSoft,
@@ -220,6 +230,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       healthy: healthy ?? this.healthy,
       healthySoft: healthySoft ?? this.healthySoft,
       onHealthySoft: onHealthySoft ?? this.onHealthySoft,
+      safeGreen: safeGreen ?? this.safeGreen,
+      alertAmber: alertAmber ?? this.alertAmber,
       urgencyExtreme: urgencyExtreme ?? this.urgencyExtreme,
       urgencyExtremeSoft: urgencyExtremeSoft ?? this.urgencyExtremeSoft,
       onUrgencyExtremeSoft: onUrgencyExtremeSoft ?? this.onUrgencyExtremeSoft,
@@ -264,6 +276,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       healthy: Color.lerp(healthy, other.healthy, t)!,
       healthySoft: Color.lerp(healthySoft, other.healthySoft, t)!,
       onHealthySoft: Color.lerp(onHealthySoft, other.onHealthySoft, t)!,
+      safeGreen: Color.lerp(safeGreen, other.safeGreen, t)!,
+      alertAmber: Color.lerp(alertAmber, other.alertAmber, t)!,
       urgencyExtreme: Color.lerp(urgencyExtreme, other.urgencyExtreme, t)!,
       urgencyExtremeSoft:
           Color.lerp(urgencyExtremeSoft, other.urgencyExtremeSoft, t)!,

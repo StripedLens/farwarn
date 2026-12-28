@@ -901,4 +901,389 @@ void main() {
       expect(find.text('Tsunami Warning'), findsWidgets);
     });
   });
+
+  group('MapScreen overlays and bottom sheets theme palette parity', () {
+    for (final entry in <({
+      String label,
+      ThemeData theme,
+      MissionControlPalette palette,
+    })>[
+      (
+        label: 'lightTheme (Daylight Field)',
+        theme: MissionControlTheme.lightTheme,
+        palette: MissionControlPalette.light,
+      ),
+      (
+        label: 'darkTheme',
+        theme: MissionControlTheme.darkTheme,
+        palette: MissionControlPalette.dark,
+      ),
+    ]) {
+      testWidgets(
+          'uses active palette for degraded status bar, auth button, and floating controls in ${entry.label}',
+          (tester) async {
+        final palette = entry.palette;
+        final controller = MapController();
+
+        // 1. Offline / cached degraded state (amber)
+        ApiService.fetchAlertsOverride = () async => AlertFetchResult(
+              alerts: const [],
+              source: AlertDataSource.cachedFallback,
+              failureCategory: AlertFetchFailureKind.network,
+              errorMessage: 'Network unreachable — showing cached data.',
+              lastSyncedAt: DateTime.utc(2026, 6, 1, 15, 30),
+            );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.theme,
+            home: MapScreen(
+              mapController: controller,
+              tileProvider: _MemoryTileProvider(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Status bar surface, border, dot, primary status, detail text, timestamp, and Retry button
+        final statusDot = tester.widget<Container>(
+          find.byKey(const Key('map_status_dot')),
+        );
+        expect(
+          (statusDot.decoration as BoxDecoration).color,
+          palette.alertAmber,
+        );
+
+        final primaryStatusText = tester.widget<Text>(
+          find.textContaining('Offline (Cached):'),
+        );
+        expect(primaryStatusText.style?.color, palette.alertAmber);
+
+        final detailText = tester.widget<Text>(
+          find.text('Network unreachable — showing cached data.'),
+        );
+        expect(detailText.style?.color, palette.textPrimary);
+
+        final timestampText = tester.widget<Text>(
+          find.textContaining('Last verified:'),
+        );
+        expect(timestampText.style?.color, palette.textSecondary);
+
+        final statusContainer = tester.widget<Container>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('map_status_dot')),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final statusDecoration = statusContainer.decoration as BoxDecoration;
+        expect(statusDecoration.color, palette.surface.withValues(alpha: 0.94));
+        expect(
+          (statusDecoration.border as Border).top.color,
+          palette.alertAmber.withValues(alpha: 0.75),
+        );
+
+        // Floating zoom rail & layers control button
+        final zoomInIcon = tester.widget<Icon>(
+          find.descendant(
+            of: find.byKey(const Key('map_zoom_in_button')),
+            matching: find.byType(Icon),
+          ),
+        );
+        expect(zoomInIcon.color, palette.textPrimary);
+
+        final zoomOutIcon = tester.widget<Icon>(
+          find.descendant(
+            of: find.byKey(const Key('map_zoom_out_button')),
+            matching: find.byType(Icon),
+          ),
+        );
+        expect(zoomOutIcon.color, palette.textPrimary);
+
+        final layersButtonContainer = tester.widget<Container>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('map_layers_button')),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final layersDecoration =
+            layersButtonContainer.decoration as BoxDecoration;
+        expect(
+          layersDecoration.color,
+          palette.surface.withValues(alpha: 0.92),
+        );
+        expect(
+          (layersDecoration.border as Border).top.color,
+          palette.borderStrong,
+        );
+
+        final layersIcon = tester.widget<Icon>(
+          find.descendant(
+            of: find.byKey(const Key('map_layers_button')),
+            matching: find.byType(Icon),
+          ),
+        );
+        expect(layersIcon.color, palette.textPrimary);
+
+        // Pan map via gesture to surface the Re-center FAB and check its colors
+        await tester.drag(find.byType(FlutterMap), const Offset(80, 0));
+        await tester.pumpAndSettle();
+
+        final recenterFab = tester.widget<FloatingActionButton>(
+          find.byKey(const Key('map_recenter_button')),
+        );
+        expect(recenterFab.backgroundColor, palette.surface);
+        expect(recenterFab.foregroundColor, palette.textPrimary);
+        expect(
+          (recenterFab.shape as RoundedRectangleBorder).side.color,
+          palette.primary,
+        );
+
+        // 2. Auth error state -> Settings button uses palette.textPrimary
+        ApiService.fetchAlertsOverride = () async => const AlertFetchResult(
+              alerts: [],
+              source: AlertDataSource.unavailable,
+              failureCategory: AlertFetchFailureKind.auth,
+              errorMessage: 'Authentication failed (HTTP 401).',
+              statusCode: 401,
+            );
+
+        await tester.tap(find.text('Retry'));
+        await tester.pumpAndSettle();
+
+        final settingsButton = tester.widget<TextButton>(
+          find.ancestor(
+            of: find.text('Settings'),
+            matching: find.byType(TextButton),
+          ),
+        );
+        expect(
+          settingsButton.style?.foregroundColor?.resolve(<WidgetState>{}),
+          palette.textPrimary,
+        );
+      });
+
+      testWidgets(
+          'uses active palette for Layers & Filters bottom sheet in ${entry.label}',
+          (tester) async {
+        final palette = entry.palette;
+
+        ApiService.fetchAlertsOverride = () async => AlertFetchResult(
+              alerts: const [],
+              source: AlertDataSource.live,
+              failureCategory: AlertFetchFailureKind.none,
+              lastSyncedAt: DateTime.utc(2026, 6, 1, 15, 30),
+            );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.theme,
+            home: MapScreen(
+              tileProvider: _MemoryTileProvider(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('map_layers_button')));
+        await tester.pumpAndSettle();
+
+        final bottomSheet =
+            tester.widget<BottomSheet>(find.byType(BottomSheet));
+        expect(bottomSheet.backgroundColor, palette.surface);
+        expect(
+          (bottomSheet.shape as RoundedRectangleBorder).side.color,
+          palette.borderStrong,
+        );
+
+        expect(
+          tester.widget<Text>(find.text('Map Layers & Filters')).style?.color,
+          palette.textPrimary,
+        );
+        expect(
+          tester.widget<Text>(find.text('BASEMAP')).style?.color,
+          palette.textSecondary,
+        );
+        expect(
+          tester
+              .widget<Text>(find.text('HAZARD SEVERITY FILTERS'))
+              .style
+              ?.color,
+          palette.textSecondary,
+        );
+        expect(
+          tester.widget<Text>(find.text('COLOR LEGEND')).style?.color,
+          palette.textSecondary,
+        );
+
+        final extremeChip = tester.widget<FilterChip>(
+          find.byKey(const Key('map_filter_extreme')),
+        );
+        expect(
+          extremeChip.selectedColor,
+          palette.urgencyExtreme.withValues(alpha: 0.25),
+        );
+        expect(extremeChip.checkmarkColor, palette.urgencyExtreme);
+
+        final severeChip = tester.widget<FilterChip>(
+          find.byKey(const Key('map_filter_severe')),
+        );
+        expect(
+          severeChip.selectedColor,
+          palette.urgencyHigh.withValues(alpha: 0.25),
+        );
+        expect(severeChip.checkmarkColor, palette.urgencyHigh);
+
+        final moderateChip = tester.widget<FilterChip>(
+          find.byKey(const Key('map_filter_moderate_other')),
+        );
+        expect(
+          moderateChip.selectedColor,
+          palette.urgencyMedium.withValues(alpha: 0.25),
+        );
+        expect(moderateChip.checkmarkColor, palette.urgencyMedium);
+
+        expect(
+          tester
+              .widget<Text>(find.text('Threatened facilities only'))
+              .style
+              ?.color,
+          palette.textPrimary,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                  find.text('Hide nominal facilities without active alerts'))
+              .style
+              ?.color,
+          palette.textSecondary,
+        );
+
+        for (final divider
+            in tester.widgetList<Divider>(find.byType(Divider))) {
+          expect(divider.color, palette.borderStrong);
+        }
+
+        // Legend labels use palette.textPrimary
+        for (final label in const [
+          'Extreme / Threatened',
+          'Severe',
+          'Moderate / Other',
+          'Nominal Facility',
+          'Unverified Status',
+        ]) {
+          final legendText = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(const Key('map_color_legend')),
+              matching: find.text(label),
+            ),
+          );
+          expect(legendText.style?.color, palette.textPrimary);
+        }
+      });
+
+      testWidgets(
+          'uses active palette for overlapping polygon alerts picker sheet in ${entry.label}',
+          (tester) async {
+        final palette = entry.palette;
+
+        final polyAlert = _alertWithGeometry(
+          id: 'poly-mod-theme',
+          severity: 'Moderate',
+          event: 'Flood Watch',
+          affectedFacilityIds: const [],
+          geometry: {
+            'type': 'Polygon',
+            'coordinates': [
+              [
+                [-82.0, 33.0],
+                [-80.0, 33.0],
+                [-80.0, 35.0],
+                [-82.0, 35.0],
+              ],
+            ],
+          },
+        );
+        final pointAlert = _alertWithGeometry(
+          id: 'pt-ext-theme',
+          severity: 'Extreme',
+          sourceFeed: 'tsunami',
+          event: 'Tsunami Warning',
+          affectedFacilityIds: const [],
+          geometry: {
+            'type': 'Point',
+            'coordinates': [-81.0, 34.0],
+          },
+        );
+
+        ApiService.fetchAlertsOverride = () async => AlertFetchResult(
+              alerts: [polyAlert, pointAlert],
+              source: AlertDataSource.live,
+              failureCategory: AlertFetchFailureKind.none,
+              lastSyncedAt: DateTime.utc(2026, 6, 1, 15, 30),
+            );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.theme,
+            home: MapScreen(
+              tileProvider: _MemoryTileProvider(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('point_hazard_marker_pt-ext-theme')),
+        );
+        await tester.pumpAndSettle();
+
+        final bottomSheet =
+            tester.widget<BottomSheet>(find.byType(BottomSheet));
+        expect(bottomSheet.backgroundColor, palette.surface);
+        expect(
+          (bottomSheet.shape as RoundedRectangleBorder).side.color,
+          palette.borderStrong,
+        );
+
+        expect(
+          tester
+              .widget<Text>(find.text('Overlapping Hazard Alerts (2)'))
+              .style
+              ?.color,
+          palette.textPrimary,
+        );
+        expect(
+          tester
+              .widget<Text>(find.text(
+                  'Select a hazard to inspect full details and guidance.'))
+              .style
+              ?.color,
+          palette.textSecondary,
+        );
+        expect(
+          tester.widget<Divider>(find.byType(Divider)).color,
+          palette.borderStrong,
+        );
+
+        final firstTitle = tester.widget<Text>(find.text('Tsunami Warning'));
+        expect(firstTitle.style?.color, palette.textPrimary);
+
+        final firstSubtitle = tester.widget<Text>(
+          find.textContaining('TSUNAMI •'),
+        );
+        expect(firstSubtitle.style?.color, palette.textSecondary);
+
+        final chevrons =
+            tester.widgetList<Icon>(find.byIcon(Icons.chevron_right)).toList();
+        expect(chevrons.length, 2);
+        for (final icon in chevrons) {
+          expect(icon.color, palette.textDim);
+        }
+      });
+    }
+  });
 }
