@@ -165,6 +165,7 @@ const CLICK_ACTIONS = {
   reloadLeafletMapEngine: () => window.reloadLeafletMapEngine?.(),
   toggleFacilityDrawer: (el) => window.toggleFacilityDrawer?.(el.dataset.actionArg),
   selectBasemap: (el) => window.selectBasemap?.(el.dataset.actionArg),
+  frameMapRegion: (el) => window.frameMapRegion?.(el.dataset.actionArg),
   resetMapAlertFiltersToSettings: () => window.resetMapAlertFiltersToSettings?.(),
   setAllMapAlertTypesForProvider: (el) =>
     window.setAllMapAlertTypesForProvider?.(el.dataset.actionArg, parseBoolArg(el.dataset.actionArg2)),

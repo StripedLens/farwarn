@@ -74,6 +74,117 @@ function setInCache(key, value) {
   }
 }
 
+const PHOTON_US_BBOX = "-179.15,17.67,-64.56,71.39";
+const PHOTON_US_BIAS_LAT = 39.8283;
+const PHOTON_US_BIAS_LON = -98.5795;
+const PHOTON_SUGGESTIONS_LIMIT = 15;
+
+export function normalizeCandidateExtent(provider, item, stateCode = "") {
+  if (!item) return null;
+  let south = NaN;
+  let west = NaN;
+  let north = NaN;
+  let east = NaN;
+
+  if (provider === "photon") {
+    const ext = item.properties?.extent;
+    if (!Array.isArray(ext) || ext.length !== 4) return null;
+    const lonA = Number(ext[0]);
+    const latA = Number(ext[1]);
+    const lonB = Number(ext[2]);
+    const latB = Number(ext[3]);
+    south = Math.min(latA, latB);
+    north = Math.max(latA, latB);
+    west = Math.min(lonA, lonB);
+    east = Math.max(lonA, lonB);
+  } else if (provider === "nominatim") {
+    const bb = item.boundingbox;
+    if (!Array.isArray(bb) || bb.length !== 4) return null;
+    const latA = Number(bb[0]);
+    const latB = Number(bb[1]);
+    const lonA = Number(bb[2]);
+    const lonB = Number(bb[3]);
+    south = Math.min(latA, latB);
+    north = Math.max(latA, latB);
+    west = Math.min(lonA, lonB);
+    east = Math.max(lonA, lonB);
+  } else {
+    return null;
+  }
+
+  if (!Number.isFinite(south) || !Number.isFinite(west) || !Number.isFinite(north) || !Number.isFinite(east)) {
+    return null;
+  }
+  if (south < -90 || north > 90 || west < -180 || east > 180 || south > north || west > east) {
+    return null;
+  }
+  if (south === north && west === east) {
+    return null;
+  }
+  if (east - west > 180) {
+    if (String(stateCode || "").toUpperCase() === "AK") {
+      west = -172.5;
+      east = -129.9;
+    } else {
+      return null;
+    }
+  }
+
+  return { south, west, north, east };
+}
+
+function inferPlaceType(provider, item, fields) {
+  const { street, city, county, stateCode } = fields;
+  if (provider === "photon") {
+    const p = item?.properties || {};
+    const pType = String(p.type || "").toLowerCase();
+    const osmVal = String(p.osm_value || "").toLowerCase();
+    if (pType === "state" || osmVal === "state") return "state";
+    if (pType === "county" || osmVal === "county") return "county";
+    if (pType === "island" || osmVal === "island" || osmVal === "islet" || osmVal === "archipelago") return "island";
+    if (
+      pType === "city" ||
+      pType === "town" ||
+      pType === "village" ||
+      pType === "municipality" ||
+      pType === "district" ||
+      pType === "locality" ||
+      osmVal === "city" ||
+      osmVal === "town" ||
+      osmVal === "village" ||
+      osmVal === "hamlet" ||
+      osmVal === "suburb"
+    ) {
+      return "city";
+    }
+    if (pType === "house" || pType === "street" || street) return "street";
+  } else if (provider === "nominatim") {
+    const addrType = String(item?.addresstype || item?.type || "").toLowerCase();
+    if (addrType === "state") return "state";
+    if (addrType === "county") return "county";
+    if (addrType === "island" || addrType === "islet" || addrType === "archipelago") return "island";
+    if (
+      addrType === "city" ||
+      addrType === "town" ||
+      addrType === "village" ||
+      addrType === "municipality" ||
+      addrType === "hamlet" ||
+      addrType === "suburb"
+    ) {
+      return "city";
+    }
+    if (addrType === "house" || addrType === "building" || addrType === "road" || addrType === "street" || street) {
+      return "street";
+    }
+  }
+
+  if (street) return "street";
+  if (city) return "city";
+  if (county) return "county";
+  if (stateCode) return "state";
+  return "";
+}
+
 export function normalizeAddressCandidate(provider, item, overrideHouseNum = "") {
   if (!item) return null;
   let lat = 0,
@@ -82,7 +193,8 @@ export function normalizeAddressCandidate(provider, item, overrideHouseNum = "")
     city = "",
     stateCode = "",
     zip = "",
-    county = "";
+    county = "",
+    fallbackDisplayName = "";
 
   if (provider === "census") {
     const coords = item.coordinates || {};
@@ -106,35 +218,54 @@ export function normalizeAddressCandidate(provider, item, overrideHouseNum = "")
     stateCode = normalizeStateCode(addr.state || "");
     zip = addr.postcode || "";
     county = addr.county || "";
+    if (!street && !city && !county && (item.name || addr.state)) {
+      fallbackDisplayName = item.name || addr.state || "";
+    }
   } else if (provider === "photon") {
     const coords = item.geometry?.coordinates || [];
     lon = coords[0];
     lat = coords[1];
     const p = item.properties || {};
+    const pType = String(p.type || "").toLowerCase();
+    const osmVal = String(p.osm_value || "").toLowerCase();
+    const isStateFeature = pType === "state" || osmVal === "state";
+    const isCountyFeature = pType === "county" || osmVal === "county";
+
     const house = overrideHouseNum || p.housenumber || "";
     let streetName = p.street || "";
     let cityName = p.city || p.town || p.village || "";
     if (
       !cityName &&
-      (p.type === "city" ||
-        p.type === "town" ||
-        p.type === "village" ||
-        p.osm_value === "village" ||
-        p.osm_value === "town" ||
-        p.osm_value === "city")
+      (pType === "city" ||
+        pType === "town" ||
+        pType === "village" ||
+        osmVal === "village" ||
+        osmVal === "town" ||
+        osmVal === "city")
     ) {
       cityName = p.name || "";
-    } else if (!streetName && p.name && p.name !== cityName) {
+    } else if (!streetName && p.name && p.name !== cityName && !isStateFeature && !isCountyFeature) {
       streetName = p.name;
     }
     street = [house, streetName].filter(Boolean).join(" ");
     city = cityName;
-    stateCode = normalizeStateCode(p.state || "");
+    stateCode = normalizeStateCode(p.state || (isStateFeature ? p.name || "" : ""));
     zip = p.postcode || "";
-    county = p.county || "";
+    county = p.county || (isCountyFeature ? p.name || "" : "");
+    if (isStateFeature && p.name) {
+      fallbackDisplayName = p.name;
+    }
   }
 
-  const primaryDisplay = [street, city, stateCode].filter(Boolean).join(", ");
+  const placeType = inferPlaceType(provider, item, { street, city, county, stateCode });
+  const extent = normalizeCandidateExtent(provider, item, stateCode);
+  const primaryParts =
+    !street && !city && county
+      ? [county, stateCode]
+      : !street && !city && fallbackDisplayName
+        ? [fallbackDisplayName]
+        : [street, city, stateCode];
+  const primaryDisplay = primaryParts.filter(Boolean).join(", ");
   return {
     source: provider,
     lat,
@@ -144,6 +275,8 @@ export function normalizeAddressCandidate(provider, item, overrideHouseNum = "")
     state: stateCode,
     zip,
     county,
+    placeType,
+    extent,
     primaryDisplay,
     raw: item
   };
@@ -310,7 +443,7 @@ async function fetchPhotonCandidates(query, houseNum, { signal, mode = "suggesti
   const url =
     mode === "geocode"
       ? `https://photon.komoot.io/api/?limit=5&countrycode=US&q=${encodeURIComponent(query)}`
-      : `https://photon.komoot.io/api/?limit=6&q=${encodeURIComponent(query)}`;
+      : `https://photon.komoot.io/api/?limit=${PHOTON_SUGGESTIONS_LIMIT}&bbox=${PHOTON_US_BBOX}&lat=${PHOTON_US_BIAS_LAT}&lon=${PHOTON_US_BIAS_LON}&q=${encodeURIComponent(query)}`;
   try {
     const res = await fetch(url, { signal });
     if (!res.ok) return { ok: false, candidates: [] };

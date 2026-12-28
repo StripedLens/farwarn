@@ -5,7 +5,7 @@ import { state } from "../core/state.js";
 import { getEffectiveTheme, onThemeChange } from "../core/theme.js";
 import { bindDelegatedContainer } from "../core/delegation.js";
 import { ALERT_TYPE_DEFINITIONS, DROPDOWN_ALERT_CONFIG } from "../constants.js";
-import { escapeHtml, showToast, isFeedMasterDisabled } from "../core/utils.js";
+import { escapeHtml, showToast, isFeedMasterDisabled, getFacilityCoords } from "../core/utils.js";
 import { syncRadarControllers, formatRadarRetryCountdown } from "../radar/radar.js";
 import {
   createTileErrorTracker,
@@ -19,6 +19,46 @@ import { clearOnDemandLayerState } from "./on-demand-layers.js";
 import { getCssToken } from "../core/theme-tokens.js";
 
 const basemapTileTrackers = new Map();
+
+export const DEFAULT_US_VIEW = Object.freeze({
+  center: [39.8283, -98.5795],
+  zoom: 4
+});
+
+export const US_REGION_PRESETS = Object.freeze({
+  all: {
+    id: "all",
+    label: "Fit All",
+    description: "All active facilities"
+  },
+  conus: {
+    id: "conus",
+    label: "CONUS",
+    description: "Contiguous US",
+    bounds: [
+      [24.396308, -124.848974],
+      [49.384358, -66.885444]
+    ]
+  },
+  alaska: {
+    id: "alaska",
+    label: "Alaska",
+    description: "Alaska region",
+    bounds: [
+      [51.2, -172.5],
+      [71.5, -129.9]
+    ]
+  },
+  hawaii: {
+    id: "hawaii",
+    label: "Hawaii",
+    description: "Hawaiian Islands",
+    bounds: [
+      [18.85, -160.35],
+      [22.3, -154.75]
+    ]
+  }
+});
 
 export const MAP_LAYERS = {
   facilities: {
@@ -968,11 +1008,124 @@ export function toggleLayerDockMode() {
   }
 }
 
+export function getMapFitPadding(basePadding = 40) {
+  const pad = typeof basePadding === "number" && Number.isFinite(basePadding) ? basePadding : 40;
+  let leftInset = 0;
+  if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+    const mapEl = document.getElementById("map-container");
+    const dockEl = document.querySelector(".layer-dock-drawer") || document.querySelector(".layer-dock-rail");
+    if (
+      mapEl &&
+      dockEl &&
+      typeof mapEl.getBoundingClientRect === "function" &&
+      typeof dockEl.getBoundingClientRect === "function"
+    ) {
+      const mapRect = mapEl.getBoundingClientRect();
+      const dockRect = dockEl.getBoundingClientRect();
+      if (
+        dockRect.width > 0 &&
+        dockRect.height > 0 &&
+        dockRect.right > mapRect.left &&
+        dockRect.left <= mapRect.left + 20
+      ) {
+        leftInset = Math.min(Math.round(dockRect.right - mapRect.left), Math.floor(mapRect.width * 0.45));
+      }
+    }
+  }
+  if (leftInset > 0) {
+    return {
+      paddingTopLeft: [leftInset + pad, pad],
+      paddingBottomRight: [pad, pad]
+    };
+  }
+  return { padding: [pad, pad] };
+}
+
+function closeRegionFrameControlMenu() {
+  const pop = document.getElementById("region-frame-control-popover");
+  if (pop) pop.classList.remove("open");
+  const btn = document.querySelector(".leaflet-control-region-frame-btn");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
+export function frameActiveFacilitiesOrDefault(options = {}) {
+  if (!state.mapInstance) return false;
+  const animate = options.animate !== false;
+  const paddingOpts = Array.isArray(options.padding) ? { padding: options.padding } : getMapFitPadding(40);
+  const maxZoom = typeof options.maxZoom === "number" ? options.maxZoom : 12;
+
+  const facilities = Array.isArray(state.currentFacilities) ? state.currentFacilities : [];
+  const visibleFacs = facilities.filter((f) => !f.isSilenced);
+  const fitSource = visibleFacs.length > 0 ? visibleFacs : facilities;
+  const validPoints = fitSource
+    .map(getFacilityCoords)
+    .filter(Boolean)
+    .map((c) => [c.lat, c.lon]);
+
+  if (validPoints.length > 0 && typeof state.mapInstance.fitBounds === "function") {
+    state.mapInstance.fitBounds(validPoints, { ...paddingOpts, maxZoom, animate });
+    return true;
+  }
+
+  if (typeof state.mapInstance.setView === "function") {
+    state.mapInstance.setView(DEFAULT_US_VIEW.center, DEFAULT_US_VIEW.zoom, { animate });
+  }
+  return false;
+}
+
+export function frameMapRegion(regionKey, options = {}) {
+  if (!state.mapInstance) return false;
+  const key = String(regionKey || "all")
+    .trim()
+    .toLowerCase();
+  const animate = options.animate !== false;
+
+  let handled = false;
+  if (key === "all") {
+    frameActiveFacilitiesOrDefault({ animate });
+    handled = true;
+  } else {
+    const preset = US_REGION_PRESETS[key];
+    if (preset && Array.isArray(preset.bounds) && typeof state.mapInstance.fitBounds === "function") {
+      state.mapInstance.fitBounds(preset.bounds, { ...getMapFitPadding(32), animate });
+      handled = true;
+    }
+  }
+
+  if (handled) {
+    document.querySelectorAll(".region-frame-option").forEach((el) => {
+      if (el.getAttribute("data-region") === key) {
+        el.classList.add("selected");
+      } else {
+        el.classList.remove("selected");
+      }
+    });
+    closeRegionFrameControlMenu();
+    hideFlyouts();
+  }
+  return handled;
+}
+
+export function toggleRegionFrameControlMenu(e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  const basemapPopover = document.getElementById("basemap-control-popover");
+  if (basemapPopover) basemapPopover.classList.remove("open");
+  const pop = document.getElementById("region-frame-control-popover");
+  if (!pop) return;
+  const isOpen = pop.classList.toggle("open");
+  const btn = document.querySelector(".leaflet-control-region-frame-btn");
+  if (btn) btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+}
+
 export function toggleBasemapControlMenu(e) {
   if (e) {
     e.preventDefault();
     e.stopPropagation();
   }
+  closeRegionFrameControlMenu();
   const pop = document.getElementById("basemap-control-popover");
   if (!pop) return;
   pop.classList.toggle("open");
@@ -2431,9 +2584,9 @@ export function initMap() {
   clearMapEngineUnavailableBanner();
 
   const map = L.map("map-container", {
-    center: [33.8361, -81.1637],
-    zoom: 8,
-    minZoom: 4,
+    center: DEFAULT_US_VIEW.center,
+    zoom: DEFAULT_US_VIEW.zoom,
+    minZoom: 2,
     maxZoom: 19,
     maxBounds: [
       [-85, -Infinity],
@@ -2466,6 +2619,50 @@ export function initMap() {
     }
   });
   new LocateControl().addTo(map);
+
+  const RegionFrameControl = L.Control.extend({
+    options: { position: "topright" },
+    onAdd: function () {
+      const container = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-region-frame");
+      const btn = L.DomUtil.create("a", "leaflet-control-region-frame-btn", container);
+      btn.href = "#";
+      btn.title = "Frame US Region";
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/><circle cx="12" cy="12" r="3"/></svg>`;
+      btn.setAttribute("role", "button");
+      btn.setAttribute("aria-label", "Frame US Region");
+      btn.setAttribute("aria-haspopup", "menu");
+      btn.setAttribute("aria-expanded", "false");
+
+      const pop = L.DomUtil.create("div", "region-frame-control-popover", container);
+      pop.id = "region-frame-control-popover";
+      pop.setAttribute("role", "menu");
+      pop.setAttribute("aria-label", "US Region Framing Presets");
+      pop.innerHTML = `
+        <div class="region-frame-popover-header">US Region Framing</div>
+        <div class="region-frame-options-list">
+          ${Object.values(US_REGION_PRESETS)
+            .map(
+              (preset) => `
+            <button type="button" class="region-frame-option" role="menuitem" data-region="${escapeHtml(preset.id)}" data-click-action="frameMapRegion" data-action-arg="${escapeHtml(preset.id)}">
+              <span class="region-frame-option-label">${escapeHtml(preset.label)}</span>
+              <span class="region-frame-option-desc">${escapeHtml(preset.description)}</span>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+
+      L.DomEvent.disableClickPropagation(container);
+      bindDelegatedContainer(pop);
+      L.DomEvent.on(btn, "click", (e) => {
+        L.DomEvent.preventDefault(e);
+        toggleRegionFrameControlMenu(e);
+      });
+      return container;
+    }
+  });
+  new RegionFrameControl().addTo(map);
 
   const BasemapControl = L.Control.extend({
     options: { position: "topright" },
@@ -2693,6 +2890,7 @@ export function initMap() {
   map.on("click", (e) => {
     const basemapPopover = document.getElementById("basemap-control-popover");
     if (basemapPopover) basemapPopover.classList.remove("open");
+    closeRegionFrameControlMenu();
     if (state.activeFlyout) {
       hideFlyouts();
     }
@@ -2717,6 +2915,7 @@ export function initMap() {
     }
     const basemapPopover = document.getElementById("basemap-control-popover");
     if (basemapPopover) basemapPopover.classList.remove("open");
+    closeRegionFrameControlMenu();
     if (isMobileViewport() && state.mobileLayerSheetOpen) {
       toggleMobileLayerSheet(false);
     }

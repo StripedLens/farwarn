@@ -5709,11 +5709,13 @@ input[type="range"].mini-slider {
 }
 
 .leaflet-control-locate a:hover,
+.leaflet-control-region-frame a:hover,
 .leaflet-control-basemap a:hover {
   background: var(--tint-cyan);
   color: var(--text-bright);
 }
 
+.leaflet-control-region-frame,
 .leaflet-control-basemap {
   background: var(--surface-glass);
   border: 1px solid var(--bg-border);
@@ -5723,6 +5725,7 @@ input[type="range"].mini-slider {
   position: relative;
 }
 
+.leaflet-control-region-frame a,
 .leaflet-control-basemap a {
   display: flex !important;
   align-items: center;
@@ -5737,6 +5740,7 @@ input[type="range"].mini-slider {
   transition: all 0.15s ease;
 }
 
+.region-frame-control-popover,
 .basemap-control-popover {
   position: absolute;
   top: 0;
@@ -5752,8 +5756,66 @@ input[type="range"].mini-slider {
   display: none;
 }
 
+.region-frame-control-popover.open,
 .basemap-control-popover.open {
   display: block;
+}
+
+.region-frame-popover-header {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.region-frame-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.region-frame-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.region-frame-option:hover,
+.region-frame-option:focus-visible,
+.region-frame-option.selected {
+  background: var(--tint-blue);
+  color: var(--text-bright);
+  outline: none;
+}
+
+.region-frame-option-label {
+  font-weight: 600;
+}
+
+.region-frame-option-desc {
+  font-size: var(--font-size-xs);
+  color: var(--text-dim);
+}
+
+.region-frame-option:hover .region-frame-option-desc,
+.region-frame-option.selected .region-frame-option-desc {
+  color: var(--text-muted);
 }
 
 .btn-header-sidebar-toggle {
@@ -8236,6 +8298,7 @@ input[type="range"].mini-slider {
   /* Mobile & Tablet Map: Restore dark-themed +/- zoom buttons with >=36px touch targets */
   .leaflet-control-zoom a,
   .leaflet-control-locate a,
+  .leaflet-control-region-frame a,
   .leaflet-control-basemap a {
     width: 36px !important;
     height: 36px !important;
@@ -11951,6 +12014,7 @@ input[type="range"].mini-slider {
 [data-theme="light"] .layer-dock-drawer,
 [data-theme="light"] .layer-dock-rail,
 [data-theme="light"] .dock-flyout-popover,
+[data-theme="light"] .region-frame-control-popover,
 [data-theme="light"] .basemap-control-popover,
 [data-theme="light"] .sitrep-action-menu,
 [data-theme="light"] .map-top-search-box,
@@ -12001,6 +12065,8 @@ input[type="range"].mini-slider {
 [data-theme="light"] .leaflet-control-zoom a,
 [data-theme="light"] .leaflet-control-locate,
 [data-theme="light"] .leaflet-control-locate a,
+[data-theme="light"] .leaflet-control-region-frame,
+[data-theme="light"] .leaflet-control-region-frame a,
 [data-theme="light"] .leaflet-control-basemap,
 [data-theme="light"] .leaflet-control-basemap a {
   background: var(--bg-surface) !important;
@@ -12011,6 +12077,7 @@ input[type="range"].mini-slider {
 
 [data-theme="light"] .leaflet-control-zoom a:hover,
 [data-theme="light"] .leaflet-control-locate a:hover,
+[data-theme="light"] .leaflet-control-region-frame a:hover,
 [data-theme="light"] .leaflet-control-basemap a:hover {
   background: var(--bg-surface-card) !important;
   color: var(--accent-blue-light) !important;
@@ -12073,6 +12140,7 @@ input[type="range"].mini-slider {
   :root:not([data-theme="dark"]) .layer-dock-drawer,
   :root:not([data-theme="dark"]) .layer-dock-rail,
   :root:not([data-theme="dark"]) .dock-flyout-popover,
+  :root:not([data-theme="dark"]) .region-frame-control-popover,
   :root:not([data-theme="dark"]) .basemap-control-popover,
   :root:not([data-theme="dark"]) .sitrep-action-menu,
   :root:not([data-theme="dark"]) .map-top-search-box,
@@ -12123,6 +12191,8 @@ input[type="range"].mini-slider {
   :root:not([data-theme="dark"]) .leaflet-control-zoom a,
   :root:not([data-theme="dark"]) .leaflet-control-locate,
   :root:not([data-theme="dark"]) .leaflet-control-locate a,
+  :root:not([data-theme="dark"]) .leaflet-control-region-frame,
+  :root:not([data-theme="dark"]) .leaflet-control-region-frame a,
   :root:not([data-theme="dark"]) .leaflet-control-basemap,
   :root:not([data-theme="dark"]) .leaflet-control-basemap a {
     background: var(--bg-surface) !important;
@@ -12133,6 +12203,7 @@ input[type="range"].mini-slider {
 
   :root:not([data-theme="dark"]) .leaflet-control-zoom a:hover,
   :root:not([data-theme="dark"]) .leaflet-control-locate a:hover,
+  :root:not([data-theme="dark"]) .leaflet-control-region-frame a:hover,
   :root:not([data-theme="dark"]) .leaflet-control-basemap a:hover {
     background: var(--bg-surface-card) !important;
     color: var(--accent-blue-light) !important;

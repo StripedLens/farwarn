@@ -20,7 +20,7 @@ import {
   truncateTropicalSummary,
   sanitizeTropicalDomKey
 } from "../core/tropical_format.js";
-import { isAlertDisabledOnMap, isTropicalDisabledOnMap, isLayerActive } from "./map.js";
+import { isAlertDisabledOnMap, isTropicalDisabledOnMap, isLayerActive, frameActiveFacilitiesOrDefault } from "./map.js";
 import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
 import { formatFacilityFullAddress } from "./facilities.js";
 
@@ -1927,7 +1927,7 @@ export function focusAlert(alertId) {
   if (!alert) return;
 
   if (alert.isBasinWide && !alert.geometry && (!alert.affectedFacilityIds || alert.affectedFacilityIds.length === 0)) {
-    state.mapInstance.setView([33.8361, -81.1637], 7);
+    frameActiveFacilitiesOrDefault({ animate: true });
     return;
   }
 

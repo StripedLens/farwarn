@@ -20,7 +20,13 @@ const { resetDom } = installGeocoderTestGlobals();
 const { state } = await import("../src/core/state.js");
 const { normalizeAddressCandidate, searchAddressCandidates, resetGeocoderState, getGeocoderStats, isAbortError } =
   await import("../src/core/geocoder.js");
-const { handleMapTopSearchInput, clearMapTopSearch } = await import("../src/map/facilities.js");
+const {
+  handleMapTopSearchInput,
+  clearMapTopSearch,
+  buildMergedTopSearchList,
+  resolveSearchFallbackZoom,
+  selectMapTopSearchResult
+} = await import("../src/map/facilities.js");
 const {
   geocodeAddressQuery,
   fetchAddressSuggestions,
@@ -732,4 +738,263 @@ test("searchAddressCandidates returns empty array for blank or non-string querie
   assert.deepEqual(await searchAddressCandidates("   "), []);
   assert.deepEqual(await searchAddressCandidates(null), []);
   assert.equal(called, false);
+});
+
+test("normalizeAddressCandidate preserves Photon extent, Nominatim boundingbox, Alaska antimeridian clamp, and placeType", () => {
+  const photonAlaska = normalizeAddressCandidate("photon", {
+    geometry: { coordinates: [-149.4937, 64.2008] },
+    properties: {
+      type: "state",
+      name: "Alaska",
+      country: "United States",
+      countrycode: "US",
+      extent: [-179.15, 71.39, -129.98, 51.21]
+    }
+  });
+  assert.equal(photonAlaska.state, "AK");
+  assert.equal(photonAlaska.street, "");
+  assert.equal(photonAlaska.placeType, "state");
+  assert.equal(photonAlaska.primaryDisplay, "Alaska");
+  assert.deepEqual(photonAlaska.extent, {
+    south: 51.21,
+    west: -179.15,
+    north: 71.39,
+    east: -129.98
+  });
+
+  const nominatimMaui = normalizeAddressCandidate("nominatim", {
+    lat: "20.7984",
+    lon: "-156.3319",
+    addresstype: "island",
+    name: "Maui",
+    boundingbox: ["20.5747", "21.0315", "-156.6967", "-155.9791"],
+    address: {
+      county: "Maui County",
+      state: "Hawaii",
+      country_code: "us"
+    }
+  });
+  assert.equal(nominatimMaui.state, "HI");
+  assert.equal(nominatimMaui.county, "Maui County");
+  assert.equal(nominatimMaui.placeType, "island");
+  assert.deepEqual(nominatimMaui.extent, {
+    south: 20.5747,
+    west: -156.6967,
+    north: 21.0315,
+    east: -155.9791
+  });
+
+  // Alaska antimeridian-spanning Nominatim bbox should clamp to Alaska bounds instead of global wrap
+  const nominatimAlaska = normalizeAddressCandidate("nominatim", {
+    lat: "64.4459",
+    lon: "-149.6809",
+    addresstype: "state",
+    name: "Alaska",
+    boundingbox: ["51.2142", "71.3652", "-179.1489", "179.7785"],
+    address: {
+      state: "Alaska",
+      country_code: "us"
+    }
+  });
+  assert.equal(nominatimAlaska.placeType, "state");
+  assert.deepEqual(nominatimAlaska.extent, {
+    south: 51.2142,
+    west: -172.5,
+    north: 71.3652,
+    east: -129.9
+  });
+
+  // Degenerate zero-area extent is rejected
+  const degenerate = normalizeAddressCandidate("photon", {
+    geometry: { coordinates: [-81.03, 34.0] },
+    properties: {
+      housenumber: "100",
+      street: "Main St",
+      city: "Columbia",
+      state: "South Carolina",
+      countrycode: "US",
+      extent: [-81.03, 34.0, -81.03, 34.0]
+    }
+  });
+  assert.equal(degenerate.extent, null);
+  assert.equal(degenerate.placeType, "street");
+});
+
+test("fetchPhotonCandidates in suggestions mode biases toward US bounds and requests >6 candidates before US filtering", async () => {
+  resetGeocoderState({ nominatimMinIntervalMs: 5 });
+  const photonUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const provider = detectProvider(url);
+    if (provider === "census") {
+      return { ok: true, json: async () => ({ result: { addressMatches: [] } }) };
+    }
+    if (provider === "photon") {
+      photonUrls.push(String(url));
+      return {
+        ok: true,
+        json: async () => ({
+          features: [
+            makePhotonFeature({ city: "Springfield", stateName: "Ontario", countrycode: "CA" }),
+            makePhotonFeature({ city: "Springfield", stateName: "Illinois", countrycode: "US" }),
+            makePhotonFeature({ city: "Springfield", stateName: "Missouri", countrycode: "US" })
+          ]
+        })
+      };
+    }
+    return { ok: true, json: async () => [] };
+  };
+
+  const results = await searchAddressCandidates("Springfield", { mode: "suggestions" });
+  assert.equal(photonUrls.length, 1);
+  const parsed = new URL(photonUrls[0]);
+  assert.ok(Number(parsed.searchParams.get("limit")) >= 12, "Suggestions mode must request >6 candidates");
+  assert.ok(parsed.searchParams.get("bbox"), "Suggestions mode must include US bbox bias");
+  assert.ok(parsed.searchParams.get("lat"), "Suggestions mode must include US lat bias");
+  assert.ok(parsed.searchParams.get("lon"), "Suggestions mode must include US lon bias");
+  assert.equal(results.length, 2);
+  assert.equal(results[0].state, "IL");
+  assert.equal(results[1].state, "MO");
+});
+
+test("buildMergedTopSearchList preserves extent/placeType and selectMapTopSearchResult fits extent or uses granularity fallback zoom", async () => {
+  resetDom();
+  resetGeocoderState({ nominatimMinIntervalMs: 5 });
+
+  const merged = buildMergedTopSearchList(
+    [],
+    [
+      {
+        street: "",
+        city: "",
+        state: "AK",
+        zip: "",
+        county: "",
+        placeType: "state",
+        primaryDisplay: "Alaska",
+        extent: { south: 51.21, west: -179.15, north: 71.39, east: -129.98 },
+        lat: 64.2008,
+        lon: -149.4937
+      }
+    ]
+  );
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].extent, { south: 51.21, west: -179.15, north: 71.39, east: -129.98 });
+  assert.equal(merged[0].placeType, "state");
+
+  assert.equal(resolveSearchFallbackZoom({ placeType: "street", street: "100 Main St" }), 15);
+  assert.equal(resolveSearchFallbackZoom({ placeType: "city", city: "Anchorage", state: "AK" }), 11);
+  assert.equal(resolveSearchFallbackZoom({ placeType: "county", county: "Maui County", state: "HI" }), 9);
+  assert.equal(resolveSearchFallbackZoom({ placeType: "state", state: "AK" }), 6);
+  assert.equal(resolveSearchFallbackZoom({ street: "100 Main St" }), 15);
+  assert.equal(resolveSearchFallbackZoom({ city: "Honolulu", state: "HI" }), 11);
+  assert.equal(resolveSearchFallbackZoom({ county: "Richland County", state: "SC" }), 9);
+  assert.equal(resolveSearchFallbackZoom({ state: "TX" }), 6);
+
+  const fitBoundsCalls = [];
+  const setViewCalls = [];
+  let popupOpenedCount = 0;
+  const prevL = globalThis.L;
+  const prevMap = state.mapInstance;
+
+  globalThis.L = {
+    divIcon: (opts) => ({ opts }),
+    marker: () => ({
+      addTo() {
+        return this;
+      },
+      bindPopup() {
+        return this;
+      },
+      openPopup() {
+        popupOpenedCount++;
+        return this;
+      },
+      closePopup() {}
+    }),
+    latLng: (lat, lng) => ({ lat, lng })
+  };
+  state.mapInstance = {
+    fitBounds(bounds, opts) {
+      fitBoundsCalls.push({ bounds, opts });
+    },
+    setView(center, zoom, opts) {
+      setViewCalls.push({ center, zoom, opts });
+    },
+    removeLayer() {}
+  };
+
+  try {
+    globalThis.fetch = async (url) => {
+      const provider = detectProvider(url);
+      if (provider === "census") {
+        return { ok: true, json: async () => ({ result: { addressMatches: [] } }) };
+      }
+      if (provider === "photon") {
+        if (String(url).includes("Alaska")) {
+          return {
+            ok: true,
+            json: async () => ({
+              features: [
+                {
+                  geometry: { coordinates: [-149.4937, 64.2008] },
+                  properties: {
+                    type: "state",
+                    name: "Alaska",
+                    country: "United States",
+                    countrycode: "US",
+                    extent: [-179.15, 71.39, -129.98, 51.21]
+                  }
+                }
+              ]
+            })
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            features: [
+              {
+                geometry: { coordinates: [-81.0348, 34.0007] },
+                properties: {
+                  type: "house",
+                  housenumber: "100",
+                  street: "Main St",
+                  city: "Columbia",
+                  state: "South Carolina",
+                  countrycode: "US"
+                }
+              }
+            ]
+          })
+        };
+      }
+      return { ok: true, json: async () => [] };
+    };
+
+    // State with extent -> fitBounds with maxZoom: 15
+    handleMapTopSearchInput("Alaska");
+    await makeAbortableDelay(320);
+    selectMapTopSearchResult(0);
+    assert.equal(fitBoundsCalls.length, 1);
+    assert.deepEqual(fitBoundsCalls[0].bounds, [
+      [51.21, -179.15],
+      [71.39, -129.98]
+    ]);
+    assert.equal(fitBoundsCalls[0].opts.maxZoom, 15);
+    assert.equal(setViewCalls.length, 0);
+    assert.equal(popupOpenedCount, 1);
+
+    // Exact street address without extent -> zoom 15 and opens popup
+    handleMapTopSearchInput("100 Main St Columbia");
+    await makeAbortableDelay(320);
+    selectMapTopSearchResult(0);
+    assert.equal(setViewCalls.length, 1);
+    assert.equal(setViewCalls[0].zoom, 15);
+    assert.equal(popupOpenedCount, 2);
+  } finally {
+    clearMapTopSearch();
+    globalThis.L = prevL;
+    state.mapInstance = prevMap;
+  }
 });
