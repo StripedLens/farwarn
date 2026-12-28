@@ -3561,6 +3561,227 @@ test("Doc-Sync (Negative): non-semver client/.fvmrc or floating channel: stable 
   );
 });
 
+/**
+ * Extracts step blocks using `actions/setup-node` from a GitHub Actions workflow YAML string.
+ * Each block runs from the `uses: actions/setup-node...` line through the end of that step.
+ */
+function extractSetupNodeSteps(workflowText) {
+  const lines = String(workflowText || "").split(/\r?\n/);
+  const steps = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const usesMatch = lines[i].match(/^(\s*)(?:-\s*)?uses:\s*(actions\/setup-node(?:@[^\s#]+)?)/);
+    if (!usesMatch) continue;
+
+    const usesIndent = usesMatch[1].length;
+    const stepIndent = lines[i].trimStart().startsWith("-") ? usesIndent : Math.max(0, usesIndent - 2);
+    const usesRef = usesMatch[2];
+    const blockLines = [lines[i]];
+
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const nextLine = lines[j];
+      const trimmed = nextLine.trim();
+      if (trimmed === "" || trimmed.startsWith("#")) {
+        blockLines.push(nextLine);
+        continue;
+      }
+      const nextIndent = nextLine.length - nextLine.trimStart().length;
+      if (nextIndent < usesIndent || (nextIndent === stepIndent && trimmed.startsWith("-"))) {
+        break;
+      }
+      if (nextIndent === usesIndent && trimmed.startsWith("-")) {
+        break;
+      }
+      blockLines.push(nextLine);
+    }
+
+    steps.push({
+      line: i + 1,
+      usesRef,
+      block: blockLines.join("\n")
+    });
+  }
+
+  return steps;
+}
+
+/**
+ * Validates that `.node-version` declares a pinned Node.js version matching every
+ * `FROM node:...` stage in `Dockerfile` (kept SHA-256 digest-pinned), that every
+ * `actions/setup-node` step across Node workflows reads `node-version-file: ".node-version"`
+ * without hardcoded `node-version:`, and (when provided) that `package.json`
+ * `engines.node` aligns with the pinned major version.
+ */
+export function validateNodeVersionParity({ nodeVersion, dockerfile, workflows = {}, packageJson }) {
+  const errors = [];
+  const rawVersion = String(nodeVersion ?? "").trim();
+  const versionMatch = rawVersion.match(/^(\d+)(?:\.\d+\.\d+)?$/);
+  const pinnedMajor = versionMatch ? versionMatch[1] : null;
+
+  if (!pinnedMajor) {
+    errors.push(
+      `.node-version: must specify a concrete Node.js major or semantic version (e.g. "26"), got ${JSON.stringify(rawVersion)}`
+    );
+  }
+
+  if (dockerfile !== undefined) {
+    const dockerLines = String(dockerfile || "").split(/\r?\n/);
+    const nodeFromLines = [];
+    for (let i = 0; i < dockerLines.length; i += 1) {
+      const match = dockerLines[i].match(/^\s*FROM\s+node:(\S+)/i);
+      if (match) {
+        nodeFromLines.push({ line: i + 1, spec: match[1] });
+      }
+    }
+
+    if (nodeFromLines.length === 0) {
+      errors.push("Dockerfile: expected at least one `FROM node:...` stage.");
+    } else {
+      for (const entry of nodeFromLines) {
+        const majorMatch = entry.spec.match(/^(\d+)(?:[.-]|$)/);
+        const dockerMajor = majorMatch ? majorMatch[1] : null;
+        if (pinnedMajor && dockerMajor !== pinnedMajor) {
+          errors.push(
+            `Dockerfile:${entry.line}: Node image "node:${entry.spec}" does not match .node-version (${rawVersion}).`
+          );
+        }
+        if (!/@sha256:[0-9a-f]{64}$/i.test(entry.spec)) {
+          errors.push(
+            `Dockerfile:${entry.line}: Node image "node:${entry.spec}" must remain pinned by full SHA-256 digest.`
+          );
+        }
+      }
+    }
+  }
+
+  let setupNodeCount = 0;
+  for (const [relPath, content] of Object.entries(workflows)) {
+    const steps = extractSetupNodeSteps(content);
+    for (const step of steps) {
+      setupNodeCount += 1;
+      if (!/^actions\/setup-node@[0-9a-f]{40}$/.test(step.usesRef)) {
+        errors.push(`${relPath}:${step.line}: must pin actions/setup-node by full commit SHA (got "${step.usesRef}").`);
+      }
+      if (/^\s*node-version\s*:/m.test(step.block)) {
+        errors.push(
+          `${relPath}:${step.line}: must not hardcode "node-version"; use 'node-version-file: ".node-version"' instead.`
+        );
+      }
+      if (!/^\s*node-version-file\s*:\s*["']?\.node-version["']?\s*(?:#.*)?$/m.test(step.block)) {
+        errors.push(`${relPath}:${step.line}: actions/setup-node must set 'node-version-file: ".node-version"'.`);
+      }
+    }
+  }
+
+  if (Object.keys(workflows).length > 0 && setupNodeCount === 0) {
+    errors.push("Workflows: expected at least one actions/setup-node step across inspected workflows.");
+  }
+
+  if (packageJson != null && pinnedMajor) {
+    const pkg = typeof packageJson === "string" ? JSON.parse(packageJson) : packageJson;
+    const enginesNode = String(pkg?.engines?.node ?? "").trim();
+    const expectedEngine = `>=${pinnedMajor}.0.0`;
+    if (enginesNode !== expectedEngine) {
+      errors.push(
+        `package.json: engines.node must be "${expectedEngine}" to match .node-version (${rawVersion}), got ${JSON.stringify(enginesNode)}`
+      );
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: .node-version matches Dockerfile, package.json engines.node, and all Node.js workflows use node-version-file", () => {
+  const nodeVersion = fs.readFileSync(path.join(REPO_ROOT, ".node-version"), "utf8");
+  const dockerfile = fs.readFileSync(path.join(REPO_ROOT, "Dockerfile"), "utf8");
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+
+  const workflowsDir = path.join(REPO_ROOT, ".github", "workflows");
+  const workflows = {};
+  for (const file of fs.readdirSync(workflowsDir).sort()) {
+    if (!file.endsWith(".yml") && !file.endsWith(".yaml")) continue;
+    workflows[`.github/workflows/${file}`] = fs.readFileSync(path.join(workflowsDir, file), "utf8");
+  }
+
+  for (const requiredWorkflow of [
+    ".github/workflows/ci.yml",
+    ".github/workflows/secret-scan.yml",
+    ".github/workflows/ruleset-drift-check.yml"
+  ]) {
+    assert.ok(requiredWorkflow in workflows, `Expected ${requiredWorkflow} to exist`);
+  }
+
+  const errors = validateNodeVersionParity({
+    nodeVersion,
+    dockerfile,
+    workflows,
+    packageJson
+  });
+  assert.deepEqual(errors, [], `Node.js version parity errors:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): .node-version / Dockerfile mismatch or hardcoded workflow node-version fails", () => {
+  const divergedDockerfile = [
+    "FROM node:22-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder",
+    "FROM node:26-alpine"
+  ].join("\n");
+
+  const hardcodedWorkflow = [
+    "jobs:",
+    "  build:",
+    "    steps:",
+    "      - name: Set up Node.js",
+    "        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "        with:",
+    '          node-version-file: ".node-version"',
+    "  second:",
+    "    steps:",
+    "      - name: Set up Node.js 22",
+    "        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "        with:",
+    '          node-version: "22"'
+  ].join("\n");
+
+  const errors = validateNodeVersionParity({
+    nodeVersion: "26\n",
+    dockerfile: divergedDockerfile,
+    workflows: {
+      ".github/workflows/example.yml": hardcodedWorkflow
+    },
+    packageJson: { engines: { node: ">=22.5.0" } }
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("Dockerfile:1") && e.includes("does not match .node-version")),
+    `Expected Dockerfile version mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Dockerfile:2") && e.includes("SHA-256 digest")),
+    `Expected Dockerfile SHA-256 digest error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes(".github/workflows/example.yml") && e.includes('hardcode "node-version"')),
+    `Expected hardcoded workflow node-version error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes(".github/workflows/example.yml") && e.includes('node-version-file: ".node-version"')),
+    `Expected missing node-version-file error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("package.json") && e.includes(">=26.0.0")),
+    `Expected package.json engines.node mismatch error, got: ${errors.join("; ")}`
+  );
+
+  const badNodeVersionErrors = validateNodeVersionParity({
+    nodeVersion: "lts/*",
+    dockerfile: "FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33"
+  });
+  assert.ok(
+    badNodeVersionErrors.some((e) => e.includes(".node-version") && e.includes("concrete Node.js")),
+    `Expected invalid .node-version error, got: ${badNodeVersionErrors.join("; ")}`
+  );
+});
+
 test("Doc-Sync: every Mermaid edge endpoint across repo markdown docs references a declared node", () => {
   const docs = loadRepoDocs();
   const markdownDocs = Object.fromEntries(Object.entries(docs).filter(([relPath]) => relPath.endsWith(".md")));

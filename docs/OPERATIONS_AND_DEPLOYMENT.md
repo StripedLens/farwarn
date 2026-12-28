@@ -155,7 +155,7 @@ The container runs a lightweight Node 26 Alpine runtime with native `node:sqlite
 * **`env_file` vs. `environment:` Variable Forwarding Scope (38 of 66 `.env.example` Keys)**: [`docker-compose.yml`](../docker-compose.yml) loads `.env` via `env_file` (`required: false`) and explicitly lists **38** of the **66** keys from [`.env.example`](../.env.example) under `environment:` (2 fixed production guardrails — `NODE_ENV=production` and `ALLOW_TEST_TOKENS=false` — plus 36 `${VAR:-...}` host-shell interpolations). Compose `environment:` entries take precedence over `env_file` and can be overridden from the host shell (or via `.env` interpolation). The remaining **28** variables from `.env.example` (including `TRUST_PROXY`, `ALLOWED_EMAIL_DOMAINS`, `APP_URL`, `ORIGIN`, `DATA_DIR`, and `SQLITE_PATH`) are **not** forwarded from the host shell by `environment:` and must be defined in `.env` so `env_file` injects them into the container.
 
 ### Option C: Direct Node.js Standalone Runner
-Run directly on any server with Node.js 22.5+:
+Run directly on any server with Node.js 26+:
 ```bash
 cp .env.example .env   # Configure ADMIN_API_KEY and optional providers
 npm start              # Or start.bat on Windows
@@ -169,7 +169,7 @@ Builds `web/src/` via `esbuild`, syncs `server/src/ui.js`, and starts [`server/s
 Understanding how each storage adapter persists state and degrades under failure is essential when troubleshooting missing records or planning backups:
 
 * **`SqliteStorageAdapter` ([`server/src/storage/sqlite.js`](../server/src/storage/sqlite.js)) — Docker & Standalone Primary Store:**
-  * Opens `SQLITE_PATH` (default `./data/region_alerts.db`, or `/app/data/region_alerts.db` inside Docker) via Node 22 native `node:sqlite`, sets `PRAGMA journal_mode = WAL` and `PRAGMA busy_timeout = 5000`, and creates the `kv_store` table (`key TEXT PRIMARY KEY`, `value TEXT`, `expires_at INTEGER`) with index `idx_kv_expires` on `kv_store(expires_at)`.
+  * Opens `SQLITE_PATH` (default `./data/region_alerts.db`, or `/app/data/region_alerts.db` inside Docker) via Node 26 native `node:sqlite`, sets `PRAGMA journal_mode = WAL` and `PRAGMA busy_timeout = 5000`, and creates the `kv_store` table (`key TEXT PRIMARY KEY`, `value TEXT`, `expires_at INTEGER`) with index `idx_kv_expires` on `kv_store(expires_at)`.
   * Automatically runs `pruneExpired()` during startup initialization to delete rows where `expires_at IS NOT NULL AND expires_at <= Date.now()`.
   * Use [`scripts/backup-sqlite.mjs`](../scripts/backup-sqlite.mjs) for online `VACUUM INTO` snapshots (see [Section 5.4.1 of `docs/SYSTEM_SPECIFICATION.md`](SYSTEM_SPECIFICATION.md#54-enterprise-disaster-recovery--high-availability-backup-guide)).
 * **`KvStorageAdapter` ([`server/src/storage/kv.js`](../server/src/storage/kv.js)) — Cloudflare Workers Edge Store:**
@@ -313,7 +313,7 @@ npm run verify
 | `audit-api-docs.mjs` | `npm run audit:api-docs` (or `node scripts/audit-api-docs.mjs`) | Audits `/api/*` route parity between `server/src/index.js` and `docs/AI_AGENT_API_GUIDE.md`, and checks `docs/` + `README.md` for ghost routes or local filesystem URIs. |
 | `check-config.mjs` | `npm run check:config` / `npm run check:env-docs` | Validates local `.env` readiness (`check:config`) or checks env-var documentation parity across `server/src/` and `mcp/` without requiring `.env` (`node scripts/check-config.mjs --docs-only`). |
 | `check-client-version.mjs` | `npm run check:client-version` (or `node scripts/check-client-version.mjs`) | Verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` SemVer + integer build syntax and matches fallback `APP_VERSION` / `APP_BUILD` defaults in `client/lib/services/update_service.dart` (it does not compare against `version.json`, which `bump-version.mjs` keeps in step). |
-| `backup-sqlite.mjs` | `node scripts/backup-sqlite.mjs [--source <path>] [--out <path>] [--no-verify]` | Creates an online SQLite snapshot using Node 22 native `node:sqlite` (`VACUUM INTO`) and runs `PRAGMA integrity_check` without requiring the `sqlite3` CLI binary. |
+| `backup-sqlite.mjs` | `node scripts/backup-sqlite.mjs [--source <path>] [--out <path>] [--no-verify]` | Creates an online SQLite snapshot using Node 26 native `node:sqlite` (`VACUUM INTO`) and runs `PRAGMA integrity_check` without requiring the `sqlite3` CLI binary. |
 | `backup-kv.mjs` | `node scripts/backup-kv.mjs [--binding HAZARD_KV] [--out <path>]` | Exports all keys and values from Cloudflare `HAZARD_KV` into a single JSON bundle via Wrangler v4 space-separated commands (`wrangler kv key list` and `wrangler kv key get`). |
 | `generate-alert-tones.mjs` | `node scripts/generate-alert-tones.mjs` | Synthesizes all 8 offline PCM WAV alert tones (4 chimes + 4 alarm tones) into `client/assets/audio/`, `client/android/app/src/main/res/raw/`, and `client/ios/Runner/Sounds/`. |
 | `bump-version.mjs` | `npm run version:bump` or `node scripts/bump-version.mjs --set-version 2.130` | Increments `version.json` minor build counter by `+0.1` (or sets an explicit version via `--set-version` / `BUILD_VERSION`), injects it into `web/index.html`, `web/app.js`, `web/src/constants.js`, and `docs/pipeline_explorer.html`, sets the matching Flutter version in `client/pubspec.yaml` and `client/lib/services/update_service.dart` (raising the Android build number by one), and runs `scripts/sync-ui.mjs`. |

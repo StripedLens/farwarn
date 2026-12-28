@@ -4,7 +4,7 @@ This repository is a monorepo containing the Node.js / Cloudflare Workers backen
 
 ## Prerequisites & Dependency Installation
 
-- **Node.js**: `>= 22.5.0` (required for native `node:sqlite`, `node:test`, and Web Crypto).
+- **Node.js**: `>= 26.0.0` (pinned in `.node-version`; required for native `node:sqlite`, `node:test`, and Web Crypto).
 - **Flutter / Dart (`client/`)**: Pinned Flutter SDK version in `client/.fvmrc` (`3.50.1`, `stable` channel; `client/pubspec.yaml` supports Dart `>= 3.2.0 < 4.0.0`, Flutter `>= 3.16.0`, lockfile floor Flutter `>= 3.44.0` / Dart `>= 3.13.0 < 4.0.0`). Use a direct Flutter installation matching `client/.fvmrc` or optional FVM (`fvm use`).
 - **Install development & build dependencies** before linting, formatting, building UI assets, or running verification:
   - **Local development**: `npm install` installs workspace dependencies and automatically sets up Husky pre-commit hooks via the `prepare` script.
@@ -57,7 +57,7 @@ On `git commit`, `.husky/pre-commit` automatically runs:
 
 Before pushing changes or opening a pull request, run the exact verification commands executed by the three jobs in `.github/workflows/ci.yml` (`server-and-web`, `flutter-client`, and `docker-build`):
 
-### 1. Server & Web (`server-and-web`, Node 22)
+### 1. Server & Web (`server-and-web`, Node 26)
 
 ```bash
 # Install dependencies cleanly (npm ci --workspaces=false also works for Docker parity)
