@@ -122,7 +122,7 @@ The Web Command Center is authored as **42 modular ES modules** under [`web/src/
 │   └── wrangler.example.toml   # Cloudflare Worker template (bootstrapped to gitignored wrangler.toml)
 ├── web/                        # Web Command Center (see web/README.md)
 │   ├── src/                    # 42 client ES modules (admin, alerts, auth, core, map, radar, constants.js, main.js)
-│   ├── tests/                  # 29 Node-native frontend test suites (admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, delegated_handlers_xss, design_tokens, facilities_api, facilities_grid_perf, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, settings_4screen, viewport_alerts_render, theme, etc.)
+│   ├── tests/                  # 29 Node-native frontend test suites (admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, contrast_regression, delegated_handlers_xss, design_tokens, facilities_api, facilities_grid_perf, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, settings_4screen, viewport_alerts_render, theme, etc.)
 │   ├── assets/                 # 13 generated lazy ESM chunks — DO NOT EDIT (rebuild via npm run build:ui)
 │   ├── index.html / style.css  # SPA shell and styles
 │   └── app.js                  # Generated esbuild ESM entry bundle — DO NOT EDIT (rebuild via npm run build:ui)

@@ -19,6 +19,7 @@ abstract final class AppThemeTokens {
   static const Color alertYellow = Color(0xFFEAB308);
   static const Color safeGreen = Color(0xFF22C55E);
   static const Color textMain = Color(0xFFF1F5F9);
+  static const Color textOnAccent = Color(0xFFFFFFFF);
   static const Color textMuted = Color(0xFF94A3B8);
   static const Color textDim = Color(0xFF8B9BB4);
   static const Color bgSurfaceCard = Color(0xFF161E2E);
@@ -33,6 +34,7 @@ abstract final class AppThemeTokens {
   static const Color urgencyExtremeSoft = Color(0xFF450A0A);
   static const Color urgencyExtremeSoftFg = Color(0xFFFCA5A5);
   static const Color urgencyHigh = Color(0xFFC2410C);
+  static const Color urgencyDegraded = Color(0xFFB45309);
   static const Color urgencyHighSoft = Color(0xFF431407);
   static const Color urgencyHighSoftFg = Color(0xFFFDBA74);
   static const Color urgencyMediumSoft = Color(0xFF422006);
@@ -145,6 +147,7 @@ abstract final class AppThemeLightTokens {
   static const Color alertYellow = Color(0xFFA16207);
   static const Color safeGreen = Color(0xFF15803D);
   static const Color textMain = Color(0xFF0F172A);
+  static const Color textOnAccent = Color(0xFFFFFFFF);
   static const Color textMuted = Color(0xFF334155);
   static const Color textDim = Color(0xFF475569);
   static const Color bgSurfaceCard = Color(0xFFF8FAFC);
@@ -159,6 +162,7 @@ abstract final class AppThemeLightTokens {
   static const Color urgencyExtremeSoft = Color(0xFFFEE2E2);
   static const Color urgencyExtremeSoftFg = Color(0xFF991B1B);
   static const Color urgencyHigh = Color(0xFFC2410C);
+  static const Color urgencyDegraded = Color(0xFFB45309);
   static const Color urgencyHighSoft = Color(0xFFFFEDD5);
   static const Color urgencyHighSoftFg = Color(0xFF9A3412);
   static const Color urgencyMediumSoft = Color(0xFFFEF3C7);

@@ -5,6 +5,10 @@ export function getTropicalPctColor(pct) {
   return pct > 60 ? "#f87171" : pct >= 40 ? "#fb923c" : "#fde047";
 }
 
+export function getTropicalPctTier(pct) {
+  return pct > 60 ? "high" : pct >= 40 ? "med" : "low";
+}
+
 export function parseTropicalDisturbanceProbabilities(disturbance = {}) {
   const d = disturbance || {};
   const p48 = d.genesisPercent48h ?? (d.prob48h ? parseInt(String(d.prob48h), 10) : null);

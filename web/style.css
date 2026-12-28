@@ -15,6 +15,7 @@
   --accent-yellow: #eab308;
   --accent-green: #22c55e;
   --text-main: #f1f5f9;
+  --text-on-accent: #ffffff;
   --text-muted: #94a3b8;
   --text-dim: #8b9bb4;
   --bg-surface-card: #161e2e;
@@ -29,6 +30,7 @@
   --urgency-extreme-soft: #450a0a;
   --urgency-extreme-soft-fg: #fca5a5;
   --urgency-high: #c2410c;
+  --urgency-degraded: #b45309;
   --urgency-high-soft: #431407;
   --urgency-high-soft-fg: #fdba74;
   --urgency-medium-soft: #422006;
@@ -166,6 +168,7 @@
   --accent-yellow: #a16207;
   --accent-green: #15803d;
   --text-main: #0f172a;
+  --text-on-accent: #ffffff;
   --text-muted: #334155;
   --text-dim: #475569;
   --bg-surface-card: #f8fafc;
@@ -180,6 +183,7 @@
   --urgency-extreme-soft: #fee2e2;
   --urgency-extreme-soft-fg: #991b1b;
   --urgency-high: #c2410c;
+  --urgency-degraded: #b45309;
   --urgency-high-soft: #ffedd5;
   --urgency-high-soft-fg: #9a3412;
   --urgency-medium-soft: #fef3c7;
@@ -264,6 +268,7 @@
   --accent-yellow: #eab308;
   --accent-green: #22c55e;
   --text-main: #f1f5f9;
+  --text-on-accent: #ffffff;
   --text-muted: #94a3b8;
   --text-dim: #8b9bb4;
   --bg-surface-card: #161e2e;
@@ -278,6 +283,7 @@
   --urgency-extreme-soft: #450a0a;
   --urgency-extreme-soft-fg: #fca5a5;
   --urgency-high: #c2410c;
+  --urgency-degraded: #b45309;
   --urgency-high-soft: #431407;
   --urgency-high-soft-fg: #fdba74;
   --urgency-medium-soft: #422006;
@@ -334,6 +340,7 @@
     --accent-yellow: #a16207;
     --accent-green: #15803d;
     --text-main: #0f172a;
+    --text-on-accent: #ffffff;
     --text-muted: #334155;
     --text-dim: #475569;
     --bg-surface-card: #f8fafc;
@@ -348,6 +355,7 @@
     --urgency-extreme-soft: #fee2e2;
     --urgency-extreme-soft-fg: #991b1b;
     --urgency-high: #c2410c;
+    --urgency-degraded: #b45309;
     --urgency-high-soft: #ffedd5;
     --urgency-high-soft-fg: #9a3412;
     --urgency-medium-soft: #fef3c7;
@@ -1932,7 +1940,7 @@ main {
 
 .alert-detail-actions .s4-btn-primary {
   background: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
   border-color: var(--accent-blue);
 }
 
@@ -3491,8 +3499,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .panel-badge {
-  background: var(--tint-blue);
-  color: var(--accent-blue-light);
+  background: var(--accent-blue-soft);
+  color: var(--accent-blue-soft-fg);
   border: 1px solid var(--tint-blue-border);
   font-size: var(--font-size-xs);
   font-weight: 700;
@@ -3501,8 +3509,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .radar-ts-badge {
-  background: var(--tint-green);
-  color: var(--accent-green-light);
+  background: var(--accent-healthy-soft);
+  color: var(--accent-healthy-soft-fg);
   border-color: var(--tint-green-border);
 }
 
@@ -4404,6 +4412,18 @@ input[type="range"].mini-slider {
   font-weight: 800;
   letter-spacing: -0.2px;
   line-height: 1;
+}
+
+.genesis-pct.genesis-tier-low {
+  color: var(--urgency-medium-soft-fg);
+}
+
+.genesis-pct.genesis-tier-med {
+  color: var(--urgency-high-soft-fg);
+}
+
+.genesis-pct.genesis-tier-high {
+  color: var(--urgency-extreme-soft-fg);
 }
 
 .genesis-period {
@@ -5786,14 +5806,14 @@ input[type="range"].mini-slider {
   justify-content: center;
   font-size: var(--font-size-xs);
   font-weight: 800;
-  color: var(--text-white);
-  border: 2px solid var(--text-white);
+  color: var(--text-on-accent);
+  border: 2px solid var(--text-on-accent);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
 }
 
 .facility-cluster-badge.clear { background: var(--accent-green-dark); }
-.facility-cluster-badge.degraded { background: var(--accent-amber-dark); }
+.facility-cluster-badge.degraded { background: var(--urgency-degraded); color: var(--text-on-accent); }
 .facility-cluster-badge.moderate { background: var(--accent-yellow-dark); }
 .facility-cluster-badge.severe { background: var(--urgency-high); }
 .facility-cluster-badge.extreme { background: var(--accent-red-dark); }
@@ -11356,6 +11376,7 @@ button[aria-busy="true"] {
 
 .s4-btn-primary,
 .s4-btn-secondary,
+.btn-secondary,
 .s4-btn-ghost {
   display: inline-flex;
   align-items: center;
@@ -11371,7 +11392,7 @@ button[aria-busy="true"] {
 
 .s4-btn-primary {
   background: var(--accent-blue);
-  color: #ffffff;
+  color: var(--text-on-accent);
   border: 1px solid transparent;
 }
 
@@ -11379,13 +11400,16 @@ button[aria-busy="true"] {
   background: var(--accent-blue-hover);
 }
 
-.s4-btn-secondary {
+.s4-btn-secondary,
+.btn-secondary {
   background: var(--bg-surface-elevated);
   color: var(--text-main);
   border: 1px solid var(--bg-border);
+  text-decoration: none;
 }
 
-.s4-btn-secondary:hover {
+.s4-btn-secondary:hover,
+.btn-secondary:hover {
   border-color: var(--accent-blue);
 }
 
