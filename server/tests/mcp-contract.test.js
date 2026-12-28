@@ -535,15 +535,16 @@ test("MCP Stdio JSON-RPC 2.0: get_past_tornadoes uses 72h server default and get
       }
     );
 
+    // The MCP server handles these calls concurrently, so their arrival order isn't fixed.
     assert.deepEqual(
-      mockApi.requests.map((r) => `${r.method} ${r.url}`),
+      mockApi.requests.map((r) => `${r.method} ${r.url}`).sort(),
       [
         "GET /api/tornadoes/past",
         "GET /api/tornadoes/past?hours=12",
         "GET /api/alerts",
         "GET /api/feeds/data/flights",
         "GET /api/feeds/data/nws?live=true"
-      ]
+      ].sort()
     );
 
     const overallHealth = JSON.parse(responses[2].result.content[0].text);

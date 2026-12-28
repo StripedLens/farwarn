@@ -17,6 +17,7 @@ import { renderFeedsScreen } from "./settings_feeds.js";
 const s4 = {
   loaded: false,
   activeTab: "alerts", // alerts | contacts | feeds | dispatchers
+  subPages: { alerts: "types", contacts: "app", feeds: "feeds", dispatchers: "push" },
   userAlerts: null,
   origUserAlerts: null,
   userContacts: null,
@@ -31,10 +32,10 @@ const s4 = {
   soundCatalog: [],
   search: "",
   filterLevel: "all",
-  expandedFeedIds: new Set(),
+  expandedFeedIds: new Set(), // feed ids, plus `cat:<id>` for hazard categories
+  narrowToggledIds: new Set(), // groups opened or closed by hand during the current search or filter
   expandedFeedConfigId: null,
   expandedDispatcherId: null,
-  showLevelEditor: false,
   dirtySlices: new Set(),
   testResults: {},
   testingKeys: new Set(),
@@ -62,6 +63,29 @@ export function getDirtySettingsSlices() {
 export function getDirtySettingsLabels() {
   return Array.from(s4.dirtySlices).map((slice) => SLICE_LABELS[slice] || slice);
 }
+
+const SUB_PAGES = Object.freeze({
+  alerts: [
+    { id: "types", label: "Alert types" },
+    { id: "levels", label: "Levels & sounds" },
+    { id: "quiet", label: "Quiet hours & snooze" },
+    { id: "allclear", label: "All-clear" }
+  ],
+  contacts: [
+    { id: "app", label: "Connected app" },
+    { id: "places", label: "Monitored places" },
+    { id: "methods", label: "Other contact methods" }
+  ],
+  feeds: [
+    { id: "feeds", label: "Feeds" },
+    { id: "policy", label: "Outage limit & export" }
+  ],
+  dispatchers: [
+    { id: "push", label: "Mobile push" },
+    { id: "gateways", label: "Email & messaging gateways" },
+    { id: "drills", label: "Test drills" }
+  ]
+});
 
 const TAB_META = Object.freeze({
   alerts: {
@@ -203,6 +227,25 @@ function patchDirtyChrome() {
   return true;
 }
 
+const FOCUS_KEY_FIELDS = ["clickAction", "changeAction", "action", "actionArg", "actionArg2"].concat([
+  "eventKey",
+  "lifecycleField",
+  "helpId",
+  "soundId"
+]);
+
+/** Redrawing replaces every control, so put keyboard focus back on the new copy of the one in use. */
+function keepingFocus(root, redraw) {
+  const keyOf = (el) => el.id || [el.tagName, ...FOCUS_KEY_FIELDS.map((k) => el.dataset?.[k] || "")].join("|");
+  const active = document.activeElement;
+  const key = active && active !== root && root.contains?.(active) ? keyOf(active) : null;
+  redraw();
+  if (!key || root.contains(document.activeElement)) return;
+  Array.from(root.querySelectorAll("button, input, select, textarea"))
+    .find((el) => keyOf(el) === key)
+    ?.focus({ preventScroll: true });
+}
+
 function patchAlertsFeedList() {
   const root = document.getElementById("settings-4screen-root");
   const listEl = root?.querySelector?.(".s4-feed-list");
@@ -213,9 +256,14 @@ function patchAlertsFeedList() {
     feedStatus: getEffectiveFeedStatus(),
     search: s4.search,
     filterLevel: s4.filterLevel,
-    expandedFeedIds: s4.expandedFeedIds
+    expandedFeedIds: s4.expandedFeedIds,
+    narrowToggledIds: s4.narrowToggledIds
   });
-  listEl.innerHTML = html;
+  keepingFocus(root, () => {
+    listEl.innerHTML = html;
+  });
+  const expandAllBtn = root.querySelector?.("[data-s4-expand-all]");
+  if (expandAllBtn) expandAllBtn.textContent = s4.expandedFeedIds.size > 0 ? "Collapse All" : "Expand All";
   const countEl = root.querySelector?.("[data-s4-feed-count]");
   if (countEl) countEl.textContent = String(filteredCount);
   return true;
@@ -444,8 +492,6 @@ export function bindSettings4ScreenDelegation(root) {
       if (typeof window.s4PreviewTone === "function") {
         window.s4PreviewTone(btn.dataset.soundId);
       }
-    } else if (action === "s4-toggle-expand-feed") {
-      s4ToggleExpandFeed(btn.dataset.feedId);
     } else if (action === "s4-toggle-help") {
       e.stopPropagation?.();
       openSettingsHelpPopover(btn, root);
@@ -498,6 +544,8 @@ export function bindSettings4ScreenDelegation(root) {
   });
 }
 
+let renderedPageKey = null;
+
 export function render4ScreenSettings() {
   const root = document.getElementById("settings-4screen-root");
   if (!root) return;
@@ -513,6 +561,8 @@ export function render4ScreenSettings() {
   }
 
   const meta = TAB_META[s4.activeTab] || TAB_META.alerts;
+  const subPages = SUB_PAGES[s4.activeTab] || SUB_PAGES.alerts;
+  const subPage = s4.subPages[s4.activeTab];
 
   const userNavItems = [
     { id: "alerts", label: "Alerts", shortLabel: "Alerts", icon: NAV_ICONS.alerts },
@@ -536,7 +586,8 @@ export function render4ScreenSettings() {
       search: s4.search,
       filterLevel: s4.filterLevel,
       expandedFeedIds: s4.expandedFeedIds,
-      showLevelEditor: s4.showLevelEditor
+      narrowToggledIds: s4.narrowToggledIds,
+      subPage
     });
   } else if (s4.activeTab === "contacts") {
     bodyHtml = renderContactsScreen({
@@ -545,7 +596,8 @@ export function render4ScreenSettings() {
       isAdmin: admin,
       displayRollup: s4.userAlerts?.displayRollup !== false,
       testResults: s4.testResults,
-      testingKeys: s4.testingKeys
+      testingKeys: s4.testingKeys,
+      subPage
     });
   } else if (s4.activeTab === "feeds") {
     bodyHtml = renderFeedsScreen({
@@ -555,7 +607,8 @@ export function render4ScreenSettings() {
       liveFeedStatus: state.currentFeedStatus?.feeds || null,
       testResults: s4.testResults,
       testingKeys: s4.testingKeys,
-      pendingMutations: s4.pendingMutations
+      pendingMutations: s4.pendingMutations,
+      subPage
     });
   } else if (s4.activeTab === "dispatchers") {
     bodyHtml = renderDispatchersScreen({
@@ -563,7 +616,8 @@ export function render4ScreenSettings() {
       expandedDispatcherId: s4.expandedDispatcherId,
       testResults: s4.testResults,
       testingKeys: s4.testingKeys,
-      pendingMutations: s4.pendingMutations
+      pendingMutations: s4.pendingMutations,
+      subPage
     });
   }
 
@@ -572,14 +626,31 @@ export function render4ScreenSettings() {
   const dirtyCount = s4.dirtySlices.size;
   const stickyBar = buildStickyBarHtml(dirtyCount);
 
+  const renderSubNav = (className) => `
+    <div class="${className}">
+      ${subPages
+        .map(
+          (page) =>
+            `<button type="button" class="s4-subnav-item ${page.id === subPage ? "active" : ""}" ${page.id === subPage ? `aria-current="page"` : ""} data-click-action="s4SwitchTab" data-action-arg="${s4.activeTab}" data-action-arg2="${page.id}">${escapeHtml(page.label)}</button>`
+        )
+        .join("")}
+    </div>
+  `;
+
   const renderNavBtn = (item) => `
     <button type="button" class="s4-nav-item ${s4.activeTab === item.id ? "active" : ""}" data-click-action="s4SwitchTab" data-action-arg="${item.id}">
       <span class="s4-nav-icon">${item.icon}</span>
       <span class="s4-nav-label">${item.label}</span>
     </button>
+    ${s4.activeTab === item.id ? renderSubNav("s4-subnav") : ""}
   `;
 
-  root.innerHTML = `
+  const pageKey = `${s4.activeTab}/${subPage}`;
+  const scroller = root.closest?.(".view-panel");
+  const scrollTop = pageKey === renderedPageKey ? scroller?.scrollTop : 0;
+  renderedPageKey = pageKey;
+
+  const pageHtml = `
     <div class="s4-workspace">
       <header class="s4-header">
         <div class="s4-header-brand">
@@ -603,6 +674,7 @@ export function render4ScreenSettings() {
           )
           .join("")}
       </div>
+      ${renderSubNav("s4-mobile-subnav")}
 
       <div class="s4-shell">
         <aside class="s4-nav" aria-label="Settings sections">
@@ -631,21 +703,22 @@ export function render4ScreenSettings() {
     </div>
     ${stickyBar}
   `;
+  keepingFocus(root, () => {
+    root.innerHTML = pageHtml;
+  });
+  if (scroller) scroller.scrollTop = scrollTop;
 }
 
 // --- Window-bound handlers ---
-export function s4SwitchTab(tab) {
+export function s4SwitchTab(tab, subPage = null) {
   s4.activeTab = tab;
-  render4ScreenSettings();
-}
-
-export function s4ToggleLevelEditor(force) {
-  s4.showLevelEditor = force !== undefined ? Boolean(force) : !s4.showLevelEditor;
+  if (SUB_PAGES[tab]?.some((page) => page.id === subPage)) s4.subPages[tab] = subPage;
   render4ScreenSettings();
 }
 
 export function s4SetSearch(val) {
   s4.search = String(val || "");
+  s4.narrowToggledIds.clear();
   if (!patchAlertsFeedList()) {
     render4ScreenSettings();
   }
@@ -653,17 +726,16 @@ export function s4SetSearch(val) {
 
 export function s4SetFilter(val) {
   s4.filterLevel = String(val || "all");
+  s4.narrowToggledIds.clear();
   render4ScreenSettings();
 }
 
-export function s4ToggleExpandFeed(feedId) {
-  if (!feedId) return;
-  if (s4.expandedFeedIds.has(feedId)) {
-    s4.expandedFeedIds.delete(feedId);
-  } else {
-    s4.expandedFeedIds.add(feedId);
-  }
-  render4ScreenSettings();
+/** Opens or closes a feed, or a hazard category when given `cat:<id>`. */
+export function s4ToggleExpandFeed(id) {
+  if (!id) return;
+  const toggled = s4.search.trim() || s4.filterLevel !== "all" ? s4.narrowToggledIds : s4.expandedFeedIds;
+  if (!toggled.delete(id)) toggled.add(id);
+  if (!patchAlertsFeedList()) render4ScreenSettings();
 }
 
 export function s4ToggleAllFeeds() {
@@ -671,7 +743,8 @@ export function s4ToggleAllFeeds() {
     s4.expandedFeedIds.clear();
   } else {
     for (const feed of s4.catalog || []) {
-      if (feed?.id) s4.expandedFeedIds.add(feed.id);
+      s4.expandedFeedIds.add(feed.id);
+      for (const cat of feed.categories || []) s4.expandedFeedIds.add(`cat:${cat.id}`);
     }
   }
   render4ScreenSettings();
@@ -1101,7 +1174,6 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 
 if (typeof window !== "undefined") {
   window.s4SwitchTab = s4SwitchTab;
-  window.s4ToggleLevelEditor = s4ToggleLevelEditor;
   window.s4SetSearch = s4SetSearch;
   window.s4SetFilter = s4SetFilter;
   window.s4ToggleExpandFeed = s4ToggleExpandFeed;

@@ -747,6 +747,51 @@ void main() {
       );
     });
 
+    testWidgets('map choices survive a restart and Reset clears them',
+        (tester) async {
+      Future<void> openSheet() async {
+        await tester.tap(find.byKey(const Key('map_layers_button')));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> choose(String key) async {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      bool chip(String key) =>
+          (tester.widget(find.byKey(Key(key))) as dynamic).selected as bool;
+      bool threatenedOnly() => tester
+          .widget<SwitchListTile>(
+              find.byKey(const Key('map_filter_threatened_only')))
+          .value;
+
+      Future<void> restart() async {
+        await tester.pumpWidget(const SizedBox());
+        await _pumpMap(tester, const []);
+        await openSheet();
+      }
+
+      await _pumpMap(tester, const []);
+      await openSheet();
+      await choose('basemap_street');
+      await choose('map_filter_moderate_other');
+      await choose('map_filter_threatened_only');
+
+      await restart();
+      expect(chip('basemap_street'), isTrue);
+      expect(chip('map_filter_moderate_other'), isFalse);
+      expect(chip('map_filter_extreme'), isTrue);
+      expect(threatenedOnly(), isTrue);
+
+      await choose('map_filters_reset_button');
+      await restart();
+      expect(chip('basemap_dark_canvas'), isTrue);
+      expect(chip('map_filter_moderate_other'), isTrue);
+      expect(threatenedOnly(), isFalse);
+    });
+
     testWidgets(
         'orders nominal facility markers before threatened red markers with 44x44 hit targets',
         (tester) async {
