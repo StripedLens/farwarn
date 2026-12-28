@@ -607,7 +607,7 @@ Retrieves the system configuration. The server **strips all secret values** (rat
 
 #### `POST /api/config`
 Updates system settings, feed toggles, thresholds, and channel credentials. Preserves existing secrets if submitted blank or with placeholder bullets, and syntactically validates outbound targets before saving:
-- **Validated Outbound URLs** (`ipaws.feedUrl`, `feeds.ipaws.feedUrl`, `channels.signal.apiUrl`, `channels.email.relayUrl`): Must use `https:` and target a public-routable host (`localhost`, `*.localhost`, and private/non-public IPv4/IPv6 ranges are rejected; outbound fetches also set `redirect: "error"` and perform DNS validation on Node.js).
+- **Validated Outbound URLs** (`ipaws.feedUrl`, `feeds.ipaws.feedUrl`, `channels.signal.apiUrl`, `channels.email.relayUrl`): Must use `https:` and target a public-routable host (`localhost`, `*.localhost`, and private/non-public IPv4/IPv6 ranges are rejected; outbound fetches also set `redirect: "error"`, enforce pinned DNS validation on Node.js via `validateOutboundUrlPinned`/`createPinnedLookup` to prevent DNS rebinding, and run fail-closed DNS-over-HTTPS `A`/`AAAA` validation against `https://cloudflare-dns.com/dns-query` with a `5000ms` timeout on Cloudflare Workers).
 - **Validated SMTP Host** (`channels.email.host`): Must be a bare public-routable hostname or IP address without scheme, port, path, or credentials.
 - **Validated AWS Region** (`channels.email.region`): Must match `/^[a-z]{2}-[a-z]+-\d$/` (e.g., `us-east-1`).
 - **Auth**: `Admin` (`403` for non-admin callers)
