@@ -16,7 +16,7 @@ import { formatAbbreviatedTimeWindow } from "../engine/time.js";
 import { runWithConcurrency } from "../concurrency.js";
 import { sanitizeHttpUrl } from "../security/outbound.js";
 
-import { SqliteStorageAdapter } from "../storage/sqlite.js";
+import { getSqliteStorageAdapter } from "../storage/sqlite.js";
 import { KvStorageAdapter } from "../storage/kv.js";
 import { appendNotificationHistory, buildDispatchHistoryEntry } from "./history.js";
 
@@ -24,7 +24,7 @@ function resolveHistoryStorage(env, historyOptions = {}) {
   if (historyOptions?.storage) return historyOptions.storage;
   if (!env || typeof env !== "object") return null;
   if (env.HAZARD_STORAGE) return env.HAZARD_STORAGE;
-  if (env.DB || env.SQLITE_DB) return new SqliteStorageAdapter(env.DB || env.SQLITE_DB);
+  if (env.DB || env.SQLITE_DB) return getSqliteStorageAdapter(env.DB || env.SQLITE_DB);
   if (env.HAZARD_KV) return new KvStorageAdapter(env.HAZARD_KV);
   return null;
 }

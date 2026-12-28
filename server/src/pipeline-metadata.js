@@ -106,7 +106,9 @@ export const FEED_DEFAULTS = Object.freeze({
   }),
   sqlite: Object.freeze({
     journalMode: "WAL",
-    busyTimeoutMs: 5000
+    busyTimeoutMs: 5000,
+    pruneIntervalMs: 300000,
+    pruneBatchSize: 500
   })
 });
 
