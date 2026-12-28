@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import '../models/facility.dart';
 import '../models/alert.dart';
+import '../models/monitoring_readiness.dart';
 import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../services/alert_store.dart';
@@ -70,10 +71,15 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
   AlertFetchResult? get _fetchResult => _alertStore.fetchResult;
   List<HazardAlert> get _alerts => _alertStore.activeAlerts;
   List<Facility> get _facilities => _facilityStore.facilities;
-  bool get _facilitiesLoaded => _facilityStore.isLoaded;
-  bool get _isLoading => !_facilitiesLoaded || _alertStore.isLoading;
+  MonitoringReadiness get _readiness =>
+      MonitoringReadinessResolver.resolveFromStores(
+        facilityStore: _facilityStore,
+        alertStore: _alertStore,
+        isAuthenticated: _isAuthenticated,
+      );
   bool get _isFullyHealthy =>
-      !_isLoading && (_fetchResult?.isAllFeedsHealthy ?? false);
+      _readiness == MonitoringReadiness.allClear ||
+      _readiness == MonitoringReadiness.activeHazards;
 
   @override
   void initState() {
@@ -273,8 +279,11 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
     }
   }
 
-  Widget _buildEmptyFacilitiesState() {
-    final isAuthenticated = _isAuthenticated;
+  Widget _buildEmptyFacilitiesState(MonitoringReadiness readiness) {
+    final bool isUnauthenticated =
+        readiness == MonitoringReadiness.unauthenticatedEmpty ||
+            (readiness.isImpaired && !_isAuthenticated);
+    final bool showAuthenticatedActions = !isUnauthenticated;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -297,7 +306,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              isAuthenticated
+              showAuthenticatedActions
                   ? 'Add your first monitored location or sync your facility catalog to track active hazard alerts.'
                   : 'Sign in with Google or sync your catalog to load monitored facilities.',
               textAlign: TextAlign.center,
@@ -305,7 +314,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                   fontSize: 13, color: MissionControlTheme.textMuted),
             ),
             const SizedBox(height: 20),
-            if (isAuthenticated)
+            if (showAuthenticatedActions)
               Wrap(
                 spacing: 12,
                 runSpacing: 10,
@@ -382,6 +391,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
   @override
   Widget build(BuildContext context) {
     _ensureDerivedIndex();
+    final readiness = _readiness;
     final alertsByFacility = _cachedAlertsByFacility;
     final threatenedCount = _threatenedCount;
 
@@ -510,9 +520,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
               ),
             ),
           const SizedBox(height: 4),
-          if (!_isLoading &&
-              _fetchResult != null &&
-              (!_fetchResult!.isLive || _fetchResult!.hasDegradedFeeds))
+          if (readiness.isImpaired && _fetchResult != null)
             AlertSyncStatusBanner(
               result: _fetchResult!,
               onRetry: _loadData,
@@ -520,190 +528,204 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
               margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             ),
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
-                    onRefresh: _loadData,
-                    child: filtered.isEmpty
-                        ? LayoutBuilder(
-                            builder: (context, constraints) =>
-                                SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                    minHeight: constraints.maxHeight),
-                                child: _facilities.isEmpty
-                                    ? _buildEmptyFacilitiesState()
-                                    : Center(
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(24),
-                                          child: Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                _threatenedOnly
-                                                    ? "No threatened facilities match your filter."
-                                                    : "No matching facilities found.",
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                    color: MissionControlTheme
-                                                        .textDim),
-                                              ),
-                                              if (_searchQuery
-                                                      .trim()
-                                                      .isNotEmpty ||
-                                                  _threatenedOnly) ...[
-                                                const SizedBox(height: 10),
-                                                Wrap(
-                                                  spacing: 8,
-                                                  runSpacing: 6,
-                                                  alignment:
-                                                      WrapAlignment.center,
-                                                  children: [
-                                                    if (_searchQuery
-                                                        .trim()
-                                                        .isNotEmpty)
-                                                      TextButton(
-                                                        key: const Key(
-                                                            'facility_empty_clear_search_button'),
-                                                        onPressed: _clearSearch,
-                                                        child: const Text(
-                                                            'Clear Search'),
-                                                      ),
-                                                    if (_threatenedOnly)
-                                                      TextButton(
-                                                        key: const Key(
-                                                            'facility_empty_show_all_button'),
-                                                        onPressed:
-                                                            _showAllFacilities,
-                                                        child: const Text(
-                                                            'Show All Facilities'),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                              ),
-                            ),
-                          )
-                        : ListView.builder(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final f = filtered[index].facility;
-                              final activeAlerts = alertsByFacility[f.id] ??
-                                  const <HazardAlert>[];
-                              final hasThreat = activeAlerts.isNotEmpty;
-                              final Color dotColor = hasThreat
-                                  ? severityColor(activeAlerts.first.severity)
-                                  : (_isFullyHealthy
-                                      ? MissionControlTheme.safeGreen
-                                      : MissionControlTheme.alertAmber);
-
-                              return Card(
-                                margin: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 5),
-                                child: ListTile(
-                                  leading: Container(
-                                    width: 10,
-                                    height: 10,
-                                    decoration: BoxDecoration(
-                                      color: hasThreat
-                                          ? dotColor
-                                          : (_isFullyHealthy
-                                              ? MissionControlTheme.safeGreen
-                                              : MissionControlTheme.alertAmber),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    f.name,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14),
-                                  ),
-                                  subtitle: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        "${f.state} ${f.county != null ? '• ${f.county}' : ''} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})",
-                                        style: const TextStyle(
-                                            fontSize: 12,
-                                            color:
-                                                MissionControlTheme.textMuted),
-                                      ),
-                                      if (f.zoneCodesWarning != null)
-                                        Text(
-                                          '⚠ ${f.zoneCodesWarning}',
-                                          style: const TextStyle(
-                                              fontSize: 12,
-                                              color: MissionControlTheme
-                                                  .alertAmber),
-                                        ),
-                                    ],
-                                  ),
-                                  trailing: hasThreat
-                                      ? Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 8, vertical: 4),
-                                          decoration: BoxDecoration(
-                                            color:
-                                                dotColor.withValues(alpha: 0.2),
-                                            borderRadius: BorderRadius.circular(
-                                                AppThemeTokens.radiusSm),
-                                            border: Border.all(color: dotColor),
-                                          ),
-                                          child: Text(
-                                            "${activeAlerts.length} ALERT${activeAlerts.length > 1 ? 'S' : ''}",
-                                            style: TextStyle(
-                                              fontSize:
-                                                  AppThemeTokens.fontSizeXs,
-                                              fontWeight: FontWeight.bold,
-                                              color: dotColor,
-                                            ),
-                                          ),
-                                        )
-                                      : Icon(
-                                          _isFullyHealthy
-                                              ? Icons.check_circle_outline
-                                              : Icons.help_outline,
-                                          color: _isFullyHealthy
-                                              ? MissionControlTheme.safeGreen
-                                              : MissionControlTheme.alertAmber,
-                                          size: 20,
-                                        ),
-                                  onTap: () {
-                                    showFacilityDetailSheet(
-                                      context: context,
-                                      facility: f,
-                                      alerts: activeAlerts,
-                                      allFacilities: _facilities,
-                                      isLiveSync: _isFullyHealthy,
-                                      onViewOnMap: widget.onViewFacilityOnMap !=
-                                              null
-                                          ? () => widget.onViewFacilityOnMap!(f)
-                                          : null,
-                                      onEdit: () => _openLocationForm(
-                                          existingFacility: f),
-                                      onDelete: () => _deleteFacility(f),
-                                      onViewAlertOnMap: widget.onViewAlertOnMap,
-                                      onViewFacilityOnMap:
-                                          widget.onViewFacilityOnMap,
-                                    );
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                  ),
+            child: _buildReadinessBody(
+              readiness: readiness,
+              filtered: filtered,
+              alertsByFacility: alertsByFacility,
+            ),
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildReadinessBody({
+    required MonitoringReadiness readiness,
+    required List<FacilitySearchEntry> filtered,
+    required Map<String, List<HazardAlert>> alertsByFacility,
+  }) {
+    switch (readiness) {
+      case MonitoringReadiness.loading:
+        return const Center(child: CircularProgressIndicator());
+      case MonitoringReadiness.noFacilities:
+      case MonitoringReadiness.unauthenticatedEmpty:
+        return RefreshIndicator(
+          onRefresh: _loadData,
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: _buildEmptyFacilitiesState(readiness),
+              ),
+            ),
+          ),
+        );
+      case MonitoringReadiness.authRequired:
+      case MonitoringReadiness.degraded:
+      case MonitoringReadiness.activeHazards:
+      case MonitoringReadiness.allClear:
+        return RefreshIndicator(
+          onRefresh: _loadData,
+          child: filtered.isEmpty
+              ? LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: ConstrainedBox(
+                      constraints:
+                          BoxConstraints(minHeight: constraints.maxHeight),
+                      child: _facilities.isEmpty
+                          ? _buildEmptyFacilitiesState(readiness)
+                          : Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      _threatenedOnly
+                                          ? "No threatened facilities match your filter."
+                                          : "No matching facilities found.",
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          color: MissionControlTheme.textDim),
+                                    ),
+                                    if (_searchQuery.trim().isNotEmpty ||
+                                        _threatenedOnly) ...[
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        alignment: WrapAlignment.center,
+                                        children: [
+                                          if (_searchQuery.trim().isNotEmpty)
+                                            TextButton(
+                                              key: const Key(
+                                                  'facility_empty_clear_search_button'),
+                                              onPressed: _clearSearch,
+                                              child: const Text('Clear Search'),
+                                            ),
+                                          if (_threatenedOnly)
+                                            TextButton(
+                                              key: const Key(
+                                                  'facility_empty_show_all_button'),
+                                              onPressed: _showAllFacilities,
+                                              child: const Text(
+                                                  'Show All Facilities'),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final f = filtered[index].facility;
+                    final activeAlerts =
+                        alertsByFacility[f.id] ?? const <HazardAlert>[];
+                    final hasThreat = activeAlerts.isNotEmpty;
+                    final Color dotColor = hasThreat
+                        ? severityColor(activeAlerts.first.severity)
+                        : (_isFullyHealthy
+                            ? MissionControlTheme.safeGreen
+                            : MissionControlTheme.alertAmber);
+
+                    return Card(
+                      margin: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      child: ListTile(
+                        leading: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: hasThreat
+                                ? dotColor
+                                : (_isFullyHealthy
+                                    ? MissionControlTheme.safeGreen
+                                    : MissionControlTheme.alertAmber),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        title: Text(
+                          f.name,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              "${f.state} ${f.county != null ? '• ${f.county}' : ''} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})",
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: MissionControlTheme.textMuted),
+                            ),
+                            if (f.zoneCodesWarning != null)
+                              Text(
+                                '⚠ ${f.zoneCodesWarning}',
+                                style: const TextStyle(
+                                    fontSize: 12,
+                                    color: MissionControlTheme.alertAmber),
+                              ),
+                          ],
+                        ),
+                        trailing: hasThreat
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: dotColor.withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(
+                                      AppThemeTokens.radiusSm),
+                                  border: Border.all(color: dotColor),
+                                ),
+                                child: Text(
+                                  "${activeAlerts.length} ALERT${activeAlerts.length > 1 ? 'S' : ''}",
+                                  style: TextStyle(
+                                    fontSize: AppThemeTokens.fontSizeXs,
+                                    fontWeight: FontWeight.bold,
+                                    color: dotColor,
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                _isFullyHealthy
+                                    ? Icons.check_circle_outline
+                                    : Icons.help_outline,
+                                color: _isFullyHealthy
+                                    ? MissionControlTheme.safeGreen
+                                    : MissionControlTheme.alertAmber,
+                                size: 20,
+                              ),
+                        onTap: () {
+                          showFacilityDetailSheet(
+                            context: context,
+                            facility: f,
+                            alerts: activeAlerts,
+                            allFacilities: _facilities,
+                            isLiveSync: _isFullyHealthy,
+                            onViewOnMap: widget.onViewFacilityOnMap != null
+                                ? () => widget.onViewFacilityOnMap!(f)
+                                : null,
+                            onEdit: () =>
+                                _openLocationForm(existingFacility: f),
+                            onDelete: () => _deleteFacility(f),
+                            onViewAlertOnMap: widget.onViewAlertOnMap,
+                            onViewFacilityOnMap: widget.onViewFacilityOnMap,
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+        );
+    }
   }
 }

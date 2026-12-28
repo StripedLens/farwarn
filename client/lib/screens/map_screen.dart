@@ -14,16 +14,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/facility.dart';
 import '../models/alert.dart';
+import '../models/monitoring_readiness.dart';
 import '../design_tokens.g.dart';
 import '../theme.dart';
+import '../services/alert_profile_service.dart';
 import '../services/alert_store.dart';
+import '../services/auth_service.dart';
 import '../services/facility_store.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../services/push_service.dart';
 import '../utils/alert_navigation.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
+import '../widgets/monitoring_setup_sheet.dart';
 import 'settings_screen.dart';
 
 enum MapBasemap {
@@ -120,6 +125,10 @@ class _MapScreenState extends State<MapScreen> {
   double _mapRotation = 0.0;
   double _statusBarHeight = 0.0;
   bool _statusBarExpandedInLandscape = false;
+  bool? _setupSheetCollapsedOverride;
+  bool _isModalSheetOpen = false;
+  bool _hasToken = false;
+  bool _isSyncingCatalog = false;
 
   // Selection highlight state
   String? _selectedFacilityId;
@@ -185,10 +194,17 @@ class _MapScreenState extends State<MapScreen> {
   AlertFetchResult? get _fetchResult => _alertStore.fetchResult;
   List<HazardAlert> get _alerts => _alertStore.activeAlerts;
   List<Facility> get _facilities => _facilityStore.facilities;
-  bool get _facilitiesLoaded => _facilityStore.isLoaded;
-  bool get _isLoading => !_facilitiesLoaded || _alertStore.isLoading;
+  bool get _isAuthenticated =>
+      AuthService.instance.currentUser != null || _hasToken;
+  MonitoringReadiness get _readiness =>
+      MonitoringReadinessResolver.resolveFromStores(
+        facilityStore: _facilityStore,
+        alertStore: _alertStore,
+        isAuthenticated: _isAuthenticated,
+      );
   bool get _isFullyHealthy =>
-      !_isLoading && (_fetchResult?.isAllFeedsHealthy ?? false);
+      _readiness == MonitoringReadiness.allClear ||
+      _readiness == MonitoringReadiness.activeHazards;
 
   bool get _isRotated {
     final normalized = (_mapRotation % 360).abs();
@@ -215,6 +231,8 @@ class _MapScreenState extends State<MapScreen> {
     _facilityStore = widget.facilityStore ?? FacilityStore();
     _facilityStore.addListener(_onFacilityStoreChanged);
     ApiService.catalogRevision.addListener(_onCatalogUpdated);
+    AuthService.instance.userNotifier.addListener(_onAuthChanged);
+    unawaited(_loadAuthToken());
     widget.focusRequestListenable?.addListener(_onFocusRequestChanged);
     if (widget.focusRequestListenable?.value != null) {
       _pendingFocusRequest = widget.focusRequestListenable!.value;
@@ -276,6 +294,7 @@ class _MapScreenState extends State<MapScreen> {
       _facilityStore.dispose();
     }
     ApiService.catalogRevision.removeListener(_onCatalogUpdated);
+    AuthService.instance.userNotifier.removeListener(_onAuthChanged);
     widget.focusRequestListenable?.removeListener(_onFocusRequestChanged);
     super.dispose();
   }
@@ -545,9 +564,82 @@ class _MapScreenState extends State<MapScreen> {
 
   void _onCatalogUpdated() {
     if (!mounted) return;
+    unawaited(_loadAuthToken());
     // Preserve framing & manual camera state once facilities have been framed or the user moved the map.
     if (_ownsAlertStore) {
       _alertStore.refresh();
+    }
+  }
+
+  void _onAuthChanged() {
+    if (mounted) {
+      unawaited(_loadAuthToken());
+    }
+  }
+
+  Future<void> _loadAuthToken() async {
+    String token = '';
+    try {
+      token = await ApiService.getAuthToken();
+    } catch (_) {}
+    if (mounted && _hasToken != token.isNotEmpty) {
+      setState(() => _hasToken = token.isNotEmpty);
+    }
+  }
+
+  Future<void> _openLocationFormFromSetupSheet() async {
+    if (_isModalSheetOpen) return;
+    setState(() => _isModalSheetOpen = true);
+    bool saved = false;
+    try {
+      saved = await showLocationFormSheet(context: context);
+    } finally {
+      if (mounted) {
+        setState(() => _isModalSheetOpen = false);
+      }
+    }
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: MissionControlTheme.safeGreen,
+          content: Text(
+            'Location added successfully.',
+            style: TextStyle(color: AppThemeTokens.textWhite),
+          ),
+        ),
+      );
+      await _loadData();
+    }
+  }
+
+  Future<void> _syncCatalogFromSetupSheet() async {
+    if (_isSyncingCatalog) return;
+    setState(() => _isSyncingCatalog = true);
+
+    final synced = await ApiService.syncCatalog();
+    if (synced) {
+      try {
+        await AlertProfileService.instance.syncFromServer();
+        await PushService.instance.registerCurrentToken();
+      } catch (_) {}
+      await _loadData();
+    }
+
+    if (mounted) {
+      setState(() => _isSyncingCatalog = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: synced
+              ? MissionControlTheme.safeGreen
+              : MissionControlTheme.alertRed,
+          content: Text(
+            synced
+                ? 'Facility catalog synced successfully.'
+                : 'Catalog sync failed. Check your server connection or sign in again.',
+            style: const TextStyle(color: AppThemeTokens.textWhite),
+          ),
+        ),
+      );
     }
   }
 
@@ -569,6 +661,7 @@ class _MapScreenState extends State<MapScreen> {
         _tileReloadGeneration++;
       });
     }
+    unawaited(_loadAuthToken());
     await Future.wait([
       _facilityStore.refresh(),
       _alertStore.refresh(),
@@ -1218,6 +1311,38 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
             ),
+
+          // Docked collapsible MonitoringSetupSheet when zero facilities are monitored
+          if (_readiness.requiresSetup && !_isModalSheetOpen)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: SafeArea(
+                top: false,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: MonitoringSetupSheet(
+                      readiness: _readiness,
+                      isCollapsed:
+                          _setupSheetCollapsedOverride ?? isCompactLandscape,
+                      isSyncing: _isSyncingCatalog,
+                      onToggleCollapsed: () {
+                        final current =
+                            _setupSheetCollapsedOverride ?? isCompactLandscape;
+                        setState(() => _setupSheetCollapsedOverride = !current);
+                      },
+                      onAddLocation: _openLocationFormFromSetupSheet,
+                      onSyncCatalog: _syncCatalogFromSetupSheet,
+                      onSignInWithGoogle: () =>
+                          AuthService.instance.signInWithGoogle(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1350,59 +1475,75 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Widget _buildTopStatusBar({required bool isCompactLandscape}) {
+    final readiness = _readiness;
     final result = _fetchResult;
-    final bool isSyncDegraded = !_isLoading && result != null && !result.isLive;
-    final bool isFeedDegraded =
-        !_isLoading && result != null && result.isFeedDegraded;
-    final bool isDegraded = isSyncDegraded || isFeedDegraded;
-    final bool isAuth = result?.isAuthError ?? false;
-    final bool isUnavailable = result?.isUnavailable ?? false;
+    final bool isFeedDegraded = readiness == MonitoringReadiness.degraded &&
+        (result?.isFeedDegraded ?? false);
+    final bool isAuth = readiness == MonitoringReadiness.authRequired;
+    final bool isUnavailable = readiness == MonitoringReadiness.degraded &&
+        (result == null || result.isUnavailable);
+    final bool isImpaired = readiness.isImpaired;
+    final bool isSetupRequired = readiness.requiresSetup;
     final feedStatus = result?.feedStatus;
 
     final Color dotColor;
-    if (_isLoading) {
-      dotColor = MissionControlTheme.accentBlue;
-    } else if (isAuth || isUnavailable) {
-      dotColor = MissionControlTheme.alertRed;
-    } else if (isDegraded) {
-      dotColor = MissionControlTheme.alertAmber;
-    } else if (_alerts.isNotEmpty) {
-      dotColor = MissionControlTheme.alertRed;
-    } else {
-      dotColor = MissionControlTheme.safeGreen;
+    final String primaryStatus;
+    final String compactText;
+
+    switch (readiness) {
+      case MonitoringReadiness.loading:
+        dotColor = MissionControlTheme.accentBlue;
+        primaryStatus = "Syncing hazard telemetry...";
+        compactText = "Syncing...";
+        break;
+      case MonitoringReadiness.authRequired:
+        dotColor = MissionControlTheme.alertRed;
+        primaryStatus =
+            "Authentication required — update credentials in Settings";
+        compactText = "Auth required";
+        break;
+      case MonitoringReadiness.degraded:
+        dotColor = isUnavailable
+            ? MissionControlTheme.alertRed
+            : MissionControlTheme.alertAmber;
+        primaryStatus = isFeedDegraded
+            ? "Coverage Degraded — ${feedStatus!.degradedFeeds.length} of ${feedStatus.totalFeeds} feeds unreachable"
+            : isUnavailable
+                ? "Alert sync failed"
+                : "Offline (Cached): ${_alerts.length} alert${_alerts.length == 1 ? '' : 's'} | ${_facilities.length} facilities";
+        compactText = isFeedDegraded
+            ? "${feedStatus!.degradedFeeds.length}/${feedStatus.totalFeeds} feeds degraded"
+            : isUnavailable
+                ? "Sync failed"
+                : "Offline (${_alerts.length})";
+        break;
+      case MonitoringReadiness.noFacilities:
+      case MonitoringReadiness.unauthenticatedEmpty:
+        dotColor = MissionControlTheme.alertAmber;
+        primaryStatus = "Setup Required · 0 monitored facilities";
+        compactText = "Setup Required · 0 sites";
+        break;
+      case MonitoringReadiness.activeHazards:
+        dotColor = MissionControlTheme.alertRed;
+        primaryStatus =
+            "${_alerts.length} active hazard alerts | ${_facilities.length} monitored facilities";
+        compactText = "${_alerts.length} alerts | ${_facilities.length} sites";
+        break;
+      case MonitoringReadiness.allClear:
+        dotColor = MissionControlTheme.safeGreen;
+        primaryStatus =
+            "0 active hazard alerts | ${_facilities.length} monitored facilities";
+        compactText = "0 alerts | ${_facilities.length} sites";
+        break;
     }
 
-    final Color borderColor = isDegraded
+    final Color borderColor = (isImpaired || isSetupRequired)
         ? dotColor.withValues(alpha: 0.75)
         : MissionControlTheme.borderDark;
 
-    final String primaryStatus = _isLoading
-        ? "Syncing hazard telemetry..."
-        : !isDegraded
-            ? "${_alerts.length} active hazard alerts | ${_facilities.length} monitored facilities"
-            : isFeedDegraded
-                ? "Coverage Degraded — ${feedStatus!.degradedFeeds.length} of ${feedStatus.totalFeeds} feeds unreachable"
-                : isAuth
-                    ? "Authentication required — update credentials in Settings"
-                    : isUnavailable
-                        ? "Alert sync failed"
-                        : "Offline (Cached): ${_alerts.length} alert${_alerts.length == 1 ? '' : 's'} | ${_facilities.length} facilities";
-
     if (isCompactLandscape && !_statusBarExpandedInLandscape) {
-      final String compactText = _isLoading
-          ? "Syncing..."
-          : !isDegraded
-              ? "${_alerts.length} alerts | ${_facilities.length} sites"
-              : isAuth
-                  ? "Auth required"
-                  : isFeedDegraded
-                      ? "${feedStatus!.degradedFeeds.length}/${feedStatus.totalFeeds} feeds degraded"
-                      : isUnavailable
-                          ? "Sync failed"
-                          : "Offline (${_alerts.length})";
-
       return GestureDetector(
-        onTap: isDegraded
+        onTap: isImpaired
             ? () => setState(() => _statusBarExpandedInLandscape = true)
             : null,
         child: Container(
@@ -1435,14 +1576,16 @@ class _MapScreenState extends State<MapScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
-                    fontWeight: isDegraded ? FontWeight.w600 : FontWeight.w500,
-                    color: isDegraded
+                    fontWeight: (isImpaired || isSetupRequired)
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: isImpaired
                         ? dotColor
                         : MissionControlTheme.paletteOf(context).textPrimary,
                   ),
                 ),
               ),
-              if (isDegraded) ...[
+              if (isImpaired) ...[
                 const SizedBox(width: 4),
                 Icon(Icons.expand_more, size: 14, color: dotColor),
               ],
@@ -1457,7 +1600,9 @@ class _MapScreenState extends State<MapScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: statusPalette.surface.withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+        borderRadius: BorderRadius.circular(
+          isSetupRequired ? AppThemeTokens.radiusXxl : AppThemeTokens.radiusLg,
+        ),
         border: Border.all(color: borderColor),
       ),
       child: Column(
@@ -1465,6 +1610,7 @@ class _MapScreenState extends State<MapScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisSize: isSetupRequired ? MainAxisSize.min : MainAxisSize.max,
             children: [
               Container(
                 key: const Key('map_status_dot'),
@@ -1476,17 +1622,29 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  primaryStatus,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight:
-                        isDegraded ? FontWeight.w600 : FontWeight.normal,
-                    color: isDegraded ? dotColor : statusPalette.textPrimary,
+              if (isSetupRequired)
+                Flexible(
+                  child: Text(
+                    primaryStatus,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: statusPalette.textPrimary,
+                    ),
+                  ),
+                )
+              else
+                Expanded(
+                  child: Text(
+                    primaryStatus,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight:
+                          isImpaired ? FontWeight.w600 : FontWeight.normal,
+                      color: isImpaired ? dotColor : statusPalette.textPrimary,
+                    ),
                   ),
                 ),
-              ),
               if (isCompactLandscape && _statusBarExpandedInLandscape)
                 InkWell(
                   onTap: () =>
@@ -1499,7 +1657,7 @@ class _MapScreenState extends State<MapScreen> {
                 ),
             ],
           ),
-          if (isDegraded) ...[
+          if (isImpaired) ...[
             const SizedBox(height: 4),
             if (isFeedDegraded &&
                 feedStatus != null &&
@@ -1510,17 +1668,17 @@ class _MapScreenState extends State<MapScreen> {
                     fontSize: AppThemeTokens.fontSizeXs,
                     color: MissionControlTheme.textMain),
               )
-            else if (result.errorMessage != null)
+            else if (result?.errorMessage != null)
               Text(
-                result.errorMessage!,
+                result!.errorMessage!,
                 style: const TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
                     color: MissionControlTheme.textMain),
               ),
-            if (result.formattedLastSyncedAt != null) ...[
+            if (result?.formattedLastSyncedAt != null) ...[
               const SizedBox(height: 2),
               Text(
-                'Last verified: ${result.formattedLastSyncedAt}',
+                'Last verified: ${result!.formattedLastSyncedAt}',
                 style: const TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
                     color: MissionControlTheme.textMuted),
@@ -1565,225 +1723,234 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  void _showLayersAndFiltersSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: MissionControlTheme.surfaceDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        side: BorderSide(color: MissionControlTheme.borderDark),
-      ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            void updateMapState(VoidCallback fn) {
-              setState(fn);
-              setSheetState(() {});
-              unawaited(_saveMapChoices());
-            }
+  Future<void> _showLayersAndFiltersSheet() async {
+    if (_isModalSheetOpen) return;
+    setState(() => _isModalSheetOpen = true);
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: MissionControlTheme.surfaceDark,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          side: BorderSide(color: MissionControlTheme.borderDark),
+        ),
+        builder: (sheetContext) {
+          return StatefulBuilder(
+            builder: (sheetContext, setSheetState) {
+              void updateMapState(VoidCallback fn) {
+                setState(fn);
+                setSheetState(() {});
+                unawaited(_saveMapChoices());
+              }
 
-            return SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: MissionControlTheme.borderDark,
-                          borderRadius:
-                              BorderRadius.circular(AppThemeTokens.radiusXs),
+              return SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: MissionControlTheme.borderDark,
+                            borderRadius:
+                                BorderRadius.circular(AppThemeTokens.radiusXs),
+                          ),
                         ),
                       ),
-                    ),
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Map Layers & Filters',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: MissionControlTheme.textMain,
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Map Layers & Filters',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: MissionControlTheme.textMain,
+                              ),
                             ),
                           ),
+                          if (_hasActiveFilters)
+                            TextButton(
+                              key: const Key('map_filters_reset_button'),
+                              onPressed: () => updateMapState(() {
+                                _basemapPinnedByUser = false;
+                                _selectedBasemap = defaultBasemapForBrightness(
+                                    Theme.of(context).brightness);
+                                _showExtremeAlerts = true;
+                                _showSevereAlerts = true;
+                                _showModerateOtherAlerts = true;
+                                _threatenedFacilitiesOnly = false;
+                              }),
+                              child: const Text('Reset',
+                                  style: TextStyle(fontSize: 12)),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'BASEMAP',
+                        style: TextStyle(
+                          fontSize: AppThemeTokens.fontSizeXs,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: MissionControlTheme.paletteOf(context)
+                              .textSecondary,
                         ),
-                        if (_hasActiveFilters)
-                          TextButton(
-                            key: const Key('map_filters_reset_button'),
-                            onPressed: () => updateMapState(() {
-                              _basemapPinnedByUser = false;
-                              _selectedBasemap = defaultBasemapForBrightness(
-                                  Theme.of(context).brightness);
-                              _showExtremeAlerts = true;
-                              _showSevereAlerts = true;
-                              _showModerateOtherAlerts = true;
-                              _threatenedFacilitiesOnly = false;
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const Key('basemap_dark_canvas'),
+                            label: Text(MapBasemap.darkCanvas.label),
+                            selected: _selectedBasemap == MapBasemap.darkCanvas,
+                            onSelected: (_) => updateMapState(() {
+                              _basemapPinnedByUser = true;
+                              _selectedBasemap = MapBasemap.darkCanvas;
                             }),
-                            child: const Text('Reset',
-                                style: TextStyle(fontSize: 12)),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'BASEMAP',
-                      style: TextStyle(
-                        fontSize: AppThemeTokens.fontSizeXs,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: MissionControlTheme.paletteOf(context)
-                            .textSecondary,
+                          ChoiceChip(
+                            key: const Key('basemap_street'),
+                            label: Text(MapBasemap.street.label),
+                            selected: _selectedBasemap == MapBasemap.street,
+                            onSelected: (_) => updateMapState(() {
+                              _basemapPinnedByUser = true;
+                              _selectedBasemap = MapBasemap.street;
+                            }),
+                          ),
+                          ChoiceChip(
+                            key: const Key('basemap_satellite_topo'),
+                            label: Text(MapBasemap.satelliteTopo.label),
+                            selected:
+                                _selectedBasemap == MapBasemap.satelliteTopo,
+                            onSelected: (_) => updateMapState(() {
+                              _basemapPinnedByUser = true;
+                              _selectedBasemap = MapBasemap.satelliteTopo;
+                            }),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          key: const Key('basemap_dark_canvas'),
-                          label: Text(MapBasemap.darkCanvas.label),
-                          selected: _selectedBasemap == MapBasemap.darkCanvas,
-                          onSelected: (_) => updateMapState(() {
-                            _basemapPinnedByUser = true;
-                            _selectedBasemap = MapBasemap.darkCanvas;
-                          }),
-                        ),
-                        ChoiceChip(
-                          key: const Key('basemap_street'),
-                          label: Text(MapBasemap.street.label),
-                          selected: _selectedBasemap == MapBasemap.street,
-                          onSelected: (_) => updateMapState(() {
-                            _basemapPinnedByUser = true;
-                            _selectedBasemap = MapBasemap.street;
-                          }),
-                        ),
-                        ChoiceChip(
-                          key: const Key('basemap_satellite_topo'),
-                          label: Text(MapBasemap.satelliteTopo.label),
-                          selected:
-                              _selectedBasemap == MapBasemap.satelliteTopo,
-                          onSelected: (_) => updateMapState(() {
-                            _basemapPinnedByUser = true;
-                            _selectedBasemap = MapBasemap.satelliteTopo;
-                          }),
-                        ),
-                      ],
-                    ),
-                    const Divider(
-                        color: MissionControlTheme.borderDark, height: 24),
-                    const Text(
-                      'HAZARD SEVERITY FILTERS',
-                      style: TextStyle(
-                        fontSize: AppThemeTokens.fontSizeXs,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: MissionControlTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilterChip(
-                          key: const Key('map_filter_extreme'),
-                          label: const Text('Extreme'),
-                          selected: _showExtremeAlerts,
-                          selectedColor: MissionControlTheme.alertRed
-                              .withValues(alpha: 0.25),
-                          checkmarkColor: MissionControlTheme.alertRed,
-                          onSelected: (val) =>
-                              updateMapState(() => _showExtremeAlerts = val),
-                        ),
-                        FilterChip(
-                          key: const Key('map_filter_severe'),
-                          label: const Text('Severe'),
-                          selected: _showSevereAlerts,
-                          selectedColor: MissionControlTheme.alertOrange
-                              .withValues(alpha: 0.25),
-                          checkmarkColor: MissionControlTheme.alertOrange,
-                          onSelected: (val) =>
-                              updateMapState(() => _showSevereAlerts = val),
-                        ),
-                        FilterChip(
-                          key: const Key('map_filter_moderate_other'),
-                          label: const Text('Moderate / Other'),
-                          selected: _showModerateOtherAlerts,
-                          selectedColor: MissionControlTheme.alertYellow
-                              .withValues(alpha: 0.25),
-                          checkmarkColor: MissionControlTheme.alertYellow,
-                          onSelected: (val) => updateMapState(
-                              () => _showModerateOtherAlerts = val),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      key: const Key('map_filter_threatened_only'),
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: const Text(
-                        'Threatened facilities only',
+                      const Divider(
+                          color: MissionControlTheme.borderDark, height: 24),
+                      const Text(
+                        'HAZARD SEVERITY FILTERS',
                         style: TextStyle(
-                            fontSize: 13, color: MissionControlTheme.textMain),
+                          fontSize: AppThemeTokens.fontSizeXs,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: MissionControlTheme.textMuted,
+                        ),
                       ),
-                      subtitle: const Text(
-                        'Hide nominal facilities without active alerts',
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilterChip(
+                            key: const Key('map_filter_extreme'),
+                            label: const Text('Extreme'),
+                            selected: _showExtremeAlerts,
+                            selectedColor: MissionControlTheme.alertRed
+                                .withValues(alpha: 0.25),
+                            checkmarkColor: MissionControlTheme.alertRed,
+                            onSelected: (val) =>
+                                updateMapState(() => _showExtremeAlerts = val),
+                          ),
+                          FilterChip(
+                            key: const Key('map_filter_severe'),
+                            label: const Text('Severe'),
+                            selected: _showSevereAlerts,
+                            selectedColor: MissionControlTheme.alertOrange
+                                .withValues(alpha: 0.25),
+                            checkmarkColor: MissionControlTheme.alertOrange,
+                            onSelected: (val) =>
+                                updateMapState(() => _showSevereAlerts = val),
+                          ),
+                          FilterChip(
+                            key: const Key('map_filter_moderate_other'),
+                            label: const Text('Moderate / Other'),
+                            selected: _showModerateOtherAlerts,
+                            selectedColor: MissionControlTheme.alertYellow
+                                .withValues(alpha: 0.25),
+                            checkmarkColor: MissionControlTheme.alertYellow,
+                            onSelected: (val) => updateMapState(
+                                () => _showModerateOtherAlerts = val),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        key: const Key('map_filter_threatened_only'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                          'Threatened facilities only',
+                          style: TextStyle(
+                              fontSize: 13,
+                              color: MissionControlTheme.textMain),
+                        ),
+                        subtitle: const Text(
+                          'Hide nominal facilities without active alerts',
+                          style: TextStyle(
+                              fontSize: AppThemeTokens.fontSizeXs,
+                              color: MissionControlTheme.textMuted),
+                        ),
+                        value: _threatenedFacilitiesOnly,
+                        onChanged: (val) => updateMapState(
+                            () => _threatenedFacilitiesOnly = val),
+                      ),
+                      const Divider(
+                          color: MissionControlTheme.borderDark, height: 24),
+                      const Text(
+                        'COLOR LEGEND',
                         style: TextStyle(
-                            fontSize: AppThemeTokens.fontSizeXs,
-                            color: MissionControlTheme.textMuted),
+                          fontSize: AppThemeTokens.fontSizeXs,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: MissionControlTheme.textMuted,
+                        ),
                       ),
-                      value: _threatenedFacilitiesOnly,
-                      onChanged: (val) =>
-                          updateMapState(() => _threatenedFacilitiesOnly = val),
-                    ),
-                    const Divider(
-                        color: MissionControlTheme.borderDark, height: 24),
-                    const Text(
-                      'COLOR LEGEND',
-                      style: TextStyle(
-                        fontSize: AppThemeTokens.fontSizeXs,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: MissionControlTheme.textMuted,
+                      const SizedBox(height: 8),
+                      Wrap(
+                        key: const Key('map_color_legend'),
+                        spacing: 14,
+                        runSpacing: 8,
+                        children: [
+                          _buildLegendItem(MissionControlTheme.alertRed,
+                              'Extreme / Threatened'),
+                          _buildLegendItem(
+                              MissionControlTheme.alertOrange, 'Severe'),
+                          _buildLegendItem(MissionControlTheme.alertYellow,
+                              'Moderate / Other'),
+                          _buildLegendItem(MissionControlTheme.safeGreen,
+                              'Nominal Facility'),
+                          _buildLegendItem(MissionControlTheme.alertAmber,
+                              'Unverified Status'),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      key: const Key('map_color_legend'),
-                      spacing: 14,
-                      runSpacing: 8,
-                      children: [
-                        _buildLegendItem(MissionControlTheme.alertRed,
-                            'Extreme / Threatened'),
-                        _buildLegendItem(
-                            MissionControlTheme.alertOrange, 'Severe'),
-                        _buildLegendItem(MissionControlTheme.alertYellow,
-                            'Moderate / Other'),
-                        _buildLegendItem(
-                            MissionControlTheme.safeGreen, 'Nominal Facility'),
-                        _buildLegendItem(MissionControlTheme.alertAmber,
-                            'Unverified Status'),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
-        );
-      },
-    );
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isModalSheetOpen = false);
+      }
+    }
   }
 
   Widget _buildLegendItem(Color color, String label) {

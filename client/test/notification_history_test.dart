@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:region_alerts_client/main.dart';
+import 'package:region_alerts_client/models/facility.dart';
 import 'package:region_alerts_client/services/api_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/theme.dart';
@@ -208,7 +209,15 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        DatabaseService.getFacilitiesOverride = () async => [];
+        DatabaseService.getFacilitiesOverride = () async => const [
+              Facility(
+                id: 'fac-1',
+                name: 'Alpha HQ',
+                lat: 32.78,
+                lon: -79.93,
+                state: 'SC',
+              ),
+            ];
         ApiService.fetchAlertsOverride = () async => AlertFetchResult(
               alerts: const [],
               source: AlertDataSource.live,
