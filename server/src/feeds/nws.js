@@ -114,7 +114,7 @@ export function classifySpecialWeatherStatement(props, hw = {}) {
     const details = [];
     if (hasRotation) details.push("Brief Spin-Up / Rotation Possible");
     if (hw.maxWindGust) details.push(`Winds to ${hw.maxWindGust}`);
-    if (hw.hasHail) details.push(`${hw.hailLabel || hw.hailSizeInches + '"'} Hail`);
+    if (hw.hasHail) details.push(`${hw.hailLabel || `${hw.hailSizeInches}"`} Hail`);
     if (details.length === 0 && hasLightningOrTorrential) {
       if (text.includes("lightning")) details.push("Frequent Lightning");
       if (text.includes("heavy rain") || text.includes("torrential") || text.includes("rainfall rates"))

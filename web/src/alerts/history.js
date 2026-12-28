@@ -94,7 +94,7 @@ export function formatHistoryTimestamp(ts, isoFallback = "") {
       timeZoneName: "short"
     });
   } catch {
-    return d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+    return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
   }
 }
 

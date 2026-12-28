@@ -1161,8 +1161,7 @@ async function runScopeLifecycleAndDispatch({
         summaryLines = formatGroupedDispatchSummary(safeSubsidedFacilityIds, scopeHierarchyIndex, scopeFacilityMap);
         const lines = summaryLines.split("\n");
         if (lines.length > 35) {
-          summaryLines =
-            lines.slice(0, 30).join("\n") + `\n  • ... and ${lines.length - 30} additional facilities. Threat cleared.`;
+          summaryLines = `${lines.slice(0, 30).join("\n")}\n  • ... and ${lines.length - 30} additional facilities. Threat cleared.`;
         }
       }
 

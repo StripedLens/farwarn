@@ -49,7 +49,7 @@ export function truncateTropicalSummary(
   if (isLong) {
     const cut = fullText.slice(0, maxLength);
     const lastSpace = cut.lastIndexOf(" ");
-    shortText = (lastSpace > minWordBoundary ? cut.slice(0, lastSpace) : cut).replace(/[.,;:\s]+$/, "") + "…";
+    shortText = `${(lastSpace > minWordBoundary ? cut.slice(0, lastSpace) : cut).replace(/[.,;:\s]+$/, "")}…`;
   }
   return { fullText, shortText, isLong };
 }

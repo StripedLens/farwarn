@@ -2741,8 +2741,7 @@ test("Doc-Sync (Negative): drifted inventory counts or stale 2.44.0 MCP version 
 
   const mutatedDocs = {
     ...docs,
-    "docs/OPERATIONS_AND_DEPLOYMENT.md":
-      docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] + "\n| `mcp/server.mjs` | `2.44.0` |\n"
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": `${docs["docs/OPERATIONS_AND_DEPLOYMENT.md"]}\n| \`mcp/server.mjs\` | \`2.44.0\` |\n`
   };
 
   const errors = validateDocInventories({
@@ -4515,9 +4514,9 @@ test("Doc-Sync (Negative): stale IIFE claims, missing UI_JS_CHUNKS, inline handl
 
   const mutatedDocs = {
     ...docs,
-    "README.md": docs["README.md"].replaceAll("UI_JS_CHUNKS", "OMITTED_EXPORT") + "\nSingle browser IIFE bundle.\n",
-    "web/README.md": docs["web/README.md"] + "\n- **Inline HTML handlers:** bind onclick on window.*\n",
-    "docs/FRONTEND_ARCHITECTURE.md": docs["docs/FRONTEND_ARCHITECTURE.md"] + "\n- `initAddressAutofill()`\n"
+    "README.md": `${docs["README.md"].replaceAll("UI_JS_CHUNKS", "OMITTED_EXPORT")}\nSingle browser IIFE bundle.\n`,
+    "web/README.md": `${docs["web/README.md"]}\n- **Inline HTML handlers:** bind onclick on window.*\n`,
+    "docs/FRONTEND_ARCHITECTURE.md": `${docs["docs/FRONTEND_ARCHITECTURE.md"]}\n- \`initAddressAutofill()\`\n`
   };
 
   const errors = validateEsmBuildAndExportsParity({

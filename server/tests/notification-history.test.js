@@ -72,7 +72,7 @@ test("sanitizeHistoryError strips secrets, tokens, emails, phone numbers, and tr
   assert.ok(!clean.includes("operator.team@example.org"), "must strip email address");
   assert.ok(!clean.includes("555-0199"), "must strip phone number");
 
-  const truncated = sanitizeHistoryError("SMTP 535 " + "x".repeat(300), 80);
+  const truncated = sanitizeHistoryError(`SMTP 535 ${"x".repeat(300)}`, 80);
   assert.ok(truncated.length <= 80, "must enforce max length");
   assert.ok(truncated.endsWith("…"), "truncated error should end with ellipsis");
 });

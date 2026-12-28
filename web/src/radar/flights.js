@@ -708,7 +708,7 @@ export function addFlightFilterFromInput() {
     const cleanVal = token.toUpperCase();
     if (!fState.searchChips.some((c) => c.field === field && c.value === cleanVal)) {
       fState.searchChips.push({
-        id: "chip_" + Math.random().toString(36).slice(2, 9),
+        id: `chip_${Math.random().toString(36).slice(2, 9)}`,
         field,
         value: cleanVal
       });
@@ -744,7 +744,7 @@ export function addFlightTextFilterAsChip() {
     const cleanVal = token.toUpperCase();
     if (!fState.searchChips.some((c) => c.field === "any" && c.value === cleanVal)) {
       fState.searchChips.push({
-        id: "chip_" + Math.random().toString(36).slice(2, 9),
+        id: `chip_${Math.random().toString(36).slice(2, 9)}`,
         field: "any",
         value: cleanVal
       });
@@ -765,7 +765,7 @@ export function addFlightFilterChip(field, value) {
   const cleanVal = String(value).toUpperCase().trim();
   if (!fState.searchChips.some((c) => c.field === field && c.value === cleanVal)) {
     fState.searchChips.push({
-      id: "chip_" + Math.random().toString(36).slice(2, 9),
+      id: `chip_${Math.random().toString(36).slice(2, 9)}`,
       field,
       value: cleanVal
     });

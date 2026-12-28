@@ -213,7 +213,7 @@ test("audit-css.mjs: allows same selector across different at-rule contexts", ()
     writeFile(
       tmpDir,
       "web/style.css",
-      [
+      `${[
         "/* Top-level rule with comment { .fake {} } */",
         ".badge { color: white; }",
         "@media (max-width: 768px) {",
@@ -236,7 +236,7 @@ test("audit-css.mjs: allows same selector across different at-rule contexts", ()
         "  from { transform: translateX(0); }",
         "  to { transform: translateX(10px); }",
         "}"
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const result = runNodeScript(AUDIT_CSS_SCRIPT, tmpDir);
@@ -253,7 +253,7 @@ test("audit-css.mjs: exits 1 with file and line numbers on duplicate top-level o
     writeFile(
       tmpDir,
       "web/style.css",
-      [
+      `${[
         ".badge { color: red; }",
         ".other { color: blue; }",
         ".badge { color: green; }",
@@ -261,7 +261,7 @@ test("audit-css.mjs: exits 1 with file and line numbers on duplicate top-level o
         "  .panel { display: block; }",
         "  .panel { display: flex; }",
         "}"
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const result = runNodeScript(AUDIT_CSS_SCRIPT, tmpDir);
@@ -900,7 +900,7 @@ test("sync-ui.mjs: exits 1 with remediation guidance and leaves outputs untouche
 test("bump-version.mjs: exits 1 when scripts/sync-ui.mjs fails", () => {
   const tmpDir = createTempDir("nws-bump-version-fail-");
   try {
-    writeFile(tmpDir, "version.json", JSON.stringify({ version: "1.1", initial: false }, null, 2) + "\n");
+    writeFile(tmpDir, "version.json", `${JSON.stringify({ version: "1.1", initial: false }, null, 2)}\n`);
     writeFile(tmpDir, "scripts/sync-ui.mjs", "console.error('simulated sync failure'); process.exit(1);\n");
 
     const result = runNodeScript(BUMP_VERSION_SCRIPT, tmpDir);
@@ -917,7 +917,7 @@ test("deploy.mjs: exits 1 and never invokes npx wrangler deploy when scripts/syn
   const fakeBin = path.join(tmpDir, "fake-bin");
   try {
     createFakeNpx(fakeBin);
-    writeFile(tmpDir, "version.json", JSON.stringify({ version: "1.1", initial: false }, null, 2) + "\n");
+    writeFile(tmpDir, "version.json", `${JSON.stringify({ version: "1.1", initial: false }, null, 2)}\n`);
     writeFile(tmpDir, "scripts/sync-ui.mjs", "console.error('sync failed before deploy'); process.exit(1);\n");
     writeFile(tmpDir, "server/wrangler.toml", 'name = "test"\n');
     writeFile(tmpDir, ".env", "CLOUDFLARE_API_TOKEN=test_token_should_never_deploy\n");
@@ -1505,7 +1505,7 @@ test("verify.mjs: runBiomeChecks rejects CRLF in a Biome-managed fixture file an
     fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(tmpDir, "node_modules"), "junction");
     const repoBiomeConfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "biome.json"), "utf8"));
     repoBiomeConfig.vcs = { enabled: false };
-    writeFile(tmpDir, "biome.json", JSON.stringify(repoBiomeConfig, null, 2) + "\n");
+    writeFile(tmpDir, "biome.json", `${JSON.stringify(repoBiomeConfig, null, 2)}\n`);
 
     writeFile(tmpDir, "server/src/line-ending-fixture.js", 'export const status = "ok";\r\n');
     assert.throws(

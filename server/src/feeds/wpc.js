@@ -36,7 +36,7 @@ function parseIsoUtc(dtStr) {
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   }
   if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(str)) {
-    const d = new Date(str.replace(/\s+/, "T") + "Z");
+    const d = new Date(`${str.replace(/\s+/, "T")}Z`);
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   }
   const d = new Date(str);
