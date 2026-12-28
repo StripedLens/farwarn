@@ -25,6 +25,8 @@ export const USGS_SEVERITY_TIERS = Object.freeze({
 export const FEED_ENDPOINTS = Object.freeze({
   usgs: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
   nhc: "https://www.nhc.noaa.gov/CurrentStorms.json",
+  nifcPerimeters:
+    "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query",
   spc: "https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson",
   wpc: "https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/0/query?where=1%3D1&outFields=*&f=geojson",
   rivers: "https://waterservices.usgs.gov/nwis/iv/",
@@ -202,10 +204,10 @@ export const ALL_CLEAR_PREFIXES = Object.freeze({
 });
 
 export const NIFC_QUERY_FIELDS = Object.freeze([
-  "UniqueFireIdentifier",
-  "IncidentName",
-  "DailyAcres",
-  "FireDiscoveryDateTime"
+  "attr_UniqueFireIdentifier",
+  "attr_IncidentName",
+  "attr_IncidentSize",
+  "poly_GISAcres"
 ]);
 
 export const BANNED_DOC_STRINGS = Object.freeze([

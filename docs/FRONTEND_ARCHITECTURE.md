@@ -41,7 +41,7 @@ web/src/main.js (+ 40 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 41 ES Modules)
+## 2. Module Layout (`web/src/`, 42 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -52,7 +52,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 15 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 16 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -69,6 +69,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/core/polling.js`](../web/src/core/polling.js) | Shared visibility-aware interval controller (`createManagedInterval`) using a single `visibilitychange` listener, per-controller single-flight async guards, and stale catch-up on tab resume. |
 | [`web/src/core/diagnostics.js`](../web/src/core/diagnostics.js) | In-app diagnostics terminal (`DIAGNOSTIC_LOGS`, `logDiagnostic`, filtering, copy/clear, global `error`/`unhandledrejection` listeners). |
 | [`web/src/core/geocoder.js`](../web/src/core/geocoder.js) | Shared frontend geocoding client with parallel US Census + Photon lookups, rate-limited Nominatim fallback queue, `AbortSignal` cancellation, in-flight deduplication, and bounded LRU cache. |
+| [`web/src/core/hazard_icons.js`](../web/src/core/hazard_icons.js) | Hazard line icons (`hazardIcon`) and the Settings groupings: feed headings (`groupFeedsBySection`) and hazards within a category (`groupCategoryEvents`), with a general fallback for anything not yet listed. |
 | [`web/src/core/theme-tokens.js`](../web/src/core/theme-tokens.js) | Shared CSS custom-property reader (`getCssToken`, `getThemeColor`, `clearTokenCache`) backed by `:root` design tokens with canonical `shared/design-tokens.json` fallbacks. |
 | [`web/src/core/tropical_format.js`](../web/src/core/tropical_format.js) | Pure leaf formatting helpers (`getTropicalPctColor`, `parseTropicalDisturbanceProbabilities`) for NHC tropical disturbance probabilities and badges. |
 | [`web/src/core/utils.js`](../web/src/core/utils.js) | HTML escaping (`escapeHtml`), toasts (`showToast`), dialog re-exports, Haversine distance, GeoJSON longitude wrapping/smoothing, time-window formatters, and group select helpers. |
@@ -92,7 +93,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 
 | Module | Responsibility |
 | :--- | :--- |
-| [`web/src/map/map.js`](../web/src/map/map.js) | Leaflet initialization, basemap switching, collapsible layer dock & split-action icon rail, mobile bottom-sheet dock (`#mobile-layer-sheet`), dock filter flyouts, spotlight mask, and `localStorage`-persisted map settings. |
+| [`web/src/map/map.js`](../web/src/map/map.js) | Leaflet initialization, basemap switching, collapsible layer dock & split-action icon rail, mobile bottom-sheet dock (`#mobile-layer-sheet`), dock filter flyouts, spotlight mask, and map settings saved per account in `localStorage` only (applied once sign-in is known by `applyAccountMapSettings`, no server reads or writes; optional layers stay off until then). |
 | [`web/src/map/facilities.js`](../web/src/map/facilities.js) | Facility loading, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), signature-based incremental marker diffing (`facilityMarkerRegistry`, `renderFacilityMarkers`), cluster popups, and map top search bar. |
 | [`web/src/map/on-demand-layers.js`](../web/src/map/on-demand-layers.js) | On-demand, map-only environmental overlay renderers for Ocean Buoys (`GET /api/map/buoys`), River Height Gauges (`GET /api/map/rivers`), and NASA FIRMS / VIIRS Thermal Hotspots (`GET /api/map/thermal-hotspots`). |
 | [`web/src/map/polygons.js`](../web/src/map/polygons.js) | Hazard polygon rendering and diffing (`hazardPolygonRegistry`), multi-alert click intersection popups (`handleMapPointClick`, `findIntersectingMapItems`), past tornado history overlay, and viewport-wide alert inspection. |
@@ -102,7 +103,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 
 | Module | Responsibility |
 | :--- | :--- |
-| [`web/src/radar/radar.js`](../web/src/radar/radar.js) | RainViewer animated Doppler radar playback, timeline scrubbing, opacity controls, IEM fallback radar (`initIemFallbackRadar`), and tile retry countdowns. |
+| [`web/src/radar/radar.js`](../web/src/radar/radar.js) | RainViewer animated Doppler radar playback that keeps each frame until the next has fully loaded and then crossfades (one frame preloaded, stuck frames skipped after 8 s), timeline scrubbing, opacity controls, IEM fallback radar (`initIemFallbackRadar`), and tile retry countdowns. |
 | [`web/src/radar/tropical.js`](../web/src/radar/tropical.js) | Merged tropical cyclone tracks, forecast cones, NHC disturbance polygons (`tropicalLayerRegistry`), category styling, and ATCF spaghetti model ensembles. |
 | [`web/src/radar/flights.js`](../web/src/radar/flights.js) | Live ADS-B flight tracking layer, memoized multi-chip/wildcard filter engine, emergency/military/altitude filters, canvas/marker rendering, and flight list panel. |
 
@@ -111,14 +112,14 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | Module | Responsibility |
 | :--- | :--- |
 | [`web/src/admin/facilities.js`](../web/src/admin/facilities.js) | Facility CRUD, inline grid edit mode, address autofill, batch NWS zone enrichment (`#modal-import-progress`), zone detail modal, and CSV template/import/export. |
-| [`web/src/admin/groups.js`](../web/src/admin/groups.js) | 20-level organizational group tree, drag-and-drop & touch reordering, cycle prevention, staged batch save, and group silence controls. |
+| [`web/src/admin/groups.js`](../web/src/admin/groups.js) | 20-level organizational group tree with each folder's locations nested beneath it (collapsed by default, `toggleGroupLocations`), drag-and-drop & touch reordering, cycle prevention, staged batch save, and group silence controls. |
 | [`web/src/admin/settings.js`](../web/src/admin/settings.js) | System config fetch (`fetchSystemConfig`), auth access policy (`loadAuthPolicyConfig`, `saveAuthPolicyFromDirectory`, `toggleDomainFieldVisibility`), backup export modal (`#modal-export-settings`), and live emergency drills (`triggerEmergencyDrill`). |
-| [`web/src/admin/settings_alerts.js`](../web/src/admin/settings_alerts.js) | Unified Settings Screen 1 (Alerts — User): posture presets, 4-level profiles with Web Audio tone previews, 11-feed collapsible hazard cards, Quiet Hours timeline, snooze, and All-Clear configuration. |
+| [`web/src/admin/settings_alerts.js`](../web/src/admin/settings_alerts.js) | Unified Settings Screen 1 (Alerts — User): sub-pages for Alert types (presets, search, feeds and alerts grouped by hazard), Levels & sounds with Web Audio previews, Quiet hours & snooze, and All-clear. |
 | [`web/src/admin/settings_contacts.js`](../web/src/admin/settings_contacts.js) | Unified Settings Screen 2 (Dispatch — User): Connected App & local OS channels, registered devices table, Monitored Places rollup, and optional Email/Telegram/WhatsApp/Signal targets. |
 | [`web/src/admin/settings_diagnostics.js`](../web/src/admin/settings_diagnostics.js) | Shared inline Passed / Failed / Testing diagnostic status strip and timestamp helpers (`formatCheckedAgo`, `renderTestDiagnosticStrip`) for 4-Screen Settings cards. |
 | [`web/src/admin/settings_dispatchers.js`](../web/src/admin/settings_dispatchers.js) | Unified Settings Screen 4 (Dispatchers — Admin-only): FCM v1 core status, optional Email/Telegram/WhatsApp/Signal gateway credentials with write-only secret badges, and simulated alert drills. |
 | [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 11 cron-ingested alerting feeds with live endpoint health tests (excluding the 5 map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`). |
-| [`web/src/admin/settings_unified.js`](../web/src/admin/settings_unified.js) | Unified 4-Screen Settings orchestrator coordinating Alerts (`/api/me/alerts`), Dispatch (`/api/me/contacts`), Feed Endpoints (`/api/admin/feeds`), and Dispatchers (`/api/admin/dispatchers`). |
+| [`web/src/admin/settings_unified.js`](../web/src/admin/settings_unified.js) | Unified 4-Screen Settings orchestrator (sections, their sub-pages in `SUB_PAGES`, unsaved changes, and keeping focus and scroll position on redraw) coordinating Alerts (`/api/me/alerts`), Dispatch (`/api/me/contacts`), Feed Endpoints (`/api/admin/feeds`), and Dispatchers (`/api/admin/dispatchers`). |
 | [`web/src/admin/users.js`](../web/src/admin/users.js) | Admin user directory, pending user approval/role updates, disable/delete actions, and invite code creation/revocation. |
 
 ---
@@ -235,7 +236,7 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 
 | Test Suite | Coverage |
 | :--- | :--- |
-| [`web/tests/admin_groups_tree.test.js`](../web/tests/admin_groups_tree.test.js) | Pre-indexed admin group tree rendering, staged facility save diffing, group/user collapse toggles, and scaling regression checks in `web/src/admin/groups.js`. |
+| [`web/tests/admin_groups_tree.test.js`](../web/tests/admin_groups_tree.test.js) | Collapsible folder tree with nested locations, staged facility save diffing, group/user collapse toggles, and scaling regression checks in `web/src/admin/groups.js`. |
 | [`web/tests/admin_users.test.js`](../web/tests/admin_users.test.js) | Multi-email invite parsing and inline feedback, inline role selectors, signed-in admin self-session lockouts, and in-flight busy states in `web/src/admin/users.js`. |
 | [`web/tests/api_request.test.js`](../web/tests/api_request.test.js) | Centralized `apiRequest` client: `acceptedStatuses` (`304`, `401`, `403`), default `ApiError` throwing and diagnostic logging, `auth`/`logErrors` flags, and custom headers in `web/src/core/api.js`. |
 | [`web/tests/batch_zone_enrichment.test.js`](../web/tests/batch_zone_enrichment.test.js) | Batched `POST /api/zones/resolve` and atomic `POST /api/facilities` commits across `enrichAllFacilitiesNow`, `importCsv`, and `queueResolveFacilityZones` in `web/src/admin/facilities.js`. |
@@ -252,7 +253,7 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 | [`web/tests/flights_filter_cache.test.js`](../web/tests/flights_filter_cache.test.js) | Flight filtering memoization, precompiled wildcard matchers, and sorting in `web/src/radar/flights.js`. |
 | [`web/tests/notification_history.test.js`](../web/tests/notification_history.test.js) | Notification Delivery History tab filter queries, status/channel/resolution rendering, expandable per-channel error details, pagination, and zero-acknowledgment guardrails in `web/src/alerts/history.js`. |
 | [`web/tests/alert_telemetry_parity.test.js`](../web/tests/alert_telemetry_parity.test.js) | Unified alert telemetry parity: timezone-aware formatters, human-readable telemetry labels, collapsible Recent All-Clear Resolutions, modal verification/stale banners, SitRep exports, and compact map popups. |
-| [`web/tests/settings_4screen.test.js`](../web/tests/settings_4screen.test.js) | Unified 4-Screen Settings rendering helpers (`buildSummaryLines`, 11-feed catalog, `Disabled by admin` cards, write-only secret badges). |
+| [`web/tests/settings_4screen.test.js`](../web/tests/settings_4screen.test.js) | Unified 4-Screen Settings rendering helpers (every alert and setting shown exactly once, hazard grouping and fallbacks, search, sub-pages keeping unsaved edits, `Disabled by admin` rows, write-only secret badges). |
 | [`web/tests/delegated_handlers_xss.test.js`](../web/tests/delegated_handlers_xss.test.js) | Delegated event handlers and XSS regression tests for popup/sidebar/tree/layer-dock renderers. |
 | [`web/tests/facilities_api.test.js`](../web/tests/facilities_api.test.js) | Admin facilities API migration tests (`apiRequest`). |
 | [`web/tests/legacy_settings_payload.test.js`](../web/tests/legacy_settings_payload.test.js) | Regression guards ensuring removed legacy settings markup/comments never return to `server/src/ui.js`, HTML minification preserves whitespace-sensitive tags, and active `web/src/admin/settings.js` helpers remain functional. |

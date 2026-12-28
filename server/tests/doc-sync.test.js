@@ -4183,7 +4183,7 @@ export function validateFeedCountAndMapOnlyParity(
 
   const scheduledCountPatterns = [
     /\b(\d+)\s+(?:active\s+)?scheduled\s+(?:cron\s+)?(?:alert(?:ing)?\s+|federal\s+and\s+scientific\s+)?(?:feeds?|providers?|endpoints?)\b/gi,
-    /\b(\d+)\s+cron(?:-ingested|\s+alert(?:ing)?)\s+(?:feeds?|providers?)\b/gi,
+    /\b(\d+)\s+cron(?:-ingested(?:\s+alert(?:ing)?)?|\s+alert(?:ing)?)\s+(?:feeds?|providers?)\b/gi,
     /\b(\d+)\s+Cron\s+Providers\b/gi,
     /(?<!#)\b(\d+)-feed(?!-)\b/gi,
     /\b(\d+)\s+ALERT\s+FEEDS\b/g
