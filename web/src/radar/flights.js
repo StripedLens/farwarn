@@ -460,13 +460,17 @@ function stopFlightAnimationLoop() {
   }
 }
 
-export function shouldPollLiveFlights() {
-  const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
-  if (currentZoom >= 8) return true;
+function hasActiveFlightFilters() {
   const hasChips = Array.isArray(fState.searchChips) && fState.searchChips.length > 0;
   const hasTextFilter = Boolean(String(fState.textFilter || "").trim());
   const hasPresets = Boolean(fState.emergencyOnly || fState.militaryOnly || fState.airborneOnly || fState.groundOnly);
-  return Boolean(fState.showAll) || hasChips || hasTextFilter || hasPresets;
+  return hasChips || hasTextFilter || hasPresets;
+}
+
+export function shouldPollLiveFlights() {
+  if (hasActiveFlightFilters()) return true;
+  const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
+  return Boolean(fState.showAll) && currentZoom >= 8;
 }
 
 function isFlightDataEmptyOrStale() {
@@ -522,8 +526,16 @@ export function enableFlightTrackingLayer() {
     visibilityListenerAttached = true;
   }
   const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
-  if (currentZoom >= 8 && fState.searchChips.length === 0 && !fState.textFilter) {
-    fState.showAll = true;
+  if (!hasActiveFlightFilters()) {
+    if (currentZoom >= 8) {
+      fState.showAll = true;
+      fState.showAllPausedByZoom = false;
+    } else {
+      fState.showAll = false;
+      fState.showAllPausedByZoom = true;
+    }
+  } else {
+    fState.showAllPausedByZoom = false;
   }
   updateFlightPanelUI();
   if (shouldPollLiveFlights()) {
@@ -538,8 +550,16 @@ export function onFlightMapZoomChange() {
   const currentZoom = state.mapInstance.getZoom();
   if (currentZoom < 8 && fState.showAll) {
     fState.showAll = false;
+    fState.showAllPausedByZoom = true;
     showToast("✈️ Show All Flights disabled (zoom is wider than level 8)", "warning", 3500);
     renderFlightMarkers();
+  } else if (currentZoom >= 8 && fState.showAllPausedByZoom && !hasActiveFlightFilters()) {
+    fState.showAll = true;
+    fState.showAllPausedByZoom = false;
+    renderFlightMarkers();
+    updateFlightPanelUI();
+    maybeFetchFlightsIfStale();
+    return;
   }
   updateFlightPanelUI();
 }
@@ -554,7 +574,7 @@ export function onFlightMapMoveEnd() {
   fState.moveDebounceTimer = setTimeout(() => {
     fState.moveDebounceTimer = null;
     if (isLayerActive("flights")) {
-      if (shouldPollLiveFlights()) {
+      if (shouldPollLiveFlights() && !fState.loading) {
         fetchLiveFlights();
       }
       startFlightRefresh();
@@ -563,6 +583,7 @@ export function onFlightMapMoveEnd() {
 }
 
 export function toggleFlightShowAll(enabled) {
+  fState.showAllPausedByZoom = false;
   const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
   if (enabled && currentZoom < 8) {
     fState.showAll = false;
@@ -579,6 +600,7 @@ export function toggleFlightShowAll(enabled) {
 }
 
 export function disableFlightTrackingLayer() {
+  fState.showAllPausedByZoom = false;
   const panel = document.getElementById("flight-radar-panel");
   if (panel) {
     panel.style.display = "none";
@@ -695,6 +717,7 @@ export function addFlightFilterFromInput() {
 
   textInput.value = "";
   fState.showAll = false;
+  fState.showAllPausedByZoom = false;
   renderFlightMarkers();
   updateFlightPanelUI();
 
@@ -731,6 +754,7 @@ export function addFlightTextFilterAsChip() {
   fState.textFilter = "";
   if (textInput) textInput.value = "";
   fState.showAll = false;
+  fState.showAllPausedByZoom = false;
   renderFlightMarkers();
   updateFlightPanelUI();
   maybeFetchFlightsIfStale();
@@ -747,6 +771,7 @@ export function addFlightFilterChip(field, value) {
     });
   }
   fState.showAll = false;
+  fState.showAllPausedByZoom = false;
   renderFlightMarkers();
   updateFlightPanelUI();
   const needsLookupFetch =
@@ -780,6 +805,7 @@ export function setFlightTextFilter(val) {
   fState.textFilter = String(val || "");
   if (fState.textFilter.trim()) {
     fState.showAll = false;
+    fState.showAllPausedByZoom = false;
   }
   renderFlightMarkers();
   updateFlightPanelUI();
@@ -790,7 +816,10 @@ export function setFlightTextFilter(val) {
 
 export function toggleFlightEmergencyFilter() {
   fState.emergencyOnly = !fState.emergencyOnly;
-  if (fState.emergencyOnly) fState.showAll = false;
+  if (fState.emergencyOnly) {
+    fState.showAll = false;
+    fState.showAllPausedByZoom = false;
+  }
   renderFlightMarkers();
   updateFlightPanelUI();
   if (fState.emergencyOnly) {
@@ -800,7 +829,10 @@ export function toggleFlightEmergencyFilter() {
 
 export function toggleFlightMilitaryFilter() {
   fState.militaryOnly = !fState.militaryOnly;
-  if (fState.militaryOnly) fState.showAll = false;
+  if (fState.militaryOnly) {
+    fState.showAll = false;
+    fState.showAllPausedByZoom = false;
+  }
   renderFlightMarkers();
   updateFlightPanelUI();
   if (fState.militaryOnly) {
@@ -813,6 +845,7 @@ export function toggleFlightAirborneFilter() {
   if (fState.airborneOnly) {
     fState.groundOnly = false;
     fState.showAll = false;
+    fState.showAllPausedByZoom = false;
   }
   renderFlightMarkers();
   updateFlightPanelUI();
@@ -826,6 +859,7 @@ export function toggleFlightGroundFilter() {
   if (fState.groundOnly) {
     fState.airborneOnly = false;
     fState.showAll = false;
+    fState.showAllPausedByZoom = false;
   }
   renderFlightMarkers();
   updateFlightPanelUI();

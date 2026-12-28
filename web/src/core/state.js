@@ -143,6 +143,7 @@ export const state = {
     sortBy: "callsign",
     boxCollapsed: false,
     showAll: false,
+    showAllPausedByZoom: false,
     zoomListenerAttached: false,
     markersMap: new Map(),
     selectedHex: null,

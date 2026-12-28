@@ -163,6 +163,7 @@ export function resetFlightStateFor(state, data = makeSampleAircraft()) {
   fState.data = data;
   fState.rawCount = data.length;
   fState.showAll = false;
+  fState.showAllPausedByZoom = false;
   fState.textFilter = "";
   fState.searchChips = [];
   fState.matchMode = "or";
