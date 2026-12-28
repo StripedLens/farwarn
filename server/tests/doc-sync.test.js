@@ -26,7 +26,7 @@ import {
   BANNED_DOC_STRINGS
 } from "../src/pipeline-metadata.js";
 import { DEFAULT_CONFIG } from "../src/config.js";
-import { getMarkdownFilesToScan, scanDocHygiene } from "../../scripts/audit-api-docs.mjs";
+import { auditContractParity, getMarkdownFilesToScan, scanDocHygiene } from "../../scripts/audit-api-docs.mjs";
 import { parseSystemSpecEnvKeys } from "../../scripts/check-config.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -4086,5 +4086,187 @@ test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCH
         e.includes("map_pin_facility_modal.test.js")
     ),
     `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
+  );
+});
+
+function loadApiContractParitySources() {
+  return {
+    serverSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "index.js"), "utf8"),
+    guideSource: fs.readFileSync(path.join(REPO_ROOT, "docs", "AI_AGENT_API_GUIDE.md"), "utf8"),
+    mcpSource: fs.readFileSync(path.join(REPO_ROOT, "mcp", "server.mjs"), "utf8"),
+    usersSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "users.js"), "utf8"),
+    alertsCacheSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "alerts-cache.js"), "utf8"),
+    configSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "config.js"), "utf8"),
+    httpSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "http.js"), "utf8")
+  };
+}
+
+test("Doc-Sync: auditContractParity passes for push/Signal redaction, flight rate limits, facility validation, MCP runtime options, and HTTP retry defaults", () => {
+  const fullSources = loadApiContractParitySources();
+  const fullIssues = auditContractParity(fullSources);
+  assert.deepEqual(fullIssues, [], `Unexpected contract parity issues: ${JSON.stringify(fullIssues)}`);
+
+  // Backward-compatibility: omitting optional configSource and httpSource must also succeed
+  const { configSource: _c, httpSource: _h, ...legacySources } = fullSources;
+  const legacyIssues = auditContractParity(legacySources);
+  assert.deepEqual(
+    legacyIssues,
+    [],
+    `Unexpected legacy-signature contract parity issues: ${JSON.stringify(legacyIssues)}`
+  );
+});
+
+test("Doc-Sync (Negative): auditContractParity catches push/Signal/WhatsApp config redaction drift in docs and server/src/config.js", () => {
+  const base = loadApiContractParitySources();
+
+  const staleGuide = base.guideSource
+    .replace(/- `channels\.push`:.*\r?\n/, "")
+    .replace(/- `channels\.signal`:.*\r?\n/, "")
+    .replace(/ \(strips both `systemUserToken` and `accessToken`\)/, "")
+    .replace(/, `accessToken`, `serviceAccount`, `apiToken`/, "")
+    .replace(/, `hasServiceAccount`, `hasApiToken`/, "");
+  const docIssues = auditContractParity({ ...base, guideSource: staleGuide });
+  assert.ok(
+    docIssues.some(
+      (m) =>
+        m.includes("GET /api/config") &&
+        m.includes("hasServiceAccount") &&
+        m.includes("hasApiToken") &&
+        m.includes("accessToken")
+    ),
+    `Expected GET /api/config redaction failure, got: ${JSON.stringify(docIssues)}`
+  );
+  assert.ok(
+    docIssues.some(
+      (m) =>
+        m.includes("POST /api/config") &&
+        m.includes("hasServiceAccount") &&
+        m.includes("hasApiToken") &&
+        m.includes("accessToken")
+    ),
+    `Expected POST /api/config redaction failure, got: ${JSON.stringify(docIssues)}`
+  );
+
+  const driftedConfig = base.configSource
+    .replace("delete sanitized.channels.push.serviceAccount;", "")
+    .replace("delete sanitized.channels.signal.apiToken;", "")
+    .replace("delete sanitized.channels.whatsapp.accessToken;", "");
+  const configIssues = auditContractParity({ ...base, configSource: driftedConfig });
+  assert.ok(
+    configIssues.some((m) => m.includes("channels.push.serviceAccount")),
+    `Expected config.js push redaction failure, got: ${JSON.stringify(configIssues)}`
+  );
+  assert.ok(
+    configIssues.some((m) => m.includes("channels.signal.apiToken")),
+    `Expected config.js signal redaction failure, got: ${JSON.stringify(configIssues)}`
+  );
+  assert.ok(
+    configIssues.some((m) => m.includes("channels.whatsapp.accessToken")),
+    `Expected config.js whatsapp accessToken redaction failure, got: ${JSON.stringify(configIssues)}`
+  );
+});
+
+test("Doc-Sync (Negative): auditContractParity catches GET /api/flights rate-limit and POST /api/facilities zone-code validation drift", () => {
+  const base = loadApiContractParitySources();
+
+  // 1. Flight rate-limit docs omitted
+  const staleFlightsGuide = base.guideSource.replace(/- \*\*Rate Limit\*\*: 20 requests per 60 seconds.*\r?\n/, "");
+  const flightDocIssues = auditContractParity({ ...base, guideSource: staleFlightsGuide });
+  assert.ok(
+    flightDocIssues.some(
+      (m) =>
+        m.includes("GET /api/flights") &&
+        m.includes("20 requests") &&
+        m.includes("60 seconds") &&
+        m.includes("500-key cap")
+    ),
+    `Expected GET /api/flights rate-limit doc failure, got: ${JSON.stringify(flightDocIssues)}`
+  );
+
+  // 2. Server flight rate-limit constants drifted
+  const driftedFlightServer = base.serverSource
+    .replace("FLIGHT_RATE_LIMIT_MAX = 20", "FLIGHT_RATE_LIMIT_MAX = 30")
+    .replace("FLIGHT_RATE_LIMIT_MAX_KEYS = 500", "FLIGHT_RATE_LIMIT_MAX_KEYS = 1000");
+  const flightServerIssues = auditContractParity({ ...base, serverSource: driftedFlightServer });
+  assert.ok(
+    flightServerIssues.some(
+      (m) => m.includes("GET /api/flights") && m.includes("30 requests") && m.includes("1000-key cap")
+    ),
+    `Expected GET /api/flights server drift failure, got: ${JSON.stringify(flightServerIssues)}`
+  );
+
+  // 3. POST /api/facilities zone-code validation regex and 400 bad_request omitted
+  const staleFacilitiesGuide = base.guideSource
+    .replace(/ {2}- Optional NWS zone code fields[\s\S]*?\r?\n/, "")
+    .replace(
+      /- \*\*Errors\*\*: `400` `\{"error": "bad_request", "message": "\.\.\."\}` if any zone code field.*\r?\n/,
+      ""
+    );
+  const facilityIssues = auditContractParity({ ...base, guideSource: staleFacilitiesGuide });
+  assert.ok(
+    facilityIssues.some(
+      (m) =>
+        m.includes("POST /api/facilities") && m.includes("/^[A-Za-z0-9_-]{1,16}$/") && m.includes("400 bad_request")
+    ),
+    `Expected POST /api/facilities zone-code validation failure, got: ${JSON.stringify(facilityIssues)}`
+  );
+});
+
+test("Doc-Sync (Negative): auditContractParity catches MCP runtime options/timeout and DISPATCH_RETRY_DEFAULTS drift", () => {
+  const base = loadApiContractParitySources();
+
+  // 1. MCP runtime options omitted from guide
+  const staleMcpGuide = base.guideSource.replace(
+    /\*\*Runtime Environment Variables \(`mcp\/server\.mjs`\):\*\*[\s\S]*?(?=\r?\n### 2\. Available MCP Tools)/,
+    ""
+  );
+  const mcpDocIssues = auditContractParity({ ...base, guideSource: staleMcpGuide });
+  assert.ok(
+    mcpDocIssues.some(
+      (m) =>
+        m.includes("MCP runtime configuration") &&
+        m.includes("APP_URL") &&
+        m.includes("REGION_ALERTS_API_TIMEOUT_MS") &&
+        m.includes("15000")
+    ),
+    `Expected MCP runtime doc failure, got: ${JSON.stringify(mcpDocIssues)}`
+  );
+
+  // 2. MCP DEFAULT_API_TIMEOUT_MS drifted in mcp/server.mjs
+  const driftedMcpSource = base.mcpSource.replace("DEFAULT_API_TIMEOUT_MS = 15000", "DEFAULT_API_TIMEOUT_MS = 20000");
+  const mcpTimeoutIssues = auditContractParity({ ...base, mcpSource: driftedMcpSource });
+  assert.ok(
+    mcpTimeoutIssues.some((m) => m.includes("MCP runtime configuration") && m.includes("20000")),
+    `Expected MCP timeout drift failure, got: ${JSON.stringify(mcpTimeoutIssues)}`
+  );
+
+  // 3. DISPATCH_RETRY_DEFAULTS omitted from guide
+  const staleRetryGuide = base.guideSource.replace(/> \*\*Outbound Alert Dispatch Retry Defaults.*\r?\n/, "");
+  const retryDocIssues = auditContractParity({ ...base, guideSource: staleRetryGuide });
+  assert.ok(
+    retryDocIssues.some(
+      (m) =>
+        m.includes("HTTP dispatch retry default(s)") &&
+        m.includes("DISPATCH_RETRY_DEFAULTS") &&
+        m.includes("maxRetries: 2") &&
+        m.includes("backoffMs: [500, 1500]") &&
+        m.includes("maxRetryAfterMs: 3000")
+    ),
+    `Expected DISPATCH_RETRY_DEFAULTS doc failure, got: ${JSON.stringify(retryDocIssues)}`
+  );
+
+  // 4. DISPATCH_RETRY_DEFAULTS drifted in server/src/http.js
+  const driftedHttpSource = base.httpSource
+    .replace("maxRetries: 2", "maxRetries: 3")
+    .replace("maxRetryAfterMs: 3000", "maxRetryAfterMs: 5000");
+  const retrySourceIssues = auditContractParity({ ...base, httpSource: driftedHttpSource });
+  assert.ok(
+    retrySourceIssues.some(
+      (m) =>
+        m.includes("HTTP dispatch retry default(s)") &&
+        m.includes("maxRetries: 3") &&
+        m.includes("maxRetryAfterMs: 5000")
+    ),
+    `Expected DISPATCH_RETRY_DEFAULTS source drift failure, got: ${JSON.stringify(retrySourceIssues)}`
   );
 });

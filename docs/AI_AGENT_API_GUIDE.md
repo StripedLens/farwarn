@@ -61,6 +61,11 @@ Add the following to your MCP client configuration (e.g. `claude_desktop_config.
 }
 ```
 
+**Runtime Environment Variables (`mcp/server.mjs`):**
+- `REGION_ALERTS_API_URL` *(fallback: `APP_URL`)*: Base URL of your Mission Control server. **Required** — the MCP server fails closed and throws an error when neither URL variable is set.
+- `REGION_ALERTS_API_KEY` *(fallback: `ADMIN_API_KEY`)*: API key sent in the `X-Admin-Key` header for authenticated/admin tool calls.
+- `REGION_ALERTS_API_TIMEOUT_MS`: Per-request HTTP timeout in milliseconds (default: `15000` ms; non-numeric or non-positive values fall back to `15000` ms).
+
 ### 2. Available MCP Tools
 
 | Tool Name | Parameters | Purpose |
@@ -113,6 +118,7 @@ Receives inbound WhatsApp Cloud API webhook events (also mounted at `/webhook`).
 #### `GET /api/flights`
 Live ADS-B airspace radar proxy (RAM-cached, per-user rate-limited, 0 KV writes) returning aircraft within a nautical-mile radius of coordinates and/or matching specific flight lookups.
 - **Auth**: `Authenticated` (per-user sliding-window rate limited)
+- **Rate Limit**: 20 requests per 60 seconds per user (sliding window tracked in volatile isolate memory with a 500-key cap, returning `429` with `Retry-After` when exceeded).
 - **Query Parameters** (must provide `lat` + `lon`, or `lookup`):
   - `lat`: Center latitude (`-90` to `90`).
   - `lon`: Center longitude (`-180` to `180`).
@@ -487,6 +493,7 @@ Creates or updates one or more facilities. Supports either a single facility obj
 - **Server Sanitization & Group Rules**:
   - Contact fields (`contactName`, `contactPhone`, `contact`, and `phone`) as well as derived fields (`isSilenced`, `ownerName`) are **stripped** by the server before persistence.
   - Missing `county`, `countyFips`, `zoneUgc`, `wfo`, `fireZone`, `radarStation`, and `state` values are looked up from the coordinates via NWS (up to 20 locations per request, within about 8 seconds; the rest are retried by the 5-minute cron). When coordinates change, codes that still match the stored ones are treated as outdated and looked up again.
+  - Optional NWS zone code fields (`wfo`, `countyFips`, `zoneUgc`, `fireZone`, and `radarStation`) must be strings matching `/^[A-Za-z0-9_-]{1,16}$/` (1–16 alphanumeric, underscore, or hyphen characters) when non-empty; invalid values reject the request with `400` `{"error": "bad_request", "message": "..."}`.
   - Every facility must belong to a valid group owned by `ownerUid`. If `groupId` is omitted or invalid, the server assigns the facility to the owner's default group (creating one if needed).
 - **Request Body**:
 ```json
@@ -505,6 +512,7 @@ Creates or updates one or more facilities. Supports either a single facility obj
 ]
 ```
 - **Response** (`200`): `{"success": true, "count": 12, "importedCount": 1, "skippedCount": 0, "skipped": [], "missingZoneCodes": []}` (where `missingZoneCodes` lists saved facility IDs that still lack NWS codes, and `skipped` contains `{ "id": ..., "reason": "missing_id" | "missing_coordinates" | "missing_name" }` entries for any invalid rows skipped during batch persistence).
+- **Errors**: `400` `{"error": "bad_request", "message": "..."}` if any zone code field (`wfo`, `countyFips`, `zoneUgc`, `fireZone`, `radarStation`) is not a string or fails `/^[A-Za-z0-9_-]{1,16}$/`; `403` if a non-`System Admin` caller attempts to modify another user's facility.
 
 #### `DELETE /api/facilities`
 Bulk-deletes one or more facilities by ID.
@@ -599,7 +607,9 @@ Deletes an organizational group and reassigns its facilities and child groups.
 Retrieves the system configuration. The server **strips all secret values** (rather than masking them with bullet dots) and exposes boolean presence flags instead:
 - `channels.email`: `hasSecretAccessKey`, `hasPass`, `hasApiKey`, `hasSessionToken`
 - `channels.telegram`: `hasBotToken`
-- `channels.whatsapp`: `hasSystemUserToken`
+- `channels.whatsapp`: `hasSystemUserToken` (strips both `systemUserToken` and `accessToken`)
+- `channels.push`: `hasServiceAccount` (strips `serviceAccount`)
+- `channels.signal`: `hasApiToken` (strips `apiToken`)
 - `feeds.airnow`: `hasApiKey`
 - **Auth**: `Authenticated`
   - **Admin callers** receive the sanitized system configuration including `nws.contactEmail`, `channels`, and `auth`.
@@ -627,7 +637,7 @@ Updates system settings, feed toggles, thresholds, and channel credentials. Pres
   }
 }
 ```
-- **Response Redaction**: Applies the same secret-stripping logic as `GET /api/config`. Raw credentials (`secretAccessKey`, `pass`, `apiKey`, `sessionToken`, `botToken`, `systemUserToken`) are never echoed in the response body; boolean `has*` flags are returned instead.
+- **Response Redaction**: Applies the same secret-stripping logic as `GET /api/config`. Raw credentials (`secretAccessKey`, `pass`, `apiKey`, `sessionToken`, `botToken`, `systemUserToken`, `accessToken`, `serviceAccount`, `apiToken`) are never echoed in the response body; boolean `has*` flags (`hasSecretAccessKey`, `hasPass`, `hasApiKey`, `hasSessionToken`, `hasBotToken`, `hasSystemUserToken`, `hasServiceAccount`, `hasApiToken`) are returned instead.
 - **Response** (`200`): `{"success": true, "config": { ...redacted config with has* booleans... }}` (`400` `{"error": "invalid_config", "message": "..."}` if outbound URL, host, or AWS region validation fails).
 
 #### `GET /api/feeds/data`
@@ -671,6 +681,8 @@ Exports a JSON bundle containing **only** `config`, `groups`, and `facilities`.
 ---
 
 ### 7. Emergency Operations, Email & Channel Testing
+
+> **Outbound Alert Dispatch Retry Defaults (`server/src/http.js`):** Outbound HTTP alert dispatches use `DISPATCH_RETRY_DEFAULTS` (`maxRetries: 2`, `backoffMs: [500, 1500]`, `maxRetryAfterMs: 3000`) for retryable HTTP `429`/`5xx` responses and transient network errors.
 
 #### `POST /api/admin/drill`
 Triggers an immediate emergency drill dispatch across configured notification channels (Push, Email, Telegram, WhatsApp, Signal).
