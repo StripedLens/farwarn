@@ -82,6 +82,7 @@ import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSyntax } from "./security/outbound.js";
 import {
+  defaultUserAlerts,
   getSystemDispatchers,
   getSystemFeeds,
   getUserAlerts,
@@ -1193,9 +1194,13 @@ async function processUserDispatch({
   legacyDispatchState = null,
   pendingHistoryEntries = []
 }) {
-  const [resolvedUserAlerts, resolvedUserContacts] = await Promise.all([
+  // Load isolated per-user dispatch state key concurrently with alerts/contacts,
+  // lazily migrating legacy HAZARD_DISPATCH_STATE on first read
+  const userStateKey = getUserDispatchStateKey(user.uid);
+  const [resolvedUserAlerts, resolvedUserContacts, storedUserState] = await Promise.all([
     userAlerts ? Promise.resolve(userAlerts) : getUserAlerts(storage, user.uid, user.prefs || systemConfig),
-    userContacts ? Promise.resolve(userContacts) : getUserContacts(storage, user.uid, user, env, systemConfig)
+    userContacts ? Promise.resolve(userContacts) : getUserContacts(storage, user.uid, user, env, systemConfig),
+    storage.get(userStateKey, "json")
   ]);
   const userCfg = buildFourSliceScopeConfig({
     systemConfig,
@@ -1223,9 +1228,6 @@ async function processUserDispatch({
           .map((g) => ({ ...g, parentId: g.parentId === rootId ? null : g.parentId }));
   const userHierarchyIndex = buildHierarchyIndex(userGroups, userFacs);
 
-  // Load isolated per-user dispatch state key, lazily migrating legacy HAZARD_DISPATCH_STATE on first read
-  const userStateKey = getUserDispatchStateKey(user.uid);
-  const storedUserState = await storage.get(userStateKey, "json");
   let initialUserRecords;
   let migratedFromLegacy = false;
 
@@ -5045,12 +5047,39 @@ export default {
       const { systemConfig, systemFeeds, systemDispatchers, adaptedChannels } = runtime;
       const approvedRegistryUsers = Object.values(usersRegistry).filter((u) => u && u.status === "approved");
       const userHydrateConcurrency = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 8);
-      const hydratedUserResults = await runWithConcurrency(approvedRegistryUsers, userHydrateConcurrency, (u) =>
-        hydrateUserFromStorage(storage, u)
+      const hydratedUserResults = await runWithConcurrency(
+        approvedRegistryUsers,
+        userHydrateConcurrency,
+        async (registryUser) => {
+          let user = registryUser;
+          try {
+            const hydrated = await hydrateUserFromStorage(storage, registryUser);
+            if (hydrated) user = hydrated;
+          } catch (err) {
+            console.warn(`[Worker Scheduled User Hydration Error] uid=${registryUser?.uid}:`, err);
+          }
+          let userAlerts = null;
+          try {
+            userAlerts = await getUserAlerts(storage, user.uid, user.prefs || systemConfig);
+          } catch (err) {
+            console.warn(`[Worker Scheduled User Alerts Error] uid=${user?.uid}:`, err);
+            userAlerts = defaultUserAlerts(user.prefs || systemConfig);
+          }
+          return { user, userAlerts };
+        }
       );
-      const approvedUsers = hydratedUserResults.map((res, idx) =>
-        res.status === "fulfilled" && res.value ? res.value : approvedRegistryUsers[idx]
-      );
+      const approvedUsers = [];
+      const userAlertsByUid = {};
+      for (let i = 0; i < approvedRegistryUsers.length; i++) {
+        const res = hydratedUserResults[i];
+        const fallbackUser = approvedRegistryUsers[i];
+        const user = res?.status === "fulfilled" && res.value?.user ? res.value.user : fallbackUser;
+        approvedUsers.push(user);
+        userAlertsByUid[user.uid] =
+          res?.status === "fulfilled" && res.value?.userAlerts
+            ? res.value.userAlerts
+            : defaultUserAlerts(user.prefs || systemConfig);
+      }
 
       let facilities = rawFacilities;
       let groups = rawGroups;
@@ -5068,15 +5097,8 @@ export default {
         }
       }
 
-      const userAlertsByUid = {};
       let singleTenantScopeConfig = null;
-      if (approvedUsers.length > 0) {
-        await Promise.all(
-          approvedUsers.map(async (u) => {
-            userAlertsByUid[u.uid] = await getUserAlerts(storage, u.uid, u.prefs || systemConfig);
-          })
-        );
-      } else {
+      if (approvedUsers.length === 0) {
         const [singleUserAlerts, singleUserContacts] = await Promise.all([
           getUserAlerts(storage, "system_admin", systemConfig),
           getUserContacts(storage, "system_admin", null, env, systemConfig)

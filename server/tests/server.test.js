@@ -28663,3 +28663,494 @@ test("Security: GET /api/alerts filters tropicalStorms facility IDs for non-admi
   assert.deepEqual(legacyAdminData.tropicalStorms[0].affectedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
   assert.deepEqual(legacyAdminData.tropicalStorms[0].threatenedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
 });
+
+function createDisabledFeedsConfigForCronKvTest(overrides = {}) {
+  return {
+    feeds: {
+      nws: { enabled: false },
+      usgs: { enabled: false },
+      nhc: { enabled: false },
+      nifc: { enabled: false },
+      spc: { enabled: false },
+      airnow: { enabled: false },
+      space: { enabled: false },
+      ipaws: { enabled: false },
+      wpc: { enabled: false },
+      tsunami: { enabled: false },
+      gdelt: { enabled: false },
+      ...overrides
+    }
+  };
+}
+
+function createMockNwsAlertResponseForCronKvTest(id = "urn:oid:2.49.0.1.840.0.CONC_TEST") {
+  return new Response(
+    JSON.stringify({
+      features: [
+        {
+          id: `https://api.weather.gov/alerts/${id}`,
+          properties: {
+            id,
+            event: "Tornado Warning",
+            severity: "Extreme",
+            headline: "Tornado Warning for Spartanburg County",
+            expires: new Date(Date.now() + 2 * 3600000).toISOString(),
+            geocode: { UGC: ["SCZ007"] },
+            parameters: { VTEC: ["/O.NEW.KGSP.TO.W.0201.261119T1200Z-261119T1400Z/"] }
+          }
+        }
+      ]
+    }),
+    { status: 200 }
+  );
+}
+
+test("Cron KV Concurrency: scheduled() caps concurrent USER:* and USER_ALERTS:* reads for 10, 50, and 100 approved users", async () => {
+  const scenarios = [
+    { userCount: 10, envConcurrency: undefined, expectedCap: 8 },
+    { userCount: 50, envConcurrency: undefined, expectedCap: 8 },
+    { userCount: 100, envConcurrency: undefined, expectedCap: 8 },
+    { userCount: 20, envConcurrency: "4", expectedCap: 4 }
+  ];
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 200 });
+
+  try {
+    for (const { userCount, envConcurrency, expectedCap } of scenarios) {
+      const baseStorage = new MemoryStorageAdapter();
+      const usersRegistry = {};
+
+      for (let i = 0; i < userCount; i++) {
+        const uid = `u_scale_${String(i).padStart(3, "0")}`;
+        const email = `${uid}@test.com`;
+        usersRegistry[uid] = { uid, email, role: "user", status: "approved" };
+        await baseStorage.put(
+          `USER:${uid}`,
+          JSON.stringify({
+            uid,
+            email,
+            role: "user",
+            status: "approved",
+            prefs: createDisabledFeedsConfigForCronKvTest()
+          })
+        );
+        await baseStorage.put(`USER_ALERTS:${uid}`, JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+      }
+
+      await baseStorage.put("USERS_REGISTRY", JSON.stringify(usersRegistry));
+      await baseStorage.put("CONFIG", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+      await baseStorage.put("SYSTEM_FEEDS", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+      await baseStorage.put("FACILITY_REGISTRY", JSON.stringify([]));
+      await baseStorage.put("GROUPS", JSON.stringify([]));
+
+      let inFlightUserPhaseGets = 0;
+      let peakUserPhaseGets = 0;
+      let inFlightUserAlertsGets = 0;
+      let peakUserAlertsGets = 0;
+      let userGetCount = 0;
+      let userAlertsGetCount = 0;
+
+      const instrumentedStorage = {
+        async get(key, type) {
+          const isUserKey = key.startsWith("USER:");
+          const isUserAlertsKey = key.startsWith("USER_ALERTS:");
+          if (isUserKey || isUserAlertsKey) {
+            if (isUserKey) userGetCount++;
+            if (isUserAlertsKey) {
+              userAlertsGetCount++;
+              inFlightUserAlertsGets++;
+              if (inFlightUserAlertsGets > peakUserAlertsGets) peakUserAlertsGets = inFlightUserAlertsGets;
+            }
+            inFlightUserPhaseGets++;
+            if (inFlightUserPhaseGets > peakUserPhaseGets) peakUserPhaseGets = inFlightUserPhaseGets;
+            try {
+              await new Promise((r) => setTimeout(r, 2));
+              return await baseStorage.get(key, type);
+            } finally {
+              inFlightUserPhaseGets--;
+              if (isUserAlertsKey) inFlightUserAlertsGets--;
+            }
+          }
+          return baseStorage.get(key, type);
+        },
+        put: (key, value, options) => baseStorage.put(key, value, options),
+        delete: (key) => baseStorage.delete(key),
+        list: (options) => baseStorage.list(options)
+      };
+
+      const enqueuedBatches = [];
+      const env = {
+        HAZARD_STORAGE: instrumentedStorage,
+        DISPATCH_QUEUE: {
+          async sendBatch(batch) {
+            enqueuedBatches.push(batch);
+          }
+        },
+        ...(envConcurrency ? { DISPATCH_USER_CONCURRENCY: envConcurrency } : {})
+      };
+
+      await worker.scheduled({}, env, {});
+
+      assert.equal(userGetCount, userCount, `Expected ${userCount} USER:* reads`);
+      assert.equal(userAlertsGetCount, userCount, `Expected ${userCount} USER_ALERTS:* reads`);
+      assert.ok(
+        peakUserPhaseGets > 1 && peakUserPhaseGets <= expectedCap,
+        `For ${userCount} users (cap=${expectedCap}), expected 1 < peakUserPhaseGets <= ${expectedCap}, got ${peakUserPhaseGets}`
+      );
+      assert.ok(
+        peakUserAlertsGets <= expectedCap,
+        `For ${userCount} users (cap=${expectedCap}), expected peakUserAlertsGets <= ${expectedCap}, got ${peakUserAlertsGets}`
+      );
+      const totalEnqueued = enqueuedBatches.reduce((sum, b) => sum + b.length, 0);
+      assert.equal(totalEnqueued, userCount, `All ${userCount} approved users should be enqueued`);
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Cron Fallback & Isolation: scheduled() preserves legacy user.prefs fallback and isolates per-user KV read failures", async () => {
+  const baseStorage = new MemoryStorageAdapter();
+  const usersRegistry = {
+    u_legacy: { uid: "u_legacy", email: "legacy@test.com", role: "user", status: "approved" },
+    u_fail_user: {
+      uid: "u_fail_user",
+      email: "fail-user@test.com",
+      role: "user",
+      status: "approved",
+      prefs: createDisabledFeedsConfigForCronKvTest()
+    },
+    u_fail_alerts: { uid: "u_fail_alerts", email: "fail-alerts@test.com", role: "user", status: "approved" }
+  };
+
+  // u_legacy has NWS enabled only via hydrated USER:u_legacy.prefs (no USER_ALERTS:u_legacy key)
+  await baseStorage.put(
+    "USER:u_legacy",
+    JSON.stringify({
+      uid: "u_legacy",
+      email: "legacy@test.com",
+      role: "user",
+      status: "approved",
+      prefs: createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } })
+    })
+  );
+  await baseStorage.put(
+    "USER:u_fail_alerts",
+    JSON.stringify({
+      uid: "u_fail_alerts",
+      email: "fail-alerts@test.com",
+      role: "user",
+      status: "approved",
+      prefs: createDisabledFeedsConfigForCronKvTest()
+    })
+  );
+  await baseStorage.put("USER_ALERTS:u_fail_user", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+
+  await baseStorage.put("USERS_REGISTRY", JSON.stringify(usersRegistry));
+  await baseStorage.put("CONFIG", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+  await baseStorage.put(
+    "SYSTEM_FEEDS",
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_legacy",
+        name: "Legacy Facility",
+        state: "SC",
+        zone: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: "u_legacy"
+      }
+    ])
+  );
+  await baseStorage.put("GROUPS", JSON.stringify([]));
+
+  const failingStorage = {
+    async get(key, type) {
+      if (key === "USER:u_fail_user") {
+        throw new Error("Simulated KV read failure on USER:u_fail_user");
+      }
+      if (key === "USER_ALERTS:u_fail_alerts") {
+        throw new Error("Simulated KV read failure on USER_ALERTS:u_fail_alerts");
+      }
+      return baseStorage.get(key, type);
+    },
+    put: (key, value, options) => baseStorage.put(key, value, options),
+    delete: (key) => baseStorage.delete(key),
+    list: (options) => baseStorage.list(options)
+  };
+
+  let nwsFetched = false;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.weather.gov")) {
+      nwsFetched = true;
+      return createMockNwsAlertResponseForCronKvTest("urn:oid:2.49.0.1.840.0.LEGACY_FALLBACK");
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const enqueuedUids = [];
+  const env = {
+    HAZARD_STORAGE: failingStorage,
+    DISPATCH_QUEUE: {
+      async sendBatch(batch) {
+        for (const msg of batch) enqueuedUids.push(msg.body.uid);
+      }
+    }
+  };
+
+  try {
+    await worker.scheduled({}, env, {});
+
+    assert.equal(nwsFetched, true, "Hydrated user.prefs fallback must enable NWS ingestion when USER_ALERTS is absent");
+    assert.deepEqual(
+      enqueuedUids.sort(),
+      ["u_fail_alerts", "u_fail_user", "u_legacy"],
+      "Per-user KV read failures must be isolated without aborting the cron cycle"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Dispatch State Parallelism: queue() loads USER_DISPATCH_STATE concurrently with USER_ALERTS and USER_CONTACTS", async () => {
+  const baseStorage = new MemoryStorageAdapter();
+  const uid = "u_queue_par";
+  const email = "queue-par@test.com";
+
+  await baseStorage.put("USERS_REGISTRY", JSON.stringify({ [uid]: { uid, email, role: "user", status: "approved" } }));
+  await baseStorage.put(`USER:${uid}`, JSON.stringify({ uid, email, role: "user", status: "approved" }));
+  await baseStorage.put(
+    `USER_ALERTS:${uid}`,
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    `USER_CONTACTS:${uid}`,
+    JSON.stringify({
+      email: { enabled: true, to: email }
+    })
+  );
+  await baseStorage.put(
+    "CONFIG",
+    JSON.stringify({
+      ...createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }),
+      channels: { email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" } }
+    })
+  );
+  await baseStorage.put(
+    "SYSTEM_FEEDS",
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    "SYSTEM_DISPATCHERS",
+    JSON.stringify({
+      email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" }
+    })
+  );
+  await baseStorage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_q0",
+        name: "Queue Facility",
+        state: "SC",
+        zone: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: uid
+      }
+    ])
+  );
+  await baseStorage.put("GROUPS", JSON.stringify([]));
+  const snapshotKey = "DISPATCH_SNAPSHOT:test_par";
+  await baseStorage.put(
+    snapshotKey,
+    JSON.stringify({
+      now: Date.now(),
+      activeAlerts: [
+        {
+          id: "nws:par_01",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning",
+          sourceFeed: "nws",
+          affectedFacilityIds: ["fac_q0"],
+          expires: new Date(Date.now() + 3600000).toISOString()
+        }
+      ],
+      prevAlerts: []
+    })
+  );
+
+  const trackedKeys = new Set([`USER_ALERTS:${uid}`, `USER_CONTACTS:${uid}`, `USER_DISPATCH_STATE:${uid}`]);
+  const timings = new Map();
+
+  const instrumentedStorage = {
+    async get(key, type) {
+      if (trackedKeys.has(key)) {
+        const start = performance.now();
+        await new Promise((r) => setTimeout(r, 20));
+        const val = await baseStorage.get(key, type);
+        const end = performance.now();
+        timings.set(key, { start, end });
+        return val;
+      }
+      return baseStorage.get(key, type);
+    },
+    put: (key, value, options) => baseStorage.put(key, value, options),
+    delete: (key) => baseStorage.delete(key),
+    list: (options) => baseStorage.list(options)
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.resend.com")) {
+      return new Response(JSON.stringify({ id: "email_par_ok" }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const acked = [];
+  const retried = [];
+  try {
+    await worker.queue(
+      {
+        queue: "region-alerts-dispatch",
+        messages: [
+          {
+            id: "msg_par_1",
+            body: { uid, snapshotKey, enqueuedAt: Date.now() },
+            ack: () => acked.push(uid),
+            retry: () => retried.push(uid)
+          }
+        ]
+      },
+      { HAZARD_STORAGE: instrumentedStorage, APP_URL: "https://alerts.local" },
+      {}
+    );
+
+    assert.deepEqual(acked, [uid], "Queue message should be acked");
+    assert.equal(retried.length, 0, "Queue message should not be retried");
+
+    const alertsTiming = timings.get(`USER_ALERTS:${uid}`);
+    const contactsTiming = timings.get(`USER_CONTACTS:${uid}`);
+    const stateTiming = timings.get(`USER_DISPATCH_STATE:${uid}`);
+    assert.ok(alertsTiming, "USER_ALERTS should have been read");
+    assert.ok(contactsTiming, "USER_CONTACTS should have been read");
+    assert.ok(stateTiming, "USER_DISPATCH_STATE should have been read");
+
+    assert.ok(
+      stateTiming.start < alertsTiming.end,
+      `USER_DISPATCH_STATE (start=${stateTiming.start.toFixed(2)}ms) must start before USER_ALERTS resolves (end=${alertsTiming.end.toFixed(2)}ms)`
+    );
+    assert.ok(
+      stateTiming.start < contactsTiming.end,
+      `USER_DISPATCH_STATE (start=${stateTiming.start.toFixed(2)}ms) must start before USER_CONTACTS resolves (end=${contactsTiming.end.toFixed(2)}ms)`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Dispatch State Parallelism: inline scheduled() loads USER_DISPATCH_STATE concurrently with USER_CONTACTS", async () => {
+  const baseStorage = new MemoryStorageAdapter();
+  const uid = "u_inline_par";
+  const email = "inline-par@test.com";
+
+  await baseStorage.put("USERS_REGISTRY", JSON.stringify({ [uid]: { uid, email, role: "user", status: "approved" } }));
+  await baseStorage.put(`USER:${uid}`, JSON.stringify({ uid, email, role: "user", status: "approved" }));
+  await baseStorage.put(
+    `USER_ALERTS:${uid}`,
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    `USER_CONTACTS:${uid}`,
+    JSON.stringify({
+      email: { enabled: true, to: email }
+    })
+  );
+  await baseStorage.put(
+    "CONFIG",
+    JSON.stringify({
+      ...createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }),
+      channels: { email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" } }
+    })
+  );
+  await baseStorage.put(
+    "SYSTEM_FEEDS",
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    "SYSTEM_DISPATCHERS",
+    JSON.stringify({
+      email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" }
+    })
+  );
+  await baseStorage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_in0",
+        name: "Inline Facility",
+        state: "SC",
+        zone: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: uid
+      }
+    ])
+  );
+  await baseStorage.put("GROUPS", JSON.stringify([]));
+
+  const trackedKeys = new Set([`USER_CONTACTS:${uid}`, `USER_DISPATCH_STATE:${uid}`]);
+  const timings = new Map();
+
+  const instrumentedStorage = {
+    async get(key, type) {
+      if (trackedKeys.has(key)) {
+        const start = performance.now();
+        await new Promise((r) => setTimeout(r, 20));
+        const val = await baseStorage.get(key, type);
+        const end = performance.now();
+        timings.set(key, { start, end });
+        return val;
+      }
+      return baseStorage.get(key, type);
+    },
+    put: (key, value, options) => baseStorage.put(key, value, options),
+    delete: (key) => baseStorage.delete(key),
+    list: (options) => baseStorage.list(options)
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return createMockNwsAlertResponseForCronKvTest("urn:oid:2.49.0.1.840.0.INLINE_PAR");
+    }
+    if (u.includes("api.resend.com")) {
+      return new Response(JSON.stringify({ id: "email_inline_par_ok" }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  try {
+    await worker.scheduled({}, { HAZARD_STORAGE: instrumentedStorage, APP_URL: "https://alerts.local" }, {});
+
+    const contactsTiming = timings.get(`USER_CONTACTS:${uid}`);
+    const stateTiming = timings.get(`USER_DISPATCH_STATE:${uid}`);
+    assert.ok(contactsTiming, "USER_CONTACTS should have been read");
+    assert.ok(stateTiming, "USER_DISPATCH_STATE should have been read");
+    assert.ok(
+      stateTiming.start < contactsTiming.end,
+      `USER_DISPATCH_STATE (start=${stateTiming.start.toFixed(2)}ms) must start before USER_CONTACTS resolves (end=${contactsTiming.end.toFixed(2)}ms)`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
