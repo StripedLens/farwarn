@@ -846,7 +846,7 @@ test("Standalone server: negotiates gzip and br compression on GET /api/alerts, 
         HOST: "127.0.0.1",
         DATA_DIR: dataDir,
         SQLITE_PATH: path.join(dataDir, "test.db"),
-        ADMIN_API_KEY: "compress_test_key_123456"
+        ADMIN_API_KEY: "test_admin_key_123456"
       },
       startCron: false
     });
@@ -883,7 +883,7 @@ test("Standalone server: negotiates gzip and br compression on GET /api/alerts, 
     );
 
     const { port } = handle.server.address();
-    const authHeaders = { "X-Admin-Key": "compress_test_key_123456" };
+    const authHeaders = { "X-Admin-Key": "test_admin_key_123456" };
 
     // 1. Uncompressed request (no Accept-Encoding) returns raw JSON
     const plainRes = await sendRawHttpBufferRequest({
