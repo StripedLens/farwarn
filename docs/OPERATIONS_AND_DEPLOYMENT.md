@@ -363,6 +363,6 @@ Temporary browser recordings (`.mp4`, `.webp`) and screenshots (`.png`) generate
   * Runs on every `pull_request`, `push` to `main`, and manual `workflow_dispatch` with full git history (`fetch-depth: 0`).
   * Downloads and SHA-256-verifies pinned **Gitleaks `v8.30.1`** and executes `gitleaks git --config .gitleaks.toml --redact --verbose --no-banner` using [`.gitleaks.toml`](../.gitleaks.toml), followed by `npm run lint:secrets` (`scripts/scan-secrets.mjs`).
 * **Dependabot Automated Updates ([`.github/dependabot.yml`](../.github/dependabot.yml))**:
-  * Schedules **weekly** grouped minor and patch dependency updates for `github-actions` (`github-actions-minor-and-patch`) and `docker` (`docker-minor-and-patch`).
+  * Schedules **weekly** grouped minor and patch dependency updates for `github-actions` (`github-actions-minor-and-patch`), `docker` (`docker-minor-and-patch`), `npm` (`npm-minor-and-patch`), `pub` (`pub-minor-and-patch`), and `gradle` (`gradle-minor-and-patch`).
 * **CODEOWNERS Guardrail Protection ([`.github/CODEOWNERS`](../.github/CODEOWNERS))**:
   * Requires `@theamazingaustin` review on changes to `/.github/CODEOWNERS`, `/.github/rulesets/`, `/.github/workflows/`, `/.github/dependabot.yml`, `/.gitleaks.toml`, `/.husky/`, `/.gitignore`, `/.dockerignore`, `/scripts/verify.mjs`, and `/scripts/scan-secrets.mjs` (enforced on `main` when branch protection requires code owner reviews).
