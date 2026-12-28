@@ -1601,3 +1601,609 @@ test("worker.scheduled: partial cancellation dispatches CANCELLED EARLY for cont
     globalThis.fetch = origFetch;
   }
 });
+
+test("evaluateAlertLifecycle: treats status === 'resolved' as a closed episode for facility-scoped and basin-wide alerts", () => {
+  const resolvedFacilityRecord = {
+    firstSentAt: BASE_NOW - 2 * 3600 * 1000,
+    lastSentAt: BASE_NOW - 30 * 60 * 1000,
+    resolvedAt: BASE_NOW - 30 * 60 * 1000,
+    status: "resolved",
+    resolutionType: "expired",
+    notifiedFacilityIds: ["FAC-1"]
+  };
+  const facilityRes = evaluateAlertLifecycle({
+    alert: {
+      id: "airnow:pm2_5:34.950:-81.930",
+      source: "airnow",
+      event: "High AQI: PM2.5 (165 - Unhealthy)",
+      affectedFacilityIds: ["FAC-1"]
+    },
+    record: resolvedFacilityRecord,
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+  assert.equal(facilityRes.dispatchItems.length, 1);
+  assert.equal(facilityRes.dispatchItems[0].dispatchType, "new");
+  assert.equal(facilityRes.dispatchItems[0].record, null);
+  assert.deepEqual(facilityRes.dispatchItems[0].affectedIds, ["FAC-1"]);
+  assert.deepEqual(facilityRes.dispatchItems[0].newlyAffectedIds, ["FAC-1"]);
+  assert.equal(facilityRes.endedAlerts.length, 0);
+  assert.equal(facilityRes.recordMutation, null);
+
+  const resolvedBasinRecord = {
+    firstSentAt: BASE_NOW - 5 * 3600 * 1000,
+    lastSentAt: BASE_NOW - 60 * 60 * 1000,
+    resolvedAt: BASE_NOW - 60 * 60 * 1000,
+    status: "resolved",
+    resolutionType: "expired",
+    notifiedFacilityIds: []
+  };
+  const basinRes = evaluateAlertLifecycle({
+    alert: {
+      id: "swpc:WARK07",
+      source: "swpc",
+      event: "Space Weather Warning: Geomagnetic Storm (G3)",
+      isBasinWide: true,
+      affectedFacilityIds: []
+    },
+    record: resolvedBasinRecord,
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+  assert.equal(basinRes.dispatchItems.length, 1);
+  assert.equal(basinRes.dispatchItems[0].dispatchType, "new");
+  assert.equal(basinRes.dispatchItems[0].record, null);
+  assert.deepEqual(basinRes.dispatchItems[0].affectedIds, []);
+  assert.equal(basinRes.endedAlerts.length, 0);
+  assert.equal(basinRes.recordMutation, null);
+});
+
+test("evaluateAlertLifecycle: partial re-entry of a resolved multi-facility alert dispatches new for re-entered facility with zero spurious partial cancellations", () => {
+  const resolvedRecord = {
+    firstSentAt: BASE_NOW - 2 * 3600 * 1000,
+    lastSentAt: BASE_NOW - 30 * 60 * 1000,
+    resolvedAt: BASE_NOW - 30 * 60 * 1000,
+    status: "resolved",
+    resolutionType: "cancelled",
+    notifiedFacilityIds: ["FAC-1", "FAC-2"]
+  };
+  const returningAlert = {
+    id: "nws:KGSP:SV:W:0202",
+    source: "nws",
+    event: "Severe Thunderstorm Warning",
+    expires: BASE_EXPIRES,
+    affectedFacilityIds: ["FAC-1"]
+  };
+
+  const result = evaluateAlertLifecycle({
+    alert: returningAlert,
+    record: resolvedRecord,
+    scopeConfig: {},
+    scopeActiveHazardsByFac: new Map(),
+    now: BASE_NOW
+  });
+
+  assert.equal(result.dispatchItems.length, 1);
+  assert.equal(result.dispatchItems[0].dispatchType, "new");
+  assert.equal(result.dispatchItems[0].record, null);
+  assert.deepEqual(result.dispatchItems[0].affectedIds, ["FAC-1"]);
+  assert.deepEqual(result.dispatchItems[0].newlyAffectedIds, ["FAC-1"]);
+  assert.deepEqual(result.endedAlerts, [], "Partial re-entry of resolved alert must emit zero spurious cancellations");
+  assert.equal(result.recordMutation, null);
+});
+
+test("worker.scheduled: recurring SWPC WARK07 after All-Clear dispatches fresh alert and resets active record state", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: true },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      quietHours: { enabled: false },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+  );
+
+  const issueStr = () => new Date(Date.now() - 5 * 60 * 1000).toISOString().replace("T", " ").slice(0, 19);
+  const swpcStormPayload = () => [
+    {
+      product_id: "WARK07",
+      issue_datetime: issueStr(),
+      message: "WARNING: Geomagnetic K-index of 7 expected (G3 - Strong Geomagnetic Storm)"
+    }
+  ];
+
+  let swpcResponse = swpcStormPayload();
+  const sentTelegramMessages = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("swpc.noaa.gov")) {
+      return new Response(JSON.stringify(swpcResponse), { status: 200 });
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    // Poll 1: Initial SWPC WARK07 storm alert
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegramMessages.length, 1);
+    assert.match(sentTelegramMessages[0].text, /HAZARD ALERT.*Space Weather WARNING/i);
+    const rec1 = await storage.get("ALERT_RECORD:swpc:WARK07", "json");
+    assert.equal(rec1.status, "active");
+    assert.equal(rec1.resolvedAt, null);
+    assert.equal(rec1.resolutionType, null);
+
+    // Poll 2: Storm ages out -> All-Clear dispatched and status: "resolved" persisted
+    sentTelegramMessages.length = 0;
+    swpcResponse = [];
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegramMessages.length, 1);
+    assert.match(sentTelegramMessages[0].text, /\[CANCELLED EARLY\]|\[ALL-CLEAR\]/);
+    const rec2 = await storage.get("ALERT_RECORD:swpc:WARK07", "json");
+    assert.equal(rec2.status, "resolved");
+    assert.ok(typeof rec2.resolvedAt === "number" && rec2.resolvedAt > 0);
+
+    // Poll 3: Recurring SWPC WARK07 arrives -> must dispatch fresh alert and reset active record
+    sentTelegramMessages.length = 0;
+    swpcResponse = swpcStormPayload();
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegramMessages.length, 1, "Recurring SWPC WARK07 after All-Clear must dispatch fresh alert");
+    assert.match(sentTelegramMessages[0].text, /HAZARD ALERT.*Space Weather WARNING/i);
+    const rec3 = await storage.get("ALERT_RECORD:swpc:WARK07", "json");
+    assert.equal(rec3.status, "active");
+    assert.equal(rec3.resolvedAt, null);
+    assert.equal(rec3.resolutionType, null);
+    assert.ok(rec3.firstSentAt >= rec2.resolvedAt, "Reopened episode must record a fresh firstSentAt");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All-Clear dispatch fresh notifications", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: true, minAqi: 150, intervalMinutes: 1 },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: true, intervalMinutes: 1, localNewsRssEnabled: true }
+      },
+      gdelt: {
+        localNewsRssEnabled: true,
+        rssMaxAgeMinutes: 180
+      },
+      notificationRules: {
+        "airnow:High AQI: PM2.5 (185 - Unhealthy)": { ended: true }
+      },
+      quietHours: { enabled: false },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "FAC-1",
+        name: "Spartanburg Plant",
+        city: "Spartanburg",
+        county: "Spartanburg",
+        state: "SC",
+        lat: 34.95,
+        lon: -81.93
+      }
+    ])
+  );
+
+  let airnowActive = true;
+  let gdeltActive = true;
+  const sentTelegramMessages = [];
+  const pubDateRfc = new Date(Date.now() - 10 * 60 * 1000).toUTCString();
+  const gdeltRssXml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <item>
+    <title>Mandatory evacuation ordered in Spartanburg after chemical plant fire - Local News</title>
+    <link>https://example.com/spartanburg-evac</link>
+    <pubDate>${pubDateRfc}</pubDate>
+    <source>Local News</source>
+  </item>
+</channel></rss>`;
+
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("airnowapi.org")) {
+      const payload = airnowActive
+        ? [
+            {
+              ParameterName: "PM2.5",
+              AQI: 185,
+              Category: { Name: "Unhealthy" },
+              DateObserved: "2026-12-27",
+              HourObserved: 12
+            }
+          ]
+        : [];
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }
+    if (u.includes("news.google.com/rss")) {
+      return new Response(
+        gdeltActive ? gdeltRssXml : '<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>',
+        {
+          status: 200,
+          headers: { "Content-Type": "application/xml" }
+        }
+      );
+    }
+    if (u.includes("api.gdeltproject.org")) {
+      return new Response(JSON.stringify({ articles: [] }), { status: 200 });
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = {
+    HAZARD_STORAGE: storage,
+    AIRNOW_API_KEY: "mock-airnow-key",
+    TELEGRAM_BOT_TOKEN: "mock-token",
+    TELEGRAM_CHAT_ID: "mock-chat"
+  };
+
+  try {
+    // Poll 1: Initial AirNow + GDELT alerts
+    await worker.scheduled({}, env, {});
+    const poll1Text = sentTelegramMessages.map((m) => m.text).join("\n");
+    assert.match(poll1Text, /High AQI: PM2\.5/);
+    assert.match(poll1Text, /Spartanburg/);
+
+    // Poll 2: Both alerts clear -> All-Clear dispatched and records marked resolved
+    sentTelegramMessages.length = 0;
+    airnowActive = false;
+    gdeltActive = false;
+    await worker.scheduled({}, env, {});
+    const poll2Text = sentTelegramMessages.map((m) => m.text).join("\n");
+    assert.match(poll2Text, /\[CANCELLED EARLY\]|\[ALL-CLEAR\]/);
+    const stateAfterClear = await storage.get("HAZARD_DISPATCH_STATE", "json");
+    const resolvedEntries = Object.values(stateAfterClear?.dispatchRecords || {}).filter(
+      (r) => r.status === "resolved"
+    );
+    assert.ok(resolvedEntries.length >= 2, "Both AirNow and GDELT records must be marked resolved after All-Clear");
+
+    // Poll 3: Same-day AirNow and GDELT alerts recur -> both must dispatch fresh alerts
+    sentTelegramMessages.length = 0;
+    airnowActive = true;
+    gdeltActive = true;
+    await worker.scheduled({}, env, {});
+    const poll3Text = sentTelegramMessages.map((m) => m.text).join("\n");
+    assert.match(
+      poll3Text,
+      /HAZARD ALERT.*High AQI: PM2\.5/,
+      "Recurring AirNow AQI alert must dispatch after All-Clear"
+    );
+    assert.match(
+      poll3Text,
+      /HAZARD ALERT.*Spartanburg/,
+      "Recurring same-day GDELT alert must dispatch after All-Clear"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.scheduled: partial polygon re-entry after All-Clear dispatches new alert only for re-entered facility and skips resolved fallback keys", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      },
+      quietHours: { enabled: false }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      { id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 },
+      { id: "FAC-2", name: "Plant Beta", state: "SC", zoneUgc: "SCZ008", lat: 34.85, lon: -82.39 }
+    ])
+  );
+
+  const nowMs = Date.now();
+  const activeExp = new Date(nowMs + 60 * 60 * 1000).toISOString();
+  const formatVtecTime = (ms) => {
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${String(d.getUTCFullYear()).slice(-2)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}Z`;
+  };
+  const vtecWindow = `${formatVtecTime(nowMs - 10 * 60 * 1000)}-${formatVtecTime(nowMs + 60 * 60 * 1000)}`;
+
+  // Seed a resolved multi-facility record and a resolved referenced bulletin record
+  const resolvedMultiRecord = {
+    firstSentAt: nowMs - 2 * 3600 * 1000,
+    lastSentAt: nowMs - 30 * 60 * 1000,
+    resolvedAt: nowMs - 30 * 60 * 1000,
+    status: "resolved",
+    resolutionType: "cancelled",
+    notifiedFacilityIds: ["FAC-1", "FAC-2"]
+  };
+  await storage.put("ALERT_RECORD:nws:KGSP:SV:W:0303", JSON.stringify(resolvedMultiRecord));
+  await storage.put(
+    "HAZARD_DISPATCH_STATE",
+    JSON.stringify({
+      feedState: {},
+      dispatchRecords: {
+        "nws:KGSP:SV:W:0303": resolvedMultiRecord,
+        "urn:oid:2.49.0.1.840.0.PREV_RESOLVED": {
+          firstSentAt: nowMs - 3 * 3600 * 1000,
+          lastSentAt: nowMs - 45 * 60 * 1000,
+          resolvedAt: nowMs - 45 * 60 * 1000,
+          status: "resolved",
+          resolutionType: "expired",
+          notifiedFacilityIds: ["FAC-2"]
+        }
+      },
+      userDispatchRecords: {},
+      lastUpdated: nowMs - 30 * 60 * 1000
+    })
+  );
+
+  const sentTelegramMessages = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return new Response(
+        JSON.stringify({
+          features: [
+            {
+              id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.SVR_REENTRY",
+              properties: {
+                id: "urn:oid:2.49.0.1.840.0.SVR_REENTRY",
+                event: "Severe Thunderstorm Warning",
+                severity: "Severe",
+                headline: "Severe Thunderstorm Warning re-entering SCZ007",
+                expires: activeExp,
+                geocode: { UGC: ["SCZ007"] },
+                parameters: { VTEC: [`/O.NEW.KGSP.SV.W.0303.${vtecWindow}/`] }
+              }
+            },
+            {
+              id: "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.NEW_REFERENCING_RESOLVED",
+              properties: {
+                id: "urn:oid:2.49.0.1.840.0.NEW_REFERENCING_RESOLVED",
+                event: "Flash Flood Warning",
+                severity: "Severe",
+                headline: "Flash Flood Warning referencing prior resolved bulletin",
+                expires: activeExp,
+                geocode: { UGC: ["SCZ008"] },
+                references: [{ identifier: "urn:oid:2.49.0.1.840.0.PREV_RESOLVED" }],
+                parameters: { VTEC: [`/O.NEW.KGSP.FF.W.0404.${vtecWindow}/`] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    await worker.scheduled({}, env, {});
+
+    const fullText = sentTelegramMessages.map((m) => m.text).join("\n");
+    assert.match(
+      fullText,
+      /HAZARD ALERT.*Severe Thunderstorm Warning/,
+      "Re-entering warning must dispatch as new alert"
+    );
+    assert.match(fullText, /Plant Alpha/, "Re-entering warning must include Plant Alpha");
+    assert.doesNotMatch(
+      fullText,
+      /\[CANCELLED EARLY\]/,
+      "Partial re-entry must NOT emit spurious partial cancellation"
+    );
+    assert.match(
+      fullText,
+      /HAZARD ALERT.*Flash Flood Warning/,
+      "New alert referencing a resolved record via referencedIds must not be suppressed"
+    );
+
+    const reopenedRec = await storage.get("ALERT_RECORD:nws:KGSP:SV:W:0303", "json");
+    assert.equal(reopenedRec.status, "active");
+    assert.equal(reopenedRec.resolvedAt, null);
+    assert.equal(reopenedRec.resolutionType, null);
+    assert.deepEqual(
+      reopenedRec.notifiedFacilityIds,
+      ["FAC-1"],
+      "Reopened record must only track currently affected facilities"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.queue: scopeFilterAlerts excludes resolved basin-wide records from multi-tenant All-Clear detection", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+  );
+  await storage.put(
+    "USERS_REGISTRY",
+    JSON.stringify([
+      {
+        uid: "u_swpc",
+        email: "ops@example.com",
+        role: "admin",
+        status: "approved",
+        prefs: { notifyOnAlertEnded: true }
+      }
+    ])
+  );
+  await storage.put(
+    "USER_CONTACTS:u_swpc",
+    JSON.stringify({
+      telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+    })
+  );
+  await storage.put(
+    "USER_DISPATCH_STATE:u_swpc",
+    JSON.stringify({
+      records: {
+        "swpc:WARK07": {
+          firstSentAt: now - 3 * 3600 * 1000,
+          lastSentAt: now - 30 * 60 * 1000,
+          resolvedAt: now - 30 * 60 * 1000,
+          status: "resolved",
+          resolutionType: "expired",
+          notifiedFacilityIds: []
+        }
+      },
+      lastUpdated: now - 30 * 60 * 1000
+    })
+  );
+
+  const snapshotKey = "DISPATCH_SNAPSHOT:snap_resolved_basin";
+  await storage.put(
+    snapshotKey,
+    JSON.stringify({
+      snapshotId: "snap_resolved_basin",
+      now,
+      activeAlerts: [],
+      prevAlerts: [
+        {
+          id: "swpc:WARK07",
+          source: "swpc",
+          event: "Space Weather Warning: Geomagnetic Storm (G3)",
+          severity: "Severe",
+          isBasinWide: true,
+          affectedFacilityIds: []
+        }
+      ]
+    })
+  );
+
+  const sentTelegramMessages = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes("api.telegram.org")) {
+      sentTelegramMessages.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegramMessages.length } }), {
+        status: 200
+      });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  let acked = false;
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    await worker.queue(
+      {
+        messages: [
+          {
+            body: { uid: "u_swpc", snapshotKey, snapshotId: "snap_resolved_basin", enqueuedAt: now },
+            ack: () => {
+              acked = true;
+            },
+            retry: () => {
+              throw new Error("Unexpected retry");
+            }
+          }
+        ]
+      },
+      env,
+      {}
+    );
+
+    assert.equal(acked, true);
+    assert.equal(
+      sentTelegramMessages.length,
+      0,
+      "Already-resolved basin-wide record must not trigger duplicate All-Clear in multi-tenant scopeFilterAlerts"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

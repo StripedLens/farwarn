@@ -27404,3 +27404,103 @@ test("OpenFEMA: an unknown county gets one separately labelled notice", async ()
     [["fema:dec:4898", ["known", "blank"]]]
   );
 });
+
+test("worker.scheduled (single-tenant): prunes stale (>24h) dispatchRecords from HAZARD_DISPATCH_STATE while retaining recent and unexpired records", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+  );
+  await storage.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      alerts: [],
+      tropicalStorms: [],
+      feedStatus: { feeds: {} },
+      recentResolutions: [],
+      lastUpdated: now - 60 * 1000
+    })
+  );
+  await storage.put(
+    "HAZARD_DISPATCH_STATE",
+    JSON.stringify({
+      feedState: {},
+      dispatchRecords: {
+        "stale-resolved": {
+          firstSentAt: now - 30 * 3600 * 1000,
+          lastSentAt: now - 25 * 3600 * 1000,
+          resolvedAt: now - 25 * 3600 * 1000,
+          status: "resolved",
+          resolutionType: "expired",
+          notifiedFacilityIds: ["FAC-1"]
+        },
+        "stale-expired": {
+          firstSentAt: now - 30 * 3600 * 1000,
+          lastSentAt: now - 25 * 3600 * 1000,
+          expiresAt: new Date(now - 2 * 3600 * 1000).toISOString(),
+          status: "active",
+          notifiedFacilityIds: ["FAC-1"]
+        },
+        "fresh-resolved": {
+          firstSentAt: now - 4 * 3600 * 1000,
+          lastSentAt: now - 2 * 3600 * 1000,
+          resolvedAt: now - 2 * 3600 * 1000,
+          status: "resolved",
+          resolutionType: "expired",
+          notifiedFacilityIds: ["FAC-1"]
+        },
+        "old-but-unexpired": {
+          firstSentAt: now - 30 * 3600 * 1000,
+          lastSentAt: now - 25 * 3600 * 1000,
+          expiresAt: new Date(now + 2 * 3600 * 1000).toISOString(),
+          status: "active",
+          notifiedFacilityIds: ["FAC-1"]
+        }
+      },
+      userDispatchRecords: {},
+      lastUpdated: now - 60 * 1000
+    })
+  );
+
+  globalThis.fetch = async () => new Response("{}", { status: 200 });
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    await worker.scheduled({}, env, {});
+
+    const updatedState = await storage.get("HAZARD_DISPATCH_STATE", "json");
+    const keys = Object.keys(updatedState?.dispatchRecords || {}).sort();
+    assert.deepEqual(
+      keys,
+      ["fresh-resolved", "old-but-unexpired"],
+      "Single-tenant worker.scheduled must prune >24h stale/expired records while retaining fresh and unexpired records"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

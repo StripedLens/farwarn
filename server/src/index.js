@@ -727,6 +727,20 @@ async function enqueueUserDispatchJobs(dispatchQueue, approvedUsers, { snapshotK
   return messages.length;
 }
 
+function pruneDispatchRecords(records, now) {
+  const pruned = {};
+  for (const [k, rec] of Object.entries(records || {})) {
+    if (!rec || typeof rec !== "object") continue;
+    const parsedExp = rec.expiresAt ? new Date(rec.expiresAt).getTime() : 0;
+    const expTs = Number.isFinite(parsedExp) ? parsedExp : 0;
+    const staleAge = now - (rec.lastSentAt || rec.firstSentAt || now);
+    if (staleAge < 24 * 3600 * 1000 || expTs > now - 3600 * 1000) {
+      pruned[k] = rec;
+    }
+  }
+  return pruned;
+}
+
 async function runScopeLifecycleAndDispatch({
   env,
   storage,
@@ -765,8 +779,8 @@ async function runScopeLifecycleAndDispatch({
         ...(Array.isArray(alert.referencedIds) ? alert.referencedIds : [])
       ].filter(Boolean);
       for (const k of potentialKeys) {
-        if (recordsMap[k]) break;
-        missingKeysToPrefetch.add(k);
+        if (recordsMap[k] && recordsMap[k].status !== "resolved") break;
+        if (!recordsMap[k]) missingKeysToPrefetch.add(k);
       }
     }
 
@@ -806,7 +820,7 @@ async function runScopeLifecycleAndDispatch({
       ].filter(Boolean);
       for (const k of potentialKeys) {
         const rec = recordsMap[k] || (persistRecordsToKv ? (prefetchedRecords.get(k) ?? null) : null);
-        if (rec) {
+        if (rec && rec.status !== "resolved") {
           record = rec;
           break;
         }
@@ -920,6 +934,9 @@ async function runScopeLifecycleAndDispatch({
       firstSentAt: record?.firstSentAt || now,
       lastSentAt: now,
       expiresAt: alert.expires || record?.expiresAt || null,
+      status: "active",
+      resolvedAt: null,
+      resolutionType: null,
       notifiedFacilityIds: allNotified,
       tornadoClassification: currentTorClass,
       prob48h: alert.prob48h !== undefined ? alert.prob48h : (record?.prob48h ?? null),
@@ -1241,7 +1258,7 @@ async function processUserDispatch({
     const out = [];
     for (const a of list || []) {
       if (a.isDisturbance || a.isGlobal || a.isBasinWide) {
-        if (filterByPreviousRecords && !userRecords[a.id]) continue;
+        if (filterByPreviousRecords && (!userRecords[a.id] || userRecords[a.id].status === "resolved")) continue;
         const matched = (a.affectedFacilityIds || []).filter((fid) => userFacSet.has(fid));
         const scoped = { ...a, affectedFacilityIds: matched };
         if (Array.isArray(a.affectedFacilities)) {
@@ -1295,14 +1312,7 @@ async function processUserDispatch({
   }
 
   // Prune records expired >24h to keep per-user dispatch state compact
-  const pruned = {};
-  for (const [k, rec] of Object.entries(userRecords)) {
-    const expTs = rec.expiresAt ? new Date(rec.expiresAt).getTime() : 0;
-    const staleAge = now - (rec.lastSentAt || rec.firstSentAt || now);
-    if (staleAge < 24 * 3600 * 1000 || expTs > now - 3600 * 1000) {
-      pruned[k] = rec;
-    }
-  }
+  const pruned = pruneDispatchRecords(userRecords, now);
 
   const recordsChanged = JSON.stringify(pruned) !== initialRecordsSnapshot;
   const wroteState = migratedFromLegacy || userRes.didDispatch || recordsChanged;
@@ -5820,6 +5830,12 @@ export default {
           } else {
             throw err;
           }
+        }
+
+        const beforePruneCount = Object.keys(dispatchStatePayload.dispatchRecords).length;
+        dispatchStatePayload.dispatchRecords = pruneDispatchRecords(dispatchStatePayload.dispatchRecords, now);
+        if (Object.keys(dispatchStatePayload.dispatchRecords).length !== beforePruneCount) {
+          dispatchRecordsChanged = true;
         }
 
         if (!currentDispatchState || hasLegacyDispatchFields || feedStateChanged || dispatchRecordsChanged) {

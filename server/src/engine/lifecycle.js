@@ -139,7 +139,7 @@ export function evaluateAlertLifecycle({
 
   const resolvedRecordKey = recordKey || `ALERT_RECORD:${alert.id}`;
 
-  if (!record) {
+  if (!record || record.status === "resolved") {
     if (alert.isDisturbance) {
       const distCfg = scopeConfig.nhc?.disturbances || {};
       const isQuiet = distCfg.respectQuietHours !== false && isInQuietHours(now, scopeConfig);
