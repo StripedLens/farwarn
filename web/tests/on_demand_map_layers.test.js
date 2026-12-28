@@ -156,7 +156,9 @@ globalThis.L = {
 
 const { state } = await import("../src/core/state.js");
 const { ALERT_TYPE_DEFINITIONS } = await import("../src/constants.js");
-const { clearAllMapLayerErrors, getMapLayerErrors } = await import("../src/map/resilience.js");
+const { clearAllMapLayerErrors, getMapLayerErrors, clearAllMapLayerStatuses, getMapLayerStatuses } = await import(
+  "../src/map/resilience.js"
+);
 const {
   getMapViewportBbox,
   loadAndRenderMapBuoys,
@@ -192,9 +194,14 @@ function resetTestEnv(boundsOpts = {}) {
   mockDomById.clear();
   savedSettingsCount = 0;
   registerElement("div", "map-container");
+  const overlayTopBar = registerElement("div", "map-overlay-top-bar");
+  mockDomById.get("map-container").appendChild(overlayTopBar);
+  const statusStrip = registerElement("div", "map-status-strip");
+  statusStrip.style.display = "none";
+  overlayTopBar.appendChild(statusStrip);
   const bar = registerElement("div", "map-resilience-bar");
   bar.style.display = "none";
-  mockDomById.get("map-container").appendChild(bar);
+  overlayTopBar.appendChild(bar);
   registerElement("div", "thermal-map-status");
   registerElement("div", "rivers-map-status");
   registerElement("div", "tides-map-status");
@@ -202,6 +209,7 @@ function resetTestEnv(boundsOpts = {}) {
   select.value = "24";
 
   clearAllMapLayerErrors();
+  clearAllMapLayerStatuses();
 
   state.mapInstance = createMockMap(boundsOpts);
   state.layerGroups.buoy = createMockLayerGroup();
@@ -320,9 +328,10 @@ test("loadAndRenderMapRivers surfaces zoomRequired guidance chip and clears it o
 
     assert.equal(state.layerGroups.river.layers.length, 0);
     assert.equal(state.mapRiversState.zoomRequired, true);
-    const chip = getMapLayerErrors().find((e) => e.key === "rivers");
-    assert.ok(chip, "Expected zoom guidance chip in #map-resilience-bar");
-    assert.equal(chip.severity, "warning");
+    assert.equal(getMapLayerErrors().length, 0, "zoomRequired must not report an error in #map-resilience-bar");
+    const chip = getMapLayerStatuses().find((e) => e.key === "rivers");
+    assert.ok(chip, "Expected zoom guidance chip in neutral #map-status-strip");
+    assert.equal(chip.kind, "info");
     assert.match(chip.statusText, /Zoom in closer to load gauges \(zoom 7\+\)/);
     assert.match(document.getElementById("rivers-map-status").textContent, /Zoom in closer/);
 
@@ -358,6 +367,7 @@ test("loadAndRenderMapRivers surfaces zoomRequired guidance chip and clears it o
     assert.equal(state.layerGroups.river.layers.length, 1);
     assert.equal(state.mapRiversState.zoomRequired, false);
     assert.equal(getMapLayerErrors().length, 0);
+    assert.equal(getMapLayerStatuses().length, 0);
     assert.equal(document.getElementById("rivers-map-status").textContent, "1 gauge in view");
     const popup = state.layerGroups.river.layers[0].popupHtml;
     assert.match(popup, /CONGAREE RIVER &lt;img src=x onerror=alert\(1\)&gt;/);
@@ -931,6 +941,136 @@ test("stale errors and responses after superseding or deactivation are ignored, 
     assert.equal(result, null);
     assert.equal(state.layerGroups.tides.layers.length, 0);
     assert.equal(state.mapTidesState.count, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+    resetTestEnv();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 11. Neutral loading/empty-viewport handling & telemetryMarkerPane assignment
+// ---------------------------------------------------------------------------
+test("empty inland viewports emit neutral loading chips, clear silently with zero Map Issue errors, and preserve flyout text", async () => {
+  const cases = [
+    { key: "buoys", groupKey: "buoy", loader: loadAndRenderMapBuoys, statusElId: null, expectedEmptyText: null },
+    {
+      key: "rivers",
+      groupKey: "river",
+      loader: loadAndRenderMapRivers,
+      statusElId: "rivers-map-status",
+      expectedEmptyText: "No river gauges in view"
+    },
+    {
+      key: "tides",
+      groupKey: "tides",
+      loader: loadAndRenderMapTides,
+      statusElId: "tides-map-status",
+      expectedEmptyText: "No CO-OPS stations in view"
+    },
+    {
+      key: "thermalHotspots",
+      groupKey: "thermalHotspots",
+      loader: loadAndRenderMapThermalHotspots,
+      statusElId: "thermal-map-status",
+      expectedEmptyText: "0 hotspots in view (24h)"
+    }
+  ];
+
+  const origFetch = globalThis.fetch;
+  try {
+    for (const c of cases) {
+      resetTestEnv();
+      state.mapInstance.addLayer(state.layerGroups[c.groupKey]);
+
+      let resolveFetch;
+      globalThis.fetch = () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        });
+
+      const pending = c.loader(true);
+      assert.equal(getMapLayerErrors().length, 0, `${c.key} loading must not add entries to getMapLayerErrors()`);
+      const loadingChip = getMapLayerStatuses().find((s) => s.key === c.key);
+      assert.ok(loadingChip, `${c.key} loading must emit a neutral status chip`);
+      assert.equal(loadingChip.kind, "loading");
+      assert.equal(loadingChip.statusText, "Loading...");
+
+      resolveFetch({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, features: [] })
+      });
+      await pending;
+
+      assert.equal(getMapLayerErrors().length, 0, `${c.key} empty viewport must produce zero error entries`);
+      assert.equal(getMapLayerStatuses().length, 0, `${c.key} empty viewport must clear neutral loading chip`);
+      if (c.statusElId) {
+        assert.equal(document.getElementById(c.statusElId).textContent, c.expectedEmptyText);
+      }
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+    resetTestEnv();
+  }
+});
+
+test("all four on-demand telemetry marker builders assign markers to telemetryMarkerPane", async () => {
+  resetTestEnv();
+  state.mapInstance.addLayer(state.layerGroups.buoy);
+  state.mapInstance.addLayer(state.layerGroups.river);
+  state.mapInstance.addLayer(state.layerGroups.tides);
+  state.mapInstance.addLayer(state.layerGroups.thermalHotspots);
+
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      let feature;
+      if (u.includes("/api/map/buoys")) {
+        feature = {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [-80.2, 28.5] },
+          properties: { stationId: "41009", waveHeightFt: 5.0 }
+        };
+      } else if (u.includes("/api/map/rivers")) {
+        feature = {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [-81.0, 33.9] },
+          properties: { siteCode: "02169500", siteName: "Congaree", gaugeHeightFt: 11.2 }
+        };
+      } else if (u.includes("/api/map/tides")) {
+        feature = {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [-74.0, 40.7] },
+          properties: { stationId: "8518750", stationName: "The Battery, NY", waterLevelFt: 4.1, datum: "MLLW" }
+        };
+      } else {
+        feature = {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [-81.2, 28.8] },
+          properties: { frp: 38.0, confidence: "high", satellite: "VIIRS", daynight: "Day" }
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, features: [feature] })
+      };
+    };
+
+    await loadAndRenderMapBuoys(true);
+    await loadAndRenderMapRivers(true);
+    await loadAndRenderMapTides(true);
+    await loadAndRenderMapThermalHotspots(true);
+
+    for (const groupKey of ["buoy", "river", "tides", "thermalHotspots"]) {
+      assert.equal(state.layerGroups[groupKey].layers.length, 1, `Expected 1 marker for ${groupKey}`);
+      assert.equal(
+        state.layerGroups[groupKey].layers[0].opts?.pane,
+        "telemetryMarkerPane",
+        `${groupKey} marker must render in telemetryMarkerPane`
+      );
+    }
   } finally {
     globalThis.fetch = origFetch;
     resetTestEnv();

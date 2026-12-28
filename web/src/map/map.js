@@ -11,6 +11,7 @@ import {
   createTileErrorTracker,
   reportMapLayerError,
   clearMapLayerError,
+  clearMapLayerStatus,
   renderMapEngineUnavailableBanner,
   clearMapEngineUnavailableBanner
 } from "./resilience.js";
@@ -1105,6 +1106,8 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
       if (typeof window.clearViewportAlerts === "function") {
         window.clearViewportAlerts();
       }
+      clearMapLayerError("viewportAlerts");
+      clearMapLayerStatus("viewportAlerts");
     }
   } else {
     // Zoom < 8: Disable toggle, grey it out, uncheck, and remove layer while preserving state.viewportAlertsUserEnabled
@@ -1127,6 +1130,8 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
     if (typeof window.clearViewportAlerts === "function") {
       window.clearViewportAlerts();
     }
+    clearMapLayerError("viewportAlerts");
+    clearMapLayerStatus("viewportAlerts");
   }
 }
 
@@ -2679,6 +2684,14 @@ export function initMap() {
     const flightsPane = map.createPane("flightsPane");
     flightsPane.style.zIndex = "470";
     flightsPane.style.pointerEvents = "none";
+  }
+
+  // Dedicated pane for on-demand telemetry markers (buoys, rivers, tides, thermal hotspots)
+  // Positioned above hazard polygons (400), tornado panes (450/460), and flights (470),
+  // and below default markerPane (600) and facilityPane (650).
+  if (!map.getPane("telemetryMarkerPane")) {
+    const telemetryPane = map.createPane("telemetryMarkerPane");
+    telemetryPane.style.zIndex = "580";
   }
 
   // Dedicated top-level pane for Facility location dots so they remain strictly ABOVE all other dot/polygon layers
