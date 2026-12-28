@@ -4088,3 +4088,107 @@ test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCH
     `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
   );
 });
+
+// ==========================================================================
+// CI JOBS, GENERATED WEB ASSETS & SECURITY WORKFLOW DOC-SYNC GUARDS
+// ==========================================================================
+
+export function extractWorkflowJobIds(workflowYaml) {
+  const lines = String(workflowYaml || "").split(/\r?\n/);
+  const jobIds = [];
+  let inJobs = false;
+
+  for (const line of lines) {
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true;
+      continue;
+    }
+    if (inJobs) {
+      if (/^[A-Za-z0-9_-]+:/.test(line)) {
+        break;
+      }
+      const jobMatch = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
+      if (jobMatch) {
+        jobIds.push(jobMatch[1]);
+      }
+    }
+  }
+
+  return jobIds;
+}
+
+export function validateCiAndSecurityDocsParity({ agentsDoc, opsDoc, ciWorkflow }) {
+  const errors = [];
+  const agentsText = String(agentsDoc || "");
+  const opsText = String(opsDoc || "");
+  const jobIds = extractWorkflowJobIds(ciWorkflow);
+
+  if (jobIds.length === 0) {
+    errors.push(".github/workflows/ci.yml: failed to extract any job IDs under jobs:");
+  }
+
+  for (const jobId of jobIds) {
+    const escaped = jobId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escaped}\\b`).test(agentsText)) {
+      errors.push(`AGENTS.md: missing .github/workflows/ci.yml job ID "${jobId}"`);
+    }
+  }
+
+  if (!agentsText.includes("web/assets/")) {
+    errors.push('AGENTS.md: missing generated UI output reference "web/assets/"');
+  }
+
+  const requiredSecurityDocs = ["secret-scan.yml", "dependabot.yml", "CODEOWNERS"];
+  for (const token of requiredSecurityDocs) {
+    if (!opsText.includes(token)) {
+      errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: missing security/governance reference "${token}"`);
+    }
+    if (!agentsText.includes(token)) {
+      errors.push(`AGENTS.md: missing security/governance reference "${token}"`);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: AGENTS.md matches all .github/workflows/ci.yml job IDs, lists web/assets/, and docs cover secret-scan.yml, dependabot.yml, and CODEOWNERS", () => {
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
+
+  const errors = validateCiAndSecurityDocsParity({ agentsDoc, opsDoc, ciWorkflow });
+  assert.deepEqual(errors, [], `CI / security workflow doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): missing CI job IDs, web/assets/, or security workflow references fail clearly", () => {
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
+
+  const mutatedAgents = agentsDoc.replaceAll("docker-build", "container-check").replaceAll("web/assets/", "web/out/");
+  const mutatedOps = opsDoc
+    .replaceAll("secret-scan.yml", "redacted-scan.yml")
+    .replaceAll("dependabot.yml", "redacted-deps.yml")
+    .replaceAll("CODEOWNERS", "OWNERS_REDACTED");
+
+  const errors = validateCiAndSecurityDocsParity({
+    agentsDoc: mutatedAgents,
+    opsDoc: mutatedOps,
+    ciWorkflow
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("docker-build")),
+    `Expected missing docker-build error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("web/assets/")),
+    `Expected missing web/assets/ error, got: ${errors.join("; ")}`
+  );
+  for (const token of ["secret-scan.yml", "dependabot.yml", "CODEOWNERS"]) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes(token)),
+      `Expected missing ${token} error in docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+    );
+  }
+});

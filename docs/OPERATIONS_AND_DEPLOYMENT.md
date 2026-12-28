@@ -150,6 +150,9 @@ docker compose logs -f
 ```
 The container runs a lightweight Node 26 Alpine runtime with native `node:sqlite` persistence at `./data/region_alerts.db` and automatic 5-minute background feed ingestion. `docker-compose.yml` parameterizes `PORT`, `HOST`, and `CRON_INTERVAL_MS` via `${PORT:-8787}`, `${HOST:-0.0.0.0}`, and `${CRON_INTERVAL_MS:-300000}`, so overrides in `.env` take effect automatically without editing Compose files.
 
+* **Compose Fallback Email Defaults vs. Standalone Runtime**: When unset in both the host shell and `.env`, [`docker-compose.yml`](../docker-compose.yml) injects placeholder `agency.gov` fallback values into the container environment (`BOOTSTRAP_ADMIN_EMAIL=admin@agency.gov`, `NWS_CONTACT_EMAIL=admin@agency.gov`, `EMAIL_FROM=alerts@agency.gov`, and `EMAIL_RECIPIENTS=ops@agency.gov`). By contrast, running [`server/src/standalone.js`](../server/src/standalone.js) directly outside Docker Compose defaults `EMAIL_FROM` and `EMAIL_RECIPIENTS` to empty strings (`""`). Always override these values in `.env` before deploying to production.
+* **`env_file` vs. `environment:` Variable Forwarding Scope (38 of 66 `.env.example` Keys)**: [`docker-compose.yml`](../docker-compose.yml) loads `.env` via `env_file` (`required: false`) and explicitly lists **38** of the **66** keys from [`.env.example`](../.env.example) under `environment:` (2 fixed production guardrails — `NODE_ENV=production` and `ALLOW_TEST_TOKENS=false` — plus 36 `${VAR:-...}` host-shell interpolations). Compose `environment:` entries take precedence over `env_file` and can be overridden from the host shell (or via `.env` interpolation). The remaining **28** variables from `.env.example` (including `TRUST_PROXY`, `ALLOWED_EMAIL_DOMAINS`, `APP_URL`, `ORIGIN`, `DATA_DIR`, and `SQLITE_PATH`) are **not** forwarded from the host shell by `environment:` and must be defined in `.env` so `env_file` injects them into the container.
+
 ### Option C: Direct Node.js Standalone Runner
 Run directly on any server with Node.js 22.5+:
 ```bash
@@ -351,5 +354,10 @@ Temporary browser recordings (`.mp4`, `.webp`) and screenshots (`.png`) generate
     * Create a missing ruleset: `gh api --method POST repos/StripedLens/farwarn/rulesets --input .github/rulesets/block-pr-assets-paths.json`
     * Re-enable/update an existing ruleset: `gh api --method PUT repos/StripedLens/farwarn/rulesets/<RULESET_ID> --input .github/rulesets/<FILE>.json`
   * On private GitHub Free-plan repositories, GitHub's Repository Rulesets API returns `HTTP 403`, so maintainers should rely on the automatic Actions-based cleanup workflow above rather than attempting to apply rulesets via the API.
+* **Secret Scanning Workflow ([`.github/workflows/secret-scan.yml`](../.github/workflows/secret-scan.yml))**:
+  * Runs on every `pull_request`, `push` to `main`, and manual `workflow_dispatch` with full git history (`fetch-depth: 0`).
+  * Downloads and SHA-256-verifies pinned **Gitleaks `v8.30.1`** and executes `gitleaks git --config .gitleaks.toml --redact --verbose --no-banner` using [`.gitleaks.toml`](../.gitleaks.toml), followed by `npm run lint:secrets` (`scripts/scan-secrets.mjs`).
+* **Dependabot Automated Updates ([`.github/dependabot.yml`](../.github/dependabot.yml))**:
+  * Schedules **weekly** grouped minor and patch dependency updates for `github-actions` (`github-actions-minor-and-patch`) and `docker` (`docker-minor-and-patch`).
 * **CODEOWNERS Guardrail Protection ([`.github/CODEOWNERS`](../.github/CODEOWNERS))**:
-  * Requires `@theamazingaustin` review on changes to `/.github/CODEOWNERS`, `/.github/rulesets/`, `/.github/workflows/`, `/.gitleaks.toml`, `/.husky/`, `/.gitignore`, `/.dockerignore`, `/scripts/verify.mjs`, and `/scripts/scan-secrets.mjs` (enforced on `main` when branch protection requires code owner reviews).
+  * Requires `@theamazingaustin` review on changes to `/.github/CODEOWNERS`, `/.github/rulesets/`, `/.github/workflows/`, `/.github/dependabot.yml`, `/.gitleaks.toml`, `/.husky/`, `/.gitignore`, `/.dockerignore`, `/scripts/verify.mjs`, and `/scripts/scan-secrets.mjs` (enforced on `main` when branch protection requires code owner reviews).
