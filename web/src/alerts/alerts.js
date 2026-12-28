@@ -22,6 +22,7 @@ import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
 import { logDiagnostic } from "../core/diagnostics.js";
 import { openModal, closeModal } from "../core/modal.js";
+import { clearFieldError, clearFormErrors, setFieldError } from "../core/formValidation.js";
 import { isAlertDisabledOnMap, isTropicalDisabledOnMap } from "../map/map.js";
 import { focusAlert, handleMapPointClick, renderHazardPolygons } from "../map/polygons.js";
 import { renderFacilityMarkers } from "../map/facilities.js";
@@ -2056,22 +2057,52 @@ export function emailSitRep() {
   if (summaryEl) {
     summaryEl.textContent = `Active Threats: ${state.currentAlerts.length} | Monitored Facilities: ${facilitiesCount}`;
   }
-  openModal("modal-sitrep", { initialFocus: recipInput });
+  clearFormErrors(document.getElementById("modal-sitrep"));
+  openModal("modal-sitrep", {
+    initialFocus: recipInput,
+    onClose: () => {
+      clearFormErrors(document.getElementById("modal-sitrep"));
+    }
+  });
 }
 
 export function closeSitRepModal() {
+  clearFormErrors(document.getElementById("modal-sitrep"));
   closeModal("modal-sitrep");
 }
 
+const SITREP_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function submitSitRepEmail() {
-  const recipient = document.getElementById("sitrep-recipient-input")?.value?.trim();
+  const recipInput = document.getElementById("sitrep-recipient-input");
+  const recipient = recipInput?.value?.trim();
   const notes = document.getElementById("sitrep-notes-input")?.value?.trim();
   const btn = document.getElementById("btn-submit-sitrep");
 
   if (!recipient) {
-    showToast("Please enter at least one recipient email address.", "warning");
+    setFieldError(
+      recipInput,
+      "Enter at least one recipient email address (for example, ops@company.com), separated by commas.",
+      { focus: true }
+    );
     return;
   }
+
+  const invalidRecipients = recipient
+    .split(/[,;\r\n]+/)
+    .map((part) => part.trim())
+    .filter((part) => Boolean(part) && !SITREP_EMAIL_PATTERN.test(part));
+
+  if (invalidRecipients.length > 0) {
+    setFieldError(
+      recipInput,
+      `Invalid email address${invalidRecipients.length > 1 ? "es" : ""}: ${invalidRecipients.join(", ")}. Use the format name@domain.com, separated by commas.`,
+      { focus: true }
+    );
+    return;
+  }
+
+  clearFieldError(recipInput);
 
   if (btn) btn.disabled = true;
 
@@ -2141,10 +2172,14 @@ export async function submitSitRepEmail() {
       if (notesEl) notesEl.value = "";
       closeSitRepModal();
     } else {
-      showToast(`Email dispatch failed: ${data?.error || JSON.stringify(data)}`, "error");
+      const errMsg = `Email dispatch failed: ${data?.error || JSON.stringify(data)}`;
+      setFieldError(recipInput, errMsg, { focus: true });
+      showToast(errMsg, "error");
     }
   } catch (err) {
-    showToast(`Failed to send Situation Report: ${formatApiError(err)}`, "error");
+    const errMsg = `Failed to send Situation Report: ${formatApiError(err)}`;
+    setFieldError(recipInput, errMsg, { focus: true });
+    showToast(errMsg, "error");
   } finally {
     if (btn) btn.disabled = false;
   }

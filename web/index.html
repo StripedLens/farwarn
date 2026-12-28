@@ -334,6 +334,7 @@
               <button type="button" class="btn-icon-inline" data-click-action="exportCsv" style="padding: 6px 10px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Export CSV</span></button>
             </div>
           </div>
+          <div id="facility-grid-error-summary" style="display: none;"></div>
           <table class="facilities-table responsive-card-table" id="admin-facilities-table">
             <thead>
               <tr id="facilities-table-header-row">
@@ -400,7 +401,7 @@
             Pre-register authorized email addresses. When an invited user signs in via Google,
             they will be granted immediate access with their designated role without waiting in the pending queue.
           </p>
-          <form data-submit-action="createAdminInvite" class="invite-form">
+          <form data-submit-action="createAdminInvite" class="invite-form" novalidate>
             <div class="invite-form-input-col">
               <input
                 type="text"
@@ -634,7 +635,7 @@
         </form>
       </div>
 
-      <div id="login-error-msg" style="display: none; margin-top: 14px; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: var(--urgency-extreme-soft-fg); background: var(--urgency-extreme-soft); border: 1px solid var(--accent-red);"></div>
+      <div id="login-error-msg" role="alert" style="display: none; margin-top: 14px; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: var(--urgency-extreme-soft-fg); background: var(--urgency-extreme-soft); border: 1px solid var(--accent-red);"></div>
     </div>
   </div>
 
@@ -662,6 +663,7 @@
       </div>
       <div class="modal-body">
         <form id="form-facility" data-submit-action="addFacility" class="modern-facility-form">
+          <div id="facility-form-error-summary" style="display: none;"></div>
           <!-- Facility Core Identity -->
           <div class="form-row-grid three-cols" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
             <div class="form-field-group">
@@ -817,13 +819,13 @@
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeAddGroupModal">&times;</button>
       </div>
       <div class="modal-body" style="padding: 16px 20px;">
-        <form id="form-add-group" data-submit-action="submitAddGroupModal" style="display: flex; flex-direction: column; gap: 14px;">
+        <form id="form-add-group" data-submit-action="submitAddGroupModal" novalidate style="display: flex; flex-direction: column; gap: 14px;">
           <input type="hidden" id="add-group-parent-id" value="">
           <div id="add-group-parent-banner" style="display: none; font-size: 12px; color: var(--accent-cyan); background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 8px 12px;">
             Subgroup parent: <strong id="add-group-parent-name"></strong>
           </div>
           <div>
-            <label style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;">Group Name:</label>
+            <label for="add-group-name-input" style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;">Group Name:</label>
             <input type="text" id="add-group-name-input" placeholder="e.g. Upstate Region, Coastal Ops, Charleston Hub" required style="width: 100%; font-size: 13px; padding: 8px 12px;">
           </div>
         </form>

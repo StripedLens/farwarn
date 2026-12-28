@@ -9,6 +9,7 @@ import { apiRequest } from "../core/api.js";
 import { showConfirmDialog } from "../core/dialogs.js";
 import { state } from "../core/state.js";
 import { escapeHtml, showToast } from "../core/utils.js";
+import { clearFieldError } from "../core/formValidation.js";
 import { POSTURE_PRESETS, previewLevelTone, renderAlertsFeedList, renderAlertsScreen } from "./settings_alerts.js";
 import { renderContactsScreen } from "./settings_contacts.js";
 import { renderDispatchersScreen } from "./settings_dispatchers.js";
@@ -42,8 +43,12 @@ const s4 = {
   loadErrors: { feeds: null, dispatchers: null },
   retryingSlices: new Set(),
   savingAll: false,
-  pendingMutations: new Set()
+  pendingMutations: new Set(),
+  fieldErrors: {},
+  formError: ""
 };
+
+const boundSettingsInputRoots = new WeakSet();
 
 const SLICE_LABELS = Object.freeze({
   alerts: "Alerts",
@@ -608,6 +613,7 @@ export function render4ScreenSettings() {
       testResults: s4.testResults,
       testingKeys: s4.testingKeys,
       pendingMutations: s4.pendingMutations,
+      fieldErrors: s4.fieldErrors,
       subPage
     });
   } else if (s4.activeTab === "dispatchers") {
@@ -617,11 +623,15 @@ export function render4ScreenSettings() {
       testResults: s4.testResults,
       testingKeys: s4.testingKeys,
       pendingMutations: s4.pendingMutations,
+      fieldErrors: s4.fieldErrors,
       subPage
     });
   }
 
   const adminErrorBanners = admin ? buildAdminLoadErrorBannersHtml() : "";
+  const saveErrorBanner = s4.formError
+    ? `<div id="s4-save-error-summary" class="form-error-summary" role="alert"><div class="form-error-summary-title">Unable to save settings</div><div>${escapeHtml(s4.formError)}</div></div>`
+    : "";
 
   const dirtyCount = s4.dirtySlices.size;
   const stickyBar = buildStickyBarHtml(dirtyCount);
@@ -697,7 +707,7 @@ export function render4ScreenSettings() {
             <p class="s4-rail-info-note">${meta.railNote}</p>
           </div>
         </aside>
-        <div class="s4-main">${adminErrorBanners}${bodyHtml}</div>
+        <div class="s4-main">${adminErrorBanners}${saveErrorBanner}${bodyHtml}</div>
       </div>
       <div id="s4-help-popover" class="s4-help-popover" role="dialog" aria-labelledby="s4-help-popover-title" aria-modal="false" hidden></div>
     </div>
@@ -706,13 +716,38 @@ export function render4ScreenSettings() {
   keepingFocus(root, () => {
     root.innerHTML = pageHtml;
   });
+  if (!boundSettingsInputRoots.has(root) && typeof root.addEventListener === "function") {
+    boundSettingsInputRoots.add(root);
+    root.addEventListener("input", (evt) => {
+      const target = evt?.target;
+      if (target?.id && s4.fieldErrors[target.id]) {
+        delete s4.fieldErrors[target.id];
+        clearFieldError(target);
+      }
+      if (s4.formError) {
+        s4.formError = "";
+        const summary = document.getElementById("s4-save-error-summary");
+        if (summary && typeof summary.remove === "function") {
+          summary.remove();
+        }
+      }
+    });
+  }
   if (scroller) scroller.scrollTop = scrollTop;
+}
+
+export function s4ClearFieldError(inputId) {
+  if (!inputId) return;
+  delete s4.fieldErrors[inputId];
+  clearFieldError(document.getElementById(inputId));
 }
 
 // --- Window-bound handlers ---
 export function s4SwitchTab(tab, subPage = null) {
   s4.activeTab = tab;
   if (SUB_PAGES[tab]?.some((page) => page.id === subPage)) s4.subPages[tab] = subPage;
+  s4.fieldErrors = {};
+  s4.formError = "";
   render4ScreenSettings();
 }
 
@@ -980,13 +1015,17 @@ export async function s4SaveSecret(scope, fieldPath, inputId) {
   const el = document.getElementById(inputId);
   const val = el?.value?.trim();
   if (!val) {
-    showToast("Paste a credential value first.");
+    s4.fieldErrors[inputId] = "Enter or paste a credential value before saving.";
+    render4ScreenSettings();
+    document.getElementById(inputId)?.focus?.();
     return;
   }
+  delete s4.fieldErrors[inputId];
   const payload = {};
   setNested(payload, fieldPath, { value: val });
   s4.pendingMutations.add(saveKey);
   render4ScreenSettings();
+  let hadError = false;
   try {
     const endpoint = scope === "feed" ? "/api/admin/feeds" : "/api/admin/dispatchers";
     const res = await apiRequest(endpoint, { method: "PUT", body: JSON.stringify(payload) });
@@ -995,10 +1034,16 @@ export async function s4SaveSecret(scope, fieldPath, inputId) {
     if (el) el.value = "";
     showToast("Credential saved securely (write-only).");
   } catch (err) {
+    hadError = true;
+    const msg = `Failed to save credential: ${err.message}. Check the value and try again.`;
+    s4.fieldErrors[inputId] = msg;
     showToast(`Failed to save credential: ${err.message}`);
   } finally {
     s4.pendingMutations.delete(saveKey);
     render4ScreenSettings();
+    if (hadError) {
+      document.getElementById(inputId)?.focus?.();
+    }
   }
 }
 
@@ -1022,9 +1067,15 @@ export async function s4SaveSesSecrets() {
   const keyVal = keyEl?.value?.trim();
   const secVal = secEl?.value?.trim();
   if (!keyVal && !secVal) {
-    showToast("Paste an AWS Access Key ID or Secret Access Key first.");
+    const msg = "Enter an AWS Access Key ID or Secret Access Key before saving.";
+    s4.fieldErrors["s4-secret-ses-key"] = msg;
+    s4.fieldErrors["s4-secret-ses-sec"] = msg;
+    render4ScreenSettings();
+    document.getElementById("s4-secret-ses-key")?.focus?.();
     return;
   }
+  delete s4.fieldErrors["s4-secret-ses-key"];
+  delete s4.fieldErrors["s4-secret-ses-sec"];
   const emailPayload = {};
   const submittedPaths = [];
   if (keyVal) {
@@ -1037,6 +1088,7 @@ export async function s4SaveSesSecrets() {
   }
   s4.pendingMutations.add(saveKey);
   render4ScreenSettings();
+  let focusErrorId = "";
   try {
     const res = await apiRequest("/api/admin/dispatchers", {
       method: "PUT",
@@ -1047,16 +1099,29 @@ export async function s4SaveSesSecrets() {
     if (secEl && secVal) secEl.value = "";
     showToast("SES credentials saved securely (write-only).");
   } catch (err) {
+    const msg = `Failed to save SES credentials: ${err.message}. Check the AWS credentials and try again.`;
+    if (keyVal) {
+      s4.fieldErrors["s4-secret-ses-key"] = msg;
+      focusErrorId = "s4-secret-ses-key";
+    }
+    if (secVal) {
+      s4.fieldErrors["s4-secret-ses-sec"] = msg;
+      if (!focusErrorId) focusErrorId = "s4-secret-ses-sec";
+    }
     showToast(`Failed to save SES credentials: ${err.message}`);
   } finally {
     s4.pendingMutations.delete(saveKey);
     render4ScreenSettings();
+    if (focusErrorId) {
+      document.getElementById(focusErrorId)?.focus?.();
+    }
   }
 }
 
 export async function s4SaveSecretBatch(scope, entries = []) {
   const payload = {};
   const submittedInputs = [];
+  const submittedInputIds = [];
   const submittedPaths = [];
   for (const entry of entries || []) {
     if (!entry?.fieldPath || !entry?.inputId) continue;
@@ -1065,10 +1130,18 @@ export async function s4SaveSecretBatch(scope, entries = []) {
     if (!val) continue;
     setNested(payload, entry.fieldPath, { value: val });
     submittedInputs.push(el);
+    submittedInputIds.push(entry.inputId);
     submittedPaths.push(entry.fieldPath);
   }
   if (submittedPaths.length === 0) {
-    showToast("Paste a credential value first.");
+    const targetIds = (entries || []).map((entry) => entry?.inputId).filter(Boolean);
+    for (const id of targetIds) {
+      s4.fieldErrors[id] = "Enter or paste a credential value before saving.";
+    }
+    render4ScreenSettings();
+    if (targetIds[0]) {
+      document.getElementById(targetIds[0])?.focus?.();
+    }
     return;
   }
   const keys = submittedPaths.map((p) => `save:${scope}:${p}`);
@@ -1078,8 +1151,12 @@ export async function s4SaveSecretBatch(scope, entries = []) {
   ) {
     return;
   }
+  for (const entry of entries || []) {
+    if (entry?.inputId) delete s4.fieldErrors[entry.inputId];
+  }
   for (const k of keys) s4.pendingMutations.add(k);
   render4ScreenSettings();
+  let hadError = false;
   try {
     const endpoint = scope === "feed" ? "/api/admin/feeds" : "/api/admin/dispatchers";
     const res = await apiRequest(endpoint, { method: "PUT", body: JSON.stringify(payload) });
@@ -1090,10 +1167,18 @@ export async function s4SaveSecretBatch(scope, entries = []) {
     }
     showToast("Credentials saved securely (write-only).");
   } catch (err) {
+    hadError = true;
+    const msg = `Failed to save credentials: ${err.message}. Check the values and try again.`;
+    for (const id of submittedInputIds) {
+      s4.fieldErrors[id] = msg;
+    }
     showToast(`Failed to save credentials: ${err.message}`);
   } finally {
     for (const k of keys) s4.pendingMutations.delete(k);
     render4ScreenSettings();
+    if (hadError && submittedInputIds[0]) {
+      document.getElementById(submittedInputIds[0])?.focus?.();
+    }
   }
 }
 
@@ -1141,6 +1226,8 @@ export function s4DiscardAll() {
   if (s4.origSystemFeeds) s4.systemFeeds = JSON.parse(JSON.stringify(s4.origSystemFeeds));
   if (s4.origSystemDispatchers) s4.systemDispatchers = JSON.parse(JSON.stringify(s4.origSystemDispatchers));
   s4.dirtySlices.clear();
+  s4.fieldErrors = {};
+  s4.formError = "";
   showToast("Discarded unsaved changes.");
   render4ScreenSettings();
 }
@@ -1148,6 +1235,7 @@ export function s4DiscardAll() {
 export async function s4SaveAll() {
   if (s4.savingAll) return false;
   s4.savingAll = true;
+  s4.formError = "";
   render4ScreenSettings();
   try {
     const ops = [];
@@ -1170,6 +1258,7 @@ export async function s4SaveAll() {
     showToast("Settings saved.");
     return true;
   } catch (err) {
+    s4.formError = `Save failed: ${err.message}. Review your settings and try again.`;
     showToast(`Save failed: ${err.message}`, "error");
     return false;
   } finally {

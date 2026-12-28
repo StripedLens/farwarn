@@ -15,6 +15,7 @@ import { getLoadedTropicalModule } from "../core/lazy.js";
 import { createManagedInterval } from "../core/polling.js";
 import { startTelemetryPolling, stopTelemetryPolling } from "../core/nav.js";
 import { stopRadarTimers } from "../radar/radar.js";
+import { clearFieldError, setFieldError } from "../core/formValidation.js";
 
 let alertPollingController = null;
 
@@ -160,6 +161,10 @@ export function showLoginRecoveryBanner(title, message) {
 }
 
 export function clearLoginError() {
+  const adminInput = document.getElementById("input-admin-key");
+  const tokenInput = document.getElementById("input-auth-token");
+  clearFieldError(adminInput, { errorId: "login-error-msg", hideExternal: false });
+  clearFieldError(tokenInput, { errorId: "login-error-msg", hideExternal: false });
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
     errEl.style.display = "none";
@@ -167,12 +172,27 @@ export function clearLoginError() {
   }
 }
 
-export function showLoginError(msg) {
+export function showLoginError(msg, options = {}) {
   clearLoginRecoveryBanner();
+  const adminInput = document.getElementById("input-admin-key");
+  const tokenInput = document.getElementById("input-auth-token");
+  clearFieldError(adminInput, { errorId: "login-error-msg", hideExternal: false });
+  clearFieldError(tokenInput, { errorId: "login-error-msg", hideExternal: false });
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
+    errEl.setAttribute?.("role", "alert");
     errEl.style.display = "block";
     errEl.textContent = msg;
+  }
+  const targetInput = options?.input || null;
+  if (targetInput) {
+    setFieldError(targetInput, msg, {
+      errorEl: errEl,
+      errorId: "login-error-msg",
+      preserveContent: true,
+      focus: Boolean(options.focus),
+      onClear: () => clearLoginError()
+    });
   }
 }
 
@@ -210,7 +230,7 @@ export async function submitAdminKey(e) {
     .replace(/^["']|["']$/g, "")
     .trim();
   if (!key) {
-    showLoginError("Please enter your administrator key.");
+    showLoginError("Please enter your administrator key.", { input, focus: true });
     return;
   }
   await runAuthAction("btn-submit-admin-key", "Authorizing...", async () => {
@@ -232,7 +252,7 @@ export async function submitAuthToken(e) {
     .replace(/^["']|["']$/g, "")
     .trim();
   if (!token) {
-    showLoginError("Please enter your sign-in token.");
+    showLoginError("Please enter your sign-in token.", { input, focus: true });
     return;
   }
   await runAuthAction("btn-submit-auth-token", "Connecting...", async () => {
