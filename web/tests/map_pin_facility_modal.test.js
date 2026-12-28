@@ -8,7 +8,6 @@ function createFakeElement(id = "") {
   return {
     id,
     value: "",
-    innerText: "",
     textContent: "",
     innerHTML: "",
     readOnly: false,

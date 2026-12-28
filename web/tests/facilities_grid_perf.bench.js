@@ -16,7 +16,7 @@ class BenchElement {
     this.id = id;
     this.tagName = tagName;
     this.innerHTML = "";
-    this.innerText = "";
+    this.textContent = "";
     this.textContent = "";
     this.value = "";
     this.checked = false;

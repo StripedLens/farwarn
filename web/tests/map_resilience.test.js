@@ -61,7 +61,6 @@ class MockElement {
     this.title = "";
     this._innerHTML = "";
     this._textContent = "";
-    this._innerText = "";
     this.isConnected = true;
   }
 
@@ -74,14 +73,6 @@ class MockElement {
       .trim();
   }
   set textContent(v) {
-    this._textContent = String(v);
-  }
-
-  get innerText() {
-    return this._innerText || this._textContent;
-  }
-  set innerText(v) {
-    this._innerText = String(v);
     this._textContent = String(v);
   }
 
@@ -646,7 +637,7 @@ test("initAnimatedRadar falls back to static IEM on empty frames, disables playb
     assert.equal(playBtn.disabled, true);
     assert.equal(slider.disabled, true);
     assert.equal(controlsWrap.classList.contains("radar-playback-disabled"), true);
-    assert.equal(tsEl.innerText, "PAUSED (STATIC)");
+    assert.equal(tsEl.textContent, "PAUSED (STATIC)");
     assert.equal(retryBtn.style.display, "block");
     assert.match(notice.textContent, /Animated RainViewer unavailable/);
 
@@ -680,7 +671,7 @@ test("initAnimatedRadar falls back to static IEM on empty frames, disables playb
     assert.equal(slider.max, "1");
     assert.equal(badge.style.display, "none");
     assert.equal(retryBtn.style.display, "none");
-    assert.match(tsEl.innerText, /^Live:/);
+    assert.match(tsEl.textContent, /^Live:/);
   } finally {
     globalThis.fetch = origFetch;
     resetTestEnv();
@@ -989,7 +980,7 @@ test("radar keeps the visible image until the next one loads, skips stuck frames
     const d = layers.get("frame-d");
     assert.equal(state.radarLayer, d, "the first image has nothing to wait behind");
     d.finish();
-    const liveLabel = stamp.innerText;
+    const liveLabel = stamp.textContent;
 
     // Fast scrubbing: only the last choice is ever shown
     onRadarTimeSlider("0");
@@ -997,13 +988,13 @@ test("radar keeps the visible image until the next one loads, skips stuck frames
     assert.equal(state.radarLayer, d);
     assert.equal(d._opacity, state.radarOpacity, "old image stays fully visible while the next loads");
     assert.equal(layers.get("frame-b")._opacity, 0);
-    assert.equal(stamp.innerText, liveLabel, "the time label belongs to the visible image");
+    assert.equal(stamp.textContent, liveLabel, "the time label belongs to the visible image");
     layers.get("frame-a").finish();
     assert.equal(state.radarLayer, d, "an abandoned scrub position must not appear");
     layers.get("frame-b").finish();
     assert.equal(state.radarLayer, layers.get("frame-b"));
     assert.equal(d._opacity, 0);
-    assert.notEqual(stamp.innerText, liveLabel);
+    assert.notEqual(stamp.textContent, liveLabel);
 
     // Playback waits for a loading frame and preloads only one ahead
     state.radarIsPlaying = true;

@@ -43,7 +43,6 @@ class MockElement {
     this.id = id;
     this.tagName = tagName;
     this.innerHTML = "";
-    this.innerText = "";
     this.textContent = "";
     this.value = "";
     this.checked = false;
@@ -405,7 +404,10 @@ test("resolveLocationMetadata populates fields on success and distinguishes HTTP
     assert.equal(domElements.get("fac-fire-zone").value, "SCZ028");
     assert.equal(domElements.get("fac-radar").value, "KCAE");
     assert.equal(domElements.get("fac-county").value, "Richland County");
-    assert.match(domElements.get("fac-nws-status").innerText, /Resolved: WFO CAE, Zone SCZ028, County Richland County/);
+    assert.match(
+      domElements.get("fac-nws-status").textContent,
+      /Resolved: WFO CAE, Zone SCZ028, County Richland County/
+    );
 
     // HTTP error path (non-2xx): distinct message, no diagnostic log
     const logsBeforeHttp = DIAGNOSTIC_LOGS.length;
@@ -415,7 +417,7 @@ test("resolveLocationMetadata populates fields on success and distinguishes HTTP
         headers: { "content-type": "text/html" }
       });
     await resolveLocationMetadata(34.04, -81.05);
-    assert.equal(domElements.get("fac-nws-status").innerText, "(could not auto-resolve zone codes)");
+    assert.equal(domElements.get("fac-nws-status").textContent, "(could not auto-resolve zone codes)");
     assert.equal(DIAGNOSTIC_LOGS.length, logsBeforeHttp, "resolveLocationMetadata must use logErrors: false");
 
     // Network error path: distinct network error message, no diagnostic log
@@ -424,7 +426,7 @@ test("resolveLocationMetadata populates fields on success and distinguishes HTTP
       throw new TypeError("NetworkError when attempting to fetch resource.");
     };
     await resolveLocationMetadata(34.04, -81.05);
-    assert.equal(domElements.get("fac-nws-status").innerText, "(network error resolving zone codes)");
+    assert.equal(domElements.get("fac-nws-status").textContent, "(network error resolving zone codes)");
     assert.equal(DIAGNOSTIC_LOGS.length, logsBeforeNet, "resolveLocationMetadata must suppress network error logs");
   } finally {
     globalThis.fetch = origFetch;

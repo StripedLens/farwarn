@@ -50,7 +50,6 @@ class MockElement {
     this.classList = new MockClassList();
     this._innerHTML = "";
     this._textContent = "";
-    this._innerText = "";
     this._innerHTMLWrites = 0;
   }
 
@@ -68,13 +67,6 @@ class MockElement {
   }
   set textContent(v) {
     this._textContent = String(v);
-  }
-
-  get innerText() {
-    return this._innerText;
-  }
-  set innerText(v) {
-    this._innerText = String(v);
   }
 
   get innerHTML() {
@@ -632,7 +624,7 @@ test("Keyed sidebar reconciliation inserts only new inland card and preserves ex
   assert.strictEqual(inlandHeaderAfter, inlandHeaderBefore, "inland header node should be updated in place");
   assert.match(inlandHeaderAfter.firstElementChild.textContent, /\(2\)/, "inland header count updated to 2");
   assert.ok(alert2NodeAfter, "new alert2 card inserted");
-  assert.equal(document.getElementById("count-inland-threats").innerText, "2");
+  assert.equal(document.getElementById("count-inland-threats").textContent, "2");
 });
 
 // ---------------------------------------------------------------------------

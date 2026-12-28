@@ -445,7 +445,7 @@ export function updateFooterClock() {
   const el = document.getElementById("footer-server-time");
   if (el) {
     const d = new Date();
-    el.innerText = `${d.toUTCString().slice(17, 25)} UTC`;
+    el.textContent = `${d.toUTCString().slice(17, 25)} UTC`;
   }
 }
 

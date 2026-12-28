@@ -674,9 +674,9 @@ export function setFlightRadius(val) {
   fState.radiusNm = Number.isNaN(num) ? 150 : Math.max(25, Math.min(250, num));
   localStorage.setItem("flight_radius_nm", String(fState.radiusNm));
   const panelBadge = document.getElementById("flight-panel-radius-badge");
-  if (panelBadge) panelBadge.innerText = `${fState.radiusNm} NM`;
+  if (panelBadge) panelBadge.textContent = `${fState.radiusNm} NM`;
   const modeRadiusBtn = document.getElementById("btn-flight-mode-radius");
-  if (modeRadiusBtn) modeRadiusBtn.innerText = `⚙️ ${fState.radiusNm} NM`;
+  if (modeRadiusBtn) modeRadiusBtn.textContent = `⚙️ ${fState.radiusNm} NM`;
   if (isLayerActive("flights")) {
     fetchLiveFlights();
   }
@@ -1448,7 +1448,7 @@ export function updateFlightPanelUI() {
   if (existingBody) {
     const countBadge = panel.querySelector(".flight-panel-count-badge");
     if (countBadge) {
-      countBadge.innerText = fState.showAll
+      countBadge.textContent = fState.showAll
         ? `${filtered.length} all / ${fState.rawCount} tracked`
         : `${filtered.length} matching / ${fState.rawCount} tracked`;
     }
@@ -1487,7 +1487,7 @@ export function updateFlightPanelUI() {
     }
     const modeRadiusBtn = document.getElementById("btn-flight-mode-radius");
     if (modeRadiusBtn) {
-      modeRadiusBtn.innerText = `⚙️ ${fState.radiusNm} NM`;
+      modeRadiusBtn.textContent = `⚙️ ${fState.radiusNm} NM`;
       modeRadiusBtn.classList.toggle("active", fState.settingsOpen);
     }
     const headerRefreshBtn = document.getElementById("btn-flight-refresh-toggle");
@@ -1500,7 +1500,7 @@ export function updateFlightPanelUI() {
     }
     const panelRadiusBadge = document.getElementById("flight-panel-radius-badge");
     if (panelRadiusBadge) {
-      panelRadiusBadge.innerText = `${fState.radiusNm} NM`;
+      panelRadiusBadge.textContent = `${fState.radiusNm} NM`;
     }
     const panelRefreshChk = document.getElementById("chk-flight-panel-refresh");
     if (panelRefreshChk) {

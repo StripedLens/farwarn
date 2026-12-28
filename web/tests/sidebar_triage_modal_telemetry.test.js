@@ -55,7 +55,6 @@ class MockElement {
     this.value = "";
     this._innerHTML = "";
     this._textContent = "";
-    this._innerText = "";
     this._focused = false;
   }
 
@@ -72,12 +71,6 @@ class MockElement {
   }
   set textContent(v) {
     this._textContent = String(v);
-  }
-  get innerText() {
-    return this._innerText;
-  }
-  set innerText(v) {
-    this._innerText = String(v);
   }
   get innerHTML() {
     return this._innerHTML;

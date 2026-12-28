@@ -1349,11 +1349,11 @@ export function openAddGroupModal(parentId = null, parentName = null) {
 
   if (parentIdInput) parentIdInput.value = parentId || "";
   if (parentId && parentName) {
-    if (titleEl) titleEl.innerText = "➕ Add Subgroup";
+    if (titleEl) titleEl.textContent = "➕ Add Subgroup";
     if (parentBanner) parentBanner.style.display = "block";
-    if (parentNameEl) parentNameEl.innerText = parentName;
+    if (parentNameEl) parentNameEl.textContent = parentName;
   } else {
-    if (titleEl) titleEl.innerText = "➕ Add Group";
+    if (titleEl) titleEl.textContent = "➕ Add Group";
     if (parentBanner) parentBanner.style.display = "none";
   }
 

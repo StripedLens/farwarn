@@ -1179,7 +1179,7 @@ export function setTropicalPastDays(val) {
       : `${state.tropicalPastDays} ${state.tropicalPastDays === 1 ? "Day" : "Days"}`;
 
   const badge = document.getElementById("tropical-past-days-badge");
-  if (badge) badge.innerText = text;
+  if (badge) badge.textContent = text;
   const slider = document.getElementById("tropical-past-days-slider");
   if (slider) slider.value = String(state.tropicalPastDays);
 
@@ -1204,7 +1204,7 @@ export function setMapEarthquakeMinMag(val) {
   state.mapEarthquakeMinMag = Number.isNaN(m) ? 2.5 : Math.max(2.0, Math.min(7.0, m));
   localStorage.setItem("map_eq_min_mag", String(state.mapEarthquakeMinMag));
   const badge = document.getElementById("map-eq-mag-badge");
-  if (badge) badge.innerText = `M${state.mapEarthquakeMinMag.toFixed(1)}+`;
+  if (badge) badge.textContent = `M${state.mapEarthquakeMinMag.toFixed(1)}+`;
   const slider = document.getElementById("map-eq-mag-slider");
   if (slider) slider.value = String(state.mapEarthquakeMinMag);
 
@@ -2317,7 +2317,7 @@ export function setSpotlightOpacity(val) {
 
   const badges = document.querySelectorAll(".spotlight-opacity-badge");
   badges.forEach((b) => {
-    b.innerText = `${pct}%`;
+    b.textContent = `${pct}%`;
   });
   const sliders = document.querySelectorAll(".spotlight-opacity-slider");
   sliders.forEach((s) => {
@@ -2339,7 +2339,7 @@ export function setFacilityRadius(val) {
   localStorage.setItem("facility_radius_miles", String(miles));
 
   const badge = document.getElementById("radius-val-badge");
-  if (badge) badge.innerText = `${miles.toFixed(1)} mi`;
+  if (badge) badge.textContent = `${miles.toFixed(1)} mi`;
   const slider = document.getElementById("facility-radius-slider");
   if (slider) slider.value = String(miles);
 
@@ -2521,12 +2521,12 @@ export function updateMapAlertFilterCountBadge() {
     if (Array.isArray(arr)) disabledCount += arr.length;
   }
   if (disabledCount === 0) {
-    badge.innerText = "All Active";
+    badge.textContent = "All Active";
     badge.style.background = "var(--accent-healthy-soft)";
     badge.style.color = "var(--accent-healthy-soft-fg)";
     badge.style.borderColor = "var(--tint-green-border)";
   } else {
-    badge.innerText = `${disabledCount} Disabled`;
+    badge.textContent = `${disabledCount} Disabled`;
     badge.style.background = "var(--urgency-high-soft)";
     badge.style.color = "var(--urgency-high-soft-fg)";
     badge.style.borderColor = "var(--tint-orange-border)";

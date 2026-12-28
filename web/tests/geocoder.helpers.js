@@ -30,7 +30,6 @@ export class MockElement {
     this.id = id;
     this.value = "";
     this.innerHTML = "";
-    this.innerText = "";
     this.textContent = "";
     this.style = { display: "" };
     this.classList = new MockClassList();

@@ -84,9 +84,8 @@ function createMockDocument() {
     checked: false,
     value: "",
     max: "",
-    _innerText: "",
-    _innerTextWrites: 0,
-    textContent: "",
+    _textContent: "",
+    _textContentWrites: 0,
     innerHTML: "",
     title: "",
     className: "",
@@ -125,12 +124,12 @@ function createMockDocument() {
       if (idx !== -1) this.children.splice(idx, 1);
       return child;
     },
-    get innerText() {
-      return this._innerText;
+    get textContent() {
+      return this._textContent;
     },
-    set innerText(v) {
-      this._innerTextWrites++;
-      this._innerText = String(v);
+    set textContent(v) {
+      this._textContentWrites++;
+      this._textContent = String(v);
     }
   });
 
@@ -716,7 +715,7 @@ test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0
 
     // Reset counters right as tab becomes hidden
     const clockEl = doc.getElementById("footer-server-time");
-    clockEl._innerTextWrites = 0;
+    clockEl._textContentWrites = 0;
     alertPolls = 0;
     telemetryPolls = 0;
     rainviewerPolls = 0;
@@ -732,7 +731,7 @@ test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0
     assert.equal(radarSetUrlCalls, 0, "Expected 0 radar setUrl() calls per hour while hidden (down from 5,142/hr)");
     assert.equal(radarFrameSwaps, 0, "Expected 0 radar frame swaps per hour while hidden");
     assert.equal(
-      clockEl._innerTextWrites,
+      clockEl._textContentWrites,
       0,
       "Expected 0 footer clock DOM mutations per hour while hidden (down from 3,600/hr)"
     );
@@ -740,7 +739,7 @@ test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0
     // Return to tab -> immediate clock update + 1 catch-up fetch per stale poller
     doc.dispatchVisibilityChange(false);
     await flushAsync();
-    assert.equal(clockEl._innerTextWrites, 1, "Clock must update immediately on tab return");
+    assert.equal(clockEl._textContentWrites, 1, "Clock must update immediately on tab return");
     assert.equal(alertPolls, 1, "Stale alert poller must run 1 catch-up fetch on return");
     assert.equal(telemetryPolls, 1, "Stale telemetry poller must run 1 catch-up fetch on return");
     assert.equal(rainviewerPolls, 1, "Stale RainViewer poller must run 1 catch-up fetch on return");

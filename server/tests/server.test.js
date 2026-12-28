@@ -12504,7 +12504,6 @@ test("Client Bootstrap Performance: checkAuthAndLoad runs 2 round-trips (6 reque
     id,
     style: {},
     value: "",
-    innerText: "",
     innerHTML: "",
     textContent: "",
     checked: false,
@@ -20383,7 +20382,7 @@ test("Security: Web SPA renderers reject javascript:/data:/vbscript: links in si
       this.dataset = {};
       this.style = {};
       this._innerHTML = "";
-      this.innerText = "";
+      this.textContent = "";
       this.classList = {
         _s: new Set(),
         add(...c) {
