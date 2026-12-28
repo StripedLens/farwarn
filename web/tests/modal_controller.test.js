@@ -245,7 +245,7 @@ test("web/index.html: zero duplicate id attributes and valid dialog ARIA on ever
 
   // Check every .modal-overlay has role="dialog", aria-modal="true", and valid aria-labelledby
   const overlays = [...html.matchAll(/<div\b([^>]*class="[^"]*\bmodal-overlay\b[^"]*"[^>]*)>/g)];
-  assert.equal(overlays.length, 11, `Expected 11 .modal-overlay dialogs, found ${overlays.length}`);
+  assert.equal(overlays.length, 12, `Expected 12 .modal-overlay dialogs, found ${overlays.length}`);
 
   for (const match of overlays) {
     const attrs = match[1];

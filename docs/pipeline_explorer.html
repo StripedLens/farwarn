@@ -723,6 +723,34 @@
       border-color: var(--accent-blue);
     }
 
+    .btn-control:focus-visible,
+    .drawer-close:focus-visible,
+    .legend-toggle-btn:focus-visible,
+    .legend-close-btn:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+      box-shadow: var(--shadow-focus-ring);
+    }
+
+    .canvas-nav-controls {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .btn-nav-icon {
+      min-width: 34px;
+      padding: 6px 8px;
+    }
+
+    .canvas-nav-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--bg-border);
+      margin: 0 2px;
+    }
+
     .btn-control.active {
       background: var(--tint-blue);
       border-color: var(--accent-blue);
@@ -825,6 +853,11 @@
 
     #viewport-container:active {
       cursor: grabbing;
+    }
+
+    #viewport-container:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: -2px;
     }
 
     svg#canvas {
@@ -1225,6 +1258,17 @@
         flex: 1 1 auto;
       }
 
+      .canvas-nav-controls {
+        width: 100%;
+        justify-content: flex-start;
+      }
+
+      .btn-nav-icon {
+        min-width: 40px;
+        flex: 0 0 auto;
+        padding: 8px;
+      }
+
       .drawer-close,
       .legend-toggle-btn,
       .legend-close-btn {
@@ -1267,6 +1311,16 @@
 
     <div class="controls-bar">
       <a href="/" class="btn-control" title="Return to FarWarn Mission Control"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Mission Control</span></a>
+      <div class="canvas-nav-controls" role="group" aria-label="Canvas pan and zoom controls">
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-left" aria-label="Pan canvas left" title="Pan Left (Left Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-up" aria-label="Pan canvas up" title="Pan Up (Up Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-down" aria-label="Pan canvas down" title="Pan Down (Down Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-right" aria-label="Pan canvas right" title="Pan Right (Right Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
+        <span class="canvas-nav-divider" aria-hidden="true"></span>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-zoom-out" aria-label="Zoom out" title="Zoom Out (-)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-zoom-in" aria-label="Zoom in" title="Zoom In (+)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-toolbar-reset-zoom" aria-label="Reset canvas view" title="Reset View (0)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+      </div>
       <button type="button" class="btn-control" id="btn-toggle-sidebar" aria-expanded="false" aria-controls="utility-sidebar">☰ Controls</button>
     </div>
   </header>
@@ -1298,7 +1352,7 @@
 
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-    <div id="viewport-container">
+    <div id="viewport-container" tabindex="0" role="region" aria-label="Interactive alert pipeline architecture canvas. Use arrow keys to pan, plus and minus to zoom, and 0 to reset view.">
       <svg id="canvas">
         <defs id="canvas-defs"></defs>
         <g id="transform-group">
@@ -2045,6 +2099,32 @@
       }
     }, { passive: true });
 
+    const PAN_STEP_PX = 80;
+    const ZOOM_STEP_FACTOR = 1.15;
+
+    function panBy(dx, dy) {
+      panX += dx;
+      panY += dy;
+      updateTransform();
+    }
+
+    function zoomBy(factor) {
+      const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale * factor));
+      if (newScale === scale) return;
+      const cx = (container.clientWidth || window.innerWidth) / 2;
+      const cy = (container.clientHeight || window.innerHeight) / 2;
+      panX = cx - (cx - panX) * (newScale / scale);
+      panY = cy - (cy - panY) * (newScale / scale);
+      scale = newScale;
+      updateTransform();
+    }
+
+    function isTextInputTarget(el) {
+      if (!el) return false;
+      const tag = el.tagName ? el.tagName.toLowerCase() : "";
+      return tag === "input" || tag === "textarea" || tag === "select" || Boolean(el.isContentEditable);
+    }
+
     function resetZoom() {
       fitToViewport();
     }
@@ -2220,6 +2300,39 @@
     document.getElementById("search-box")?.addEventListener("input", (e) => handleSearch(e.target.value));
     document.getElementById("btn-user-filter")?.addEventListener("click", (e) => toggleUserControlledOnly(e.currentTarget));
     document.getElementById("btn-reset-zoom")?.addEventListener("click", () => resetZoom());
+    document.getElementById("btn-toolbar-reset-zoom")?.addEventListener("click", () => resetZoom());
+    document.getElementById("btn-pan-left")?.addEventListener("click", () => panBy(PAN_STEP_PX, 0));
+    document.getElementById("btn-pan-right")?.addEventListener("click", () => panBy(-PAN_STEP_PX, 0));
+    document.getElementById("btn-pan-up")?.addEventListener("click", () => panBy(0, PAN_STEP_PX));
+    document.getElementById("btn-pan-down")?.addEventListener("click", () => panBy(0, -PAN_STEP_PX));
+    document.getElementById("btn-zoom-in")?.addEventListener("click", () => zoomBy(ZOOM_STEP_FACTOR));
+    document.getElementById("btn-zoom-out")?.addEventListener("click", () => zoomBy(1 / ZOOM_STEP_FACTOR));
+
+    container?.addEventListener("keydown", (e) => {
+      if (isTextInputTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        panBy(PAN_STEP_PX, 0);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        panBy(-PAN_STEP_PX, 0);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        panBy(0, PAN_STEP_PX);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        panBy(0, -PAN_STEP_PX);
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomBy(ZOOM_STEP_FACTOR);
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        zoomBy(1 / ZOOM_STEP_FACTOR);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        resetZoom();
+      }
+    });
     document.getElementById("btn-clear-highlights")?.addEventListener("click", () => clearHighlights());
     document.getElementById("btn-drawer-close")?.addEventListener("click", () => closeDrawer());
     document.getElementById("btn-stage-legend")?.addEventListener("click", () => {

@@ -5,6 +5,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { installAdminGroupsTestGlobals } from "./admin_groups_tree.helpers.js";
 
 installAdminGroupsTestGlobals();
@@ -26,7 +29,12 @@ const {
   onGroupDrop,
   onTouchDragStart,
   onTouchDragMove,
-  onTouchDragEnd
+  onTouchDragEnd,
+  getValidMoveDestinations,
+  resolveDirectHierarchyMove,
+  openMoveHierarchyModal,
+  closeMoveHierarchyModal,
+  submitMoveHierarchyModal
 } = groupsMod;
 
 function buildComplexFixture() {
@@ -588,5 +596,294 @@ test("desktop and touch drops in edit mode stage hierarchy changes in memory wit
   } finally {
     globalThis.fetch = originalFetch;
     if (groupsMod.isGroupEditMode) toggleGroupEditMode();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 4. WCAG 2.5.7 / 2.1.1 single-pointer & keyboard Move dialog tests
+// ---------------------------------------------------------------------------
+test("Move to Group menu item and facility Move buttons render only in edit mode for owned editable items", () => {
+  state.currentUser = { uid: "u1", isSysAdmin: false };
+  const { groups, facilities } = buildComplexFixture();
+  state.currentGroups = groups;
+  state.currentFacilities = facilities;
+
+  // Note: grp_plain is already expanded from earlier edit-mode test; expand grp_columbia and ungrouped
+  toggleGroupLocations("grp_columbia");
+  toggleGroupLocations(UNGROUPED);
+  toggleOtherUsersSection();
+  toggleUserRootCollapse("root:u2");
+
+  try {
+    if (groupsMod.isGroupEditMode) toggleGroupEditMode();
+    const viewHtml = renderGroupTreeHtml(groups, facilities);
+    assert.ok(!viewHtml.includes("facility-move-btn"), "facility Move buttons must not render outside edit mode");
+    assert.ok(!viewHtml.includes("Move to Group"), "Move to Group menu action must not render outside edit mode");
+
+    toggleGroupEditMode();
+    const editHtml = renderGroupTreeHtml(groups, facilities);
+    assert.ok(
+      editHtml.includes('data-action="open-move-hierarchy-modal" data-move-type="group" data-move-id="grp_plain"'),
+      "owned non-master groups should expose Move to Group in edit mode"
+    );
+    assert.ok(
+      editHtml.includes(
+        'class="facility-move-btn" data-action="open-move-hierarchy-modal" data-move-type="facility" data-move-id="fac_prefix_exact"'
+      ),
+      "owned grouped facilities should expose a Move button in edit mode"
+    );
+    assert.ok(
+      editHtml.includes(
+        'class="facility-move-btn" data-action="open-move-hierarchy-modal" data-move-type="facility" data-move-id="fac_ungrouped_null"'
+      ),
+      "owned ungrouped facilities should expose a Move button in edit mode"
+    );
+    assert.ok(
+      !editHtml.includes('data-move-type="facility" data-move-id="fac_foreign"'),
+      "foreign facilities must not expose a Move button"
+    );
+    assert.ok(
+      !editHtml.includes('data-move-type="group" data-move-id="grp_u2_west"'),
+      "foreign groups must not expose Move to Group"
+    );
+    assert.ok(
+      !editHtml.includes('data-move-type="group" data-move-id="root:u1"'),
+      "master root must not expose Move to Group"
+    );
+  } finally {
+    if (groupsMod.isGroupEditMode) toggleGroupEditMode();
+    toggleUserRootCollapse("root:u2");
+    toggleOtherUsersSection();
+    toggleGroupLocations(UNGROUPED);
+    toggleGroupLocations("grp_columbia");
+  }
+});
+
+test("getValidMoveDestinations and resolveDirectHierarchyMove exclude foreign, master, self, and descendant targets", () => {
+  const user = { uid: "u1", isSysAdmin: false };
+  const groups = [
+    { id: "root:u1", name: "Workspace", parentId: null, isMasterRoot: true, ownerUid: "u1" },
+    { id: "g_mw", name: "Midwest Operations", parentId: "root:u1", ownerUid: "u1" },
+    { id: "g_il", name: "Illinois Region", parentId: "g_mw", ownerUid: "u1" },
+    { id: "g_chi", name: "Chicago Metro", parentId: "g_il", ownerUid: "u1" },
+    { id: "g_se", name: "Southeast Operations", parentId: "root:u1", ownerUid: "u1" },
+    { id: "g_foreign", name: "Other User Ops", parentId: null, ownerUid: "u2" }
+  ];
+  const facilities = [
+    { id: "f_chi", name: "Chicago Warehouse", groupId: "g_chi", ownerUid: "u1" },
+    { id: "f_foreign", name: "Foreign Depot", groupId: "g_foreign", ownerUid: "u2" }
+  ];
+
+  // Moving Midwest Operations: excludes self (g_mw), descendants (g_il, g_chi), master root, and foreign
+  const groupDests = getValidMoveDestinations("group", "g_mw", groups, user);
+  assert.deepEqual(
+    groupDests.map((d) => d.id),
+    ["", "g_se"]
+  );
+  assert.match(groupDests[0].label, /Top Level/);
+
+  // Moving a facility: includes Ungrouped + all owned non-master groups with hierarchical paths, excludes foreign/master
+  const facDests = getValidMoveDestinations("facility", "f_chi", groups, user);
+  assert.deepEqual(
+    facDests.map((d) => d.id),
+    ["", "g_mw", "g_il", "g_chi", "g_se"]
+  );
+  assert.match(facDests[0].label, /Ungrouped/);
+  assert.equal(facDests[2].label, "Midwest Operations / Illinois Region");
+  assert.equal(facDests[3].label, "Midwest Operations / Illinois Region / Chicago Metro");
+
+  // Direct resolver guards
+  assert.deepEqual(
+    {
+      valid: resolveDirectHierarchyMove("group", "g_mw", "g_mw", groups, facilities, user).valid,
+      reason: resolveDirectHierarchyMove("group", "g_mw", "g_mw", groups, facilities, user).reason
+    },
+    { valid: false, reason: "self" }
+  );
+  assert.equal(resolveDirectHierarchyMove("group", "g_mw", "g_chi", groups, facilities, user).reason, "cycle");
+  assert.equal(resolveDirectHierarchyMove("group", "g_se", "g_foreign", groups, facilities, user).reason, "foreign");
+  assert.equal(
+    resolveDirectHierarchyMove("facility", "f_chi", "g_foreign", groups, facilities, user).reason,
+    "foreign"
+  );
+  assert.equal(
+    resolveDirectHierarchyMove("facility", "f_foreign", "g_se", groups, facilities, user).reason,
+    "readonly"
+  );
+  assert.equal(resolveDirectHierarchyMove("group", "g_chi", null, groups, facilities, user).targetParentId, null);
+  assert.equal(
+    resolveDirectHierarchyMove("facility", "f_chi", "g_se", groups, facilities, user).targetParentId,
+    "g_se"
+  );
+});
+
+test("openMoveHierarchyModal and submitMoveHierarchyModal stage group and facility moves without API calls and restore focus", () => {
+  state.currentUser = { uid: "u1", isSysAdmin: false };
+  state.currentGroups = [
+    { id: "root:u1", name: "Workspace", parentId: null, isMasterRoot: true, ownerUid: "u1" },
+    { id: "g_mw", name: "Midwest Operations", parentId: "root:u1", ownerUid: "u1" },
+    { id: "g_il", name: "Illinois Region", parentId: "g_mw", ownerUid: "u1" },
+    { id: "g_se", name: "Southeast Operations", parentId: "root:u1", ownerUid: "u1" }
+  ];
+  state.currentFacilities = [{ id: "f_chi", name: "Chicago Warehouse", groupId: "g_il", ownerUid: "u1" }];
+
+  // Minimal mock modal DOM elements for modal.js + groups.js
+  const mockElements = new Map();
+  const makeEl = (id) => {
+    let focused = false;
+    const attrs = new Map();
+    const el = {
+      id,
+      value: "",
+      textContent: "",
+      innerHTML: "",
+      style: { display: id.startsWith("modal-") ? "none" : "" },
+      dataset: {},
+      classList: {
+        _set: new Set(),
+        add(c) {
+          this._set.add(c);
+        },
+        remove(c) {
+          this._set.delete(c);
+        },
+        contains(c) {
+          return this._set.has(c);
+        }
+      },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+      },
+      getAttribute(k) {
+        return attrs.has(k) ? attrs.get(k) : null;
+      },
+      contains() {
+        return false;
+      },
+      querySelectorAll() {
+        return [];
+      },
+      querySelector() {
+        return null;
+      },
+      focus() {
+        focused = true;
+        globalThis.document.activeElement = el;
+      },
+      wasFocused() {
+        return focused;
+      }
+    };
+    mockElements.set(id, el);
+    return el;
+  };
+
+  makeEl("modal-move-hierarchy");
+  makeEl("move-hierarchy-modal-title");
+  makeEl("move-hierarchy-item-summary");
+  const typeInput = makeEl("move-hierarchy-item-type");
+  const idInput = makeEl("move-hierarchy-item-id");
+  const selectEl = makeEl("move-hierarchy-destination-select");
+  const triggerBtn = makeEl("trigger-move-btn");
+
+  const origGetById = globalThis.document.getElementById;
+  const origContains = globalThis.document.contains;
+  const origAddEventListener = globalThis.document.addEventListener;
+  globalThis.document.getElementById = (id) => mockElements.get(id) || null;
+  globalThis.document.contains = (node) => Boolean(node && mockElements.has(node.id));
+  globalThis.document.addEventListener = () => {};
+
+  if (!groupsMod.isGroupEditMode) toggleGroupEditMode();
+
+  try {
+    // 1. Open modal for group g_il, cancel via closeMoveHierarchyModal -> focus restored to triggerBtn
+    triggerBtn.focus();
+    const opened = openMoveHierarchyModal("group", "g_il", { triggerEl: triggerBtn });
+    assert.equal(opened, true);
+    assert.equal(typeInput.value, "group");
+    assert.equal(idInput.value, "g_il");
+    assert.equal(selectEl.value, "g_mw");
+    assert.equal(globalThis.document.activeElement, selectEl, "select should receive initial focus");
+
+    closeMoveHierarchyModal();
+    assert.equal(globalThis.document.activeElement, triggerBtn, "closing modal must restore focus to opener button");
+
+    // 2. Open modal for group g_il and move to g_se
+    openMoveHierarchyModal("group", "g_il", { triggerEl: triggerBtn });
+    selectEl.value = "g_se";
+    const groupApplied = submitMoveHierarchyModal({ preventDefault() {} });
+    assert.equal(groupApplied, true);
+    assert.equal(groupsMod.stagedGroups.find((g) => g.id === "g_il").parentId, "g_se");
+    assert.equal(groupsMod.isGroupDirty, true);
+
+    // 3. Open modal for facility f_chi and move back to Ungrouped ("")
+    openMoveHierarchyModal("facility", "f_chi", { triggerEl: triggerBtn });
+    selectEl.value = "";
+    const facApplied = submitMoveHierarchyModal({ preventDefault() {} });
+    assert.equal(facApplied, true);
+    assert.equal(groupsMod.stagedFacilities.find((f) => f.id === "f_chi").groupId, null);
+  } finally {
+    if (groupsMod.isGroupEditMode) toggleGroupEditMode();
+    globalThis.document.getElementById = origGetById;
+    globalThis.document.contains = origContains;
+    globalThis.document.addEventListener = origAddEventListener;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 5. Pipeline Explorer WCAG 2.5.7 / 2.1.1 pan, zoom, and keyboard checks
+// ---------------------------------------------------------------------------
+test("docs/pipeline_explorer.html and web/pipeline_explorer.html stay identical and expose single-pointer & keyboard pan/zoom controls", () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(__dirname, "..", "..");
+  const docsHtml = fs.readFileSync(path.join(repoRoot, "docs", "pipeline_explorer.html"), "utf8");
+  const webHtml = fs.readFileSync(path.join(repoRoot, "web", "pipeline_explorer.html"), "utf8");
+
+  assert.equal(webHtml, docsHtml, "web/pipeline_explorer.html must stay identical to docs/pipeline_explorer.html");
+
+  for (const id of [
+    "btn-pan-left",
+    "btn-pan-up",
+    "btn-pan-down",
+    "btn-pan-right",
+    "btn-zoom-out",
+    "btn-zoom-in",
+    "btn-toolbar-reset-zoom",
+    "btn-reset-zoom"
+  ]) {
+    assert.ok(docsHtml.includes(`id="${id}"`), `pipeline explorer must render #${id}`);
+  }
+
+  assert.match(docsHtml, /id="btn-pan-left"[^>]*aria-label="Pan canvas left"/);
+  assert.match(docsHtml, /id="btn-pan-up"[^>]*aria-label="Pan canvas up"/);
+  assert.match(docsHtml, /id="btn-pan-down"[^>]*aria-label="Pan canvas down"/);
+  assert.match(docsHtml, /id="btn-pan-right"[^>]*aria-label="Pan canvas right"/);
+  assert.match(docsHtml, /id="btn-zoom-in"[^>]*aria-label="Zoom in"/);
+  assert.match(docsHtml, /id="btn-zoom-out"[^>]*aria-label="Zoom out"/);
+  assert.match(docsHtml, /id="btn-toolbar-reset-zoom"[^>]*aria-label="Reset canvas view"/);
+
+  assert.match(
+    docsHtml,
+    /<div id="viewport-container"[^>]*tabindex="0"[^>]*aria-label="[^"]+"/,
+    "#viewport-container must be focusable with tabindex=0 and an accessible label"
+  );
+  assert.ok(docsHtml.includes(".btn-control:focus-visible"), "controls must define visible :focus-visible styles");
+  assert.ok(
+    docsHtml.includes("#viewport-container:focus-visible"),
+    "#viewport-container must define visible :focus-visible styles"
+  );
+  assert.ok(docsHtml.includes("function isTextInputTarget("), "keyboard handler must guard against text input focus");
+  for (const keyToken of [
+    '"ArrowLeft"',
+    '"ArrowRight"',
+    '"ArrowUp"',
+    '"ArrowDown"',
+    '"+"',
+    '"="',
+    '"-"',
+    '"_"',
+    '"0"'
+  ]) {
+    assert.ok(docsHtml.includes(keyToken), `keyboard handler must handle ${keyToken}`);
   }
 });
