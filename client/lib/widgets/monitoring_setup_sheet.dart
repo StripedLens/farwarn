@@ -63,7 +63,7 @@ class MonitoringSetupSheet extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: AppThemeTokens.bgDark.withValues(alpha: 0.35),
+              color: palette.inkOnWhite.withValues(alpha: 0.35),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -129,9 +129,8 @@ class MonitoringSetupSheet extends StatelessWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor:
                     _isUnauthenticated ? palette.onAccent : palette.primary,
-                foregroundColor: _isUnauthenticated
-                    ? AppThemeTokens.bgDark
-                    : palette.onAccent,
+                foregroundColor:
+                    _isUnauthenticated ? palette.inkOnWhite : palette.onAccent,
                 visualDensity: VisualDensity.compact,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -187,7 +186,7 @@ class MonitoringSetupSheet extends StatelessWidget {
           border: Border.all(color: borderColor),
           boxShadow: [
             BoxShadow(
-              color: AppThemeTokens.bgDark.withValues(alpha: 0.4),
+              color: palette.inkOnWhite.withValues(alpha: 0.4),
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -288,7 +287,7 @@ class MonitoringSetupSheet extends StatelessWidget {
                   key: const Key('setup_sheet_sign_in_button'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: palette.onAccent,
-                    foregroundColor: AppThemeTokens.bgDark,
+                    foregroundColor: palette.inkOnWhite,
                     minimumSize: const Size.fromHeight(44),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 10),

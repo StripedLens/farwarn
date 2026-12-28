@@ -2415,7 +2415,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
               key: const Key('alerts_setup_sign_in_button'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: palette.onAccent,
-                foregroundColor: AppThemeTokens.bgDark,
+                foregroundColor: palette.inkOnWhite,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               ),

@@ -10,7 +10,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 45 Node.js test suites (14 in `server/tests/` and 31 in `web/tests/`), and 20 Flutter test files.
 
 ### Changed
-- Merged 55 maintenance pull requests (#54-#82, #84-#109): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
+- Merged 56 maintenance pull requests (#54-#82, #84-#110): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
 - Node.js 26 is now the project's version (`.node-version`).
 
 ### Added
