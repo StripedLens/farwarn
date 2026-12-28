@@ -366,6 +366,28 @@ export function validatePrMediaWorkflowAndRulesets(repoRoot = REPO_ROOT) {
         ".github/workflows/pr-verification.yml must post a PR comment linking to the ephemeral artifact summary."
       );
     }
+    const mediaJobMatch = workflow.match(/^ {2}pr-verification-media:[\s\S]*?^\s{4}steps:/m);
+    const mediaJobHeader = mediaJobMatch ? mediaJobMatch[0] : "";
+    if (
+      !mediaJobHeader ||
+      !/workflow_dispatch/.test(mediaJobHeader) ||
+      !/contains\(\s*github\.event\.pull_request\.labels\.\*\.name\s*,\s*['"]capture-media['"]\s*\)/.test(
+        mediaJobHeader
+      )
+    ) {
+      errors.push(
+        ".github/workflows/pr-verification.yml must gate pr-verification-media on workflow_dispatch or the capture-media PR label."
+      );
+    }
+    const commentStepMatch = workflow.match(
+      /- name:\s*Post or update PR comment[\s\S]*?uses:\s*actions\/github-script@(?:v\d+|[0-9a-f]{40})/
+    );
+    const commentStepHeader = commentStepMatch ? commentStepMatch[0] : "";
+    if (!commentStepHeader || !/steps\.media_audit\.outputs\.file_count\s*!=\s*['"]0['"]/.test(commentStepHeader)) {
+      errors.push(
+        ".github/workflows/pr-verification.yml must require steps.media_audit.outputs.file_count != '0' before posting a PR comment."
+      );
+    }
   }
 
   const cleanupWorkflowPath = path.join(repoRoot, ".github", "workflows", "cleanup-pr-assets-branch.yml");
@@ -2739,6 +2761,50 @@ test("Doc-Sync (Negative): cleanup-pr-assets-branch.yml missing push/schedule tr
     assert.ok(
       errors.some((e) => e.includes("GITHUB_STEP_SUMMARY")),
       `Expected missing GITHUB_STEP_SUMMARY error, got: ${errors.join("; ")}`
+    );
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test("Doc-Sync (Negative): ungated pr-verification-media job or unconditional PR comment fails validation", () => {
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "nws-doc-sync-pr-media-gate-"));
+  try {
+    fs.writeFileSync(path.join(tmpRepo, ".gitignore"), "pr-assets/\n", "utf8");
+    fs.mkdirSync(path.join(tmpRepo, ".github", "workflows"), { recursive: true });
+    fs.mkdirSync(path.join(tmpRepo, ".github", "rulesets"), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "workflows", "cleanup-pr-assets-branch.yml"),
+      path.join(tmpRepo, ".github", "workflows", "cleanup-pr-assets-branch.yml")
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets.json"),
+      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets.json")
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets-paths.json"),
+      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets-paths.json")
+    );
+    const originalWorkflow = fs.readFileSync(
+      path.join(REPO_ROOT, ".github", "workflows", "pr-verification.yml"),
+      "utf8"
+    );
+    const brokenWorkflow = originalWorkflow
+      .replace(
+        /if: >-\n\s+github\.event_name == 'workflow_dispatch' \|\|\n\s+\(github\.event_name == 'pull_request' && contains\(github\.event\.pull_request\.labels\.\*\.name, 'capture-media'\)\)/,
+        "if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
+      )
+      .replace(/\s+steps\.media_audit\.outputs\.file_count != '0' &&\n/, "\n");
+    fs.writeFileSync(path.join(tmpRepo, ".github", "workflows", "pr-verification.yml"), brokenWorkflow, "utf8");
+
+    const errors = validatePrMediaWorkflowAndRulesets(tmpRepo);
+    assert.ok(
+      errors.some((e) => e.includes("capture-media")),
+      `Expected missing capture-media gate error, got: ${errors.join("; ")}`
+    );
+    assert.ok(
+      errors.some((e) => e.includes("file_count != '0'")),
+      `Expected missing non-zero file_count comment guard error, got: ${errors.join("; ")}`
     );
   } finally {
     fs.rmSync(tmpRepo, { recursive: true, force: true });
