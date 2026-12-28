@@ -3322,6 +3322,18 @@ test("Facility Updating: merging partial payload preserves coordinates and updat
 
 test("Facility Storage: POST /api/facilities preserves all 16 fields and strips contact info", async () => {
   const mem = new MemoryStorageAdapter();
+  await mem.put(
+    "GROUPS",
+    JSON.stringify([
+      {
+        id: "Region 02 - Central Operations",
+        name: "Region 02 - Central Operations",
+        ownerUid: "system_admin",
+        parentId: "root:system_admin",
+        isUserRoot: false
+      }
+    ])
+  );
   const env = {
     ADMIN_API_KEY: "admin-secret",
     HAZARD_STORAGE: mem
@@ -3329,19 +3341,19 @@ test("Facility Storage: POST /api/facilities preserves all 16 fields and strips 
 
   const incomingFacility = {
     id: "FAC-999",
-    name: "Cheraw Operations Hub",
-    groupId: "02.03.02 - Miller / Mabin",
-    address: "2965 West Market St Ext",
-    city: "Cheraw",
+    name: "Central Operations Hub",
+    groupId: "Region 02 - Central Operations",
+    address: "200 Example Commerce Blvd",
+    city: "Midtown",
     state: "SC",
-    zip: "29520",
-    county: "Chesterfield County",
-    lat: 34.6948,
-    lon: -79.9142,
+    zip: "29001",
+    county: "Central County",
+    lat: 34.0,
+    lon: -81.0,
     wfo: "CAE",
-    countyFips: "SCC025",
-    zoneUgc: "SCZ016",
-    fireZone: "SCZ016",
+    countyFips: "SCC079",
+    zoneUgc: "SCZ028",
+    fireZone: "SCZ028",
     radarStation: "KCAE",
     importedAt: "2026-10-08T16:00:00.000Z",
     contactName: "John Doe",
@@ -3366,11 +3378,19 @@ test("Facility Storage: POST /api/facilities preserves all 16 fields and strips 
   const fac = stored[0];
 
   assert.equal(fac.id, "FAC-999");
-  assert.equal(fac.name, "Cheraw Operations Hub");
+  assert.equal(fac.name, "Central Operations Hub");
+  assert.equal(fac.groupId, "Region 02 - Central Operations");
+  assert.equal(fac.address, "200 Example Commerce Blvd");
+  assert.equal(fac.city, "Midtown");
+  assert.equal(fac.state, "SC");
+  assert.equal(fac.zip, "29001");
+  assert.equal(fac.county, "Central");
+  assert.equal(fac.lat, 34.0);
+  assert.equal(fac.lon, -81.0);
   assert.equal(fac.wfo, "CAE");
-  assert.equal(fac.countyFips, "SCC025");
-  assert.equal(fac.zoneUgc, "SCZ016");
-  assert.equal(fac.fireZone, "SCZ016");
+  assert.equal(fac.countyFips, "SCC079");
+  assert.equal(fac.zoneUgc, "SCZ028");
+  assert.equal(fac.fireZone, "SCZ028");
   assert.equal(fac.radarStation, "KCAE");
   assert.equal(fac.importedAt, "2026-10-08T16:00:00.000Z");
   assert.equal(fac.contactName, undefined);
