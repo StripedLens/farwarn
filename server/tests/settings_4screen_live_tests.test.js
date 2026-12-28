@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "../src/index.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
-import { KV_KEYS } from "../src/pipeline-metadata.js";
+import { FEED_ENDPOINTS, KV_KEYS } from "../src/pipeline-metadata.js";
 import { authenticateAndAuthorize } from "../src/auth/gate.js";
 import { buildFourSliceScopeConfig, isAdminUser } from "../src/config.js";
 import { getUserContacts, sanitizeUserContacts } from "../src/settings-store.js";
@@ -310,7 +310,7 @@ test("testDispatcherGateway verifies Amazon SES account probe with SigV4 GET and
     assert.ok(captured);
     assert.equal(captured.url, "https://email.us-west-2.amazonaws.com/v2/email/account");
     assert.equal(captured.init.method, "GET");
-    assert.equal(captured.init.redirect, "error");
+    assert.equal(captured.init.redirect, "manual");
     assert.equal("Content-Type" in captured.init.headers, false);
     assert.equal(captured.init.headers.Host, "email.us-west-2.amazonaws.com");
     assert.ok(captured.init.headers["X-Amz-Date"]);
@@ -824,6 +824,32 @@ test("Security: admin and single-tenant users retain custom and comma-separated 
       isSingleTenant: true
     });
     assert.equal(singleTenantScopeCfg.channels.email.recipients, customTargets);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("probeFeedEndpoint checks the same wildfire and tsunami addresses the feeds read", async () => {
+  const origFetch = globalThis.fetch;
+  const requests = [];
+  let body = { count: 14 };
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), headers: init.headers });
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  try {
+    assert.equal((await probeFeedEndpoint("nifc")).body.success, true);
+    assert.ok(requests[0].url.startsWith(FEED_ENDPOINTS.nifcPerimeters));
+
+    assert.equal((await probeFeedEndpoint("tsunami")).body.success, true);
+    assert.equal(requests[1].url, FEED_ENDPOINTS.tsunamiNtwc);
+    assert.match(requests[1].headers.Accept, /xml/);
+    assert.ok(requests[1].headers["User-Agent"]);
+
+    body = { error: { code: 499, message: "Token Required" } };
+    const locked = await probeFeedEndpoint("nifc");
+    assert.equal(locked.body.success, false);
+    assert.equal(locked.body.error, "http_499");
   } finally {
     globalThis.fetch = origFetch;
   }
