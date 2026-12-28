@@ -9557,6 +9557,32 @@ button[aria-busy="true"] {
   white-space: nowrap;
 }
 
+.history-row-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  padding: 4px 8px;
+  margin: -4px -8px;
+  border-radius: var(--radius-md);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.history-row-toggle:hover {
+  background: var(--overlay-muted);
+}
+
+.history-row-toggle:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
 .history-chevron {
   color: var(--text-muted);
   font-size: 13px;
