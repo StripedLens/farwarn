@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/alert_tier.dart';
-import 'api_service.dart';
 import 'settings_store.dart';
 
 class AlertProfileService {
@@ -144,11 +143,6 @@ class AlertProfileService {
     await _syncLocalCustomSoundsFromProfile(next);
     profileNotifier.value = next;
     await _saveToCache(next);
-    // ignore: invalid_use_of_visible_for_testing_member
-    final testOverride = ApiService.saveMobileAlertProfileOverride;
-    if (testOverride != null) {
-      return await testOverride(next);
-    }
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': next.toJson(),
     });
