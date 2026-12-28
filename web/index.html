@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" ></script>
   <!-- Custom Styling -->
-  <link rel="stylesheet" href="style.css?v=2.125">
+  <link rel="stylesheet" href="style.css?v=2.126">
 </head>
 <body>
 
@@ -294,10 +294,6 @@
           <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
             <span>Hierarchical Alert Groups</span>
             <div style="display: flex; align-items: center; gap: 12px;">
-              <label class="compact-toggle-label" style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-main); display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                <input type="checkbox" id="chk-show-group-facilities" data-change-action="toggleShowGroupFacilities">
-                <span>Show Facilities in Groups</span>
-              </label>
               <button type="button" id="btn-group-edit-mode" class="btn-secondary btn-icon-inline" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="toggleGroupEditMode"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Hierarchy</span></button>
               <div id="group-edit-actions" style="display: none; gap: 6px;">
                 <button type="button" class="btn-primary btn-icon-inline" style="font-size: var(--font-size-xs); padding: 4px 10px; background: #f59e0b; border-color: #d97706; color: #000; font-weight: 700;" data-click-action="saveStagedGroups"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Changes</span></button>
@@ -544,7 +540,7 @@
   <footer id="app-footer" class="app-footer">
     <div class="footer-left">
       <span class="footer-brand"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>FarWarn Mission Control</span></span>
-      <span class="footer-version-tag" id="footer-version-badge">v2.125</span>
+      <span class="footer-version-tag" id="footer-version-badge">v2.126</span>
       <span id="footer-server-time" style="color: var(--text-dim); margin-left: 8px; font-size: var(--font-size-xs); font-family: var(--font-mono);"></span>
     </div>
     <div class="footer-right">
@@ -842,7 +838,7 @@
       <div class="modal-header" style="flex-shrink: 0;">
         <div style="display: flex; align-items: center; gap: 8px;">
           <h3 id="diag-modal-title" style="margin: 0;">🛠️ System Activity & Diagnostics Log</h3>
-          <span class="footer-version-tag" id="diag-version-badge">v2.125</span>
+          <span class="footer-version-tag" id="diag-version-badge">v2.126</span>
         </div>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeDiagnosticsModal">&times;</button>
       </div>
@@ -1096,6 +1092,6 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="app.js?v=2.125"></script>
+  <script type="module" src="app.js?v=2.126"></script>
 </body>
 </html>

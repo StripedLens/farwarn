@@ -15,6 +15,7 @@ import { sendWhatsAppMessage } from "./dispatch/whatsapp.js";
 import { sendSignalMessage } from "./dispatch/signal.js";
 import { isAdminUser } from "./config.js";
 import { ALERTING_FEED_IDS } from "./hazard-catalog.js";
+import { FEED_ENDPOINTS } from "./pipeline-metadata.js";
 import { CONTACT_METHODS, adaptSystemDispatchersToRuntimeChannels } from "./settings-store.js";
 
 const FEED_PROBE_TIMEOUT_MS = 5000;
@@ -37,9 +38,11 @@ const FEED_PROBE_DEFS = Object.freeze({
     host: "www.nhc.noaa.gov"
   },
   nifc: {
-    url: "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0?f=json",
-    method: "HEAD",
-    host: "services3.arcgis.com"
+    // The perimeter layer the feed itself reads. ArcGIS hides failures inside HTTP 200, so the body is checked.
+    url: `${FEED_ENDPOINTS.nifcPerimeters}?where=1%3D1&returnCountOnly=true&f=json`,
+    method: "GET",
+    host: "services3.arcgis.com",
+    checkArcGisError: true
   },
   spc: {
     url: "https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson",
@@ -52,9 +55,10 @@ const FEED_PROBE_DEFS = Object.freeze({
     host: "www.wpc.ncep.noaa.gov"
   },
   tsunami: {
-    url: "https://api.weather.gov/alerts/active?event=Tsunami%20Warning&limit=1",
+    url: FEED_ENDPOINTS.tsunamiNtwc,
     method: "GET",
-    host: "api.weather.gov"
+    host: "www.tsunami.gov",
+    accept: "application/xml, text/xml"
   },
   space: {
     url: "https://services.swpc.noaa.gov/products/alerts.json",
@@ -272,22 +276,24 @@ export async function probeFeedEndpoint(feedId, sysFeeds = {}, env = {}) {
   try {
     const headers = {
       "User-Agent": userAgent,
-      Accept: id === "nws" || id === "tsunami" ? "application/geo+json, application/json" : "application/json"
+      Accept: def.accept || (id === "nws" ? "application/geo+json, application/json" : "application/json")
     };
     let res = await fetchWithTimeout(def.url, { method: def.method, headers }, FEED_PROBE_TIMEOUT_MS);
     if (def.method === "HEAD" && (res.status === 405 || res.status === 501)) {
       res = await fetchWithTimeout(def.url, { method: "GET", headers }, FEED_PROBE_TIMEOUT_MS);
     }
 
-    if (!res.ok) {
+    const bodyErrorCode = res.ok && def.checkArcGisError ? (await res.json())?.error?.code : null;
+    const statusCode = bodyErrorCode || res.status;
+    if (!res.ok || bodyErrorCode) {
       return buildResult({
         httpStatus: 502,
         success: false,
         status: "error",
         startedAt,
-        message: `HTTP ${res.status} from ${def.host}`,
-        error: `http_${res.status}`,
-        extra: { feedId: id, httpStatusCode: res.status }
+        message: `HTTP ${statusCode} from ${def.host}`,
+        error: `http_${statusCode}`,
+        extra: { feedId: id, httpStatusCode: statusCode }
       });
     }
 

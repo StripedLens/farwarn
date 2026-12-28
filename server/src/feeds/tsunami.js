@@ -4,6 +4,8 @@
 import { haversineDistance, getFacilityCoords, matchFacilitiesToGeometry } from "../engine/spatial.js";
 import { US_COASTAL_STATES, matchesStateInText } from "../engine/states.js";
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
+import { FEED_ENDPOINTS } from "../pipeline-metadata.js";
+import { buildNwsUserAgent } from "../zones.js";
 import { createFeedResult, summarizePartitionedResult } from "./result.js";
 
 /**
@@ -104,25 +106,24 @@ export function parseTsunamiAtomXml(xmlText) {
 /**
  * Ingests live tsunami bulletins from NOAA NTWC & PTWC (tsunami.gov).
  */
-export async function fetchTsunamiAlerts(config = {}, facilities = []) {
+export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {}) {
   if (config?.feeds?.tsunami?.enabled === false || !facilities || facilities.length === 0) {
     return createFeedResult([], { status: "ok" });
   }
 
   const centers = [
     // NTWC: US Atlantic / East Coast, Gulf Coast, West Coast, Alaska, Canada
-    { partition: "center:ntwc", url: "https://www.tsunami.gov/events/xml/PAAQAtom.xml" },
+    { partition: "center:ntwc", url: FEED_ENDPOINTS.tsunamiNtwc },
     // PTWC: Hawaii, Caribbean (PR, VI), Pacific Ocean
-    { partition: "center:ptwc", url: "https://www.tsunami.gov/events/xml/PHEBAtom.xml" }
+    { partition: "center:ptwc", url: FEED_ENDPOINTS.tsunamiPtwc }
   ];
+
+  // tsunami.gov answers HTTP 403 to requests without a User-Agent, and Workers sends none by default.
+  const headers = { Accept: "application/xml, text/xml", "User-Agent": buildNwsUserAgent(config, env) };
 
   const results = await Promise.allSettled(
     centers.map(async ({ partition, url }) => {
-      const res = await fetchWithTimeout(
-        url,
-        { headers: { Accept: "application/xml, text/xml" } },
-        FETCH_TIMEOUTS.tsunami
-      );
+      const res = await fetchWithTimeout(url, { headers }, FETCH_TIMEOUTS.tsunami);
       if (!res.ok) throw new Error(`Tsunami API error HTTP ${res.status} (${partition})`);
       const xml = await res.text();
       return parseTsunamiAtomXml(xml).map((entry) => ({ ...entry, feedPartition: partition }));
