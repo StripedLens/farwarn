@@ -2,6 +2,8 @@
 // Shared outbound URL, hostname, IP, DNS, and AWS region validation helpers.
 // Zero runtime dependencies; compatible with both Node.js and Cloudflare Workers.
 
+import { fetchRefusingRedirects } from "../http.js";
+
 export const AWS_REGION_REGEX = /^[a-z]{2}-[a-z]+-\d$/;
 
 /**
@@ -253,12 +255,16 @@ async function fetchDohRecordType(hostname, recordType, { fetchImpl, dohUrl, tim
   const headers = { Accept: "application/dns-json" };
 
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    const res = await fetchImpl(queryUrl, {
-      method: "GET",
-      headers,
-      redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs)
-    });
+    const res = await fetchRefusingRedirects(
+      queryUrl,
+      {
+        method: "GET",
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(timeoutMs)
+      },
+      fetchImpl
+    );
     if (!res.ok) {
       throw new Error(`DoH resolver returned HTTP ${res.status}`);
     }
@@ -268,12 +274,16 @@ async function fetchDohRecordType(hostname, recordType, { fetchImpl, dohUrl, tim
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetchImpl(queryUrl, {
-      method: "GET",
-      headers,
-      redirect: "error",
-      signal: controller.signal
-    });
+    const res = await fetchRefusingRedirects(
+      queryUrl,
+      {
+        method: "GET",
+        headers,
+        redirect: "error",
+        signal: controller.signal
+      },
+      fetchImpl
+    );
     if (!res.ok) {
       throw new Error(`DoH resolver returned HTTP ${res.status}`);
     }

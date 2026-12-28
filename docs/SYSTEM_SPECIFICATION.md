@@ -45,7 +45,7 @@ This section details every external account, credential, and API used by the sys
 | **NWS Active Alerts** | NOAA / National Weather Service | Free ($0) | **No** (Requires valid `User-Agent` with email) | `https://api.weather.gov/alerts/active?area={STATE}` (GeoJSON) |
 | **NHC Storms & Cones** | NOAA / National Hurricane Center | Free ($0) | **No** | `https://www.nhc.noaa.gov/CurrentStorms.json`<br>`https://www.nhc.noaa.gov/gis/forecast/archive/{id}_5day_pgn.geojson` |
 | **NOAA SPC Outlooks** | Storm Prediction Center | Free ($0) | **No** | `https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson` |
-| **NIFC Wildfires** | National Interagency Fire Center | Free ($0) | **No** | ArcGIS REST: `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/Public_Wildfire_Perimeters_View/FeatureServer/0/query` |
+| **NIFC Wildfires** | National Interagency Fire Center | Free ($0) | **No** | ArcGIS REST: `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query` |
 | **USGS Earthquakes** | US Geological Survey | Free ($0) | **No** | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson` |
 | **EPA AirNow AQI** | EPA / AirNow | Free ($0) | **Yes (Free API Key)** | `https://www.airnowapi.org/aq/observation/latLong/current/?format=application/json&API_KEY={KEY}` |
 | **USGS River Gauges** *(Map Only)* | USGS Water Services (NWIS) | Free ($0) | **No** | `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox={W,S,E,N}&parameterCd=00065&siteStatus=active` (On-demand `/api/map/rivers`) |
@@ -308,7 +308,7 @@ The web interface is a single-page application (SPA) served at `/` (along with `
 * **Export CSV:** Downloads current facility inventory.
 
 #### Card 4: Unified 4-Screen Settings Architecture
-Settings are partitioned across four focused screens backed by four isolated KV slices (`server/src/settings-store.js`) to eliminate overwrite races on eventually consistent Cloudflare KV and enforce write-only secret redaction:
+Settings are partitioned across four focused screens backed by four isolated KV slices (`server/src/settings-store.js`) to eliminate overwrite races on eventually consistent Cloudflare KV and enforce write-only secret redaction. On the web, each screen is split into sub-pages, and feeds and alerts are grouped by hazard; the grouping is display only and never changes what is saved:
 
 * **Screen 1 — My Alerts (`GET/PUT /api/me/alerts`, `USER_ALERTS:<uid>`):**
   * **Monitored Places & Rollup:** Configure per-group silencing (`silencedGroupIds`), shared external groups (`enabledExternalGroupIds`), per-place overrides (`placeOverrides`), and `displayRollup`.
@@ -727,14 +727,14 @@ interface NormalizedHazardAlert {
 ---
 
 #### Feed 4: National Interagency Fire Center (NIFC Wildfires / WFIGS)
-* **Ingestion Source:** ArcGIS REST: `Public_Wildfire_Perimeters_View/FeatureServer/0/query`
+* **Ingestion Source:** ArcGIS REST: `WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query`
 * **Format:** GeoJSON FeatureCollection
 * **Frequency:** Evaluated every 2 hours
 * **Proximity Buffer Model:** Evaluates a standard 5.0-mile buffer (with an absolute 1.0-mile floor). Automatically expands the buffer to **15.0 miles** if the facility's county is under an active NWS Red Flag Warning.
 
 ##### Supported Incident Types & Operational Tiers:
 1. `Wildfire (WF)` — Unplanned wildland fire ignition (natural, accidental, or arson).
-2. `Prescribed Fire (RX)` — Authorized, controlled vegetation management fire.
+2. `Prescribed Fire (RX)` — Authorized, controlled vegetation management fire. Not ingested.
 3. `Complex Incident (CX)` — Multi-fire disaster managed by unified Incident Command.
 4. `Incident Management Tiers:`
    * `Type 5 / Type 4 Initial Attack` — Local fire district, engine crews, brush trucks.
@@ -742,12 +742,12 @@ interface NormalizedHazardAlert {
    * `Type 2 / Type 1 National Command` — National Interagency IMT deployment, inter-state hotshot crews, heavy air tankers.
 
 ##### NIFC Attached Data Fields & Telemetry Attributes:
-* `UniqueFireIdentifier` — Global IRWIN ID (e.g. `"2026-SCGSU-000142"`).
-* `IncidentName` — Official wildland incident name (e.g. `"Pinnacle Mountain Fire"`).
-* `IncidentTypeCategory` — Incident code: `"WF"`, `"CX"`, `"RX"`.
+* `attr_UniqueFireIdentifier` — Global IRWIN ID (e.g. `"2026-SCGSU-000142"`).
+* `attr_IncidentName` — Official wildland incident name (e.g. `"Pinnacle Mountain Fire"`).
+* `attr_IncidentTypeCategory` — Incident code: `"WF"`, `"CX"`, `"RX"`. Used only to filter out `RX`.
 * `FireDiscoveryDateTime` — ISO-8601 UTC ignition discovery timestamp.
 * `PercentContained` — Integer containment percentage ($0\% - 100\%$).
-* `DailyAcres` / `CalculatedAcres` — Total burned area surveyed in acres.
+* `attr_IncidentSize` (else `poly_GISAcres`) — Total burned area in acres.
 * `FireBehavior` — Current spread behavior: `"Smoldering"`, `"Creeping"`, `"Running"`, `"Torching"`, `"Crowning"`, `"Extreme"`.
 * `IncidentManagementOrganization` — Managing team title (e.g. `"Type 1 IMT"`).
 * `IncidentCommander` — Name of assigned Incident Commander (IC).

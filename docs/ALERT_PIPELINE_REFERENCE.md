@@ -523,17 +523,19 @@ flowchart TD
 ---
 
 ### 3.4. NIFC Active Wildfires (`nifc`)
-* **URL:** National Interagency Fire Center WFIGS ArcGIS REST API (`Public_Wildfire_Perimeters_View/FeatureServer/0/query`).
+* **URL:** National Interagency Fire Center WFIGS ArcGIS REST API (`WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query`).
 * **Overlapped Fetch & Post-NWS Matching:** Split into `fetchNifcWildfireFeatures()` (fetched concurrently in Stage 1 alongside NWS under `fetchWithTimeout` and the unified `processFeedResult` health guard, using adaptive multi-cluster bounding boxes for $\le 5$ clusters or a single fleet bounding box for $> 5$ clusters) and `matchNifcWildfires()` (executed once NWS alerts resolve so active Red Flag Warnings or Fire Weather Watches automatically expand fire perimeter buffers).
 * **Data Extracted:**
-  * Queries 3 explicit `outFields`: `UniqueFireIdentifier`, `IncidentName`, and `DailyAcres` (plus GeoJSON perimeter geometry).
+  * Queries 4 explicit `outFields`: `attr_UniqueFireIdentifier`, `attr_IncidentName`, `attr_IncidentSize`, and `poly_GISAcres` (used when the incident size is missing), plus GeoJSON perimeter geometry simplified to about 100 m.
+  * Leaves out prescribed burns (`RX`); includes wildfires, multi-fire complexes, and unlabelled perimeters.
+  * An ArcGIS `error` object inside an HTTP 200 reply counts as a feed failure.
 * **Spatial Matching Rules:**
   * Evaluates `pointNearGeometry` against each wildfire feature geometry using `calculateWildfireBuffer`:
     * Standard buffer: `config.wildfires.standardBufferMiles` (default `5.0` miles).
     * Escalated buffer: `config.wildfires.escalatedBufferMiles` (default `15.0` miles) when the facility has an active NWS `Red Flag Warning` or `Fire Weather Watch`.
 * **Sub-Alert Classification:**
   * Event title: `Wildfire: <IncidentName>`.
-  * Severity: `Extreme` when `DailyAcres > 500`, otherwise `Severe`.
+  * Severity: `Extreme` when the fire exceeds 500 acres, otherwise `Severe`.
 
 ---
 
@@ -961,7 +963,7 @@ Each of the 12 scheduled alert endpoints and 4 on-demand map layers expose their
 | **Tsunami (`tsunami`)** | `🎯 Coastal Warning Polygon (Ray-Casting)` · `📏 Coastal Polygon Buffer (50 mi default)` · `📍 Epicenter Point Proximity (300 mi + Buffer)` · `🗺️ Coastal State & Area Name Match` | Fetches both NTWC (`PAAQAtom.xml`) and PTWC (`PHEBAtom.xml`) feeds; matches CAP coastal warning polygon + buffer (`tsunami.bufferMiles`, default `50.0` mi), epicenter proximity (`300 + buffer` mi), or coastal state/area name in `areaDesc`. |
 | **SWPC (`space`)** | `🌐 Global / Enterprise-Wide Broadcast` · `🛰️ SWPC alerts.json (G3–G5, R3–R5, S3–S5)` | Broadcasts globally across all monitored facilities when `alerts.json` emits G3–G5, R3–R5, or S3–S5 warnings/watches/alerts within the last 4 hours. |
 | **USGS (`usgs`)** | `🌐 Global Enterprise-Wide Broadcast (M6.5+)` · `📐 Depth-Aware GMPE Felt-Radius Physics` · `📍 Epicenter Haversine Distance (mi)` · `📏 15–500 mi Felt Radius Bounds` · `📊 Minimum Magnitude Gate (2.8)` | Depth-aware GMPE felt radius $10^{(0.43 M - 0.003 \text{depth} - 0.75)}\text{ mi}$ (15-mile floor for M3.0+, 5-mile floor for M2.5–2.9, 500-mile cap) from `all_day.geojson`, plus optional Global Earthquake Surveillance (`minMagnitude: 6.5` default). |
-| **NIFC (`nifc`)** | `🎯 Active Fire Perimeter Geometry (WFIGS)` · `📏 Standard Perimeter Buffer (5.0 mi)` · `🔥 Escalated Red Flag Buffer (15.0 mi)` | Queries `UniqueFireIdentifier`, `IncidentName`, and `DailyAcres` from WFIGS; evaluates `pointNearGeometry` using standard (`5.0` mi) or Red Flag / Fire Weather Watch escalated (`15.0` mi) buffer. |
+| **NIFC (`nifc`)** | `🎯 Active Fire Perimeter Geometry (WFIGS)` · `📏 Standard Perimeter Buffer (5.0 mi)` · `🔥 Escalated Red Flag Buffer (15.0 mi)` | Queries `attr_UniqueFireIdentifier`, `attr_IncidentName`, `attr_IncidentSize`, and `poly_GISAcres` from WFIGS; evaluates `pointNearGeometry` using standard (`5.0` mi) or Red Flag / Fire Weather Watch escalated (`15.0` mi) buffer. |
 | **AirNow (`airnow`)** | `📍 0.1-Degree Facility Coordinate Cluster Query` · `📏 Sensor Query Distance (25 mi)` · `🛡️ 10-Cluster Cap per Run` · `💨 EPA AQI ≥ 151 Breakpoint Gate` | Queries EPA AirNow observations (`distance=25` miles, 0.1-degree clustering, max 10 clusters/run) using `config.feeds.airnow.apiKey` (or `env.AIRNOW_API_KEY`) with default `minAqi: 151` (Unhealthy). |
 | **Rivers (`rivers`)** *(Map Only)* | `🗺️ On-Demand Viewport BBox (/api/map/rivers, Zoom 7+)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries USGS NWIS IV (`parameterCd=00065`) in viewport (≤24 deg²) on demand with 3-minute cache; displays live river height markers on the Map only. |
 | **Thermal Hotspots (`thermalHotspots`)** *(Map Only)* | `🛰️ On-Demand VIIRS 375m Viewport BBox (/api/map/thermal-hotspots)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries Esri/NASA FIRMS VIIRS 375m anomalies (24h/48h/7d) on demand with 5-minute cache; displays Fire Radiative Power markers on the Map only. |

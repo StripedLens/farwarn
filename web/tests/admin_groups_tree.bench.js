@@ -10,14 +10,14 @@ import { installAdminGroupsTestGlobals, generateScalingDataset, median } from ".
 installAdminGroupsTestGlobals();
 
 const { state } = await import("../src/core/state.js");
-const { renderGroupTreeHtml, diffStagedFacilities, toggleShowGroupFacilities } = await import("../src/admin/groups.js");
+const { renderGroupTreeHtml, diffStagedFacilities, toggleGroupLocations } = await import("../src/admin/groups.js");
 
 test("renderGroupTreeHtml scales near-linearly with groups and facilities", async () => {
   state.currentUser = { uid: "u1", isSysAdmin: false };
-  await toggleShowGroupFacilities(true);
-
   const small = generateScalingDataset(100, 400);
   const large = generateScalingDataset(400, 1600); // 4x groups and 4x facilities (16x under quadratic)
+
+  for (const g of large.groups) toggleGroupLocations(g.id); // Open every folder: the most rows to draw
 
   // Warmup
   renderGroupTreeHtml(small.groups, small.facilities);

@@ -10,7 +10,7 @@ import {
 } from "../engine/spatial.js";
 import { calculateWildfireBuffer } from "../engine/physics.js";
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
-import { FEED_ENDPOINTS, FEED_DEFAULTS } from "../pipeline-metadata.js";
+import { FEED_ENDPOINTS, FEED_DEFAULTS, NIFC_QUERY_FIELDS } from "../pipeline-metadata.js";
 import { createFeedResult, summarizePartitionedResult } from "./result.js";
 
 const thermalHotspotsCache = new Map(); // cacheKey -> { timestamp, payload }
@@ -148,9 +148,24 @@ export async function fetchThermalHotspotsMap(bbox = null, hoursParam = 24) {
   return payload;
 }
 
-const NIFC_PERIMETERS_QUERY_BASE =
-  "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/Public_Wildfire_Perimeters_View/FeatureServer/0/query";
-const NIFC_PERIMETERS_OUT_FIELDS = "UniqueFireIdentifier,IncidentName,DailyAcres";
+// Everything except prescribed burns: wildfires (WF), multi-fire complexes (CX), and unlabelled perimeters.
+const NIFC_PERIMETERS_WHERE = "attr_IncidentTypeCategory IS NULL OR attr_IncidentTypeCategory<>'RX'";
+// Degrees (~100 m). Full-detail perimeters exceed 2 MB nationally; proximity buffers are measured in miles.
+const NIFC_PERIMETERS_MAX_OFFSET_DEG = 0.001;
+
+/** Maps the WFIGS layer's prefixed attributes to the names used by matching, alert IDs, and alert text. */
+function normalizeNifcFeature(feat) {
+  const p = feat?.properties || {};
+  return {
+    ...feat,
+    properties: {
+      ...p,
+      UniqueFireIdentifier: p.attr_UniqueFireIdentifier ?? p.UniqueFireIdentifier,
+      IncidentName: p.attr_IncidentName ?? p.IncidentName,
+      DailyAcres: p.attr_IncidentSize ?? p.poly_GISAcres ?? p.DailyAcres
+    }
+  };
+}
 
 function formatNifcEnvelope(bbox) {
   return `${bbox.minLon.toFixed(4)},${bbox.minLat.toFixed(4)},${bbox.maxLon.toFixed(4)},${bbox.maxLat.toFixed(4)}`;
@@ -160,19 +175,19 @@ async function fetchNifcPerimeterFeatures(bbox, { partition = null, throwOnHttpE
   const bboxParam = bbox
     ? `&geometry=${encodeURIComponent(formatNifcEnvelope(bbox))}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects`
     : "";
-  const url = `${NIFC_PERIMETERS_QUERY_BASE}?where=1%3D1${bboxParam}&outFields=${NIFC_PERIMETERS_OUT_FIELDS}&f=geojson`;
+  const url = `${FEED_ENDPOINTS.nifcPerimeters}?where=${encodeURIComponent(NIFC_PERIMETERS_WHERE)}${bboxParam}&outFields=${NIFC_QUERY_FIELDS.join(",")}&maxAllowableOffset=${NIFC_PERIMETERS_MAX_OFFSET_DEG}&f=geojson`;
   const res = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, FETCH_TIMEOUTS.nifc);
-  if (!res.ok) {
-    const message = partition
-      ? `NIFC API error HTTP ${res.status} (${partition})`
-      : `NIFC API error HTTP ${res.status}`;
+  const data = res.ok ? await res.json() : null;
+  // ArcGIS reports failures such as "Token Required" as an error object inside an HTTP 200 reply.
+  const status = res.ok ? Number(data?.error?.code) || (Array.isArray(data?.features) ? 200 : 502) : res.status;
+  if (status !== 200) {
+    const message = partition ? `NIFC API error HTTP ${status} (${partition})` : `NIFC API error HTTP ${status}`;
     if (throwOnHttpError) {
       throw new Error(message);
     }
-    return { ok: false, status: res.status, error: message, features: [] };
+    return { ok: false, status, error: message, features: [] };
   }
-  const data = await res.json();
-  return { ok: true, status: res.status, features: Array.isArray(data.features) ? data.features : [] };
+  return { ok: true, status, features: data.features.map(normalizeNifcFeature) };
 }
 
 export async function fetchNifcWildfireFeatures(_env, config, facilities = []) {
@@ -330,9 +345,7 @@ export function matchNifcWildfires(features = [], config = {}, facilities = [], 
         fireName,
         acres,
         severity: acres && acres > 500 ? "Extreme" : "Severe",
-        effective: props.FireDiscoveryDateTime
-          ? new Date(props.FireDiscoveryDateTime).toISOString()
-          : new Date().toISOString(),
+        effective: new Date().toISOString(),
         expires: new Date(Date.now() + 12 * 3600 * 1000).toISOString(),
         geometry: feat.geometry,
         affectedFacilities: impactedFacilities,
