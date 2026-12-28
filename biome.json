@@ -47,9 +47,6 @@
         "useMathMinMax": "off",
         "useOptionalChain": "off"
       },
-      "performance": {
-        "useDomNodeTextContent": "off"
-      },
       "style": {
         "useConst": "off",
         "useExponentiationOperator": "off",

@@ -1183,10 +1183,13 @@ export function renderAlertSidebar(alerts) {
   const countInlandEl = document.getElementById("count-inland-threats");
   const countMarineEl = document.getElementById("count-marine-threats");
   const countMobileEl = document.getElementById("mobile-alert-count");
-  if (countAllEl && String(countAllEl.innerText) !== String(totalThreats)) countAllEl.innerText = totalThreats;
-  if (countInlandEl && String(countInlandEl.innerText) !== String(totalInland)) countInlandEl.innerText = totalInland;
-  if (countMarineEl && String(countMarineEl.innerText) !== String(totalMarine)) countMarineEl.innerText = totalMarine;
-  if (countMobileEl && String(countMobileEl.innerText) !== String(totalThreats)) countMobileEl.innerText = totalThreats;
+  if (countAllEl && String(countAllEl.textContent) !== String(totalThreats)) countAllEl.textContent = totalThreats;
+  if (countInlandEl && String(countInlandEl.textContent) !== String(totalInland))
+    countInlandEl.textContent = totalInland;
+  if (countMarineEl && String(countMarineEl.textContent) !== String(totalMarine))
+    countMarineEl.textContent = totalMarine;
+  if (countMobileEl && String(countMobileEl.textContent) !== String(totalThreats))
+    countMobileEl.textContent = totalThreats;
 
   syncSitRepControlsUI();
   const facilitiesById = buildFacilitiesByIdMap();
@@ -1588,7 +1591,7 @@ export function showAlertDetailModal(alertId) {
   const updatedTime = formatShortAlertTime(alert);
 
   if (titleEl) {
-    titleEl.innerText = `${alert.event}`;
+    titleEl.textContent = `${alert.event}`;
   }
 
   const seenFacIds = new Set();

@@ -141,9 +141,9 @@ export function clearLoginRecoveryBanner() {
     banner.style.display = "none";
   }
   const titleEl = document.getElementById("login-recovery-title");
-  if (titleEl) titleEl.innerText = "";
+  if (titleEl) titleEl.textContent = "";
   const msgEl = document.getElementById("login-recovery-message");
-  if (msgEl) msgEl.innerText = "";
+  if (msgEl) msgEl.textContent = "";
 }
 
 export function showLoginRecoveryBanner(title, message) {
@@ -153,16 +153,16 @@ export function showLoginRecoveryBanner(title, message) {
     banner.style.display = "block";
   }
   const titleEl = document.getElementById("login-recovery-title");
-  if (titleEl) titleEl.innerText = title;
+  if (titleEl) titleEl.textContent = title;
   const msgEl = document.getElementById("login-recovery-message");
-  if (msgEl) msgEl.innerText = message;
+  if (msgEl) msgEl.textContent = message;
 }
 
 export function clearLoginError() {
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
     errEl.style.display = "none";
-    errEl.innerText = "";
+    errEl.textContent = "";
   }
 }
 
@@ -171,7 +171,7 @@ export function showLoginError(msg) {
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
     errEl.style.display = "block";
-    errEl.innerText = msg;
+    errEl.textContent = msg;
   }
 }
 
@@ -418,11 +418,11 @@ export function showLockoutScreen(icon, title, message) {
   const modal = document.getElementById("lockout-screen");
   if (modal) modal.style.display = "flex";
   const iconEl = document.getElementById("lockout-icon");
-  if (iconEl) iconEl.innerText = icon || "🛡️";
+  if (iconEl) iconEl.textContent = icon || "🛡️";
   const titleEl = document.getElementById("lockout-title");
-  if (titleEl) titleEl.innerText = title;
+  if (titleEl) titleEl.textContent = title;
   const msgEl = document.getElementById("lockout-message");
-  if (msgEl) msgEl.innerText = message;
+  if (msgEl) msgEl.textContent = message;
 }
 
 export function toggleUserDropdown(e) {
@@ -606,7 +606,7 @@ async function completeAuthenticatedBootstrap(user) {
   const slider = document.getElementById("facility-radius-slider");
   if (slider) slider.value = String(state.facilityRadiusMiles);
   const badge = document.getElementById("radius-val-badge");
-  if (badge) badge.innerText = `${state.facilityRadiusMiles.toFixed(1)} mi`;
+  if (badge) badge.textContent = `${state.facilityRadiusMiles.toFixed(1)} mi`;
   renderSpotlightMask();
 
   // Automated 60-second background polling (visibility-aware & single-flight)

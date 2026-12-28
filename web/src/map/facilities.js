@@ -582,7 +582,7 @@ export function setFacilityDotRadius(val) {
   localStorage.setItem("facility_dot_radius", String(r));
 
   const badge = document.getElementById("dot-size-val-badge");
-  if (badge) badge.innerText = `${r} px`;
+  if (badge) badge.textContent = `${r} px`;
   const slider = document.getElementById("facility-dot-slider");
   if (slider) slider.value = String(r);
 

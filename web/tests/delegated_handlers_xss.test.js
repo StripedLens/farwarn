@@ -28,7 +28,7 @@ function createStubElement(tagName, { attrs = {}, dataset = {}, children = [], c
     value,
     style: {},
     innerHTML: "",
-    innerText: "",
+    textContent: "",
     classList: {
       add(...cls) {
         cls.forEach((c) => {
@@ -519,7 +519,7 @@ test("bindGroupTreeDelegation handles click actions and row dragstart with speci
   // Click Add Subgroup -> populates hidden parentId input and banner label with exact unescaped values
   container.dispatchEvent({ type: "click", target: menuBtn, stopPropagation() {} });
   assert.equal(parentIdInput.value, trickyGroupId);
-  assert.equal(parentNameEl.innerText, trickyGroupName);
+  assert.equal(parentNameEl.textContent, trickyGroupName);
 
   // Outside edit mode, dragstart is blocked
   let preventedOutside = false;

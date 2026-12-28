@@ -61,7 +61,6 @@ class MockElement {
     this.title = "";
     this._innerHTML = "";
     this._textContent = "";
-    this._innerText = "";
     this.isConnected = true;
   }
 
@@ -74,14 +73,6 @@ class MockElement {
       .trim();
   }
   set textContent(v) {
-    this._textContent = String(v);
-  }
-
-  get innerText() {
-    return this._innerText || this._textContent;
-  }
-  set innerText(v) {
-    this._innerText = String(v);
     this._textContent = String(v);
   }
 
@@ -610,7 +601,7 @@ test("initAnimatedRadar falls back to static IEM on empty frames, disables playb
     assert.equal(playBtn.disabled, true);
     assert.equal(slider.disabled, true);
     assert.equal(controlsWrap.classList.contains("radar-playback-disabled"), true);
-    assert.equal(tsEl.innerText, "PAUSED (STATIC)");
+    assert.equal(tsEl.textContent, "PAUSED (STATIC)");
     assert.equal(retryBtn.style.display, "block");
     assert.match(notice.textContent, /Animated RainViewer unavailable/);
 
@@ -644,7 +635,7 @@ test("initAnimatedRadar falls back to static IEM on empty frames, disables playb
     assert.equal(slider.max, "1");
     assert.equal(badge.style.display, "none");
     assert.equal(retryBtn.style.display, "none");
-    assert.match(tsEl.innerText, /^Live:/);
+    assert.match(tsEl.textContent, /^Live:/);
   } finally {
     globalThis.fetch = origFetch;
     resetTestEnv();

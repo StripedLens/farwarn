@@ -1035,7 +1035,7 @@ export function toggleTropicalDesc(domKey) {
   const isExpanding = fullEl.style.display === "none";
   shortEl.style.display = isExpanding ? "none" : "inline";
   fullEl.style.display = isExpanding ? "block" : "none";
-  if (btnEl) btnEl.innerText = isExpanding ? "📄 Show Less ▴" : "📄 Read Full Outlook ▾";
+  if (btnEl) btnEl.textContent = isExpanding ? "📄 Show Less ▴" : "📄 Read Full Outlook ▾";
 }
 
 export function toggleFacilityDrawer(id) {
@@ -1044,7 +1044,7 @@ export function toggleFacilityDrawer(id) {
   if (!content) return;
   const isHidden = content.style.display === "none";
   content.style.display = isHidden ? "flex" : "none";
-  if (arrow) arrow.innerText = isHidden ? "▼" : "▶";
+  if (arrow) arrow.textContent = isHidden ? "▼" : "▶";
 }
 
 export function handleMapPointClick(latlng, directAlert = null, clickEvent = null) {
@@ -1984,7 +1984,7 @@ export function setPastTornadoesHours(val) {
   const text = `${state.pastTornadoesHours} ${state.pastTornadoesHours === 1 ? "Hour" : "Hours"}`;
 
   const badge = document.getElementById("past-tornadoes-hours-badge");
-  if (badge) badge.innerText = text;
+  if (badge) badge.textContent = text;
   const slider = document.getElementById("past-tornadoes-hours-slider");
   if (slider) slider.value = String(state.pastTornadoesHours);
 

@@ -35,7 +35,6 @@ class MockElement {
     this.id = id;
     this.tagName = tagName;
     this.innerHTML = "";
-    this.innerText = "";
     this.textContent = "";
     this.value = "";
     this.disabled = false;

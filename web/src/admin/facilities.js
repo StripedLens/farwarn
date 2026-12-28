@@ -1043,12 +1043,12 @@ export function openAddFacilityModal(groupId = "", prefill = null) {
   if (document.getElementById("fac-fire-zone")) document.getElementById("fac-fire-zone").value = "";
   if (document.getElementById("fac-radar")) document.getElementById("fac-radar").value = "";
   const nwsStatus = document.getElementById("fac-nws-status");
-  if (nwsStatus) nwsStatus.innerText = "(auto-resolves from coordinates)";
+  if (nwsStatus) nwsStatus.textContent = "(auto-resolves from coordinates)";
 
   const title = document.getElementById("fac-modal-title");
-  if (title) title.innerText = "🏢 Add Monitored Facility";
+  if (title) title.textContent = "🏢 Add Monitored Facility";
   const submitBtn = document.getElementById("fac-submit-btn");
-  if (submitBtn) submitBtn.innerText = "💾 Save Facility";
+  if (submitBtn) submitBtn.textContent = "💾 Save Facility";
 
   openModal(modal, {
     closeOnBackdrop: false,
@@ -1102,9 +1102,9 @@ export function editFacility(id) {
   if (document.getElementById("fac-radar")) document.getElementById("fac-radar").value = fac.radarStation || "";
 
   const title = document.getElementById("fac-modal-title");
-  if (title) title.innerText = `🏢 Edit Facility: ${fac.name}`;
+  if (title) title.textContent = `🏢 Edit Facility: ${fac.name}`;
   const submitBtn = document.getElementById("fac-submit-btn");
-  if (submitBtn) submitBtn.innerText = "💾 Update Facility";
+  if (submitBtn) submitBtn.textContent = "💾 Update Facility";
 }
 
 export function cancelFacilityEdit() {
@@ -1256,7 +1256,7 @@ export function updateSuggestionSelection() {
 
 export async function resolveLocationMetadata(lat, lon, addressHint = {}) {
   const nwsStatus = document.getElementById("fac-nws-status");
-  if (nwsStatus) nwsStatus.innerText = "⏳ Resolving NWS zone codes & county...";
+  if (nwsStatus) nwsStatus.textContent = "⏳ Resolving NWS zone codes & county...";
 
   try {
     const data = await apiRequest(`/api/zones/resolve?lat=${lat}&lon=${lon}`, { logErrors: false });
@@ -1288,13 +1288,13 @@ export async function resolveLocationMetadata(lat, lon, addressHint = {}) {
       }
       const displayCounty = countyInput?.value || resolvedCountyName || ctyFips || "—";
       if (nwsStatus)
-        nwsStatus.innerText = `✓ Resolved: WFO ${wfo || "—"}, Zone ${zone || "—"}, County ${displayCounty}`;
+        nwsStatus.textContent = `✓ Resolved: WFO ${wfo || "—"}, Zone ${zone || "—"}, County ${displayCounty}`;
     } else {
-      if (nwsStatus) nwsStatus.innerText = "(could not auto-resolve zone codes)";
+      if (nwsStatus) nwsStatus.textContent = "(could not auto-resolve zone codes)";
     }
   } catch (err) {
     if (nwsStatus) {
-      nwsStatus.innerText = err?.isNetworkError
+      nwsStatus.textContent = err?.isNetworkError
         ? "(network error resolving zone codes)"
         : "(could not auto-resolve zone codes)";
     }
@@ -1317,7 +1317,7 @@ export async function addFacility(e) {
 
     if (fullQuery) {
       const nwsStatus = document.getElementById("fac-nws-status");
-      if (nwsStatus) nwsStatus.innerText = "⏳ Auto-geocoding address coordinates...";
+      if (nwsStatus) nwsStatus.textContent = "⏳ Auto-geocoding address coordinates...";
       const geoResult = await geocodeAddressQuery(fullQuery);
       if (geoResult && geoResult.lat && geoResult.lon) {
         latVal = geoResult.lat;
@@ -2788,9 +2788,9 @@ export function openZoneCodeDetail(event, type, code, facId) {
   const catEl = document.getElementById("zone-detail-category");
   const iconEl = document.getElementById("zone-detail-icon");
   const nameEl = document.getElementById("zone-detail-name");
-  if (catEl) catEl.innerText = meta.category;
-  if (iconEl) iconEl.innerText = meta.icon;
-  if (nameEl) nameEl.innerText = meta.title;
+  if (catEl) catEl.textContent = meta.category;
+  if (iconEl) iconEl.textContent = meta.icon;
+  if (nameEl) nameEl.textContent = meta.title;
 
   bindZoneDetailDelegation(body);
   body.innerHTML = `

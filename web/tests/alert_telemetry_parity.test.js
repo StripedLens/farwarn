@@ -39,7 +39,6 @@ class MockElement {
     this.style = {};
     this.classList = new MockClassList();
     this.innerHTML = "";
-    this.innerText = "";
     this.textContent = "";
     this.value = "";
     this.disabled = false;

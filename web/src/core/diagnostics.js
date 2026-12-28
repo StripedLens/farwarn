@@ -36,7 +36,7 @@ export function logDiagnostic(level, category, message, details = null) {
       const counterBadge = document.getElementById("diag-error-counter");
       if (counterBadge) {
         counterBadge.style.display = "inline-block";
-        counterBadge.innerText = String(diagErrorCount);
+        counterBadge.textContent = String(diagErrorCount);
       }
     }
   }
@@ -56,10 +56,10 @@ export function updateDiagnosticCounts() {
   const elErr = document.getElementById("diag-count-error");
   const elApi = document.getElementById("diag-count-api");
   const elInfo = document.getElementById("diag-count-info");
-  if (elAll) elAll.innerText = String(total);
-  if (elErr) elErr.innerText = String(errors);
-  if (elApi) elApi.innerText = String(apis);
-  if (elInfo) elInfo.innerText = String(infos);
+  if (elAll) elAll.textContent = String(total);
+  if (elErr) elErr.textContent = String(errors);
+  if (elApi) elApi.textContent = String(apis);
+  if (elInfo) elInfo.textContent = String(infos);
 }
 
 export function appendDiagnosticTerminalRow(entry) {
