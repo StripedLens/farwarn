@@ -6,7 +6,7 @@ import { apiRequest } from "../core/api.js";
 import { escapeHtml, getFacilityCoords, getDegradedFeedSummary } from "../core/utils.js";
 import { loadFacilitiesModule } from "../core/lazy.js";
 import { logDiagnostic } from "../core/diagnostics.js";
-import { isAlertDisabledOnMap, renderSpotlightMask, getMapFitPadding } from "./map.js";
+import { isAlertDisabledOnMap, renderSpotlightMask, getMapFitPadding, getMapPopupOptions } from "./map.js";
 import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
 import { renderHazardPolygons, handleMapPointClick } from "./polygons.js";
 import { searchAddressCandidates, isAbortError } from "../core/geocoder.js";
@@ -264,23 +264,25 @@ export function buildClusterPopupHtml(cluster, sortedClusterItems) {
 
   const headerStatusHtml =
     alertedTotal > 0
-      ? `<span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--urgency-extreme-soft-fg); background: rgba(239,68,68,0.2); padding: 1px 6px; border-radius: 999px;">${alertedTotal} Alerted</span>`
+      ? `<span class="cluster-popup-status" style="font-size: var(--font-size-xs); font-weight: 700; color: var(--urgency-extreme-soft-fg); background: rgba(239,68,68,0.2); padding: 1px 6px; border-radius: 999px;">${alertedTotal} Alerted</span>`
       : feedSummary.isDegraded
-        ? `<span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--accent-amber-light); background: rgba(245,158,11,0.2); padding: 1px 6px; border-radius: 999px;">⚠️ Unverified</span>`
-        : `<span style="font-size: var(--font-size-xs); color: var(--accent-green-light);">All Clear</span>`;
+        ? `<span class="cluster-popup-status" style="font-size: var(--font-size-xs); font-weight: 700; color: var(--accent-amber-light); background: rgba(245,158,11,0.2); padding: 1px 6px; border-radius: 999px;">⚠️ Unverified</span>`
+        : `<span class="cluster-popup-status" style="font-size: var(--font-size-xs); color: var(--accent-green-light);">All Clear</span>`;
 
   const degradedNoticeHtml = feedSummary.isDegraded
     ? `<div style="font-size: var(--font-size-xs); color: var(--accent-amber-light); background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.4); border-radius: 4px; padding: 4px 6px; margin-bottom: 6px;">⚠️ Coverage degraded (${escapeHtml(feedSummary.namesText)} unreachable)</div>`
     : "";
 
   return `
-    <div style="min-width: 240px; max-width: 320px; font-family: var(--font-sans);">
-      <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.14);">
-        <strong style="font-size: 12.5px; color: var(--accent-cyan);">📍 ${count} Clustered Locations</strong>
+    <div class="cluster-popup">
+      <div class="cluster-popup-header">
+        <strong style="font-size: 12.5px; color: var(--accent-cyan); min-width: 0;">📍 ${count} Clustered Locations</strong>
         ${headerStatusHtml}
       </div>
-      ${degradedNoticeHtml}
-      <div style="max-height: 260px; overflow-y: auto;">${rowsHtml}</div>
+      <div class="cluster-popup-body">
+        ${degradedNoticeHtml}
+        ${rowsHtml}
+      </div>
     </div>
   `;
 }
@@ -518,7 +520,7 @@ export function renderFacilityMarkers() {
               if (typeof cMarker.setPopupContent === "function") {
                 cMarker.setPopupContent(nextPopupHtml);
               } else if (typeof cMarker.bindPopup === "function") {
-                cMarker.bindPopup(nextPopupHtml, { maxWidth: 340, autoPan: true });
+                cMarker.bindPopup(nextPopupHtml, getMapPopupOptions({ maxWidth: 340 }));
               }
             }
           }
@@ -547,9 +549,13 @@ export function renderFacilityMarkers() {
             zIndexOffset: spec.zIndexOffset
           }).addTo(targetContainer);
 
-          cMarker.bindPopup(clusterPopupHtml, { maxWidth: 340, autoPan: true });
+          cMarker.bindPopup(clusterPopupHtml, getMapPopupOptions({ maxWidth: 340 }));
           cMarker.on("click", (e) => {
             L.DomEvent.stopPropagation(e);
+            const boundPopup = typeof cMarker.getPopup === "function" ? cMarker.getPopup() : null;
+            if (boundPopup?.options) {
+              Object.assign(boundPopup.options, getMapPopupOptions({ maxWidth: 340 }));
+            }
             cMarker.openPopup();
           });
           layers.push(cMarker);
@@ -1197,7 +1203,7 @@ export function placeContextMenuPin(latlng) {
       </div>
     </div>
   `;
-  searchedAddressMarker.bindPopup(popupHtml, { closeButton: true, autoPan: true });
+  searchedAddressMarker.bindPopup(popupHtml, getMapPopupOptions({ closeButton: true, autoPan: true, maxWidth: 280 }));
   searchedAddressMarker.openPopup();
 }
 
@@ -1296,7 +1302,10 @@ export function selectMapTopSearchResult(idx) {
         </div>
       </div>
     `;
-    searchedAddressMarker.bindPopup(popupHtml, { closeButton: true, autoPan: false });
+    searchedAddressMarker.bindPopup(
+      popupHtml,
+      getMapPopupOptions({ closeButton: true, autoPan: false, maxWidth: 280 })
+    );
 
     // Fit geographic extent when available; otherwise fall back to granularity-based zoom
     if (isUsableSearchExtent(item.extent) && typeof state.mapInstance.fitBounds === "function") {
