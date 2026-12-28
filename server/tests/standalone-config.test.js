@@ -773,3 +773,65 @@ test("Standalone server: default 1 MiB limit rejects 12 MiB fixed and 12 MiB chu
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("Standalone server: runScheduledIngestion() prunes expired TTL rows after prune interval elapses without restart", async () => {
+  const tmpDir = makeTempDir("standalone-prune-");
+  const dataDir = path.join(tmpDir, "data");
+  let handle;
+  const origWarn = console.warn;
+  const origLog = console.log;
+  const origError = console.error;
+  const origFetch = globalThis.fetch;
+  console.warn = () => {};
+  console.log = () => {};
+  console.error = () => {};
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ features: [] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+
+  try {
+    handle = await startStandaloneServer({
+      envFilePath: path.join(tmpDir, "nonexistent.env"),
+      baseEnv: {
+        PORT: "0",
+        HOST: "127.0.0.1",
+        DATA_DIR: dataDir,
+        SQLITE_PATH: path.join(dataDir, "test.db"),
+        ADMIN_API_KEY: "test_admin_key_123456"
+      },
+      startCron: false
+    });
+    await waitForListening(handle.server);
+
+    const storage = handle.env.HAZARD_STORAGE;
+    const expiredTs = Math.floor(Date.now() / 1000) - 60;
+    await storage.put("AUTH_FAIL:198.51.100.1", "3", { expiration: expiredTs });
+    await storage.put("MOBILE_AUTH_CODE:expired-code", "{}", { expiration: expiredTs });
+    await storage.put("DISPATCH_SNAPSHOT:expired-snap", "{}", { expiration: expiredTs });
+    await storage.put("ALERT_RECORD:expired-alert", "{}", { expiration: expiredTs });
+    await storage.put("ALERT_RECORD:active-alert", "{}", { expirationTtl: 3600 });
+
+    const countExpired = () =>
+      handle.sqliteDb
+        .prepare("SELECT COUNT(*) AS cnt FROM kv_store WHERE expires_at IS NOT NULL AND expires_at <= ?")
+        .get(Date.now()).cnt;
+
+    assert.equal(countExpired(), 4);
+
+    // Simulate prune interval having elapsed in a long-running standalone process
+    storage.lastPruneAt = Date.now() - storage.pruneIntervalMs - 1000;
+    await handle.runScheduledIngestion();
+
+    assert.equal(countExpired(), 0);
+    assert.equal(await storage.get("ALERT_RECORD:active-alert"), "{}");
+  } finally {
+    globalThis.fetch = origFetch;
+    console.warn = origWarn;
+    console.log = origLog;
+    console.error = origError;
+    await closeServer(handle);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

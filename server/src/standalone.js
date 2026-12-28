@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import worker from "./index.js";
 import { normalizeClientIp } from "./auth/gate.js";
-import { SqliteStorageAdapter } from "./storage/sqlite.js";
+import { getSqliteStorageAdapter } from "./storage/sqlite.js";
 import { MemoryStorageAdapter } from "./storage/memory.js";
 
 export const DEFAULT_CRON_INTERVAL_MS = 300000; // 5 minutes
@@ -183,7 +183,7 @@ export async function startStandaloneServer(options = {}) {
 
     const { DatabaseSync } = await import("node:sqlite");
     sqliteDb = new DatabaseSync(dbPath);
-    storageAdapter = new SqliteStorageAdapter(sqliteDb);
+    storageAdapter = getSqliteStorageAdapter(sqliteDb);
     console.log(`[STORAGE] Native SQLite persistent database initialized at ${dbPath}`);
   } catch (err) {
     console.warn(`[STORAGE] Native SQLite unavailable (${err.message}). Falling back to In-Memory storage.`);
@@ -498,6 +498,9 @@ export async function startStandaloneServer(options = {}) {
   async function runScheduledIngestion() {
     console.log(`[CRON] Initiating multi-hazard feed ingestion cycle at ${new Date().toISOString()}`);
     try {
+      if (typeof storageAdapter?.pruneExpiredIfDue === "function") {
+        storageAdapter.pruneExpiredIfDue();
+      }
       await worker.scheduled({}, workerEnv, {});
       console.log("[CRON] Hazard feed ingestion completed successfully.");
     } catch (err) {

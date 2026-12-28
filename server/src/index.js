@@ -97,7 +97,7 @@ import {
 import { probeFeedEndpoint, testDispatcherGateway, testUserContactMethod } from "./settings-tests.js";
 import { KvStorageAdapter } from "./storage/kv.js";
 import { MemoryStorageAdapter } from "./storage/memory.js";
-import { SqliteStorageAdapter } from "./storage/sqlite.js";
+import { getSqliteStorageAdapter, SqliteStorageAdapter } from "./storage/sqlite.js";
 import { cloudflareMetrics, fetchLiveCloudflareUsage, getTelemetrySnapshot } from "./telemetry.js";
 import {
   CSS_PAGE,
@@ -235,7 +235,7 @@ function getStorage(env) {
     return env.HAZARD_STORAGE;
   }
   if (env.DB || env.SQLITE_DB) {
-    return new SqliteStorageAdapter(env.DB || env.SQLITE_DB);
+    return getSqliteStorageAdapter(env.DB || env.SQLITE_DB);
   }
   if (env.HAZARD_KV) {
     return new KvStorageAdapter(env.HAZARD_KV);

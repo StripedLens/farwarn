@@ -192,7 +192,7 @@ import { probeFeedEndpoint, testDispatcherGateway } from "../src/settings-tests.
 import { createSingleFlightScheduler, DEFAULT_CRON_INTERVAL_MS, resolveCronIntervalMs } from "../src/standalone.js";
 import { KvStorageAdapter } from "../src/storage/kv.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
-import { SqliteStorageAdapter } from "../src/storage/sqlite.js";
+import { computePrefixUpperBound, getSqliteStorageAdapter, SqliteStorageAdapter } from "../src/storage/sqlite.js";
 import {
   computeToggledSilencedGroups,
   createDefaultUserPrefs,
@@ -11701,6 +11701,176 @@ test("SqliteStorageAdapter: initializes cleanly on :memory: database without fai
     assert.deepEqual(listed.keys, [{ name: "mem:k1" }]);
     await adapter.delete("mem:k1");
     assert.equal(await adapter.get("mem:k1"), null);
+  } finally {
+    db.close();
+  }
+});
+
+test("SqliteStorageAdapter: list() uses primary key index range scan, literal special chars, case sensitivity, empty prefix, and 0xFFFF fallback", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  let prepareCalls = 0;
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (...args) => {
+    prepareCalls += 1;
+    return originalPrepare(...args);
+  };
+
+  try {
+    const adapter = new SqliteStorageAdapter(db);
+    const prepareCallsAfterInit = prepareCalls;
+
+    await adapter.put("USER:alice", "1");
+    await adapter.put("USER:bob", "2");
+    await adapter.put("user:charlie", "3");
+    await adapter.put("USER:100%_\\exact", "4");
+    await adapter.put("USER:1000_\\other", "5");
+    await adapter.put("USER:100%X\\other", "6");
+    await adapter.put("USER:expired", "7", { expiration: Math.floor(Date.now() / 1000) - 10 });
+    await adapter.put("INVITE:ops@example.com", "8");
+    await adapter.put("A\uffff1", "9");
+    await adapter.put("B0", "10");
+    await adapter.put("\uffffstart", "11");
+    await adapter.put("\uffff\uffffdeep", "12");
+
+    // Verify EXPLAIN QUERY PLAN uses primary key index range scan rather than MULTI-INDEX OR
+    const upperBound = computePrefixUpperBound("USER:");
+    assert.equal(upperBound, "USER;");
+    const plan = originalPrepare(
+      "EXPLAIN QUERY PLAN SELECT key FROM kv_store WHERE key >= ? AND key < ? AND (expires_at IS NULL OR expires_at > ?)"
+    ).all("USER:", upperBound, Date.now());
+    const planText = plan.map((row) => row.detail).join(" | ");
+    assert.match(planText, /SEARCH kv_store USING INDEX sqlite_autoindex_kv_store_1/);
+    assert.doesNotMatch(planText, /MULTI-INDEX OR/);
+
+    // Case-sensitive matching excludes "user:charlie" and excludes expired keys
+    const userKeys = (await adapter.list({ prefix: "USER:" })).keys.map((k) => k.name);
+    assert.deepEqual(userKeys, [
+      "USER:100%X\\other",
+      "USER:100%_\\exact",
+      "USER:1000_\\other",
+      "USER:alice",
+      "USER:bob"
+    ]);
+
+    // Literal %, _, and \ characters require no escaping
+    const specialKeys = (await adapter.list({ prefix: "USER:100%_\\" })).keys.map((k) => k.name);
+    assert.deepEqual(specialKeys, ["USER:100%_\\exact"]);
+
+    // Empty prefix returns all unexpired keys
+    const allKeys = (await adapter.list()).keys.map((k) => k.name).sort();
+    assert.equal(allKeys.includes("USER:expired"), false);
+    assert.equal(allKeys.includes("user:charlie"), true);
+    assert.equal(allKeys.includes("INVITE:ops@example.com"), true);
+    assert.equal(allKeys.length, 11);
+
+    // 0xFFFF trailing code unit increments preceding code unit
+    assert.equal(computePrefixUpperBound("A\uffff"), "B");
+    const highUnitKeys = (await adapter.list({ prefix: "A\uffff" })).keys.map((k) => k.name);
+    assert.deepEqual(highUnitKeys, ["A\uffff1"]);
+
+    // All-0xFFFF prefix falls back to key >= ?
+    assert.equal(computePrefixUpperBound("\uffff"), null);
+    assert.equal(computePrefixUpperBound("\uffff\uffff"), null);
+    const maxUnitKeys = (await adapter.list({ prefix: "\uffff" })).keys.map((k) => k.name);
+    assert.deepEqual(maxUnitKeys, ["\uffffstart", "\uffff\uffffdeep"]);
+
+    // Steady-state operations must not call db.prepare() again
+    assert.equal(prepareCalls, prepareCallsAfterInit);
+  } finally {
+    db.close();
+  }
+});
+
+test("getSqliteStorageAdapter: caches one SqliteStorageAdapter per db handle across repeated getStorage calls", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  let prepareCalls = 0;
+  let execCalls = 0;
+  const originalPrepare = db.prepare.bind(db);
+  const originalExec = db.exec.bind(db);
+  db.prepare = (...args) => {
+    prepareCalls += 1;
+    return originalPrepare(...args);
+  };
+  db.exec = (...args) => {
+    execCalls += 1;
+    return originalExec(...args);
+  };
+
+  try {
+    const adminHeaders = { "X-Admin-Key": "admin-secret" };
+    const firstRes = await worker.fetch(
+      new Request("https://alerts.local/api/telemetry/stats", { method: "GET", headers: adminHeaders }),
+      { ADMIN_API_KEY: "admin-secret", DB: db }
+    );
+    assert.equal(firstRes.status, 200);
+    const firstData = await firstRes.json();
+    assert.equal(firstData.storageMode, "sqlite");
+
+    const prepareAfterFirst = prepareCalls;
+    const execAfterFirst = execCalls;
+    assert.ok(prepareAfterFirst > 0);
+    assert.equal(execAfterFirst, 1);
+
+    // Subsequent requests with DB or SQLITE_DB reuse the cached adapter without re-running init()
+    const secondRes = await worker.fetch(
+      new Request("https://alerts.local/api/telemetry/stats", { method: "GET", headers: adminHeaders }),
+      { ADMIN_API_KEY: "admin-secret", SQLITE_DB: db }
+    );
+    assert.equal(secondRes.status, 200);
+    const secondData = await secondRes.json();
+    assert.equal(secondData.storageMode, "sqlite");
+
+    const cachedA = getSqliteStorageAdapter(db);
+    const cachedB = getSqliteStorageAdapter(db);
+    assert.equal(cachedA, cachedB);
+    assert.equal(cachedA instanceof SqliteStorageAdapter, true);
+    assert.equal(prepareCalls, prepareAfterFirst);
+    assert.equal(execCalls, execAfterFirst);
+  } finally {
+    db.close();
+  }
+});
+
+test("SqliteStorageAdapter: throttled batch-limited pruneExpiredIfDue() prunes expired TTL rows on put() after interval elapses", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  const countRows = () => db.prepare("SELECT COUNT(*) AS cnt FROM kv_store").get().cnt;
+
+  try {
+    const adapter = new SqliteStorageAdapter(db, { pruneIntervalMs: 1000, pruneBatchSize: 2 });
+    const expiredTs = Math.floor(Date.now() / 1000) - 30;
+
+    await adapter.put("AUTH_FAIL:ip1", "1", { expiration: expiredTs });
+    await adapter.put("MOBILE_AUTH_CODE:c1", "1", { expiration: expiredTs });
+    await adapter.put("DISPATCH_SNAPSHOT:s1", "1", { expiration: expiredTs });
+    await adapter.put("ALERT_RECORD:a1", "1", { expiration: expiredTs });
+    await adapter.put("ALERT_RECORD:a2", "1", { expiration: expiredTs });
+    await adapter.put("USER:active", "keep");
+
+    // Within pruneIntervalMs, no automatic pruning has run yet
+    assert.equal(countRows(), 6);
+    assert.equal(adapter.pruneExpiredIfDue(adapter.lastPruneAt + 500), 0);
+    assert.equal(countRows(), 6);
+
+    // Once interval elapses, direct pruneExpiredIfDue deletes at most pruneBatchSize (2) rows
+    const deletedFirstBatch = adapter.pruneExpiredIfDue(adapter.lastPruneAt + 1000);
+    assert.equal(deletedFirstBatch, 2);
+    assert.equal(countRows(), 4);
+
+    // Subsequent put() after interval elapses triggers another bounded batch prune
+    adapter.lastPruneAt = Date.now() - 2000;
+    await adapter.put("USER:active2", "keep2");
+    assert.equal(countRows(), 3); // 2 expired deleted, 1 active added
+
+    // One more put() after interval elapses removes the final expired row
+    adapter.lastPruneAt = Date.now() - 2000;
+    await adapter.put("USER:active3", "keep3");
+    assert.equal(countRows(), 3); // 1 expired deleted, 1 active added
+    assert.equal(await adapter.get("USER:active"), "keep");
+    assert.equal(await adapter.get("USER:active2"), "keep2");
+    assert.equal(await adapter.get("USER:active3"), "keep3");
   } finally {
     db.close();
   }
