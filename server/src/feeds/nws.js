@@ -789,10 +789,11 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
           if (featBbox && bboxesOverlap(featBbox, fleetBbox)) {
             for (let i = 0; i < coordFacilities.length; i++) {
               const entry = coordFacilities[i];
-              if (
-                pointInGeometry(entry.lat, entry.lon, geom, featBbox) ||
-                (nwsBufferMiles > 0 && pointNearGeometry(entry.lat, entry.lon, geom, nwsBufferMiles, featBbox))
-              ) {
+              const isImpacted =
+                nwsBufferMiles > 0
+                  ? pointNearGeometry(entry.lat, entry.lon, geom, nwsBufferMiles, featBbox)
+                  : pointInGeometry(entry.lat, entry.lon, geom, featBbox);
+              if (isImpacted) {
                 impactedFacilities.push(entry.fac);
               }
             }
