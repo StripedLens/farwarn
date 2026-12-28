@@ -199,6 +199,7 @@ import {
   deleteUserRecord,
   ensureWorkspaceIntegrity,
   filterAlertsForUser,
+  filterTropicalStormsForVisibleFacilities,
   getUsersRegistry,
   getVisibleFacilitiesForUser,
   isGroupEffectivelySilenced,
@@ -28405,4 +28406,260 @@ test("DELETE /api/facilities/:id decodes special-character IDs and returns 400 f
     env
   );
   assert.equal(emptyIdRes.status, 400);
+});
+
+test("filterTropicalStormsForVisibleFacilities: filters arrays safely and handles null/non-array edge cases", () => {
+  const visible = new Set(["FAC-A-01"]);
+
+  assert.deepEqual(filterTropicalStormsForVisibleFacilities(null, visible), []);
+  assert.deepEqual(filterTropicalStormsForVisibleFacilities("not-an-array", visible), []);
+
+  const input = [
+    {
+      id: "nhc:AL012026",
+      name: "ALBERTO",
+      affectedFacilityIds: ["FAC-A-01", "FAC-B-01"],
+      threatenedFacilityIds: ["FAC-A-01", "FAC-B-01"]
+    },
+    {
+      id: "nhc:AL022026",
+      name: "BERYL",
+      affectedFacilityIds: ["FAC-B-01"],
+      threatenedFacilityIds: ["FAC-B-01"]
+    },
+    {
+      id: "nhc:AL032026",
+      name: "CHRIS",
+      affectedFacilityIds: null,
+      threatenedFacilityIds: "invalid"
+    },
+    null
+  ];
+
+  const result = filterTropicalStormsForVisibleFacilities(input, visible);
+  assert.equal(result.length, 4);
+  assert.deepEqual(result[0].affectedFacilityIds, ["FAC-A-01"]);
+  assert.deepEqual(result[0].threatenedFacilityIds, ["FAC-A-01"]);
+  // Original storm object must not be mutated
+  assert.deepEqual(input[0].affectedFacilityIds, ["FAC-A-01", "FAC-B-01"]);
+  // Basin-wide storm with no visible facilities is preserved with empty arrays
+  assert.equal(result[1].id, "nhc:AL022026");
+  assert.deepEqual(result[1].affectedFacilityIds, []);
+  assert.deepEqual(result[1].threatenedFacilityIds, []);
+  // Non-array fields and null entries do not throw
+  assert.equal(result[2].affectedFacilityIds, null);
+  assert.equal(result[2].threatenedFacilityIds, "invalid");
+  assert.equal(result[3], null);
+});
+
+test("Security: GET /api/alerts filters tropicalStorms facility IDs for non-admin users on both HAZARD_TELEMETRY and legacy ACTIVE_TROPICAL_STORMS paths", async () => {
+  const seedBaseWorkspace = async (kv) => {
+    await kv.put(
+      "USER:tenant-a",
+      JSON.stringify({
+        uid: "tenant-a",
+        email: "tenant-a@example.com",
+        role: "user",
+        status: "approved",
+        prefs: { silencedGroupIds: ["grp-a-silenced"] }
+      })
+    );
+    await kv.put(
+      "USER:tenant-b",
+      JSON.stringify({
+        uid: "tenant-b",
+        email: "tenant-b@example.com",
+        role: "user",
+        status: "approved"
+      })
+    );
+    await kv.put(
+      "USER:u-admin",
+      JSON.stringify({
+        uid: "u-admin",
+        email: "admin@example.com",
+        role: "admin",
+        status: "approved"
+      })
+    );
+    await kv.put(
+      "GROUPS",
+      JSON.stringify([
+        { id: "grp-a-active", name: "Tenant A Active", ownerUid: "tenant-a" },
+        { id: "grp-a-silenced", name: "Tenant A Silenced", ownerUid: "tenant-a" },
+        { id: "grp-b-active", name: "Tenant B Active", ownerUid: "tenant-b" }
+      ])
+    );
+    await kv.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-A-01",
+          name: "Tenant A HQ",
+          ownerUid: "tenant-a",
+          groupId: "grp-a-active",
+          lat: 25.76,
+          lon: -80.19
+        },
+        {
+          id: "FAC-A-SILENCED",
+          name: "Tenant A Silenced Site",
+          ownerUid: "tenant-a",
+          groupId: "grp-a-silenced",
+          lat: 25.77,
+          lon: -80.2
+        },
+        {
+          id: "FAC-B-01",
+          name: "Tenant B HQ",
+          ownerUid: "tenant-b",
+          groupId: "grp-b-active",
+          lat: 27.95,
+          lon: -82.46
+        }
+      ])
+    );
+  };
+
+  const seededStorms = [
+    {
+      id: "nhc:AL012026",
+      name: "ALBERTO",
+      classification: "Hurricane",
+      affectedFacilityIds: ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"],
+      threatenedFacilityIds: ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]
+    },
+    {
+      id: "nhc:AL022026",
+      name: "BERYL",
+      classification: "Tropical Storm",
+      affectedFacilityIds: ["FAC-B-01"],
+      threatenedFacilityIds: ["FAC-B-01"]
+    }
+  ];
+
+  // 1. Primary HAZARD_TELEMETRY path
+  const primaryKv = new MemoryStorageAdapter();
+  await seedBaseWorkspace(primaryKv);
+  await primaryKv.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      alerts: [],
+      tropicalStorms: seededStorms,
+      recentResolutions: [],
+      feedStatus: { feeds: { nhc: { ok: true, status: "active", count: 2 } } }
+    })
+  );
+  const primaryEnv = {
+    HAZARD_KV: primaryKv,
+    ALLOW_TEST_TOKENS: "true",
+    ADMIN_API_KEY: "test_admin_key",
+    ALLOWED_ORIGIN: "*"
+  };
+  resetAlertsResponseCache(primaryEnv);
+
+  const tenantARes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:tenant-a:tenant-a@example.com" }
+    }),
+    primaryEnv,
+    {}
+  );
+  assert.equal(tenantARes.status, 200);
+  const tenantAData = await tenantARes.json();
+  assert.equal(tenantAData.tropicalStorms.length, 2, "Basin-wide storms must remain visible");
+  assert.deepEqual(
+    tenantAData.tropicalStorms[0].affectedFacilityIds,
+    ["FAC-A-01"],
+    "Primary path must strip foreign and silenced affectedFacilityIds"
+  );
+  assert.deepEqual(
+    tenantAData.tropicalStorms[0].threatenedFacilityIds,
+    ["FAC-A-01"],
+    "Primary path must strip foreign and silenced threatenedFacilityIds"
+  );
+  assert.deepEqual(
+    tenantAData.tropicalStorms[1].affectedFacilityIds,
+    [],
+    "Storm affecting only foreign facilities must be preserved with empty affectedFacilityIds"
+  );
+  assert.deepEqual(
+    tenantAData.tropicalStorms[1].threatenedFacilityIds,
+    [],
+    "Storm threatening only foreign facilities must be preserved with empty threatenedFacilityIds"
+  );
+
+  // Admin and system_admin still see all facility IDs on primary path
+  const adminRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:u-admin:admin@example.com" }
+    }),
+    primaryEnv,
+    {}
+  );
+  assert.equal(adminRes.status, 200);
+  const adminData = await adminRes.json();
+  assert.deepEqual(adminData.tropicalStorms[0].affectedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+  assert.deepEqual(adminData.tropicalStorms[0].threatenedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+
+  const sysAdminRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { "X-Admin-Key": "test_admin_key" }
+    }),
+    primaryEnv,
+    {}
+  );
+  assert.equal(sysAdminRes.status, 200);
+  const sysAdminData = await sysAdminRes.json();
+  assert.deepEqual(sysAdminData.tropicalStorms[0].affectedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+  assert.deepEqual(sysAdminData.tropicalStorms[0].threatenedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+
+  // 2. Legacy ACTIVE_TROPICAL_STORMS fallback path (no HAZARD_TELEMETRY key)
+  const legacyKv = new MemoryStorageAdapter();
+  await seedBaseWorkspace(legacyKv);
+  await legacyKv.put("ACTIVE_ALERTS", JSON.stringify([]));
+  await legacyKv.put("ACTIVE_TROPICAL_STORMS", JSON.stringify(seededStorms));
+  const legacyEnv = {
+    HAZARD_KV: legacyKv,
+    ALLOW_TEST_TOKENS: "true",
+    ADMIN_API_KEY: "test_admin_key",
+    ALLOWED_ORIGIN: "*"
+  };
+  resetAlertsResponseCache(legacyEnv);
+
+  const legacyTenantARes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:tenant-a:tenant-a@example.com" }
+    }),
+    legacyEnv,
+    {}
+  );
+  assert.equal(legacyTenantARes.status, 200);
+  const legacyTenantAData = await legacyTenantARes.json();
+  assert.equal(legacyTenantAData.tropicalStorms.length, 2, "Legacy path must preserve basin-wide storms");
+  assert.deepEqual(
+    legacyTenantAData.tropicalStorms[0].affectedFacilityIds,
+    ["FAC-A-01"],
+    "Legacy path must strip foreign and silenced affectedFacilityIds"
+  );
+  assert.deepEqual(
+    legacyTenantAData.tropicalStorms[0].threatenedFacilityIds,
+    ["FAC-A-01"],
+    "Legacy path must strip foreign and silenced threatenedFacilityIds"
+  );
+  assert.deepEqual(legacyTenantAData.tropicalStorms[1].affectedFacilityIds, []);
+  assert.deepEqual(legacyTenantAData.tropicalStorms[1].threatenedFacilityIds, []);
+
+  // Admin still sees all facility IDs on legacy path
+  const legacyAdminRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:u-admin:admin@example.com" }
+    }),
+    legacyEnv,
+    {}
+  );
+  assert.equal(legacyAdminRes.status, 200);
+  const legacyAdminData = await legacyAdminRes.json();
+  assert.deepEqual(legacyAdminData.tropicalStorms[0].affectedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+  assert.deepEqual(legacyAdminData.tropicalStorms[0].threatenedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
 });

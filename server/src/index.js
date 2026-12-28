@@ -118,6 +118,7 @@ import {
   deleteUserRecord,
   ensureWorkspaceIntegrity,
   filterAlertsForUser,
+  filterTropicalStormsForVisibleFacilities,
   getDefaultGroupIdForUser,
   getRootGroupIdForUser,
   getUsersRegistry,
@@ -3168,7 +3169,7 @@ export default {
             let unexpiredAlerts = (telemetry.alerts || []).filter(
               (a) => !a.expires || new Date(a.expires).getTime() > now
             );
-            const storms = telemetry.tropicalStorms || [];
+            let storms = telemetry.tropicalStorms || [];
             let recentResolutions = telemetry.recentResolutions || [];
 
             if (!currentUser.isSysAdmin && currentUser.uid !== "system_admin") {
@@ -3192,6 +3193,7 @@ export default {
                   excludeSilenced: true
                 });
                 const visibleSet = new Set(visibleFacs.map((f) => f.id));
+                storms = filterTropicalStormsForVisibleFacilities(storms, visibleSet);
                 recentResolutions = recentResolutions
                   .filter((r) => {
                     if (!r) return false;
@@ -3247,12 +3249,19 @@ export default {
           }
           // Backward compatibility fallback for legacy keys
           const rawActiveAlerts = (await storage.get("ACTIVE_ALERTS", "json")) || [];
-          const storms = (await storage.get("ACTIVE_TROPICAL_STORMS", "json")) || [];
+          let storms = (await storage.get("ACTIVE_TROPICAL_STORMS", "json")) || [];
           const feedStatus = normalizeFeedStatus((await storage.get("FEED_STATUS", "json")) || null);
           let activeAlerts = rawActiveAlerts.filter((a) => !a.expires || new Date(a.expires).getTime() > now);
           if (!currentUser.isSysAdmin && currentUser.uid !== "system_admin") {
             const { facilities, groups } = await loadWorkspace({ repair: false, includeRegistry: false });
             activeAlerts = filterAlertsForUser(activeAlerts, currentUser, facilities, groups, null, null);
+            if (currentUser.role !== "admin") {
+              const visibleFacs = getVisibleFacilitiesForUser(currentUser, facilities, groups, {
+                excludeSilenced: true
+              });
+              const visibleSet = new Set(visibleFacs.map((f) => f.id));
+              storms = filterTropicalStormsForVisibleFacilities(storms, visibleSet);
+            }
           }
           const legacyBody = JSON.stringify({ alerts: activeAlerts, tropicalStorms: storms, feedStatus });
           const legacyEtag = await computePayloadEtag(legacyBody);
@@ -3431,18 +3440,7 @@ export default {
                   excludeSilenced: true
                 });
                 const visibleSet = new Set(visibleFacs.map((f) => f.id));
-                records = rawStorms.map((storm) => {
-                  const sanitized = { ...storm };
-                  if (Array.isArray(sanitized.affectedFacilityIds)) {
-                    sanitized.affectedFacilityIds = sanitized.affectedFacilityIds.filter((fid) => visibleSet.has(fid));
-                  }
-                  if (Array.isArray(sanitized.threatenedFacilityIds)) {
-                    sanitized.threatenedFacilityIds = sanitized.threatenedFacilityIds.filter((fid) =>
-                      visibleSet.has(fid)
-                    );
-                  }
-                  return sanitized;
-                });
+                records = filterTropicalStormsForVisibleFacilities(rawStorms, visibleSet);
               }
             } else {
               let alerts = (telemetry.alerts || []).filter((a) => {

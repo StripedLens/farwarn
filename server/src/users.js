@@ -893,3 +893,23 @@ export function filterAlertsForUser(
   }
   return out;
 }
+
+/**
+ * Filters facility ID arrays on tropical storm records to those present in visibleSet,
+ * preserving basin-wide storm objects even when facility arrays become empty.
+ */
+export function filterTropicalStormsForVisibleFacilities(storms = [], visibleSet = new Set()) {
+  if (!Array.isArray(storms)) return [];
+  const allowed = visibleSet instanceof Set ? visibleSet : new Set(visibleSet || []);
+  return storms.map((storm) => {
+    if (!storm || typeof storm !== "object") return storm;
+    const sanitized = { ...storm };
+    if (Array.isArray(sanitized.affectedFacilityIds)) {
+      sanitized.affectedFacilityIds = sanitized.affectedFacilityIds.filter((fid) => allowed.has(fid));
+    }
+    if (Array.isArray(sanitized.threatenedFacilityIds)) {
+      sanitized.threatenedFacilityIds = sanitized.threatenedFacilityIds.filter((fid) => allowed.has(fid));
+    }
+    return sanitized;
+  });
+}
