@@ -125,7 +125,7 @@ The `docker-build` CI job also starts the built image and verifies `GET /api/hea
 ## Security & Governance Workflows
 
 - **Secret Scanning (`.github/workflows/secret-scan.yml`)**: Runs on every pull request, push to `main`, and manual `workflow_dispatch`. Executes pinned Gitleaks `v8.30.1` (SHA-256 verified) with `.gitleaks.toml` across full git history (`fetch-depth: 0`) and then runs `npm run lint:secrets` (`scripts/scan-secrets.mjs`).
-- **Dependency Updates (`.github/dependabot.yml`)**: Schedules weekly grouped minor and patch update PRs for `github-actions` (`github-actions-minor-and-patch`) and `docker` (`docker-minor-and-patch`).
+- **Dependency Updates (`.github/dependabot.yml`)**: Schedules weekly grouped minor and patch update PRs for `github-actions` (`github-actions-minor-and-patch`), `docker` (`docker-minor-and-patch`), `npm` (`npm-minor-and-patch`), `pub` (`pub-minor-and-patch`), and `gradle` (`gradle-minor-and-patch`).
 - **Code Ownership (`.github/CODEOWNERS`)**: Requires `@theamazingaustin` review on changes to `/.github/workflows/`, `/.gitleaks.toml`, `/.github/CODEOWNERS`, `/.github/rulesets/`, `/.github/dependabot.yml`, `/.husky/`, `/.gitignore`, `/.dockerignore`, `/biome.json`, `/client/analysis_options.yaml`, `/package.json`, and core verification/audit scripts under `/scripts/`.
 
 ## Key Guardrails
