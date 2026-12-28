@@ -3,10 +3,9 @@
 // Map-only layers (rivers, ndbc, tides, iem, flights, thermalHotspots) are excluded by design.
 
 import { escapeHtml } from "../core/utils.js";
-import { renderHelpTrigger } from "./settings_alerts.js";
+import { feedIconName, groupFeedsBySection, hazardIcon } from "../core/hazard_icons.js";
+import { feedHelpDetails, renderHelpTrigger, renderSubPages } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
-
-const INFO_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
 
 function renderSecretBadge(secretObj) {
   if (!secretObj?.configured) return `<span class="s4-warn-pill">Not configured</span>`;
@@ -22,48 +21,48 @@ export function renderFeedsScreen({
   liveFeedStatus = null,
   testResults = {},
   testingKeys = new Set(),
-  pendingMutations = new Set()
+  pendingMutations = new Set(),
+  subPage = null
 }) {
   const feedsState = systemFeeds?.feeds || {};
   const isSavingAirNow = Boolean(pendingMutations?.has?.("save:feed:airnow.apiKey"));
   const isClearingAirNow = Boolean(pendingMutations?.has?.("clear:feed:airnow.apiKey"));
   const isAirNowBusy = isSavingAirNow || isClearingAirNow;
 
-  const rowsHtml = (catalog || [])
-    .map((feed) => {
-      const enabled = feedsState[feed.id]?.enabled !== false;
-      const isExpanded = expandedFeedConfigId === feed.id;
-      const runtime = liveFeedStatus?.[feed.id];
-      const needsAirNowKey = enabled && feed.id === "airnow" && !systemFeeds?.airnow?.apiKey?.configured;
-      const hasRuntimeErr = enabled && runtime && runtime.ok === false;
+  const renderFeed = (feed) => {
+    const enabled = feedsState[feed.id]?.enabled !== false;
+    const isExpanded = expandedFeedConfigId === feed.id;
+    const runtime = liveFeedStatus?.[feed.id];
+    const needsAirNowKey = enabled && feed.id === "airnow" && !systemFeeds?.airnow?.apiKey?.configured;
+    const hasRuntimeErr = enabled && runtime && runtime.ok === false;
 
-      let status = enabled ? "Active" : "Disabled";
-      let statusCls = enabled ? "ok" : "off";
-      if (needsAirNowKey) {
-        status = "Needs Config";
-        statusCls = "warn";
-      } else if (hasRuntimeErr) {
-        const mins = typeof runtime.unreachableMins === "number" ? ` (${runtime.unreachableMins}m ago)` : "";
-        status = `Error · ${runtime.error ? String(runtime.error).slice(0, 28) : "Upstream"}${mins}`;
-        statusCls = "err";
-      } else if (enabled && runtime?.lastCheck) {
-        const diffMin = Math.max(1, Math.round((Date.now() - Number(runtime.lastCheck)) / 60000));
-        status = `Active · ${diffMin}m ago`;
-      }
+    let status = enabled ? "Active" : "Disabled";
+    let statusCls = enabled ? "ok" : "off";
+    if (needsAirNowKey) {
+      status = "Needs Config";
+      statusCls = "warn";
+    } else if (hasRuntimeErr) {
+      const mins = typeof runtime.unreachableMins === "number" ? ` (${runtime.unreachableMins}m ago)` : "";
+      status = `Error · ${runtime.error ? String(runtime.error).slice(0, 28) : "Upstream"}${mins}`;
+      statusCls = "err";
+    } else if (enabled && runtime?.lastCheck) {
+      const diffMin = Math.max(1, Math.round((Date.now() - Number(runtime.lastCheck)) / 60000));
+      status = `Active · ${diffMin}m ago`;
+    }
 
-      const cardClasses = [
-        "s4-endpoint-card",
-        !enabled ? "is-off" : "",
-        needsAirNowKey ? "is-needs-config" : "",
-        isExpanded ? "is-expanded" : ""
-      ]
-        .filter(Boolean)
-        .join(" ");
+    const cardClasses = [
+      "s4-endpoint-card",
+      !enabled ? "is-off" : "",
+      needsAirNowKey ? "is-needs-config" : "",
+      isExpanded ? "is-expanded" : ""
+    ]
+      .filter(Boolean)
+      .join(" ");
 
-      const airnowConfigured = Boolean(systemFeeds?.airnow?.apiKey?.configured);
+    const airnowConfigured = Boolean(systemFeeds?.airnow?.apiKey?.configured);
 
-      const configDrawer = isExpanded
-        ? `
+    const configDrawer = isExpanded
+      ? `
       <div class="s4-endpoint-drawer">
         ${
           feed.id === "nws"
@@ -110,29 +109,29 @@ export function renderFeedsScreen({
         ${!feed.requiresAdminConfig ? `<div class="s4-muted-note">No credentials required. Public endpoint polled every ${feed.cadenceMinutes} minutes.</div>` : ""}
       </div>
     `
-        : "";
+      : "";
 
-      const inlineAirNowPrompt =
-        !isExpanded && needsAirNowKey
-          ? `
+    const inlineAirNowPrompt =
+      !isExpanded && needsAirNowKey
+        ? `
         <div class="s4-inline-secret-prompt">
           <input type="password" id="s4-secret-airnow-inline" aria-label="AirNow API Key" class="s4-input-mono" placeholder="Enter AirNow API Key (write-only)…" autocomplete="new-password">
           <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow-inline" ${isAirNowBusy ? "disabled" : ""}>${isSavingAirNow ? "Saving…" : "Save Key"}</button>
         </div>
       `
-          : "";
+        : "";
 
-      const testKey = `feed:${feed.id}`;
-      const isTesting = Boolean(testingKeys?.has?.(testKey));
-      const testResult = testResults?.[testKey] || null;
-      const diagnosticStrip = renderTestDiagnosticStrip(testResult, {
-        isTesting,
-        configureAction: feed.requiresAdminConfig ? "s4ToggleAdminFeedConfig" : "",
-        configureArg: feed.id,
-        configureLabel: "Configure"
-      });
+    const testKey = `feed:${feed.id}`;
+    const isTesting = Boolean(testingKeys?.has?.(testKey));
+    const testResult = testResults?.[testKey] || null;
+    const diagnosticStrip = renderTestDiagnosticStrip(testResult, {
+      isTesting,
+      configureAction: feed.requiresAdminConfig ? "s4ToggleAdminFeedConfig" : "",
+      configureArg: feed.id,
+      configureLabel: "Configure"
+    });
 
-      return `
+    return `
       <article class="${cardClasses}">
         <div class="s4-endpoint-head">
           <div class="s4-endpoint-head-left">
@@ -140,14 +139,14 @@ export function renderFeedsScreen({
               <input type="checkbox" aria-label="Enable ${escapeHtml(feed.label)} feed" ${enabled ? "checked" : ""} data-change-action="s4ToggleAdminFeed" data-action-arg="${feed.id}">
               <span class="switch-slider"></span>
             </label>
+            ${hazardIcon(feedIconName(feed.id), 18)}
             <span class="s4-feed-name">${escapeHtml(feed.label)}</span>
             ${renderHelpTrigger({
               id: `admin-feed:${feed.id}`,
               title: feed.plainLabel || feed.label,
               description: feed.description || `${feed.label} server-polled feed.`,
-              helpText: feed.helpText || `Polled every ${feed.cadenceMinutes} minutes.`
+              helpText: feedHelpDetails(feed)
             })}
-            <span class="s4-mono-pill">${escapeHtml(feed.id)} · ${feed.cadenceMinutes}m</span>
             <span class="s4-status-pill ${statusCls}">${escapeHtml(status)}</span>
           </div>
           <div class="s4-row-actions-inline">
@@ -164,20 +163,30 @@ export function renderFeedsScreen({
         ${configDrawer}
       </article>
     `;
-    })
+  };
+
+  const rowsHtml = groupFeedsBySection(catalog)
+    .map(
+      (section) => `
+        <section class="s4-feed-section">
+          <h4 class="s4-feed-section-title">${escapeHtml(section.label)}</h4>
+          ${section.feeds.map(renderFeed).join("")}
+        </section>
+      `
+    )
     .join("");
 
-  return `
-    <section class="s4-section">
-      <div class="s4-scope-banner" role="note">
-        <span class="s4-scope-icon">${INFO_ICON}</span>
-        <p class="s4-scope-text">
-          Server-polled inbound hazard feeds. Map-only layers with no auth (Rivers, NDBC, IEM, Flights) stay in the browser and only fetch when toggled on. Disabling a feed shows a subtle badge inside users' Alerts screen without deleting their rules.
+  const feedsPage = `
+      <div class="s4-card">
+        <h3>Feeds</h3>
+        <p class="s4-muted">
+          Turning a feed off here stops it for everyone and marks it "Feed off" on their Alerts screen; their own rules are kept. Map-only layers (Rivers, NDBC, IEM, Flights) load in the browser when switched on.
         </p>
+        <div class="s4-feed-list">${rowsHtml}</div>
       </div>
+  `;
 
-      <div class="s4-endpoint-list">${rowsHtml}</div>
-
+  const policyPage = `
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-inline-title">
@@ -192,7 +201,7 @@ export function renderFeedsScreen({
           </div>
         </div>
         <div class="s4-tier-grid s4-mt-md">
-          <label class="s4-field">
+          <label class="s4-field s4-field-short">
             <span>Feed Outage / Stale Alert Threshold</span>
             <select data-change-action="s4UpdateAdminFeedFieldNumber" data-action-arg="feedStaleThresholdMinutes">
               ${[5, 10, 15, 20, 30, 45, 60, 90, 120].map((m) => `<option value="${m}" ${Number(systemFeeds?.feedStaleThresholdMinutes ?? 20) === m ? "selected" : ""}>${m} minutes</option>`).join("")}
@@ -207,6 +216,7 @@ export function renderFeedsScreen({
           <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="s4OpenUsersAccessPolicy">Manage Access Policy in Users &rarr;</button>
         </div>
       </div>
-    </section>
   `;
+
+  return renderSubPages({ feeds: feedsPage, policy: policyPage }, subPage);
 }
