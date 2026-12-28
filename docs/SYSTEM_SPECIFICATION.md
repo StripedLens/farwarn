@@ -42,7 +42,7 @@ This section details every external account, credential, and API used by the sys
 
 | Feed | Agency | Cost | Auth Required? | Endpoint / Format |
 | :--- | :--- | :--- | :--- | :--- |
-| **NWS Active Alerts** | NOAA / National Weather Service | Free ($0) | **No** (Requires valid `User-Agent` with email) | `https://api.weather.gov/alerts/active?area={STATE}` (GeoJSON) |
+| **NWS Active Alerts** | NOAA / National Weather Service | Free ($0) | **No** (Requires valid `User-Agent` with email) | `https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update` (or nationwide `?status=actual&message_type=alert,update`, GeoJSON) |
 | **NHC Storms & Cones** | NOAA / National Hurricane Center | Free ($0) | **No** | `https://www.nhc.noaa.gov/CurrentStorms.json`<br>`https://www.nhc.noaa.gov/gis/forecast/archive/{id}_5day_pgn.geojson` |
 | **NOAA SPC Outlooks** | Storm Prediction Center | Free ($0) | **No** | `https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson` |
 | **NIFC Wildfires** | National Interagency Fire Center | Free ($0) | **No** | ArcGIS REST: `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query` |
@@ -444,12 +444,13 @@ interface NormalizedHazardAlert {
 ### 4.3 Comprehensive Alert Provider Catalog: Every Possible Alert & Attached Telemetry Fields
 
 #### Feed 1: NOAA National Weather Service (NWS Active Alerts)
-* **Ingestion Source:** `https://api.weather.gov/alerts/active?area={STATE}`
+* **Ingestion Source:** `https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update` (per-state queries for ≤5 states) or `https://api.weather.gov/alerts/active?status=actual&message_type=alert,update` (nationwide batch when >5 states or marine/territory zones are monitored)
 * **Format:** GeoJSON FeatureCollection (Common Alerting Protocol v1.2 / RFC 7946)
 * **Frequency:** Evaluated every 5 minutes (`Promise.allSettled` parallel runner)
 * **Geographic Scope:** All 50 states, District of Columbia, Puerto Rico (`PR`), US Virgin Islands (`VI`), Guam (`GU`), Northern Mariana Islands (`MP`), American Samoa (`AS`), and contiguous US coastal marine waters.
+* **Operational Filtering & Office-Scoped VTEC (`server/src/feeds/nws.js`):** Drops any alert with non-`actual` `properties.status` (`Exercise`, `System`, `Test`, `Draft`), drops `cancel` `properties.messageType` bulletins, drops `/T.` test VTEC and non-`/O.` operational VTEC alerts (including alerts whose only matched VTEC codes are terminal `CAN`/`EXP`/`UPG` actions), and scopes all VTEC keys by issuing forecast office (`nws:<office>:<phenomena>:<significance>:<etn>`). Test/drill alerts such as `Practice/Demo Warning` (DMO) and `Test Message` (TST) are not active supported alerts and are filtered out at ingestion.
 
-##### Complete Roster of All 111 Supported NWS Alert Event Types:
+##### Complete Roster of All 109 Supported Operational NWS Alert Event Types:
 
 1. **Severe Convective & High Wind Events (23 Events):**
    * `Tornado Warning` (TOR) — Tornado indicated by Doppler radar or confirmed by spotters. Immediate shelter required.
@@ -561,7 +562,7 @@ interface NormalizedHazardAlert {
    * `Tsunami Advisory` (TSY) — Strong coastal currents and dangerous waves; clear beaches and harbors.
    * `Tsunami Information Statement` (TSS) — Informational bulletin confirming no tsunami threat following an earthquake.
 
-7. **Civil & Non-Weather Emergency Messages (16 Events):**
+7. **Civil & Non-Weather Emergency Messages (14 Events):**
    * `Civil Emergency Message` (CEM) — High-priority public directive issued by emergency management agencies.
    * `Child Abduction Emergency` (CAE) — AMBER Alert containing vehicle, license plate, and suspect broadcast telemetry.
    * `Civil Danger Warning` (CDW) — Military or civil threat targeting public security (hostile action, missile launch).
@@ -572,9 +573,7 @@ interface NormalizedHazardAlert {
    * `Radiological Hazard Warning` (RHW) — Radiological dirty bomb detonation or transit container rupture.
    * `Shelter In Place Warning` (SPW) — Airborne toxic plume or active threat requiring interior sealing and HVAC shutdown.
    * `911 Telephone Outage Emergency` (TOE) — Public safety answering point (PSAP) telecommunications failure.
-   * `Administrative Message` (ADR) — Statewide testing, EAS synchronization, and operational notifications.
-   * `Practice/Demo Warning` (DMO) — Training exercises and drill broadcasts.
-   * `Test Message` (TST) — System communications verification test.
+   * `Administrative Message` (ADR) — Operational emergency management administrative notifications (non-`actual` drills/tests are filtered out).
    * `Earthquake Warning` (EQW) — ShakeAlert earthquake early warning notification.
    * `Volcano Warning` (VOW) — Explosive volcanic eruption imminent or underway.
    * `Fire Warning` (FRW) — Major municipal or structural fire threatening residential/commercial zones.
@@ -587,13 +586,13 @@ interface NormalizedHazardAlert {
 * `properties.geocode.UGC` — Array of NWS Universal Geographic Codes (e.g. `["SCC045", "SCZ006"]`).
 * `properties.affectedZones` — Array of canonical API endpoints for affected weather forecast zones.
 * `properties.sent` / `effective` / `onset` / `expires` / `ends` — ISO-8601 UTC timestamps.
-* `properties.status` — Message status: `Actual`, `Exercise`, `System`, `Test`, `Draft`.
-* `properties.messageType` — Protocol type: `Alert`, `Update`, `Cancel`, `Ack`, `Error`.
+* `properties.status` — Message status: `Actual` (only `status=actual` is ingested; `Exercise`, `System`, `Test`, and `Draft` are rejected).
+* `properties.messageType` — Protocol type: `Alert`, `Update` (`message_type=alert,update` is requested and `Cancel` messages are rejected).
 * `properties.category` — CAP category: `Met`, `Geo`, `Safety`, `Security`, `Rescue`, `Fire`, `Health`, `Env`, `Transport`, `Infra`, `CBRNE`, `Other`.
 * `properties.severity` — Severity rank: `Extreme`, `Severe`, `Moderate`, `Minor`, `Unknown`.
 * `properties.certainty` — Confidence: `Observed`, `Likely`, `Possible`, `Unlikely`, `Unknown`.
 * `properties.urgency` — Action window: `Immediate`, `Expected`, `Future`, `Past`, `Unknown`.
-* `properties.event` — Official NWS alert event string matching the 111 names above.
+* `properties.event` — Official NWS alert event string matching the 109 operational names above.
 * `properties.senderName` — Issuing office name (e.g. `"NWS Greenville-Spartanburg SC"`).
 * `properties.headline` — One-sentence emergency summary headline.
 * `properties.description` — Detailed meteorologist diagnostic narrative, radar indicators, and threat impacts.

@@ -269,5 +269,6 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "tides.minStage",
   "tides.surgeThresholdFt",
   "tides.maxRadiusMiles",
-  "feeds.tides.enabled"
+  "feeds.tides.enabled",
+  "Deduplicates VTEC warnings/watches across offices"
 ]);

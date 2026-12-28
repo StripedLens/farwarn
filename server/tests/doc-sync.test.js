@@ -1314,7 +1314,7 @@ export function validatePipelineExplorerHtml(
     }
   }
 
-  // 3. IPAWS node: areaDesc substring match + OpenFEMA, no County FIPS claim
+  // 3. IPAWS node: areaDesc substring match + OpenFEMA monitored-state paging, County FIPS priority, and unconfirmed notices
   const ipawsNode = byId.get("e_ipaws");
   if (!ipawsNode) {
     errors.push(`Missing node "e_ipaws" in ${fileLabel}`);
@@ -1326,8 +1326,71 @@ export function validatePipelineExplorerHtml(
     if (!/OpenFEMA/i.test(text)) {
       errors.push(`Mismatch in ${fileLabel} (node e_ipaws): missing "OpenFEMA" reference`);
     }
-    if (/County FIPS/i.test(text)) {
-      errors.push(`Stale "County FIPS" matching claim found in ${fileLabel} (node e_ipaws)`);
+    if (!/1,000/i.test(text) || !/3 pages/i.test(text)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_ipaws): missing OpenFEMA paging ("1,000" rows/page, "3 pages")`);
+    }
+    if (!/County FIPS/i.test(text)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_ipaws): missing "County FIPS" matching description`);
+    }
+    if (!text.includes("designatedArea")) {
+      errors.push(`Mismatch in ${fileLabel} (node e_ipaws): missing "designatedArea" fallback description`);
+    }
+    if (!text.includes("[County not confirmed]") || !text.includes("fema:dec:<number>:unconfirmed")) {
+      errors.push(
+        `Mismatch in ${fileLabel} (node e_ipaws): missing "[County not confirmed]" / "fema:dec:<number>:unconfirmed" notice description`
+      );
+    }
+  }
+
+  // 3b. NWS & VTEC nodes: query filters, operational VTEC enforcement, and office-scoped VTEC keys
+  const nwsNode = byId.get("e_nws");
+  if (!nwsNode) {
+    errors.push(`Missing node "e_nws" in ${fileLabel}`);
+  } else {
+    const text = nodeText(nwsNode);
+    if (!text.includes("status=actual") || !text.includes("message_type=alert,update")) {
+      errors.push(
+        `Mismatch in ${fileLabel} (node e_nws): missing "status=actual" and "message_type=alert,update" query filters`
+      );
+    }
+    if (!text.includes("/T.") || !text.includes("/O.")) {
+      errors.push(`Mismatch in ${fileLabel} (node e_nws): missing "/T." test and non-"/O." operational VTEC filtering`);
+    }
+  }
+
+  const vtecNode = byId.get("p_vtec");
+  if (!vtecNode) {
+    errors.push(`Missing node "p_vtec" in ${fileLabel}`);
+  } else {
+    const text = nodeText(vtecNode);
+    if (text.includes("Deduplicates VTEC warnings/watches across offices")) {
+      errors.push(
+        `Stale cross-office claim "Deduplicates VTEC warnings/watches across offices" found in ${fileLabel} (node p_vtec)`
+      );
+    }
+    if (!text.includes("nws:<office>:<phenomena>:<significance>:<etn>")) {
+      errors.push(
+        `Mismatch in ${fileLabel} (node p_vtec): missing office-scoped VTEC key "nws:<office>:<phenomena>:<significance>:<etn>"`
+      );
+    }
+  }
+
+  // 3c. Lifecycle nodes: server/src/engine/lifecycle.js delegation, disturbance transitions, partial contraction, sequential extend+expand
+  const lifecycleNodes = ["l_new", "l_escalate", "l_extend", "l_expand", "l_quiet", "l_ended"]
+    .map((id) => byId.get(id))
+    .filter(Boolean);
+  const lifecycleText = lifecycleNodes.map((n) => nodeText(n)).join("\n");
+  for (const requiredToken of [
+    "server/src/engine/lifecycle.js",
+    "evaluateAlertLifecycle",
+    "mergeAlertRecords",
+    "respectQuietHours",
+    "increased/decreased",
+    "partial contraction",
+    "sequentially"
+  ]) {
+    if (!lifecycleText.toLowerCase().includes(requiredToken.toLowerCase())) {
+      errors.push(`Mismatch in ${fileLabel} (lifecycle nodes): missing "${requiredToken}"`);
     }
   }
 
@@ -5938,5 +6001,193 @@ test("Doc-Sync (Negative): pipeline_explorer.html 12-feed badge, user-controlled
   assert.ok(
     errors.some((e) => e.includes("e_tides") && e.includes("e_tides->p_radial")),
     `Expected e_tides edge error, got: ${errors.join("; ")}`
+  );
+});
+
+/**
+ * Validates that docs/SYSTEM_SPECIFICATION.md and docs/ALERT_PIPELINE_REFERENCE.md
+ * stay aligned with server/src/feeds/nws.js, server/src/feeds/ipaws.js, and
+ * server/src/engine/lifecycle.js.
+ */
+export function validatePipelineNwsOpenFemaLifecycleDocs(docContentsByPath) {
+  const errors = [];
+  const systemSpec = String(docContentsByPath["docs/SYSTEM_SPECIFICATION.md"] || "");
+  const pipelineRef = String(docContentsByPath["docs/ALERT_PIPELINE_REFERENCE.md"] || "");
+
+  // 1. docs/SYSTEM_SPECIFICATION.md: NWS query filters, VTEC operational filtering, no active Practice/Demo or Test Message
+  for (const token of [
+    "https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update",
+    "status=actual&message_type=alert,update",
+    "/T.",
+    "/O.",
+    "nws:<office>:<phenomena>:<significance>:<etn>"
+  ]) {
+    if (!systemSpec.includes(token)) {
+      errors.push(`docs/SYSTEM_SPECIFICATION.md: missing required NWS/VTEC documentation "${token}"`);
+    }
+  }
+  if (/^\s*\*\s*`Practice\/Demo Warning`/m.test(systemSpec)) {
+    errors.push('docs/SYSTEM_SPECIFICATION.md: must not list "Practice/Demo Warning" as an active supported alert');
+  }
+  if (/^\s*\*\s*`Test Message`/m.test(systemSpec)) {
+    errors.push('docs/SYSTEM_SPECIFICATION.md: must not list "Test Message" as an active supported alert');
+  }
+
+  // 2. docs/ALERT_PIPELINE_REFERENCE.md: NWS state/nationwide query filters, VTEC filtering, no active Test Message in Civil Emergencies
+  for (const token of [
+    "https://api.weather.gov/alerts/active?status=actual&message_type=alert,update",
+    "https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update",
+    "/T.",
+    "/O.",
+    "nws:<office>:<phenomena>:<significance>:<etn>"
+  ]) {
+    if (!pipelineRef.includes(token)) {
+      errors.push(`docs/ALERT_PIPELINE_REFERENCE.md: missing required NWS/VTEC documentation "${token}"`);
+    }
+  }
+  const civilLine = pipelineRef.match(/^.*Civil Emergencies.*$/m)?.[0] || "";
+  if (!civilLine) {
+    errors.push('docs/ALERT_PIPELINE_REFERENCE.md: missing "Civil Emergencies" accordion line');
+  } else if (/\bTest Message\b/i.test(civilLine)) {
+    errors.push('docs/ALERT_PIPELINE_REFERENCE.md: "Civil Emergencies" accordion must not list "Test Message"');
+  }
+
+  // 3. docs/ALERT_PIPELINE_REFERENCE.md Section 7 OpenFEMA matrix row
+  const ipawsMatrixRow = pipelineRef.match(/^\|\s*\*\*IPAWS \(`ipaws`\)\*\*.*$/m)?.[0] || "";
+  if (!ipawsMatrixRow) {
+    errors.push('docs/ALERT_PIPELINE_REFERENCE.md: missing Section 7 matrix row for "IPAWS (`ipaws`)"');
+  } else {
+    for (const token of [
+      "1,000",
+      "3 pages",
+      "county FIPS",
+      "designatedArea",
+      "fema:dec:<number>:unconfirmed",
+      "[County not confirmed]"
+    ]) {
+      if (!ipawsMatrixRow.toLowerCase().includes(token.toLowerCase())) {
+        errors.push(`docs/ALERT_PIPELINE_REFERENCE.md (Section 7 IPAWS row): missing OpenFEMA rule "${token}"`);
+      }
+    }
+  }
+
+  // 4. docs/ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle engine
+  const section5Match = pipelineRef.match(/## 5\. Multi-Dimensional Lifecycle State Engine[\s\S]*?(?=\n## 6\.)/);
+  const section5 = section5Match ? section5Match[0] : "";
+  if (!section5) {
+    errors.push("docs/ALERT_PIPELINE_REFERENCE.md: missing Section 5 (Multi-Dimensional Lifecycle State Engine)");
+  } else {
+    for (const token of [
+      "server/src/engine/lifecycle.js",
+      "evaluateAlertLifecycle",
+      "mergeAlertRecords",
+      "disturbance_quiet_hours",
+      "increased",
+      "decreased",
+      "Partial Contraction",
+      "Sequential Extension Plus Expansion"
+    ]) {
+      if (!section5.toLowerCase().includes(token.toLowerCase())) {
+        errors.push(`docs/ALERT_PIPELINE_REFERENCE.md (Section 5): missing lifecycle documentation "${token}"`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: NWS filters, office-scoped VTEC, OpenFEMA FIPS/paging/unconfirmed, and engine/lifecycle.js are reconciled across all pipeline docs", () => {
+  const docs = loadRepoDocs();
+  const errors = validatePipelineNwsOpenFemaLifecycleDocs(docs);
+  assert.deepEqual(errors, [], `NWS/OpenFEMA/lifecycle doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): stale cross-office VTEC claim fails validateBannedStrings and validatePipelineExplorerHtml", () => {
+  const staleClaim = "Deduplicates VTEC warnings/watches across offices";
+  const bannedErrors = validateBannedStrings({
+    "docs/pipeline_explorer.html": staleClaim
+  });
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/pipeline_explorer.html") && e.includes(staleClaim)),
+    `Expected banned string error for "${staleClaim}", got: ${bannedErrors.join("; ")}`
+  );
+
+  const docs = loadRepoDocs();
+  const mutatedHtml = docs["docs/pipeline_explorer.html"]
+    .replace(
+      "Scopes all VTEC keys by issuing forecast office (nws:<office>:<phenomena>:<significance>:<etn>)",
+      staleClaim
+    )
+    .replaceAll("message_type=alert,update", "status_only=true")
+    .replaceAll("[County not confirmed]", "[Unlabelled]")
+    .replaceAll("server/src/engine/lifecycle.js", "legacy/index.js");
+
+  const explorerErrors = validatePipelineExplorerHtml(mutatedHtml);
+  assert.ok(
+    explorerErrors.some((e) => e.includes("p_vtec") && e.includes(staleClaim)),
+    `Expected p_vtec stale claim error, got: ${explorerErrors.join("; ")}`
+  );
+  assert.ok(
+    explorerErrors.some((e) => e.includes("e_nws") && e.includes("message_type=alert,update")),
+    `Expected e_nws query filter error, got: ${explorerErrors.join("; ")}`
+  );
+  assert.ok(
+    explorerErrors.some((e) => e.includes("e_ipaws") && e.includes("[County not confirmed]")),
+    `Expected e_ipaws unconfirmed notice error, got: ${explorerErrors.join("; ")}`
+  );
+  assert.ok(
+    explorerErrors.some((e) => e.includes("lifecycle nodes") && e.includes("server/src/engine/lifecycle.js")),
+    `Expected lifecycle nodes error, got: ${explorerErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown docs fails validatePipelineNwsOpenFemaLifecycleDocs", () => {
+  const docs = loadRepoDocs();
+  const mutatedDocs = {
+    ...docs,
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
+      .replaceAll(
+        "https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update",
+        "https://api.weather.gov/alerts/active?area={STATE}"
+      )
+      .replace(
+        "   * `Earthquake Warning` (EQW)",
+        "   * `Practice/Demo Warning` (DMO) — Drill.\n   * `Test Message` (TST) — Test.\n   * `Earthquake Warning` (EQW)"
+      ),
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"]
+      .replace(
+        "https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update",
+        "https://api.weather.gov/alerts/active?area=SC"
+      )
+      .replace("Administrative Message)", "Administrative Message, Test Message)")
+      .replace("1,000 rows per page up to 3 pages", "single page")
+      .replace("1,000/page, up to 3 pages", "single page")
+      .replaceAll("server/src/engine/lifecycle.js", "server/src/index.js")
+  };
+
+  const errors = validatePipelineNwsOpenFemaLifecycleDocs(mutatedDocs);
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("message_type=alert,update")),
+    `Expected SYSTEM_SPECIFICATION.md NWS query error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("Practice/Demo Warning")),
+    `Expected SYSTEM_SPECIFICATION.md Practice/Demo Warning error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("Test Message")),
+    `Expected SYSTEM_SPECIFICATION.md Test Message error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("Civil Emergencies")),
+    `Expected ALERT_PIPELINE_REFERENCE.md Civil Emergencies Test Message error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Section 7 IPAWS row") && e.includes("1,000")),
+    `Expected ALERT_PIPELINE_REFERENCE.md Section 7 OpenFEMA paging error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Section 5") && e.includes("server/src/engine/lifecycle.js")),
+    `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
   );
 });
