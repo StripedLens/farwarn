@@ -6,7 +6,7 @@ import { apiRequest } from "../core/api.js";
 import { escapeHtml, getFacilityCoords, getDegradedFeedSummary } from "../core/utils.js";
 import { loadFacilitiesModule } from "../core/lazy.js";
 import { logDiagnostic } from "../core/diagnostics.js";
-import { isAlertDisabledOnMap, renderSpotlightMask } from "./map.js";
+import { isAlertDisabledOnMap, renderSpotlightMask, getMapFitPadding } from "./map.js";
 import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
 import { renderHazardPolygons, handleMapPointClick } from "./polygons.js";
 import { searchAddressCandidates, isAbortError } from "../core/geocoder.js";
@@ -52,7 +52,7 @@ export async function loadFacilitiesOnMap(shouldFit = false, options = {}) {
         .filter(Boolean)
         .map((c) => [c.lat, c.lon]);
       if (validPoints.length > 0) {
-        state.mapInstance.fitBounds(validPoints, { padding: [40, 40], maxZoom: 12 });
+        state.mapInstance.fitBounds(validPoints, { ...getMapFitPadding(40), maxZoom: 12 });
         logDiagnostic("info", "MAP", `Zoomed map viewport to fit ${validPoints.length} facility pins`);
       }
     }
@@ -679,11 +679,20 @@ export function formatAddressCandidateDisplay(cand) {
   if (!cand) return "";
   const street = String(cand.street || "").trim();
   const city = String(cand.city || "").trim();
+  const county = String(cand.county || "").trim();
   const st = String(cand.state || "").trim();
   const zip = String(cand.zip || "")
     .trim()
     .slice(0, 5);
   const stateZip = [st, zip].filter(Boolean).join(" ");
+  if (!street && !city) {
+    if (county) {
+      return [county, stateZip].filter(Boolean).join(", ");
+    }
+    if (!zip && cand.primaryDisplay) {
+      return String(cand.primaryDisplay).trim();
+    }
+  }
   const joined = [street, city, stateZip].filter(Boolean).join(", ");
   return joined || String(cand.primaryDisplay || "").trim();
 }
@@ -889,6 +898,8 @@ export function buildMergedTopSearchList(facilityItems, addressCandidates) {
       state: cand.state || "",
       zip: cand.zip || "",
       county: cand.county || "",
+      placeType: cand.placeType || "",
+      extent: cand.extent || null,
       lat: Number(cand.lat),
       lon: Number(cand.lon)
     });
@@ -1190,6 +1201,38 @@ export function placeContextMenuPin(latlng) {
   searchedAddressMarker.openPopup();
 }
 
+export function resolveSearchFallbackZoom(item) {
+  if (!item || typeof item !== "object") return 15;
+  const placeType = String(item.placeType || "")
+    .trim()
+    .toLowerCase();
+  if (placeType === "street") return 15;
+  if (placeType === "city") return 11;
+  if (placeType === "island") return 10;
+  if (placeType === "county") return 9;
+  if (placeType === "state") return 6;
+
+  if (String(item.street || "").trim()) return 15;
+  if (String(item.city || "").trim()) return 11;
+  if (String(item.county || "").trim()) return 9;
+  if (String(item.state || "").trim()) return 6;
+  return 15;
+}
+
+function isUsableSearchExtent(extent) {
+  if (!extent || typeof extent !== "object") return false;
+  const { south, west, north, east } = extent;
+  if (!Number.isFinite(south) || !Number.isFinite(west) || !Number.isFinite(north) || !Number.isFinite(east)) {
+    return false;
+  }
+  if (south < -90 || north > 90 || west < -180 || east > 180 || south > north || west > east) {
+    return false;
+  }
+  if (south === north && west === east) return false;
+  if (east - west > 180) return false;
+  return true;
+}
+
 export function selectMapTopSearchResult(idx) {
   const item = mapTopSearchItems[idx];
   if (!item || !state.mapInstance || typeof L === "undefined") return;
@@ -1255,8 +1298,18 @@ export function selectMapTopSearchResult(idx) {
     `;
     searchedAddressMarker.bindPopup(popupHtml, { closeButton: true, autoPan: false });
 
-    // Zoom to level 15 centered on the searched address
-    state.mapInstance.setView([lat, lon], 15, { animate: true });
+    // Fit geographic extent when available; otherwise fall back to granularity-based zoom
+    if (isUsableSearchExtent(item.extent) && typeof state.mapInstance.fitBounds === "function") {
+      state.mapInstance.fitBounds(
+        [
+          [item.extent.south, item.extent.west],
+          [item.extent.north, item.extent.east]
+        ],
+        { ...getMapFitPadding(40), maxZoom: 15, animate: true }
+      );
+    } else {
+      state.mapInstance.setView([lat, lon], resolveSearchFallbackZoom(item), { animate: true });
+    }
     searchedAddressMarker.openPopup();
   }
 }

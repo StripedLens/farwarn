@@ -346,15 +346,31 @@ function createMockLeafletMap() {
       return 8;
     },
     getCenter() {
-      return { lat: 33.8361, lng: -81.1637 };
+      return { lat: 39.8283, lng: -98.5795 };
     },
+    setView(center, zoom, opts) {
+      this._setViewCalls.push({ center, zoom, opts });
+      return this;
+    },
+    fitBounds(bounds, opts) {
+      this._fitBoundsCalls.push({ bounds, opts });
+      return this;
+    },
+    _setViewCalls: [],
+    _fitBoundsCalls: [],
     invalidateSize() {}
   };
 }
 
+let lastInitMapOptions = null;
+const registeredControls = [];
+
 function installMockLeaflet() {
+  lastInitMapOptions = null;
+  registeredControls.length = 0;
   globalThis.L = {
-    map() {
+    map(_id, opts) {
+      lastInitMapOptions = opts;
       return createMockLeafletMap();
     },
     control: {
@@ -366,7 +382,8 @@ function installMockLeaflet() {
       extend(def) {
         return function MockControl() {
           this.addTo = (m) => {
-            if (typeof def.onAdd === "function") def.onAdd(m);
+            const el = typeof def.onAdd === "function" ? def.onAdd(m) : null;
+            registeredControls.push({ options: def.options, el });
             return this;
           };
         };
@@ -424,10 +441,20 @@ const {
   advanceRadarPlayback,
   stopRadarTimers
 } = await import("../src/radar/radar.js");
-const { applyAccountMapSettings, initMap, isLayerActive, toggleMapLayer, selectBasemap, getMapSettingsStorageKey } =
-  await import("../src/map/map.js");
+const {
+  applyAccountMapSettings,
+  initMap,
+  isLayerActive,
+  toggleMapLayer,
+  selectBasemap,
+  getMapSettingsStorageKey,
+  DEFAULT_US_VIEW,
+  US_REGION_PRESETS,
+  frameMapRegion,
+  toggleRegionFrameControlMenu
+} = await import("../src/map/map.js");
 const { getActiveControllerCount } = await import("../src/core/polling.js");
-const { loadPastTornadoes } = await import("../src/map/polygons.js");
+const { loadPastTornadoes, focusAlert } = await import("../src/map/polygons.js");
 const { loadFacilitiesOnMap } = await import("../src/map/facilities.js");
 const { fetchLiveFlights, updateFlightPanelUI } = await import("../src/radar/flights.js");
 
@@ -1418,6 +1445,123 @@ test("initMap creates telemetryMarkerPane at z-index 580 above tornado/flights p
     assert.ok(Number(telemetryPane.style.zIndex) < 600, "telemetryMarkerPane must stay below default markerPane (600)");
     assert.ok(Number(telemetryPane.style.zIndex) < Number(facilityPane.style.zIndex));
   } finally {
+    resetTestEnv();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 14. US region framing controls, minZoom 2, neutral default view, and
+//     basin-wide focusAlert fallback
+// ---------------------------------------------------------------------------
+test("initMap uses minZoom 2, neutral US default view, safe bounds, and registers RegionFrameControl with presets", () => {
+  resetTestEnv();
+  installMockLeaflet();
+  localStorage.setItem(
+    getMapSettingsStorageKey(),
+    JSON.stringify({ version: 1, activeLayers: { facilities: true, radar: false } })
+  );
+
+  try {
+    initMap();
+    assert.ok(lastInitMapOptions, "L.map should receive options");
+    assert.equal(lastInitMapOptions.minZoom, 2, "minZoom must be 2 so CONUS, Alaska, and Hawaii fit together");
+    assert.deepEqual(lastInitMapOptions.center, DEFAULT_US_VIEW.center);
+    assert.equal(lastInitMapOptions.zoom, DEFAULT_US_VIEW.zoom);
+    assert.notDeepEqual(lastInitMapOptions.center, [33.8361, -81.1637]);
+    assert.equal(lastInitMapOptions.worldCopyJump, false);
+    assert.deepEqual(lastInitMapOptions.maxBounds, [
+      [-85, -Infinity],
+      [85, Infinity]
+    ]);
+
+    const regionCtrl = registeredControls.find((c) => c.el?.className?.includes("leaflet-control-region-frame"));
+    assert.ok(regionCtrl, "RegionFrameControl must be registered on the map");
+    assert.equal(regionCtrl.options.position, "topright");
+
+    const triggerBtn = regionCtrl.el.children.find((ch) => ch.className.includes("leaflet-control-region-frame-btn"));
+    assert.ok(triggerBtn, "RegionFrameControl must render a trigger button");
+    assert.equal(triggerBtn.getAttribute("role"), "button");
+    assert.ok(triggerBtn.getAttribute("aria-label"), "Trigger button must declare aria-label");
+
+    const pop = regionCtrl.el.children.find((ch) => ch.id === "region-frame-control-popover");
+    assert.ok(pop, "Region framing popover must be mounted");
+    mockDomById.set(pop.id, pop);
+    assert.match(pop.innerHTML, /Fit All/);
+    assert.match(pop.innerHTML, /CONUS/);
+    assert.match(pop.innerHTML, /Alaska/);
+    assert.match(pop.innerHTML, /Hawaii/);
+
+    toggleRegionFrameControlMenu();
+    assert.equal(pop.classList.contains("open"), true);
+    toggleRegionFrameControlMenu();
+    assert.equal(pop.classList.contains("open"), false);
+  } finally {
+    resetTestEnv();
+  }
+});
+
+test("frameMapRegion and basin-wide focusAlert frame active facilities or US region presets instead of Columbia, SC", () => {
+  resetTestEnv();
+  installMockLeaflet();
+  localStorage.setItem(
+    getMapSettingsStorageKey(),
+    JSON.stringify({ version: 1, activeLayers: { facilities: true, radar: false } })
+  );
+
+  try {
+    initMap();
+    const map = state.mapInstance;
+
+    state.currentFacilities = [
+      { id: "ak1", name: "Anchorage", lat: 61.2181, lon: -149.9003, isSilenced: false },
+      { id: "hi1", name: "Honolulu", lat: 21.3069, lon: -157.8583, isSilenced: false },
+      { id: "ny1", name: "New York", lat: 40.7128, lon: -74.006, isSilenced: false }
+    ];
+
+    assert.equal(frameMapRegion("all"), true);
+    assert.deepEqual(map._fitBoundsCalls.at(-1).bounds, [
+      [61.2181, -149.9003],
+      [21.3069, -157.8583],
+      [40.7128, -74.006]
+    ]);
+
+    assert.equal(frameMapRegion("conus"), true);
+    assert.deepEqual(map._fitBoundsCalls.at(-1).bounds, US_REGION_PRESETS.conus.bounds);
+
+    assert.equal(frameMapRegion("alaska"), true);
+    assert.deepEqual(map._fitBoundsCalls.at(-1).bounds, US_REGION_PRESETS.alaska.bounds);
+
+    assert.equal(frameMapRegion("hawaii"), true);
+    assert.deepEqual(map._fitBoundsCalls.at(-1).bounds, US_REGION_PRESETS.hawaii.bounds);
+
+    // Basin-wide alert without geometry frames active facilities when present
+    state.currentAlerts = [
+      {
+        id: "basin-alert-1",
+        isBasinWide: true,
+        geometry: null,
+        affectedFacilityIds: []
+      }
+    ];
+    const fitCountBefore = map._fitBoundsCalls.length;
+    focusAlert("basin-alert-1");
+    assert.equal(map._fitBoundsCalls.length, fitCountBefore + 1);
+    assert.deepEqual(map._fitBoundsCalls.at(-1).bounds, [
+      [61.2181, -149.9003],
+      [21.3069, -157.8583],
+      [40.7128, -74.006]
+    ]);
+
+    // Basin-wide alert with zero facilities falls back to neutral US default view (never Columbia, SC)
+    state.currentFacilities = [];
+    focusAlert("basin-alert-1");
+    assert.equal(map._setViewCalls.length, 1);
+    assert.deepEqual(map._setViewCalls[0].center, DEFAULT_US_VIEW.center);
+    assert.equal(map._setViewCalls[0].zoom, DEFAULT_US_VIEW.zoom);
+    assert.notDeepEqual(map._setViewCalls[0].center, [33.8361, -81.1637]);
+  } finally {
+    state.currentFacilities = [];
+    state.currentAlerts = [];
     resetTestEnv();
   }
 });
