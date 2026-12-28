@@ -1,9 +1,15 @@
 // web/src/admin/settings_alerts.js
-// Screen 1: Alerts (User) — Posture Presets, 4-Level Profiles with Web Audio preview,
-// 12-Feed Collapsible Hazard Cards (no map-only layers, no reminders),
-// Quiet Hours 24h timeline + per-level bypass toggles, Snooze, and Uniform/Per-Level All-Clear.
+// Screen 1: Alerts (User), one sub-page at a time: Alert types (presets, search, feeds grouped by
+// hazard), Levels & sounds, Quiet hours & snooze (with per-level bypass), and All-clear.
 
 import { ALERT_TIER_ORDER, ALERT_TIERS } from "../core/alert_tiers.js";
+import {
+  categoryIconName,
+  feedIconName,
+  groupCategoryEvents,
+  groupFeedsBySection,
+  hazardIcon
+} from "../core/hazard_icons.js";
 import { escapeHtml, showToast } from "../core/utils.js";
 
 export const LEVEL_META = Object.freeze({
@@ -41,19 +47,27 @@ export function renderHelpTrigger({ id, title, description, helpText = "" }) {
   return `<button type="button" class="s4-help-trigger" data-action="s4-toggle-help" data-help-id="${escapeHtml(id || title)}" data-help-title="${escapeHtml(title)}" data-help-desc="${escapeHtml(description)}" data-help-extra="${escapeHtml(helpText)}" aria-expanded="false" aria-controls="s4-help-popover" aria-label="Help: ${escapeHtml(title)}">i</button>`;
 }
 
-const FEED_ICONS = Object.freeze({
-  nws: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  spc: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-  wpc: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M8 19v2"/><path d="M12 17v4"/><path d="M16 19v2"/></svg>`,
-  usgs: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
-  nifc: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
-  nhc: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2a10 10 0 0 1 9.5 6.8"/><path d="M12 22a10 10 0 0 1-9.5-6.8"/></svg>`,
-  tsunami: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5 0"/><path d="M2 11c2.5-2 5-2 7.5 0s5 2 7.5 0 3.5-1.5 5 0"/></svg>`,
-  airnow: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.59 4.59A2 2 0 1 1 11 8H2"/><path d="M12.59 19.41A2 2 0 1 0 14 16H2"/><path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2"/></svg>`,
-  space: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>`,
-  ipaws: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
-  gdelt: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
-});
+/** Joins a screen's sub-pages: the chosen one, or every one in order when none is named. */
+export function renderSubPages(pages, subPage) {
+  return `<section class="s4-section">${subPage && pages[subPage] !== undefined ? pages[subPage] : Object.values(pages).join("")}</section>`;
+}
+
+/** Technical details live in a feed's help pop-up, so its row can stay short. */
+export function feedHelpDetails(feed) {
+  const interval = `Polled every ${feed.cadenceMinutes} minutes.`;
+  const text = String(feed.helpText || "");
+  return `${/polled every/i.test(text) ? text : `${text} ${interval}`.trim()} Feed ID: ${feed.id}.`;
+}
+
+export const CHEVRON_ICON = `<svg class="s4-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`;
+
+const PICKABLE_LEVELS = [...LEVEL_ORDER, "off"];
+
+function renderLevelOptions(selected) {
+  return PICKABLE_LEVELS.map(
+    (l) => `<option value="${l}" ${selected === l ? "selected" : ""}>${LEVEL_META[l].label}</option>`
+  ).join("");
+}
 
 export const POSTURE_PRESETS = Object.freeze({
   critical_24x7: {
@@ -260,240 +274,260 @@ function getFeedOverrideEntries(feed, eventOverrides = {}) {
   return entries.filter(([k]) => k.startsWith(`${feed.id}:`));
 }
 
+const countLabel = (count) => `${count} alert${count === 1 ? "" : "s"}`;
+
+function renderThreshold(t, feed, userAlerts) {
+  let val = userAlerts;
+  for (const p of t.path.split(".")) val = val?.[p];
+  if (val === undefined) val = t.default;
+  const inputId = `s4-thresh-${feed.id}-${t.key}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const helpBtn = renderHelpTrigger({
+    id: `thresh:${feed.id}:${t.key}`,
+    title: t.plainLabel || t.label,
+    description: t.description || `Configures ${t.label} for ${feed.label}.`,
+    helpText: t.helpText || ""
+  });
+  if (t.type === "boolean") {
+    return `
+      <div class="s4-param-row">
+        <label class="s4-check" for="${inputId}">
+          <input type="checkbox" id="${inputId}" ${val ? "checked" : ""} data-action="s4-update-threshold-bool" data-threshold-path="${escapeHtml(t.path)}">
+          <span>${escapeHtml(t.label)}</span>
+        </label>
+        ${helpBtn}
+      </div>
+    `;
+  }
+  const control =
+    t.type === "select"
+      ? `<select id="${inputId}" data-change-action="s4UpdateThresholdAuto" data-action-arg="${escapeHtml(t.path)}">
+          ${(t.options || []).map((o) => `<option value="${escapeHtml(o.value)}" ${String(val) === String(o.value) ? "selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}
+        </select>`
+      : `<input type="number" id="${inputId}" class="s4-mono-input" min="${t.min}" max="${t.max}" step="${t.step}" value="${escapeHtml(val)}" data-change-action="s4UpdateThresholdNumber" data-action-arg="${escapeHtml(t.path)}">`;
+  return `
+    <div class="s4-param-row s4-field">
+      <div class="s4-field-label-row">
+        <label for="${inputId}">${escapeHtml(t.label)}${t.type !== "select" && t.unit ? ` (${escapeHtml(t.unit)})` : ""}</label>
+        ${helpBtn}
+      </div>
+      ${control}
+    </div>
+  `;
+}
+
+function renderEventRow(ev, feed, catLevel, profile, userAlerts) {
+  const cur = profile.eventOverrides?.[ev.key] || "";
+  const effMeta = LEVEL_META[cur || catLevel] || LEVEL_META.standard;
+  const rule = userAlerts?.notificationRules?.[ev.key] || {};
+  const lifecycleBox = (field, text, title, ariaLabel) => `
+    <label class="s4-check" title="${title}">
+      <input type="checkbox" ${rule[field] === undefined || rule[field] ? "checked" : ""} aria-label="${ariaLabel} ${escapeHtml(ev.label)}" data-action="s4-update-lifecycle" data-event-key="${escapeHtml(ev.key)}" data-lifecycle-field="${field}"> ${text}
+    </label>`;
+  return `
+    <div class="s4-event-row ${cur === "off" ? "is-muted" : ""}">
+      <div class="s4-event-name-wrap">
+        <span class="s4-event-name">${escapeHtml(ev.label)}</span>
+        ${renderHelpTrigger({
+          id: `event:${ev.key}`,
+          title: ev.plainLabel || ev.label,
+          description: ev.description || `${ev.label} alerts from ${feed.label}.`,
+          helpText: ev.helpText || ""
+        })}
+      </div>
+      <div class="s4-event-controls">
+        ${lifecycleBox("extended", "Updates", "Notify when this alert is updated or extended", "Notify on updates for")}
+        ${lifecycleBox("ended", "Ended", "Notify when this alert ends (All-Clear)", "Notify when ended for")}
+        <select class="s4-level-select ${effMeta.cls}" aria-label="Alert level for ${escapeHtml(ev.label)}" data-action="s4-set-event-override" data-event-key="${escapeHtml(ev.key)}">
+          <option value="" ${!cur ? "selected" : ""}>Inherit (${LEVEL_META[catLevel]?.label || "Standard"})</option>
+          ${renderLevelOptions(cur)}
+        </select>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Works out what a search or level filter leaves of one feed, or null when nothing matches.
+ * The most specific match wins: naming an alert shows that alert, naming a category shows all of it.
+ */
+function narrowFeed(feed, { q, filterLevel, profile }) {
+  const has = (...texts) => texts.some((text) => text && String(text).toLowerCase().includes(q));
+  const overrides = new Map(getFeedOverrideEntries(feed, profile.eventOverrides));
+  const levelMatches = (level, isCustom) =>
+    filterLevel === "all" || (filterLevel === "customized" ? isCustom : level === filterLevel);
+
+  const categories = (feed.categories?.length ? feed.categories : [{ id: feed.id, label: feed.label, events: [] }]).map(
+    (cat) => {
+      const catLevel = getFeedCategoryDefault(cat, feed, profile.categoryDefaults);
+      const all = groupCategoryEvents(cat, feed.id).flatMap((group) =>
+        group.events.map((ev) => ({ ev, named: Boolean(q) && has(ev.label, ev.plainLabel, group.label) }))
+      );
+      const allowed = all.filter(({ ev }) => {
+        const override = overrides.get(ev.key) || overrides.get(String(ev.key).replace(/^wpc:/, "wpc_ero:"));
+        return levelMatches(override || catLevel, Boolean(override));
+      });
+      const passes = all.length > 0 ? allowed.length > 0 : levelMatches(catLevel, overrides.size > 0);
+      return { cat, passes, allowed, named: allowed.filter((e) => e.named), catNamed: Boolean(q) && has(cat.label) };
+    }
+  );
+
+  const pick = (list, choose) =>
+    new Map(list.map((entry) => [entry.cat.id, new Set(choose(entry).map(({ ev }) => ev.key))]));
+  const passing = categories.filter((entry) => entry.passes);
+  if (passing.length === 0) return null;
+  if (!q) return { shown: pick(passing, (e) => e.allowed), open: true };
+
+  const specific = passing.filter((entry) => entry.named.length > 0 || entry.catNamed);
+  if (specific.length > 0) {
+    return { shown: pick(specific, (e) => (e.named.length > 0 ? e.named : e.allowed)), open: true };
+  }
+  return has(feed.label, feed.plainLabel, feed.id) ? { shown: pick(passing, (e) => e.allowed), open: false } : null;
+}
+
 export function renderAlertsFeedList({
   userAlerts,
   catalog,
   feedStatus,
   search = "",
   filterLevel = "all",
-  expandedFeedId = null,
-  expandedFeedIds = null
+  expandedFeedIds = new Set(),
+  narrowToggledIds = new Set()
 }) {
   const profile = userAlerts?.mobileAlertProfile || { tiers: {}, categoryDefaults: {}, eventOverrides: {} };
   const q = search.trim().toLowerCase();
-  const expandedSet =
-    expandedFeedIds instanceof Set ? expandedFeedIds : expandedFeedId ? new Set([expandedFeedId]) : new Set();
-
-  const filteredFeeds = (catalog || []).filter((feed) => {
-    const { categoryLevels } = getFeedDefaultState(feed, profile.categoryDefaults);
-    const feedOverrides = getFeedOverrideEntries(feed, profile.eventOverrides);
-    const matchesQ =
-      !q ||
-      feed.label.toLowerCase().includes(q) ||
-      feed.id.toLowerCase().includes(q) ||
-      (feed.categories || []).some(
-        (c) =>
-          (c.label && c.label.toLowerCase().includes(q)) ||
-          (c.events || []).some((e) => e.label.toLowerCase().includes(q))
-      );
-    if (!matchesQ) return false;
-    if (filterLevel === "all") return true;
-    if (filterLevel === "customized") {
-      return feedOverrides.length > 0;
-    }
-    return categoryLevels.includes(filterLevel) || feedOverrides.some(([, v]) => v === filterLevel);
-  });
+  const isNarrowed = Boolean(q) || filterLevel !== "all";
+  // While narrowed, matches open by themselves and clicks flip that; the usual open groups come back afterwards
+  const isOpen = (id, narrowed) => (isNarrowed ? narrowed.open !== narrowToggledIds.has(id) : expandedFeedIds.has(id));
 
   const activeFeedCount = (catalog || []).filter(
     (feed) => userAlerts?.feeds?.[feed.id]?.enabled !== false && feedStatus?.[feed.id]?.enabled !== false
   ).length;
 
-  const feedRowsHtml = filteredFeeds
-    .map((feed, idx) => {
-      const isAdminDisabled = feedStatus?.[feed.id]?.enabled === false;
-      const isEnabled = userAlerts?.feeds?.[feed.id]?.enabled !== false;
-      const { level: defLvl, isMixed } = getFeedDefaultState(feed, profile.categoryDefaults);
-      const meta = isMixed ? { label: "Mixed", cls: "s4-lvl-mixed" } : LEVEL_META[defLvl] || LEVEL_META.standard;
-      const isExpanded = expandedSet.has(feed.id);
-      const overrideCount = getFeedOverrideEntries(feed, profile.eventOverrides).length;
-      const iconSvg = FEED_ICONS[feed.id] || FEED_ICONS.nws;
-      const hasThresholds = (feed.thresholds || []).length > 0;
-      const hasEvents = (feed.categories || []).some((c) => (c.events || []).length > 0);
-      const hasSubcategories = (feed.categories || []).length > 1;
+  const renderEvents = (cat, feed, shownKeys) => {
+    const catLevel = getFeedCategoryDefault(cat, feed, profile.categoryDefaults);
+    return groupCategoryEvents(cat, feed.id)
+      .map((group) => {
+        const events = shownKeys ? group.events.filter((ev) => shownKeys.has(ev.key)) : group.events;
+        if (events.length === 0) return "";
+        return `
+          ${group.label ? `<h5 class="s4-hazard-title">${hazardIcon(group.icon)}<span>${escapeHtml(group.label)}</span></h5>` : ""}
+          <div class="s4-event-list">${events.map((ev) => renderEventRow(ev, feed, catLevel, profile, userAlerts)).join("")}</div>
+        `;
+      })
+      .join("");
+  };
 
-      const subcategoriesBlock = hasSubcategories
-        ? `
-          <div class="s4-subcat-box">
-            <div class="s4-subhead">Subcategory Defaults</div>
-            <div class="s4-subcat-grid">
-              ${feed.categories
-                .map((cat) => {
-                  const catLvl = getFeedCategoryDefault(cat, feed, profile.categoryDefaults);
-                  const catMeta = LEVEL_META[catLvl] || LEVEL_META.standard;
-                  return `
-                    <div class="s4-subcat-row">
-                      <span class="s4-subcat-name">${escapeHtml(cat.label)}</span>
-                      <select class="s4-level-select ${catMeta.cls}" aria-label="Default level for ${escapeHtml(cat.label)}" data-change-action="s4SetCategoryDefaultLevel" data-action-arg="${escapeHtml(cat.id)}">
-                        ${["critical", "urgent", "standard", "subtle", "off"].map((l) => `<option value="${l}" ${catLvl === l ? "selected" : ""}>${LEVEL_META[l].label}</option>`).join("")}
-                      </select>
-                    </div>
-                  `;
-                })
-                .join("")}
-            </div>
-          </div>
-        `
-        : "";
-
-      const thresholdsBlock = hasThresholds
-        ? `
-          <div class="s4-feed-col">
-            <div class="s4-subhead">Detection Parameters</div>
-            <div class="s4-param-grid">
-              ${feed.thresholds
-                .map((t) => {
-                  const parts = t.path.split(".");
-                  let val = userAlerts;
-                  for (const p of parts) val = val?.[p];
-                  if (val === undefined) val = t.default;
-                  const inputId = `s4-thresh-${feed.id}-${t.key}`.replace(/[^a-zA-Z0-9_-]/g, "_");
-                  const helpBtn = renderHelpTrigger({
-                    id: `thresh:${feed.id}:${t.key}`,
-                    title: t.plainLabel || t.label,
-                    description: t.description || `Configures ${t.label} for ${feed.label}.`,
-                    helpText: t.helpText || ""
-                  });
-                  if (t.type === "boolean") {
-                    return `
-                      <div class="s4-param-tile s4-param-tile-bool">
-                        <label class="s4-check" for="${inputId}">
-                          <input type="checkbox" id="${inputId}" ${val ? "checked" : ""} data-action="s4-update-threshold-bool" data-threshold-path="${escapeHtml(t.path)}">
-                          <span>${escapeHtml(t.label)}</span>
-                        </label>
-                        ${helpBtn}
-                      </div>
-                    `;
-                  }
-                  if (t.type === "select") {
-                    return `
-                      <div class="s4-param-tile s4-field">
-                        <div class="s4-field-label-row">
-                          <label for="${inputId}">${escapeHtml(t.label)}</label>
-                          ${helpBtn}
-                        </div>
-                        <select id="${inputId}" data-change-action="s4UpdateThresholdAuto" data-action-arg="${escapeHtml(t.path)}">
-                          ${(t.options || []).map((o) => `<option value="${escapeHtml(o.value)}" ${String(val) === String(o.value) ? "selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}
-                        </select>
-                      </div>
-                    `;
-                  }
-                  return `
-                    <div class="s4-param-tile s4-field">
-                      <div class="s4-field-label-row">
-                        <label for="${inputId}">${escapeHtml(t.label)}${t.unit ? ` (${escapeHtml(t.unit)})` : ""}</label>
-                        ${helpBtn}
-                      </div>
-                      <input type="number" id="${inputId}" class="s4-mono-input" min="${t.min}" max="${t.max}" step="${t.step}" value="${escapeHtml(val)}" data-change-action="s4UpdateThresholdNumber" data-action-arg="${escapeHtml(t.path)}">
-                    </div>
-                  `;
-                })
-                .join("")}
-            </div>
-          </div>
-        `
-        : "";
-
-      const eventsBlock = hasEvents
-        ? `
-          <div class="s4-feed-col">
-            <div class="s4-subhead">Severity Tiers &amp; Lifecycle Rules</div>
-            <div class="s4-event-list">
-              ${feed.categories
-                .map((cat) => {
-                  const catDefLvl = getFeedCategoryDefault(cat, feed, profile.categoryDefaults);
-                  return (cat.events || [])
-                    .map((ev) => {
-                      const cur = profile.eventOverrides?.[ev.key] || "";
-                      const effLvl = cur || catDefLvl;
-                      const effMeta = LEVEL_META[effLvl] || LEVEL_META.standard;
-                      const rule = userAlerts?.notificationRules?.[ev.key] || {};
-                      const extOn = rule.extended !== undefined ? Boolean(rule.extended) : true;
-                      const endOn = rule.ended !== undefined ? Boolean(rule.ended) : true;
-                      const evHelpBtn = renderHelpTrigger({
-                        id: `event:${ev.key}`,
-                        title: ev.plainLabel || ev.label,
-                        description: ev.description || `${ev.label} alerts from ${feed.label}.`,
-                        helpText: ev.helpText || ""
-                      });
-                      return `
-                        <div class="s4-event-row ${cur === "off" ? "is-muted" : ""}">
-                          <div class="s4-event-name-wrap">
-                            <span class="s4-event-name">${escapeHtml(ev.label)}</span>
-                            ${evHelpBtn}
-                          </div>
-                          <div class="s4-event-controls">
-                            <label class="s4-mini-pill ${extOn ? "active" : ""}" title="Notify when this alert is updated or extended">
-                              <input type="checkbox" ${extOn ? "checked" : ""} aria-label="Notify on updates for ${escapeHtml(ev.label)}" data-action="s4-update-lifecycle" data-event-key="${escapeHtml(ev.key)}" data-lifecycle-field="extended"> Updates
-                            </label>
-                            <label class="s4-mini-pill ${endOn ? "active" : ""}" title="Notify when this alert ends (All-Clear)">
-                              <input type="checkbox" ${endOn ? "checked" : ""} aria-label="Notify when ended for ${escapeHtml(ev.label)}" data-action="s4-update-lifecycle" data-event-key="${escapeHtml(ev.key)}" data-lifecycle-field="ended"> Ended
-                            </label>
-                            <select class="s4-level-select ${effMeta.cls}" aria-label="Alert level for ${escapeHtml(ev.label)}" data-action="s4-set-event-override" data-event-key="${escapeHtml(ev.key)}">
-                              <option value="" ${!cur ? "selected" : ""}>Inherit (${LEVEL_META[catDefLvl]?.label || "Standard"})</option>
-                              ${["critical", "urgent", "standard", "subtle", "off"].map((l) => `<option value="${l}" ${cur === l ? "selected" : ""}>${LEVEL_META[l].label}</option>`).join("")}
-                            </select>
-                          </div>
-                        </div>
-                      `;
-                    })
-                    .join("");
-                })
-                .join("")}
-            </div>
-          </div>
-        `
-        : "";
-
-      const expandedHtml = isExpanded
-        ? `
-      <div class="s4-feed-expand">
-        ${subcategoriesBlock}
-        ${
-          hasEvents || hasThresholds
-            ? `<div class="s4-feed-body-grid ${hasEvents && hasThresholds ? "is-two-col" : ""}">${eventsBlock}${thresholdsBlock}</div>`
-            : `<div class="s4-muted-note">Uses feed-level default (${meta.label}) across all monitored locations.</div>`
-        }
-      </div>
-        `
-        : "";
-
-      const feedHelpBtn = renderHelpTrigger({
-        id: `feed:${feed.id}`,
-        title: feed.plainLabel || feed.label,
-        description: feed.description || `${feed.label} location alerts checked every ${feed.cadenceMinutes} minutes.`,
-        helpText: feed.helpText || `Polled every ${feed.cadenceMinutes} minutes.`
-      });
-
-      return `
-      <div class="s4-feed-row s4-feed-card ${!isEnabled || isAdminDisabled ? "is-off" : ""} ${isExpanded ? "is-expanded" : ""}" data-feed-id="${escapeHtml(feed.id)}">
-        <div class="s4-feed-head">
-          <label class="switch-toggle" title="Enable ${escapeHtml(feed.label)}">
-            <input type="checkbox" aria-label="Enable ${escapeHtml(feed.label)}" ${isEnabled ? "checked" : ""} data-change-action="s4ToggleUserFeed" data-action-arg="${escapeHtml(feed.id)}">
-            <span class="switch-slider"></span>
-          </label>
-          <span class="s4-feed-icon ${meta.cls}">${iconSvg}</span>
-          <button type="button" class="s4-feed-title-btn" data-click-action="s4ToggleExpandFeed" data-action-arg="${escapeHtml(feed.id)}">
-            <span class="s4-feed-name">${idx + 1}. ${escapeHtml(feed.label)}</span>
-            <span class="s4-mono-pill">${escapeHtml(feed.id)} · every ${feed.cadenceMinutes}m</span>
-            ${isAdminDisabled ? `<span class="s4-warn-pill">Feed off</span>` : ""}
-            ${overrideCount > 0 ? `<span class="s4-subtle-pill">${overrideCount} custom</span>` : ""}
+  const renderCategory = (cat, feed, narrowed) => {
+    const id = `cat:${cat.id}`;
+    const open = isOpen(id, narrowed);
+    const total = (cat.events || []).length;
+    const shownKeys = narrowed?.shown.get(cat.id);
+    const level = getFeedCategoryDefault(cat, feed, profile.categoryDefaults);
+    const customCount = (cat.events || []).filter((ev) => profile.eventOverrides?.[ev.key]).length;
+    const count = shownKeys && shownKeys.size < total ? `${shownKeys.size} of ${countLabel(total)}` : countLabel(total);
+    return `
+      <div class="s4-category ${open ? "is-expanded" : ""}" data-category-id="${escapeHtml(cat.id)}">
+        <div class="s4-category-head">
+          <button type="button" class="s4-expand-btn" data-click-action="s4ToggleExpandFeed" data-action-arg="${escapeHtml(id)}" aria-expanded="${open}">
+            ${CHEVRON_ICON}${hazardIcon(categoryIconName(cat, feed.id))}
+            <span class="s4-expand-text"><span class="s4-category-name">${escapeHtml(cat.label)}</span>
+            <span class="s4-muted-inline">${count}${customCount > 0 ? ` · ${customCount} custom` : ""}</span></span>
           </button>
-          ${feedHelpBtn}
-          <select class="s4-level-select ${meta.cls}" aria-label="Default level for ${escapeHtml(feed.label)}" data-change-action="s4SetFeedDefaultLevel" data-action-arg="${escapeHtml(feed.id)}">
-            ${isMixed ? `<option value="mixed" selected disabled>Mixed</option>` : ""}
-            ${["critical", "urgent", "standard", "subtle", "off"].map((l) => `<option value="${l}" ${!isMixed && defLvl === l ? "selected" : ""}>${LEVEL_META[l].label}</option>`).join("")}
+          <select class="s4-level-select ${(LEVEL_META[level] || LEVEL_META.standard).cls}" aria-label="Default level for ${escapeHtml(cat.label)}" data-change-action="s4SetCategoryDefaultLevel" data-action-arg="${escapeHtml(cat.id)}">
+            ${renderLevelOptions(level)}
           </select>
-          <button type="button" class="s4-btn-icon" data-action="s4-toggle-expand-feed" data-feed-id="${escapeHtml(feed.id)}" aria-expanded="${isExpanded ? "true" : "false"}" aria-label="${isExpanded ? "Collapse" : "Expand"} ${escapeHtml(feed.label)}">${isExpanded ? "▴" : "▾"}</button>
         </div>
-        ${expandedHtml}
+        ${open ? `<div class="s4-category-body">${renderEvents(cat, feed, shownKeys)}</div>` : ""}
       </div>
     `;
+  };
+
+  const renderFeed = ({ feed, narrowed }) => {
+    const isAdminDisabled = feedStatus?.[feed.id]?.enabled === false;
+    const isEnabled = userAlerts?.feeds?.[feed.id]?.enabled !== false;
+    const { level, isMixed } = getFeedDefaultState(feed, profile.categoryDefaults);
+    const meta = isMixed ? { label: "Mixed", cls: "s4-lvl-mixed" } : LEVEL_META[level] || LEVEL_META.standard;
+    const open = isOpen(feed.id, narrowed);
+    const customCount = getFeedOverrideEntries(feed, profile.eventOverrides).length;
+    const categories = (feed.categories || []).filter((cat) => !narrowed || narrowed.shown.has(cat.id));
+    const total = (feed.categories || []).reduce((sum, cat) => sum + (cat.events || []).length, 0);
+    const details = [total > 0 ? countLabel(total) : "", customCount > 0 ? `${customCount} custom` : ""].filter(
+      Boolean
+    );
+    const thresholds = feed.thresholds || [];
+
+    let bodyHtml = "";
+    if (open) {
+      const alertsHtml =
+        (feed.categories || []).length > 1
+          ? categories.map((cat) => renderCategory(cat, feed, narrowed)).join("")
+          : categories.map((cat) => renderEvents(cat, feed, narrowed?.shown.get(cat.id))).join("");
+      const thresholdsHtml =
+        thresholds.length > 0
+          ? `
+        <div class="s4-detection">
+          <h5 class="s4-block-heading">Detection settings</h5>
+          <div class="s4-param-grid">${thresholds.map((t) => renderThreshold(t, feed, userAlerts)).join("")}</div>
+        </div>`
+          : "";
+      bodyHtml = `
+        <div class="s4-feed-expand">
+          ${alertsHtml.trim() || thresholdsHtml ? alertsHtml + thresholdsHtml : `<div class="s4-muted-note">Every alert from this feed uses its ${meta.label} level.</div>`}
+        </div>`;
+    }
+
+    return `
+      <div class="s4-feed-row ${!isEnabled || isAdminDisabled ? "is-off" : ""} ${open ? "is-expanded" : ""}" data-feed-id="${escapeHtml(feed.id)}">
+        <div class="s4-feed-head">
+          <button type="button" class="s4-expand-btn" data-click-action="s4ToggleExpandFeed" data-action-arg="${escapeHtml(feed.id)}" aria-expanded="${open}">
+            ${CHEVRON_ICON}${hazardIcon(feedIconName(feed.id), 18)}
+            <span class="s4-expand-text"><span class="s4-feed-name">${escapeHtml(feed.label)}</span>
+            ${details.length > 0 ? `<span class="s4-muted-inline">${details.join(" · ")}</span>` : ""}
+            ${isAdminDisabled ? `<span class="s4-warn-pill">Feed off</span>` : ""}</span>
+          </button>
+          <div class="s4-feed-controls">
+            ${renderHelpTrigger({
+              id: `feed:${feed.id}`,
+              title: feed.plainLabel || feed.label,
+              description:
+                feed.description || `${feed.label} location alerts checked every ${feed.cadenceMinutes} minutes.`,
+              helpText: feedHelpDetails(feed)
+            })}
+            <select class="s4-level-select ${meta.cls}" aria-label="Default level for ${escapeHtml(feed.label)}" data-change-action="s4SetFeedDefaultLevel" data-action-arg="${escapeHtml(feed.id)}">
+              ${isMixed ? `<option value="mixed" selected disabled>Mixed</option>` : ""}
+              ${renderLevelOptions(isMixed ? "" : level)}
+            </select>
+            <label class="switch-toggle" title="Enable ${escapeHtml(feed.label)}">
+              <input type="checkbox" aria-label="Enable ${escapeHtml(feed.label)}" ${isEnabled ? "checked" : ""} data-change-action="s4ToggleUserFeed" data-action-arg="${escapeHtml(feed.id)}">
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+        </div>
+        ${bodyHtml}
+      </div>
+    `;
+  };
+
+  let filteredCount = 0;
+  const html = groupFeedsBySection(catalog)
+    .map((section) => {
+      const rows = section.feeds
+        .map((feed) => ({ feed, narrowed: isNarrowed ? narrowFeed(feed, { q, filterLevel, profile }) : null }))
+        .filter(({ narrowed }) => !isNarrowed || narrowed);
+      if (rows.length === 0) return "";
+      filteredCount += rows.length;
+      return `
+        <section class="s4-feed-section">
+          <h4 class="s4-feed-section-title">${escapeHtml(section.label)}</h4>
+          ${rows.map(renderFeed).join("")}
+        </section>
+      `;
     })
     .join("");
 
   return {
-    html: feedRowsHtml || `<div class="s4-muted-note">No feeds match your filter.</div>`,
-    filteredCount: filteredFeeds.length,
+    html: html || `<div class="s4-muted-note">No alerts match. Clear the search or choose All.</div>`,
+    filteredCount,
     activeFeedCount
   };
 }
@@ -505,9 +539,9 @@ export function renderAlertsScreen({
   feedStatus,
   search = "",
   filterLevel = "all",
-  expandedFeedId = null,
-  expandedFeedIds = null,
-  showLevelEditor = false
+  expandedFeedIds = new Set(),
+  narrowToggledIds = new Set(),
+  subPage = null
 }) {
   const soundOptions = Array.isArray(soundCatalog) && soundCatalog.length > 0 ? soundCatalog : DEFAULT_SOUND_CATALOG;
   const profile = userAlerts?.mobileAlertProfile || { tiers: {}, categoryDefaults: {}, eventOverrides: {} };
@@ -525,12 +559,7 @@ export function renderAlertsScreen({
   const snooze = userAlerts?.snooze || { untilIso: null, criticalBypass: true };
   const snoozeActive = snooze.untilIso && new Date(snooze.untilIso).getTime() > Date.now();
 
-  const expandedSet =
-    expandedFeedIds instanceof Set ? expandedFeedIds : expandedFeedId ? new Set([expandedFeedId]) : new Set();
-  const anyExpanded = expandedSet.size > 0;
-
-  const levelEditorHtml = showLevelEditor
-    ? `
+  const levelEditorHtml = `
     <div class="s4-level-editor">
       ${LEVEL_ORDER.map((lvl) => {
         const meta = LEVEL_META[lvl];
@@ -586,8 +615,7 @@ export function renderAlertsScreen({
         `;
       }).join("")}
     </div>
-  `
-    : "";
+  `;
 
   const {
     html: feedListHtml,
@@ -599,46 +627,42 @@ export function renderAlertsScreen({
     feedStatus,
     search,
     filterLevel,
-    expandedFeedId,
-    expandedFeedIds
+    expandedFeedIds,
+    narrowToggledIds
   });
 
-  return `
-    <section class="s4-section">
+  const typesPage = `
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-card-head-title">
-            <h3>Alert Feeds &amp; Rules (<span data-s4-feed-count>${filteredCount}</span>)</h3>
-            <span class="s4-healthy-pill">${activeFeedCount} active</span>
+            <h3>Alert Types (<span data-s4-feed-count>${filteredCount}</span>)</h3>
+            <span class="s4-muted-inline">${activeFeedCount} active</span>
             ${renderHelpTrigger({
               id: "section:alert-feeds",
-              title: "Alert Feeds & Rules",
+              title: "Alert Types",
               description:
                 "Choose which data feeds monitor your tracked locations and set the notification level for each feed or specific alert type.",
               helpText:
-                "Updates = notify when an active alert expands or changes. Ended = notify when an alert expires."
+                "Updates = notify when an active alert expands or changes. Ended = notify when an alert expires. Map-only layers live in the Map dock."
             })}
           </div>
           <div class="s4-row-actions-inline">
+            <button type="button" class="s4-btn-ghost" data-click-action="s4ToggleAllFeeds" data-s4-expand-all>${expandedFeedIds.size > 0 ? "Collapse All" : "Expand All"}</button>
             <select class="s4-preset-select" aria-label="Apply alert preset" data-change-action="s4ApplyPosturePreset">
               <option value="">Apply Preset…</option>
               ${Object.entries(POSTURE_PRESETS)
                 .map(([k, p]) => `<option value="${k}">${escapeHtml(p.label)}</option>`)
                 .join("")}
             </select>
-            <button type="button" class="s4-btn-secondary" data-click-action="s4ToggleLevelEditor">${showLevelEditor ? "Hide Levels" : "Customize 4 Levels"}</button>
-            <span class="s4-muted">Map-only layers live in the Map dock.</span>
-            <button type="button" class="s4-btn-ghost" data-click-action="s4ToggleAllFeeds">${anyExpanded ? "Collapse All" : "Expand All"}</button>
           </div>
         </div>
-        ${levelEditorHtml}
         <div class="s4-filter-bar">
           <input type="text" class="s4-search" aria-label="Search feeds or hazard types" placeholder="Search feeds or hazard types…" value="${escapeHtml(search)}" data-input-action="s4SetSearch">
           <div class="s4-chips">
-            ${["all", "critical", "urgent", "standard", "subtle", "off", "customized"]
+            ${["all", ...PICKABLE_LEVELS, "customized"]
               .map(
                 (f) => `
-              <button type="button" class="s4-chip ${filterLevel === f ? "active" : ""}" data-click-action="s4SetFilter" data-action-arg="${f}">${f === "all" ? "All" : f === "customized" ? "Custom" : LEVEL_META[f].label}</button>
+              <button type="button" class="s4-chip ${filterLevel === f ? "active" : ""}" aria-pressed="${filterLevel === f}" data-click-action="s4SetFilter" data-action-arg="${f}">${f === "all" ? "All" : f === "customized" ? "Custom" : LEVEL_META[f].label}</button>
             `
               )
               .join("")}
@@ -646,8 +670,19 @@ export function renderAlertsScreen({
         </div>
         <div class="s4-feed-list">${feedListHtml}</div>
       </div>
+  `;
 
-      <div class="s4-two-col">
+  const levelsPage = `
+      <div class="s4-card">
+        <div class="s4-card-head">
+          <h3>Levels &amp; Sounds</h3>
+        </div>
+        <p class="s4-muted">How each alert level reaches you on your signed-in devices.</p>
+        ${levelEditorHtml}
+      </div>
+  `;
+
+  const quietPage = `
         <div class="s4-card">
           <div class="s4-card-head">
             <div class="s4-inline-title">
@@ -665,8 +700,8 @@ export function renderAlertsScreen({
               <span class="switch-slider"></span>
             </label>
           </div>
-          ${buildQuietTimelineHtml(qh)}
-          <div class="s4-qh-grid s4-mt-sm">
+          <div class="s4-mt-md">${buildQuietTimelineHtml(qh)}</div>
+          <div class="s4-qh-grid s4-mt-md">
             <label class="s4-field">
               <span>Start</span>
               <input type="time" value="${escapeHtml(qh.startTime || "20:00")}" data-change-action="s4UpdateQuietHoursValue" data-action-arg="startTime">
@@ -697,7 +732,9 @@ export function renderAlertsScreen({
           </div>
           ${snoozeActive ? `<p class="s4-muted s4-mt-xs">Snoozed until ${escapeHtml(new Date(snooze.untilIso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))}.</p>` : ""}
         </div>
+  `;
 
+  const allClearPage = `
         <div class="s4-card">
           <div class="s4-card-head">
             <div class="s4-inline-title">
@@ -718,10 +755,10 @@ export function renderAlertsScreen({
           ${
             ac.mode !== "per_level"
               ? `
-            <label class="s4-field">
+            <label class="s4-field s4-field-short s4-mt-md">
               <span>All-Clear Level</span>
               <select data-change-action="s4UpdateAllClearValue" data-action-arg="defaultLevel">
-                ${["critical", "urgent", "standard", "subtle", "off"].map((l) => `<option value="${l}" ${(ac.defaultLevel || "subtle") === l ? "selected" : ""}>${LEVEL_META[l].label}</option>`).join("")}
+                ${renderLevelOptions(ac.defaultLevel || "subtle")}
               </select>
             </label>
           `
@@ -732,7 +769,7 @@ export function renderAlertsScreen({
                 <div class="s4-event-row">
                   <span>When a <strong>${LEVEL_META[srcLvl].label}</strong> alert ends</span>
                   <select class="s4-level-select" aria-label="All-Clear level when ${LEVEL_META[srcLvl].label} alert ends" data-change-action="s4UpdateAllClearPerLevel" data-action-arg="${srcLvl}">
-                    ${["critical", "urgent", "standard", "subtle", "off"].map((l) => `<option value="${l}" ${(ac.perLevel?.[srcLvl] || ac.defaultLevel || "subtle") === l ? "selected" : ""}>${LEVEL_META[l].label}</option>`).join("")}
+                    ${renderLevelOptions(ac.perLevel?.[srcLvl] || ac.defaultLevel || "subtle")}
                   </select>
                 </div>
               `
@@ -741,7 +778,7 @@ export function renderAlertsScreen({
           `
           }
         </div>
-      </div>
-    </section>
   `;
+
+  return renderSubPages({ types: typesPage, levels: levelsPage, quiet: quietPage, allclear: allClearPage }, subPage);
 }
