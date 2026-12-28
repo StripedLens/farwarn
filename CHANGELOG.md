@@ -7,7 +7,14 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
+Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 43 Node.js test suites (14 in `server/tests/` and 29 in `web/tests/`), and 19 Flutter test files.
+
+## [v2.126] - 2026-12-27
+
 ### Added
+- `DESIGN.md`, a short guide to FarWarn's colors, type, spacing and grouping rules. `shared/design-tokens.json` stays the source for the values.
+- Settings has sub-pages, one shown at a time, and alerts are grouped by hazard with icons (`web/src/core/hazard_icons.js`). Search opens the matching groups and shows only the matching alerts.
+- The phone app remembers its basemap, severity filters and "Threatened facilities only" choice on the device.
 - Location saves now look up missing or outdated NWS county/zone codes on the server (`server/src/zones.js`), the 5-minute cron retries any that fail, and the web and Flutter clients warn on locations that still lack codes.
 - Unified 4-screen Settings architecture, redesigned monochrome per-hazard notifications, 4-level + Off alert profiles (`critical`, `urgent`, `standard`, `subtle`, `off`), and updated Region Alerts brand logo across web and Flutter clients (commit `5fa73a2`).
 - Added shared test discovery runner (`scripts/run-tests.mjs`), untracked local `graft/` graph artifacts, and aligned standalone `.env`, Docker Compose, Wrangler configs, server payloads, MCP wrapper, and API/frontend/pipeline/Flutter docs across the 9 PR merges between `e6a142b` and `5a427e8` (`edb06d5`, `5759a37`, `793c35f`, `dff36e9`, `f7a490c`, `2cc3fa1`, `e31aa42`, `1a5d6c4`, `51272b6`).
@@ -22,6 +29,10 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 - Added unified Node/Flutter CI (`.github/workflows/ci.yml`), concurrency groups, Gradle caching, signing-secret preflight checks, and `keytool` keystore validation to `.github/workflows/release-android-apk.yml`.
 
 ### Changed
+- Radar playback keeps each image until the next has fully loaded, then crossfades. An image that has not loaded after 8 seconds is skipped.
+- Locations always appear in the folder tree, nested under their folder and collapsed by default, with a count on each folder. This replaces the "Show Facilities in Groups" checkbox. Locations placed directly in the workspace now appear too.
+- Buoys are turned off once for everyone; after that the map keeps your choice.
+- Settings feed tests check the same addresses the wildfire and tsunami feeds use.
 - Minified JS/CSS UI assets in `scripts/build-ui.mjs` / `scripts/sync-ui.mjs` and added ETag `304 Not Modified` caching for static UI routes.
 - Migrated internal web frontend API calls to the centralized `apiRequest` client (`web/src/core/api.js`) and replaced inline event handlers with delegated actions (`web/src/core/delegation.js`).
 - Pre-indexed the admin groups tree and facility save diffing (`web/src/admin/groups.js`), batched NWS zone resolution into chunks of 20 with single-save enrichment commit (`web/src/admin/facilities.js`), and replaced full GeoJSON serialization with O(1) geometry summaries for alert fingerprinting.
@@ -32,6 +43,12 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 - Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 22 `scripts/*.mjs` utilities, 43 Node.js test suites (14 server, 29 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
 
 ### Fixed
+- FEMA, email and Signal requests failed on Cloudflare because its runtime rejects `redirect: "error"`. Redirects are now refused in `server/src/http.js`, without contacting the redirect target.
+- Wildfire perimeters use the public `WFIGS_Interagency_Perimeters_Current` layer, since the old one now needs a token. Prescribed burns are left out.
+- Tsunami bulletins are requested with a `User-Agent`, which tsunami.gov requires.
+- Saved map layers load after sign-in instead of being ignored, and turning every layer off is respected.
+- Main buttons in Settings and alert details have readable white text in the light theme.
+- The quiet-hours cancellation test no longer depends on the time of day.
 - Locations added with only coordinates, or moved without new codes, no longer miss NWS watches or receive the old place's alerts.
 - OpenFEMA declarations are requested only for monitored states with paging, instead of the 50 most recent county rows nationwide, and locations with an unknown county get a `[County not confirmed]` notice instead of nothing.
 - Cleared IP auth failure counters only after full authorization succeeds (`server/src/auth/gate.js`).

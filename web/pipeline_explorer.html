@@ -1170,7 +1170,7 @@
       </svg>
         <div>
           <h2>Alert Pipeline & Ingestion Explorer</h2>
-          <div class="header-subtitle">FarWarn Mission Control <span class="version-badge" id="pipeline-version-badge">v2.125</span> • Interactive Architecture Canvas</div>
+          <div class="header-subtitle">FarWarn Mission Control <span class="version-badge" id="pipeline-version-badge">v2.126</span> • Interactive Architecture Canvas</div>
         </div>
       </div>
     </div>
@@ -1366,11 +1366,11 @@
 
       { id: "e_nifc", col: 0, row: 10, type: "endpoint", isUserControlled: true, label: "NIFC Wildfires", sub: "services3.arcgis.com", color: "#3b82f6",
         userHelp: "User Settings: Master Toggle (feeds.nifc.enabled), Standard Incident Buffer (wildfires.standardBufferMiles: 5.0mi), and Escalated Perimeter Buffer (wildfires.escalatedBufferMiles: 15.0mi).",
-        source: "National Interagency Fire Center WFIGS FeatureServer (outFields: UniqueFireIdentifier, IncidentName, DailyAcres, FireDiscoveryDateTime; overlapped fetchNifcWildfireFeatures + post-NWS matchNifcWildfires)",
+        source: "National Interagency Fire Center WFIGS FeatureServer (outFields: attr_UniqueFireIdentifier, attr_IncidentName, attr_IncidentSize, poly_GISAcres; overlapped fetchNifcWildfireFeatures + post-NWS matchNifcWildfires)",
         spatial: "pointNearGeometry against WFIGS perimeter geometry (standardBufferMiles: 5.0mi; expands to escalatedBufferMiles: 15.0mi under NWS Red Flag Warning / Fire Weather Watch)",
         rules: "feeds.nifc.enabled, wildfires.standardBufferMiles, wildfires.escalatedBufferMiles, processFeedResult health guard",
-        dispatch: "🚨 HAZARD ALERT: Wildfire: <IncidentName> (Severe; Extreme if >500 DailyAcres)",
-        desc: "Active wildfire perimeters querying UniqueFireIdentifier, IncidentName, DailyAcres, and FireDiscoveryDateTime concurrently with NWS and matched post-NWS for Red Flag buffer expansion." },
+        dispatch: "🚨 HAZARD ALERT: Wildfire: <IncidentName> (Severe; Extreme if >500 acres)",
+        desc: "Active wildfire perimeters querying attr_UniqueFireIdentifier, attr_IncidentName, attr_IncidentSize, poly_GISAcres concurrently with NWS and matched post-NWS for Red Flag buffer expansion." },
 
       { id: "e_tsunami", col: 0, row: 11, type: "endpoint", isUserControlled: true, label: "Tsunami Centers", sub: "tsunami.gov", color: "#3b82f6",
         userHelp: "User Settings: Master Toggle (feeds.tsunami.enabled) and Coastal Threat Buffer (tsunami.bufferMiles: 50.0mi).",
