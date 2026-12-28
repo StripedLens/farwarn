@@ -2071,3 +2071,46 @@ test("CI/Workflow guardrails: release-android-apk.yml is tag-gated, reads pubspe
   assert.match(workflow, /^\s*run:\s*flutter test\s*$/m, "must preserve flutter test");
   assert.match(workflow, /actions\/attest-build-provenance@/, "must preserve build provenance attestation");
 });
+
+test("CI/Workflow guardrails: ci.yml docker-build uses SHA-pinned Buildx actions with GHA layer caching", () => {
+  const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml");
+  const ci = fs.readFileSync(ciPath, "utf8");
+
+  const dockerJobMatch = ci.match(/(?:^|\r?\n) {2}docker-build:\r?\n([\s\S]*?)(?=\r?\n {2}[a-zA-Z0-9_-]+:\r?\n|$)/);
+  assert.ok(dockerJobMatch, "ci.yml must define a docker-build job");
+  const dockerJob = dockerJobMatch[0];
+
+  assert.match(dockerJob, /^\s+timeout-minutes:\s*10\s*$/m, "docker-build must preserve timeout-minutes: 10");
+
+  const usesMatches = [...dockerJob.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
+  assert.ok(usesMatches.length >= 3, "docker-build must use checkout, setup-buildx-action, and build-push-action");
+  for (const actionRef of usesMatches) {
+    assert.match(actionRef, /@[0-9a-f]{40}$/, `Action "${actionRef}" must be pinned to a full 40-char commit SHA`);
+  }
+
+  const setupBuildxIndex = usesMatches.findIndex((ref) => ref.startsWith("docker/setup-buildx-action@"));
+  const buildPushIndex = usesMatches.findIndex((ref) => ref.startsWith("docker/build-push-action@"));
+  assert.ok(setupBuildxIndex !== -1, "docker-build must use docker/setup-buildx-action");
+  assert.ok(buildPushIndex !== -1, "docker-build must use docker/build-push-action");
+  assert.ok(setupBuildxIndex < buildPushIndex, "docker/setup-buildx-action must run before docker/build-push-action");
+
+  assert.match(dockerJob, /^\s+context:\s*\.\s*$/m, "build-push-action must set context: .");
+  assert.match(dockerJob, /^\s+load:\s*true\s*$/m, "build-push-action must set load: true for local smoke test");
+  assert.match(
+    dockerJob,
+    /^\s+tags:\s*nws-mission-control-alerts:ci\s*$/m,
+    "build-push-action must tag nws-mission-control-alerts:ci"
+  );
+  assert.match(dockerJob, /^\s+cache-from:\s*type=gha\s*$/m, "build-push-action must set cache-from: type=gha");
+  assert.match(
+    dockerJob,
+    /^\s+cache-to:\s*\$\{\{\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && 'type=gha,mode=max' \|\| ''\s*\}\}\s*$/m,
+    "build-push-action must gate cache-to: type=gha,mode=max to pushes on main"
+  );
+  assert.match(
+    dockerJob,
+    /docker run -d --name farwarn-smoke -p 8787:8787 nws-mission-control-alerts:ci/,
+    "docker-build must preserve the container smoke test"
+  );
+  assert.match(dockerJob, /http:\/\/127\.0\.0\.1:8787\/api\/health/, "docker-build must preserve /api/health check");
+});
