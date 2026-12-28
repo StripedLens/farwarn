@@ -1127,8 +1127,8 @@ function createSearchedAddressPinIcon() {
     popupAnchor: [0, -36],
     html: `
       <svg class="searched-address-pin-svg" width="30" height="42" viewBox="0 0 30 42" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M15 1.5C7.54416 1.5 1.5 7.54416 1.5 15C1.5 24.75 15 39.75 15 39.75C15 39.75 28.5 24.75 28.5 15C28.5 7.54416 22.4558 1.5 15 1.5Z" fill=getCssToken("--accent-blue") stroke=getCssToken("--text-white") stroke-width="2.2"/>
-        <circle cx="15" cy="15" r="5.5" fill=getCssToken("--text-white")/>
+        <path d="M15 1.5C7.54416 1.5 1.5 7.54416 1.5 15C1.5 24.75 15 39.75 15 39.75C15 39.75 28.5 24.75 28.5 15C28.5 7.54416 22.4558 1.5 15 1.5Z" fill="var(--accent-blue)" stroke="var(--text-white)" stroke-width="2.2"/>
+        <circle cx="15" cy="15" r="5.5" fill="var(--text-white)"/>
       </svg>
     `
   });

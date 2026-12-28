@@ -2612,13 +2612,13 @@ export function initMap() {
     svgDefs.innerHTML = `
       <defs>
         <pattern id="noaa-hatch-yellow" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="12" stroke=getCssToken("--accent-yellow") stroke-width="1.8" />
+          <line x1="0" y1="0" x2="0" y2="12" stroke="var(--accent-yellow)" stroke-width="1.8" />
         </pattern>
         <pattern id="noaa-hatch-orange" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="12" stroke=getCssToken("--accent-orange") stroke-width="1.8" />
+          <line x1="0" y1="0" x2="0" y2="12" stroke="var(--accent-orange)" stroke-width="1.8" />
         </pattern>
         <pattern id="noaa-hatch-red" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="12" stroke=getCssToken("--accent-red") stroke-width="1.8" />
+          <line x1="0" y1="0" x2="0" y2="12" stroke="var(--accent-red)" stroke-width="1.8" />
         </pattern>
       </defs>
     `;

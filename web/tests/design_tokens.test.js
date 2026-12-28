@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadDesignTokens, syncDesignTokens, generateFlutterTokensDart } from "../../scripts/generate-tokens.mjs";
+import {
+  loadDesignTokens,
+  syncDesignTokens,
+  generateFlutterTokensDart,
+  generateWebTokensCss
+} from "../../scripts/generate-tokens.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..", "..");
@@ -376,4 +381,82 @@ test("design tokens: emailed HTML gets literal colors because CSS variables are 
   );
   const unresolved = inlineCanonicalCssTokens(template).match(/var\(--[a-z0-9-]+\)/g) || [];
   assert.deepEqual(unresolved, [], "SitRep email uses tokens missing from shared/design-tokens.json");
+});
+
+test("design tokens: inline SVGs use canonical CSS var() tokens and zero uninterpolated getCssToken/getThemeColor attributes", () => {
+  function walkFiles(dir, ext) {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walkFiles(full, ext));
+      else if (full.endsWith(ext)) out.push(full);
+    }
+    return out;
+  }
+
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const generatedCss = generateWebTokensCss(tokens);
+  const canonicalCssVars = new Set([...generatedCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+
+  const srcFiles = walkFiles(path.join(ROOT_DIR, "web", "src"), ".js");
+  const assetFiles = walkFiles(path.join(ROOT_DIR, "web", "assets"), ".js");
+  const htmlFiles = [path.join(ROOT_DIR, "web", "index.html"), path.join(ROOT_DIR, "web", "pipeline_explorer.html")];
+  const serverUiFile = path.join(ROOT_DIR, "server", "src", "ui.js");
+
+  const uninterpolatedRe = /=(?:getCssToken|getThemeColor)\(/g;
+  const uninterpolatedHits = [];
+  for (const file of [...srcFiles, ...assetFiles, ...htmlFiles, serverUiFile]) {
+    const rel = path.relative(ROOT_DIR, file);
+    const content = fs.readFileSync(file, "utf8");
+    const matches = content.match(uninterpolatedRe);
+    if (matches && matches.length > 0) {
+      uninterpolatedHits.push(`${rel} (${matches.length})`);
+    }
+  }
+  assert.deepEqual(
+    uninterpolatedHits,
+    [],
+    `Found uninterpolated =getCssToken(/=getThemeColor( attributes in: ${uninterpolatedHits.join(", ")}`
+  );
+
+  // Verify every var(--...) token used in inline SVG or <defs> markup exists in shared/design-tokens.json
+  const svgBlockRe = /<(?:svg|defs)\b[\s\S]*?<\/(?:svg|defs)>/gi;
+  const cssVarRe = /var\((--[a-z0-9-]+)\)/g;
+  const undefinedSvgVars = [];
+  let checkedSvgVarCount = 0;
+
+  for (const file of [...srcFiles, ...assetFiles, ...htmlFiles]) {
+    const rel = path.relative(ROOT_DIR, file);
+    const content = fs.readFileSync(file, "utf8");
+    for (const blockMatch of content.matchAll(svgBlockRe)) {
+      for (const varMatch of blockMatch[0].matchAll(cssVarRe)) {
+        checkedSvgVarCount += 1;
+        const varName = varMatch[1];
+        if (!canonicalCssVars.has(varName)) {
+          undefinedSvgVars.push(`${rel}: ${varName}`);
+        }
+      }
+    }
+  }
+
+  assert.ok(checkedSvgVarCount > 0, "Expected at least one var(--...) token inside inline SVG markup");
+  assert.deepEqual(
+    undefinedSvgVars,
+    [],
+    `Inline SVG markup references CSS variables missing from shared/design-tokens.json: ${undefinedSvgVars.join(", ")}`
+  );
+
+  // Guard the 10 repaired map SVG paint attributes explicitly
+  const facilitiesSrc = fs.readFileSync(path.join(ROOT_DIR, "web", "src", "map", "facilities.js"), "utf8");
+  assert.match(facilitiesSrc, /fill="var\(--accent-blue\)"\s+stroke="var\(--text-white\)"/);
+  assert.match(facilitiesSrc, /<circle\b[^>]*fill="var\(--text-white\)"/);
+
+  const mapSrc = fs.readFileSync(path.join(ROOT_DIR, "web", "src", "map", "map.js"), "utf8");
+  assert.match(mapSrc, /stroke="var\(--accent-yellow\)"/);
+  assert.match(mapSrc, /stroke="var\(--accent-orange\)"/);
+  assert.match(mapSrc, /stroke="var\(--accent-red\)"/);
+
+  const tropicalSrc = fs.readFileSync(path.join(ROOT_DIR, "web", "src", "radar", "tropical.js"), "utf8");
+  assert.equal((tropicalSrc.match(/fill="var\(--bg-slate-deep\)"/g) || []).length, 2);
+  assert.equal((tropicalSrc.match(/fill="var\(--text-white\)"/g) || []).length, 2);
 });
