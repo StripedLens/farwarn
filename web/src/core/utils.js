@@ -4,9 +4,13 @@
 import { state } from "./state.js";
 
 // --- HTML SANITIZATION ---
+const HTML_ESCAPE_RE = /[&<>"']/;
+
 export function escapeHtml(str) {
   if (str === null || str === undefined) return "";
-  return String(str)
+  const s = String(str);
+  if (!HTML_ESCAPE_RE.test(s)) return s;
+  return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -689,23 +693,92 @@ export function facilityMatchesGroup(f, g) {
   return false;
 }
 
-export function resolveFacilityGroup(f, groups = state.currentGroups) {
-  if (!f || !Array.isArray(groups) || groups.length === 0) return null;
-  const fg = String(f.groupId || f.group || "")
-    .trim()
-    .toLowerCase();
-  if (!fg) return null;
-  // 1. Exact ID or exact full name match first
-  const exact = groups.find((g) => {
+const facilityGroupIndexCache = new WeakMap();
+
+function getFacilityGroupIndex(groups) {
+  const cached = facilityGroupIndexCache.get(groups);
+  if (cached && cached.length === groups.length) {
+    return cached;
+  }
+
+  const exactMap = new Map();
+  const dashPrefixMap = new Map();
+  const fgPrefixMap = new Map();
+
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (!g) continue;
     const gid = String(g.id || "")
       .trim()
       .toLowerCase();
     const gname = String(g.name || "")
       .trim()
       .toLowerCase();
-    return fg === gid || fg === gname;
-  });
+
+    if (gid && !exactMap.has(gid)) exactMap.set(gid, g);
+    if (gname && !exactMap.has(gname)) exactMap.set(gname, g);
+
+    const hasDashSeparator = gname.includes(" - ");
+    const gPrefix = hasDashSeparator ? gname.split(" - ")[0].trim() : gname;
+
+    if (hasDashSeparator && !dashPrefixMap.has(gPrefix)) {
+      dashPrefixMap.set(gPrefix, { group: g, index: i });
+    }
+    if (!fgPrefixMap.has(gid)) {
+      fgPrefixMap.set(gid, { group: g, index: i });
+    }
+    if (!fgPrefixMap.has(gPrefix)) {
+      fgPrefixMap.set(gPrefix, { group: g, index: i });
+    }
+  }
+
+  const index = {
+    length: groups.length,
+    exactMap,
+    dashPrefixMap,
+    fgPrefixMap
+  };
+  facilityGroupIndexCache.set(groups, index);
+  return index;
+}
+
+export function resolveFacilityGroup(f, groups = state.currentGroups) {
+  if (!f || !Array.isArray(groups) || groups.length === 0) return null;
+  const fg = String(f.groupId || f.group || "")
+    .trim()
+    .toLowerCase();
+  if (!fg) return null;
+
+  const { exactMap, dashPrefixMap, fgPrefixMap } = getFacilityGroupIndex(groups);
+
+  // 1. Exact ID or exact full name match first
+  const exact = exactMap.get(fg);
   if (exact) return exact;
+
   // 2. Prefix code match (e.g. "02.03.08" -> "02.03.08 - Columbia SC")
-  return groups.find((g) => facilityMatchesGroup(f, g)) || null;
+  // Preserve exact array-order precedence of groups.find((g) => facilityMatchesGroup(f, g)).
+  let best = null;
+  const consider = (candidate) => {
+    if (candidate && (!best || candidate.index < best.index)) {
+      best = candidate;
+    }
+  };
+
+  if (dashPrefixMap.size > 0) {
+    consider(dashPrefixMap.get(fg));
+    for (let pos = 0; pos < fg.length; pos++) {
+      const ch = fg.charCodeAt(pos);
+      if (ch === 32 || ch === 45) {
+        // " " or "-"
+        consider(dashPrefixMap.get(fg.slice(0, pos)));
+      }
+    }
+  }
+
+  if (fg.includes(" - ")) {
+    const fgPrefix = fg.split(" - ")[0].trim();
+    consider(fgPrefixMap.get(fgPrefix));
+  }
+
+  return best ? best.group : null;
 }
