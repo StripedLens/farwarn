@@ -139,41 +139,6 @@ export function formatDateTimeWithZone(dateInput) {
   return `${datePart}, ${timePart} ${tz}`;
 }
 
-const TELEMETRY_LABELS = {
-  tornadoClassification: "Tornado Verification",
-  tornadoDetection: "Tornado Detection",
-  tornadoVerified: "Tornado Confirmed",
-  maxHailSize: "Max Hail Size",
-  hailLabel: "Hail Size Comparison",
-  hailThreat: "Hail Threat",
-  hailSeverity: "Hail Severity",
-  maxWindGust: "Max Wind Gust",
-  windThreat: "Wind Threat",
-  damageThreat: "Damage Threat",
-  vtec: "VTEC Code",
-  productId: "Product ID",
-  awipsId: "AWIPS ID",
-  spsCategory: "Statement Category",
-  spsLabel: "Category Summary",
-  magnitude: "Magnitude",
-  depthKm: "Depth (km)",
-  place: "Epicenter",
-  aqi: "Air Quality Index",
-  category: "Hazard Category",
-  advisoryUrl: "Official Advisory"
-};
-
-export function formatTelemetryLabel(key) {
-  if (!key) return "";
-  const str = String(key);
-  if (TELEMETRY_LABELS[str]) return TELEMETRY_LABELS[str];
-  return str
-    .replace(/_/g, " ")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .trim()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 export function formatAbbreviatedTimeWindow(alert) {
   if (!alert) return "";
   const startRaw = alert.effective || alert.onset || alert.sent || alert.time || alert.issued || alert.updated;
