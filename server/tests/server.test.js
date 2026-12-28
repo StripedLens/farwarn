@@ -19990,10 +19990,15 @@ test("Static UI Assets: GET /assets/*.js serves ESM chunks with ETag, 304, secur
     assert.ok(key.startsWith("assets/") && key.endsWith(".js"), `Unexpected chunk key format: ${key}`);
     const url = `https://alerts.local/${key}`;
 
-    // 1. 200 OK with application/javascript; charset=utf-8, strong ETag, security headers, no sourceMappingURL
+    // 1. 200 OK with application/javascript; charset=utf-8, immutable Cache-Control, strong ETag, security headers, no sourceMappingURL
     const res200 = await worker.fetch(new Request(url, { method: "GET" }), {}, {});
     assert.equal(res200.status, 200, `Expected 200 for /${key}`);
     assert.equal(res200.headers.get("Content-Type"), "application/javascript; charset=utf-8");
+    assert.equal(
+      res200.headers.get("Cache-Control"),
+      "public, max-age=31536000, immutable",
+      `Expected immutable Cache-Control for /${key}`
+    );
     const etag = res200.headers.get("ETag");
     assert.ok(etag && /^"[0-9a-f]{32}"$/.test(etag), `Expected strong 32-hex ETag for /${key}, got ${etag}`);
     for (const h of requiredSecurityHeaders) {
@@ -20008,12 +20013,68 @@ test("Static UI Assets: GET /assets/*.js serves ESM chunks with ETag, 304, secur
     assert.equal(res304.status, 304, `Expected 304 on matching If-None-Match for /${key}`);
     assert.equal(await res304.text(), "");
     assert.equal(res304.headers.get("ETag"), etag);
+    assert.equal(
+      res304.headers.get("Cache-Control"),
+      "public, max-age=31536000, immutable",
+      `Expected immutable Cache-Control on 304 for /${key}`
+    );
   }
 
   // 3. Unknown /assets/* paths return 404
   for (const unknownPath of ["/assets/does-not-exist.js", "/assets/..%2F..%2Fetc%2Fpasswd.js", "/assets/unknown.txt"]) {
     const res404 = await worker.fetch(new Request(`https://alerts.local${unknownPath}`, { method: "GET" }), {}, {});
     assert.equal(res404.status, 404, `Expected 404 for ${unknownPath}`);
+  }
+});
+
+test("Static UI Assets: GET / includes preconnect, deferred Leaflet before app.js, and modulepreload hints for all static chunks", async () => {
+  const { JS_PAGE, UI_JS_CHUNKS } = await import("../src/ui.js");
+  const { collectStaticModulePreloads } = await import("../../scripts/sync-ui.mjs");
+
+  const chunksMap = new Map(Object.entries(UI_JS_CHUNKS).map(([key, val]) => [key, val.body]));
+  const expectedPreloads = collectStaticModulePreloads(JS_PAGE, chunksMap);
+  assert.ok(expectedPreloads.length >= 6, `Expected at least 6 static modulepreloads, got ${expectedPreloads.length}`);
+
+  for (const htmlRoute of ["/", "/index.html"]) {
+    const res = await worker.fetch(new Request(`https://alerts.local${htmlRoute}`, { method: "GET" }), {}, {});
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Cache-Control"), "no-cache, must-revalidate");
+    const html = await res.text();
+
+    assert.ok(
+      html.includes('<link rel="preconnect" href="https://unpkg.com" crossorigin>'),
+      `${htmlRoute} must include preconnect hint for https://unpkg.com`
+    );
+
+    const leafletMatch = html.match(/<script\b[^>]*src="https:\/\/unpkg\.com\/leaflet@[^"]+\/leaflet\.js"[^>]*>/i);
+    assert.ok(leafletMatch, `${htmlRoute} must include Leaflet script tag`);
+    assert.match(leafletMatch[0], /\bdefer\b/i, "Leaflet script tag must have defer attribute");
+
+    const appScriptIdx = html.search(/<script\b[^>]*type="module"[^>]*src="app\.js\?v=[^"]*"[^>]*>/i);
+    assert.ok(appScriptIdx > leafletMatch.index, "Deferred leaflet.js must appear before module app.js");
+
+    const actualPreloads = [...html.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)">/gi)].map((m) => m[1]);
+    assert.deepEqual(
+      actualPreloads,
+      expectedPreloads,
+      `${htmlRoute} modulepreload hints must match static app.js graph`
+    );
+
+    for (const lazyPrefix of [
+      "/assets/facilities-",
+      "/assets/flights-",
+      "/assets/groups-",
+      "/assets/history-",
+      "/assets/settings_unified-",
+      "/assets/tropical-",
+      "/assets/users-"
+    ]) {
+      assert.equal(
+        actualPreloads.some((href) => href.startsWith(lazyPrefix)),
+        false,
+        `${htmlRoute} must not modulepreload lazy chunk ${lazyPrefix}*`
+      );
+    }
   }
 });
 
