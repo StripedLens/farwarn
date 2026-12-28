@@ -619,3 +619,80 @@ test("CSP hardening: web/index.html and docs/pipeline_explorer.html have zero in
     globalThis.window = prevWin;
   }
 });
+
+test("Semantic shell a11y: skip links, landmarks, per-view h1s, table scopes/captions, and focusable scrollable regions", () => {
+  const indexHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const styleCss = fs.readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const pipelineHtml = fs.readFileSync(new URL("../../docs/pipeline_explorer.html", import.meta.url), "utf8");
+  const alertsJs = fs.readFileSync(new URL("../src/alerts/alerts.js", import.meta.url), "utf8");
+  const settingsUnifiedJs = fs.readFileSync(new URL("../src/admin/settings_unified.js", import.meta.url), "utf8");
+
+  // 1. Skip links and main targets on / and /pipeline
+  assert.match(indexHtml, /<body>\s*<a href="#main-content" class="skip-link">Skip to main content<\/a>/);
+  assert.match(indexHtml, /<main id="main-content" tabindex="-1">/);
+  assert.match(pipelineHtml, /<body>\s*<a href="#viewport-container" class="skip-link">Skip to main content<\/a>/);
+  assert.match(pipelineHtml, /<main id="viewport-container" tabindex="-1">/);
+  assert.match(styleCss, /\.sr-only\s*\{/);
+  assert.match(styleCss, /\.skip-link\s*\{/);
+  assert.match(pipelineHtml, /\.sr-only\s*\{/);
+  assert.match(pipelineHtml, /\.skip-link\s*\{/);
+
+  // 2. Primary nav landmark and aria-current="page"
+  assert.match(indexHtml, /<nav id="primary-nav" aria-label="Primary navigation">/);
+  assert.match(indexHtml, /class="nav-tab active" data-view="view-map" aria-current="page"/);
+  assert.match(
+    settingsUnifiedJs,
+    /class="s4-nav-item \$\{s4\.activeTab === item\.id \? "active" : ""\}" \$\{s4\.activeTab === item\.id \? `aria-current="page"` : ""\}/
+  );
+
+  // 3. Complete landmarks on /pipeline and dialog roles on login/lockout screens
+  assert.match(pipelineHtml, /<nav class="controls-bar" aria-label="Pipeline navigation">/);
+  assert.match(pipelineHtml, /<aside id="detail-drawer" aria-label="Pipeline node details">/);
+  assert.match(pipelineHtml, /<footer class="pipeline-footer">/);
+  assert.match(
+    indexHtml,
+    /<div id="login-screen" role="dialog" aria-modal="true" aria-labelledby="login-screen-title">/
+  );
+  assert.match(indexHtml, /<div id="lockout-screen" role="dialog" aria-modal="true" aria-labelledby="lockout-title">/);
+
+  // 4. Per-view h1 headings and semantic card h2 headings
+  assert.match(indexHtml, /id="view-map"[\s\S]*?<h1 class="sr-only">/);
+  assert.match(indexHtml, /id="view-groups"[\s\S]*?<h1 class="sr-only">/);
+  assert.match(indexHtml, /id="view-users"[\s\S]*?<h1 class="sr-only">/);
+  assert.match(indexHtml, /id="view-history"[\s\S]*?<h1 class="history-title">/);
+  assert.match(settingsUnifiedJs, /<h1 class="s4-header-title">Settings<\/h1>/);
+  assert.match(pipelineHtml, /<h1>Alert Pipeline & Ingestion Explorer<\/h1>/);
+  assert.match(indexHtml, /<h2 class="card-title-heading">Hierarchical Alert Groups<\/h2>/);
+  assert.match(indexHtml, /<h2 class="card-title-heading">Registered Facility Directory/);
+  assert.match(indexHtml, /<h2 class="card-title">User Registration &amp; Access Gate Policy<\/h2>/);
+  assert.match(indexHtml, /<h2 class="card-title">Pre-Approved Email Invites \(Allowlist\)<\/h2>/);
+  assert.match(indexHtml, /<h2 class="card-title">User Directory &amp; Active Accounts<\/h2>/);
+
+  // 5. All six data tables have captions and scope="col" on every <th>
+  for (const tableId of [
+    'id="admin-facilities-table"',
+    'id="admin-invites-table"',
+    'id="admin-users-table"',
+    'id="history-delivery-table"',
+    'class="csv-preview-table"'
+  ]) {
+    const start = indexHtml.indexOf(tableId);
+    assert.ok(start !== -1, `Expected table ${tableId} in web/index.html`);
+    const end = indexHtml.indexOf("</table>", start);
+    const tableMarkup = indexHtml.slice(start, end);
+    assert.match(tableMarkup, /<caption class="sr-only">[^<]+<\/caption>/, `${tableId} must include a sr-only caption`);
+    const thMatches = tableMarkup.match(/<th\b[^>]*>/g) || [];
+    assert.ok(thMatches.length > 0, `${tableId} must have header cells`);
+    for (const th of thMatches) {
+      assert.match(th, /\bscope="col"/, `Every <th> in ${tableId} must have scope="col": ${th}`);
+    }
+  }
+  assert.match(alertsJs, /<table class="feed-telemetry-table">\s*<caption class="sr-only">[^<]+<\/caption>/);
+
+  // 6. Scrollable modal regions are keyboard-focusable labeled regions
+  assert.match(
+    indexHtml,
+    /<div id="feed-diagnostics-content" class="modal-body" tabindex="0" role="region" aria-label="[^"]+"/
+  );
+  assert.match(alertsJs, /<pre class="alert-detail-bulletin" tabindex="0" role="region" aria-label="[^"]+">/);
+});

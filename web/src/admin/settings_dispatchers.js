@@ -64,7 +64,7 @@ export function renderDispatchersScreen({
             <span class="s4-icon-badge s4-icon-badge-primary">${BELL_ICON}</span>
             <div>
               <div class="s4-inline-title">
-                <h3>Connected App / Mobile Push</h3>
+                <h2>Connected App / Mobile Push</h2>
                 <span class="s4-always-on-pill">Always On${push.configured ? " · Ready" : ""}</span>
                 ${!push.configured ? `<span class="s4-status-pill warn">Needs Config</span>` : ""}
                 ${renderHelpTrigger({
@@ -114,7 +114,7 @@ export function renderDispatchersScreen({
 
   const gatewaysPage = `
       <div class="s4-card">
-        <h3>Email &amp; Messaging Gateways</h3>
+        <h2>Email &amp; Messaging Gateways</h2>
         <p class="s4-muted">Turn on a gateway here before anyone can choose it under Dispatch.</p>
         <div class="s4-row-list">
         <!-- Email Gateway -->
@@ -122,7 +122,7 @@ export function renderDispatchersScreen({
           <div class="s4-method-body">
             <div class="s4-card-head">
               <div class="s4-inline-title">
-                <h4>Email Gateway</h4>
+                <h3>Email Gateway</h3>
                 <span class="s4-status-pill ${email.enabled ? (email.configured ? "ok" : "warn") : "off"}">${email.enabled ? (email.configured ? "Ready" : "Needs Config") : "Disabled"}</span>
                 ${renderHelpTrigger({
                   id: "dispatcher:email",
@@ -268,7 +268,7 @@ export function renderDispatchersScreen({
             <div class="s4-method-body">
               <div class="s4-card-head">
                 <div class="s4-inline-title">
-                  <h4>${escapeHtml(g.label)}</h4>
+                  <h3>${escapeHtml(g.label)}</h3>
                   <span class="s4-status-pill ${g.obj.enabled ? (g.obj.configured ? "ok" : "warn") : "off"}">${g.obj.enabled ? (g.obj.configured ? "Ready" : "Needs Config") : "Disabled"}</span>
                   ${renderHelpTrigger({
                     id: `dispatcher:${g.id}`,
@@ -334,7 +334,7 @@ export function renderDispatchersScreen({
         <div class="s4-card-head">
           <div>
             <div class="s4-inline-title">
-              <h3>Simulated Alert Drills</h3>
+              <h2>Simulated Alert Drills</h2>
               ${renderHelpTrigger({
                 id: "section:simulated-drills",
                 title: "Simulated Alert Drills",
