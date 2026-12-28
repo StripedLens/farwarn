@@ -1127,6 +1127,22 @@ export function parsePipelineExplorerNodes(htmlContent, fileLabel = "docs/pipeli
 }
 
 /**
+ * Extracts and parses the `const EDGES = [...]` array from docs/pipeline_explorer.html
+ * using Node's built-in vm module in an isolated empty context.
+ */
+export function parsePipelineExplorerEdges(htmlContent, fileLabel = "docs/pipeline_explorer.html") {
+  const match = String(htmlContent || "").match(/const\s+EDGES\s*=\s*(\[[\s\S]*?\]);/);
+  if (!match) {
+    throw new Error(`Unable to locate EDGES array in ${fileLabel}`);
+  }
+  const edges = vm.runInNewContext(`(${match[1]})`, Object.create(null), { timeout: 1000 });
+  if (!Array.isArray(edges)) {
+    throw new Error(`Parsed EDGES in ${fileLabel} is not an array`);
+  }
+  return edges;
+}
+
+/**
  * Validates key node metadata in docs/pipeline_explorer.html against canonical
  * exports from server/src/pipeline-metadata.js.
  */
@@ -1138,13 +1154,17 @@ export function validatePipelineExplorerHtml(
     feedDefaults = FEED_DEFAULTS,
     spaghettiMetadata = SPAGHETTI_TRACK_METADATA,
     allClearPrefixes = ALL_CLEAR_PREFIXES,
-    nifcQueryFields = NIFC_QUERY_FIELDS
+    nifcQueryFields = NIFC_QUERY_FIELDS,
+    scheduledFeedCadences = SCHEDULED_FEED_CADENCES,
+    mapOnlyProviders = MAP_ONLY_PROVIDERS
   } = {}
 ) {
   const errors = [];
   let nodes;
+  let edges;
   try {
     nodes = parsePipelineExplorerNodes(htmlContent, fileLabel);
+    edges = parsePipelineExplorerEdges(htmlContent, fileLabel);
   } catch (err) {
     return [err.message];
   }
@@ -1276,6 +1296,54 @@ export function validatePipelineExplorerHtml(
     if (!text.includes(allClearPrefixes.cancelled)) {
       errors.push(`Mismatch in ${fileLabel} (node n_clear): missing live prefix "${allClearPrefixes.cancelled}"`);
     }
+  }
+
+  // 7. Metadata-driven scheduled feed & map-only layer counts + map-only e_tides contract
+  const expectedScheduledCount = Object.keys(scheduledFeedCadences).length;
+  const expectedMapOnlyCount = mapOnlyProviders.length;
+  const expectedBadge = `${expectedScheduledCount} ALERT FEEDS + ${expectedMapOnlyCount} MAP LAYERS`;
+  if (!String(htmlContent || "").includes(expectedBadge)) {
+    errors.push(`Mismatch in ${fileLabel}: missing header badge "${expectedBadge}"`);
+  }
+
+  const endpointNodes = nodes.filter((node) => node.type === "endpoint");
+  const alertEndpoints = endpointNodes.filter((node) => node.isUserControlled === true);
+  const mapOnlyEndpoints = endpointNodes.filter((node) => node.isUserControlled === false);
+  if (alertEndpoints.length !== expectedScheduledCount) {
+    errors.push(
+      `Mismatch in ${fileLabel}: expected ${expectedScheduledCount} user-controlled alert endpoint nodes, found ${alertEndpoints.length}`
+    );
+  }
+  if (mapOnlyEndpoints.length !== expectedMapOnlyCount) {
+    errors.push(
+      `Mismatch in ${fileLabel}: expected ${expectedMapOnlyCount} map-only endpoint nodes, found ${mapOnlyEndpoints.length}`
+    );
+  }
+
+  const tidesNode = byId.get("e_tides");
+  if (!tidesNode) {
+    errors.push(`Missing node "e_tides" in ${fileLabel}`);
+  } else {
+    if (tidesNode.isUserControlled !== false) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): must be map-only with isUserControlled: false`);
+    }
+    const text = nodeText(tidesNode);
+    if (!text.includes("/api/map/tides")) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): missing map-only route "/api/map/tides"`);
+    }
+    if (!text.includes(feedDefaults.tides.datum)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): missing datum "${feedDefaults.tides.datum}"`);
+    }
+    if (!text.includes(String(feedDefaults.tides.maxFeatures))) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): missing maxFeatures "${feedDefaults.tides.maxFeatures}"`);
+    }
+  }
+
+  const tidesAlertEdges = edges.filter((edge) => edge.from === "e_tides");
+  if (tidesAlertEdges.length > 0) {
+    errors.push(
+      `Mismatch in ${fileLabel}: map-only node "e_tides" must not connect to alerting pipeline (found edges: ${tidesAlertEdges.map((e) => `${e.from}->${e.to}`).join(", ")})`
+    );
   }
 
   return errors;
@@ -4086,5 +4154,202 @@ test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCH
         e.includes("map_pin_facility_modal.test.js")
     ),
     `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
+  );
+});
+
+const CORE_FEED_DOCS = Object.freeze([
+  "docs/ALERT_PIPELINE_REFERENCE.md",
+  "docs/SYSTEM_SPECIFICATION.md",
+  "docs/OPERATIONS_AND_DEPLOYMENT.md",
+  "docs/ROADMAP.md",
+  "docs/AI_AGENT_API_GUIDE.md",
+  "docs/FRONTEND_ARCHITECTURE.md",
+  "docs/SETUP_AND_CREDENTIALS.md"
+]);
+
+/**
+ * Validates that repository docs (excluding immutable CHANGELOG.md) report scheduled
+ * alerting feed counts and on-demand map-only layer counts derived from
+ * SCHEDULED_FEED_CADENCES and MAP_ONLY_PROVIDERS, and that NormalizedHazardAlert.source
+ * excludes map-only providers.
+ */
+export function validateFeedCountAndMapOnlyParity(
+  docContentsByPath,
+  { scheduledFeedCadences = SCHEDULED_FEED_CADENCES, mapOnlyProviders = MAP_ONLY_PROVIDERS } = {}
+) {
+  const errors = [];
+  const expectedScheduledCount = Object.keys(scheduledFeedCadences).length;
+  const expectedMapOnlyCount = mapOnlyProviders.length;
+
+  const scheduledCountPatterns = [
+    /\b(\d+)\s+(?:active\s+)?scheduled\s+(?:cron\s+)?(?:alert(?:ing)?\s+|federal\s+and\s+scientific\s+)?(?:feeds?|providers?|endpoints?)\b/gi,
+    /\b(\d+)\s+cron(?:-ingested|\s+alert(?:ing)?)\s+(?:feeds?|providers?)\b/gi,
+    /\b(\d+)\s+Cron\s+Providers\b/gi,
+    /(?<!#)\b(\d+)-feed(?!-)\b/gi,
+    /\b(\d+)\s+ALERT\s+FEEDS\b/g
+  ];
+
+  const mapOnlyCountPatterns = [
+    /\b(\d+)\s+(?:hardcoded\s+)?(?:on-demand\s+)?map(?:-only)?\s+(?:browsable\s+)?layers?\b/gi,
+    /\b(\d+)\s+MAP\s+LAYERS\b/g
+  ];
+
+  for (const [filePath, content] of Object.entries(docContentsByPath)) {
+    if (filePath === "CHANGELOG.md") continue;
+    const text = String(content || "");
+
+    for (const pattern of scheduledCountPatterns) {
+      pattern.lastIndex = 0;
+      for (const match of text.matchAll(pattern)) {
+        const foundCount = Number(match[1]);
+        if (foundCount !== expectedScheduledCount) {
+          errors.push(
+            `Stale scheduled feed count "${match[0]}" in ${filePath}: expected ${expectedScheduledCount} (from SCHEDULED_FEED_CADENCES)`
+          );
+        }
+      }
+    }
+
+    for (const pattern of mapOnlyCountPatterns) {
+      pattern.lastIndex = 0;
+      for (const match of text.matchAll(pattern)) {
+        const foundCount = Number(match[1]);
+        if (foundCount !== expectedMapOnlyCount) {
+          errors.push(
+            `Stale map-only layer count "${match[0]}" in ${filePath}: expected ${expectedMapOnlyCount} (from MAP_ONLY_PROVIDERS)`
+          );
+        }
+      }
+    }
+  }
+
+  for (const coreDoc of CORE_FEED_DOCS) {
+    const content = docContentsByPath[coreDoc];
+    if (!content) {
+      errors.push(`Missing core feed documentation file "${coreDoc}"`);
+      continue;
+    }
+    const hasScheduledCount = scheduledCountPatterns.some((pattern) => {
+      pattern.lastIndex = 0;
+      return [...content.matchAll(pattern)].some((m) => Number(m[1]) === expectedScheduledCount);
+    });
+    if (!hasScheduledCount) {
+      errors.push(
+        `${coreDoc}: missing canonical scheduled feed count (${expectedScheduledCount}, from SCHEDULED_FEED_CADENCES)`
+      );
+    }
+  }
+
+  const systemSpec = docContentsByPath["docs/SYSTEM_SPECIFICATION.md"] || "";
+  const sourceLineMatch = systemSpec.match(/^\s*source:\s*string;[^\n]*$/m);
+  if (!sourceLineMatch) {
+    errors.push('docs/SYSTEM_SPECIFICATION.md: missing "source: string;" line in NormalizedHazardAlert');
+  } else {
+    for (const providerId of mapOnlyProviders) {
+      if (new RegExp(`['"]${providerId}['"]`).test(sourceLineMatch[0])) {
+        errors.push(
+          `docs/SYSTEM_SPECIFICATION.md: map-only provider "${providerId}" must not appear in NormalizedHazardAlert.source`
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: all repository docs report canonical scheduled feed and map-only layer counts without map-only sources in NormalizedHazardAlert", () => {
+  const docs = loadRepoDocs();
+  const errors = validateFeedCountAndMapOnlyParity(docs);
+  assert.deepEqual(errors, [], `Feed count / map-only doc parity drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): stale 12-feed / 4-map-layer counts or map-only source in NormalizedHazardAlert fail naming file and expected count", () => {
+  const docs = loadRepoDocs();
+  const expectedScheduledCount = Object.keys(SCHEDULED_FEED_CADENCES).length;
+  const expectedMapOnlyCount = MAP_ONLY_PROVIDERS.length;
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/ROADMAP.md": docs["docs/ROADMAP.md"].replace(
+      `polls ${expectedScheduledCount} scheduled alert providers`,
+      "polls 12 scheduled alert providers"
+    ),
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"].replace(
+      `${expectedMapOnlyCount} on-demand map-only browsable layers`,
+      "4 on-demand map-only browsable layers"
+    ),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"].replace(
+      "'space' | 'ipaws'",
+      "'space' | 'tides' | 'ipaws'"
+    )
+  };
+
+  const errors = validateFeedCountAndMapOnlyParity(mutatedDocs);
+  assert.ok(
+    errors.some((e) => e.includes("docs/ROADMAP.md") && e.includes(String(expectedScheduledCount))),
+    `Expected docs/ROADMAP.md scheduled count error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes(String(expectedMapOnlyCount))),
+    `Expected docs/ALERT_PIPELINE_REFERENCE.md map-only count error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("tides")),
+    `Expected docs/SYSTEM_SPECIFICATION.md NormalizedHazardAlert.source tides error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing removed tide alerting tokens fails validateBannedStrings naming file and token", () => {
+  const removedTokens = [
+    "fetchCoOpsTides",
+    "tides.minStage",
+    "tides.surgeThresholdFt",
+    "tides.maxRadiusMiles",
+    "feeds.tides.enabled"
+  ];
+  const errors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md": removedTokens.join("\n")
+  });
+
+  for (const token of removedTokens) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes(token)),
+      `Expected banned string error for "${token}", got: ${errors.join("; ")}`
+    );
+  }
+});
+
+test("Doc-Sync (Negative): pipeline_explorer.html 12-feed badge, user-controlled e_tides, or e_tides alerting edge fails validatePipelineExplorerHtml", () => {
+  const docs = loadRepoDocs();
+  const html = docs["docs/pipeline_explorer.html"];
+  const expectedScheduledCount = Object.keys(SCHEDULED_FEED_CADENCES).length;
+  const expectedMapOnlyCount = MAP_ONLY_PROVIDERS.length;
+
+  const mutatedHtml = html
+    .replace(
+      `${expectedScheduledCount} ALERT FEEDS + ${expectedMapOnlyCount} MAP LAYERS`,
+      "12 ALERT FEEDS + 4 MAP LAYERS"
+    )
+    .replace(
+      '{ id: "e_tides", col: 0, row: 4, type: "endpoint", isUserControlled: false,',
+      '{ id: "e_tides", col: 0, row: 4, type: "endpoint", isUserControlled: true,'
+    )
+    .replace(
+      '{ from: "e_usgs", to: "p_grid" },',
+      '{ from: "e_usgs", to: "p_grid" },\n      { from: "e_tides", to: "p_radial" },'
+    );
+
+  const errors = validatePipelineExplorerHtml(mutatedHtml);
+  assert.ok(
+    errors.some((e) => e.includes(`${expectedScheduledCount} ALERT FEEDS + ${expectedMapOnlyCount} MAP LAYERS`)),
+    `Expected header badge mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("e_tides") && e.includes("isUserControlled: false")),
+    `Expected e_tides isUserControlled error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("e_tides") && e.includes("e_tides->p_radial")),
+    `Expected e_tides edge error, got: ${errors.join("; ")}`
   );
 });

@@ -795,7 +795,7 @@ Revokes a pre-approved email invitation.
 ### 9. Unified 4-Screen Settings & Catalog Endpoints
 
 #### `GET /api/catalog/hazards`
-Returns the canonical 12-feed alerting hazard catalog (excludes hardcoded map-only layers: `rivers`, `ndbc`, `iem`, `flights`, `thermalHotspots`).
+Returns the canonical 11-feed alerting hazard catalog (excludes the 5 hardcoded map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`, plus on-demand `flights`).
 - **Auth**: `Authenticated`
 - **Response** (`200`):
 ```json
@@ -931,7 +931,7 @@ Sends a live end-to-end test notification to the caller's saved destination for 
   - `502`: `{"method": "<method>", "success": false, "status": "error", "latencyMs": 310, "checkedAt": "...", "message": "...", "error": "<sanitized error>"}` when live delivery fails upstream.
 
 #### `GET /api/admin/feeds`
-Returns the 12 cron-ingested alerting feed settings (`SYSTEM_FEEDS`) with write-only secret redaction (`{ configured, source: "env" | "saved" | null }`) alongside the hazard `catalog`.
+Returns the 11 cron-ingested alerting feed settings (`SYSTEM_FEEDS`) with write-only secret redaction (`{ configured, source: "env" | "saved" | null }`) alongside the hazard `catalog`.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Response** (`200`):
 ```json
@@ -957,7 +957,7 @@ Updates `SYSTEM_FEEDS` enabled flags, non-secret config, outage threshold, auth 
 - **Errors**: `403` (`{"error": "forbidden", "message": "Admin role required"}`).
 
 #### `POST /api/admin/feeds/:id/test`
-Runs a live upstream HTTP probe against one of the 12 alerting feeds (`ALERTING_FEED_IDS`) via `probeFeedEndpoint`. Verifies `ALERTING_FEED_IDS` membership, requires an AirNow API key (`SYSTEM_FEEDS` or `AIRNOW_API_KEY`) for `airnow`, enforces outbound URL pinning for custom `ipaws` endpoints, and returns measured upstream `latencyMs` and `checkedAt`.
+Runs a live upstream HTTP probe against one of the 11 alerting feeds (`ALERTING_FEED_IDS`) via `probeFeedEndpoint`. Verifies `ALERTING_FEED_IDS` membership, requires an AirNow API key (`SYSTEM_FEEDS` or `AIRNOW_API_KEY`) for `airnow`, enforces outbound URL pinning for custom `ipaws` endpoints, and returns measured upstream `latencyMs` and `checkedAt`.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Rate Limit**: 20 requests per 15 minutes per user (tracked under `FEED_TEST_RL:<userKey>`, returning `429` with `Retry-After` header and `retryAfter` seconds when exceeded).
 - **Request Body**: *(none required)*

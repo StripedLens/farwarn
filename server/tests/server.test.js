@@ -8824,7 +8824,7 @@ test("UI Routing: GET /pipeline and /pipeline_explorer.html serve interactive pi
   assert.equal(res1.headers.get("content-type"), "text/html; charset=utf-8");
   const text1 = await res1.text();
   assert.ok(text1.includes("Alert Pipeline & Ingestion Explorer"));
-  assert.ok(text1.includes("12 ALERT FEEDS + 4 MAP LAYERS"));
+  assert.ok(text1.includes("11 ALERT FEEDS + 5 MAP LAYERS"));
 
   const req2 = new Request("http://localhost/pipeline_explorer.html", { method: "GET" });
   const res2 = await worker.fetch(req2, {}, {});
