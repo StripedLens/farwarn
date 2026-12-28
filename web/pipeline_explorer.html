@@ -1011,7 +1011,7 @@
       transform: translateX(100%);
       visibility: hidden;
       pointer-events: none;
-      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.3s;
       z-index: var(--z-drawer);
       display: flex;
       flex-direction: column;
@@ -1025,6 +1025,7 @@
       transform: translateX(0);
       visibility: visible;
       pointer-events: auto;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
     }
 
     .drawer-header {
@@ -1384,7 +1385,7 @@
   </header>
 
   <div class="workspace-shell">
-    <aside id="utility-sidebar" class="utility-sidebar collapsed" aria-label="Pipeline controls" aria-hidden="true">
+    <aside id="utility-sidebar" class="utility-sidebar collapsed" aria-label="Pipeline controls" aria-hidden="true" inert>
       <div class="sidebar-header">
         <span class="sidebar-title">Controls</span>
         <button type="button" class="drawer-close" id="btn-close-sidebar" aria-label="Close controls sidebar">✕</button>
@@ -1445,7 +1446,7 @@
     <span>Click any node to inspect upstream endpoints, spatial rules, and user controls</span>
   </footer>
 
-  <aside id="detail-drawer" aria-label="Pipeline node details">
+  <div id="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true" inert>
     <div class="drawer-header">
       <div>
         <span id="drawer-category" class="tag-pill">ENDPOINT</span>
@@ -1485,7 +1486,7 @@
       <h3>Dispatched Notification Envelope</h3>
       <div id="drawer-dispatch" class="drawer-field drawer-field-mono">...</div>
     </div>
-  </aside>
+  </div>
 
   <script>
     // --- PIPELINE GRAPH TOPOLOGY DATA ---
@@ -1759,6 +1760,7 @@
     let dragOriginX = 0;
     let dragOriginY = 0;
     let sidebarOpen = false;
+    let drawerOpenerEl = null;
     let startX = 0;
     let startY = 0;
     let userControlsOnlyFilter = false;
@@ -1838,15 +1840,72 @@
       return contentWidth > 0 ? availableWidth / contentWidth : 1;
     }
 
-    function setSidebarOpen(nextOpen, { fit = true, restoreFocus = false } = {}) {
+    const detailDrawer = document.getElementById("detail-drawer");
+    const pageHeader = document.querySelector("header");
+    const FOCUSABLE_DRAWER_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    function setElInert(el, isInert) {
+      if (!el) return;
+      const next = Boolean(isInert);
+      try { el.inert = next; } catch (_) {}
+      if (next) el.setAttribute("inert", "");
+      else el.removeAttribute("inert");
+    }
+
+    function isMobileSidebarOverlay() {
+      return window.innerWidth <= 900;
+    }
+
+    function syncOverlayInert() {
+      const drawerOpen = Boolean(detailDrawer && detailDrawer.classList.contains("open"));
+      const mobileSidebarOverlay = sidebarOpen && isMobileSidebarOverlay();
+      setElInert(container, drawerOpen || mobileSidebarOverlay);
+      setElInert(pageHeader, drawerOpen);
+      setElInert(utilitySidebar, !sidebarOpen || drawerOpen);
+    }
+
+    function trapDrawerTabFocus(panelEl, event) {
+      if (!panelEl || event.key !== "Tab") return;
+      const focusables = Array.from(panelEl.querySelectorAll(FOCUSABLE_DRAWER_SELECTOR)).filter((el) => {
+        if (el.hidden || el.disabled) return false;
+        const style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+        return !style || (style.display !== "none" && style.visibility !== "hidden");
+      });
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const isInside = panelEl.contains(active);
+      if (event.shiftKey) {
+        if (active === first || !isInside) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !isInside) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    function setSidebarOpen(nextOpen, { fit = true, restoreFocus = false, focusOnOpen = false } = {}) {
       sidebarOpen = Boolean(nextOpen);
       utilitySidebar?.classList.toggle("collapsed", !sidebarOpen);
       utilitySidebar?.setAttribute("aria-hidden", String(!sidebarOpen));
       sidebarBackdrop?.classList.toggle("open", sidebarOpen);
       btnToggleSidebar?.setAttribute("aria-expanded", String(sidebarOpen));
       btnToggleSidebar?.classList.toggle("active", sidebarOpen);
+      syncOverlayInert();
       if (fit) fitToViewport();
-      if (!sidebarOpen && restoreFocus) btnToggleSidebar?.focus();
+      if (sidebarOpen && focusOnOpen) {
+        const searchBox = document.getElementById("search-box");
+        const target = searchBox || btnCloseSidebar;
+        if (target && typeof target.focus === "function") target.focus();
+      } else if (!sidebarOpen && restoreFocus) {
+        btnToggleSidebar?.focus();
+      }
     }
 
     function fitToViewport() {
@@ -2202,6 +2261,7 @@
     }
 
     window.addEventListener("resize", () => {
+      syncOverlayInert();
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         fitToViewport();
@@ -2331,11 +2391,39 @@
         secDispatch.style.display = "block";
       } else secDispatch.style.display = "none";
 
-      document.getElementById("detail-drawer").classList.add("open");
+      const nodeEl = document.getElementById(`node-${id}`);
+      const activeEl = document.activeElement;
+      if (activeEl && activeEl !== document.body && !detailDrawer?.contains(activeEl)) {
+        drawerOpenerEl = activeEl;
+      } else if (nodeEl) {
+        drawerOpenerEl = nodeEl;
+      }
+
+      if (detailDrawer) {
+        setElInert(detailDrawer, false);
+        detailDrawer.setAttribute("aria-hidden", "false");
+        detailDrawer.classList.add("open");
+        void detailDrawer.offsetWidth;
+      }
+      syncOverlayInert();
+      const closeBtn = document.getElementById("btn-drawer-close");
+      if (closeBtn && typeof closeBtn.focus === "function") {
+        closeBtn.focus();
+      }
     }
 
     function closeDrawer() {
-      document.getElementById("detail-drawer").classList.remove("open");
+      if (detailDrawer) {
+        detailDrawer.classList.remove("open");
+        detailDrawer.setAttribute("aria-hidden", "true");
+        setElInert(detailDrawer, true);
+      }
+      syncOverlayInert();
+      const restoreTarget = drawerOpenerEl;
+      drawerOpenerEl = null;
+      if (restoreTarget && document.contains(restoreTarget) && typeof restoreTarget.focus === "function") {
+        restoreTarget.focus();
+      }
     }
 
     function handleSearch(q) {
@@ -2413,13 +2501,25 @@
     });
     document.getElementById("btn-close-legend")?.addEventListener("click", () => setLegendOpen(false));
 
-    btnToggleSidebar?.addEventListener("click", () => setSidebarOpen(!sidebarOpen));
+    btnToggleSidebar?.addEventListener("click", () => {
+      const opening = !sidebarOpen;
+      setSidebarOpen(opening, { focusOnOpen: opening, restoreFocus: !opening });
+    });
     btnCloseSidebar?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
     sidebarBackdrop?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
 
     document.addEventListener("keydown", (e) => {
+      const isDrawerOpen = Boolean(detailDrawer && detailDrawer.classList.contains("open"));
+      if (e.key === "Tab") {
+        if (isDrawerOpen) {
+          trapDrawerTabFocus(detailDrawer, e);
+        } else if (sidebarOpen && isMobileSidebarOverlay()) {
+          trapDrawerTabFocus(utilitySidebar, e);
+        }
+        return;
+      }
       if (e.key !== "Escape") return;
-      if (document.getElementById("detail-drawer")?.classList.contains("open")) {
+      if (isDrawerOpen) {
         e.preventDefault();
         closeDrawer();
       } else if (sidebarOpen) {

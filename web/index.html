@@ -83,7 +83,7 @@
 
   <!-- Mobile Slide-Over Navigation Drawer (<=900px) -->
   <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" aria-hidden="true"></div>
-  <aside id="mobile-nav-drawer" class="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Main navigation drawer" aria-hidden="true">
+  <aside id="mobile-nav-drawer" class="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Main navigation drawer" aria-hidden="true" inert>
     <div class="mobile-nav-drawer-header">
       <span class="brand-lockup" style="display:inline-flex;align-items:center;gap:10px;font-weight:800;letter-spacing:0.06em;">
         <svg width="24" height="26" viewBox="0 0 64 72" aria-hidden="true">
@@ -568,7 +568,7 @@
 
 
   <!-- Login Screen Modal -->
-  <div id="login-screen" role="dialog" aria-modal="true" aria-labelledby="login-screen-title">
+  <div id="login-screen" role="dialog" aria-modal="true" aria-labelledby="login-screen-title" aria-hidden="true">
     <div class="login-box">
       <div style="text-align: center; margin-bottom: 20px;">
         <svg width="52" height="58" viewBox="0 0 64 72" style="display:block;margin:0 auto 10px;" aria-hidden="true">
@@ -647,7 +647,7 @@
   </div>
 
   <!-- Lockout Screen (Pending Approval) -->
-  <div id="lockout-screen" role="dialog" aria-modal="true" aria-labelledby="lockout-title">
+  <div id="lockout-screen" role="dialog" aria-modal="true" aria-labelledby="lockout-title" aria-hidden="true">
     <div class="lockout-box">
       <div class="lockout-icon" id="lockout-icon">🛡️</div>
       <h2 id="lockout-title" style="font-size: 20px;">Access Pending Administrator Authorization</h2>

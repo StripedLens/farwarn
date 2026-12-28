@@ -2,10 +2,10 @@
 // Regression tests for split-action icon rail, standardized flyout master switches,
 // direct provider filter jumps, alert filter persistence copy, and mobile map click handling.
 
-import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import test from "node:test";
 
 const ROOT = process.cwd();
 const MAP_JS_PATH = path.join(ROOT, "web", "src", "map", "map.js");
@@ -261,7 +261,7 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   for (const provider of ["nws", "nifc", "wpc"]) {
     assert.ok(
       html.includes(
-        `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}">`
+        `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}" aria-expanded="false" aria-controls="flyout-alert-filters">`
       ),
       `Expected drawer row trigger for provider '${provider}' to call openAlertFiltersForProvider`
     );
@@ -290,7 +290,7 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   assert.ok(html.includes('id="flyout-tides"'), "Expected map-only #flyout-tides to be rendered in drawer mode");
   assert.ok(
     html.includes(
-      `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="tides">`
+      `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="tides" aria-expanded="false" aria-controls="flyout-tides">`
     ),
     "Expected tides drawer row trigger to open the map-only coastal tides flyout"
   );
@@ -300,7 +300,7 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   );
   assert.ok(
     html.includes(
-      `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="rivers">`
+      `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="rivers" aria-expanded="false" aria-controls="flyout-rivers">`
     ),
     "Expected rivers drawer row trigger to open the map-only river gauges flyout"
   );
