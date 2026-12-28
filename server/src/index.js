@@ -430,8 +430,8 @@ export function finalizeResponseHeaders(res, req, env = {}, parsedUrl = null) {
       if (corsOriginHeaders["Access-Control-Allow-Origin"]) {
         headers.set("Access-Control-Allow-Origin", corsOriginHeaders["Access-Control-Allow-Origin"]);
       }
-      if (corsOriginHeaders["Vary"]) {
-        appendVaryHeader(headers, corsOriginHeaders["Vary"]);
+      if (corsOriginHeaders.Vary) {
+        appendVaryHeader(headers, corsOriginHeaders.Vary);
       }
     }
     if (isHttpsRequest(req, env, parsedUrl)) {
@@ -3881,7 +3881,7 @@ export default {
                 const stepLon = Number(wp.lon);
                 if (Number.isNaN(stepLat) || Number.isNaN(stepLon)) continue;
 
-                const spreadFactor = i === 0 ? 0 : Math.pow(i, 1.25) * 0.22;
+                const spreadFactor = i === 0 ? 0 : i ** 1.25 * 0.22;
                 const ptLat = Math.round((stepLat + seed.latDrift * spreadFactor) * 1000) / 1000;
                 const ptLon = Math.round((stepLon + seed.lonDrift * spreadFactor) * 1000) / 1000;
                 coords.push([ptLon, ptLat]);

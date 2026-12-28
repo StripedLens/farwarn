@@ -116,12 +116,13 @@ export function createAuthFetchWrapper(origFetch, deps = {}) {
     onResponse = () => {}
   } = deps;
 
-  return async function authInterceptedFetch(input, init) {
+  return async function authInterceptedFetch(...args) {
+    const [input, init] = args;
     const origin = getOrigin();
     const eligible = shouldInterceptAuthRequest(input, init, origin);
     const clonedRequest = eligible && typeof Request !== "undefined" && input instanceof Request ? input.clone() : null;
 
-    let res = await origFetch.apply(this, arguments);
+    let res = await origFetch.apply(this, args);
 
     if (eligible && res && res.status === 401) {
       const requestAuth = getAuthorizationHeader(input, init);

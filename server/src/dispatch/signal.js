@@ -23,7 +23,7 @@ export async function sendSignalMessage(apiUrl, senderNumber, recipientNumber, a
   const cleanBase = safeApiUrl.replace(/\/+$/, "");
   const url = `${cleanBase}/v2/send`;
   const headers = { "Content-Type": "application/json" };
-  if (apiToken) headers["Authorization"] = `Bearer ${apiToken}`;
+  if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
 
   const res = await fetchPinnedWithTimeout(
     url,

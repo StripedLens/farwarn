@@ -180,7 +180,7 @@ export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = nu
         if (bufferedMinLat > -90 && bufferedMaxLat < 90) {
           const absMin = bufferedMinLat < 0 ? -bufferedMinLat : bufferedMinLat;
           const absMax = bufferedMaxLat < 0 ? -bufferedMaxLat : bufferedMaxLat;
-          const maxAbsLat = absMin > absMax ? absMin : absMax;
+          const maxAbsLat = Math.max(absMin, absMax);
           const cosLat = Math.max(Math.cos((maxAbsLat * Math.PI) / 180), MIN_COS_LAT);
           const lonPad = latPad / cosLat;
           const rawMinLon = minLon - lonPad;

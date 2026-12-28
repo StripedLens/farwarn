@@ -2645,7 +2645,7 @@ export function initMap() {
 
   const LocateControl = L.Control.extend({
     options: { position: "topright" },
-    onAdd: function () {
+    onAdd: () => {
       const container = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-locate");
       const btn = L.DomUtil.create("a", "leaflet-control-locate-btn", container);
       btn.href = "#";
@@ -2665,7 +2665,7 @@ export function initMap() {
 
   const RegionFrameControl = L.Control.extend({
     options: { position: "topright" },
-    onAdd: function () {
+    onAdd: () => {
       const container = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-region-frame");
       const btn = L.DomUtil.create("a", "leaflet-control-region-frame-btn", container);
       btn.href = "#";
@@ -2709,7 +2709,7 @@ export function initMap() {
 
   const BasemapControl = L.Control.extend({
     options: { position: "topright" },
-    onAdd: function () {
+    onAdd: () => {
       const container = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-basemap");
       const btn = L.DomUtil.create("a", "leaflet-control-basemap-btn", container);
       btn.href = "#";

@@ -447,7 +447,7 @@ function setupMapAndGroups(zoom = 8) {
     latLngToLayerPoint(ll) {
       const lat = Array.isArray(ll) ? ll[0] : ll.lat;
       const lon = Array.isArray(ll) ? ll[1] : ll.lng;
-      const s = Math.pow(2, this._zoom) * 0.5;
+      const s = 2 ** this._zoom * 0.5;
       return { x: (lon + 180) * s, y: (90 - lat) * s };
     },
     removeLayer() {}

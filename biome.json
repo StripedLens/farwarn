@@ -39,21 +39,12 @@
     "rules": {
       "preset": "recommended",
       "complexity": {
-        "noArguments": "off",
-        "noUselessContinue": "off",
-        "noUselessEscapeInRegex": "off",
-        "noUselessTernary": "off",
-        "useArrowFunction": "off",
-        "useLiteralKeys": "off",
-        "useMathMinMax": "off",
         "useOptionalChain": "off"
       },
       "performance": {
         "useDomNodeTextContent": "off"
       },
       "style": {
-        "useConst": "off",
-        "useExponentiationOperator": "off",
         "useTemplate": "off"
       }
     }

@@ -1591,7 +1591,7 @@ export async function addFacility(e) {
       lat: latVal,
       lon: lonVal,
       county: (() => {
-        let c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
+        const c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
         const cf = document.getElementById("fac-county-fips")
           ? document.getElementById("fac-county-fips").value.trim().toUpperCase()
           : "";
@@ -1601,8 +1601,8 @@ export async function addFacility(e) {
       })(),
       wfo: document.getElementById("fac-wfo") ? document.getElementById("fac-wfo").value.trim().toUpperCase() : "",
       countyFips: (() => {
-        let c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
-        let cf = document.getElementById("fac-county-fips")
+        const c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
+        const cf = document.getElementById("fac-county-fips")
           ? document.getElementById("fac-county-fips").value.trim().toUpperCase()
           : "";
         if (isCountyCode(c) && !cf) return c;
