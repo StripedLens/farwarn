@@ -19,6 +19,7 @@ import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/native_alarm_bridge.dart';
 import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/services/push_service.dart';
+import 'package:region_alerts_client/services/settings_store.dart';
 import 'package:region_alerts_client/services/update_service.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -285,15 +286,18 @@ void main() {
       () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
+      SettingsStore.instance.resetForTesting();
       AlertProfileService.instance.profileNotifier.value =
           MobileAlertProfile.defaults();
-      ApiService.saveMobileAlertProfileOverride = (_) async => true;
+      ApiService.putJsonOverride =
+          (_, __) async => {'alerts': <String, dynamic>{}};
       NotificationService.instance.syncAndroidChannelsOverride = (_) async {};
       NativeAlarmBridge.checkPermissionsOverride = null;
     });
 
     tearDown(() {
-      ApiService.saveMobileAlertProfileOverride = null;
+      ApiService.putJsonOverride = null;
+      SettingsStore.instance.resetForTesting();
       NotificationService.instance.syncAndroidChannelsOverride = null;
       NativeAlarmBridge.checkPermissionsOverride = null;
     });
@@ -356,9 +360,9 @@ void main() {
       );
 
       var saveCalls = 0;
-      ApiService.saveMobileAlertProfileOverride = (_) async {
+      ApiService.putJsonOverride = (path, body) async {
         saveCalls++;
-        return true;
+        return {'alerts': <String, dynamic>{}};
       };
 
       await tester.pumpWidget(
@@ -497,9 +501,9 @@ void main() {
 
       var saveCalls = 0;
       var syncCalls = 0;
-      ApiService.saveMobileAlertProfileOverride = (_) async {
+      ApiService.putJsonOverride = (path, body) async {
         saveCalls++;
-        return true;
+        return {'alerts': <String, dynamic>{}};
       };
       NotificationService.instance.syncAndroidChannelsOverride = (_) async {
         syncCalls++;
@@ -862,9 +866,11 @@ void main() {
       () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
+      SettingsStore.instance.resetForTesting();
       AlertProfileService.instance.profileNotifier.value =
           MobileAlertProfile.defaults();
-      ApiService.saveMobileAlertProfileOverride = (_) async => true;
+      ApiService.putJsonOverride =
+          (_, __) async => {'alerts': <String, dynamic>{}};
       NotificationService.instance.syncAndroidChannelsOverride = (_) async {};
       NotificationService.instance.requestPermissionsOverride = null;
       NativeAlarmBridge.checkPermissionsOverride = null;
@@ -873,7 +879,8 @@ void main() {
     });
 
     tearDown(() {
-      ApiService.saveMobileAlertProfileOverride = null;
+      ApiService.putJsonOverride = null;
+      SettingsStore.instance.resetForTesting();
       NotificationService.instance.syncAndroidChannelsOverride = null;
       NotificationService.instance.requestPermissionsOverride = null;
       NativeAlarmBridge.checkPermissionsOverride = null;

@@ -37,7 +37,6 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
-    ApiService.saveMobileAlertProfileOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
   });
 
@@ -49,7 +48,6 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
-    ApiService.saveMobileAlertProfileOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
   });
 

@@ -195,25 +195,6 @@ class SettingsStore {
     final payloadToPush = _deepCloneMap(_pendingAlertsPatch);
     syncStateNotifier.value = SettingsSyncState.syncing;
 
-    // Preserve compatibility with legacy unit/widget tests that mock saveMobileAlertProfileOverride.
-    if (payloadToPush.containsKey('mobileAlertProfile')) {
-      final legacyResult = await ApiService.tryLegacyProfileSaveOverride(
-          AlertProfileService.instance.profile);
-      if (legacyResult != null) {
-        if (legacyResult) {
-          _pendingAlertsPatch = {};
-          await _savePendingPatchCache();
-          pendingPatchCountNotifier.value = 0;
-          lastSyncedAtNotifier.value = DateTime.now();
-          syncStateNotifier.value = SettingsSyncState.synced;
-          return true;
-        }
-        pendingPatchCountNotifier.value = _pendingAlertsPatch.length;
-        syncStateNotifier.value = SettingsSyncState.pendingSync;
-        return false;
-      }
-    }
-
     final res =
         await ApiService.putJson('/api/me/alerts', {'alerts': payloadToPush});
     if (res != null && res['alerts'] is Map) {

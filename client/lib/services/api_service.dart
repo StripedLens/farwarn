@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/catalog.dart';
 import '../models/alert.dart';
 import '../models/alert_fetch_result.dart';
-import '../models/alert_tier.dart';
 import '../models/notification_history.dart';
 import 'auth_service.dart';
 import 'database_service.dart';
@@ -161,10 +160,6 @@ class ApiService {
   static Future<AlertFetchResult> Function()? fetchAlertsOverride;
 
   @visibleForTesting
-  static Future<bool> Function(MobileAlertProfile profile)?
-      saveMobileAlertProfileOverride;
-
-  @visibleForTesting
   static Future<Map<String, dynamic>?> Function(String path)? getJsonOverride;
 
   @visibleForTesting
@@ -188,16 +183,6 @@ class ApiService {
 
   /// True when a test has installed a custom GET JSON handler.
   static bool get hasGetJsonOverride => getJsonOverride != null;
-
-  /// Invokes the legacy `saveMobileAlertProfileOverride` hook when present without a `putJsonOverride`.
-  /// Returns `null` when normal `/api/me/alerts` PUT persistence should be used.
-  static Future<bool?> tryLegacyProfileSaveOverride(
-      MobileAlertProfile profile) async {
-    if (putJsonOverride != null || saveMobileAlertProfileOverride == null) {
-      return null;
-    }
-    return await saveMobileAlertProfileOverride!(profile);
-  }
 
   @visibleForTesting
   static Future<bool> Function()? syncCatalogOverride;
@@ -1050,40 +1035,6 @@ class ApiService {
         failureCategory: AlertFetchFailureKind.network,
         errorMessage: 'Unable to sync alerts from the server.',
       );
-    }
-  }
-
-  /// Fetches user's synced mobileAlertProfile from GET /api/mobile/alert-profile
-  static Future<MobileAlertProfile?> fetchMobileAlertProfile() async {
-    try {
-      final res = await _sendRequest('GET', '/api/mobile/alert-profile',
-          timeout: const Duration(seconds: 10));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final raw = data is Map ? data['mobileAlertProfile'] : null;
-        if (raw is Map) {
-          return MobileAlertProfile.fromJson(Map<String, dynamic>.from(raw));
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  /// Persists user's mobileAlertProfile to POST /api/mobile/alert-profile
-  static Future<bool> saveMobileAlertProfile(MobileAlertProfile profile) async {
-    if (saveMobileAlertProfileOverride != null) {
-      return await saveMobileAlertProfileOverride!(profile);
-    }
-    try {
-      final res = await _sendRequest(
-        'POST',
-        '/api/mobile/alert-profile',
-        body: {'mobileAlertProfile': profile.toJson()},
-        timeout: const Duration(seconds: 10),
-      );
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
     }
   }
 
