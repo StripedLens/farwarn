@@ -190,7 +190,7 @@ class AuthService {
     } catch (_) {}
   }
 
-  /// Launches the backend's Firebase Google Sign-In page in the system browser / Custom Tab
+  /// Launches the backend's Team Sign-In OAuth page in the system browser / Custom Tab
   /// with per-login PKCE S256 challenge and state nonce.
   Future<bool> signInWithGoogle() async {
     final baseUrl = await ApiService.getBaseUrl();
@@ -207,17 +207,17 @@ class AuthService {
         'code_challenge_method': 'S256',
         'state': session.state,
       });
-      _emitMessage('Opening Google Sign-In...');
+      _emitMessage('Opening Team Sign-In...');
       final launched =
           await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched) {
         await _clearPendingPkceSession();
-        _emitMessage('Could not open browser for Google Sign-In.');
+        _emitMessage('Could not open browser for Team Sign-In.');
       }
       return launched;
     } catch (_) {
       await _clearPendingPkceSession();
-      _emitMessage('Could not open browser for Google Sign-In.');
+      _emitMessage('Could not open browser for Team Sign-In.');
       return false;
     }
   }

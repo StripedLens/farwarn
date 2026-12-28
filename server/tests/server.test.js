@@ -11430,7 +11430,7 @@ test("Mobile Devices & Profile API: persists mobileAlertProfile and registers/un
   assert.equal(delRes.status, 200);
 });
 
-test("Mobile Auth Bridge: GET /auth/mobile serves Google OAuth page with strict security headers and no raw token handoff", async () => {
+test("Mobile Auth Bridge: GET /auth/mobile serves multi-provider OAuth page with strict security headers and no raw token handoff", async () => {
   const storage = new MemoryStorageAdapter();
   const env = {
     HAZARD_STORAGE: storage,
@@ -11447,10 +11447,31 @@ test("Mobile Auth Bridge: GET /auth/mobile serves Google OAuth page with strict 
   const csp = res.headers.get("content-security-policy") || "";
   assert.ok(csp.includes("frame-ancestors 'none'"), "CSP must include frame-ancestors 'none'");
   assert.ok(csp.includes("https://www.gstatic.com"), "CSP must allow Firebase module origin");
+  assert.ok(csp.includes("https://accounts.google.com"), "CSP must allow Google OAuth frame origin");
+  assert.ok(csp.includes("https://login.microsoftonline.com"), "CSP must allow Microsoft OAuth frame origin");
+  assert.ok(csp.includes("https://appleid.apple.com"), "CSP must allow Apple OAuth frame origin");
+  assert.ok(csp.includes("https://github.com"), "CSP must allow GitHub OAuth frame origin");
+  assert.ok(csp.includes("https://www.facebook.com"), "CSP must allow Facebook OAuth frame origin");
   assert.ok(!csp.includes("https://unpkg.com"), "Mobile auth CSP should not include unnecessary unpkg origin");
 
   const html = await res.text();
   assert.ok(html.includes("GoogleAuthProvider"));
+  assert.ok(html.includes("OAuthProvider"));
+  assert.ok(html.includes("GithubAuthProvider"));
+  assert.ok(html.includes("FacebookAuthProvider"));
+  assert.ok(html.includes('"microsoft.com"'));
+  assert.ok(html.includes('"apple.com"'));
+  for (const provider of ["google", "microsoft", "apple", "github", "facebook"]) {
+    assert.ok(html.includes(`data-provider="${provider}"`), `Expected button for ${provider}`);
+  }
+  assert.ok(html.includes("Continue with Google"));
+  assert.ok(html.includes("Continue with Microsoft"));
+  assert.ok(html.includes("Continue with Apple"));
+  assert.ok(html.includes("Continue with GitHub"));
+  assert.ok(html.includes("Continue with Facebook"));
+  assert.ok(html.includes("signInWithPopup"));
+  assert.ok(html.includes("signInWithRedirect"));
+  assert.ok(html.includes("getRedirectResult"));
   assert.ok(html.includes("test_web_key"));
   assert.ok(html.includes("/api/auth/mobile/code"));
   assert.ok(html.includes("/auth/mobile/callback"));

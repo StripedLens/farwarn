@@ -112,14 +112,14 @@ void main() {
 
   group('Startup gate with saved user and facility count', () {
     test(
-        'stays on onboarding when user is saved but zero facilities are cached',
+        'bypasses onboarding when user is saved even when zero facilities are cached',
         () async {
       AuthService.instance.userNotifier.value = const AuthUserProfile(
         email: 'operator@regionalerts.org',
         name: 'Operator',
         role: 'operator',
       );
-      expect(await shouldShowOnboardingOnStartup(), isTrue);
+      expect(await shouldShowOnboardingOnStartup(), isFalse);
     });
 
     test('bypasses onboarding once at least one facility is cached', () async {
@@ -357,17 +357,59 @@ void main() {
 
       expect(find.text('Signed in as'), findsOneWidget);
       expect(find.text('operator@regionalerts.org'), findsOneWidget);
+      expect(find.textContaining('Zero facilities are currently synced'),
+          findsOneWidget);
+      expect(find.text('CONTINUE TO WORKSPACE'), findsOneWidget);
       expect(find.text('RETRY CATALOG SYNC'), findsOneWidget);
       expect(find.text('Sign Out / Switch Account'), findsOneWidget);
-      expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
+      expect(find.text('SIGN IN WITH TEAM ACCOUNT'), findsNothing);
 
       await tester.ensureVisible(find.text('Sign Out / Switch Account'));
       await tester.tap(find.text('Sign Out / Switch Account'));
       await tester.pumpAndSettle();
 
       expect(AuthService.instance.currentUser, isNull);
-      expect(find.text('SIGN IN WITH GOOGLE'), findsOneWidget);
+      expect(find.text('SIGN IN WITH TEAM ACCOUNT'), findsOneWidget);
+      expect(find.text('CONTINUE TO WORKSPACE'), findsNothing);
       expect(find.text('RETRY CATALOG SYNC'), findsNothing);
+    });
+
+    testWidgets(
+        'CONTINUE TO WORKSPACE completes onboarding without signing out when currentUser is non-null',
+        (tester) async {
+      bool completed = false;
+      await ApiService.setBaseUrl('https://weather.example.com');
+      AuthService.instance.userNotifier.value = const AuthUserProfile(
+        email: 'operator@regionalerts.org',
+        name: 'Operator',
+        role: 'operator',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: OnboardingScreen(
+            onCompleted: () => completed = true,
+            onVerifyServer: (url) async => ServerVerifyResult(
+              ok: true,
+              normalizedUrl: url,
+              host: Uri.parse(url).host,
+              googleAuthEnabled: true,
+              message: 'Verified ${Uri.parse(url).host}',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('CONTINUE TO WORKSPACE'), findsOneWidget);
+      await tester.ensureVisible(find.text('CONTINUE TO WORKSPACE'));
+      await tester.tap(find.text('CONTINUE TO WORKSPACE'));
+      await tester.pumpAndSettle();
+
+      expect(completed, isTrue);
+      expect(
+          AuthService.instance.currentUser?.email, 'operator@regionalerts.org');
     });
 
     testWidgets(
@@ -397,7 +439,7 @@ void main() {
 
       expect(verifyCalled, isFalse);
       expect(find.text(ApiService.invalidUrlMessage), findsWidgets);
-      expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
+      expect(find.text('SIGN IN WITH TEAM ACCOUNT'), findsNothing);
     });
 
     testWidgets(
@@ -424,12 +466,12 @@ void main() {
           'https://weather.example.com');
       await tester.tap(find.text('VERIFY SERVER'));
       await tester.pumpAndSettle();
-      expect(find.text('SIGN IN WITH GOOGLE'), findsOneWidget);
+      expect(find.text('SIGN IN WITH TEAM ACCOUNT'), findsOneWidget);
 
       await tester.enterText(find.widgetWithText(TextField, 'Server URL'),
           'https://other.example.com');
       await tester.pumpAndSettle();
-      expect(find.text('SIGN IN WITH GOOGLE'), findsNothing);
+      expect(find.text('SIGN IN WITH TEAM ACCOUNT'), findsNothing);
       expect(find.text('VERIFY SERVER'), findsOneWidget);
     });
   });
