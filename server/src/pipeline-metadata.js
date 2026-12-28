@@ -260,5 +260,7 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "skip Node DNS lookup cleanly",
   "syntax/literal-host checks",
   "theamazingaustin/NWS-Mission-Control-Alerts",
-  "view and manage all users' facilities and groups"
+  "view and manage all users' facilities and groups",
+  "regionalerts://auth-callback",
+  "iOS 13+"
 ]);
