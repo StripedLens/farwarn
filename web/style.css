@@ -690,6 +690,14 @@ nav {
   font-weight: 700;
 }
 
+.theme-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
 .user-menu {
   display: flex;
   align-items: center;
@@ -1325,6 +1333,9 @@ main {
 }
 
 .sitrep-menu-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 13px;
   line-height: 1;
   flex-shrink: 0;
@@ -3123,6 +3134,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .scope-filter-pill {
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--bg-border);
   color: var(--text-muted);
@@ -3389,6 +3404,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.sidebar-category-header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.feed-status-icon {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  margin-right: 2px;
 }
 
 .sidebar-category-header.inland {
@@ -4562,6 +4590,13 @@ input[type="range"].mini-slider {
   gap: 6px;
 }
 
+.layer-dock-title-label,
+.mobile-launcher-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .layer-dock-header-actions {
   display: flex;
   align-items: center;
@@ -4745,6 +4780,9 @@ input[type="range"].mini-slider {
 }
 
 .rail-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 15px;
   line-height: 1.1;
 }
