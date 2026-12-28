@@ -5394,6 +5394,21 @@ export default {
               if (affectedFacIds.some((fid) => (facMap.get(fid)?.state || "").toUpperCase() === stateCode)) {
                 return true;
               }
+            } else if (part.startsWith("marine:")) {
+              const marinePrefix = part.slice(7).toUpperCase().trim();
+              if (
+                marinePrefix &&
+                affectedFacIds.some((fid) => {
+                  const fac = facMap.get(fid);
+                  if (!fac) return false;
+                  const facState = (fac.state || "").toUpperCase().trim();
+                  if (facState === marinePrefix) return true;
+                  const facZoneUgc = typeof fac.zoneUgc === "string" ? fac.zoneUgc.trim() : "";
+                  return facZoneUgc.length >= 2 && facZoneUgc.substring(0, 2).toUpperCase() === marinePrefix;
+                })
+              ) {
+                return true;
+              }
             }
           }
           return false;
