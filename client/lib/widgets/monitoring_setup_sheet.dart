@@ -63,7 +63,7 @@ class MonitoringSetupSheet extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
+              color: AppThemeTokens.bgDark.withValues(alpha: 0.35),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -188,7 +188,7 @@ class MonitoringSetupSheet extends StatelessWidget {
           border: Border.all(color: borderColor),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.4),
+              color: AppThemeTokens.bgDark.withValues(alpha: 0.4),
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -210,7 +210,9 @@ class MonitoringSetupSheet extends StatelessWidget {
                     height: 4,
                     decoration: BoxDecoration(
                       color: palette.borderStrong.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(
+                        AppThemeTokens.radiusPill,
+                      ),
                     ),
                   ),
                 ),

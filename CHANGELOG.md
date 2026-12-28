@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 in `server/tests/` and 28 in `web/tests/`), and 19 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 in `server/tests/` and 28 in `web/tests/`), and 20 Flutter test files.
 
 ## [v2.126] - 2026-12-27
 
