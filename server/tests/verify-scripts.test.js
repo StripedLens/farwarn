@@ -952,6 +952,18 @@ test("verify.mjs hygiene gate: blocks forbidden paths, flags high-confidence sec
     "client/ios/Runner/GoogleService-Info.plist",
     "client/lib/firebase_options.dart",
     "server/wrangler.toml",
+    "wrangler.toml",
+    "nested/wrangler.toml",
+    ".wrangler/state/v3/kv.sqlite",
+    "server/.wrangler/tmp/dev.vars",
+    "key.properties",
+    "client/android/key.properties",
+    "my-app-firebase-adminsdk-abc123.json",
+    "secrets/project-firebase-adminsdk.json",
+    "client_secret.json",
+    "config/client_secret_12345.apps.googleusercontent.com.json",
+    "facilities_import.csv",
+    "exports/facilities_import_2026.csv",
     ".env",
     ".env.production",
     "server/.dev.vars",
@@ -964,7 +976,14 @@ test("verify.mjs hygiene gate: blocks forbidden paths, flags high-confidence sec
     assert.ok(checkForbiddenFilePath(relPath), `Expected ${relPath} to be flagged as forbidden`);
   }
 
-  for (const allowed of [".env.example", "server/wrangler.example.toml", "web/app.js", "scripts/verify.mjs"]) {
+  for (const allowed of [
+    ".env.example",
+    "server/wrangler.example.toml",
+    "wrangler.example.toml",
+    "web/facility_import_template.csv",
+    "web/app.js",
+    "scripts/verify.mjs"
+  ]) {
     assert.equal(checkForbiddenFilePath(allowed), null, `Expected ${allowed} to be allowed`);
   }
 
@@ -1046,7 +1065,13 @@ test("Ignore rules & untracked Wrangler config: .gitignore, .dockerignore, and g
     "release.jks",
     "playwright-report/index.html",
     "capture.har",
-    "server/wrangler.toml"
+    "server/wrangler.toml",
+    ".wrangler/state/v3/kv.sqlite",
+    "my-app-firebase-adminsdk-abc123.json",
+    "client_secret_12345.apps.googleusercontent.com.json",
+    "key.properties",
+    "wrangler.toml",
+    "facilities_import_2026.csv"
   ];
   for (const target of ignoredPaths) {
     const check = spawnSync("git", ["check-ignore", target], {
@@ -1212,7 +1237,19 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
     "client/build/app.apk",
     "client/build/app-release.aab",
     "client/build/Runner.ipa",
-    "archive/export-2026.tar.gz"
+    "archive/export-2026.tar.gz",
+    ".wrangler/state/v3/kv.sqlite",
+    "SERVER\\.WRANGLER\\cache.json",
+    "my-app-firebase-adminsdk-abc123.json",
+    "SECRETS\\MY-APP-FIREBASE-ADMINSDK-XYZ.JSON",
+    "client_secret.json",
+    "config\\CLIENT_SECRET_oauth.JSON",
+    "key.properties",
+    "client\\android\\KEY.PROPERTIES",
+    "wrangler.toml",
+    "nested/WRANGLER.TOML",
+    "facilities_import.csv",
+    "EXPORTS\\FACILITIES_IMPORT_PROD.CSV"
   ];
   for (const relPath of newlyBlockedPaths) {
     assert.ok(checkForbiddenFilePath(relPath), `Expected ${relPath} to be flagged as forbidden`);
@@ -1225,7 +1262,10 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
     "server/tests/backup-scripts.test.js",
     "client/android/app/src/main/res/xml/backup_rules.xml",
     "server/src/data.js",
-    "server/src/metadata/info.json"
+    "server/src/metadata/info.json",
+    "server/wrangler.example.toml",
+    "wrangler.example.toml",
+    "web/facility_import_template.csv"
   ];
   for (const relPath of allowedSourcePaths) {
     assert.equal(checkForbiddenFilePath(relPath), null, `Expected ${relPath} to be allowed`);
@@ -1236,6 +1276,8 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
   const sendgridKey = ["SG.", "abcdefghijklmnop123456", ".", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefg"].join("");
   const resendKey = ["re_", "12345678", "_", "AbCdEfGhIjKlMnOpQrStUvWx"].join("");
   const whatsappToken = ["EAA", "Gm0PX4ZCpsBA0123456789abcdefghijklmnopqrstuvwxyz"].join("");
+  const awsStsKey = ["ASIA", "1234567890ABCDEF"].join("");
+  const googleOAuthSecret = ["GOCSPX", "-", "AbCdEfGhIjKlMnOpQrStUvWxYz12"].join("");
 
   const tokenCases = [
     {
@@ -1261,6 +1303,18 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
       token: whatsappToken,
       file: "server/src/whatsapp.js",
       snippet: `const token = "${whatsappToken}";\n`
+    },
+    {
+      ruleId: "aws-sts-access-key-id",
+      token: awsStsKey,
+      file: "server/src/email.js",
+      snippet: `const accessKeyId = "${awsStsKey}";\n`
+    },
+    {
+      ruleId: "google-oauth-client-secret",
+      token: googleOAuthSecret,
+      file: "server/src/oauth.js",
+      snippet: `const clientSecret = "${googleOAuthSecret}";\n`
     }
   ];
 
@@ -1310,7 +1364,13 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
       "local/store.sqlite3",
       "client/build/app.aab",
       "client/build/app.ipa",
-      "exports/archive.tar.gz"
+      "exports/archive.tar.gz",
+      ".wrangler/state/v3/kv.sqlite",
+      "my-app-firebase-adminsdk-abc123.json",
+      "client_secret_12345.apps.googleusercontent.com.json",
+      "client/android/key.properties",
+      "wrangler.toml",
+      "facilities_import_2026.csv"
     ];
 
     for (const relPath of stagedForbiddenPaths) {
@@ -1334,6 +1394,41 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("gitignore parity: critical credential, Wrangler, and PII patterns fail checkForbiddenFilePath()", async () => {
+  const { checkForbiddenFilePath } = await import("../../scripts/verify.mjs");
+  const gitignoreLines = new Set(
+    fs
+      .readFileSync(path.join(REPO_ROOT, ".gitignore"), "utf-8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"))
+  );
+
+  const criticalParityCases = [
+    { pattern: ".wrangler/", samplePath: ".wrangler/state/v3/kv.sqlite" },
+    { pattern: ".wrangler/", samplePath: "server/.wrangler/tmp/dev.vars" },
+    { pattern: "*firebase-adminsdk*.json", samplePath: "farwarn-firebase-adminsdk-abcd1-0123456789.json" },
+    { pattern: "client_secret*.json", samplePath: "client_secret_123456.apps.googleusercontent.com.json" },
+    { pattern: "key.properties", samplePath: "client/android/key.properties" },
+    { pattern: "wrangler.toml", samplePath: "wrangler.toml" },
+    { pattern: "wrangler.toml", samplePath: "server/wrangler.toml" },
+    { pattern: "facilities_import*.csv", samplePath: "facilities_import_prod.csv" }
+  ];
+
+  for (const { pattern, samplePath } of criticalParityCases) {
+    assert.ok(gitignoreLines.has(pattern), `Expected .gitignore to contain pattern "${pattern}"`);
+    const checkIgnore = spawnSync("git", ["check-ignore", "--no-index", samplePath], {
+      cwd: REPO_ROOT,
+      encoding: "utf-8"
+    });
+    assert.equal(checkIgnore.status, 0, `Expected git check-ignore to ignore ${samplePath}`);
+    assert.ok(
+      checkForbiddenFilePath(samplePath),
+      `Expected checkForbiddenFilePath("${samplePath}") to reject gitignored pattern "${pattern}"`
+    );
   }
 });
 
