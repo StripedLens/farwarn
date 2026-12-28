@@ -4637,3 +4637,200 @@ test("Doc-Sync (Negative): deploy.mjs version flags, mutating verify claims, and
     `Expected deploy.mjs --bump-version error, got: ${bumpOnlyErrors.join("; ")}`
   );
 });
+
+// ==========================================================================
+// ANDROID CI SECRETS, APP LINKS & PLATFORM IDENTIFIER SPLIT PARITY GUARDS
+// ==========================================================================
+
+/**
+ * Extracts required Android release secret names checked in
+ * .github/workflows/release-android-apk.yml (from the fail-fast `for secret_name in ...` loop).
+ */
+export function extractAndroidReleaseRequiredSecrets(workflowContent) {
+  const text = String(workflowContent || "");
+  const loopMatch = text.match(/for\s+secret_name\s+in\s+([A-Z0-9_\s]+?)\s*;\s*do/);
+  if (loopMatch) {
+    const names = loopMatch[1]
+      .trim()
+      .split(/\s+/)
+      .filter((token) => /^[A-Z][A-Z0-9_]+$/.test(token));
+    return [...new Set(names)];
+  }
+  const fallback = [];
+  for (const match of text.matchAll(/\$\{\{\s*secrets\.(ANDROID_[A-Z0-9_]+)\s*\}\}/g)) {
+    fallback.push(match[1]);
+  }
+  return [...new Set(fallback)];
+}
+
+/**
+ * Verifies parity between .github/workflows/release-android-apk.yml required secrets,
+ * Android App Links setup docs, and platform identifier split documentation across
+ * docs/SETUP_AND_CREDENTIALS.md and client/README.md.
+ */
+export function validateAndroidCiAppLinksAndSplitIdDocs({ releaseAndroidWorkflow, docs }) {
+  const errors = [];
+  const requiredSecrets = extractAndroidReleaseRequiredSecrets(releaseAndroidWorkflow);
+  if (requiredSecrets.length === 0) {
+    errors.push(
+      ".github/workflows/release-android-apk.yml: unable to extract required Android release secrets from workflow"
+    );
+    return errors;
+  }
+
+  const targetGuides = ["docs/SETUP_AND_CREDENTIALS.md", "client/README.md"];
+  const sharedAppLinksTokens = [
+    "ANDROID_APP_PACKAGE",
+    "ANDROID_APP_SHA256_FINGERPRINTS",
+    "/.well-known/assetlinks.json"
+  ];
+  const sharedSplitIdTokens = [
+    "com.stripedlens.farwarn",
+    "com.regionalerts.missioncontrol",
+    "applicationId",
+    "PRODUCT_BUNDLE_IDENTIFIER",
+    "MethodChannel"
+  ];
+
+  for (const guide of targetGuides) {
+    const content = String(docs?.[guide] || "");
+    if (!content) {
+      errors.push(`${guide}: missing guide content`);
+      continue;
+    }
+
+    for (const secret of requiredSecrets) {
+      if (!new RegExp(`\\b${secret}\\b`).test(content)) {
+        errors.push(
+          `${guide}: missing required Android release CI secret "${secret}" from .github/workflows/release-android-apk.yml`
+        );
+      }
+    }
+
+    for (const token of sharedAppLinksTokens) {
+      if (!content.includes(token)) {
+        errors.push(`${guide}: missing Android App Links documentation token "${token}"`);
+      }
+    }
+
+    for (const token of sharedSplitIdTokens) {
+      if (!content.includes(token)) {
+        errors.push(`${guide}: missing platform identifier split documentation token "${token}"`);
+      }
+    }
+  }
+
+  const setupDoc = String(docs?.["docs/SETUP_AND_CREDENTIALS.md"] || "");
+  if (/\brequire(?:s)?\s+(?:only\s+)?(?:four|4)\s+GitHub\s+Actions/i.test(setupDoc)) {
+    errors.push(
+      "docs/SETUP_AND_CREDENTIALS.md: stale claim that Android release CI requires only four GitHub Actions secrets (expected all five including ANDROID_GOOGLE_SERVICES_JSON_BASE64)"
+    );
+  }
+  if (!setupDoc.includes("../client/README.md#android-app-links-https-oauth-callback")) {
+    errors.push(
+      "docs/SETUP_AND_CREDENTIALS.md: missing cross-link to Android App Links walkthrough in client/README.md"
+    );
+  }
+
+  const clientDoc = String(docs?.["client/README.md"] || "");
+  if (!clientDoc.includes("APP_LINK_HOST")) {
+    errors.push('client/README.md: missing build-time App Links override token "APP_LINK_HOST"');
+  }
+  if (!/keytool\s+-list\s+-v\b/.test(clientDoc) || !/SHA-?256/i.test(clientDoc)) {
+    errors.push("client/README.md: missing keytool SHA-256 fingerprint extraction command for Android App Links");
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: Android CI secrets, App Links setup, and platform identifier split match release-android-apk.yml across SETUP_AND_CREDENTIALS.md and client/README.md", () => {
+  const docs = loadRepoDocs();
+  const releaseAndroidWorkflow = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
+    "utf8"
+  );
+  const secrets = extractAndroidReleaseRequiredSecrets(releaseAndroidWorkflow);
+  assert.ok(
+    secrets.includes("ANDROID_GOOGLE_SERVICES_JSON_BASE64") && secrets.length >= 5,
+    `Expected >= 5 secrets including ANDROID_GOOGLE_SERVICES_JSON_BASE64, got: ${secrets.join(", ")}`
+  );
+
+  const errors = validateAndroidCiAppLinksAndSplitIdDocs({ releaseAndroidWorkflow, docs });
+  assert.deepEqual(errors, [], `Android CI / App Links / split-ID doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting a workflow secret or reintroducing the 4-secret claim fails clearly", () => {
+  const docs = loadRepoDocs();
+  const releaseAndroidWorkflow = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
+    "utf8"
+  );
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/SETUP_AND_CREDENTIALS.md": docs["docs/SETUP_AND_CREDENTIALS.md"]
+      .replaceAll("ANDROID_GOOGLE_SERVICES_JSON_BASE64", "OMITTED_SECRET")
+      .replace("require all five GitHub Actions", "require four GitHub Actions"),
+    "client/README.md": docs["client/README.md"].replaceAll("ANDROID_KEY_PASSWORD", "OMITTED_KEY_PASSWORD")
+  };
+
+  const errors = validateAndroidCiAppLinksAndSplitIdDocs({
+    releaseAndroidWorkflow,
+    docs: mutatedDocs
+  });
+
+  assert.ok(
+    errors.some(
+      (e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("ANDROID_GOOGLE_SERVICES_JSON_BASE64")
+    ),
+    `Expected missing ANDROID_GOOGLE_SERVICES_JSON_BASE64 error for SETUP_AND_CREDENTIALS.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("four GitHub Actions")),
+    `Expected stale four-secrets error for SETUP_AND_CREDENTIALS.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("ANDROID_KEY_PASSWORD")),
+    `Expected missing ANDROID_KEY_PASSWORD error for client/README.md, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): omitting App Links keys or platform identifier split tokens from either guide fails clearly", () => {
+  const docs = loadRepoDocs();
+  const releaseAndroidWorkflow = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
+    "utf8"
+  );
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/SETUP_AND_CREDENTIALS.md": docs["docs/SETUP_AND_CREDENTIALS.md"]
+      .replaceAll("ANDROID_APP_SHA256_FINGERPRINTS", "OMITTED_FP")
+      .replaceAll("com.regionalerts.missioncontrol", "com.example.omitted"),
+    "client/README.md": docs["client/README.md"]
+      .replaceAll("APP_LINK_HOST", "OMITTED_HOST")
+      .replaceAll("PRODUCT_BUNDLE_IDENTIFIER", "OMITTED_BUNDLE_ID")
+  };
+
+  const errors = validateAndroidCiAppLinksAndSplitIdDocs({
+    releaseAndroidWorkflow,
+    docs: mutatedDocs
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("ANDROID_APP_SHA256_FINGERPRINTS")),
+    `Expected missing ANDROID_APP_SHA256_FINGERPRINTS error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("com.regionalerts.missioncontrol")),
+    `Expected missing com.regionalerts.missioncontrol error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("APP_LINK_HOST")),
+    `Expected missing APP_LINK_HOST error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("PRODUCT_BUNDLE_IDENTIFIER")),
+    `Expected missing PRODUCT_BUNDLE_IDENTIFIER error, got: ${errors.join("; ")}`
+  );
+});

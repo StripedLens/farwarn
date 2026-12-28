@@ -118,8 +118,23 @@ Required for **Team Sign-In** (**Google, Microsoft, Apple, GitHub, Facebook** OA
 **Step 4 — Push Notifications (Optional FCM v1):**
 * **Google Cloud Console > IAM & Admin > Service Accounts > Firebase Cloud Messaging API Admin (`roles/firebasemessaging.admin`)**: Grant permission to publish push notifications (`firebasemessaging.messages.create`) and enable **Firebase Cloud Messaging API (`fcm.googleapis.com`)**. Place the downloaded `service-account.json` in the repo root before running `npm run setup` (or paste it in Admin Settings).
 
-#### Android Release Signing (GitHub Actions CI)
-Automated signed Android APK releases (`.github/workflows/release-android-apk.yml`) require four GitHub Actions repository secrets under **Settings > Secrets and variables > Actions**: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Release builds fail fast if any secret is missing or mismatched. See [Android Release Signing (`release.keystore`)](../client/README.md#android-release-signing-releasekeystore) in `client/README.md` for full setup, local debug build commands, and keystore rotation guidance.
+#### Android Release Signing & Firebase CI Secrets (GitHub Actions)
+Automated signed Android APK releases (`.github/workflows/release-android-apk.yml`) require all five GitHub Actions repository secrets under **Settings > Secrets and variables > Actions**: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `ANDROID_GOOGLE_SERVICES_JSON_BASE64`. Release builds fail fast if any secret is missing or mismatched. See [Android Release Signing (`release.keystore`)](../client/README.md#android-release-signing-releasekeystore) in `client/README.md` for base64 encoding examples, local debug build commands, and keystore rotation guidance.
+
+#### Android App Links (`/.well-known/assetlinks.json`)
+To enable verified HTTPS OAuth callbacks (`https://<host>/auth/mobile/callback`) on Android, configure two server-side environment variables in `server/wrangler.toml` (`[vars]`) or `.env`:
+* **`ANDROID_APP_PACKAGE`**: Android package name published in `/.well-known/assetlinks.json` (defaults to `com.stripedlens.farwarn`).
+* **`ANDROID_APP_SHA256_FINGERPRINTS`**: Comma-separated colon-delimited SHA-256 signing certificate fingerprints for your Android release keystore.
+
+See [Android App Links (HTTPS OAuth Callback)](../client/README.md#android-app-links-https-oauth-callback) in `client/README.md` for the full walkthrough covering `keytool` SHA-256 extraction, build-time `APP_LINK_HOST` overrides, and live `/.well-known/assetlinks.json` verification.
+
+#### Mobile Platform Identifiers (Android, iOS, and MethodChannels)
+When registering mobile apps in Firebase Console or Apple Developer Portal, note the intentional platform identifier split:
+* **Android `applicationId`**: `com.stripedlens.farwarn` (`client/android/app/build.gradle.kts`, used for `google-services.json` and `ANDROID_APP_PACKAGE`).
+* **iOS `PRODUCT_BUNDLE_IDENTIFIER`**: `com.regionalerts.missioncontrol` (`client/ios/Runner.xcodeproj/project.pbxproj`, used for `GoogleService-Info.plist`).
+* **Native MethodChannels**: Both Android (`MainActivity.kt`) and iOS (`AppDelegate.swift`) intentionally retain `com.regionalerts.missioncontrol` MethodChannel names (`com.regionalerts.missioncontrol/alarm` and `com.regionalerts.missioncontrol/auth`).
+
+See [Platform Identifiers (Android, iOS, and MethodChannels)](../client/README.md#platform-identifiers-android-ios-and-methodchannels) in `client/README.md` for details.
 
 ---
 
