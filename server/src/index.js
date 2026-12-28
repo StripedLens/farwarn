@@ -4227,7 +4227,19 @@ export default {
 
         // DELETE SINGLE FACILITY (/api/facilities/:id)
         if (path.startsWith("/api/facilities/") && req.method === "DELETE") {
-          const targetId = path.split("/").pop();
+          const rawId = path.slice("/api/facilities/".length);
+          if (!rawId) {
+            return jsonResponse({ error: "bad_request", message: "Facility ID is required." }, 400, env);
+          }
+          let targetId;
+          try {
+            targetId = decodeURIComponent(rawId);
+          } catch {
+            return jsonResponse({ error: "bad_request", message: "Malformed facility ID encoding." }, 400, env);
+          }
+          if (!targetId.trim()) {
+            return jsonResponse({ error: "bad_request", message: "Facility ID is required." }, 400, env);
+          }
           const { facilities: currentFacilities } = await loadWorkspace();
           const target = currentFacilities.find((f) => f.id === targetId);
           if (target && !currentUser.isSysAdmin && target.ownerUid !== currentUser.uid) {

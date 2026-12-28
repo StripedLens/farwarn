@@ -49,6 +49,35 @@ export function showToast(message, type = "info", duration = 4000) {
 
 export { showConfirmDialog, showPromptDialog, showCopyTextDialog } from "./dialogs.js";
 
+// --- BUSY CONTROL STATE HELPER ---
+export function setControlBusy(control, busyLabel) {
+  if (!control) return () => {};
+  const isSelect = String(control.tagName || "").toUpperCase() === "SELECT";
+  const prevDisabled = Boolean(control.disabled);
+  const hasMarkup = !isSelect && typeof control.innerHTML === "string" && control.innerHTML.includes("<");
+  const prevHtml = hasMarkup ? control.innerHTML : null;
+  const prevText = isSelect ? null : control.textContent;
+  control.disabled = true;
+  control.setAttribute?.("aria-busy", "true");
+  if (!isSelect && busyLabel) {
+    control.textContent = busyLabel;
+  }
+  let restored = false;
+  return () => {
+    if (restored) return;
+    restored = true;
+    control.disabled = prevDisabled;
+    control.removeAttribute?.("aria-busy");
+    if (!isSelect) {
+      if (prevHtml !== null) {
+        control.innerHTML = prevHtml;
+      } else if (prevText !== null) {
+        control.textContent = prevText;
+      }
+    }
+  };
+}
+
 // --- USER STATUS LABEL FORMATTER ---
 const USER_STATUS_LABELS = {
   pending_approval: "Pending approval",

@@ -27492,3 +27492,59 @@ test("OpenFEMA: an unknown county gets one separately labelled notice", async ()
     [["fema:dec:4898", ["known", "blank"]]]
   );
 });
+
+test("DELETE /api/facilities/:id decodes special-character IDs and returns 400 for malformed or empty IDs", async () => {
+  const mem = new MemoryStorageAdapter();
+  const env = {
+    ADMIN_API_KEY: "admin-secret",
+    HAZARD_STORAGE: mem
+  };
+
+  const initialFacilities = [
+    { id: "FAC/100 #1 & A", name: "Special Site", lat: 34.0, lon: -81.0 },
+    { id: "FAC-KEEP", name: "Keep Site", lat: 34.1, lon: -81.1 }
+  ];
+  await mem.put("FACILITY_REGISTRY", JSON.stringify(initialFacilities));
+
+  // 1. Encoded special-character ID (including slash, space, #, &) deletes the matching facility
+  const encodedId = encodeURIComponent("FAC/100 #1 & A");
+  const delRes = await worker.fetch(
+    new Request(`https://alerts.local/api/facilities/${encodedId}`, {
+      method: "DELETE",
+      headers: { "X-Admin-Key": "admin-secret" }
+    }),
+    env
+  );
+  assert.equal(delRes.status, 200);
+  const delJson = await delRes.json();
+  assert.equal(delJson.success, true);
+  assert.equal(delJson.deletedId, "FAC/100 #1 & A");
+
+  const remaining = JSON.parse(await mem.get("FACILITY_REGISTRY"));
+  assert.deepEqual(
+    remaining.map((f) => f.id),
+    ["FAC-KEEP"]
+  );
+
+  // 2. Malformed percent-encoding returns HTTP 400 instead of throwing
+  const badEncodingRes = await worker.fetch(
+    new Request("https://alerts.local/api/facilities/%E0%A4%A", {
+      method: "DELETE",
+      headers: { "X-Admin-Key": "admin-secret" }
+    }),
+    env
+  );
+  assert.equal(badEncodingRes.status, 400);
+  const badEncodingJson = await badEncodingRes.json();
+  assert.equal(badEncodingJson.error, "bad_request");
+
+  // 3. Empty ID segment returns HTTP 400
+  const emptyIdRes = await worker.fetch(
+    new Request("https://alerts.local/api/facilities/", {
+      method: "DELETE",
+      headers: { "X-Admin-Key": "admin-secret" }
+    }),
+    env
+  );
+  assert.equal(emptyIdRes.status, 400);
+});

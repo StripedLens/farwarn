@@ -16,6 +16,7 @@ const REPO_ROOT = path.resolve(__dirname, "..", "..");
 // Minimal DOM & Browser Environment Harness
 // ---------------------------------------------------------------------------
 const domElements = new Map();
+const docListeners = new Map();
 let customQuerySelectorAll = null;
 
 class MockClassList {
@@ -157,8 +158,18 @@ function resetDom() {
     querySelector: () => null,
     querySelectorAll: (sel) => (typeof customQuerySelectorAll === "function" ? customQuerySelectorAll(sel) : []),
     createElement: (tag) => new MockElement("", String(tag || "DIV").toUpperCase()),
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (type, fn) => {
+      if (!docListeners.has(type)) docListeners.set(type, new Set());
+      docListeners.get(type).add(fn);
+    },
+    removeEventListener: (type, fn) => {
+      docListeners.get(type)?.delete(fn);
+    },
+    dispatchEvent: (evt) => {
+      const set = docListeners.get(evt?.type);
+      if (!set) return;
+      for (const fn of Array.from(set)) fn(evt);
+    },
     contains: () => true
   };
   globalThis.window = {
@@ -215,6 +226,21 @@ function resetDom() {
   registerEl("step-row-commit");
 
   // Facility form & table elements
+  const modalFacility = registerEl("modal-facility", "DIV");
+  modalFacility.classList.add("modal-overlay");
+  const facCloseBtn = registerEl("fac-close-btn", "BUTTON");
+  const facCancelBtn = registerEl("fac-cancel-btn", "BUTTON");
+  facCancelBtn.textContent = "Cancel";
+  modalFacility.appendChild(facCloseBtn);
+  modalFacility.appendChild(facCancelBtn);
+  modalFacility._childSelectors.set(".modal-close-btn", facCloseBtn);
+  modalFacility._childSelectors.set('.modal-footer [data-click-action="closeFacilityModal"]', facCancelBtn);
+  registerEl("fac-modal-title", "H3");
+  const facSubmitBtn = registerEl("fac-submit-btn", "BUTTON");
+  facSubmitBtn.textContent = "💾 Save Facility";
+  registerEl("fac-address-clear-btn", "BUTTON");
+  registerEl("fac-address-spinner", "SPAN");
+  registerEl("address-suggestions-list", "DIV");
   registerEl("facilities-table-body", "TBODY");
   registerEl("th-facility-select", "TH");
   registerEl("th-facility-actions", "TH");
@@ -265,6 +291,10 @@ const {
   deleteFacility,
   deleteSelectedFacilities,
   saveFacilityGridChanges,
+  bindFacilitiesTableDelegation,
+  openAddFacilityModal,
+  editFacility,
+  closeFacilityModal,
   loadAdminFacilities,
   toggleFacilityGridEditMode,
   cancelFacilityGridEditMode,
@@ -286,6 +316,11 @@ function getToasts() {
 function confirmActiveDialog() {
   const form = domElements.get("shared-dialog-form");
   form.dispatchEvent("submit", { preventDefault() {} });
+}
+
+function cancelActiveDialog() {
+  const cancelBtn = domElements.get("shared-dialog-cancel-btn");
+  cancelBtn.dispatchEvent("click", { preventDefault() {} });
 }
 
 // ---------------------------------------------------------------------------
@@ -1308,6 +1343,322 @@ test('loadAdminFacilities renders data-label="Actions" in both view mode and edi
     await toggleFacilityGridEditMode();
     assert.ok(tbody.innerHTML.includes('data-label="Actions"'), 'Edit mode row must include data-label="Actions"');
     await cancelFacilityGridEditMode();
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Busy guards, clean save toasts, Escape dismissal, and URL-encoded deletion
+// ---------------------------------------------------------------------------
+test("addFacility prevents duplicate submits, sets busy state, restores on error, and shows clean save toast", async () => {
+  resetDom();
+  state.authToken = "tok-busy-add";
+  state.currentGroups = [{ id: "grp-1", name: "Ops" }];
+  const origFetch = globalThis.fetch;
+
+  openAddFacilityModal("grp-1");
+  domElements.get("fac-id").value = "FAC-101";
+  domElements.get("fac-name").value = "Warehouse North";
+  domElements.get("fac-lat").value = "34.00071";
+  domElements.get("fac-lon").value = "-81.03481";
+
+  const submitBtn = domElements.get("fac-submit-btn");
+  const closeBtn = domElements.get("fac-close-btn");
+  const cancelBtn = domElements.get("fac-cancel-btn");
+  const modal = domElements.get("modal-facility");
+
+  let postCount = 0;
+  let resolvePost = null;
+  globalThis.fetch = async (url, init = {}) => {
+    const s = String(url);
+    const method = (init.method || "GET").toUpperCase();
+    if (s.includes("/api/facilities") && method === "POST") {
+      postCount++;
+      return new Promise((resolve) => {
+        resolvePost = resolve;
+      });
+    }
+    if (s.includes("/api/facilities") && method === "GET") {
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({}), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  };
+
+  try {
+    // 1. In-flight error path: duplicate submit ignored, busy state active, Escape blocked, restored in finally
+    const p1 = addFacility({ preventDefault() {} });
+    const p2 = addFacility({ preventDefault() {} });
+    assert.equal(postCount, 1, "Duplicate submit during in-flight save must be ignored");
+    assert.equal(submitBtn.disabled, true);
+    assert.equal(submitBtn.getAttribute("aria-busy"), "true");
+    assert.equal(submitBtn.textContent, "Saving...");
+    assert.equal(closeBtn.disabled, true);
+    assert.equal(cancelBtn.disabled, true);
+
+    // Escape must be blocked while saving
+    document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {} });
+    assert.equal(modal.style.display, "flex", "Modal must not dismiss while save is active");
+
+    resolvePost(
+      new Response(JSON.stringify({ message: "Server busy" }), {
+        status: 503,
+        headers: { "content-type": "application/json" }
+      })
+    );
+    await Promise.all([p1, p2]);
+
+    assert.equal(submitBtn.disabled, false, "Submit button must be restored after error");
+    assert.equal(submitBtn.getAttribute("aria-busy"), null);
+    assert.equal(submitBtn.textContent, "💾 Save Facility");
+    assert.equal(closeBtn.disabled, false);
+    assert.equal(cancelBtn.disabled, false);
+    assert.equal(modal.style.display, "flex", "Modal remains open after error");
+
+    // 2. Clean save path: shows success toast and closes modal without discard prompt
+    const p3 = addFacility({ preventDefault() {} });
+    assert.equal(postCount, 2);
+    resolvePost(
+      new Response(JSON.stringify({ success: true, facility: { id: "FAC-101" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
+    await p3;
+
+    assert.equal(modal.style.display, "none", "Modal should close cleanly after save");
+    assert.equal(submitBtn.disabled, false);
+    assert.equal(submitBtn.getAttribute("aria-busy"), null);
+    const toasts = getToasts();
+    const successToast = toasts.find((t) => t.className.includes("toast-success"));
+    assert.ok(successToast, "Clean save must show a success toast");
+    assert.ok(
+      successToast.html.includes("Warehouse North"),
+      `Success toast should mention facility name, got: ${successToast.html}`
+    );
+
+    // 3. Save with missingZoneCodes keeps warning toast (no extra success toast)
+    openAddFacilityModal("grp-1");
+    domElements.get("fac-id").value = "FAC-102";
+    domElements.get("fac-name").value = "Remote Site";
+    domElements.get("fac-lat").value = "34.1";
+    domElements.get("fac-lon").value = "-81.1";
+
+    const toastCountBeforeWarn = getToasts().length;
+    const p4 = addFacility({ preventDefault() {} });
+    resolvePost(
+      new Response(JSON.stringify({ success: true, missingZoneCodes: ["FAC-102"] }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
+    await p4;
+
+    const newToasts = getToasts().slice(toastCountBeforeWarn);
+    assert.equal(newToasts.length, 1);
+    assert.ok(newToasts[0].className.includes("toast-warning"));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("facility modal Escape and close guard closes untouched modal immediately and confirms on unsaved edits", async () => {
+  resetDom();
+  state.currentGroups = [{ id: "grp-1", name: "Ops" }];
+  state.currentFacilities = [
+    {
+      id: "FAC-1",
+      name: "Existing Hub",
+      groupId: "grp-1",
+      address: "100 Main St",
+      lat: 34.0,
+      lon: -81.0
+    }
+  ];
+
+  const modal = domElements.get("modal-facility");
+  const dialog = domElements.get("modal-shared-dialog");
+
+  // 1. Untouched Add modal closes immediately on Escape
+  openAddFacilityModal("grp-1");
+  assert.equal(modal.style.display, "flex");
+  document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {} });
+  assert.equal(modal.style.display, "none", "Untouched modal must close immediately on Escape");
+
+  // 2. Untouched Edit modal closes immediately on Escape
+  editFacility("FAC-1");
+  assert.equal(modal.style.display, "flex");
+  document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {} });
+  assert.equal(modal.style.display, "none", "Untouched edit modal must close immediately on Escape");
+
+  // 3. Dirty modal prompts confirmation on Escape; cancelling keeps modal open, confirming closes it
+  openAddFacilityModal("grp-1");
+  domElements.get("fac-name").value = "Unsaved Warehouse";
+  document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {} });
+  assert.equal(modal.style.display, "flex", "Dirty modal must stay open until discard is confirmed");
+  assert.equal(dialog.style.display, "flex", "Discard confirmation dialog must open for dirty modal");
+
+  cancelActiveDialog();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(modal.style.display, "flex", "Cancelling discard must keep modal open");
+  assert.equal(domElements.get("fac-name").value, "Unsaved Warehouse");
+
+  // Close button while dirty also prompts confirmation; confirming closes modal
+  closeFacilityModal();
+  assert.equal(dialog.style.display, "flex");
+  confirmActiveDialog();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(modal.style.display, "none", "Confirming discard must close modal");
+});
+
+test("saveFacilityGridChanges and deleteSelectedFacilities guard against re-entry and restore busy buttons on error", async () => {
+  resetDom();
+  state.authToken = "tok-grid-busy";
+  state.currentUser = { uid: "u-1", isSysAdmin: true };
+  state.currentFacilities = [
+    { id: "FAC-1", name: "Old", address: "1 Main", county: "Richland", lat: 34.0, lon: -81.0 }
+  ];
+  const origFetch = globalThis.fetch;
+
+  const row = new MockElement("", "TR");
+  row.setAttribute("data-fac-id", "FAC-1");
+  const nameInput = new MockElement("", "INPUT");
+  nameInput.value = "Updated";
+  const latInput = new MockElement("", "INPUT");
+  latInput.value = "34.1";
+  const lonInput = new MockElement("", "INPUT");
+  lonInput.value = "-81.1";
+  row._childSelectors.set(".fac-grid-name", nameInput);
+  row._childSelectors.set(".fac-grid-lat", latInput);
+  row._childSelectors.set(".fac-grid-lon", lonInput);
+
+  const cb1 = new MockElement("", "INPUT");
+  cb1.setAttribute("data-fac-id", "FAC-1");
+  customQuerySelectorAll = (sel) => {
+    if (sel === "#facilities-table-body tr[data-fac-id]") return [row];
+    if (sel === "#facilities-table-body .fac-select-cb:checked") return [cb1];
+    return [];
+  };
+
+  const toggleBtn = domElements.get("btn-toggle-facility-grid");
+  toggleBtn.innerHTML = "<svg></svg><span>Save Grid</span>";
+  const cancelBtn = domElements.get("btn-cancel-facility-grid");
+  const delSelBtn = domElements.get("btn-delete-selected-facilities");
+  delSelBtn.innerHTML = '<svg></svg><span>Delete Selected (<span id="selected-facilities-count">1</span>)</span>';
+
+  let fetchCalls = 0;
+  let resolveFetch = null;
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    return new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+  };
+
+  try {
+    const g1 = saveFacilityGridChanges();
+    const g2 = saveFacilityGridChanges();
+    assert.equal(fetchCalls, 1, "Duplicate saveFacilityGridChanges must be blocked");
+    assert.equal(toggleBtn.disabled, true);
+    assert.equal(toggleBtn.getAttribute("aria-busy"), "true");
+    assert.equal(toggleBtn.textContent, "Saving...");
+    assert.equal(cancelBtn.disabled, true);
+
+    resolveFetch(new Response("Upstream error", { status: 500 }));
+    await Promise.all([g1, g2]);
+
+    assert.equal(toggleBtn.disabled, false);
+    assert.equal(toggleBtn.getAttribute("aria-busy"), null);
+    assert.ok(toggleBtn.innerHTML.includes("Save Grid"), "Grid save button markup must restore on error");
+    assert.equal(cancelBtn.disabled, false);
+
+    // deleteSelectedFacilities
+    const d1 = deleteSelectedFacilities();
+    const d2 = deleteSelectedFacilities();
+    confirmActiveDialog();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(fetchCalls, 2, "Duplicate deleteSelectedFacilities must be blocked");
+    assert.equal(delSelBtn.disabled, true);
+    assert.equal(delSelBtn.getAttribute("aria-busy"), "true");
+    assert.equal(delSelBtn.textContent, "Deleting...");
+
+    resolveFetch(new Response("Delete failed", { status: 500 }));
+    await Promise.all([d1, d2]);
+
+    assert.equal(delSelBtn.disabled, false);
+    assert.equal(delSelBtn.getAttribute("aria-busy"), null);
+    assert.ok(
+      delSelBtn.innerHTML.includes("selected-facilities-count"),
+      "Delete selected button markup must restore on error"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("deleteFacility encodes special-character IDs, disables trigger button, and respects btn.disabled in delegation", async () => {
+  resetDom();
+  state.authToken = "tok-del-special";
+  const origFetch = globalThis.fetch;
+
+  const tbody = domElements.get("facilities-table-body");
+  const delBtn = new MockElement("", "BUTTON");
+  delBtn.dataset = { action: "delete-facility", facId: "FAC/100 #1" };
+  delBtn.innerHTML = "<svg></svg><span>Delete</span>";
+  delBtn.closest = (sel) => (sel === "[data-action]" ? delBtn : null);
+  tbody.appendChild(delBtn);
+
+  bindFacilitiesTableDelegation(tbody);
+
+  let capturedUrl = "";
+  let fetchCount = 0;
+  let resolveFetch = null;
+  globalThis.fetch = async (url) => {
+    fetchCount++;
+    capturedUrl = String(url);
+    return new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+  };
+
+  try {
+    // Clicking disabled button must be ignored by delegation
+    delBtn.disabled = true;
+    tbody.dispatchEvent("click", { target: delBtn });
+    assert.equal(domElements.get("modal-shared-dialog").style.display, "");
+
+    // Re-enable and click via delegation
+    delBtn.disabled = false;
+    tbody.dispatchEvent("click", { target: delBtn });
+    confirmActiveDialog();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(fetchCount, 1);
+    assert.ok(
+      capturedUrl.endsWith("/api/facilities/FAC%2F100%20%231"),
+      `Expected URL-encoded facility ID, got: ${capturedUrl}`
+    );
+    assert.equal(delBtn.disabled, true);
+    assert.equal(delBtn.getAttribute("aria-busy"), "true");
+    assert.equal(delBtn.textContent, "Deleting...");
+
+    // Second click while busy must be ignored
+    tbody.dispatchEvent("click", { target: delBtn });
+    assert.equal(fetchCount, 1);
+
+    resolveFetch(new Response(JSON.stringify({ message: "Delete failed" }), { status: 500 }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(delBtn.disabled, false, "Delete button must restore after error");
+    assert.equal(delBtn.getAttribute("aria-busy"), null);
+    assert.ok(delBtn.innerHTML.includes("<span>Delete</span>"));
   } finally {
     globalThis.fetch = origFetch;
   }

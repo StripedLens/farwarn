@@ -182,6 +182,7 @@ export function openModal(idOrEl, options = {}) {
     closeOnEscape: options.closeOnEscape !== undefined ? Boolean(options.closeOnEscape) : true,
     closeOnBackdrop: options.closeOnBackdrop !== undefined ? Boolean(options.closeOnBackdrop) : true,
     onClose: typeof options.onClose === "function" ? options.onClose : null,
+    onDismiss: typeof options.onDismiss === "function" ? options.onDismiss : null,
     alwaysOnTop: Boolean(options.alwaysOnTop)
   };
 
@@ -208,6 +209,7 @@ export function updateModalOptions(idOrEl, partialOptions = {}) {
     closeOnEscape: true,
     closeOnBackdrop: true,
     onClose: null,
+    onDismiss: null,
     alwaysOnTop: false
   };
   modalRegistry.set(el.id, { ...existing, ...partialOptions });
@@ -316,6 +318,19 @@ function canDismissModal(el, trigger) {
   return true;
 }
 
+function dismissModal(el, trigger) {
+  const config = el?.id ? modalRegistry.get(el.id) : null;
+  if (config && typeof config.onDismiss === "function") {
+    try {
+      const result = config.onDismiss(el, trigger);
+      if (result === false) return false;
+    } catch (err) {
+      console.warn("Modal onDismiss callback error:", err);
+    }
+  }
+  return closeModal(el);
+}
+
 export function initModalController() {
   if (globalListenersBound || typeof window === "undefined" || typeof document === "undefined") return;
   globalListenersBound = true;
@@ -328,7 +343,7 @@ export function initModalController() {
         const topModal = findTopmostVisibleModal();
         if (topModal && topModal !== target) return;
         if (!canDismissModal(target, "backdrop")) return;
-        closeModal(target);
+        dismissModal(target, "backdrop");
       }
     });
   }
@@ -341,7 +356,7 @@ export function initModalController() {
     if (e.key === "Escape") {
       if (!canDismissModal(topModal, "escape")) return;
       e.preventDefault();
-      closeModal(topModal);
+      dismissModal(topModal, "escape");
       return;
     }
 
