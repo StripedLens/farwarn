@@ -10,6 +10,7 @@ import { parseEnvContent, loadEnvFile } from "../../scripts/env-utils.mjs";
 import { parseArgs, buildNodeTestArgs } from "../../scripts/run-tests.mjs";
 import {
   evaluateRulesetDrift,
+  fetchLiveRulesets,
   formatRulesetDriftSummary,
   runBiomeChecks,
   validateRulesetTemplates
@@ -1776,8 +1777,13 @@ test("ruleset-drift-check.yml: enforces read-only permissions, SHA-pinned action
     assert.match(actionRef, /@[0-9a-f]{40}$/, `Action "${actionRef}" must be pinned to a full 40-char commit SHA`);
   }
 
+  assert.match(workflow, /timeout-minutes:\s*5/);
   assert.match(workflow, /node scripts\/verify\.mjs --validate-rulesets/);
-  assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift --warn-only/);
+  assert.doesNotMatch(
+    workflow,
+    /--warn-only/,
+    "ruleset-drift-check.yml must not mask pull_request drift with --warn-only"
+  );
   assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift\s*$/m);
 });
 
@@ -1848,17 +1854,135 @@ test("validateRulesetTemplates: rejects malformed JSON, missing required fields,
   }
 });
 
-test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and report remediation when drifted", () => {
+test("fetchLiveRulesets: fetches per-ruleset details for matched templates and surfaces HTTP 403 errors", async () => {
+  const { templates } = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
+  const requestedUrls = [];
+  const authHeaders = [];
+
+  const mockFetch = async (url, init) => {
+    requestedUrls.push(url);
+    authHeaders.push(init?.headers?.Authorization || "");
+    if (url.endsWith("/repos/StripedLens/farwarn/rulesets?per_page=100")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => [
+          { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
+          { id: 99999999, name: "Unrelated Custom Ruleset", enforcement: "active" }
+        ]
+      };
+    }
+    if (url.endsWith("/repos/StripedLens/farwarn/rulesets/30581897")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          id: 30581897,
+          node_id: "RRS_lACg123",
+          name: "Block stitch/pr-assets branch creation and pushes",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
+          rules: [{ type: "update" }, { type: "creation" }]
+        })
+      };
+    }
+    return {
+      ok: false,
+      status: 404,
+      headers: new Headers(),
+      json: async () => ({ message: "Not Found" })
+    };
+  };
+
+  const results = await fetchLiveRulesets({
+    repo: "StripedLens/farwarn",
+    apiUrl: "https://api.github.test",
+    token: "readonly-token",
+    fetchImpl: mockFetch,
+    templates
+  });
+
+  assert.deepEqual(requestedUrls, [
+    "https://api.github.test/repos/StripedLens/farwarn/rulesets?per_page=100",
+    "https://api.github.test/repos/StripedLens/farwarn/rulesets/30581897"
+  ]);
+  assert.deepEqual(authHeaders, ["Bearer readonly-token", "Bearer readonly-token"]);
+  assert.equal(results.length, 2);
+  assert.equal(results[0].target, "branch");
+  assert.ok(Array.isArray(results[0].rules));
+  assert.equal(results[1].name, "Unrelated Custom Ruleset");
+
+  await assert.rejects(
+    () =>
+      fetchLiveRulesets({
+        repo: "StripedLens/farwarn",
+        apiUrl: "https://api.github.test",
+        token: "readonly-token",
+        fetchImpl: async () => ({
+          ok: false,
+          status: 403,
+          headers: new Headers(),
+          json: async () => ({
+            message: "Upgrade to GitHub Pro or make this repository public to enable this feature."
+          })
+        }),
+        templates
+      }),
+    /HTTP 403: Upgrade to GitHub Pro/
+  );
+});
+
+test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and matching, and report configuration drift", () => {
   const { templates } = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
 
   const allActive = evaluateRulesetDrift(templates, [
-    { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
-    { id: 30581999, name: "Block commits adding files under pr-assets/", enforcement: "active" }
+    {
+      id: 30581897,
+      node_id: "RRS_1",
+      created_at: "2026-01-01T00:00:00Z",
+      _links: { self: { href: "https://api.github.com/repos/StripedLens/farwarn/rulesets/30581897" } },
+      name: "Block stitch/pr-assets branch creation and pushes",
+      target: "branch",
+      enforcement: "active",
+      conditions: {
+        ref_name: {
+          include: ["refs/heads/stitch/pr-assets"],
+          exclude: []
+        }
+      },
+      rules: [{ type: "update" }, { type: "creation" }]
+    },
+    {
+      id: 30581999,
+      node_id: "RRS_2",
+      name: "Block commits adding files under pr-assets/",
+      target: "branch",
+      enforcement: "active",
+      conditions: {
+        ref_name: {
+          include: ["~ALL"],
+          exclude: []
+        }
+      },
+      rules: [
+        {
+          type: "file_path_restriction",
+          parameters: {
+            restricted_file_paths: ["pr-assets"],
+            extra_server_managed_flag: true
+          }
+        }
+      ]
+    }
   ]);
   assert.equal(allActive.ok, true);
   assert.equal(allActive.activeCount, 2);
   assert.equal(allActive.missingCount, 0);
   assert.equal(allActive.inactiveCount, 0);
+  assert.equal(allActive.driftedCount, 0);
   const passingSummary = formatRulesetDriftSummary({
     repo: "StripedLens/farwarn",
     templates,
@@ -1867,41 +1991,156 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
   assert.match(passingSummary, /Passed \(2\/2 checked-in rulesets active\)/);
   assert.doesNotMatch(passingSummary, /Maintainer Remediation/);
 
-  const drifted = evaluateRulesetDrift(templates, [
-    { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "disabled" }
+  const missingAndInactive = evaluateRulesetDrift(templates, [
+    {
+      id: 30581897,
+      name: "Block stitch/pr-assets branch creation and pushes",
+      target: "branch",
+      enforcement: "disabled",
+      conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
+      rules: [{ type: "creation" }, { type: "update" }]
+    }
   ]);
-  assert.equal(drifted.ok, false);
-  assert.equal(drifted.activeCount, 0);
-  assert.equal(drifted.missingCount, 1);
-  assert.equal(drifted.inactiveCount, 1);
+  assert.equal(missingAndInactive.ok, false);
+  assert.equal(missingAndInactive.activeCount, 0);
+  assert.equal(missingAndInactive.missingCount, 1);
+  assert.equal(missingAndInactive.inactiveCount, 1);
+  assert.equal(missingAndInactive.driftedCount, 0);
 
-  const driftedSummary = formatRulesetDriftSummary({
+  const missingAndInactiveSummary = formatRulesetDriftSummary({
     repo: "StripedLens/farwarn",
     templates,
-    evaluation: drifted
+    evaluation: missingAndInactive
   });
-  assert.match(driftedSummary, /Drift detected \(1 missing, 1 inactive\)/);
+  assert.match(missingAndInactiveSummary, /Drift detected \(1 missing, 1 inactive, 0 drifted\)/);
   assert.match(
-    driftedSummary,
+    missingAndInactiveSummary,
     /gh api --method POST repos\/StripedLens\/farwarn\/rulesets --input \.github\/rulesets\/block-pr-assets-paths\.json/
   );
   assert.match(
-    driftedSummary,
+    missingAndInactiveSummary,
     /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581897 --input \.github\/rulesets\/block-pr-assets\.json/
+  );
+
+  const configDrifted = evaluateRulesetDrift(templates, [
+    {
+      id: 30581897,
+      name: "Block stitch/pr-assets branch creation and pushes",
+      target: "tag",
+      enforcement: "active",
+      conditions: { ref_name: { include: ["refs/heads/other"], exclude: ["refs/heads/main"] } },
+      rules: [{ type: "creation" }]
+    },
+    {
+      id: 30581999,
+      name: "Block commits adding files under pr-assets/",
+      target: "branch",
+      enforcement: "active",
+      conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
+      rules: [
+        {
+          type: "file_path_restriction",
+          parameters: { restricted_file_paths: ["different-dir"] }
+        }
+      ]
+    }
+  ]);
+  assert.equal(configDrifted.ok, false);
+  assert.equal(configDrifted.activeCount, 0);
+  assert.equal(configDrifted.missingCount, 0);
+  assert.equal(configDrifted.inactiveCount, 0);
+  assert.equal(configDrifted.driftedCount, 2);
+  const branchRow = configDrifted.results.find((r) => r.file === ".github/rulesets/block-pr-assets.json");
+  const pathRow = configDrifted.results.find((r) => r.file === ".github/rulesets/block-pr-assets-paths.json");
+  assert.equal(branchRow.status, "drifted");
+  assert.deepEqual(branchRow.driftedFields, ["target", "conditions.ref_name", "rules"]);
+  assert.equal(pathRow.status, "drifted");
+  assert.deepEqual(pathRow.driftedFields, ["rules"]);
+
+  const configDriftedSummary = formatRulesetDriftSummary({
+    repo: "StripedLens/farwarn",
+    templates,
+    evaluation: configDrifted
+  });
+  assert.match(configDriftedSummary, /Drift detected \(0 missing, 0 inactive, 2 drifted\)/);
+  assert.match(configDriftedSummary, /DRIFTED \(target, conditions\.ref_name, rules\)/);
+  assert.match(configDriftedSummary, /DRIFTED \(rules\)/);
+  assert.match(
+    configDriftedSummary,
+    /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581897 --input \.github\/rulesets\/block-pr-assets\.json/
+  );
+  assert.match(
+    configDriftedSummary,
+    /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581999 --input \.github\/rulesets\/block-pr-assets-paths\.json/
   );
 });
 
-test("verify.mjs --check-ruleset-drift: fails strictly by default and warns without failing under --warn-only", async () => {
+test("verify.mjs --check-ruleset-drift: verifies detail fetches, strict exit codes, --warn-only, and API errors", async () => {
+  let scenario = "missing";
+
   const server = http.createServer((req, res) => {
-    if (req.url?.startsWith("/repos/StripedLens/farwarn/rulesets")) {
+    if (scenario === "forbidden") {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ message: "Upgrade to GitHub Pro or make this repository public" }));
+      return;
+    }
+
+    if (req.url === "/repos/StripedLens/farwarn/rulesets?per_page=100") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (scenario === "missing") {
+        res.end(
+          JSON.stringify([
+            { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" }
+          ])
+        );
+      } else {
+        res.end(
+          JSON.stringify([
+            { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
+            { id: 30581999, name: "Block commits adding files under pr-assets/", enforcement: "active" }
+          ])
+        );
+      }
+      return;
+    }
+
+    if (req.url === "/repos/StripedLens/farwarn/rulesets/30581897") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
-        JSON.stringify([
-          { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" }
-        ])
+        JSON.stringify({
+          id: 30581897,
+          name: "Block stitch/pr-assets branch creation and pushes",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
+          rules: [{ type: "update" }, { type: "creation" }]
+        })
       );
       return;
     }
+
+    if (req.url === "/repos/StripedLens/farwarn/rulesets/30581999") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          id: 30581999,
+          name: "Block commits adding files under pr-assets/",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
+          rules: [
+            {
+              type: "file_path_restriction",
+              parameters: {
+                restricted_file_paths: scenario === "drifted" ? ["other-path"] : ["pr-assets"]
+              }
+            }
+          ]
+        })
+      );
+      return;
+    }
+
     res.writeHead(404);
     res.end();
   });
@@ -1936,14 +2175,37 @@ test("verify.mjs --check-ruleset-drift: fails strictly by default and warns with
     });
 
   try {
-    const strictResult = await runAsync(["--check-ruleset-drift"]);
-    assert.equal(strictResult.status, 1);
-    assert.match(strictResult.stderr, /::error::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
+    scenario = "missing";
+    const strictMissing = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(strictMissing.status, 1);
+    assert.match(strictMissing.stderr, /::error::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
 
-    const warnOnlyResult = await runAsync(["--check-ruleset-drift", "--warn-only"]);
-    assert.equal(warnOnlyResult.status, 0);
-    assert.match(warnOnlyResult.stderr, /::warning::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
-    assert.match(warnOnlyResult.stdout, /Drift detected \(1 missing, 0 inactive\)/);
+    const warnOnlyMissing = await runAsync(["--check-ruleset-drift", "--warn-only"]);
+    assert.equal(warnOnlyMissing.status, 0);
+    assert.match(
+      warnOnlyMissing.stderr,
+      /::warning::Checked-in ruleset "Block commits adding files under pr-assets\/"/
+    );
+    assert.match(warnOnlyMissing.stdout, /Drift detected \(1 missing, 0 inactive, 0 drifted\)/);
+
+    scenario = "drifted";
+    const strictDrifted = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(strictDrifted.status, 1);
+    assert.match(strictDrifted.stdout, /Drift detected \(0 missing, 0 inactive, 1 drifted\)/);
+    assert.match(
+      strictDrifted.stderr,
+      /::error::Checked-in ruleset "Block commits adding files under pr-assets\/".*drifted live configuration \(rules\).*gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581999 --input \.github\/rulesets\/block-pr-assets-paths\.json/
+    );
+
+    scenario = "active";
+    const activeResult = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(activeResult.status, 0, `${activeResult.stdout}\n${activeResult.stderr}`);
+    assert.match(activeResult.stdout, /Passed \(2\/2 checked-in rulesets active\)/);
+
+    scenario = "forbidden";
+    const forbiddenResult = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(forbiddenResult.status, 1);
+    assert.match(forbiddenResult.stderr, /HTTP 403/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
