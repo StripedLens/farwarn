@@ -115,6 +115,17 @@ void main() {
           MissionControlTheme.urgencyOffSoft, AppThemeTokens.urgencySubtleSoft);
       expect(MissionControlTheme.onUrgencyOffSoft, AppThemeTokens.textMuted);
 
+      expect(MissionControlTheme.tierColor(AlertTierKey.critical),
+          AppThemeTokens.alertRed);
+      expect(MissionControlTheme.tierColor(AlertTierKey.urgent),
+          AppThemeTokens.urgencyHigh);
+      expect(MissionControlTheme.tierColor(AlertTierKey.standard),
+          AppThemeTokens.alertYellow);
+      expect(MissionControlTheme.tierColor(AlertTierKey.subtle),
+          AppThemeTokens.urgencySubtle);
+      expect(MissionControlTheme.tierColor(AlertTierKey.off),
+          AppThemeTokens.urgencyOff);
+
       expect(MissionControlTheme.tierSoftBg(AlertTierKey.critical),
           MissionControlTheme.urgencyExtremeSoft);
       expect(MissionControlTheme.tierSoftFg(AlertTierKey.critical),

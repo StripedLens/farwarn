@@ -1906,3 +1906,103 @@ test("web/index.html omits stale email backup form and clarifies exclusive Users
   assert.ok(indexHtml.includes('id="export-status-label"'));
   assert.ok(indexHtml.includes("Managed exclusively here in Users and linked from Settings &rarr; Feed Endpoints."));
 });
+
+test("renderFeedsScreen emits .s4-status-pill.error on runtime failures and design tokens are enforced in CSS/HTML", () => {
+  const feedsHtml = renderFeedsScreen({
+    systemFeeds: {
+      feeds: { nws: { enabled: true }, airnow: { enabled: true } }
+    },
+    catalog: SAMPLE_CATALOG,
+    liveFeedStatus: {
+      nws: { ok: false, error: "503 Upstream", unreachableMins: 6 }
+    }
+  });
+
+  assert.ok(feedsHtml.includes('class="s4-status-pill error"'));
+  assert.equal(feedsHtml.includes('class="s4-status-pill err"'), false);
+
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const css = fs.readFileSync(path.resolve(testDir, "..", "style.css"), "utf-8");
+  const indexHtml = fs.readFileSync(path.resolve(testDir, "..", "index.html"), "utf-8");
+
+  // .s4-mobile-switcher uses dynamic columns rather than hardcoded 4 columns
+  const mobileSwitcherBlock = css.match(/\.s4-mobile-switcher\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(mobileSwitcherBlock.includes("grid-auto-flow: column"));
+  assert.equal(mobileSwitcherBlock.includes("repeat(4, 1fr)"), false);
+
+  // .s4-help-trigger and .s4-test-strip-action use --control-min-touch-target
+  const helpTriggerBlock = css.match(/\.s4-help-trigger\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(helpTriggerBlock.includes("var(--control-min-touch-target)"));
+  const stripActionBlock = css.match(/\.s4-test-strip-action\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(stripActionBlock.includes("var(--control-min-touch-target)"));
+
+  // #modal-export-settings uses CSS classes without raw inline hex/rgba colors or sub-12px fonts
+  const exportModalMatch = indexHtml.match(/<div id="modal-export-settings"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
+  assert.ok(exportModalMatch, "Expected #modal-export-settings markup");
+  const exportModalHtml = exportModalMatch[0];
+  assert.equal(exportModalHtml.includes("rgba("), false);
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(exportModalHtml), false);
+  assert.ok(exportModalHtml.includes('class="export-settings-action-box"'));
+});
+
+test("non-admin 4-screen settings renders 2-tab .s4-mobile-switcher with data-tab-count=2", async () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevFetch = globalThis.fetch;
+  const prevLocalStorage = globalThis.localStorage;
+  const prevUser = state.currentUser;
+
+  try {
+    const rootEl = {
+      innerHTML: "",
+      dataset: {},
+      addEventListener() {},
+      contains: () => true,
+      querySelector: () => null
+    };
+    state.currentUser = { uid: "viewer-1", email: "viewer@example.com", role: "viewer" };
+    globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+    globalThis.window = {
+      location: { search: "", pathname: "/", origin: "http://localhost" },
+      history: { replaceState() {} },
+      addEventListener() {}
+    };
+    globalThis.document = {
+      getElementById: (id) => (id === "settings-4screen-root" ? rootEl : null),
+      addEventListener() {}
+    };
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith("/api/me/alerts")) {
+        return new Response(
+          JSON.stringify({
+            alerts: { quietHours: {}, allClear: {}, mobileAlertProfile: {} },
+            catalog: SAMPLE_CATALOG,
+            soundCatalog: []
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (u.endsWith("/api/me/contacts")) {
+        return new Response(JSON.stringify({ contacts: {}, dispatcherAvailability: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+
+    await load4ScreenSettings();
+
+    assert.ok(rootEl.innerHTML.includes('class="s4-mobile-switcher"'));
+    assert.ok(rootEl.innerHTML.includes('data-tab-count="2"'));
+    const tabMatches = rootEl.innerHTML.match(/class="s4-mobile-seg\b/g) || [];
+    assert.equal(tabMatches.length, 2);
+  } finally {
+    state.currentUser = prevUser;
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    globalThis.fetch = prevFetch;
+    globalThis.localStorage = prevLocalStorage;
+  }
+});

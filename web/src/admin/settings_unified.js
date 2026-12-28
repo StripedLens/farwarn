@@ -592,7 +592,7 @@ export function render4ScreenSettings() {
         </div>
       </header>
 
-      <div class="s4-mobile-switcher" role="tablist" aria-label="Settings sections">
+      <div class="s4-mobile-switcher" role="tablist" aria-label="Settings sections" data-tab-count="${allNavItems.length}">
         ${allNavItems
           .map(
             (item) => `

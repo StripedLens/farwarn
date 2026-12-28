@@ -130,10 +130,10 @@ void main() {
         () {
       const expected = {
         AlertTierKey.critical: MissionControlTheme.alertRed,
-        AlertTierKey.urgent: MissionControlTheme.alertOrange,
+        AlertTierKey.urgent: MissionControlTheme.urgencyHigh,
         AlertTierKey.standard: MissionControlTheme.alertYellow,
-        AlertTierKey.subtle: MissionControlTheme.textDim,
-        AlertTierKey.off: Color(0xFF475569),
+        AlertTierKey.subtle: MissionControlTheme.urgencySubtle,
+        AlertTierKey.off: MissionControlTheme.urgencyOff,
       };
       expect(expected.keys.toSet(), AlertTierKey.values.toSet());
       for (final entry in expected.entries) {
@@ -169,7 +169,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('STANDARD TIER'), 300,
           scrollable: find.byType(Scrollable).first);
       expect(find.text('STANDARD TIER'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('SUBTLE TIER'), 300,
+      await tester.scrollUntilVisible(find.text('SUBTLE TIER'), 80,
           scrollable: find.byType(Scrollable).first);
       expect(find.text('SUBTLE TIER'), findsOneWidget);
     });

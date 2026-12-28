@@ -552,7 +552,7 @@ class StitchHelpButton extends StatelessWidget {
       child: Tooltip(
         message: tooltipText,
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusPill),
           onTap: () => showGuideSheet(
             context: context,
             title: title,
@@ -560,12 +560,15 @@ class StitchHelpButton extends StatelessWidget {
             helpText: helpText,
             badgeLabel: badgeLabel,
           ),
-          child: const Padding(
-            padding: EdgeInsets.all(2),
-            child: Icon(
-              Icons.info_outline,
-              size: 16,
-              color: MissionControlTheme.textSecondary,
+          child: const SizedBox(
+            width: AppThemeTokens.minTouchTarget,
+            height: AppThemeTokens.minTouchTarget,
+            child: Center(
+              child: Icon(
+                Icons.info_outline,
+                size: 16,
+                color: MissionControlTheme.textSecondary,
+              ),
             ),
           ),
         ),
@@ -710,9 +713,13 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
             TextButton(
               style: TextButton.styleFrom(
                 foregroundColor: fg,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: const Size(
+                  AppThemeTokens.minTouchTarget,
+                  AppThemeTokens.minTouchTarget,
+                ),
+                tapTargetSize: MaterialTapTargetSize.padded,
               ),
               onPressed: onConfigure,
               child: Text(

@@ -462,6 +462,8 @@ void main() {
           TextInputType.url);
       expect(tester.widget<TextField>(tokenFieldFinder).obscureText, isTrue);
 
+      await tester.ensureVisible(find.byTooltip('Show token'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Show token'));
       await tester.pump();
       expect(tester.widget<TextField>(tokenFieldFinder).obscureText, isFalse);
