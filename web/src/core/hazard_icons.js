@@ -43,25 +43,6 @@ const FEED_ICON_NAMES = Object.freeze({
 
 export const feedIconName = (feedId) => FEED_ICON_NAMES[feedId] || "alert";
 
-const FEED_SECTIONS = Object.freeze([
-  { label: "Weather", feedIds: ["nws", "spc", "wpc", "nhc"] },
-  { label: "Earth, water & fire", feedIds: ["usgs", "tsunami", "nifc"] },
-  { label: "Air & space", feedIds: ["airnow", "space"] },
-  { label: "Public safety & news", feedIds: ["ipaws", "gdelt"] }
-]);
-
-/** Splits feeds under the Settings headings. Feeds no heading names go last, under "Other sources". */
-export function groupFeedsBySection(feeds) {
-  const byId = new Map((feeds || []).map((feed) => [feed.id, feed]));
-  const sections = FEED_SECTIONS.map(({ label, feedIds }) => {
-    const members = feedIds.map((id) => byId.get(id)).filter(Boolean);
-    for (const { id } of members) byId.delete(id);
-    return { label, feeds: members };
-  });
-  sections.push({ label: "Other sources", feeds: [...byId.values()] });
-  return sections.filter((section) => section.feeds.length > 0);
-}
-
 const CATEGORY_ICON_NAMES = Object.freeze({
   nws_severe: "storm",
   nws_tropical: "hurricane",
@@ -75,6 +56,19 @@ export const categoryIconName = (category, feedId) => CATEGORY_ICON_NAMES[catego
 
 // Only the categories that mix different hazards are split further
 const CATEGORY_HAZARDS = Object.freeze({
+  nws_tropical: [
+    { label: "Hurricane", icon: "hurricane", events: ["Hurricane Warning", "Hurricane Watch"] },
+    { label: "Tropical storm", icon: "storm", events: ["Tropical Storm Warning", "Tropical Storm Watch"] },
+    { label: "Storm surge", icon: "waves", events: ["Storm Surge Warning"] }
+  ],
+  nws_flood: [
+    {
+      label: "Flash flood",
+      icon: "flood",
+      events: ["Flash Flood Emergency", "Flash Flood Warning", "Flash Flood Watch"]
+    },
+    { label: "River & area flooding", icon: "waves", events: ["Flood Warning", "Flood Advisory"] }
+  ],
   nws_severe: [
     { label: "Tornado", icon: "tornado", events: ["Tornado Emergency", "Tornado Warning", "Tornado Watch"] },
     {
@@ -105,13 +99,13 @@ const CATEGORY_HAZARDS = Object.freeze({
 
 /**
  * Splits a category's alerts by hazard: [{ label, icon, events }].
- * A category about one hazard comes back as a single group with no label.
+ * A category about one hazard comes back as a single group named after the category.
  * An alert the split does not name yet lands in "Other".
  */
 export function groupCategoryEvents(category, feedId) {
   const events = category.events || [];
   const hazards = CATEGORY_HAZARDS[category.id];
-  if (!hazards) return [{ label: "", icon: categoryIconName(category, feedId), events }];
+  if (!hazards) return [{ label: category.label, icon: categoryIconName(category, feedId), events }];
   const remaining = new Set(events);
   const groups = hazards.map(({ label, icon, events: names }) => {
     const members = events.filter((ev) => names.includes(String(ev.key).replace(/^nws:/, "")));

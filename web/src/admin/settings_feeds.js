@@ -3,7 +3,7 @@
 // Map-only layers (rivers, ndbc, tides, iem, flights, thermalHotspots) are excluded by design.
 
 import { escapeHtml } from "../core/utils.js";
-import { feedIconName, groupFeedsBySection, hazardIcon } from "../core/hazard_icons.js";
+import { feedIconName, hazardIcon } from "../core/hazard_icons.js";
 import { feedHelpDetails, renderHelpTrigger, renderSubPages } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
 
@@ -165,16 +165,7 @@ export function renderFeedsScreen({
     `;
   };
 
-  const rowsHtml = groupFeedsBySection(catalog)
-    .map(
-      (section) => `
-        <section class="s4-feed-section">
-          <h4 class="s4-feed-section-title">${escapeHtml(section.label)}</h4>
-          ${section.feeds.map(renderFeed).join("")}
-        </section>
-      `
-    )
-    .join("");
+  const rowsHtml = (catalog || []).map(renderFeed).join("");
 
   const feedsPage = `
       <div class="s4-card">

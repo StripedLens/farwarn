@@ -9,6 +9,9 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 in `server/tests/` and 28 in `web/tests/`), and 19 Flutter test files.
 
+### Changed
+- Settings lists the alert endpoints at the top level again. Each opens to its sub-categories, then hazards, then single alerts with their levels. Tropical and flood alerts are now split by hazard too.
+
 ## [v2.126] - 2026-12-27
 
 ### Added
