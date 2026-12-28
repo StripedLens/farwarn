@@ -103,9 +103,13 @@ flutter test
 
 ### 3. Docker Image Build
 
+For local builds, run:
+
 ```bash
 docker build -t nws-mission-control-alerts:ci .
 ```
+
+In CI, the `docker-build` job in `.github/workflows/ci.yml` builds the same `nws-mission-control-alerts:ci` image using Docker Buildx with GitHub Actions layer caching (`cache-from: type=gha`, exporting `cache-to: type=gha,mode=max` on pushes to `main`).
 
 ### Guidelines
 
