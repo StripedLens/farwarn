@@ -1774,10 +1774,11 @@
         g.appendChild(title);
         g.appendChild(sub);
 
-        // Clear, non-overlapping User-Controlled indicator badge (👤 USER)
+        // Clear, non-overlapping User-Controlled indicator badge (monochrome SVG user icon + USER)
         if (n.isUserControlled) {
           const badgeG = document.createElementNS("http://www.w3.org/2000/svg", "g");
           badgeG.setAttribute("class", "node-user-badge");
+          badgeG.setAttribute("color", "#38bdf8");
           badgeG.setAttribute("transform", `translate(${NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD}, 9)`);
 
           const bRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
@@ -1785,19 +1786,43 @@
           bRect.setAttribute("height", BADGE_HEIGHT);
           bRect.setAttribute("rx", 4);
           bRect.setAttribute("fill", "rgba(56, 189, 248, 0.15)");
-          bRect.setAttribute("stroke", "#38bdf8");
+          bRect.setAttribute("stroke", "currentColor");
           bRect.setAttribute("stroke-width", "1");
 
+          const bIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          bIcon.setAttribute("class", "ui-icon");
+          bIcon.setAttribute("x", "8");
+          bIcon.setAttribute("y", "4");
+          bIcon.setAttribute("width", "12");
+          bIcon.setAttribute("height", "12");
+          bIcon.setAttribute("viewBox", "0 0 24 24");
+          bIcon.setAttribute("fill", "none");
+          bIcon.setAttribute("stroke", "currentColor");
+          bIcon.setAttribute("stroke-width", "2");
+          bIcon.setAttribute("stroke-linecap", "round");
+          bIcon.setAttribute("stroke-linejoin", "round");
+          bIcon.setAttribute("aria-hidden", "true");
+
+          const bIconBody = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          bIconBody.setAttribute("d", "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2");
+          const bIconHead = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          bIconHead.setAttribute("cx", "12");
+          bIconHead.setAttribute("cy", "7");
+          bIconHead.setAttribute("r", "4");
+          bIcon.appendChild(bIconBody);
+          bIcon.appendChild(bIconHead);
+
           const bText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-          bText.setAttribute("x", BADGE_WIDTH / 2);
-          bText.setAttribute("y", 14);
-          bText.setAttribute("text-anchor", "middle");
-          bText.setAttribute("fill", "#38bdf8");
-          bText.setAttribute("font-size", "12px");
+          bText.setAttribute("x", "24");
+          bText.setAttribute("y", "14");
+          bText.setAttribute("text-anchor", "start");
+          bText.setAttribute("fill", "currentColor");
+          bText.setAttribute("font-size", "11px");
           bText.setAttribute("font-weight", "700");
-          bText.textContent = "👤 USER";
+          bText.textContent = "USER";
 
           badgeG.appendChild(bRect);
+          badgeG.appendChild(bIcon);
           badgeG.appendChild(bText);
           g.appendChild(badgeG);
         }

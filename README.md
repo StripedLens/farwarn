@@ -68,7 +68,7 @@ Configure via `REGION_ALERTS_API_URL` and `REGION_ALERTS_API_KEY` (or `ADMIN_API
 
 ## 🔧 Frontend Bundling, Scripts & Tooling
 
-The Web Command Center is authored as **42 modular ES modules** under [`web/src/`](web/src/) (see [`web/README.md`](web/README.md) and the [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md)) and compiled via **esbuild**:
+The Web Command Center is authored as **43 modular ES modules** under [`web/src/`](web/src/) (see [`web/README.md`](web/README.md) and the [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md)) and compiled via **esbuild**:
 1. [`scripts/build-ui.mjs`](scripts/build-ui.mjs) bundles and minifies (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`, ES2022) into generated `web/app.js` plus 13 lazy JavaScript chunks under `web/assets/` (with a top-of-file do-not-edit banner — **do not edit `web/app.js` or `web/assets/` directly**). Sourcemaps are opt-in via `DEBUG_SOURCEMAPS=1|true|yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled.
 2. [`scripts/sync-ui.mjs`](scripts/sync-ui.mjs) (`npm run build:ui`) runs `build-ui.mjs`, minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, minified `web/style.css`, `web/app.js`, all 13 generated `web/assets/` chunks, and [`docs/pipeline_explorer.html`](docs/pipeline_explorer.html) (served live at `/pipeline`) into generated [`server/src/ui.js`](server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`).
 3. [`version.json`](version.json) tracks the deployment version (incremented by `scripts/bump-version.mjs`), and Windows operators can use [`setup.bat`](setup.bat), [`start.bat`](start.bat), and [`deploy.bat`](deploy.bat).
@@ -121,8 +121,8 @@ The Web Command Center is authored as **42 modular ES modules** under [`web/src/
 │   ├── tests/                  # Native node:test suites (14 files: server, csp-connect-src, jwt, doc-sync, audit-scripts, verify-scripts, backup-scripts, mcp-contract, web-auth-polling, standalone-config, notification-history, lifecycle, settings_4screen_live_tests, tornado-warning-normalization)
 │   └── wrangler.example.toml   # Cloudflare Worker template (bootstrapped to gitignored wrangler.toml)
 ├── web/                        # Web Command Center (see web/README.md)
-│   ├── src/                    # 42 client ES modules (admin, alerts, auth, core, map, radar, constants.js, main.js)
-│   ├── tests/                  # 29 Node-native frontend test suites (admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, contrast_regression, delegated_handlers_xss, design_tokens, facilities_api, facilities_grid_perf, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, settings_4screen, viewport_alerts_render, theme, etc.)
+│   ├── src/                    # 43 client ES modules (admin, alerts, auth, core, map, radar, constants.js, main.js)
+│   ├── tests/                  # 29 Node-native frontend test suites (admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, contrast_regression, delegated_handlers_xss, design_tokens, facilities_api, facilities_grid_perf, icons, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, settings_4screen, viewport_alerts_render, theme, etc.)
 │   ├── assets/                 # 13 generated lazy ESM chunks — DO NOT EDIT (rebuild via npm run build:ui)
 │   ├── index.html / style.css  # SPA shell and styles
 │   └── app.js                  # Generated esbuild ESM entry bundle — DO NOT EDIT (rebuild via npm run build:ui)
@@ -149,7 +149,7 @@ For full per-file specifications, schemas, and environment variable matrices, se
 | [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md) | All 15 feeds & physics models, 20-level rollup, dispatch, RBAC, Docker/Node/Cloudflare/Flutter ops & testing |
 | [Roadmap & Backlog](docs/ROADMAP.md) | Shipped capabilities summary and unbuilt future candidate backlog |
 | [System Specification](docs/SYSTEM_SPECIFICATION.md) | Complete system architecture, schemas, env/secret matrix, and UI specification |
-| [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md) | 42-module `web/src/` layout, split-ESM `esbuild` pipeline, shared `core/` primitives, clustering, reconciliation & tests |
+| [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md) | 43-module `web/src/` layout, split-ESM `esbuild` pipeline, shared `core/` primitives, clustering, reconciliation & tests |
 | [AI Agent & MCP Guide](docs/AI_AGENT_API_GUIDE.md) | 12-tool MCP server configuration and REST API reference for AI agents |
 | [Alert Pipeline Reference](docs/ALERT_PIPELINE_REFERENCE.md) | End-to-end 8-stage ingestion, filtering, classification, and dispatch reference |
 | [Interactive Pipeline Explorer](docs/pipeline_explorer.html) | Visual HTML explorer of the alert pipeline (served live at `/pipeline`) |

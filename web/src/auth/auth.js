@@ -2,6 +2,7 @@
 // Authentication, session management, and approval gate.
 
 import { state } from "../core/state.js";
+import { renderIcon } from "../core/icons.js";
 import { apiRequest } from "../core/api.js";
 import { escapeHtml } from "../core/utils.js";
 import { logDiagnostic } from "../core/diagnostics.js";
@@ -465,7 +466,7 @@ export function renderUserBadge(user) {
   const roleUpper = String(user.role || "user").toUpperCase();
   const avatarHtml = user.picture
     ? `<img src="${escapeHtml(user.picture)}" alt="${escapeHtml(user.name || "Profile")}" referrerpolicy="no-referrer" style="width: 24px; height: 24px; border-radius: 50%; object-fit: cover; display: block;" data-avatar-fallback="true">`
-    : `<span class="user-avatar-icon" style="display:inline-flex;align-items:center;"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>`;
+    : `<span class="user-avatar-icon" style="display:inline-flex;align-items:center;">${renderIcon("user", { size: 16 })}</span>`;
 
   container.innerHTML = `
     <div class="user-dropdown-wrap">
@@ -484,7 +485,7 @@ export function renderUserBadge(user) {
         <div class="user-dropdown-divider"></div>
         <div class="user-dropdown-actions">
           <button type="button" class="btn-user-logout" data-click-action="signOut">
-            <span>🚪</span> Sign Out
+            ${renderIcon("logOut", { size: 14 })}<span>Sign Out</span>
           </button>
         </div>
       </div>

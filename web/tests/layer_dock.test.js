@@ -172,8 +172,8 @@ test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 
   // Standalone rail-btn for buoys (not a split filter item)
   assert.match(
     html,
-    /<button type="button" class="rail-btn\s*" id="rail-btn-buoys" data-click-action="toggleMapLayer" data-action-arg="buoys" title="Toggle Ocean Buoys \(NDBC\)"><span class="rail-btn-icon">⚓<\/span><span class="rail-btn-label">Buoys<\/span><\/button>/,
-    "Expected buoys to render as a standalone rail-btn toggling Ocean Buoys (NDBC)"
+    /<button type="button" class="rail-btn\s*" id="rail-btn-buoys" data-click-action="toggleMapLayer" data-action-arg="buoys" title="Toggle Ocean Buoys \(NDBC\)"><span class="rail-btn-icon"><svg class="ui-icon"[^>]*>[\s\S]*?<\/svg><\/span><span class="rail-btn-label">Buoys<\/span><\/button>/,
+    "Expected buoys to render as a standalone rail-btn toggling Ocean Buoys (NDBC) with a monochrome SVG icon"
   );
 
   // Split flyout item for map-only tides

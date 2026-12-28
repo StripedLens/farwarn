@@ -41,7 +41,7 @@ web/src/main.js (+ 40 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 42 ES Modules)
+## 2. Module Layout (`web/src/`, 43 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -52,7 +52,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 16 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 18 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -61,6 +61,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/core/api.js`](../web/src/core/api.js) | Centralized HTTP client: `ApiError`, `parseErrorResponse`, `formatApiError`, and `apiRequest`. |
 | [`web/src/core/delegation.js`](../web/src/core/delegation.js) | Document-level DOM event delegation (`initDomEventDelegation`) dispatching `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, and `data-keydown-action` attributes with zero inline HTML event handlers. |
 | [`web/src/core/theme.js`](../web/src/core/theme.js) | Dual-theme controller (`System`, `Dark`, `Light`) with `prefers-color-scheme: light` detection, `localStorage` persistence, and theme-change subscriptions for basemap synchronization. |
+| [`web/src/core/icons.js`](../web/src/core/icons.js) | Shared monochrome inline SVG icon registry (`ICONS`, `renderIcon`, `hasIcon`, `getIconNames`) rendering `24x24` `currentColor` stroke icons with `aria-hidden="true"` across web chrome. |
 | [`web/src/core/errorBanner.js`](../web/src/core/errorBanner.js) | Reusable dark-theme inline error UI (`renderInlineError`) with `block`, `tableRow`, and `compact` variants, Retry wiring, and automatic 401 Sign-In action. |
 | [`web/src/core/dialogs.js`](../web/src/core/dialogs.js) | Accessible Promise-based shared dialogs (`showConfirmDialog`, `showPromptDialog`, `showCopyTextDialog`) backed by `#modal-shared-dialog`. |
 | [`web/src/core/lazy.js`](../web/src/core/lazy.js) | Lazy ESM chunk loader with in-flight promise deduplication, recoverable error toasts, and dynamic import hooks for secondary tabs (`groups`, `facilities`, `users`, `history`, `settings_unified`) and optional map overlays (`flights`, `tropical`). |
@@ -243,6 +244,7 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 | [`web/tests/contrast_regression.test.js`](../web/tests/contrast_regression.test.js) | Headless browser WCAG 2.2 AA (>= 4.5:1) computed-contrast regression checks across Settings buttons, NHC advisory links, tropical genesis chips, map filter badges, and degraded facility cluster badges in light and dark themes. |
 | [`web/tests/design_tokens.test.js`](../web/tests/design_tokens.test.js) | Cross-platform design token codegen parity (`shared/design-tokens.json` -> `web/style.css` & `client/lib/design_tokens.g.dart`), dual-theme WCAG 2.2 AA contrast checks, and `#view-settings` semantic CSS hygiene. |
 | [`web/tests/theme.test.js`](../web/tests/theme.test.js) | Dual-theme controller (`System` / `Dark` / `Light`) `localStorage` persistence, `prefers-color-scheme: light` detection, and theme-synchronized default basemap selection with manual pin preservation. |
+| [`web/tests/icons.test.js`](../web/tests/icons.test.js) | Shared monochrome SVG icon registry (`web/src/core/icons.js`) contract tests and regression checks verifying emoji-free web chrome across theme menu, SitRep menu, scope pills, Map Layers dock, feed status bar, Sign Out button, and Pipeline Explorer badges. |
 | [`web/tests/incremental_render.test.js`](../web/tests/incremental_render.test.js) | Incremental Leaflet marker/polygon diffing, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), payload fingerprinting (`computeAlertsFingerprint`), keyed sidebar reconciliation (`reconcileSidebarNodes`), and scaling benchmarks. |
 | [`web/tests/layer_dock.test.js`](../web/tests/layer_dock.test.js) | Split-action icon rail, flyout master switches, provider filter jumps, map filter persistence, and mobile map click/sheet behavior. |
 | [`web/tests/modal_controller.test.js`](../web/tests/modal_controller.test.js) | Unified `modal.js` stacking, z-index ordering, focus trapping, scroll lock, and markup invariants across all web modals. |

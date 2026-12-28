@@ -9,6 +9,9 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 43 Node.js test suites (14 in `server/tests/` and 29 in `web/tests/`), and 19 Flutter test files.
 
+### Added
+- Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.
+
 ## [v2.126] - 2026-12-27
 
 ### Added
