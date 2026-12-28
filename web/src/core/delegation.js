@@ -231,7 +231,6 @@ const CLICK_ACTIONS = {
 };
 
 const CHANGE_ACTIONS = {
-  toggleShowGroupFacilities: (el) => window.toggleShowGroupFacilities?.(el.checked),
   onHistoryFilterChange: () => window.onHistoryFilterChange?.(),
   importCsv: (_el, event) => window.importCsv?.(event),
   toggleSelectAllFacilities: (el) => window.toggleSelectAllFacilities?.(el.checked),
