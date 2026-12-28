@@ -144,11 +144,17 @@ flutter test
 
 ## 🔐 Firebase & Platform Signing Setup
 
+### Platform Identifiers (Android, iOS, and MethodChannels)
+Android and iOS intentionally use different platform identifiers so existing installations, Firebase registrations, and Apple Developer entitlements stay intact:
+- **Android `applicationId` & `namespace`**: `com.stripedlens.farwarn` (`client/android/app/build.gradle.kts`). Register Android apps in Firebase Console under `com.stripedlens.farwarn`, download `client/android/app/google-services.json` for this package name, and match `ANDROID_APP_PACKAGE` on the server.
+- **iOS `PRODUCT_BUNDLE_IDENTIFIER`**: `com.regionalerts.missioncontrol` (`client/ios/Runner.xcodeproj/project.pbxproj`). Register iOS apps in Firebase Console and Apple Developer Portal under `com.regionalerts.missioncontrol` when downloading `GoogleService-Info.plist`.
+- **Native MethodChannels (Android & iOS)**: Both `client/android/app/src/main/kotlin/com/stripedlens/farwarn/MainActivity.kt` and `client/ios/Runner/AppDelegate.swift` intentionally retain the `com.regionalerts.missioncontrol/alarm` and `com.regionalerts.missioncontrol/auth` MethodChannel names to preserve Dart-to-native bridge compatibility.
+
 ### Firebase Configuration
 - **Android**: `client/android/app/build.gradle.kts` applies the `com.google.gms.google-services` Gradle plugin and requires `client/android/app/google-services.json` (matching `applicationId = "com.stripedlens.farwarn"`). Live credentials are **gitignored** and not committed to the repository:
   - **Local development**: Copy the sanitized template `client/android/app/google-services.example.json` to `client/android/app/google-services.json` and populate it with your Firebase project values (or download `google-services.json` directly from Firebase Console into `client/android/app/google-services.json`).
   - **CI / GitHub Actions**: `.github/workflows/release-android-apk.yml` base64-decodes the `ANDROID_GOOGLE_SERVICES_JSON_BASE64` repository secret into `client/android/app/google-services.json` and verifies valid JSON before running `flutter build apk --release`.
-- **iOS**: Download `GoogleService-Info.plist` for bundle identifier `com.regionalerts.missioncontrol` from Firebase Console and add it to `client/ios/Runner/` in Xcode (`client/ios/Runner.xcodeproj`). Enable **Push Notifications**, **Background Modes** (`Background fetch`, `Remote notifications`), and the **Critical Alerts** entitlement in Apple Developer Portal / Xcode Signing & Capabilities.
+- **iOS**: Download `GoogleService-Info.plist` for `PRODUCT_BUNDLE_IDENTIFIER` (`com.regionalerts.missioncontrol`) from Firebase Console and add it to `client/ios/Runner/` in Xcode (`client/ios/Runner.xcodeproj`). Enable **Push Notifications**, **Background Modes** (`Background fetch`, `Remote notifications`), and the **Critical Alerts** entitlement in Apple Developer Portal / Xcode Signing & Capabilities.
 - **Windows & Web**: Do not require native Firebase config files; `PushService` automatically detects desktop/Web targets (`kIsWeb || (!Platform.isAndroid && !Platform.isIOS)`) and degrades gracefully to local polling.
 
 ### Android Release Signing (`release.keystore`)
@@ -203,8 +209,44 @@ flutter test
   EOF
   java /tmp/VerifyKeystore.java client/android/release.keystore && rm -f /tmp/VerifyKeystore.java
   ```
-- **Keystore rotation / lost credentials**: If the credentials for an existing `ANDROID_KEYSTORE_BASE64` are lost, generate a new release keystore and update all four GitHub Actions secrets together. Note that devices with an existing APK signed by the previous key will require a fresh install.
+- **Keystore rotation / lost credentials**: If the credentials for an existing `ANDROID_KEYSTORE_BASE64` are lost, generate a new release keystore and update all four keystore GitHub Actions secrets together (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`), then update `ANDROID_APP_SHA256_FINGERPRINTS` on the server for Android App Links. Note that devices with an existing APK signed by the previous key will require a fresh install.
 - **Local unsigned / debug testing**: For local development without `release.keystore`, use `flutter run -d android` or `flutter build apk --debug`.
+
+### Android App Links (HTTPS OAuth Callback)
+Android registers an `android:autoVerify="true"` HTTPS App Link in `client/android/app/src/main/AndroidManifest.xml` for `https://${appLinkHost}/auth/mobile/callback` so Google OAuth sign-in returns directly to the app without an app chooser prompt. To enable verified App Links against your self-hosted backend:
+
+1. **Extract the release keystore SHA-256 fingerprint** using `keytool`:
+   ```bash
+   keytool -list -v \
+     -keystore client/android/release.keystore \
+     -alias "$ANDROID_KEY_ALIAS" \
+     -storepass:env ANDROID_KEYSTORE_PASSWORD
+   ```
+   Copy the colon-separated `SHA256:` value (for example, `AA:BB:CC:...`). If you distribute builds signed by multiple certificates (such as a local release key and Google Play App Signing), collect each SHA-256 fingerprint.
+2. **Configure server environment variables**:
+   Set the Digital Asset Links variables in `server/wrangler.toml` (`[vars]`) for Cloudflare Workers or `.env` for standalone Node.js / Docker:
+   ```dotenv
+   ANDROID_APP_PACKAGE=com.stripedlens.farwarn
+   ANDROID_APP_SHA256_FINGERPRINTS=AA:BB:CC:...
+   ```
+   - `ANDROID_APP_PACKAGE` defaults to `com.stripedlens.farwarn` in `server/src/index.js`.
+   - `ANDROID_APP_SHA256_FINGERPRINTS` accepts one or more comma-separated colon-delimited SHA-256 certificate fingerprints.
+3. **Pass `APP_LINK_HOST` at Android build time**:
+   `client/android/app/build.gradle.kts` reads `APP_LINK_HOST` from the Gradle property (`-PAPP_LINK_HOST`) or environment variable (`APP_LINK_HOST`), defaulting to `alerts.example.org`. Pass your backend host alongside `DEFAULT_API_URL` when building:
+   ```bash
+   APP_LINK_HOST="alerts.yourdomain.com" flutter build apk --release \
+     --dart-define="DEFAULT_API_URL=https://alerts.yourdomain.com"
+   ```
+   (Alternatively, pass `-PAPP_LINK_HOST=alerts.yourdomain.com` directly to Gradle.)
+4. **Verify `/.well-known/assetlinks.json` live**:
+   Deploy or restart the server, then confirm the endpoint returns HTTP `200` with `application/json`, `delegate_permission/common.handle_all_urls`, `namespace: "android_app"`, your `package_name`, and non-empty `sha256_cert_fingerprints`:
+   ```bash
+   curl -fsS https://alerts.yourdomain.com/.well-known/assetlinks.json
+   ```
+   On a connected Android 12+ device with the signed APK installed, you can also inspect domain verification status with:
+   ```bash
+   adb shell pm get-app-links com.stripedlens.farwarn
+   ```
 
 ---
 
