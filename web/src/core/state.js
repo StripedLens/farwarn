@@ -79,6 +79,7 @@ export const state = {
   radarRefreshInterval: null,
   radarLayer: null,
   radarMode: "animated", // "animated" | "static_fallback" | "unavailable"
+  radarFallbackRegion: null, // "conus" | "alaska" | "hawaii" | null
   radarHost: "https://tilecache.rainviewer.com",
   radarNextRetryAt: null,
   radarCountdownTimer: null,
