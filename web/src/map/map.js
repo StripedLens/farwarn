@@ -866,6 +866,9 @@ export function setLayerDockMode(mode) {
 export function toggleMobileLayerSheet(forceState) {
   const next = forceState !== undefined ? Boolean(forceState) : !state.mobileLayerSheetOpen;
   if (state.mobileLayerSheetOpen === next && !state.activeFlyout) return;
+  if (next) {
+    dismissMapOverlays({ keepMobileSheet: true });
+  }
   state.mobileLayerSheetOpen = next;
   if (!next) {
     hideFlyouts();
@@ -879,6 +882,7 @@ export function toggleDockFlyout(name, triggerEl) {
   const wasOpen = flyout.classList.contains("open") && state.activeFlyout === name;
   hideFlyouts();
   if (!wasOpen) {
+    dismissMapOverlays({ keepFlyouts: true, keepMobileSheet: true });
     if (isMobileViewport()) {
       flyout.style.display = "flex";
       flyout.style.top = "";
@@ -1145,18 +1149,141 @@ export function frameMapRegion(regionKey, options = {}) {
   return handled;
 }
 
+export function dismissMapOverlays({
+  keepPopup = false,
+  keepBasemap = false,
+  keepRegionFrame = false,
+  keepFlyouts = false,
+  keepMobileSheet = false
+} = {}) {
+  if (!keepPopup && state.mapInstance && typeof state.mapInstance.closePopup === "function") {
+    state.mapInstance.closePopup();
+  }
+  if (!keepBasemap && typeof document !== "undefined" && typeof document.getElementById === "function") {
+    const basemapPopover = document.getElementById("basemap-control-popover");
+    if (basemapPopover) basemapPopover.classList.remove("open");
+  }
+  if (!keepRegionFrame) {
+    closeRegionFrameControlMenu();
+  }
+  if (!keepFlyouts && state.activeFlyout) {
+    hideFlyouts();
+  }
+  if (!keepMobileSheet && state.mobileLayerSheetOpen) {
+    toggleMobileLayerSheet(false);
+  }
+}
+
+function readCssPxVar(el, varName, fallback) {
+  if (el && typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    try {
+      const raw = window.getComputedStyle(el).getPropertyValue(varName);
+      const parsed = Number.parseFloat(raw);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        return Math.round(parsed);
+      }
+    } catch {}
+  }
+  return fallback;
+}
+
+export function getMapPopupOptions(overrides = {}) {
+  const mobile = isMobileViewport();
+  const mapEl =
+    typeof document !== "undefined" && typeof document.getElementById === "function"
+      ? document.getElementById("map-container")
+      : null;
+  const viewMapEl =
+    typeof document !== "undefined" && typeof document.getElementById === "function"
+      ? document.getElementById("view-map")
+      : null;
+  const styleSource = mapEl || viewMapEl;
+
+  const mapSize =
+    state.mapInstance && typeof state.mapInstance.getSize === "function" ? state.mapInstance.getSize() : null;
+  const mapRect = mapEl && typeof mapEl.getBoundingClientRect === "function" ? mapEl.getBoundingClientRect() : null;
+  const mapWidth =
+    (mapSize && Number.isFinite(mapSize.x) && mapSize.x > 0 ? mapSize.x : 0) ||
+    (mapRect && Number.isFinite(mapRect.width) && mapRect.width > 0 ? mapRect.width : 0) ||
+    (typeof window !== "undefined" && Number.isFinite(window.innerWidth) && window.innerWidth > 0
+      ? window.innerWidth
+      : 1280);
+
+  const rightControlsWidth = readCssPxVar(styleSource, "--map-right-controls-width", mobile ? 58 : 56);
+  const bottomSafeClearance = readCssPxVar(styleSource, "--map-bottom-safe-clearance", mobile ? 84 : 38);
+
+  let topPad = mobile ? 64 : 68;
+  if (mapRect && typeof document !== "undefined") {
+    const topCandidates = [];
+    if (typeof document.getElementById === "function") {
+      const searchEl = document.getElementById("map-top-search-wrapper");
+      if (searchEl) topCandidates.push(searchEl);
+      const topBarEl = document.getElementById("map-overlay-top-bar");
+      if (topBarEl && topBarEl.children) {
+        for (const child of topBarEl.children) {
+          topCandidates.push(child);
+        }
+      }
+    }
+    for (const el of topCandidates) {
+      if (typeof el.getBoundingClientRect !== "function") continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 0 && rect.width > 0 && rect.bottom > mapRect.top) {
+        topPad = Math.max(topPad, Math.min(180, Math.ceil(rect.bottom - mapRect.top + 10)));
+      }
+    }
+  }
+
+  let leftPad = 12;
+  if (!mobile && mapRect && typeof document !== "undefined" && typeof document.querySelector === "function") {
+    const dockEl = document.querySelector(".layer-dock-drawer") || document.querySelector(".layer-dock-rail");
+    if (dockEl && typeof dockEl.getBoundingClientRect === "function") {
+      const dockRect = dockEl.getBoundingClientRect();
+      if (
+        dockRect.width > 0 &&
+        dockRect.height > 0 &&
+        dockRect.right > mapRect.left &&
+        dockRect.left <= mapRect.left + 20
+      ) {
+        const dockInset = Math.min(Math.round(dockRect.right - mapRect.left), Math.floor(mapWidth * 0.4));
+        leftPad = Math.max(leftPad, dockInset + 12);
+      }
+    }
+  }
+
+  const rightPad = rightControlsWidth + 8;
+  const bottomPad = bottomSafeClearance + 8;
+
+  const requestedMaxWidth =
+    typeof overrides.maxWidth === "number" && Number.isFinite(overrides.maxWidth) ? overrides.maxWidth : 340;
+  const availableWidth = Math.max(220, Math.floor(mapWidth - leftPad - rightPad));
+  const maxWidth = Math.min(requestedMaxWidth, availableWidth);
+
+  return {
+    autoPan: true,
+    ...overrides,
+    maxWidth,
+    autoPanPaddingTopLeft: overrides.autoPanPaddingTopLeft ?? [leftPad, topPad],
+    autoPanPaddingBottomRight: overrides.autoPanPaddingBottomRight ?? [rightPad, bottomPad]
+  };
+}
+
 export function toggleRegionFrameControlMenu(e) {
   if (e) {
     e.preventDefault();
     e.stopPropagation();
   }
-  const basemapPopover = document.getElementById("basemap-control-popover");
-  if (basemapPopover) basemapPopover.classList.remove("open");
   const pop = document.getElementById("region-frame-control-popover");
   if (!pop) return;
-  const isOpen = pop.classList.toggle("open");
+  const willOpen = !pop.classList.contains("open");
+  if (willOpen) {
+    dismissMapOverlays({ keepRegionFrame: true });
+    pop.classList.add("open");
+  } else {
+    pop.classList.remove("open");
+  }
   const btn = document.querySelector(".leaflet-control-region-frame-btn");
-  if (btn) btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  if (btn) btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
 }
 
 export function toggleBasemapControlMenu(e) {
@@ -1164,10 +1291,15 @@ export function toggleBasemapControlMenu(e) {
     e.preventDefault();
     e.stopPropagation();
   }
-  closeRegionFrameControlMenu();
   const pop = document.getElementById("basemap-control-popover");
   if (!pop) return;
-  pop.classList.toggle("open");
+  const willOpen = !pop.classList.contains("open");
+  if (willOpen) {
+    dismissMapOverlays({ keepBasemap: true });
+    pop.classList.add("open");
+  } else {
+    pop.classList.remove("open");
+  }
 }
 
 export function setTropicalPastDays(val) {
@@ -2117,7 +2249,8 @@ export function updateUserLocationMarker(lat, lng, accuracy) {
     fillOpacity: 0.12
   });
 
-  marker.bindPopup(`
+  marker.bindPopup(
+    `
     <div style="font-family: var(--font-sans); padding: 4px 6px;">
       <strong style="color: var(--accent-cyan); font-size: 13px;">📍 My Location</strong>
       <div style="font-size: var(--font-size-xs); color: var(--text-muted); margin-top: 3px;">
@@ -2125,7 +2258,9 @@ export function updateUserLocationMarker(lat, lng, accuracy) {
         Accuracy: ±${Math.round(accuracy || 0)}m
       </div>
     </div>
-  `);
+  `,
+    getMapPopupOptions({ maxWidth: 260 })
+  );
 
   state.userLocationLayerGroup.addLayer(circle);
   state.userLocationLayerGroup.addLayer(marker);
@@ -2921,13 +3056,54 @@ export function initMap() {
 
   initLayerDock();
 
+  const mapContainer = typeof map.getContainer === "function" ? map.getContainer() : null;
+  const mapPane = typeof map.getPane === "function" ? map.getPane("mapPane") : null;
   const popupPane = typeof map.getPane === "function" ? map.getPane("popupPane") : null;
+  if (
+    mapContainer &&
+    mapPane &&
+    popupPane &&
+    popupPane.parentNode === mapPane &&
+    typeof mapContainer.appendChild === "function"
+  ) {
+    // Lift popupPane above .leaflet-map-pane's transform stacking context so
+    // .leaflet-popup-pane (z-index: 900) paints above static .leaflet-control
+    // buttons (800) while tiles/markers (400) remain underneath controls.
+    mapContainer.appendChild(popupPane);
+    const syncPopupPaneTransform = () => {
+      popupPane.style.transform = mapPane.style.transform || "";
+    };
+    const showPopupPane = () => {
+      popupPane.style.visibility = "";
+      syncPopupPaneTransform();
+    };
+    syncPopupPaneTransform();
+    map.on("move", syncPopupPaneTransform);
+    map.on("moveend", syncPopupPaneTransform);
+    map.on("popupopen", syncPopupPaneTransform);
+    map.on("zoomanim", () => {
+      popupPane.style.visibility = "hidden";
+    });
+    map.on("zoomend", showPopupPane);
+    map.on("viewreset", showPopupPane);
+  }
   if (popupPane) {
     bindDelegatedContainer(popupPane);
   }
 
   map.on("popupopen", (e) => {
-    const popupEl = e?.popup?.getElement?.();
+    dismissMapOverlays({ keepPopup: true });
+    const popup = e?.popup;
+    if (popup?.options && popup.options.autoPan !== false) {
+      const liveOpts = getMapPopupOptions({ maxWidth: popup.options.maxWidth });
+      popup.options.autoPanPaddingTopLeft = liveOpts.autoPanPaddingTopLeft;
+      popup.options.autoPanPaddingBottomRight = liveOpts.autoPanPaddingBottomRight;
+      if (typeof popup._adjustPan === "function") {
+        popup._autopanning = false;
+        popup._adjustPan();
+      }
+    }
+    const popupEl = popup?.getElement?.();
     if (!popupEl) return;
     const wrapper = popupEl.querySelector?.(".leaflet-popup-content-wrapper");
     if (wrapper) bindDelegatedContainer(wrapper);
@@ -2935,12 +3111,7 @@ export function initMap() {
   });
 
   map.on("click", (e) => {
-    const basemapPopover = document.getElementById("basemap-control-popover");
-    if (basemapPopover) basemapPopover.classList.remove("open");
-    closeRegionFrameControlMenu();
-    if (state.activeFlyout) {
-      hideFlyouts();
-    }
+    dismissMapOverlays({ keepPopup: true, keepMobileSheet: true });
     if (isMobileViewport() && state.mobileLayerSheetOpen) {
       toggleMobileLayerSheet(false);
     }
@@ -2960,12 +3131,7 @@ export function initMap() {
     if (e.originalEvent && typeof e.originalEvent.preventDefault === "function") {
       e.originalEvent.preventDefault();
     }
-    const basemapPopover = document.getElementById("basemap-control-popover");
-    if (basemapPopover) basemapPopover.classList.remove("open");
-    closeRegionFrameControlMenu();
-    if (isMobileViewport() && state.mobileLayerSheetOpen) {
-      toggleMobileLayerSheet(false);
-    }
+    dismissMapOverlays({ keepPopup: true });
     if (typeof window.placeContextMenuPin === "function" && e.latlng) {
       window.placeContextMenuPin(e.latlng);
     }

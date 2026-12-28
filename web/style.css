@@ -3224,6 +3224,19 @@ input[type="range"].mini-slider {
 }
 
 /* Multi-Alert Overlapping Map Popup */
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 800;
+}
+
+.leaflet-popup-pane {
+  z-index: 900;
+}
+
+.leaflet-top:has(.basemap-control-popover.open, .region-frame-control-popover.open) {
+  z-index: var(--z-dropdown);
+}
+
 .leaflet-popup-content-wrapper {
   background: var(--bg-surface-elevated) !important;
   color: var(--text-main) !important;
@@ -3256,6 +3269,34 @@ input[type="range"].mini-slider {
   padding: 10px 32px 9px 14px;
   background: var(--surface-glass);
   border-bottom: 1px solid var(--tint-slate-border);
+}
+
+.cluster-popup {
+  min-width: 240px;
+  max-width: 320px;
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+}
+
+.cluster-popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 32px 8px 12px;
+  background: var(--surface-glass);
+  border-bottom: 1px solid var(--tint-slate-border);
+}
+
+.cluster-popup-status {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cluster-popup-body {
+  padding: 6px 10px 8px;
+  max-height: 260px;
+  overflow-y: auto;
 }
 
 .unified-popup-coords {
@@ -7057,6 +7098,12 @@ button[aria-busy="true"] {
     --map-attribution-clearance: 30px;
   }
 
+  .multi-alert-popup,
+  .cluster-popup {
+    width: min(320px, calc(100vw - var(--map-right-controls-width) - 24px));
+    max-width: calc(100vw - var(--map-right-controls-width) - 24px);
+  }
+
   .map-overlay-top-bar {
     top: 8px;
     left: 8px;
@@ -10709,6 +10756,7 @@ button[aria-busy="true"] {
 }
 
 [data-theme="light"] .unified-popup-header,
+[data-theme="light"] .cluster-popup-header,
 [data-theme="light"] .unified-popup-tabs,
 [data-theme="light"] .unified-popup-footer {
   background: var(--bg-surface-card);
@@ -10831,6 +10879,7 @@ button[aria-busy="true"] {
   }
 
   :root:not([data-theme="dark"]) .unified-popup-header,
+  :root:not([data-theme="dark"]) .cluster-popup-header,
   :root:not([data-theme="dark"]) .unified-popup-tabs,
   :root:not([data-theme="dark"]) .unified-popup-footer {
     background: var(--bg-surface-card);

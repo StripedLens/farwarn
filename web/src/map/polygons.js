@@ -20,7 +20,13 @@ import {
   truncateTropicalSummary,
   sanitizeTropicalDomKey
 } from "../core/tropical_format.js";
-import { isAlertDisabledOnMap, isTropicalDisabledOnMap, isLayerActive, frameActiveFacilitiesOrDefault } from "./map.js";
+import {
+  isAlertDisabledOnMap,
+  isTropicalDisabledOnMap,
+  isLayerActive,
+  frameActiveFacilitiesOrDefault,
+  getMapPopupOptions
+} from "./map.js";
 import { reportMapLayerError, clearMapLayerError, reportMapLayerStatus, clearMapLayerStatus } from "./resilience.js";
 import { formatFacilityFullAddress } from "./facilities.js";
 
@@ -1085,11 +1091,13 @@ export function handleMapPointClick(latlng, directAlert = null, clickEvent = nul
   }
 
   const html = buildMultiAlertPopupHtml(matches, latlng);
-  L.popup({
-    maxWidth: 360,
-    className: "multi-alert-map-popup",
-    autoPan: true
-  })
+  L.popup(
+    getMapPopupOptions({
+      maxWidth: 360,
+      className: "multi-alert-map-popup",
+      autoPan: true
+    })
+  )
     .setLatLng(latlng)
     .setContent(html)
     .openOn(state.mapInstance);
