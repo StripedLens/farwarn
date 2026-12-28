@@ -849,6 +849,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
     } else {
       state.currentFacilities = normalizeFacilityRecords(state.currentFacilities);
     }
+    window.renderCurrentGroupTree?.(); // The folder tree lists these locations too
 
     if (!Array.isArray(state.currentFacilities) || state.currentFacilities.length === 0) {
       if (tbody) {
