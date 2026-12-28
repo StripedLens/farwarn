@@ -4088,3 +4088,110 @@ test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCH
     `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
   );
 });
+
+export function validateOutboundSecurityDocs(docs) {
+  const errors = [];
+  const fullChecks = ["docs/SYSTEM_SPECIFICATION.md", "docs/ALERT_PIPELINE_REFERENCE.md"];
+  const fullRequiredTokens = [
+    "resolveHostViaDoh",
+    "https://cloudflare-dns.com/dns-query",
+    "5000ms",
+    "fail-closed DNS-over-HTTPS",
+    "createPinnedLookup",
+    "validateOutboundUrlPinned",
+    "validateOutboundHostPinned"
+  ];
+
+  for (const relPath of fullChecks) {
+    const content = docs[relPath] || "";
+    for (const token of fullRequiredTokens) {
+      if (!content.includes(token)) {
+        errors.push(`${relPath} is missing required outbound DNS security detail "${token}".`);
+      }
+    }
+  }
+
+  const apiGuide = docs["docs/AI_AGENT_API_GUIDE.md"] || "";
+  const apiGuideRequiredTokens = [
+    "validateOutboundUrlPinned",
+    "createPinnedLookup",
+    "fail-closed DNS-over-HTTPS",
+    "https://cloudflare-dns.com/dns-query",
+    "5000ms"
+  ];
+  for (const token of apiGuideRequiredTokens) {
+    if (!apiGuide.includes(token)) {
+      errors.push(`docs/AI_AGENT_API_GUIDE.md is missing required outbound DNS security detail "${token}".`);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: outbound security docs document Workers fail-closed DoH validation and Node.js DNS pinning", () => {
+  const docs = loadRepoDocs();
+  const errors = validateOutboundSecurityDocs(docs);
+  assert.deepEqual(errors, [], `Outbound security documentation drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): reintroducing stale Workers skip-DNS phrases or omitting DoH/pinning details fails clearly", () => {
+  const bannedErrors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md":
+      "On non-Node runtimes such as Cloudflare Workers, Node DNS lookup is skipped cleanly and syntax/literal-host checks apply.",
+    "docs/ALERT_PIPELINE_REFERENCE.md":
+      "non-Node runtimes such as Cloudflare Workers skip Node DNS lookup cleanly and rely on syntax/literal-host checks."
+  });
+
+  assert.ok(
+    bannedErrors.some(
+      (e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("Node DNS lookup is skipped cleanly")
+    ),
+    `Expected banned error for Node DNS lookup is skipped cleanly, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some(
+      (e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("skip Node DNS lookup cleanly")
+    ),
+    `Expected banned error for skip Node DNS lookup cleanly, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("syntax/literal-host checks")),
+    `Expected banned error for syntax/literal-host checks, got: ${bannedErrors.join("; ")}`
+  );
+
+  const docs = loadRepoDocs();
+  const mutatedDocs = {
+    ...docs,
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
+      .replaceAll("resolveHostViaDoh", "OMITTED_DOH")
+      .replaceAll("createPinnedLookup", "OMITTED_PIN"),
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"].replaceAll(
+      "https://cloudflare-dns.com/dns-query",
+      "OMITTED_DOH_URL"
+    ),
+    "docs/AI_AGENT_API_GUIDE.md": docs["docs/AI_AGENT_API_GUIDE.md"].replaceAll(
+      "fail-closed DNS-over-HTTPS",
+      "OMITTED_WORKERS_DOH"
+    )
+  };
+
+  const driftErrors = validateOutboundSecurityDocs(mutatedDocs);
+  assert.ok(
+    driftErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("resolveHostViaDoh")),
+    `Expected missing resolveHostViaDoh error, got: ${driftErrors.join("; ")}`
+  );
+  assert.ok(
+    driftErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("createPinnedLookup")),
+    `Expected missing createPinnedLookup error, got: ${driftErrors.join("; ")}`
+  );
+  assert.ok(
+    driftErrors.some(
+      (e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("https://cloudflare-dns.com/dns-query")
+    ),
+    `Expected missing DoH URL error, got: ${driftErrors.join("; ")}`
+  );
+  assert.ok(
+    driftErrors.some((e) => e.includes("docs/AI_AGENT_API_GUIDE.md") && e.includes("fail-closed DNS-over-HTTPS")),
+    `Expected missing Workers DoH error in AI_AGENT_API_GUIDE.md, got: ${driftErrors.join("; ")}`
+  );
+});

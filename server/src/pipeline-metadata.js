@@ -251,5 +251,8 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "`Off`, `Low`, `Medium`, `High`, and `Extreme`",
   "mesonet.agron.iastate.edu",
   "ATCF guidance ensemble tracks",
-  "conditionalJsonResponse"
+  "conditionalJsonResponse",
+  "Node DNS lookup is skipped cleanly",
+  "skip Node DNS lookup cleanly",
+  "syntax/literal-host checks"
 ]);
