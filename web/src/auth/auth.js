@@ -14,6 +14,7 @@ import { resetHazardPolygonRegistry } from "../map/polygons.js";
 import { getLoadedTropicalModule } from "../core/lazy.js";
 import { createManagedInterval } from "../core/polling.js";
 import { startTelemetryPolling, stopTelemetryPolling } from "../core/nav.js";
+import { openModal, closeModal } from "../core/modal.js";
 import { stopRadarTimers } from "../radar/radar.js";
 
 let alertPollingController = null;
@@ -177,14 +178,15 @@ export function showLoginError(msg) {
 }
 
 export function showLoginModal(errorMsg = null) {
-  const modal = document.getElementById("login-screen");
-  if (modal) modal.style.display = "flex";
+  openModal("login-screen", {
+    closeOnEscape: false,
+    closeOnBackdrop: false
+  });
   if (errorMsg) showLoginError(errorMsg);
 }
 
 export function hideLoginModal() {
-  const modal = document.getElementById("login-screen");
-  if (modal) modal.style.display = "none";
+  closeModal("login-screen", { restoreFocus: true });
   clearLoginError();
   clearLoginRecoveryBanner();
 }
@@ -416,14 +418,16 @@ async function tryCompleteOAuthRedirect() {
 }
 
 export function showLockoutScreen(icon, title, message) {
-  const modal = document.getElementById("lockout-screen");
-  if (modal) modal.style.display = "flex";
   const iconEl = document.getElementById("lockout-icon");
   if (iconEl) iconEl.textContent = icon || "🛡️";
   const titleEl = document.getElementById("lockout-title");
   if (titleEl) titleEl.textContent = title;
   const msgEl = document.getElementById("lockout-message");
   if (msgEl) msgEl.textContent = message;
+  openModal("lockout-screen", {
+    closeOnEscape: false,
+    closeOnBackdrop: false
+  });
 }
 
 export function toggleUserDropdown(e) {
@@ -562,8 +566,7 @@ export function signOut() {
   state.currentGroups = [];
   state.currentAlerts = [];
 
-  const lockoutEl = document.getElementById("lockout-screen");
-  if (lockoutEl) lockoutEl.style.display = "none";
+  closeModal("lockout-screen", { restoreFocus: false });
   showLoginModal();
 }
 
@@ -578,8 +581,7 @@ async function completeAuthenticatedBootstrap(user) {
   renderUserBadge(user);
 
   hideLoginModal();
-  const lockout = document.getElementById("lockout-screen");
-  if (lockout) lockout.style.display = "none";
+  closeModal("lockout-screen", { restoreFocus: false });
 
   const isAdmin = user.role === "admin";
   document.querySelectorAll(".admin-only").forEach((el) => {

@@ -253,9 +253,9 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   for (const provider of ["nws", "nifc", "wpc"]) {
     assert.ok(
       html.includes(
-        `<div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}">`
+        `<div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}" aria-expanded="false" aria-controls="flyout-alert-filters">`
       ),
-      `Expected drawer row for provider '${provider}' to call openAlertFiltersForProvider`
+      `Expected drawer row for provider '${provider}' to call openAlertFiltersForProvider with ARIA attributes`
     );
   }
 
@@ -280,9 +280,9 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   assert.ok(html.includes('id="flyout-tides"'), "Expected map-only #flyout-tides to be rendered in drawer mode");
   assert.ok(
     html.includes(
-      `<div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides">`
+      `<div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides" aria-expanded="false" aria-controls="flyout-tides">`
     ),
-    "Expected tides drawer row to open the map-only coastal tides flyout"
+    "Expected tides drawer row to open the map-only coastal tides flyout with ARIA attributes"
   );
   assert.ok(
     !html.includes('data-click-action="openAlertFiltersForProvider" data-action-arg="tides"'),
@@ -290,9 +290,9 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   );
   assert.ok(
     html.includes(
-      `<div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="rivers">`
+      `<div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="rivers" aria-expanded="false" aria-controls="flyout-rivers">`
     ),
-    "Expected rivers drawer row to open the map-only river gauges flyout"
+    "Expected rivers drawer row to open the map-only river gauges flyout with ARIA attributes"
   );
   assert.ok(
     !html.includes('data-click-action="openAlertFiltersForProvider" data-action-arg="rivers"'),

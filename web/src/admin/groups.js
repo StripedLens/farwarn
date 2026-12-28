@@ -13,7 +13,7 @@ import {
 export { facilityMatchesGroup, resolveFacilityGroup };
 import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
-import { openModal, closeModal } from "../core/modal.js";
+import { openModal, closeModal, openMenu, closeMenu } from "../core/modal.js";
 
 export let isGroupEditMode = false;
 export let isGroupDirty = false;
@@ -47,11 +47,32 @@ export function toggleUserRootCollapse(groupId) {
   renderCurrentGroupTree();
 }
 
-export function hideGroupMenus() {
+let groupMenuOutsideClickDoc = null;
+
+function ensureGroupMenuOutsideClickListener() {
+  if (typeof document === "undefined" || groupMenuOutsideClickDoc === document) return;
+  groupMenuOutsideClickDoc = document;
+  document.addEventListener("click", (e) => {
+    if (!e.target?.closest?.(".group-menu-container")) {
+      hideGroupMenus({ restoreFocus: false });
+    }
+  });
+}
+
+export function hideGroupMenus({ restoreFocus = false } = {}) {
   document.querySelectorAll(".group-menu-dropdown").forEach((d) => {
+    const wasOpen = d.classList.contains("show");
     d.classList.remove("show");
     d.style.top = "";
     d.style.bottom = "";
+    if (wasOpen) {
+      closeMenu(d, { restoreFocus, invokeOnClose: false });
+    }
+  });
+  document.querySelectorAll(".group-menu-btn").forEach((btn) => {
+    if (typeof btn.setAttribute === "function") {
+      btn.setAttribute("aria-expanded", "false");
+    }
   });
   document.querySelectorAll(".group-menu-container.menu-active").forEach((el) => {
     el.classList.remove("menu-active");
@@ -65,29 +86,45 @@ export function hideGroupMenus() {
 }
 
 export function toggleGroupMenu(e, groupId) {
-  e.stopPropagation();
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  ensureGroupMenuOutsideClickListener();
   const dropdown = document.getElementById(`group-menu-${groupId}`);
   if (!dropdown) return;
+  const triggerBtn =
+    e?.target?.closest?.(".group-menu-btn") ||
+    e?.currentTarget?.closest?.(".group-menu-btn") ||
+    dropdown.closest?.(".group-menu-container")?.querySelector?.(".group-menu-btn") ||
+    null;
   const wasShown = dropdown.classList.contains("show");
-  hideGroupMenus();
+  hideGroupMenus({ restoreFocus: wasShown });
   if (!wasShown) {
     dropdown.classList.add("show");
 
-    const container = dropdown.closest(".group-menu-container");
-    const row = dropdown.closest(".group-tree-row");
-    const branch = dropdown.closest(".group-tree-branch");
+    const container = dropdown.closest?.(".group-menu-container");
+    const row = dropdown.closest?.(".group-tree-row");
+    const branch = dropdown.closest?.(".group-tree-branch");
     if (container) container.classList.add("menu-active");
     if (row) row.classList.add("menu-active");
     if (branch) branch.classList.add("menu-active");
 
-    const rect = dropdown.getBoundingClientRect();
-    if (rect.bottom > window.innerHeight - 12) {
-      dropdown.style.top = "auto";
-      dropdown.style.bottom = "calc(100% + 4px)";
-    } else {
-      dropdown.style.top = "calc(100% + 4px)";
-      dropdown.style.bottom = "auto";
+    if (typeof dropdown.getBoundingClientRect === "function") {
+      const rect = dropdown.getBoundingClientRect();
+      if (rect.bottom > window.innerHeight - 12) {
+        dropdown.style.top = "auto";
+        dropdown.style.bottom = "calc(100% + 4px)";
+      } else {
+        dropdown.style.top = "calc(100% + 4px)";
+        dropdown.style.bottom = "auto";
+      }
     }
+
+    openMenu(dropdown, {
+      triggerEl: triggerBtn,
+      itemSelector: ".group-menu-item",
+      onClose: () => {
+        hideGroupMenus({ restoreFocus: false });
+      }
+    });
   }
 }
 
@@ -770,9 +807,7 @@ export function onTouchDragEnd(e) {
 }
 
 export function openAddFacilityToGroup(groupId) {
-  document.querySelectorAll(".group-menu-dropdown.show").forEach((el) => {
-    el.classList.remove("show");
-  });
+  hideGroupMenus({ restoreFocus: false });
   if (typeof window.openAddFacilityModal === "function") {
     window.openAddFacilityModal(groupId);
   }
@@ -1219,17 +1254,17 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                 `
                     : `
                 <div class="group-menu-container" style="position: relative; display: inline-block;">
-                  <button type="button" class="group-menu-btn" data-action="toggle-group-menu" data-group-id="${escapeHtml(g.id)}" title="Group Actions">⋮</button>
-                  <div id="group-menu-${escapeHtml(g.id)}" class="group-menu-dropdown">
-                    <button type="button" class="group-menu-item" data-action="open-add-group-modal" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">➕ Add Subgroup</button>
+                  <button type="button" class="group-menu-btn" data-action="toggle-group-menu" data-group-id="${escapeHtml(g.id)}" aria-haspopup="menu" aria-expanded="false" aria-controls="group-menu-${escapeHtml(g.id)}" aria-label="Group Actions" title="Group Actions">⋮</button>
+                  <div id="group-menu-${escapeHtml(g.id)}" class="group-menu-dropdown" role="menu">
+                    <button type="button" class="group-menu-item" role="menuitem" data-action="open-add-group-modal" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">➕ Add Subgroup</button>
                     ${
                       isMaster
                         ? ""
                         : `
-                      <button type="button" class="group-menu-item" data-action="open-add-facility-to-group" data-group-id="${escapeHtml(g.id)}">🏢 Add Facility</button>
-                      ${g.parentId && !String(g.parentId).startsWith("root:") ? `<button type="button" class="group-menu-item" data-action="move-group-to-root" data-group-id="${escapeHtml(g.id)}">⬆️ Move to Top Level</button>` : ""}
-                      <button type="button" class="group-menu-item" data-action="rename-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">✏️ Rename</button>
-                      <button type="button" class="group-menu-item danger" data-action="delete-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">🗑️ Delete</button>
+                      <button type="button" class="group-menu-item" role="menuitem" data-action="open-add-facility-to-group" data-group-id="${escapeHtml(g.id)}">🏢 Add Facility</button>
+                      ${g.parentId && !String(g.parentId).startsWith("root:") ? `<button type="button" class="group-menu-item" role="menuitem" data-action="move-group-to-root" data-group-id="${escapeHtml(g.id)}">⬆️ Move to Top Level</button>` : ""}
+                      <button type="button" class="group-menu-item" role="menuitem" data-action="rename-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">✏️ Rename</button>
+                      <button type="button" class="group-menu-item danger" role="menuitem" data-action="delete-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">🗑️ Delete</button>
                     `
                     }
                   </div>

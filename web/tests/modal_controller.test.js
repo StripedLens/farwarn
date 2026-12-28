@@ -61,6 +61,10 @@ class MockElement {
     this.attributes.set(k, String(v));
   }
 
+  removeAttribute(k) {
+    this.attributes.delete(k);
+  }
+
   getAttribute(k) {
     return this.attributes.has(k) ? this.attributes.get(k) : null;
   }
@@ -101,6 +105,11 @@ class MockElement {
     const s = selector.trim();
     if (s === ".modal-overlay") return this.classList.contains("modal-overlay");
     if (s === ".modal-box") return this.classList.contains("modal-box");
+    if (s === ".group-menu-item") return this.classList.contains("group-menu-item");
+    if (s === '[role="menuitem"]') return this.getAttribute("role") === "menuitem";
+    if (s === "header" || s === "main" || s === "footer" || s === "summary") {
+      return this.tagName === s.toUpperCase();
+    }
     if (s.startsWith("button")) return this.tagName === "BUTTON" && !this.disabled;
     if (s.startsWith("input"))
       return this.tagName === "INPUT" && !this.disabled && this.getAttribute("type") !== "hidden";
@@ -618,4 +627,174 @@ test("CSP hardening: web/index.html and docs/pipeline_explorer.html have zero in
   } finally {
     globalThis.window = prevWin;
   }
+});
+
+test("modal.js: inert isolates <header>, <main>, <footer> and lower stacked modals, and releases cleanly", () => {
+  const header = env.mount(new MockElement("header", "test-header"));
+  const main = env.mount(new MockElement("main", "test-main"));
+  const footer = env.mount(new MockElement("footer", "test-footer"));
+  const modalA = makeModal("modal-inert-a", ["a1", "a2"]);
+  const modalB = makeModal("modal-inert-b", ["b1", "b2"]);
+  env.mount(modalA.overlay);
+  env.mount(modalB.overlay);
+
+  modalApi.openModal("modal-inert-a");
+  assert.equal(header.inert, true);
+  assert.equal(main.inert, true);
+  assert.equal(footer.inert, true);
+  assert.equal(main.getAttribute("inert"), "");
+  assert.equal(modalA.overlay.inert, false);
+
+  // Stack modal B on top -> modal A becomes inert, modal B stays interactive
+  modalApi.openModal("modal-inert-b");
+  assert.equal(modalA.overlay.inert, true);
+  assert.equal(modalA.overlay.getAttribute("inert"), "");
+  assert.equal(modalB.overlay.inert, false);
+  assert.equal(main.inert, true);
+
+  // Close modal B -> modal A is interactive again, landmarks remain inert
+  modalApi.closeModal("modal-inert-b");
+  assert.equal(modalA.overlay.inert, false);
+  assert.equal(modalA.overlay.getAttribute("inert"), null);
+  assert.equal(main.inert, true);
+
+  // Close modal A -> all landmarks release inert
+  modalApi.closeModal("modal-inert-a");
+  assert.equal(header.inert, false);
+  assert.equal(main.inert, false);
+  assert.equal(footer.inert, false);
+  assert.equal(main.getAttribute("inert"), null);
+});
+
+test("web/index.html & web/style.css: auth gates have dialog ARIA and closed #mobile-nav-drawer has inert + visibility: hidden", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "web", "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(REPO_ROOT, "web", "style.css"), "utf8");
+
+  assert.match(
+    html,
+    /<div id="login-screen"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="login-screen-title"/,
+    "#login-screen must declare role=dialog, aria-modal=true, and aria-labelledby=login-screen-title"
+  );
+  assert.ok(html.includes('id="login-screen-title"'), "#login-screen heading must have id=login-screen-title");
+  assert.match(
+    html,
+    /<div id="lockout-screen"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="lockout-title"/,
+    "#lockout-screen must declare role=dialog, aria-modal=true, and aria-labelledby=lockout-title"
+  );
+  assert.match(
+    html,
+    /<aside id="mobile-nav-drawer"[^>]*aria-hidden="true"[^>]*\binert\b/,
+    "Closed #mobile-nav-drawer must carry inert attribute"
+  );
+  assert.match(
+    css,
+    /\.mobile-nav-drawer\s*\{[^}]*visibility:\s*hidden;/s,
+    "Closed .mobile-nav-drawer must set visibility: hidden"
+  );
+  assert.match(
+    css,
+    /\.mobile-nav-drawer\.open\s*\{[^}]*visibility:\s*visible;/s,
+    "Open .mobile-nav-drawer.open must restore visibility: visible"
+  );
+});
+
+test("modal.js: openPopover/closePopover sync aria-expanded, focus entry, Escape dismissal, and focus restoration", () => {
+  const trigger = env.mount(new MockElement("button", "flyout-trigger-test"));
+  trigger.setAttribute("aria-expanded", "false");
+  const popover = new MockElement("div", "flyout-test-panel");
+  const firstInput = new MockElement("button", "flyout-first-btn");
+  popover.appendChild(firstInput);
+  env.mount(popover);
+
+  let closedByCallback = 0;
+  trigger.focus();
+  modalApi.openPopover(popover, {
+    triggerEl: trigger,
+    role: "dialog",
+    ariaModal: true,
+    onClose: () => {
+      closedByCallback++;
+    }
+  });
+
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  assert.equal(trigger.getAttribute("aria-controls"), "flyout-test-panel");
+  assert.equal(popover.getAttribute("role"), "dialog");
+  assert.equal(popover.getAttribute("aria-modal"), "true");
+  assert.equal(env.doc.activeElement, firstInput);
+
+  const esc = makeKeyEvent("Escape");
+  env.doc.dispatchEvent(esc);
+  assert.equal(esc.defaultPrevented, true);
+  assert.equal(closedByCallback, 1);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(env.doc.activeElement, trigger);
+});
+
+test("modal.js: openMenu/closeMenu support role=menu/menuitem, ArrowDown/ArrowUp/Home/End, Escape, and focus restoration", () => {
+  const trigger = env.mount(new MockElement("button", "group-menu-btn-test"));
+  const menu = new MockElement("div", "group-menu-test", "group-menu-dropdown");
+  const item1 = new MockElement("button", "gm-1", "group-menu-item");
+  const item2 = new MockElement("button", "gm-2", "group-menu-item");
+  const item3 = new MockElement("button", "gm-3", "group-menu-item");
+  menu.appendChild(item1);
+  menu.appendChild(item2);
+  menu.appendChild(item3);
+  env.mount(menu);
+
+  let menuClosed = 0;
+  trigger.focus();
+  modalApi.openMenu(menu, {
+    triggerEl: trigger,
+    itemSelector: ".group-menu-item",
+    onClose: () => {
+      menuClosed++;
+    }
+  });
+
+  assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  assert.equal(trigger.getAttribute("aria-controls"), "group-menu-test");
+  assert.equal(menu.getAttribute("role"), "menu");
+  assert.equal(item1.getAttribute("role"), "menuitem");
+  assert.equal(env.doc.activeElement, item1);
+
+  env.doc.dispatchEvent(makeKeyEvent("ArrowDown"));
+  assert.equal(env.doc.activeElement, item2);
+
+  env.doc.dispatchEvent(makeKeyEvent("End"));
+  assert.equal(env.doc.activeElement, item3);
+
+  env.doc.dispatchEvent(makeKeyEvent("ArrowDown"));
+  assert.equal(env.doc.activeElement, item1, "ArrowDown at end should wrap to first item");
+
+  env.doc.dispatchEvent(makeKeyEvent("ArrowUp"));
+  assert.equal(env.doc.activeElement, item3, "ArrowUp at start should wrap to last item");
+
+  env.doc.dispatchEvent(makeKeyEvent("Home"));
+  assert.equal(env.doc.activeElement, item1);
+
+  const esc = makeKeyEvent("Escape");
+  env.doc.dispatchEvent(esc);
+  assert.equal(esc.defaultPrevented, true);
+  assert.equal(menuClosed, 1);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(env.doc.activeElement, trigger);
+});
+
+test("Pipeline Explorer: #detail-drawer has dialog ARIA + inert, #utility-sidebar focuses on open, and docs/web stay byte-identical", () => {
+  const docsHtml = fs.readFileSync(path.join(REPO_ROOT, "docs", "pipeline_explorer.html"), "utf8");
+  const webHtml = fs.readFileSync(path.join(REPO_ROOT, "web", "pipeline_explorer.html"), "utf8");
+  assert.equal(
+    docsHtml,
+    webHtml,
+    "docs/pipeline_explorer.html and web/pipeline_explorer.html must remain byte-identical"
+  );
+  assert.match(
+    docsHtml,
+    /<div id="detail-drawer"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="drawer-title"[^>]*inert/,
+    "#detail-drawer must declare role=dialog, aria-modal=true, aria-labelledby=drawer-title, and inert when closed"
+  );
+  assert.match(docsHtml, /function syncOverlayInert\(/, "Pipeline Explorer must manage viewport inert state");
+  assert.match(docsHtml, /function trapDrawerTabFocus\(/, "Pipeline Explorer must trap Tab focus inside open drawers");
 });

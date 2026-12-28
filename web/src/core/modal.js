@@ -5,13 +5,18 @@ import { getCssToken } from "./theme-tokens.js";
 const modalRegistry = new Map();
 const openerRegistry = new Map();
 const openStack = [];
-let globalListenersBound = false;
+const inertOwners = new Set();
+const popoverStack = [];
+const popoverRegistry = new Map();
+let activeMenuState = null;
+let globalListenersBoundDoc = null;
 let bodyScrollLocked = false;
 let savedBodyOverflow = "";
 
 const BASE_MODAL_Z_INDEX = 9990;
 const MODAL_Z_INDEX_STEP = 10;
 const SHARED_DIALOG_MIN_Z_INDEX = 10050;
+const BACKGROUND_LANDMARK_SELECTOR = "header, main, footer";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -19,6 +24,7 @@ const FOCUSABLE_SELECTOR = [
   'input:not([disabled]):not([type="hidden"])',
   "textarea:not([disabled])",
   "select:not([disabled])",
+  "summary",
   '[tabindex]:not([tabindex="-1"])'
 ].join(", ");
 
@@ -26,6 +32,31 @@ function resolveModalEl(idOrEl) {
   if (typeof document === "undefined") return null;
   if (typeof idOrEl === "string") return document.getElementById(idOrEl);
   return idOrEl || null;
+}
+
+function setAttrSafely(el, name, value) {
+  if (el && typeof el.setAttribute === "function") {
+    el.setAttribute(name, value);
+  }
+}
+
+function removeAttrSafely(el, name) {
+  if (el && typeof el.removeAttribute === "function") {
+    el.removeAttribute(name);
+  }
+}
+
+export function setElementInert(el, isInert) {
+  if (!el) return;
+  const next = Boolean(isInert);
+  try {
+    el.inert = next;
+  } catch (_) {}
+  if (next) {
+    setAttrSafely(el, "inert", "");
+  } else {
+    removeAttrSafely(el, "inert");
+  }
 }
 
 function removeFromOpenStack(id) {
@@ -36,7 +67,11 @@ function removeFromOpenStack(id) {
 function isElementVisible(el, boundaryEl = null) {
   if (!el) return false;
   if (el.hidden) return false;
-  if (typeof el.getAttribute === "function" && el.getAttribute("aria-hidden") === "true") return false;
+  if (el.inert) return false;
+  if (typeof el.getAttribute === "function") {
+    if (el.getAttribute("aria-hidden") === "true") return false;
+    if (el.getAttribute("inert") !== null) return false;
+  }
   if (el.style && (el.style.display === "none" || el.style.visibility === "hidden")) return false;
   if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
     try {
@@ -46,7 +81,9 @@ function isElementVisible(el, boundaryEl = null) {
   }
   let curr = el.parentElement || el.parentNode;
   while (curr && curr !== boundaryEl && curr !== document && curr !== document.body) {
-    if (curr.hidden) return false;
+    if (curr.hidden || curr.inert) return false;
+    if (typeof curr.getAttribute === "function" && curr.getAttribute("inert") !== null) return false;
+    if (curr.tagName === "DETAILS" && !curr.open && el.tagName !== "SUMMARY") return false;
     if (curr.style && (curr.style.display === "none" || curr.style.visibility === "hidden")) return false;
     curr = curr.parentElement || curr.parentNode;
   }
@@ -113,6 +150,66 @@ function focusModalInitialElement(modalEl, initialFocus = null) {
     }
     focusElementSafely(fallbackTarget);
   }
+}
+
+export function trapFocusInContainer(container, event) {
+  if (!container || !event || event.key !== "Tab") return false;
+  const focusables = getFocusableElements(container);
+  if (focusables.length === 0) {
+    event.preventDefault();
+    focusModalInitialElement(container);
+    return true;
+  }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  const isInside = Boolean(active && typeof container.contains === "function" && container.contains(active));
+
+  if (event.shiftKey) {
+    if (active === first || !isInside) {
+      event.preventDefault();
+      focusElementSafely(last);
+      return true;
+    }
+  } else if (active === last || !isInside) {
+    event.preventDefault();
+    focusElementSafely(first);
+    return true;
+  }
+  return false;
+}
+
+function syncBackgroundInert() {
+  if (typeof document === "undefined") return;
+  const topModal = openStack.length > 0 ? findTopmostVisibleModal() : null;
+  const shouldInertBackground = Boolean(topModal) || inertOwners.size > 0;
+
+  if (typeof document.querySelectorAll === "function") {
+    const landmarks = document.querySelectorAll(BACKGROUND_LANDMARK_SELECTOR);
+    for (const landmark of landmarks) {
+      const containsTopModal = Boolean(
+        topModal && typeof landmark.contains === "function" && landmark.contains(topModal)
+      );
+      setElementInert(landmark, shouldInertBackground && !containsTopModal);
+    }
+  }
+
+  // Isolate lower stacked modals while keeping the topmost modal interactive
+  for (const id of openStack) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    setElementInert(el, Boolean(topModal && el !== topModal));
+  }
+}
+
+export function setBackgroundInert(ownerId, isInert) {
+  if (!ownerId) return;
+  if (isInert) {
+    inertOwners.add(ownerId);
+  } else {
+    inertOwners.delete(ownerId);
+  }
+  syncBackgroundInert();
 }
 
 function syncModalStackZIndices() {
@@ -189,10 +286,12 @@ export function openModal(idOrEl, options = {}) {
   openStack.push(id);
 
   el.style.display = "flex";
-  el.setAttribute("aria-hidden", "false");
+  setAttrSafely(el, "aria-hidden", "false");
+  setElementInert(el, false);
 
   syncModalStackZIndices();
   syncBodyScrollLock();
+  syncBackgroundInert();
 
   if (options.autoFocus !== false) {
     focusModalInitialElement(el, options.initialFocus || null);
@@ -212,6 +311,7 @@ export function updateModalOptions(idOrEl, partialOptions = {}) {
   };
   modalRegistry.set(el.id, { ...existing, ...partialOptions });
   syncModalStackZIndices();
+  syncBackgroundInert();
 }
 
 export function closeModal(idOrEl, { invokeOnClose = true, restoreFocus = true } = {}) {
@@ -226,7 +326,8 @@ export function closeModal(idOrEl, { invokeOnClose = true, restoreFocus = true }
   }
 
   el.style.display = "none";
-  el.setAttribute("aria-hidden", "true");
+  setAttrSafely(el, "aria-hidden", "true");
+  setElementInert(el, false);
   if (el.style) {
     el.style.zIndex = "";
   }
@@ -237,6 +338,7 @@ export function closeModal(idOrEl, { invokeOnClose = true, restoreFocus = true }
 
   syncModalStackZIndices();
   syncBodyScrollLock();
+  syncBackgroundInert();
 
   if (restoreFocus) {
     if (opener && isNodeInDocument(opener) && focusElementSafely(opener)) {
@@ -257,6 +359,264 @@ export function closeModal(idOrEl, { invokeOnClose = true, restoreFocus = true }
     }
   }
   return true;
+}
+
+// ==========================================================================
+// SHARED POPOVER & MENU KEYBOARD / ARIA HELPERS
+// ==========================================================================
+
+function resolveRestoreTarget(target, fallbackEl = null) {
+  if (typeof target === "function") {
+    try {
+      return target() || fallbackEl;
+    } catch (_) {
+      return fallbackEl;
+    }
+  }
+  if (typeof target === "string" && typeof document !== "undefined") {
+    return document.querySelector?.(target) || document.getElementById?.(target) || fallbackEl;
+  }
+  return target || fallbackEl;
+}
+
+function removePopoverFromStack(popoverEl) {
+  const idx = popoverStack.indexOf(popoverEl);
+  if (idx !== -1) popoverStack.splice(idx, 1);
+}
+
+export function isPopoverOpen(idOrEl) {
+  const el = resolveModalEl(idOrEl);
+  return Boolean(el && popoverRegistry.has(el));
+}
+
+export function openPopover(idOrEl, options = {}) {
+  const el = resolveModalEl(idOrEl);
+  if (!el) return null;
+
+  initModalController();
+
+  const triggerEl = options.triggerEl || null;
+  const entry = {
+    el,
+    triggerEl,
+    restoreFocusTarget: options.restoreFocusTarget || null,
+    closeOnEscape: options.closeOnEscape !== undefined ? Boolean(options.closeOnEscape) : true,
+    trapFocus: Boolean(options.trapFocus),
+    onClose: typeof options.onClose === "function" ? options.onClose : null
+  };
+
+  popoverRegistry.set(el, entry);
+  removePopoverFromStack(el);
+  popoverStack.push(el);
+
+  if (triggerEl) {
+    setAttrSafely(triggerEl, "aria-expanded", "true");
+    if (el.id && typeof triggerEl.getAttribute === "function" && !triggerEl.getAttribute("aria-controls")) {
+      setAttrSafely(triggerEl, "aria-controls", el.id);
+    }
+  }
+  if (options.role) setAttrSafely(el, "role", options.role);
+  if (options.ariaModal !== undefined) setAttrSafely(el, "aria-modal", String(Boolean(options.ariaModal)));
+  if (options.ariaLabel) setAttrSafely(el, "aria-label", options.ariaLabel);
+
+  if (options.autoFocus !== false) {
+    focusModalInitialElement(el, options.initialFocus || null);
+  }
+  return el;
+}
+
+export function closePopover(idOrEl, { restoreFocus = true, invokeOnClose = true } = {}) {
+  const el = resolveModalEl(idOrEl);
+  if (!el) return false;
+  const entry = popoverRegistry.get(el);
+  if (!entry) return false;
+
+  popoverRegistry.delete(el);
+  removePopoverFromStack(el);
+
+  if (entry.triggerEl) {
+    setAttrSafely(entry.triggerEl, "aria-expanded", "false");
+  }
+
+  if (invokeOnClose && entry.onClose) {
+    try {
+      entry.onClose(el, { restoreFocus });
+    } catch (err) {
+      console.warn("Popover onClose callback error:", err);
+    }
+  }
+
+  if (restoreFocus) {
+    const focusTarget = resolveRestoreTarget(entry.restoreFocusTarget, entry.triggerEl);
+    if (focusTarget && isNodeInDocument(focusTarget)) {
+      focusElementSafely(focusTarget);
+    }
+  }
+  return true;
+}
+
+export function closeAllPopovers({ restoreFocus = false, invokeOnClose = true } = {}) {
+  while (popoverStack.length > 0) {
+    const topEl = popoverStack[popoverStack.length - 1];
+    closePopover(topEl, { restoreFocus, invokeOnClose });
+  }
+}
+
+function getMenuItems(menuEl, itemSelector = '[role="menuitem"]') {
+  if (!menuEl || typeof menuEl.querySelectorAll !== "function") return [];
+  const items = Array.from(menuEl.querySelectorAll(itemSelector));
+  return items.filter((item) => !item.disabled && isElementVisible(item, menuEl));
+}
+
+export function isMenuOpen(idOrEl) {
+  const el = resolveModalEl(idOrEl);
+  return Boolean(activeMenuState && (!el || activeMenuState.el === el));
+}
+
+export function openMenu(idOrEl, options = {}) {
+  const el = resolveModalEl(idOrEl);
+  if (!el) return null;
+
+  initModalController();
+
+  if (activeMenuState && activeMenuState.el !== el) {
+    closeMenu(activeMenuState.el, { restoreFocus: false, invokeOnClose: true });
+  }
+
+  const triggerEl = options.triggerEl || null;
+  const itemSelector = options.itemSelector || '[role="menuitem"]';
+
+  setAttrSafely(el, "role", "menu");
+  if (typeof el.querySelectorAll === "function") {
+    for (const item of el.querySelectorAll(itemSelector)) {
+      setAttrSafely(item, "role", "menuitem");
+    }
+  }
+
+  if (triggerEl) {
+    setAttrSafely(triggerEl, "aria-haspopup", "menu");
+    setAttrSafely(triggerEl, "aria-expanded", "true");
+    if (el.id) setAttrSafely(triggerEl, "aria-controls", el.id);
+  }
+
+  activeMenuState = {
+    el,
+    triggerEl,
+    itemSelector,
+    onClose: typeof options.onClose === "function" ? options.onClose : null
+  };
+
+  if (options.autoFocus !== false) {
+    const items = getMenuItems(el, itemSelector);
+    if (items.length > 0) {
+      focusElementSafely(items[0]);
+    } else {
+      focusModalInitialElement(el);
+    }
+  }
+  return el;
+}
+
+export function closeMenu(idOrEl = null, { restoreFocus = true, invokeOnClose = true } = {}) {
+  if (!activeMenuState) return false;
+  const el = idOrEl ? resolveModalEl(idOrEl) : activeMenuState.el;
+  if (!el || activeMenuState.el !== el) return false;
+
+  const prev = activeMenuState;
+  activeMenuState = null;
+
+  if (prev.triggerEl) {
+    setAttrSafely(prev.triggerEl, "aria-expanded", "false");
+  }
+
+  if (invokeOnClose && prev.onClose) {
+    try {
+      prev.onClose(prev.el, { restoreFocus });
+    } catch (err) {
+      console.warn("Menu onClose callback error:", err);
+    }
+  }
+
+  if (restoreFocus && prev.triggerEl && isNodeInDocument(prev.triggerEl)) {
+    focusElementSafely(prev.triggerEl);
+  }
+  return true;
+}
+
+function handleActiveMenuKeydown(e) {
+  if (!activeMenuState) return false;
+  const { el, itemSelector } = activeMenuState;
+  if (!isNodeInDocument(el)) {
+    activeMenuState = null;
+    return false;
+  }
+
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeMenu(el, { restoreFocus: true, invokeOnClose: true });
+    return true;
+  }
+
+  if (e.key === "Tab") {
+    closeMenu(el, { restoreFocus: false, invokeOnClose: true });
+    return false;
+  }
+
+  const items = getMenuItems(el, itemSelector);
+  if (items.length === 0) return false;
+
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  const currentIdx = items.indexOf(active);
+
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    const nextIdx = currentIdx === -1 ? 0 : (currentIdx + 1) % items.length;
+    focusElementSafely(items[nextIdx]);
+    return true;
+  }
+  if (e.key === "ArrowUp") {
+    e.preventDefault();
+    const prevIdx = currentIdx <= 0 ? items.length - 1 : currentIdx - 1;
+    focusElementSafely(items[prevIdx]);
+    return true;
+  }
+  if (e.key === "Home") {
+    e.preventDefault();
+    focusElementSafely(items[0]);
+    return true;
+  }
+  if (e.key === "End") {
+    e.preventDefault();
+    focusElementSafely(items[items.length - 1]);
+    return true;
+  }
+  return false;
+}
+
+function handleActivePopoverKeydown(e) {
+  // Prune disconnected popovers
+  for (let i = popoverStack.length - 1; i >= 0; i--) {
+    if (!isNodeInDocument(popoverStack[i])) {
+      popoverRegistry.delete(popoverStack[i]);
+      popoverStack.splice(i, 1);
+    }
+  }
+  if (popoverStack.length === 0) return false;
+
+  const topEl = popoverStack[popoverStack.length - 1];
+  const entry = popoverRegistry.get(topEl);
+  if (!entry) return false;
+
+  if (e.key === "Escape" && entry.closeOnEscape) {
+    e.preventDefault();
+    closePopover(topEl, { restoreFocus: true, invokeOnClose: true });
+    return true;
+  }
+
+  if (e.key === "Tab" && entry.trapFocus) {
+    return trapFocusInContainer(topEl, e);
+  }
+  return false;
 }
 
 function findTopmostVisibleModal() {
@@ -329,28 +689,19 @@ function dismissModal(el, trigger) {
   return closeModal(el);
 }
 
-export function initModalController() {
-  if (globalListenersBound || typeof window === "undefined" || typeof document === "undefined") return;
-  globalListenersBound = true;
-
-  // Backdrop click dismissal (topmost modal only)
-  if (typeof window.addEventListener === "function") {
-    window.addEventListener("click", (e) => {
-      const target = e.target;
-      if (target?.classList?.contains("modal-overlay")) {
-        const topModal = findTopmostVisibleModal();
-        if (topModal && topModal !== target) return;
-        if (!canDismissModal(target, "backdrop")) return;
-        dismissModal(target, "backdrop");
-      }
-    });
-  }
-
-  // Keyboard handling: Escape dismissal & Tab focus trapping for topmost modal
-  document.addEventListener("keydown", (e) => {
+function handleGlobalBackdropClick(e) {
+  const target = e.target;
+  if (target?.classList?.contains("modal-overlay")) {
     const topModal = findTopmostVisibleModal();
-    if (!topModal) return;
+    if (topModal && topModal !== target) return;
+    if (!canDismissModal(target, "backdrop")) return;
+    dismissModal(target, "backdrop");
+  }
+}
 
+function handleGlobalKeydown(e) {
+  const topModal = findTopmostVisibleModal();
+  if (topModal) {
     if (e.key === "Escape") {
       if (!canDismissModal(topModal, "escape")) return;
       e.preventDefault();
@@ -359,30 +710,29 @@ export function initModalController() {
     }
 
     if (e.key === "Tab") {
-      const focusables = getFocusableElements(topModal);
-      if (focusables.length === 0) {
-        e.preventDefault();
-        focusModalInitialElement(topModal);
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      const isInside = Boolean(active && typeof topModal.contains === "function" && topModal.contains(active));
-
-      if (e.shiftKey) {
-        if (active === first || !isInside) {
-          e.preventDefault();
-          focusElementSafely(last);
-        }
-      } else {
-        if (active === last || !isInside) {
-          e.preventDefault();
-          focusElementSafely(first);
-        }
-      }
+      trapFocusInContainer(topModal, e);
     }
-  });
+    return;
+  }
+
+  if (handleActiveMenuKeydown(e)) return;
+  handleActivePopoverKeydown(e);
+}
+
+export function initModalController() {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (globalListenersBoundDoc === document) return;
+  globalListenersBoundDoc = document;
+
+  // Backdrop click dismissal (topmost modal only)
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("click", handleGlobalBackdropClick);
+  }
+
+  // Keyboard handling: modals take priority, then active menu, then active popover
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", handleGlobalKeydown);
+  }
 }
 
 // ==========================================================================

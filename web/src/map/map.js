@@ -17,6 +17,7 @@ import {
   clearMapEngineUnavailableBanner
 } from "./resilience.js";
 import { clearOnDemandLayerState } from "./on-demand-layers.js";
+import { openPopover, closePopover } from "../core/modal.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
 
@@ -863,21 +864,54 @@ export function setLayerDockMode(mode) {
   }
 }
 
-export function toggleMobileLayerSheet(forceState) {
+export function toggleMobileLayerSheet(forceState, { restoreFocus } = {}) {
   const next = forceState !== undefined ? Boolean(forceState) : !state.mobileLayerSheetOpen;
   if (state.mobileLayerSheetOpen === next && !state.activeFlyout) return;
+  const prevSheet = typeof document !== "undefined" ? document.getElementById("mobile-layer-sheet") : null;
+  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+  const wasInsideSheet = Boolean(
+    prevSheet && activeEl && typeof prevSheet.contains === "function" && prevSheet.contains(activeEl)
+  );
+  const launcherEl = typeof document !== "undefined" ? document.getElementById("btn-mobile-layer-launcher") : null;
+
   state.mobileLayerSheetOpen = next;
   if (!next) {
-    hideFlyouts();
+    hideFlyouts({ restoreFocus: false });
   }
   renderLayerDock();
+
+  if (next) {
+    const sheet = typeof document !== "undefined" ? document.getElementById("mobile-layer-sheet") : null;
+    if (sheet) {
+      openPopover(sheet, {
+        triggerEl: launcherEl,
+        initialFocus: "#btn-mobile-layer-sheet-close",
+        restoreFocusTarget: () => document.getElementById("btn-mobile-layer-launcher"),
+        role: "dialog",
+        ariaModal: true,
+        ariaLabel: "Map Layers",
+        onClose: () => {
+          if (state.mobileLayerSheetOpen) {
+            toggleMobileLayerSheet(false, { restoreFocus: false });
+          }
+        }
+      });
+    }
+  } else if (prevSheet) {
+    const shouldRestore = restoreFocus !== undefined ? Boolean(restoreFocus) : wasInsideSheet;
+    closePopover(prevSheet, { restoreFocus: shouldRestore, invokeOnClose: false });
+  }
 }
 
 export function toggleDockFlyout(name, triggerEl) {
   const flyout = document.getElementById(`flyout-${name}`);
   if (!flyout) return;
+  const resolvedTrigger =
+    triggerEl ||
+    document.querySelector?.(`#map-layer-dock [data-click-action="toggleDockFlyout"][data-action-arg="${name}"]`) ||
+    null;
   const wasOpen = flyout.classList.contains("open") && state.activeFlyout === name;
-  hideFlyouts();
+  hideFlyouts({ restoreFocus: wasOpen });
   if (!wasOpen) {
     if (isMobileViewport()) {
       flyout.style.display = "flex";
@@ -889,9 +923,9 @@ export function toggleDockFlyout(name, triggerEl) {
       if (sheet) {
         sheet.classList.add("drilldown-active");
       }
-    } else if (triggerEl) {
+    } else if (resolvedTrigger) {
       flyout.style.display = "flex";
-      const rect = triggerEl.getBoundingClientRect();
+      const rect = resolvedTrigger.getBoundingClientRect();
       const mapEl = document.getElementById("map-container");
       const mapRect = mapEl
         ? mapEl.getBoundingClientRect()
@@ -943,15 +977,34 @@ export function toggleDockFlyout(name, triggerEl) {
     }
     flyout.classList.add("open");
     state.activeFlyout = name;
+    openPopover(flyout, {
+      triggerEl: resolvedTrigger,
+      onClose: () => {
+        hideFlyouts({ restoreFocus: false });
+      }
+    });
   }
 }
 
-export function hideFlyouts() {
-  document.querySelectorAll(".dock-flyout-popover").forEach((el) => {
+export function hideFlyouts({ restoreFocus } = {}) {
+  const allFlyouts = Array.from(document.querySelectorAll(".dock-flyout-popover"));
+  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+  const activeInsideFlyout = allFlyouts.some(
+    (el) => el.classList?.contains("open") && activeEl && typeof el.contains === "function" && el.contains(activeEl)
+  );
+  const shouldRestore = restoreFocus !== undefined ? Boolean(restoreFocus) : activeInsideFlyout;
+
+  allFlyouts.forEach((el) => {
     el.classList.remove("open");
     el.style.display = "";
     el.style.maxHeight = "";
     el.style.maxWidth = "";
+    closePopover(el, { restoreFocus: shouldRestore, invokeOnClose: false });
+  });
+  document.querySelectorAll?.('#map-layer-dock [aria-controls^="flyout-"]').forEach((trigger) => {
+    if (typeof trigger.setAttribute === "function") {
+      trigger.setAttribute("aria-expanded", "false");
+    }
   });
   const sheet = document.getElementById("mobile-layer-sheet");
   if (sheet) {
@@ -962,10 +1015,10 @@ export function hideFlyouts() {
 
 export function closeDockFlyout() {
   if (typeof isMobileViewport === "function" && isMobileViewport()) {
-    if (typeof toggleMobileLayerSheet === "function") toggleMobileLayerSheet(false);
+    if (typeof toggleMobileLayerSheet === "function") toggleMobileLayerSheet(false, { restoreFocus: true });
     return;
   }
-  hideFlyouts();
+  hideFlyouts({ restoreFocus: true });
 }
 
 export function openAlertFiltersForProvider(provider, triggerEl = null) {
@@ -1716,7 +1769,7 @@ export function renderLayerDock() {
           <!-- 1. ASSETS & VIEWPORT OVERLAYS (TOP OPTION) -->
           <div class="dock-section">
             <div class="dock-section-title assets">${renderIcon("mapPin", { size: 13 })}<span>ASSETS &amp; VIEWPORT OVERLAYS</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="facilities">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="facilities" aria-expanded="false" aria-controls="flyout-facilities">
               <div class="dock-layer-info">
                 ${renderIcon("mapPin", { size: 15 })}
                 <span>Registered Facilities</span>
@@ -1740,7 +1793,7 @@ export function renderLayerDock() {
                 <span class="switch-slider"></span>
               </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="alert-filters">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="alert-filters" aria-expanded="false" aria-controls="flyout-alert-filters">
               <div class="dock-layer-info">
                 ${renderIcon("zap", { size: 15 })}
                 <span>Filter Hazard Types</span>
@@ -1753,7 +1806,7 @@ export function renderLayerDock() {
           <!-- 2. INLAND HAZARDS -->
           <div class="dock-section">
             <div class="dock-section-title inland">${renderIcon("mountain", { size: 13 })}<span>INLAND HAZARDS</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nws">
+            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nws" aria-expanded="false" aria-controls="flyout-alert-filters">
               <div class="dock-layer-info">
                 ${renderIcon("tornado", { size: 15 })}
                 <span>Severe Warnings (TOR/SVR)</span>
@@ -1766,7 +1819,7 @@ export function renderLayerDock() {
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="pastTornadoes">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="pastTornadoes" aria-expanded="false" aria-controls="flyout-pastTornadoes">
               <div class="dock-layer-info">
                 ${renderIcon("tornado", { size: 15 })}
                 <span>Tornados (Past)</span>
@@ -1779,7 +1832,7 @@ export function renderLayerDock() {
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="earthquakes">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="earthquakes" aria-expanded="false" aria-controls="flyout-earthquakes">
               <div class="dock-layer-info">
                 ${renderIcon("activity", { size: 15 })}
                 <span>Earthquakes (USGS GMPE)</span>
@@ -1792,7 +1845,7 @@ export function renderLayerDock() {
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nifc">
+            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nifc" aria-expanded="false" aria-controls="flyout-alert-filters">
               <div class="dock-layer-info">
                 ${renderIcon("flame", { size: 15 })}
                 <span>Wildfires &amp; Red Flag (NIFC)</span>
@@ -1805,7 +1858,7 @@ export function renderLayerDock() {
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="thermalHotspots">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="thermalHotspots" aria-expanded="false" aria-controls="flyout-thermalHotspots">
               <div class="dock-layer-info">
                 ${renderIcon("satellite", { size: 15 })}
                 <span>Thermal Hotspots (VIIRS)</span>
@@ -1818,7 +1871,7 @@ export function renderLayerDock() {
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="rivers">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="rivers" aria-expanded="false" aria-controls="flyout-rivers">
               <div class="dock-layer-info">
                 ${renderIcon("waves", { size: 15 })}
                 <span>River Height Gauges (USGS)</span>
@@ -1831,7 +1884,7 @@ export function renderLayerDock() {
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="wpc">
+            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="wpc" aria-expanded="false" aria-controls="flyout-alert-filters">
               <div class="dock-layer-info">
                 ${renderIcon("cloudRain", { size: 15 })}
                 <span>Excessive Rainfall (WPC)</span>
@@ -1864,7 +1917,7 @@ export function renderLayerDock() {
           <!-- 4. ANIMATED DOPPLER RADAR -->
           <div class="dock-section">
             <div class="dock-section-title radar">${renderIcon("radar", { size: 13 })}<span>DOPPLER RADAR</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="radar">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="radar" aria-expanded="false" aria-controls="flyout-radar">
               <div class="dock-layer-info">
                 ${renderIcon("radar", { size: 15 })}
                 <span>Animated Doppler Radar</span>
@@ -1882,7 +1935,7 @@ export function renderLayerDock() {
           <!-- 5. MARINE & TROPICAL THREATS (LAST SECTION) -->
           <div class="dock-section">
             <div class="dock-section-title tropical">${renderIcon("waves", { size: 13 })}<span>MARINE &amp; TROPICAL THREATS</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tropical">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tropical" aria-expanded="false" aria-controls="flyout-tropical">
               <div class="dock-layer-info">
                 ${renderIcon("cyclone", { size: 15 })}
                 <span>Tropical Storms &amp; Tracks (NHC)</span>
@@ -1905,7 +1958,7 @@ export function renderLayerDock() {
                 <span class="switch-slider"></span>
               </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides">
+            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides" aria-expanded="false" aria-controls="flyout-tides">
               <div class="dock-layer-info">
                 ${renderIcon("waves", { size: 15 })}
                 <span>Coastal Tides (CO-OPS · Map Only)</span>
@@ -1943,7 +1996,7 @@ export function renderLayerDock() {
       `;
       } else {
         container.innerHTML = `
-        <div id="mobile-layer-sheet" class="mobile-layer-sheet" role="region" aria-label="Map Layers">
+        <div id="mobile-layer-sheet" class="mobile-layer-sheet" role="dialog" aria-modal="true" aria-label="Map Layers">
           <div class="mobile-layer-sheet-handle-bar" data-click-action="toggleMobileLayerSheet" data-action-arg="false" data-stop-propagation="true">
             <span class="mobile-layer-sheet-grabber"></span>
           </div>
@@ -1991,13 +2044,13 @@ export function renderLayerDock() {
       const renderSplitFlyoutItem = (key, icon, label, toggleTitle, actionTitle) => `
       <div class="rail-split-item ${isLayerActive(key) ? "active" : ""}" id="rail-btn-${key}">
         <button type="button" class="rail-split-main" data-click-action="toggleMapLayer" data-action-arg="${key}" title="${toggleTitle}"><span class="rail-btn-icon">${icon}</span><span class="rail-btn-label">${label}</span></button>
-        <button type="button" class="rail-split-action" data-click-action="toggleDockFlyout" data-action-arg="${key}" title="${actionTitle}" aria-label="${actionTitle}">${flyoutArrowIcon}</button>
+        <button type="button" class="rail-split-action" data-click-action="toggleDockFlyout" data-action-arg="${key}" aria-expanded="false" aria-controls="flyout-${key}" title="${actionTitle}" aria-label="${actionTitle}">${flyoutArrowIcon}</button>
       </div>
     `;
       const renderSplitFilterItem = (key, provider, icon, label, toggleTitle, actionTitle) => `
       <div class="rail-split-item ${isLayerActive(key) ? "active" : ""}" id="rail-btn-${key}">
         <button type="button" class="rail-split-main" data-click-action="toggleMapLayer" data-action-arg="${key}" title="${toggleTitle}"><span class="rail-btn-icon">${icon}</span><span class="rail-btn-label">${label}</span></button>
-        <button type="button" class="rail-split-action rail-split-action-filter" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}" title="${actionTitle}" aria-label="${actionTitle}">${filterJumpIcon}</button>
+        <button type="button" class="rail-split-action rail-split-action-filter" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}" aria-expanded="false" aria-controls="flyout-alert-filters" title="${actionTitle}" aria-label="${actionTitle}">${filterJumpIcon}</button>
       </div>
     `;
 
@@ -2005,7 +2058,7 @@ export function renderLayerDock() {
       <div class="layer-dock-rail">
         ${renderSplitFlyoutItem("facilities", renderIcon("mapPin", { size: 16 }), "Sites", "Toggle Registered Facilities", "Facility Markers &amp; Spotlight Controls")}
         <button type="button" class="rail-btn ${isLayerActive("viewportAlerts") ? "active" : ""} ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "disabled" : ""}" id="rail-btn-viewportAlerts" data-click-action="toggleMapLayer" data-action-arg="viewportAlerts" title="All Alerts in Viewport (Zoom 8+)"><span class="rail-btn-icon">${renderIcon("globe", { size: 16 })}</span><span class="rail-btn-label">Area</span></button>
-        <button type="button" class="rail-btn has-chevron" id="rail-btn-alert-filters" data-click-action="toggleDockFlyout" data-action-arg="alert-filters" title="Filter Alert &amp; Hazard Types ›"><span class="rail-btn-icon">${renderIcon("zap", { size: 16 })}</span><span class="rail-btn-label">Filters</span></button>
+        <button type="button" class="rail-btn has-chevron" id="rail-btn-alert-filters" data-click-action="toggleDockFlyout" data-action-arg="alert-filters" aria-expanded="false" aria-controls="flyout-alert-filters" title="Filter Alert &amp; Hazard Types ›"><span class="rail-btn-icon">${renderIcon("zap", { size: 16 })}</span><span class="rail-btn-label">Filters</span></button>
         <div class="rail-divider"></div>
         ${renderSplitFilterItem("severe", "nws", renderIcon("tornado", { size: 16 }), "Severe", "Toggle Severe Warnings", "Filter NWS Severe Alert Types")}
         ${renderSplitFlyoutItem("pastTornadoes", renderIcon("clock", { size: 16 }), "Past", "Toggle Historical Tornado Warnings", "Historical Tornado Warning Controls")}
@@ -2046,7 +2099,7 @@ export function initLayerDock() {
   document.addEventListener("click", (e) => {
     if (!e.target?.isConnected) return;
     if (state.activeFlyout && !e.target.closest("#map-layer-dock")) {
-      hideFlyouts();
+      hideFlyouts({ restoreFocus: false });
     }
     if (isMobileViewport() && state.mobileLayerSheetOpen && !e.target.closest("#map-layer-dock")) {
       toggleMobileLayerSheet(false);
