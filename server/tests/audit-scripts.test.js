@@ -17,6 +17,7 @@ import {
 import { auditOutboundFetch } from "../../scripts/audit-outbound-fetch.mjs";
 import { auditWorkflowTimeouts, parseWorkflowJobs } from "../../scripts/audit-workflow-timeouts.mjs";
 import { auditContractParity } from "../../scripts/audit-api-docs.mjs";
+import { ALLOWED_CLASS_PREFIXES, auditCssDuplicates, auditCssUnusedSelectors } from "../../scripts/audit-css.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -24,6 +25,7 @@ const AUDIT_HANDLERS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-handlers.mj
 const AUDIT_OUTBOUND_FETCH_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-outbound-fetch.mjs");
 const AUDIT_WORKFLOW_TIMEOUTS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-workflow-timeouts.mjs");
 const AUDIT_API_DOCS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-api-docs.mjs");
+const AUDIT_CSS_SCRIPT = path.join(REPO_ROOT, "scripts", "audit-css.mjs");
 
 function createTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -690,6 +692,140 @@ test("auditWorkflowTimeouts: rejects missing, excessive (>60), non-integer, and 
     assert.match(cliFail.stderr, /missing-timeout/);
     assert.match(cliFail.stderr, /too-high/);
     assert.match(cliFail.stderr, /non-integer/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("auditCssUnusedSelectors: passes on repository HEAD and CLI exits 0 with zero duplicates or unused selectors", () => {
+  const dupResult = auditCssDuplicates(REPO_ROOT);
+  assert.equal(dupResult.ok, true, `Unexpected duplicate selectors: ${JSON.stringify(dupResult.duplicates)}`);
+
+  const unusedResult = auditCssUnusedSelectors(REPO_ROOT);
+  assert.equal(
+    unusedResult.ok,
+    true,
+    `Unexpected unused CSS findings: ${JSON.stringify({
+      unusedClasses: unusedResult.unusedClasses,
+      unusedIds: unusedResult.unusedIds,
+      unusedKeyframes: unusedResult.unusedKeyframes
+    })}`
+  );
+  assert.ok(unusedResult.scannedFiles > 0);
+  assert.deepEqual(unusedResult.unusedClasses, []);
+  assert.deepEqual(unusedResult.unusedIds, []);
+  assert.deepEqual(unusedResult.unusedKeyframes, []);
+
+  const cli = spawnSync(process.execPath, [AUDIT_CSS_SCRIPT], {
+    cwd: REPO_ROOT,
+    encoding: "utf8"
+  });
+  assert.equal(cli.status, 0, `Expected exit 0, got ${cli.status}\n${cli.stdout}\n${cli.stderr}`);
+  assert.match(cli.stdout, /No duplicate CSS selectors found/);
+  assert.match(cli.stdout, /No unreferenced CSS classes, IDs, or @keyframes found/);
+});
+
+test("auditCssUnusedSelectors: flags dead classes, dead IDs, dead @keyframes, and dead entries in shared selector lists while ignoring server/src/ui.js", () => {
+  const tmpDir = createTempDir("nws-audit-css-unused-");
+  try {
+    writeFile(tmpDir, "web/index.html", `<div id="live-panel" class="live-card"></div>\n`);
+    writeFile(tmpDir, "web/src/app.js", `const el = document.querySelector(".shared-live");\n`);
+    // Generated server/src/ui.js must be ignored so embedded CSS does not mask dead selectors
+    writeFile(
+      tmpDir,
+      "server/src/ui.js",
+      `export const CSS_PAGE = ".dead-widget{}#dead-banner{}@keyframes deadSpin{from{opacity:0}}";\n`
+    );
+    writeFile(
+      tmpDir,
+      "web/style.css",
+      [
+        ".live-card { animation: liveFade 0.2s ease; }",
+        "#live-panel { display: block; }",
+        ".dead-widget { color: red; animation: deadOnlyAnim 1s linear; }",
+        "#dead-banner { display: none; }",
+        ".shared-live, .shared-dead { padding: 4px; }",
+        "@keyframes liveFade { from { opacity: 0; } to { opacity: 1; } }",
+        "@keyframes deadSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }",
+        "@keyframes deadOnlyAnim { from { opacity: 0; } to { opacity: 1; } }"
+      ].join("\n") + "\n"
+    );
+
+    const result = auditCssUnusedSelectors(tmpDir);
+    assert.equal(result.ok, false);
+    assert.deepEqual(
+      result.unusedClasses.map((c) => ({ name: c.name, lines: c.lines })),
+      [
+        { name: "dead-widget", lines: [3] },
+        { name: "shared-dead", lines: [5] }
+      ]
+    );
+    assert.deepEqual(
+      result.unusedIds.map((id) => ({ name: id.name, lines: id.lines })),
+      [{ name: "dead-banner", lines: [4] }]
+    );
+    assert.deepEqual(result.unusedKeyframes, [
+      { name: "deadSpin", line: 7 },
+      { name: "deadOnlyAnim", line: 8 }
+    ]);
+
+    const cli = spawnSync(process.execPath, [AUDIT_CSS_SCRIPT], {
+      cwd: tmpDir,
+      encoding: "utf8"
+    });
+    assert.equal(cli.status, 1, `Expected exit 1, got ${cli.status}\n${cli.stdout}\n${cli.stderr}`);
+    assert.match(cli.stderr, /\[unused-class\] "\.dead-widget" at web\/style\.css:3/);
+    assert.match(cli.stderr, /\[unused-class\] "\.shared-dead" at web\/style\.css:5/);
+    assert.match(cli.stderr, /\[unused-id\] "#dead-banner" at web\/style\.css:4/);
+    assert.match(cli.stderr, /\[unused-keyframes\] "@keyframes deadSpin" at web\/style\.css:7/);
+    assert.match(cli.stderr, /\[unused-keyframes\] "@keyframes deadOnlyAnim" at web\/style\.css:8/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("auditCssUnusedSelectors: allows leaflet-* and all 7 verified dynamic class prefixes without false positives", () => {
+  const tmpDir = createTempDir("nws-audit-css-allowlist-");
+  try {
+    writeFile(tmpDir, "web/index.html", `<div class="base-shell"></div>\n`);
+    writeFile(
+      tmpDir,
+      "web/style.css",
+      [
+        ".base-shell { display: block; }",
+        ".leaflet-popup-content { margin: 0; }",
+        ".role-admin { color: gold; }",
+        ".toast-success { color: green; }",
+        ".diag-badge-ok { color: green; }",
+        ".diag-msg-warn { color: orange; }",
+        ".s4-dot-healthy { background: green; }",
+        ".s4-tier-pill-critical { border-color: red; }",
+        ".invite-form-feedback-error { color: red; }"
+      ].join("\n") + "\n"
+    );
+
+    for (const prefix of [
+      "leaflet-",
+      "role-",
+      "toast-",
+      "diag-badge-",
+      "diag-msg-",
+      "s4-dot-",
+      "s4-tier-pill-",
+      "invite-form-feedback-"
+    ]) {
+      assert.ok(ALLOWED_CLASS_PREFIXES.includes(prefix), `Expected "${prefix}" in ALLOWED_CLASS_PREFIXES`);
+    }
+
+    const result = auditCssUnusedSelectors(tmpDir);
+    assert.equal(
+      result.ok,
+      true,
+      `Expected allowlisted prefixes to pass, got: ${JSON.stringify(result.unusedClasses)}`
+    );
+    assert.deepEqual(result.unusedClasses, []);
+    assert.deepEqual(result.unusedIds, []);
+    assert.deepEqual(result.unusedKeyframes, []);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
