@@ -24,10 +24,12 @@ const FORBIDDEN_BASENAMES = new Set([
   "google-services.json",
   "googleservice-info.plist",
   "firebase_options.dart",
-  "service-account.json"
+  "service-account.json",
+  "key.properties",
+  "wrangler.toml"
 ]);
 
-const FORBIDDEN_DIR_SEGMENTS = new Set(["data", "pr-assets", "graft", "temp-user"]);
+const FORBIDDEN_DIR_SEGMENTS = new Set(["data", "pr-assets", "graft", "temp-user", ".wrangler"]);
 
 const FORBIDDEN_EXTENSIONS = [
   ".tmp",
@@ -76,6 +78,16 @@ export const SECRET_RULES = [
     id: "aws-access-key-id",
     description: "AWS Access Key ID (AKIA...)",
     regex: /\bAKIA[0-9A-Z]{16}\b/g
+  },
+  {
+    id: "aws-sts-access-key-id",
+    description: "AWS STS temporary Access Key ID (ASIA...)",
+    regex: /\bASIA[0-9A-Z]{16}\b/g
+  },
+  {
+    id: "google-oauth-client-secret",
+    description: "Google OAuth client secret (GOCSPX-...)",
+    regex: /\bGOCSPX-[A-Za-z0-9_-]{20,}\b/g
   },
   {
     id: "cloudflare-api-token-assignment",
@@ -206,8 +218,17 @@ export function checkForbiddenFilePath(relPath) {
     }
   }
 
-  if (FORBIDDEN_BASENAMES.has(lowerBase) || lowerBase.endsWith("-service-account.json")) {
+  if (
+    FORBIDDEN_BASENAMES.has(lowerBase) ||
+    lowerBase.endsWith("-service-account.json") ||
+    (lowerBase.includes("firebase-adminsdk") && lowerBase.endsWith(".json")) ||
+    (lowerBase.startsWith("client_secret") && lowerBase.endsWith(".json"))
+  ) {
     return `Tracked sensitive config file is forbidden (${normalized}).`;
+  }
+
+  if (lowerBase.startsWith("facilities_import") && lowerBase.endsWith(".csv")) {
+    return `Tracked facility import PII file is forbidden (${normalized}).`;
   }
 
   if (lowerBase.includes("backup") && lowerBase.endsWith(".json")) {
