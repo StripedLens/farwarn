@@ -370,6 +370,9 @@ export function validatePrMediaWorkflowAndRulesets(repoRoot = REPO_ROOT) {
     if (!/stitch\/pr-assets/.test(workflow)) {
       errors.push(".github/workflows/pr-verification.yml must reject pushes/PRs on stitch/pr-assets.");
     }
+    if (!/git ls-files -- pr-assets/.test(workflow) || !/git diff --name-only [^\n]* -- pr-assets/.test(workflow)) {
+      errors.push(".github/workflows/pr-verification.yml must reject files under pr-assets/ in pull requests.");
+    }
     if (!/createComment/.test(workflow)) {
       errors.push(
         ".github/workflows/pr-verification.yml must post a PR comment linking to the ephemeral artifact summary."
@@ -452,21 +455,6 @@ export function validatePrMediaWorkflowAndRulesets(repoRoot = REPO_ROOT) {
     }
     if (!ruleTypes.includes("creation") || !ruleTypes.includes("update")) {
       errors.push(".github/rulesets/block-pr-assets.json must include both creation and update rules.");
-    }
-  }
-
-  const pathRulesetPath = path.join(repoRoot, ".github", "rulesets", "block-pr-assets-paths.json");
-  if (!fs.existsSync(pathRulesetPath)) {
-    errors.push("Missing .github/rulesets/block-pr-assets-paths.json ruleset definition.");
-  } else {
-    const ruleset = JSON.parse(fs.readFileSync(pathRulesetPath, "utf8"));
-    const pathRule = (ruleset?.rules || []).find((r) => r.type === "file_path_restriction");
-    const restricted = pathRule?.parameters?.restricted_file_paths || [];
-    if (ruleset.enforcement !== "active") {
-      errors.push('.github/rulesets/block-pr-assets-paths.json must set enforcement to "active".');
-    }
-    if (!restricted.some((p) => p === "pr-assets" || p === "pr-assets/*")) {
-      errors.push(".github/rulesets/block-pr-assets-paths.json must restrict pr-assets paths.");
     }
   }
 
@@ -2978,10 +2966,6 @@ test("Doc-Sync (Negative): cleanup-pr-assets-branch.yml missing push/schedule tr
       path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets.json"),
       path.join(tmpRepo, ".github", "rulesets", "block-pr-assets.json")
     );
-    fs.copyFileSync(
-      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets-paths.json"),
-      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets-paths.json")
-    );
     fs.writeFileSync(
       path.join(tmpRepo, ".github", "workflows", "cleanup-pr-assets-branch.yml"),
       [
@@ -3034,10 +3018,6 @@ test("Doc-Sync (Negative): ungated pr-verification-media job or unconditional PR
     fs.copyFileSync(
       path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets.json"),
       path.join(tmpRepo, ".github", "rulesets", "block-pr-assets.json")
-    );
-    fs.copyFileSync(
-      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets-paths.json"),
-      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets-paths.json")
     );
     const originalWorkflow = fs.readFileSync(
       path.join(REPO_ROOT, ".github", "workflows", "pr-verification.yml"),

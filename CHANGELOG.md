@@ -14,6 +14,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs
 - Node.js 26 is now the project's version (`.node-version`).
 - Settings lists the alert endpoints at the top level again. Each opens to its sub-categories, then hazards, then single alerts with their levels. Tropical and flood alerts are now split by hazard too.
 - The mobile sign-in page offers Google only for now. Microsoft, Apple, GitHub and Facebook are listed, disabled, under "Coming Soon".
+- Removed the `pr-assets/` file path ruleset template, which made the daily ruleset check fail. GitHub documents that rule for private and internal repositories only. Pull requests adding files there are still rejected.
 
 ### Added
 - Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.
