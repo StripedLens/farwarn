@@ -256,7 +256,7 @@ export function computeTropicalFingerprint(storms) {
 }
 
 function computeFeedStatusSignature(feedStatus) {
-  if (!feedStatus || !feedStatus.feeds) return "standby";
+  if (!feedStatus?.feeds) return "standby";
   const feedEntries = Object.entries(feedStatus.feeds);
   const total = feedEntries.length;
   const healthy = feedEntries.filter(([, s]) => s.ok).length;
@@ -313,7 +313,7 @@ export async function loadActiveAlerts(options = {}) {
       lastAlertsEtag = etag || null;
 
       const alertData = await res.json();
-      if (options && options.beforeRender) {
+      if (options?.beforeRender) {
         await Promise.resolve(options.beforeRender).catch(() => {});
       }
       const { alerts, tropicalStorms, feedStatus, recentResolutions, lastLoopCpuMs, lastLoopTotalMs } = alertData || {};
@@ -473,7 +473,7 @@ export function renderFeedStatusBar(feedStatus) {
   if (!el) return;
   const sig = computeFeedStatusSignature(feedStatus);
 
-  if (!feedStatus || !feedStatus.feeds) {
+  if (!feedStatus?.feeds) {
     if (el.dataset) el.dataset.feedState = "ok";
     if (lastFeedStatusSignature !== sig || !el.textContent) {
       el.innerHTML = `<span class="feed-status-icon">${renderIcon("check", { size: 12 })}</span> Feeds standby • Polling every 5m`;
@@ -553,7 +553,7 @@ export function showFeedDiagnosticsModal() {
     gdelt: "GDELT Project (Localized Incident Intelligence)"
   };
 
-  if (!state.currentFeedStatus || !state.currentFeedStatus.feeds) {
+  if (!state.currentFeedStatus?.feeds) {
     content.innerHTML = `<p style="color: var(--text-dim);">No feed telemetry available yet. Feeds update every 5 minutes.</p>`;
     openModal(modal);
     return;
@@ -2132,7 +2132,7 @@ export async function submitSitRepEmail() {
         text
       }
     });
-    if (data && data.success) {
+    if (data?.success) {
       showToast("Situation Report dispatched successfully via email!", "success");
       const notesEl = document.getElementById("sitrep-notes-input");
       if (notesEl) notesEl.value = "";

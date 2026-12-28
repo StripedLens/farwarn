@@ -982,7 +982,7 @@ export async function fetchLiveRulesets({
       let detail = "";
       try {
         const body = await response.json();
-        if (body && body.message) detail = `: ${body.message}`;
+        if (body?.message) detail = `: ${body.message}`;
       } catch {
         // Ignore non-JSON error bodies
       }
@@ -994,7 +994,7 @@ export async function fetchLiveRulesets({
       throw new Error(`Unexpected response from GitHub rulesets API (expected JSON array)`);
     }
     allRulesets.push(...pageData);
-    nextUrl = parseNextLinkHeader(response.headers && response.headers.get ? response.headers.get("link") : null);
+    nextUrl = parseNextLinkHeader(response.headers?.get ? response.headers.get("link") : null);
   }
 
   const matchedNames = Array.isArray(templates)

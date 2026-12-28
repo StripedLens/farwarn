@@ -790,7 +790,7 @@ export async function fetchAndRenderSpaghettiModels() {
     if (Array.isArray(features)) {
       for (let i = 0; i < features.length; i++) {
         const feat = features[i];
-        if (!feat?.geometry || feat.geometry.type !== "LineString") continue;
+        if (feat?.geometry?.type !== "LineString") continue;
         const props = feat.properties || {};
         const color = props.color || getCssToken("--accent-cyan");
         const model = props.model || "MODEL";

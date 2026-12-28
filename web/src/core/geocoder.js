@@ -290,7 +290,7 @@ function applyHouseNumOverride(candidates, queryHouseNum, overrideHouseNum) {
   }
   return candidates
     .map((c) => {
-      if (c && c.raw && c.source) {
+      if (c?.raw && c.source) {
         return normalizeAddressCandidate(c.source, c.raw, effectiveOverride);
       }
       return { ...c };

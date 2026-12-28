@@ -122,12 +122,10 @@ function syncModalStackZIndices() {
   for (let i = 0; i < openStack.length; i++) {
     const id = openStack[i];
     const el = document.getElementById(id);
-    if (!el || !el.style) continue;
+    if (!el?.style) continue;
     const config = modalRegistry.get(id);
     const isAlwaysOnTop = Boolean(
-      config?.alwaysOnTop ||
-        id === "modal-shared-dialog" ||
-        (el.classList && el.classList.contains("shared-dialog-overlay"))
+      config?.alwaysOnTop || id === "modal-shared-dialog" || el.classList?.contains("shared-dialog-overlay")
     );
     const zIndex = isAlwaysOnTop
       ? Math.max(SHARED_DIALOG_MIN_Z_INDEX, standardTopZ + 50 + i)
@@ -204,7 +202,7 @@ export function openModal(idOrEl, options = {}) {
 
 export function updateModalOptions(idOrEl, partialOptions = {}) {
   const el = resolveModalEl(idOrEl);
-  if (!el || !el.id) return;
+  if (!el?.id) return;
   const existing = modalRegistry.get(el.id) || {
     closeOnEscape: true,
     closeOnBackdrop: true,
@@ -339,7 +337,7 @@ export function initModalController() {
   if (typeof window.addEventListener === "function") {
     window.addEventListener("click", (e) => {
       const target = e.target;
-      if (target && target.classList && target.classList.contains("modal-overlay")) {
+      if (target?.classList?.contains("modal-overlay")) {
         const topModal = findTopmostVisibleModal();
         if (topModal && topModal !== target) return;
         if (!canDismissModal(target, "backdrop")) return;

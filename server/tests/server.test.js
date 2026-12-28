@@ -16943,7 +16943,7 @@ test("ETag & CORS: GET /api/alerts returns ETag, private Cache-Control, 304 Not 
   );
   assert.equal(res1.status, 200);
   const etag1 = res1.headers.get("ETag");
-  assert.ok(etag1 && etag1.startsWith('"') && etag1.endsWith('"'), "200 OK must include quoted ETag");
+  assert.ok(etag1?.startsWith('"') && etag1.endsWith('"'), "200 OK must include quoted ETag");
   assert.equal(res1.headers.get("Cache-Control"), "private, no-cache");
   assert.ok(res1.headers.get("Access-Control-Expose-Headers")?.includes("ETag"));
   const body1 = await res1.json();
@@ -23147,8 +23147,8 @@ test("NHC Feeds: fetchNhcTropical populates canonical alert fields on named cycl
     assert.equal(erin.isDisturbance, false);
     assert.equal(erin.event, "Hurricane Erin");
     assert.equal(erin.severity, "Extreme");
-    assert.ok(erin.headline && erin.headline.includes("Hurricane Erin"), `Unexpected headline: ${erin.headline}`);
-    assert.ok(erin.description && erin.description.includes("105 mph"), `Unexpected description: ${erin.description}`);
+    assert.ok(erin.headline?.includes("Hurricane Erin"), `Unexpected headline: ${erin.headline}`);
+    assert.ok(erin.description?.includes("105 mph"), `Unexpected description: ${erin.description}`);
     assert.deepEqual(erin.affectedFacilityIds, ["fac_miami"]);
     assert.deepEqual(erin.threatenedFacilityIds, ["fac_miami"]);
     // Existing tropicalStorms map fields preserved
@@ -25976,7 +25976,7 @@ test("Isolate Alerts Cache: warm 304 and 200 hits skip HAZARD_TELEMETRY reads, J
   assert.equal(coldRes.status, 200);
   const coldEtag = coldRes.headers.get("ETag");
   const coldBodyText = await coldRes.text();
-  assert.ok(coldEtag && coldEtag.startsWith('"'));
+  assert.ok(coldEtag?.startsWith('"'));
   assert.equal(getCalls.filter((k) => k === "HAZARD_TELEMETRY").length, 1);
 
   // 2. Warm 304 & warm 200 must skip storage.get("HAZARD_TELEMETRY"), JSON.stringify, and crypto.subtle.digest

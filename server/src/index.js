@@ -255,7 +255,7 @@ function stripEphemeralAuthFlags(user) {
 }
 
 async function hydrateUserFromStorage(storage, registryEntry) {
-  if (!registryEntry || !registryEntry.uid) return registryEntry;
+  if (!registryEntry?.uid) return registryEntry;
   const fullRecord = await storage.get(`${KV_KEYS.USER_PREFIX}${registryEntry.uid}`, "json");
   if (fullRecord && typeof fullRecord === "object") {
     return {
@@ -6209,7 +6209,7 @@ export default {
     try {
       await runWithConcurrency(Array.from(messagesByUid.entries()), userConcurrency, async ([uid, userMessages]) => {
         const registryUser = usersRegistry[uid];
-        if (!registryUser || registryUser.status !== "approved") {
+        if (registryUser?.status !== "approved") {
           for (const message of userMessages) {
             message?.ack?.();
           }

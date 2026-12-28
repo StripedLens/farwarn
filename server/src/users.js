@@ -218,7 +218,7 @@ export function getUsersRegistryMutationVersion() {
  * Mutable preferences, silenced groups, alert profiles, and device tokens live exclusively in USER:<uid>.
  */
 export function toUsersRegistryEntry(userRecord) {
-  if (!userRecord || !userRecord.uid) return null;
+  if (!userRecord?.uid) return null;
   const entry = {
     uid: userRecord.uid,
     email: userRecord.email ?? "",
@@ -284,7 +284,7 @@ export async function getUsersRegistry(storage) {
       continue;
     }
     const u = res.value;
-    if (u && u.uid) {
+    if (u?.uid) {
       migrated[u.uid] = toUsersRegistryEntry(u);
     }
   }
@@ -302,7 +302,7 @@ export async function getUsersRegistry(storage) {
  * Pass `{ syncRegistry: false }` for preference/silence/device mutations that do not alter registry metadata.
  */
 export async function saveUserRecord(storage, userRecord, { syncRegistry = true } = {}) {
-  if (!userRecord || !userRecord.uid) return userRecord;
+  if (!userRecord?.uid) return userRecord;
   const normalized = {
     ...userRecord,
     role: normalizeUserRole(userRecord.role)
@@ -383,7 +383,7 @@ export function ensureWorkspaceIntegrity(groups = [], facilities = [], user = nu
   const legacyOwnerUid =
     (user && normalizeUserRole(user.role) === "admin" ? user.uid : null) || adminFromReg?.uid || user?.uid || null;
 
-  if (user && user.uid && user.uid !== "system_admin") {
+  if (user?.uid && user.uid !== "system_admin") {
     workspaceOwners.set(user.uid, user);
   }
   if (legacyOwnerUid && !workspaceOwners.has(legacyOwnerUid)) {
@@ -727,7 +727,7 @@ export function isGroupEffectivelySilenced(
   memo = null
 ) {
   if (!groupId) return false;
-  if (memo && memo.has(groupId)) return memo.get(groupId);
+  if (memo?.has(groupId)) return memo.get(groupId);
   const byId = groupMap || new Map((allGroups || []).map((g) => [g.id, g]));
   const targetGroup = byId.get(groupId);
 
@@ -739,7 +739,7 @@ export function isGroupEffectivelySilenced(
     targetGroup.ownerUid &&
     targetGroup.ownerUid !== viewerUser.uid
   ) {
-    const result = !enabledExternalSet || !enabledExternalSet.has(groupId);
+    const result = !enabledExternalSet?.has(groupId);
     if (memo) memo.set(groupId, result);
     return result;
   }
@@ -877,7 +877,7 @@ export function filterAlertsForUser(
 
   const out = [];
   for (const alert of alerts || []) {
-    if (isDisabledFn && isDisabledFn(alert, userEffectiveConfig)) continue;
+    if (isDisabledFn?.(alert, userEffectiveConfig)) continue;
 
     // Enterprise / ocean-wide alerts (disturbances, global quakes, space weather)
     if (alert.isDisturbance || alert.isGlobal || alert.isBasinWide) {

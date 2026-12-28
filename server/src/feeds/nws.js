@@ -396,7 +396,7 @@ export function extractCleanNwsHeadline(props, displayEventName) {
   if ((lowerEvent === "flood warning" || lowerEvent === "flood advisory") && props.description) {
     const desc = String(props.description);
     const riverMatch = desc.match(/following rivers in [^.]+?\.\.\.\s+([^\n*]+?)\s+affecting\s+/i);
-    if (riverMatch && riverMatch[1]) {
+    if (riverMatch?.[1]) {
       const riverLoc = riverMatch[1].replace(/\s+/g, " ").trim();
       if (riverLoc && riverLoc.length <= 85 && !chosenHeadline.toLowerCase().includes(riverLoc.toLowerCase())) {
         chosenHeadline = `${riverLoc} — ${chosenHeadline}`;
@@ -872,7 +872,7 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
           if (featBbox && bboxesOverlap(featBbox, fleetBbox)) {
             for (let i = 0; i < coordFacilities.length; i++) {
               const entry = coordFacilities[i];
-              if (matchedSet && matchedSet.has(entry.fac)) continue;
+              if (matchedSet?.has(entry.fac)) continue;
               if (pointNearGeometry(entry.lat, entry.lon, geom, nwsBufferMiles, featBbox)) {
                 if (!matchedSet) matchedSet = new Set();
                 matchedSet.add(entry.fac);
@@ -1139,7 +1139,7 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
         if (hw.hasWind && (!existing.maxWindGust || isNewerOrCorrected)) {
           existing.maxWindGust = hw.maxWindGust;
         }
-        if (torClass && torClass.isVerified && !existing.telemetry?.tornadoVerified) {
+        if (torClass?.isVerified && !existing.telemetry?.tornadoVerified) {
           existing.event = "Tornado Warning - Verified";
           existing.tornadoClassification = "Verified";
           if (!existing.description.startsWith("[DETECTION STATUS: CONFIRMED")) {

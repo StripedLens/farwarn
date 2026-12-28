@@ -1746,7 +1746,7 @@ export function validateMermaidNodeReferences(docContentsByPath) {
         }
 
         const standalone = parseMermaidNodeToken(line);
-        if (standalone && standalone.hasShapeDeclaration) {
+        if (standalone?.hasShapeDeclaration) {
           declaredNodes.add(standalone.id);
         }
       }

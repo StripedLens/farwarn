@@ -208,7 +208,7 @@ function getFlightCanvasLayerClass() {
         this.redraw();
       },
       onRemove: function (map) {
-        if (this._canvas && this._canvas.parentNode) {
+        if (this._canvas?.parentNode) {
           this._canvas.parentNode.removeChild(this._canvas);
         }
         map.off("move", this.redraw, this);
@@ -360,7 +360,7 @@ export function stopFollowingFlight(closePopup = true) {
     map.options.scrollWheelZoom = savedScrollWheelZoom;
     savedScrollWheelZoom = null;
   }
-  if (closePopup && flightPopup && map && map.hasLayer(flightPopup)) {
+  if (closePopup && flightPopup && map?.hasLayer(flightPopup)) {
     map.closePopup(flightPopup);
   }
   if (wasFollowing) {
@@ -695,7 +695,7 @@ export function toggleFlightBoxCollapse() {
 export function addFlightFilterFromInput() {
   const fieldSelect = document.getElementById("flight-field-input");
   const textInput = document.getElementById("flight-multi-input");
-  if (!textInput || !textInput.value.trim()) return;
+  if (!textInput?.value.trim()) return;
 
   const field = fieldSelect ? fieldSelect.value : "callsign";
   const raw = textInput.value.trim();
@@ -957,7 +957,7 @@ function updateFlightKinematics(aircraftList) {
       flightKinematics.delete(hex);
     }
   }
-  if (fState.followHex && flightPopup && state.mapInstance && state.mapInstance.hasLayer(flightPopup)) {
+  if (fState.followHex && flightPopup && state.mapInstance?.hasLayer(flightPopup)) {
     const followed = flightKinematics.get(fState.followHex)?.ac;
     if (followed) flightPopup.setContent(buildFlightPopupContent(followed));
   }

@@ -743,7 +743,7 @@ export async function checkAuthAndLoad() {
       await firebaseStartupPromise;
     } catch (err) {
       console.error("Auth check failed:", err);
-      const isHttpError = Boolean(err && err.status && !err.isNetworkError);
+      const isHttpError = Boolean(err?.status && !err.isNetworkError);
       const recoveryTitle = isHttpError
         ? `Unable to reach Mission Control (HTTP ${err.status})`
         : "Unable to reach Mission Control";

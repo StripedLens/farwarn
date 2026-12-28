@@ -556,9 +556,7 @@ export function auditContractParity({
   // 11. GET /api/system/export must list all four omitted 4-Screen KV keys
   const systemExportSection = extractEndpointSection(guideSource, "GET", "/api/system/export");
   const requiredExportExclusions = ["SYSTEM_FEEDS", "SYSTEM_DISPATCHERS", "USER_ALERTS:<uid>", "USER_CONTACTS:<uid>"];
-  const missingExportExclusions = requiredExportExclusions.filter(
-    (key) => !systemExportSection || !systemExportSection.includes(key)
-  );
+  const missingExportExclusions = requiredExportExclusions.filter((key) => !systemExportSection?.includes(key));
   if (missingExportExclusions.length > 0) {
     issues.push(
       `docs/AI_AGENT_API_GUIDE.md GET /api/system/export exclusion note is missing 4-Screen KV key(s): ${missingExportExclusions.join(", ")}.`

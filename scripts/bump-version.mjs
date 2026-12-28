@@ -134,7 +134,7 @@ export function bumpVersion(forceVersion = null) {
 }
 
 // Direct execution from CLI
-if (process.argv[1] && process.argv[1].endsWith("bump-version.mjs")) {
+if (process.argv[1]?.endsWith("bump-version.mjs")) {
   const setVersionIdx = process.argv.indexOf("--set-version");
   const forceVersion = setVersionIdx !== -1 && process.argv[setVersionIdx + 1] ? process.argv[setVersionIdx + 1] : null;
   try {

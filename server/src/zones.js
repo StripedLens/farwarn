@@ -37,7 +37,7 @@ function getCacheExpiryMap(cache) {
 }
 
 export function getBoundedCacheEntry(cache, key, now = Date.now()) {
-  if (!cache || !cache.has(key)) return undefined;
+  if (!cache?.has(key)) return undefined;
   const expiries = getCacheExpiryMap(cache);
   const expiresAt = expiries.get(key);
   if (expiresAt !== undefined && expiresAt <= now) {

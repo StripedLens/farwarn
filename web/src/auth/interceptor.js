@@ -53,7 +53,7 @@ export function getAuthorizationHeader(input, init) {
  */
 export function shouldInterceptAuthRequest(input, init, origin) {
   if (!origin) return false;
-  if (init && init[AUTH_RETRY_FLAG]) return false;
+  if (init?.[AUTH_RETRY_FLAG]) return false;
 
   const authHeader = getAuthorizationHeader(input, init);
   if (!authHeader) return false;

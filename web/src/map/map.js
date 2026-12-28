@@ -535,7 +535,7 @@ export function applyMapSettings(settings) {
       isBasemapManuallyPinned() && settings.preferredBasemap && state.baseMaps?.[settings.preferredBasemap]
         ? settings.preferredBasemap
         : getDefaultBasemapForTheme();
-    if (desiredBasemap && state.baseMaps && state.baseMaps[desiredBasemap]) {
+    if (desiredBasemap && state.baseMaps?.[desiredBasemap]) {
       selectBasemap(desiredBasemap, { manual: false });
     }
 
@@ -984,7 +984,7 @@ export function openAlertFiltersForProvider(provider, triggerEl = null) {
   }
 
   const searchInput = flyout.querySelector('input[type="text"]');
-  if (searchInput && searchInput.value) {
+  if (searchInput?.value) {
     searchInput.value = "";
     filterMapAlertTypeList("");
   }
@@ -1254,7 +1254,7 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
       }
     } else {
       state.showViewportAllAlerts = false;
-      if (grp && state.mapInstance && state.mapInstance.hasLayer(grp)) {
+      if (grp && state.mapInstance?.hasLayer(grp)) {
         state.mapInstance.removeLayer(grp);
       }
       if (typeof window.clearViewportAlerts === "function") {
@@ -1278,7 +1278,7 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
       railBtn.classList.remove("active");
     }
     state.showViewportAllAlerts = false;
-    if (grp && state.mapInstance && state.mapInstance.hasLayer(grp)) {
+    if (grp && state.mapInstance?.hasLayer(grp)) {
       state.mapInstance.removeLayer(grp);
     }
     if (typeof window.clearViewportAlerts === "function") {
@@ -2044,7 +2044,7 @@ export function initLayerDock() {
   bindDelegatedContainer(container);
 
   document.addEventListener("click", (e) => {
-    if (!e.target || !e.target.isConnected) return;
+    if (!e.target?.isConnected) return;
     if (state.activeFlyout && !e.target.closest("#map-layer-dock")) {
       hideFlyouts();
     }
@@ -2064,7 +2064,7 @@ export function initLayerDock() {
       hideFlyouts();
       renderLayerDock();
       if (state.mapInstance) {
-        setTimeout(() => state.mapInstance && state.mapInstance.invalidateSize(), 100);
+        setTimeout(() => state.mapInstance?.invalidateSize(), 100);
       }
     }
   });
@@ -2158,7 +2158,7 @@ export const SpotlightCanvasLayer =
         },
         onRemove: function (map) {
           this._cancelScheduledRedraw();
-          if (this._canvas && this._canvas.parentNode) {
+          if (this._canvas?.parentNode) {
             this._canvas.parentNode.removeChild(this._canvas);
           }
           map.off("move", this._redraw, this);

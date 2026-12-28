@@ -187,7 +187,7 @@ function runCli() {
     issues++;
   }
 
-  if (env.BOOTSTRAP_ADMIN_EMAIL && env.BOOTSTRAP_ADMIN_EMAIL.includes("@")) {
+  if (env.BOOTSTRAP_ADMIN_EMAIL?.includes("@")) {
     console.log(`  ${c.green}✔ BOOTSTRAP_ADMIN_EMAIL:${c.reset} ${env.BOOTSTRAP_ADMIN_EMAIL}`);
   } else {
     console.log(
@@ -197,7 +197,7 @@ function runCli() {
   }
 
   // 3. NOAA NWS Compliance
-  if (env.NWS_CONTACT_EMAIL && env.NWS_CONTACT_EMAIL.includes("@")) {
+  if (env.NWS_CONTACT_EMAIL?.includes("@")) {
     console.log(`  ${c.green}✔ NWS_CONTACT_EMAIL:${c.reset} ${env.NWS_CONTACT_EMAIL} (NOAA User-Agent compliant)`);
   } else {
     console.log(
