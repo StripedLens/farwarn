@@ -1092,10 +1092,45 @@ export function validateTestRunnerParity({ packageJson, verifyScriptContent }) {
 }
 
 export const REQUIRED_CLIENT_BUILD_FLAGS = Object.freeze(["APP_VERSION", "APP_BUILD"]);
+export const EXPECTED_MOBILE_OAUTH_CALLBACK_URI = "regionalerts://auth/callback";
+export const STALE_MOBILE_OAUTH_CALLBACK_URI = "regionalerts://auth-callback";
+export const REQUIRED_AUDIO_README_TOKENS = Object.freeze([
+  "client/android/app/src/main/res/raw/",
+  "keep.xml",
+  "node scripts/generate-alert-tones.mjs"
+]);
 
 export const BANNED_CLIENT_ALARM_PATTERNS = Object.freeze([
   { label: "alert acknowledgment claim", regex: /\backnowledg(?:e|ed|es|ing|ment|ement)\b/i }
 ]);
+
+/**
+ * Extracts unique IPHONEOS_DEPLOYMENT_TARGET values from client/ios/Runner.xcodeproj/project.pbxproj.
+ */
+export function extractIosDeploymentTargets(pbxprojContent) {
+  const targets = new Set();
+  for (const match of String(pbxprojContent || "").matchAll(
+    /\bIPHONEOS_DEPLOYMENT_TARGET\s*=\s*([0-9]+(?:\.[0-9]+)*)\s*;/g
+  )) {
+    targets.add(match[1]);
+  }
+  return [...targets].sort();
+}
+
+/**
+ * Validates that client/assets/audio/README.md documents Android res/raw/ copies,
+ * keep.xml shrinking protection, and node scripts/generate-alert-tones.mjs.
+ */
+export function validateClientAudioReadmeDocs({ audioReadmeContent, requiredTokens = REQUIRED_AUDIO_README_TOKENS }) {
+  const errors = [];
+  const text = String(audioReadmeContent || "");
+  for (const token of requiredTokens) {
+    if (!text.includes(token)) {
+      errors.push(`Missing required audio sync documentation "${token}" in client/assets/audio/README.md`);
+    }
+  }
+  return errors;
+}
 
 /**
  * Validates that client/README.md contains no banned stale Android signing claims.
@@ -1303,13 +1338,15 @@ export function extractClientLibLayoutEntries(clientReadmeContent) {
 /**
  * Validates that client/README.md lists every *_test.dart file in client/test/,
  * matches the live client/lib/ tree in its Directory Layout section, documents
- * required release build flags (APP_VERSION, APP_BUILD), and makes no stale
- * alert acknowledgment claims.
+ * required release build flags (APP_VERSION, APP_BUILD), documents the live
+ * OAuth callback URI, matches the Xcode iOS deployment target when provided,
+ * and makes no stale alert acknowledgment claims.
  */
 export function validateClientReadmeDocs({
   clientReadmeContent,
   clientTestFiles,
   clientLibEntries,
+  iosPbxprojContent,
   requiredBuildFlags = REQUIRED_CLIENT_BUILD_FLAGS,
   bannedAlarmPatterns = BANNED_CLIENT_ALARM_PATTERNS
 }) {
@@ -1347,6 +1384,37 @@ export function validateClientReadmeDocs({
     const escaped = flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (!new RegExp(`\\b${escaped}\\b`).test(clientReadmeContent)) {
       errors.push(`Missing required release build flag "${flag}" in client/README.md`);
+    }
+  }
+
+  if (clientReadmeContent.includes(STALE_MOBILE_OAUTH_CALLBACK_URI)) {
+    errors.push(
+      `Stale OAuth callback URI "${STALE_MOBILE_OAUTH_CALLBACK_URI}" found in client/README.md (expected "${EXPECTED_MOBILE_OAUTH_CALLBACK_URI}")`
+    );
+  }
+  if (!clientReadmeContent.includes(EXPECTED_MOBILE_OAUTH_CALLBACK_URI)) {
+    errors.push(`Missing live OAuth callback URI "${EXPECTED_MOBILE_OAUTH_CALLBACK_URI}" in client/README.md`);
+  }
+
+  if (/\biOS\s+13\+/i.test(clientReadmeContent)) {
+    errors.push('Stale "iOS 13+" target claim found in client/README.md');
+  }
+
+  if (typeof iosPbxprojContent === "string") {
+    const iosTargets = extractIosDeploymentTargets(iosPbxprojContent);
+    if (iosTargets.length === 0) {
+      errors.push("Unable to find IPHONEOS_DEPLOYMENT_TARGET in client/ios/Runner.xcodeproj/project.pbxproj");
+    } else if (iosTargets.length > 1) {
+      errors.push(
+        `Inconsistent IPHONEOS_DEPLOYMENT_TARGET values (${iosTargets.join(", ")}) in client/ios/Runner.xcodeproj/project.pbxproj`
+      );
+    } else {
+      const expectedIosLabel = `iOS ${iosTargets[0]}+`;
+      if (!clientReadmeContent.includes(expectedIosLabel)) {
+        errors.push(
+          `Missing iOS deployment target "${expectedIosLabel}" in client/README.md (project.pbxproj sets IPHONEOS_DEPLOYMENT_TARGET = ${iosTargets[0]})`
+        );
+      }
     }
   }
 
@@ -1571,6 +1639,7 @@ function loadRepoDocs() {
     "README.md",
     "CHANGELOG.md",
     "client/README.md",
+    "client/assets/audio/README.md",
     "web/README.md",
     ...fs
       .readdirSync(docsDir)
@@ -1828,16 +1897,31 @@ test("Doc-Sync: client/README.md contains no banned stale Android signing claims
   assert.deepEqual(errors, [], `Stale Android signing claims found:\n${errors.join("\n")}`);
 });
 
-test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matches client/lib/ layout, documents APP_VERSION/APP_BUILD, and makes no alert acknowledgment claims", () => {
+test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matches client/lib/ layout, documents APP_VERSION/APP_BUILD, OAuth callback URI, and iOS deployment target parity, and makes no alert acknowledgment claims", () => {
   const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const iosPbxprojContent = fs.readFileSync(
+    path.join(REPO_ROOT, "client", "ios", "Runner.xcodeproj", "project.pbxproj"),
+    "utf8"
+  );
   const clientTestFiles = fs
     .readdirSync(path.join(REPO_ROOT, "client", "test"))
     .filter((f) => f.endsWith("_test.dart"))
     .sort();
   const clientLibEntries = listClientLibEntries(REPO_ROOT);
 
-  const errors = validateClientReadmeDocs({ clientReadmeContent, clientTestFiles, clientLibEntries });
+  const errors = validateClientReadmeDocs({
+    clientReadmeContent,
+    clientTestFiles,
+    clientLibEntries,
+    iosPbxprojContent
+  });
   assert.deepEqual(errors, [], `Flutter client README drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: client/assets/audio/README.md documents Android res/raw/ copies, keep.xml, and generate-alert-tones.mjs", () => {
+  const audioReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "assets", "audio", "README.md"), "utf8");
+  const errors = validateClientAudioReadmeDocs({ audioReadmeContent });
+  assert.deepEqual(errors, [], `Audio README drift found:\n${errors.join("\n")}`);
 });
 
 test("Doc-Sync (Negative): adding an undocumented script or utility fails naming README.md and item", () => {
@@ -4086,5 +4170,94 @@ test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCH
         e.includes("map_pin_facility_modal.test.js")
     ),
     `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): stale regionalerts://auth-callback, iOS 13+, or mismatched project.pbxproj target fail validation", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const iosPbxprojContent = fs.readFileSync(
+    path.join(REPO_ROOT, "client", "ios", "Runner.xcodeproj", "project.pbxproj"),
+    "utf8"
+  );
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+
+  const mutatedReadme = clientReadmeContent
+    .replaceAll("regionalerts://auth/callback", "regionalerts://auth-callback")
+    .replaceAll("iOS 15.0+", "iOS 13+");
+
+  const readmeErrors = validateClientReadmeDocs({
+    clientReadmeContent: mutatedReadme,
+    clientTestFiles,
+    iosPbxprojContent
+  });
+
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("regionalerts://auth-callback")),
+    `Expected stale OAuth URI error, got: ${readmeErrors.join("; ")}`
+  );
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("regionalerts://auth/callback")),
+    `Expected missing live OAuth URI error, got: ${readmeErrors.join("; ")}`
+  );
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 13+")),
+    `Expected stale iOS 13+ error, got: ${readmeErrors.join("; ")}`
+  );
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 15.0+")),
+    `Expected missing iOS 15.0+ target error, got: ${readmeErrors.join("; ")}`
+  );
+
+  const bannedErrors = validateBannedStrings({ "client/README.md": mutatedReadme });
+  assert.ok(
+    bannedErrors.some((e) => e.includes("client/README.md") && e.includes("regionalerts://auth-callback")),
+    `Expected BANNED_DOC_STRINGS error for regionalerts://auth-callback, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 13+")),
+    `Expected BANNED_DOC_STRINGS error for iOS 13+, got: ${bannedErrors.join("; ")}`
+  );
+
+  const bumpedPbxproj = iosPbxprojContent.replaceAll(
+    "IPHONEOS_DEPLOYMENT_TARGET = 15.0;",
+    "IPHONEOS_DEPLOYMENT_TARGET = 16.0;"
+  );
+  const targetMismatchErrors = validateClientReadmeDocs({
+    clientReadmeContent,
+    clientTestFiles,
+    iosPbxprojContent: bumpedPbxproj
+  });
+  assert.ok(
+    targetMismatchErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 16.0+")),
+    `Expected iOS 16.0+ parity mismatch error, got: ${targetMismatchErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): omitting Android res/raw/, keep.xml, or generate-alert-tones.mjs from client/assets/audio/README.md fails clearly", () => {
+  const audioReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "assets", "audio", "README.md"), "utf8");
+  const mutatedAudioReadme = audioReadmeContent
+    .replaceAll("client/android/app/src/main/res/raw/", "android/raw/")
+    .replaceAll("keep.xml", "proguard.pro")
+    .replaceAll("node scripts/generate-alert-tones.mjs", "manual copy");
+
+  const errors = validateClientAudioReadmeDocs({ audioReadmeContent: mutatedAudioReadme });
+  assert.ok(
+    errors.some(
+      (e) => e.includes("client/assets/audio/README.md") && e.includes("client/android/app/src/main/res/raw/")
+    ),
+    `Expected missing Android res/raw/ error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/assets/audio/README.md") && e.includes("keep.xml")),
+    `Expected missing keep.xml error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) => e.includes("client/assets/audio/README.md") && e.includes("node scripts/generate-alert-tones.mjs")
+    ),
+    `Expected missing generate-alert-tones.mjs error, got: ${errors.join("; ")}`
   );
 });

@@ -17,6 +17,19 @@ This directory bundles the **8 offline WAV alert tones** used by the Flutter cli
 
 ## Platform Playback & Native Sound Pickers
 
-- **Android**: Uses native `STREAM_ALARM` playback and NotificationChannel sounds via `NativeAlarmBridge` (`com.regionalerts.missioncontrol/alarm`). Users can also select any OS ringtone or alarm sound via the native Android ringtone picker (`NativeAlarmBridge.pickSystemRingtone`) or pick a local audio file via `file_picker`.
+- **Android**: Matching `.wav` copies are bundled in `client/android/app/src/main/res/raw/` and loaded natively by `MainActivity.kt` (`resources.getIdentifier(soundId, "raw", packageName)`) for `STREAM_ALARM` playback and NotificationChannel sounds via `NativeAlarmBridge` (`com.regionalerts.missioncontrol/alarm`). `client/android/app/src/main/res/raw/keep.xml` (`tools:keep="@raw/*"`) prevents Android resource shrinking from stripping dynamically resolved raw WAV resources in release builds. Users can also select any OS ringtone or alarm sound via the native Android ringtone picker (`NativeAlarmBridge.pickSystemRingtone`) or pick a local audio file via `file_picker`.
 - **iOS**: Matching `.wav` copies are bundled in `client/ios/Runner/Sounds/` for native `UNNotificationSound` / Critical Alert delivery (`DarwinNotificationDetails`) alongside `AVAudioSession` playback override in `client/ios/Runner/AppDelegate.swift`.
 - **Windows & Web**: Play the bundled `.wav` assets (or custom audio files selected via `file_picker`) through `audioplayers` (`NotificationService._playDartTone`).
+
+## Regenerating & Syncing Bundled Tones
+
+Run the tone synthesizer script from the repository root whenever adding or updating a bundled alert tone so all three directories stay in sync:
+
+```bash
+node scripts/generate-alert-tones.mjs
+```
+
+This writes matching `.wav` files into:
+1. `client/assets/audio/` (Flutter asset bundle)
+2. `client/android/app/src/main/res/raw/` (Android native raw resources, protected by `client/android/app/src/main/res/raw/keep.xml`)
+3. `client/ios/Runner/Sounds/` (iOS native notification sounds)
