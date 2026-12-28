@@ -17,7 +17,6 @@ import { openModal, closeModal } from "../core/modal.js";
 
 export let isGroupEditMode = false;
 export let isGroupDirty = false;
-export let showGroupFacilities = false;
 export let stagedGroups = [];
 export let stagedFacilities = [];
 
@@ -30,6 +29,9 @@ let activeDropResolution = null;
 let touchDragData = null;
 let otherUsersSectionExpanded = false;
 const expandedOtherRootIds = new Set();
+// Folders whose own locations are showing. Kept across refreshes and edit mode, not across page loads.
+const expandedLocationFolderIds = new Set();
+const UNGROUPED_FOLDER_ID = "__ungrouped__";
 
 export function toggleOtherUsersSection() {
   otherUsersSectionExpanded = !otherUsersSectionExpanded;
@@ -127,11 +129,8 @@ export async function renameGroupPrompt(groupId, currentName) {
   }
 }
 
-export async function toggleShowGroupFacilities(checked) {
-  showGroupFacilities = Boolean(checked);
-  if (showGroupFacilities && (!state.currentFacilities || state.currentFacilities.length === 0)) {
-    if (typeof window.loadAdminFacilities === "function") await window.loadAdminFacilities();
-  }
+export function toggleGroupLocations(folderId) {
+  if (!expandedLocationFolderIds.delete(folderId)) expandedLocationFolderIds.add(folderId);
   renderCurrentGroupTree();
 }
 
@@ -543,6 +542,8 @@ function applyStagedHierarchyDrop(dragType, dragId, resolution) {
     if ((fac.groupId || null) !== (resolution.targetParentId || null)) {
       fac.groupId = resolution.targetParentId;
       isGroupDirty = true;
+      // Open the destination so the moved location stays in view
+      expandedLocationFolderIds.add(resolution.targetParentId || UNGROUPED_FOLDER_ID);
       renderCurrentGroupTree();
     }
     return true;
@@ -818,6 +819,8 @@ export function bindGroupTreeDelegation(container) {
 
     if (action === "toggle-user-root-collapse") {
       toggleUserRootCollapse(groupId);
+    } else if (action === "toggle-group-locations") {
+      toggleGroupLocations(groupId);
     } else if (action === "toggle-group-silence") {
       toggleGroupSilence(groupId, el.dataset.silenceNext === "true");
     } else if (action === "toggle-group-menu") {
@@ -910,11 +913,23 @@ export function renderCurrentGroupTree() {
   const groups = isGroupEditMode ? stagedGroups : state.currentGroups;
   const facilities = isGroupEditMode ? stagedFacilities : state.currentFacilities;
 
+  const focusedToggle = container.contains?.(document.activeElement)
+    ? document.activeElement.closest?.("button[data-action][aria-expanded]")
+    : null;
+
   container.innerHTML = `
     <div style="font-family: var(--font-mono); font-size: 13px; line-height: 1.8;">
       ${renderGroupTreeHtml(groups, facilities)}
     </div>
   `;
+
+  // Redrawing replaces the button that was pressed; keep keyboard focus on its successor
+  if (focusedToggle) {
+    const { action, groupId } = focusedToggle.dataset;
+    Array.from(container.querySelectorAll(`button[data-action="${action}"]`))
+      .find((btn) => btn.dataset.groupId === groupId)
+      ?.focus();
+  }
 }
 
 export function renderGroupTreeHtml(groups, facilities = []) {
@@ -1061,7 +1076,37 @@ export function renderGroupTreeHtml(groups, facilities = []) {
     return { facilitiesByGroupId, ungroupedFacilities };
   }
 
-  const facilityIndex = showGroupFacilities ? buildFacilityGroupIndex(groups, facilities) : null;
+  const facilityIndex = buildFacilityGroupIndex(groups, facilities);
+  const locationCountLabel = (count) => `${count} location${count === 1 ? "" : "s"}`;
+  const sortByName = (list) =>
+    [...(list || [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+
+  function renderFolderToggle({ action, folderId, expanded, label }) {
+    return `<button type="button" class="group-tree-toggle" data-action="${action}" data-group-id="${escapeHtml(folderId)}" aria-expanded="${expanded}" aria-label="${expanded ? "Hide" : "Show"} ${escapeHtml(label)}">${expanded ? "▼" : "▶"}</button>`;
+  }
+
+  /** One row per location, at the same indent as a subfolder of the same parent. */
+  function renderLocationRows(list, parentGroupId, depth) {
+    return sortByName(list)
+      .map((f) => {
+        const isFacForeign = isForeignItemForUser(f);
+        const canDragFac = isGroupEditMode && !isFacForeign;
+        const dragAttrs = canDragFac ? ` data-drag-type="facility" data-drag-id="${escapeHtml(f.id)}"` : "";
+        return `
+        <div class="facility-in-group-row"
+             data-parent-group-id="${escapeHtml(parentGroupId)}"
+             data-facility-depth="${depth}"${isFacForeign ? ` data-foreign="true"` : ""}
+             style="margin-left: ${depth * TREE_INDENT_STEP_PX}px;"
+             draggable="${canDragFac}"${dragAttrs}>
+          <span class="group-tree-toggle-spacer" aria-hidden="true"></span>
+          ${canDragFac ? `<span class="group-tree-drag-handle">⠿</span>` : ""}
+          <span>🏢 ${escapeHtml(f.name)}</span>
+          <span class="facility-in-group-id">(${escapeHtml(f.id)})</span>
+          ${isFacForeign ? `<span class="facility-in-group-note">🔒 Read-only</span>` : ""}
+        </div>`;
+      })
+      .join("");
+  }
 
   function renderSubtree(scopeIndex, parentId, indent) {
     const rawChildren = parentId === null ? scopeIndex.topLevel : scopeIndex.childrenByParentId.get(parentId) || [];
@@ -1100,52 +1145,15 @@ export function renderGroupTreeHtml(groups, facilities = []) {
           ? `background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: var(--accent-amber-light); font-size: var(--font-size-xs); padding: 2px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;`
           : `background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.35); color: var(--accent-green-light); font-size: var(--font-size-xs); padding: 2px 8px; border-radius: 999px; cursor: pointer; font-weight: 600;`;
 
-        let facilitiesHtml = "";
-        if (showGroupFacilities && !isMaster) {
-          const matchedFacs = facilityIndex.facilitiesByGroupId.get(g.id);
-          const facsInGroup = matchedFacs
-            ? [...matchedFacs].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
-            : [];
-
-          if (facsInGroup.length > 0) {
-            facilitiesHtml = `
-            <div style="margin-left: ${(indent + 1) * 20}px; margin-top: 2px; margin-bottom: 4px;">
-              ${facsInGroup
-                .map((f) => {
-                  const isFacForeign = Boolean(
-                    !state.currentUser?.isSysAdmin &&
-                      f.ownerUid &&
-                      state.currentUser?.uid &&
-                      f.ownerUid !== state.currentUser.uid
-                  );
-                  const canDragFac = isGroupEditMode && !isFacForeign;
-                  return `
-                <div class="facility-in-group-row"
-                     data-parent-group-id="${escapeHtml(g.id)}"
-                     data-facility-depth="${indent + 1}"${isFacForeign ? ` data-foreign="true"` : ""}
-                     draggable="${canDragFac ? "true" : "false"}"${
-                       canDragFac
-                         ? `
-                     data-drag-type="facility"
-                     data-drag-id="${escapeHtml(f.id)}"`
-                         : ""
-                     }>
-                  ${canDragFac ? `<span style="cursor: grab; color: var(--accent-amber); font-size: 12px;">⠿</span>` : ""}
-                  <span>🏢 ${escapeHtml(f.name)}</span>
-                  <span style="color: var(--text-dim); font-size: var(--font-size-xs);">(${escapeHtml(f.id)})</span>
-                  ${
-                    isFacForeign
-                      ? `<span style="font-size: var(--font-size-xs); color: var(--text-dim); margin-left: auto;">🔒 Read-only</span>`
-                      : ""
-                  }
-                </div>
-              `;
-                })
-                .join("")}
-            </div>
-          `;
-          }
-        }
+        // Another user's workspace root already has its own arrow, which reveals everything inside it
+        const ownLocations = isMaster && !isCollapsibleRoot ? [] : facilityIndex.facilitiesByGroupId.get(g.id) || [];
+        const hasLocationToggle = ownLocations.length > 0 && !isCollapsibleRoot;
+        const showLocations = isCollapsibleRoot ? !isRootCollapsed : expandedLocationFolderIds.has(g.id);
+        const nameToggleAction = isCollapsibleRoot
+          ? "toggle-user-root-collapse"
+          : hasLocationToggle
+            ? "toggle-group-locations"
+            : "";
 
         const canDragGroup = isGroupEditMode && !isMaster && !isForeign;
         const canDropGroup = isGroupEditMode && !isForeign;
@@ -1168,12 +1176,17 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                data-drop-group-id="${escapeHtml(g.id)}"`
                    : ""
                }>
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <div class="group-tree-row-header">
+              <div class="group-tree-row-title">
                 ${
-                  isCollapsibleRoot
-                    ? `<button type="button" data-action="toggle-user-root-collapse" data-group-id="${escapeHtml(g.id)}" style="background: none; border: none; color: var(--accent-cyan); cursor: pointer; font-size: var(--font-size-xs); padding: 0 4px;" title="${isRootCollapsed ? "Expand user groups & locations" : "Collapse user groups & locations"}">${isRootCollapsed ? "▶" : "▼"}</button>`
-                    : ""
+                  nameToggleAction
+                    ? renderFolderToggle({
+                        action: nameToggleAction,
+                        folderId: g.id,
+                        expanded: showLocations,
+                        label: isCollapsibleRoot ? `groups and locations of ${g.name}` : `locations in ${g.name}`
+                      })
+                    : `<span class="group-tree-toggle-spacer" aria-hidden="true"></span>`
                 }
                 ${
                   isMaster
@@ -1184,14 +1197,15 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                         ? `<span style="cursor: grab; color: var(--accent-amber); font-size: 12px;">⠿</span>`
                         : ""
                 }
-                <span ${isCollapsibleRoot ? `data-action="toggle-user-root-collapse" data-group-id="${escapeHtml(g.id)}" style="cursor: pointer;"` : ""}>${isMaster ? "" : "📁 "}<strong>${escapeHtml(g.name)}</strong></span>
+                <span ${nameToggleAction ? `data-action="${nameToggleAction}" data-group-id="${escapeHtml(g.id)}" style="cursor: pointer;"` : ""}>${isMaster ? "" : "📁 "}<strong>${escapeHtml(g.name)}</strong></span>
+                ${ownLocations.length > 0 ? `<span class="group-tree-count">${locationCountLabel(ownLocations.length)}</span>` : ""}
                 ${masterBadge}
                 ${cyclicBadge}
               </div>
 
               <div style="display: flex; align-items: center; gap: 8px;">
                 <button type="button"
-                        style="${silenceBtnStyle}"
+                        style="white-space: nowrap; ${silenceBtnStyle}"
                         data-action="toggle-group-silence"
                         data-group-id="${escapeHtml(g.id)}"
                         data-silence-next="${!isSilenced}"
@@ -1224,9 +1238,8 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                 }
               </div>
             </div>
-
-            ${facilitiesHtml}
           </div>
+          ${showLocations ? renderLocationRows(ownLocations, g.id, indent + 1) : ""}
           ${isRootCollapsed ? "" : renderSubtree(scopeIndex, g.id, indent + 1)}
         </div>
       `;
@@ -1239,13 +1252,17 @@ export function renderGroupTreeHtml(groups, facilities = []) {
   const myScopeIndex = buildScopeIndex(myGroups, { hideOwnRoot: true });
   const myTreeHtml = renderSubtree(myScopeIndex, null, 0);
 
+  // Locations in the workspace itself rather than a folder sit at the top level, beside the folders
+  const workspaceLocations = myRoot ? facilityIndex.facilitiesByGroupId.get(myRoot.id) || [] : [];
+  const myTopLevelHtml = myTreeHtml + renderLocationRows(workspaceLocations, "", 0);
+
   let html = `
     <div class="locations-section-my" style="margin-bottom: 12px;">
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; margin-bottom: 8px; border-bottom: 1px solid rgba(56, 189, 248, 0.25);">
         <span style="font-weight: 700; font-size: 13px; color: var(--accent-cyan); letter-spacing: 0.3px;">📍 My Locations</span>
-        <span style="font-size: var(--font-size-xs); color: var(--text-dim);">${myNonRootCount} group${myNonRootCount === 1 ? "" : "s"} · ${myFacCount} location${myFacCount === 1 ? "" : "s"}</span>
+        <span style="font-size: var(--font-size-xs); color: var(--text-dim);">${myNonRootCount} group${myNonRootCount === 1 ? "" : "s"} · ${locationCountLabel(myFacCount)}</span>
       </div>
-      ${myTreeHtml || `<div style="padding: 8px 10px; color: var(--text-dim); font-size: 12px;">No groups created yet.</div>`}
+      ${myTopLevelHtml || `<div style="padding: 8px 10px; color: var(--text-dim); font-size: 12px;">No groups created yet.</div>`}
     </div>
   `;
 
@@ -1261,9 +1278,10 @@ export function renderGroupTreeHtml(groups, facilities = []) {
       <div class="locations-section-other" style="margin-top: 12px; border-top: 1px solid var(--bg-border); padding-top: 12px;">
         <button type="button"
                 data-action="toggle-other-users-section"
+                aria-expanded="${otherUsersSectionExpanded}"
                 style="width: 100%; display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.45); border: 1px solid var(--bg-border); border-radius: 6px; padding: 8px 12px; color: var(--text-main); cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 700;">
           <span>${otherUsersSectionExpanded ? "▼" : "▶"} 👥 Other Users</span>
-          <span style="font-size: var(--font-size-xs); font-weight: 500; color: var(--text-dim);">${otherUserCount} user${otherUserCount === 1 ? "" : "s"} · ${otherFacCount} location${otherFacCount === 1 ? "" : "s"}</span>
+          <span style="font-size: var(--font-size-xs); font-weight: 500; color: var(--text-dim);">${otherUserCount} user${otherUserCount === 1 ? "" : "s"} · ${locationCountLabel(otherFacCount)}</span>
         </button>
         ${otherUsersSectionExpanded ? `<div style="margin-top: 8px;">${otherTreeHtml}</div>` : ""}
       </div>
@@ -1292,48 +1310,29 @@ export function renderGroupTreeHtml(groups, facilities = []) {
     `;
   }
 
-  if (showGroupFacilities) {
-    const ungroupedFacs = [...facilityIndex.ungroupedFacilities].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-    );
-
-    if (ungroupedFacs.length > 0) {
-      html += `
-        <div style="margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--bg-border);">
-          <strong style="color: var(--text-muted); font-size: var(--font-size-xs);">🏢 Ungrouped Facilities (${ungroupedFacs.length}):</strong>
-          <div style="margin-left: 8px; margin-top: 4px;">
-            ${ungroupedFacs
-              .map((f) => {
-                const isFacForeign = Boolean(
-                  !state.currentUser?.isSysAdmin &&
-                    f.ownerUid &&
-                    state.currentUser?.uid &&
-                    f.ownerUid !== state.currentUser.uid
-                );
-                const canDragFac = isGroupEditMode && !isFacForeign;
-                return `
-              <div class="facility-in-group-row"
-                   data-parent-group-id=""
-                   data-facility-depth="0"${isFacForeign ? ` data-foreign="true"` : ""}
-                   draggable="${canDragFac ? "true" : "false"}"${
-                     canDragFac
-                       ? `
-                   data-drag-type="facility"
-                   data-drag-id="${escapeHtml(f.id)}"`
-                       : ""
-                   }>
-                ${canDragFac ? `<span style="cursor: grab; color: var(--accent-amber); font-size: 12px;">⠿</span>` : ""}
-                <span>🏢 ${escapeHtml(f.name)}</span>
-                <span style="color: var(--text-dim); font-size: var(--font-size-xs);">(${escapeHtml(f.id)})</span>
-                ${canDragFac ? `<span style="font-size: var(--font-size-xs); color: var(--accent-amber); margin-left: auto;">⠿ Drag into group</span>` : isFacForeign ? `<span style="font-size: var(--font-size-xs); color: var(--text-dim); margin-left: auto;">🔒 Read-only</span>` : ""}
-              </div>
-            `;
-              })
-              .join("")}
+  const ungrouped = facilityIndex.ungroupedFacilities;
+  if (ungrouped.length > 0) {
+    const expanded = expandedLocationFolderIds.has(UNGROUPED_FOLDER_ID);
+    html += `
+      <div class="locations-section-ungrouped">
+        <div class="group-tree-row">
+          <div class="group-tree-row-header">
+            <div class="group-tree-row-title">
+              ${renderFolderToggle({
+                action: "toggle-group-locations",
+                folderId: UNGROUPED_FOLDER_ID,
+                expanded,
+                label: "locations that are not in a group"
+              })}
+              <span data-action="toggle-group-locations" data-group-id="${UNGROUPED_FOLDER_ID}" style="cursor: pointer;"><strong>Not in a group</strong></span>
+              <span class="group-tree-count">${locationCountLabel(ungrouped.length)}</span>
+            </div>
+            ${isGroupEditMode ? `<span class="facility-in-group-note">Drag into a group</span>` : ""}
           </div>
         </div>
-      `;
-    }
+        ${expanded ? renderLocationRows(ungrouped, "", 1) : ""}
+      </div>
+    `;
   }
 
   return warningBanner + html;
@@ -1470,5 +1469,5 @@ if (typeof window !== "undefined") {
   window.openAddGroupModal = openAddGroupModal;
   window.closeAddGroupModal = closeAddGroupModal;
   window.submitAddGroupModal = submitAddGroupModal;
-  window.toggleShowGroupFacilities = toggleShowGroupFacilities;
+  window.renderCurrentGroupTree = renderCurrentGroupTree;
 }

@@ -3348,7 +3348,7 @@ export default {
                 const res = await fetchSpaceWeather(config);
                 records = Array.isArray(res) ? res : res.items || [];
               } else if (provider === "tsunami") {
-                const res = await fetchTsunamiAlerts(config, facilities);
+                const res = await fetchTsunamiAlerts(config, facilities, env);
                 records = Array.isArray(res) ? res : res.items || [];
               } else if (provider === "ipaws") {
                 const res = await fetchIpawsAlerts(env, config, facilities);
@@ -5301,7 +5301,7 @@ export default {
           runFeedIfDue("space", () => fetchSpaceWeather(config)),
           runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
           runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
-          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities)),
+          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env)),
           runFeedIfDue("gdelt", () => fetchGdeltIncidents(config, facilities))
         ]);
       const netFetchDuration = Date.now() - netFetchStart;
