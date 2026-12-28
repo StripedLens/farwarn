@@ -10,10 +10,14 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import {
   DEFAULT_MAX_REQUEST_BODY_BYTES,
-  parseDotEnvContent,
+  isCompressibleContentType,
   loadStandaloneEnv,
+  MIN_COMPRESS_BYTES,
+  negotiateContentEncoding,
+  parseDotEnvContent,
   resolveMaxRequestBodyBytes,
   startStandaloneServer
 } from "../src/standalone.js";
@@ -766,6 +770,204 @@ test("Standalone server: default 1 MiB limit rejects 12 MiB fixed and 12 MiB chu
       true,
       `Expected 12 MiB chunked request to be rejected, got status=${chunkedRes.statusCode}`
     );
+  } finally {
+    console.warn = origWarn;
+    console.log = origLog;
+    await closeServer(handle);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Standalone compression helpers: negotiateContentEncoding and isCompressibleContentType follow RFC 9110", () => {
+  assert.equal(MIN_COMPRESS_BYTES, 1024);
+
+  // Content-Encoding negotiation
+  assert.equal(negotiateContentEncoding(undefined), null);
+  assert.equal(negotiateContentEncoding(""), null);
+  assert.equal(negotiateContentEncoding("identity"), null);
+  assert.equal(negotiateContentEncoding("deflate"), null);
+  assert.equal(negotiateContentEncoding("gzip"), "gzip");
+  assert.equal(negotiateContentEncoding("x-gzip"), "gzip");
+  assert.equal(negotiateContentEncoding("br"), "br");
+  assert.equal(negotiateContentEncoding("gzip, deflate, br"), "br");
+  assert.equal(negotiateContentEncoding("br;q=0.5, gzip;q=0.9"), "gzip");
+  assert.equal(negotiateContentEncoding("br;q=0, gzip;q=1.0"), "gzip");
+  assert.equal(negotiateContentEncoding("br;q=0, gzip;q=0"), null);
+  assert.equal(negotiateContentEncoding("*"), "br");
+  assert.equal(negotiateContentEncoding("br;q=0, *"), "gzip");
+
+  // Compressible content types
+  assert.equal(isCompressibleContentType("application/json"), true);
+  assert.equal(isCompressibleContentType("application/json; charset=utf-8"), true);
+  assert.equal(isCompressibleContentType("text/html; charset=utf-8"), true);
+  assert.equal(isCompressibleContentType("text/css; charset=utf-8"), true);
+  assert.equal(isCompressibleContentType("application/javascript; charset=utf-8"), true);
+  assert.equal(isCompressibleContentType("image/svg+xml"), true);
+  assert.equal(isCompressibleContentType("application/problem+json"), true);
+  assert.equal(isCompressibleContentType("font/woff2"), false);
+  assert.equal(isCompressibleContentType("image/png"), false);
+  assert.equal(isCompressibleContentType("application/octet-stream"), false);
+  assert.equal(isCompressibleContentType(""), false);
+  assert.equal(isCompressibleContentType(null), false);
+});
+
+function sendRawHttpBufferRequest({ port, method = "GET", path: reqPath, headers = {} }) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: "127.0.0.1", port, method, path: reqPath, headers }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        resolve({
+          statusCode: res.statusCode,
+          headers: res.headers,
+          body: Buffer.concat(chunks)
+        });
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("Standalone server: negotiates gzip and br compression on GET /api/alerts, preserves 304 empty body, and skips binary/small/HEAD/204 responses", async () => {
+  const tmpDir = makeTempDir("standalone-compression-");
+  const dataDir = path.join(tmpDir, "data");
+  let handle;
+  const origWarn = console.warn;
+  const origLog = console.log;
+  console.warn = () => {};
+  console.log = () => {};
+
+  try {
+    handle = await startStandaloneServer({
+      envFilePath: path.join(tmpDir, "nonexistent.env"),
+      baseEnv: {
+        PORT: "0",
+        HOST: "127.0.0.1",
+        DATA_DIR: dataDir,
+        SQLITE_PATH: path.join(dataDir, "test.db"),
+        ADMIN_API_KEY: "compress_test_key_123456"
+      },
+      startCron: false
+    });
+    await waitForListening(handle.server);
+
+    const ring = Array.from({ length: 32 }, (_, i) => {
+      const angle = (i / 31) * Math.PI * 2;
+      return [-97.5 + Math.cos(angle) * 0.2, 35.4 + Math.sin(angle) * 0.2];
+    });
+    ring[ring.length - 1] = ring[0];
+    const futureExpiry = new Date(Date.now() + 3600_000).toISOString();
+    const alerts = Array.from({ length: 100 }, (_, i) => ({
+      id: `compress-alert-${i}`,
+      event: "Tornado Warning",
+      severity: "Extreme",
+      headline: `Tornado Warning #${i} issued for Central Oklahoma County`,
+      description:
+        "A confirmed large and extremely dangerous tornado was located moving northeast at 35 mph. Take cover now.",
+      instruction: "Move to an interior room on the lowest floor of a sturdy building.",
+      expires: futureExpiry,
+      affectedFacilityIds: [`fac-${i % 10}`],
+      geometry: { type: "Polygon", coordinates: [ring] }
+    }));
+
+    await handle.env.HAZARD_STORAGE.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        alerts,
+        tropicalStorms: [],
+        feedStatus: { feeds: { nws: { ok: true, status: "active", lastCheck: Date.now() } } },
+        recentResolutions: [],
+        lastUpdated: Date.now()
+      })
+    );
+
+    const { port } = handle.server.address();
+    const authHeaders = { "X-Admin-Key": "compress_test_key_123456" };
+
+    // 1. Uncompressed request (no Accept-Encoding) returns raw JSON
+    const plainRes = await sendRawHttpBufferRequest({
+      port,
+      path: "/api/alerts",
+      headers: authHeaders
+    });
+    assert.equal(plainRes.statusCode, 200);
+    assert.equal(plainRes.headers["content-encoding"], undefined);
+    assert.equal(Number(plainRes.headers["content-length"]), plainRes.body.byteLength);
+    const plainPayload = JSON.parse(plainRes.body.toString("utf-8"));
+    assert.equal(plainPayload.alerts.length, 100);
+
+    // 2. Accept-Encoding: gzip compresses >40x with Content-Encoding, Vary, accurate Content-Length
+    const gzipRes = await sendRawHttpBufferRequest({
+      port,
+      path: "/api/alerts",
+      headers: { ...authHeaders, "Accept-Encoding": "gzip" }
+    });
+    assert.equal(gzipRes.statusCode, 200);
+    assert.equal(gzipRes.headers["content-encoding"], "gzip");
+    assert.ok(String(gzipRes.headers.vary || "").includes("Accept-Encoding"));
+    assert.equal(Number(gzipRes.headers["content-length"]), gzipRes.body.byteLength);
+    assert.ok(
+      plainRes.body.byteLength / gzipRes.body.byteLength > 40,
+      `Expected >40x gzip compression, got ${(plainRes.body.byteLength / gzipRes.body.byteLength).toFixed(1)}x`
+    );
+    assert.deepEqual(JSON.parse(zlib.gunzipSync(gzipRes.body).toString("utf-8")), plainPayload);
+
+    // 3. Accept-Encoding: gzip, deflate, br negotiates br and decompresses identically
+    const brRes = await sendRawHttpBufferRequest({
+      port,
+      path: "/api/alerts",
+      headers: { ...authHeaders, "Accept-Encoding": "gzip, deflate, br" }
+    });
+    assert.equal(brRes.statusCode, 200);
+    assert.equal(brRes.headers["content-encoding"], "br");
+    assert.ok(String(brRes.headers.vary || "").includes("Accept-Encoding"));
+    assert.equal(Number(brRes.headers["content-length"]), brRes.body.byteLength);
+    assert.ok(
+      plainRes.body.byteLength / brRes.body.byteLength > 40,
+      `Expected >40x br compression, got ${(plainRes.body.byteLength / brRes.body.byteLength).toFixed(1)}x`
+    );
+    assert.deepEqual(JSON.parse(zlib.brotliDecompressSync(brRes.body).toString("utf-8")), plainPayload);
+
+    // 4. Matching If-None-Match (including weakened ETag from compressed response) returns 304 with empty body
+    const res304 = await sendRawHttpBufferRequest({
+      port,
+      path: "/api/alerts",
+      headers: { ...authHeaders, "Accept-Encoding": "gzip", "If-None-Match": gzipRes.headers.etag }
+    });
+    assert.equal(res304.statusCode, 304);
+    assert.equal(res304.headers["content-encoding"], undefined);
+    assert.equal(res304.body.byteLength, 0);
+
+    // 5. OPTIONS (204), HEAD, and small /api/health (<1024 bytes) are not compressed
+    const optionsRes = await sendRawHttpBufferRequest({
+      port,
+      method: "OPTIONS",
+      path: "/api/alerts",
+      headers: { "Accept-Encoding": "gzip, br" }
+    });
+    assert.equal(optionsRes.statusCode, 204);
+    assert.equal(optionsRes.headers["content-encoding"], undefined);
+    assert.equal(optionsRes.body.byteLength, 0);
+
+    const headRes = await sendRawHttpBufferRequest({
+      port,
+      method: "HEAD",
+      path: "/api/health",
+      headers: { "Accept-Encoding": "gzip, br" }
+    });
+    assert.equal(headRes.statusCode, 200);
+    assert.equal(headRes.headers["content-encoding"], undefined);
+    assert.equal(headRes.body.byteLength, 0);
+
+    const smallRes = await sendRawHttpBufferRequest({
+      port,
+      path: "/api/health",
+      headers: { "Accept-Encoding": "gzip, br" }
+    });
+    assert.equal(smallRes.statusCode, 200);
+    assert.equal(smallRes.headers["content-encoding"], undefined);
+    assert.equal(JSON.parse(smallRes.body.toString("utf-8")).status, "healthy");
   } finally {
     console.warn = origWarn;
     console.log = origLog;

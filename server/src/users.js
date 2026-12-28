@@ -860,13 +860,20 @@ export function filterAlertsForUser(
   allGroups = [],
   userEffectiveConfig = DEFAULT_CONFIG,
   isDisabledFn,
-  groupMap = null
+  groupMap = null,
+  visibleFacilityIds = null
 ) {
-  const visibleActiveFacs = getVisibleFacilitiesForUser(user, facilities, allGroups, {
-    excludeSilenced: true,
-    groupMap
-  });
-  const visibleSet = new Set(visibleActiveFacs.map((f) => f.id));
+  const visibleSet =
+    visibleFacilityIds instanceof Set
+      ? visibleFacilityIds
+      : visibleFacilityIds != null
+        ? new Set(visibleFacilityIds)
+        : new Set(
+            getVisibleFacilitiesForUser(user, facilities, allGroups, {
+              excludeSilenced: true,
+              groupMap
+            }).map((f) => f.id)
+          );
 
   const out = [];
   for (const alert of alerts || []) {

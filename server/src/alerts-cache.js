@@ -20,7 +20,7 @@ const defaultCacheStore = createCacheStore();
 const storageCacheStores = new WeakMap();
 
 export function getAlertsCacheStore(env) {
-  const storageKey = env?.HAZARD_STORAGE || env?.DB || env?.SQLITE_DB;
+  const storageKey = env?.HAZARD_STORAGE || env?.DB || env?.SQLITE_DB || env?.HAZARD_KV;
   if (storageKey && typeof storageKey === "object") {
     let store = storageCacheStores.get(storageKey);
     if (!store) {
