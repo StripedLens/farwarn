@@ -97,8 +97,8 @@ The Web Command Center is authored as **43 modular ES modules** under [`web/src/
 | `npm run deploy` | Checks `server/wrangler.toml`, enforces a clean git tree, runs `npm run verify`, and deploys via Wrangler (`scripts/deploy.mjs`; bump and commit versions first with `npm run version:bump`) |
 | `npm start` | Syncs UI and launches standalone Node.js server (`server/src/standalone.js`) |
 
-### Automation Utilities (`scripts/`, 22 files)
-`build-ui.mjs`, `sync-ui.mjs`, `generate-tokens.mjs`, `run-tests.mjs`, `verify.mjs`, `scan-secrets.mjs`, `setup.mjs`, `deploy.mjs`, `bump-version.mjs`, `check-config.mjs`, `check-client-version.mjs`, `env-utils.mjs`, `backup-sqlite.mjs`, `backup-kv.mjs`, `audit-handlers.mjs`, `audit-utils.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-api-docs.mjs`, `audit-outbound-fetch.mjs`, `audit-workflow-timeouts.mjs`, and `generate-alert-tones.mjs`. See [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md#8-automated-testing-verification--versioning) for standalone script usage and Flutter testing (`cd client && flutter test`).
+### Automation Utilities (`scripts/`, 23 files)
+`build-ui.mjs`, `sync-ui.mjs`, `generate-tokens.mjs`, `run-tests.mjs`, `verify.mjs`, `scan-secrets.mjs`, `setup.mjs`, `deploy.mjs`, `bump-version.mjs`, `check-config.mjs`, `check-client-version.mjs`, `env-utils.mjs`, `backup-sqlite.mjs`, `backup-kv.mjs`, `audit-handlers.mjs`, `audit-utils.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-api-docs.mjs`, `audit-outbound-fetch.mjs`, `audit-workflow-timeouts.mjs`, `audit-target-size.mjs`, and `generate-alert-tones.mjs`. See [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md#8-automated-testing-verification--versioning) for standalone script usage and Flutter testing (`cd client && flutter test`).
 
 ---
 

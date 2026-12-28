@@ -7,9 +7,10 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 45 Node.js test suites (14 in `server/tests/` and 31 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 23 `scripts/*.mjs` utilities, 45 Node.js test suites (14 in `server/tests/` and 31 in `web/tests/`), and 20 Flutter test files.
 
 ### Changed
+- Enforced WCAG 2.2 SC 2.5.8 minimum 24x24 CSS pixel pointer targets across all 7 shared web control classes (`.sitrep-split-toggle`, `.rail-split-action`, `.switch-toggle`, `.sidebar-search-clear`, desktop `.map-top-search-clear`, `.address-clear-btn`, and `.group-menu-btn`) with `--control-min-pointer-target` token, adjacent input padding clearance, coarse-pointer scaling, unit tests, and Playwright + axe-core CI regression checks (`scripts/audit-target-size.mjs`).
 - Merged 56 maintenance pull requests (#54-#82, #84-#110): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
 - Node.js 26 is now the project's version (`.node-version`).
 - Settings lists the alert endpoints at the top level again. Each opens to its sub-categories, then hazards, then single alerts with their levels. Tropical and flood alerts are now split by hazard too.

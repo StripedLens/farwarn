@@ -792,3 +792,118 @@ test("design tokens: pipeline_explorer.html tokenizes SVG nodes, .version-badge,
   assert.match(html, /function\s+retruncateGraphText\s*\(/);
   assert.match(html, /document\.fonts\.ready\.then\(\s*\(\)\s*=>\s*\{[\s\S]*?retruncateGraphText\(\)/);
 });
+
+test("design tokens: WCAG 2.2 SC 2.5.8 enforces >= 24px minimum pointer targets, toggle tokens, input clearance, and hit-area guardrails", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
+  const dartTokens = fs.readFileSync(path.join(ROOT_DIR, "client", "lib", "design_tokens.g.dart"), "utf8");
+
+  // 1. Canonical controlSizes tokens in shared/design-tokens.json, CSS, and Flutter Dart
+  assert.equal(tokens.controlSizes?.minPointerTarget, 24);
+  assert.equal(tokens.controlSizes?.minTouchTarget, 44);
+  assert.equal(tokens.controlSizes?.toggleTrackWidth, 44);
+  assert.equal(tokens.controlSizes?.toggleTrackHeight, 24);
+  assert.equal(tokens.controlSizes?.toggleThumbSize, 18);
+
+  assert.match(styleCss, /--control-min-pointer-target:\s*24px;/);
+  assert.match(styleCss, /--control-min-touch-target:\s*44px;/);
+  assert.match(styleCss, /--control-toggle-track-width:\s*44px;/);
+  assert.match(styleCss, /--control-toggle-track-height:\s*24px;/);
+  assert.match(styleCss, /--control-toggle-thumb-size:\s*18px;/);
+  assert.match(dartTokens, /static const double minPointerTarget = 24\.0;/);
+
+  const rules = extractCssStyleRules(styleCss);
+  const findRule = (selector, mediaPattern = null) =>
+    rules.find((r) => r.selector === selector && (mediaPattern ? mediaPattern.test(r.media) : !r.media));
+
+  // 2. .sitrep-split-toggle (#btn-sitrep-menu): Technique C42 min-width/min-height >= 24px, no overlapping pseudo hit area
+  const sitrepToggle = findRule(".sitrep-split-toggle");
+  assert.ok(sitrepToggle, "Missing .sitrep-split-toggle rule in web/style.css");
+  assert.match(sitrepToggle.body, /min-width:\s*var\(--control-min-pointer-target\)/);
+  assert.match(sitrepToggle.body, /min-height:\s*var\(--control-min-pointer-target\)/);
+  assert.doesNotMatch(
+    styleCss,
+    /\.sitrep-split-toggle::?(?:before|after)\b/,
+    ".sitrep-split-toggle must not add pseudo-element hit areas that overlap adjacent split buttons"
+  );
+
+  // 3. .rail-split-action: 24px width/min-width, no overlapping pseudo hit area
+  const railAction = findRule(".rail-split-action");
+  assert.ok(railAction, "Missing .rail-split-action rule in web/style.css");
+  assert.match(railAction.body, /width:\s*var\(--control-min-pointer-target\)/);
+  assert.match(railAction.body, /min-width:\s*var\(--control-min-pointer-target\)/);
+  assert.match(railAction.body, /min-height:\s*var\(--control-min-pointer-target\)/);
+  assert.doesNotMatch(
+    styleCss,
+    /\.rail-split-action::?(?:before|after)\b/,
+    ".rail-split-action must not add pseudo-element hit areas that overlap .rail-split-main"
+  );
+
+  // 4. .switch-toggle and .switch-slider consume 44x24px track and 18px thumb tokens + focus-visible ring
+  const switchToggle = findRule(".switch-toggle");
+  assert.ok(switchToggle, "Missing .switch-toggle rule in web/style.css");
+  assert.match(switchToggle.body, /width:\s*var\(--control-toggle-track-width\)/);
+  assert.match(switchToggle.body, /height:\s*var\(--control-toggle-track-height\)/);
+
+  const switchThumb = findRule(".switch-slider:before");
+  assert.ok(switchThumb, "Missing .switch-slider:before rule in web/style.css");
+  assert.match(switchThumb.body, /width:\s*var\(--control-toggle-thumb-size\)/);
+  assert.match(switchThumb.body, /height:\s*var\(--control-toggle-thumb-size\)/);
+
+  const switchCheckedThumb = findRule(".switch-toggle input:checked + .switch-slider:before");
+  assert.ok(switchCheckedThumb, "Missing checked .switch-slider:before rule in web/style.css");
+  assert.match(
+    switchCheckedThumb.body,
+    /translateX\(calc\(var\(--control-toggle-track-width\)\s*-\s*var\(--control-toggle-thumb-size\)\s*-\s*6px\)\)/
+  );
+
+  const switchFocus = findRule(".switch-toggle input:focus-visible + .switch-slider");
+  assert.ok(switchFocus, "Missing .switch-toggle input:focus-visible + .switch-slider focus ring");
+
+  // 5. .sidebar-search-clear, desktop .map-top-search-clear, .address-clear-btn, and .group-menu-btn >= 24x24px
+  for (const selector of [".sidebar-search-clear", ".map-top-search-clear", ".address-clear-btn"]) {
+    const rule = findRule(selector);
+    assert.ok(rule, `Missing ${selector} rule in web/style.css`);
+    assert.match(rule.body, /width:\s*var\(--control-min-pointer-target\)/);
+    assert.match(rule.body, /height:\s*var\(--control-min-pointer-target\)/);
+    assert.match(rule.body, /min-width:\s*var\(--control-min-pointer-target\)/);
+    assert.match(rule.body, /min-height:\s*var\(--control-min-pointer-target\)/);
+  }
+
+  const groupMenuBtn = findRule(".group-menu-btn");
+  assert.ok(groupMenuBtn, "Missing .group-menu-btn rule in web/style.css");
+  assert.match(groupMenuBtn.body, /min-width:\s*var\(--control-min-pointer-target\)/);
+  assert.match(groupMenuBtn.body, /min-height:\s*var\(--control-min-pointer-target\)/);
+  assert.match(groupMenuBtn.body, /display:\s*inline-flex/);
+  assert.match(groupMenuBtn.body, /align-items:\s*center/);
+  assert.match(groupMenuBtn.body, /justify-content:\s*center/);
+
+  // Adjacent input right padding prevents text from overlapping clear buttons
+  const sidebarInput = findRule(".sidebar-search-input");
+  assert.ok(sidebarInput, "Missing .sidebar-search-input rule");
+  const sidebarPadMatch = sidebarInput.body.match(/padding:\s*6px\s+(\d+)px\s+6px\s+30px/);
+  assert.ok(
+    sidebarPadMatch && Number(sidebarPadMatch[1]) >= 34,
+    `Expected .sidebar-search-input right padding >= 34px, got ${sidebarPadMatch?.[0] || "none"}`
+  );
+
+  const addressInput = findRule(".address-typeahead-input");
+  assert.ok(addressInput, "Missing .address-typeahead-input rule");
+  const addressPadMatch = addressInput.body.match(/padding-right:\s*(\d+)px/);
+  assert.ok(
+    addressPadMatch && Number(addressPadMatch[1]) >= 38,
+    `Expected .address-typeahead-input padding-right >= 38px, got ${addressPadMatch?.[0] || "none"}`
+  );
+
+  // Mobile 36x36px override preserved
+  const mobileClear = findRule(".mobile-map-toolbar .map-top-search-clear", /max-width:\s*768px/);
+  assert.ok(mobileClear, "Missing mobile .mobile-map-toolbar .map-top-search-clear override");
+  assert.match(mobileClear.body, /width:\s*36px/);
+  assert.match(mobileClear.body, /height:\s*36px/);
+
+  // Coarse pointer scaling toward 44px for non-colliding targets
+  const coarseGroupBtn = findRule(".group-menu-btn", /pointer:\s*coarse/);
+  assert.ok(coarseGroupBtn, "Missing @media (pointer: coarse) scaling for .group-menu-btn");
+  assert.match(coarseGroupBtn.body, /min-width:\s*var\(--control-min-touch-target\)/);
+  assert.match(coarseGroupBtn.body, /min-height:\s*var\(--control-min-touch-target\)/);
+});

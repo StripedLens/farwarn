@@ -101,7 +101,7 @@ function setupMockEnv(zoom = 5, innerWidth = 1280) {
   return { elements, storage, addedLayers, dockContainer, mockMap };
 }
 
-test("CSS defines 76px .layer-dock-rail and >=22px .rail-split-action target", () => {
+test("CSS defines 76px .layer-dock-rail and >=24px .rail-split-action target", () => {
   const css = fs.readFileSync(STYLE_CSS_PATH, "utf8");
   const railBlock = css.match(/\.layer-dock-rail\s*\{[^}]+\}/);
   assert.ok(railBlock, ".layer-dock-rail rule should exist");
@@ -109,8 +109,16 @@ test("CSS defines 76px .layer-dock-rail and >=22px .rail-split-action target", (
 
   const actionBlock = css.match(/\.rail-split-action\s*\{[^}]+\}/);
   assert.ok(actionBlock, ".rail-split-action rule should exist");
-  assert.match(actionBlock[0], /width:\s*22px;/, ".rail-split-action should be at least 22px wide");
-  assert.match(actionBlock[0], /min-width:\s*22px;/, ".rail-split-action should enforce min-width: 22px");
+  assert.match(
+    actionBlock[0],
+    /width:\s*var\(--control-min-pointer-target\);/,
+    ".rail-split-action should use var(--control-min-pointer-target) (24px) width"
+  );
+  assert.match(
+    actionBlock[0],
+    /min-width:\s*var\(--control-min-pointer-target\);/,
+    ".rail-split-action should enforce min-width: var(--control-min-pointer-target)"
+  );
 });
 
 test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 5 master-switch flyouts, 5 filter jumps, and removes orphaned flyouts", async () => {
