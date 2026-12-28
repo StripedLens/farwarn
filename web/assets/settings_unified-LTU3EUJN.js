@@ -574,7 +574,7 @@ import{a as ye,b as D}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as oe,u 
           <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="triggerEmergencyDrill">Launch Drill</button>
         </div>
       </div>
-  `;return R({push:f,gateways:y,drills:N},r)}function lt(e){return e?.configured?e.source==="env"?'<span class="s4-ok-pill">Configured via environment</span>':'<span class="s4-ok-pill">Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>':'<span class="s4-warn-pill">Not configured</span>'}function Me({systemFeeds:e,catalog:t,expandedFeedConfigId:a=null,liveFeedStatus:n=null,testResults:i={},testingKeys:r=new Set,pendingMutations:o=new Set,subPage:h=null}){let d=e?.feeds||{},g=!!o?.has?.("save:feed:airnow.apiKey"),m=!!o?.has?.("clear:feed:airnow.apiKey"),v=g||m,$=c=>{let u=d[c.id]?.enabled!==!1,f=a===c.id,y=n?.[c.id],N=u&&c.id==="airnow"&&!e?.airnow?.apiKey?.configured,p=u&&y&&y.ok===!1,F=u?"Active":"Disabled",L=u?"ok":"off";if(N)F="Needs Config",L="warn";else if(p){let j=typeof y.unreachableMins=="number"?` (${y.unreachableMins}m ago)`:"";F=`Error \xB7 ${y.error?String(y.error).slice(0,28):"Upstream"}${j}`,L="err"}else u&&y?.lastCheck&&(F=`Active \xB7 ${Math.max(1,Math.round((Date.now()-Number(y.lastCheck))/6e4))}m ago`);let U=["s4-endpoint-card",u?"":"is-off",N?"is-needs-config":"",f?"is-expanded":""].filter(Boolean).join(" "),b=!!e?.airnow?.apiKey?.configured,_=f?`
+  `;return R({push:f,gateways:y,drills:N},r)}function lt(e){return e?.configured?e.source==="env"?'<span class="s4-ok-pill">Configured via environment</span>':'<span class="s4-ok-pill">Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>':'<span class="s4-warn-pill">Not configured</span>'}function Me({systemFeeds:e,catalog:t,expandedFeedConfigId:a=null,liveFeedStatus:n=null,testResults:i={},testingKeys:r=new Set,pendingMutations:o=new Set,subPage:h=null}){let d=e?.feeds||{},g=!!o?.has?.("save:feed:airnow.apiKey"),m=!!o?.has?.("clear:feed:airnow.apiKey"),v=g||m,$=c=>{let u=d[c.id]?.enabled!==!1,f=a===c.id,y=n?.[c.id],N=u&&c.id==="airnow"&&!e?.airnow?.apiKey?.configured,p=u&&y&&y.ok===!1,F=u?"Active":"Disabled",L=u?"ok":"off";if(N)F="Needs Config",L="warn";else if(p){let j=typeof y.unreachableMins=="number"?` (${y.unreachableMins}m ago)`:"";F=`Error \xB7 ${y.error?String(y.error).slice(0,28):"Upstream"}${j}`,L="error"}else u&&y?.lastCheck&&(F=`Active \xB7 ${Math.max(1,Math.round((Date.now()-Number(y.lastCheck))/6e4))}m ago`);let U=["s4-endpoint-card",u?"":"is-off",N?"is-needs-config":"",f?"is-expanded":""].filter(Boolean).join(" "),b=!!e?.airnow?.apiKey?.configured,_=f?`
       <div class="s4-endpoint-drawer">
         ${c.id==="nws"?`
           <label class="s4-field">
@@ -724,7 +724,7 @@ import{a as ye,b as D}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as oe,u 
         </div>
       </header>
 
-      <div class="s4-mobile-switcher" role="tablist" aria-label="Settings sections">
+      <div class="s4-mobile-switcher" role="tablist" aria-label="Settings sections" data-tab-count="${h.length}">
         ${h.map(f=>`
           <button type="button" role="tab" aria-selected="${s.activeTab===f.id?"true":"false"}" class="s4-mobile-seg ${s.activeTab===f.id?"active":""}" data-click-action="s4SwitchTab" data-action-arg="${f.id}">
             ${f.shortLabel}

@@ -488,13 +488,13 @@ class MissionControlTheme {
       case AlertTierKey.critical:
         return alertRed;
       case AlertTierKey.urgent:
-        return alertOrange;
+        return urgencyHigh;
       case AlertTierKey.standard:
         return alertYellow;
       case AlertTierKey.subtle:
-        return textDim;
+        return urgencySubtle;
       case AlertTierKey.off:
-        return AppThemeTokens.borderLight;
+        return urgencyOff;
     }
   }
 
