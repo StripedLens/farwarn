@@ -13,6 +13,8 @@ const ROOT_DIR = process.cwd();
 const SERVER_FILE = path.join(ROOT_DIR, "server", "src", "index.js");
 const USERS_FILE = path.join(ROOT_DIR, "server", "src", "users.js");
 const ALERTS_CACHE_FILE = path.join(ROOT_DIR, "server", "src", "alerts-cache.js");
+const CONFIG_FILE = path.join(ROOT_DIR, "server", "src", "config.js");
+const HTTP_FILE = path.join(ROOT_DIR, "server", "src", "http.js");
 const API_GUIDE_FILE = path.join(ROOT_DIR, "docs", "AI_AGENT_API_GUIDE.md");
 const MCP_SERVER_FILE = path.join(ROOT_DIR, "mcp", "server.mjs");
 const DOCS_DIR = path.join(ROOT_DIR, "docs");
@@ -357,14 +359,17 @@ function extractRateLimitCount(serverSource, prefix) {
 
 /**
  * Audit behavioral & schema parity across server/src/index.js, server/src/users.js,
- * server/src/alerts-cache.js, mcp/server.mjs, and docs/AI_AGENT_API_GUIDE.md.
+ * server/src/alerts-cache.js, server/src/config.js, server/src/http.js, mcp/server.mjs,
+ * and docs/AI_AGENT_API_GUIDE.md.
  */
 export function auditContractParity({
   serverSource,
   guideSource,
   mcpSource = "",
   usersSource = "",
-  alertsCacheSource = ""
+  alertsCacheSource = "",
+  configSource = "",
+  httpSource = ""
 }) {
   const issues = [];
 
@@ -674,6 +679,188 @@ export function auditContractParity({
     }
   }
 
+  // 16. GET /api/config & POST /api/config secret redaction parity for push, Signal, and WhatsApp accessToken
+  if (configSource) {
+    if (
+      !/sanitized\.channels\.push\.hasServiceAccount\b/.test(configSource) ||
+      !/delete\s+sanitized\.channels\.push\.serviceAccount\b/.test(configSource)
+    ) {
+      issues.push(
+        "server/src/config.js redactConfigSecrets must strip channels.push.serviceAccount and expose hasServiceAccount."
+      );
+    }
+    if (
+      !/sanitized\.channels\.signal\.hasApiToken\b/.test(configSource) ||
+      !/delete\s+sanitized\.channels\.signal\.apiToken\b/.test(configSource)
+    ) {
+      issues.push(
+        "server/src/config.js redactConfigSecrets must strip channels.signal.apiToken and expose hasApiToken."
+      );
+    }
+    if (!/delete\s+sanitized\.channels\.whatsapp\.accessToken\b/.test(configSource)) {
+      issues.push("server/src/config.js redactConfigSecrets must strip channels.whatsapp.accessToken.");
+    }
+  }
+  const getConfigSection = extractEndpointSection(guideSource, "GET", "/api/config");
+  const postConfigSection = extractEndpointSection(guideSource, "POST", "/api/config");
+  const requiredRedactionTokens = ["hasServiceAccount", "serviceAccount", "hasApiToken", "apiToken", "accessToken"];
+  for (const target of [
+    { label: "GET /api/config", text: getConfigSection, requireChannels: true },
+    { label: "POST /api/config", text: postConfigSection, requireChannels: false }
+  ]) {
+    const missingTokens = requiredRedactionTokens.filter(
+      (token) => !target.text || !new RegExp(`\\b${token}\\b`).test(target.text)
+    );
+    if (target.requireChannels) {
+      for (const channelKey of ["channels.push", "channels.signal", "channels.whatsapp"]) {
+        if (!target.text || !target.text.includes(channelKey)) {
+          missingTokens.push(channelKey);
+        }
+      }
+    }
+    if (missingTokens.length > 0) {
+      issues.push(
+        `docs/AI_AGENT_API_GUIDE.md ${target.label} is missing config redaction detail(s): ${missingTokens.join(", ")}.`
+      );
+    }
+  }
+
+  // 17. GET /api/flights rate-limit parity (max requests, window seconds, max keys, volatile isolate memory)
+  let flightRateMax = 20;
+  let flightRateWindowSec = 60;
+  let flightRateMaxKeys = 500;
+  const flightMaxMatch = serverSource.match(/FLIGHT_RATE_LIMIT_MAX\s*=\s*(\d+)/);
+  if (flightMaxMatch) flightRateMax = Number(flightMaxMatch[1]);
+  const flightWindowMatch = serverSource.match(/FLIGHT_RATE_LIMIT_WINDOW_MS\s*=\s*(\d+)(?:\s*\*\s*(\d+))?/);
+  if (flightWindowMatch) {
+    const ms = flightWindowMatch[2]
+      ? Number(flightWindowMatch[1]) * Number(flightWindowMatch[2])
+      : Number(flightWindowMatch[1]);
+    flightRateWindowSec = Math.round(ms / 1000);
+  }
+  const flightMaxKeysMatch = serverSource.match(/FLIGHT_RATE_LIMIT_MAX_KEYS\s*=\s*(\d+)/);
+  if (flightMaxKeysMatch) flightRateMaxKeys = Number(flightMaxKeysMatch[1]);
+
+  const flightsSection = extractEndpointSection(guideSource, "GET", "/api/flights");
+  const missingFlightDetails = [];
+  if (!flightsSection || !new RegExp(`\\b${flightRateMax}\\s+requests?\\b`, "i").test(flightsSection)) {
+    missingFlightDetails.push(`${flightRateMax} requests`);
+  }
+  if (!flightsSection || !new RegExp(`\\b${flightRateWindowSec}\\s*(?:seconds?|sec|s)\\b`, "i").test(flightsSection)) {
+    missingFlightDetails.push(`${flightRateWindowSec} seconds`);
+  }
+  if (!flightsSection || !new RegExp(`\\b${flightRateMaxKeys}[\\s-]+key`, "i").test(flightsSection)) {
+    missingFlightDetails.push(`${flightRateMaxKeys}-key cap`);
+  }
+  if (!flightsSection || !/(?:volatile|isolate)[\s\S]{0,40}memory/i.test(flightsSection)) {
+    missingFlightDetails.push("volatile isolate memory");
+  }
+  if (missingFlightDetails.length > 0) {
+    issues.push(
+      `docs/AI_AGENT_API_GUIDE.md GET /api/flights is missing rate-limit detail(s): ${missingFlightDetails.join(", ")}.`
+    );
+  }
+
+  // 18. POST /api/facilities zone-code regex validation and 400 bad_request response parity
+  const zoneRegexMatch = serverSource.match(/FACILITY_ZONE_CODE_REGEX\s*=\s*\/([^/]+)\//);
+  const expectedZoneRegex = zoneRegexMatch ? `/${zoneRegexMatch[1]}/` : "/^[A-Za-z0-9_-]{1,16}$/";
+  const facilityZoneFields = ["wfo", "countyFips", "zoneUgc", "fireZone", "radarStation"];
+  const postFacilitiesSection = extractEndpointSection(guideSource, "POST", "/api/facilities");
+  const missingFacilityValidation = [];
+  for (const field of facilityZoneFields) {
+    if (!postFacilitiesSection || !new RegExp(`\\b${field}\\b`).test(postFacilitiesSection)) {
+      missingFacilityValidation.push(field);
+    }
+  }
+  if (!postFacilitiesSection || !postFacilitiesSection.includes(expectedZoneRegex)) {
+    missingFacilityValidation.push(expectedZoneRegex);
+  }
+  if (
+    !postFacilitiesSection ||
+    !/\b400\b/.test(postFacilitiesSection) ||
+    !/\bbad_request\b/.test(postFacilitiesSection)
+  ) {
+    missingFacilityValidation.push("400 bad_request");
+  }
+  if (missingFacilityValidation.length > 0) {
+    issues.push(
+      `docs/AI_AGENT_API_GUIDE.md POST /api/facilities is missing zone-code validation detail(s): ${missingFacilityValidation.join(", ")}.`
+    );
+  }
+
+  // 19. MCP runtime options (APP_URL, ADMIN_API_KEY, fail-closed startup, REGION_ALERTS_API_TIMEOUT_MS default)
+  let mcpTimeoutMs = 15000;
+  if (mcpSource) {
+    const timeoutMatch = mcpSource.match(/DEFAULT_API_TIMEOUT_MS\s*=\s*([\d_]+)/);
+    if (timeoutMatch) mcpTimeoutMs = Number(timeoutMatch[1].replace(/_/g, ""));
+  }
+  const missingMcpDetails = [];
+  if (!/\bAPP_URL\b/.test(guideSource)) missingMcpDetails.push("APP_URL");
+  if (
+    !/REGION_ALERTS_API_KEY[\s\S]{0,80}ADMIN_API_KEY|ADMIN_API_KEY[\s\S]{0,80}REGION_ALERTS_API_KEY/.test(guideSource)
+  ) {
+    missingMcpDetails.push("ADMIN_API_KEY fallback");
+  }
+  if (!/fail(?:s)?\s+closed/i.test(guideSource)) {
+    missingMcpDetails.push("fail-closed startup");
+  }
+  if (!/\bREGION_ALERTS_API_TIMEOUT_MS\b/.test(guideSource)) {
+    missingMcpDetails.push("REGION_ALERTS_API_TIMEOUT_MS");
+  }
+  if (!new RegExp(`REGION_ALERTS_API_TIMEOUT_MS[\\s\\S]{0,160}\\b${mcpTimeoutMs}\\b`).test(guideSource)) {
+    missingMcpDetails.push(`default timeout ${mcpTimeoutMs} ms`);
+  }
+  if (missingMcpDetails.length > 0) {
+    issues.push(
+      `docs/AI_AGENT_API_GUIDE.md MCP runtime configuration is missing detail(s): ${missingMcpDetails.join(", ")}.`
+    );
+  }
+
+  // 20. Outbound HTTP alert dispatch retry defaults parity (server/src/http.js DISPATCH_RETRY_DEFAULTS)
+  let dispatchMaxRetries = 2;
+  let dispatchBackoffMs = [500, 1500];
+  let dispatchMaxRetryAfterMs = 3000;
+  if (httpSource) {
+    const retryBlockMatch = httpSource.match(/DISPATCH_RETRY_DEFAULTS\s*=\s*Object\.freeze\(\s*\{([\s\S]*?)\}\s*\)/);
+    if (retryBlockMatch) {
+      const retryBlock = retryBlockMatch[1];
+      const maxRetriesMatch = retryBlock.match(/maxRetries\s*:\s*(\d+)/);
+      if (maxRetriesMatch) dispatchMaxRetries = Number(maxRetriesMatch[1]);
+      const backoffMatch = retryBlock.match(/backoffMs\s*:\s*(?:Object\.freeze\(\s*)?\[([^\]]+)\]/);
+      if (backoffMatch) {
+        dispatchBackoffMs = backoffMatch[1]
+          .split(",")
+          .map((v) => Number(v.trim()))
+          .filter((n) => Number.isFinite(n));
+      }
+      const maxRetryAfterMatch = retryBlock.match(/maxRetryAfterMs\s*:\s*(\d+)/);
+      if (maxRetryAfterMatch) dispatchMaxRetryAfterMs = Number(maxRetryAfterMatch[1]);
+    }
+  }
+  const expectedBackoffStr = `[${dispatchBackoffMs.join(", ")}]`;
+  const missingRetryDetails = [];
+  if (!/\bDISPATCH_RETRY_DEFAULTS\b/.test(guideSource)) {
+    missingRetryDetails.push("DISPATCH_RETRY_DEFAULTS");
+  }
+  if (!new RegExp(`maxRetries\\s*:\\s*${dispatchMaxRetries}\\b`).test(guideSource)) {
+    missingRetryDetails.push(`maxRetries: ${dispatchMaxRetries}`);
+  }
+  if (
+    !new RegExp(`backoffMs\\s*:\\s*\\[\\s*${dispatchBackoffMs.map((n) => String(n)).join("\\s*,\\s*")}\\s*\\]`).test(
+      guideSource
+    )
+  ) {
+    missingRetryDetails.push(`backoffMs: ${expectedBackoffStr}`);
+  }
+  if (!new RegExp(`maxRetryAfterMs\\s*:\\s*${dispatchMaxRetryAfterMs}\\b`).test(guideSource)) {
+    missingRetryDetails.push(`maxRetryAfterMs: ${dispatchMaxRetryAfterMs}`);
+  }
+  if (missingRetryDetails.length > 0) {
+    issues.push(
+      `docs/AI_AGENT_API_GUIDE.md is missing HTTP dispatch retry default(s): ${missingRetryDetails.join(", ")}.`
+    );
+  }
+
   return issues;
 }
 
@@ -693,6 +880,8 @@ function runAuditCli() {
   const mcpSource = fs.existsSync(MCP_SERVER_FILE) ? fs.readFileSync(MCP_SERVER_FILE, "utf-8") : "";
   const usersSource = fs.existsSync(USERS_FILE) ? fs.readFileSync(USERS_FILE, "utf-8") : "";
   const alertsCacheSource = fs.existsSync(ALERTS_CACHE_FILE) ? fs.readFileSync(ALERTS_CACHE_FILE, "utf-8") : "";
+  const configSource = fs.existsSync(CONFIG_FILE) ? fs.readFileSync(CONFIG_FILE, "utf-8") : "";
+  const httpSource = fs.existsSync(HTTP_FILE) ? fs.readFileSync(HTTP_FILE, "utf-8") : "";
 
   const implementedRoutes = parseServerRoutes(serverSource);
   const documentedRoutes = parseDocumentedRoutes(guideSource);
@@ -705,7 +894,9 @@ function runAuditCli() {
     guideSource,
     mcpSource,
     usersSource,
-    alertsCacheSource
+    alertsCacheSource,
+    configSource,
+    httpSource
   });
 
   let hasFailures = false;
