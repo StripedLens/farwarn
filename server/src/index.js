@@ -326,8 +326,10 @@ function generateMobileAuthCode() {
   return bytesToBase64Url(bytes);
 }
 
+const utf8Encoder = new TextEncoder();
+
 async function computePkceS256Challenge(verifier) {
-  const encoded = new TextEncoder().encode(verifier);
+  const encoded = utf8Encoder.encode(verifier);
   const digest = await crypto.subtle.digest("SHA-256", encoded);
   return bytesToBase64Url(new Uint8Array(digest));
 }
@@ -371,14 +373,20 @@ function resolveCorsOriginHeaders(env = {}, req = null) {
   return headers;
 }
 
-export function isHttpsRequest(req, env = {}) {
+export function isHttpsRequest(req, env = {}, parsedUrl = null) {
   if (!req) return false;
-  try {
-    if (new URL(req.url).protocol === "https:") {
+  if (parsedUrl && typeof parsedUrl.protocol === "string") {
+    if (parsedUrl.protocol === "https:") {
       return true;
     }
-  } catch {
-    // Ignore malformed URLs
+  } else {
+    try {
+      if (new URL(req.url).protocol === "https:") {
+        return true;
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
   }
   const trustProxy = String(env?.TRUST_PROXY || "").toLowerCase() === "true";
   if (trustProxy) {
@@ -405,10 +413,18 @@ function appendVaryHeader(headers, value) {
   }
 }
 
-function finalizeResponseHeaders(res, req, env = {}) {
+const finalizedCorsResponses = new WeakSet();
+
+function markCorsFinalized(res) {
+  if (res) finalizedCorsResponses.add(res);
+  return res;
+}
+
+export function finalizeResponseHeaders(res, req, env = {}, parsedUrl = null) {
   if (!res) return res;
+  const corsAlreadyFinalized = finalizedCorsResponses.has(res);
   const apply = (headers) => {
-    if (headers.has("Access-Control-Allow-Methods")) {
+    if (!corsAlreadyFinalized && headers.has("Access-Control-Allow-Methods")) {
       headers.delete("Access-Control-Allow-Origin");
       const corsOriginHeaders = resolveCorsOriginHeaders(env, req);
       if (corsOriginHeaders["Access-Control-Allow-Origin"]) {
@@ -418,7 +434,7 @@ function finalizeResponseHeaders(res, req, env = {}) {
         appendVaryHeader(headers, corsOriginHeaders["Vary"]);
       }
     }
-    if (isHttpsRequest(req, env)) {
+    if (isHttpsRequest(req, env, parsedUrl)) {
       headers.set("Strict-Transport-Security", HSTS_HEADER_VALUE);
     } else {
       headers.delete("Strict-Transport-Security");
@@ -427,15 +443,17 @@ function finalizeResponseHeaders(res, req, env = {}) {
 
   try {
     apply(res.headers);
-    return res;
+    return markCorsFinalized(res);
   } catch {
     const clonedHeaders = new Headers(res.headers);
     apply(clonedHeaders);
-    return new Response(res.body, {
-      status: res.status,
-      statusText: res.statusText,
-      headers: clonedHeaders
-    });
+    return markCorsFinalized(
+      new Response(res.body, {
+        status: res.status,
+        statusText: res.statusText,
+        headers: clonedHeaders
+      })
+    );
   }
 }
 
@@ -515,14 +533,15 @@ function checkAndRecordFlightRateLimit(userKey, now = Date.now()) {
   return { allowed: true, remaining: FLIGHT_RATE_LIMIT_MAX - recent.length };
 }
 
-async function computePayloadEtag(bodyStr) {
-  const hashBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bodyStr));
+async function encodePayloadWithEtag(bodyStr) {
+  const bodyBytes = utf8Encoder.encode(bodyStr);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", bodyBytes);
   const bytes = new Uint8Array(hashBuffer);
   let hex = "";
   for (let i = 0; i < 16; i++) {
     hex += bytes[i].toString(16).padStart(2, "0");
   }
-  return `"${hex}"`;
+  return { bodyBytes, etag: `"${hex}"` };
 }
 
 function isEtagMatch(ifNoneMatchHeader, currentEtag) {
@@ -574,9 +593,61 @@ function conditionalCachedResponse(req, body, etag, env = {}) {
     "X-KV-Reads": String(telemetry.reads)
   };
   if (isEtagMatch(req.headers.get("If-None-Match"), etag)) {
-    return new Response(null, { status: 304, headers });
+    return markCorsFinalized(new Response(null, { status: 304, headers }));
   }
-  return new Response(body, { status: 200, headers });
+  return markCorsFinalized(new Response(body, { status: 200, headers }));
+}
+
+export function scopeAlertsPayloadForUser({
+  alerts = [],
+  recentResolutions = [],
+  tropicalStorms = [],
+  user,
+  facilities = [],
+  groups = [],
+  userAlerts = null,
+  isDisabledFn = isAlertDisabledByConfig,
+  getVisibleFacilities = getVisibleFacilitiesForUser
+}) {
+  const userWithAlerts = userAlerts ? { ...user, prefs: { ...(user.prefs || {}), ...userAlerts } } : user;
+  const visibleFacs = getVisibleFacilities(userWithAlerts, facilities, groups, {
+    excludeSilenced: true
+  });
+  const visibleFacilityIds = new Set(visibleFacs.map((f) => f.id));
+  const scopedAlerts = filterAlertsForUser(
+    alerts,
+    userWithAlerts,
+    facilities,
+    groups,
+    userAlerts || null,
+    isDisabledFn,
+    null,
+    visibleFacilityIds
+  );
+
+  let scopedResolutions = recentResolutions;
+  let scopedStorms = tropicalStorms;
+  if (user?.role !== "admin") {
+    scopedStorms = filterTropicalStormsForVisibleFacilities(tropicalStorms, visibleFacilityIds);
+    scopedResolutions = (recentResolutions || [])
+      .filter((r) => {
+        if (!r) return false;
+        if (r.isBasinWide) return true;
+        return Array.isArray(r.affectedFacilityIds) && r.affectedFacilityIds.some((fid) => visibleFacilityIds.has(fid));
+      })
+      .map((r) => {
+        const { affectedFacilityIds, ...rest } = r;
+        if (Array.isArray(affectedFacilityIds)) {
+          return {
+            ...rest,
+            affectedFacilityIds: affectedFacilityIds.filter((fid) => visibleFacilityIds.has(fid))
+          };
+        }
+        return rest;
+      });
+  }
+
+  return { alerts: scopedAlerts, recentResolutions: scopedResolutions, tropicalStorms: scopedStorms };
 }
 
 function jsonResponse(data, status = 200, env = {}, extraHeaders = {}) {
@@ -1339,14 +1410,16 @@ async function processUserDispatch({
 export default {
   async fetch(req, rawEnv, ctx) {
     const env = rawEnv || {};
+    let parsedUrl = null;
     const res = await (async () => {
       try {
         const startReqTime = Date.now();
         if (req.method === "OPTIONS") {
-          return new Response(null, { status: 204, headers: corsHeaders(env, req) });
+          return markCorsFinalized(new Response(null, { status: 204, headers: corsHeaders(env, req) }));
         }
 
         const url = new URL(req.url);
+        parsedUrl = url;
         const storage = getStorage(env);
         const path = url.pathname;
 
@@ -3179,42 +3252,19 @@ export default {
                 loadWorkspace({ repair: false, includeRegistry: false }),
                 getUserAlerts(storage, currentUser.uid, currentUser.prefs || null)
               ]);
-              const userWithAlerts = userAlerts
-                ? { ...currentUser, prefs: { ...(currentUser.prefs || {}), ...userAlerts } }
-                : currentUser;
-              unexpiredAlerts = filterAlertsForUser(
-                unexpiredAlerts,
-                userWithAlerts,
+              const scoped = scopeAlertsPayloadForUser({
+                alerts: unexpiredAlerts,
+                recentResolutions,
+                tropicalStorms: storms,
+                user: currentUser,
                 facilities,
                 groups,
-                userAlerts || null,
-                isAlertDisabledByConfig
-              );
-              if (currentUser.role !== "admin") {
-                const visibleFacs = getVisibleFacilitiesForUser(currentUser, facilities, groups, {
-                  excludeSilenced: true
-                });
-                const visibleSet = new Set(visibleFacs.map((f) => f.id));
-                storms = filterTropicalStormsForVisibleFacilities(storms, visibleSet);
-                recentResolutions = recentResolutions
-                  .filter((r) => {
-                    if (!r) return false;
-                    if (r.isBasinWide) return true;
-                    return (
-                      Array.isArray(r.affectedFacilityIds) && r.affectedFacilityIds.some((fid) => visibleSet.has(fid))
-                    );
-                  })
-                  .map((r) => {
-                    const { affectedFacilityIds, ...rest } = r;
-                    if (Array.isArray(affectedFacilityIds)) {
-                      return {
-                        ...rest,
-                        affectedFacilityIds: affectedFacilityIds.filter((fid) => visibleSet.has(fid))
-                      };
-                    }
-                    return rest;
-                  });
-              }
+                userAlerts,
+                isDisabledFn: isAlertDisabledByConfig
+              });
+              unexpiredAlerts = scoped.alerts;
+              recentResolutions = scoped.recentResolutions;
+              storms = scoped.tropicalStorms;
             } else {
               const storedUserAlerts = await storage.get(
                 `${KV_KEYS.USER_ALERTS_PREFIX}${currentUser.uid || "system_admin"}`,
@@ -3234,11 +3284,11 @@ export default {
               lastLoopTotalMs: telemetry.lastLoopTotalMs || cloudflareMetrics.lastLoopTotalMs || 0
             };
             const body = JSON.stringify(payload);
-            const etag = await computePayloadEtag(body);
+            const { bodyBytes, etag } = await encodePayloadWithEtag(body);
             const versions = getAlertsCacheVersions();
             if (versions.telemetryRevision === startTelemetryRevision) {
               setCachedAlertsEntry(env, scope, {
-                body,
+                body: bodyBytes,
                 etag,
                 telemetryVersion: telemetry.version ?? String(telemetry.lastUpdated ?? "telemetry"),
                 telemetryRevision: startTelemetryRevision,
@@ -3247,7 +3297,7 @@ export default {
                 cachedAt: now
               });
             }
-            return conditionalCachedResponse(req, body, etag, env);
+            return conditionalCachedResponse(req, bodyBytes, etag, env);
           }
           // Backward compatibility fallback for legacy keys
           const rawActiveAlerts = (await storage.get("ACTIVE_ALERTS", "json")) || [];
@@ -3266,11 +3316,11 @@ export default {
             }
           }
           const legacyBody = JSON.stringify({ alerts: activeAlerts, tropicalStorms: storms, feedStatus });
-          const legacyEtag = await computePayloadEtag(legacyBody);
+          const { bodyBytes: legacyBodyBytes, etag: legacyEtag } = await encodePayloadWithEtag(legacyBody);
           const versions = getAlertsCacheVersions();
           if (versions.telemetryRevision === startTelemetryRevision) {
             setCachedAlertsEntry(env, scope, {
-              body: legacyBody,
+              body: legacyBodyBytes,
               etag: legacyEtag,
               telemetryVersion: "legacy",
               telemetryRevision: startTelemetryRevision,
@@ -3279,7 +3329,7 @@ export default {
               cachedAt: now
             });
           }
-          return conditionalCachedResponse(req, legacyBody, legacyEtag, env);
+          return conditionalCachedResponse(req, legacyBodyBytes, legacyEtag, env);
         }
 
         // --- PERSISTENT NOTIFICATION DELIVERY HISTORY (/api/notifications/history) ---
@@ -5027,7 +5077,7 @@ export default {
         );
       }
     })();
-    return finalizeResponseHeaders(res, req, env);
+    return finalizeResponseHeaders(res, req, env, parsedUrl);
   },
 
   // --- CRON ORCHESTRATOR (Every 5 minutes) ---

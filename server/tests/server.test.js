@@ -181,9 +181,13 @@ import {
 import worker, {
   _resetPastTornadoesCache,
   COUNTY_NAME_CACHE_MAX_ENTRIES,
+  corsHeaders,
+  finalizeResponseHeaders,
   getBoundedCacheEntry,
+  isHttpsRequest,
   MAX_GEOCODE_BATCH_SIZE,
   MAX_ZONE_RESOLVE_BATCH_SIZE,
+  scopeAlertsPayloadForUser,
   setBoundedCacheEntry,
   ZONE_CACHE_MAX_ENTRIES,
   ZONE_CACHE_TTL_MS
@@ -29153,4 +29157,265 @@ test("Dispatch State Parallelism: inline scheduled() loads USER_DISPATCH_STATE c
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+// ==========================================
+// UTF-8 BYTE CACHING, KV ISOLATION, VISIBLE-FACILITY DEDUP & HEADER FINALIZATION TESTS
+// ==========================================
+
+test("Isolate Alerts Cache: GET /api/alerts caches Uint8Array UTF-8 bytes on primary and legacy paths without re-encoding on hits", async () => {
+  const storage = new MemoryStorageAdapter();
+  const env = { HAZARD_STORAGE: storage, ADMIN_API_KEY: "admin_secret" };
+  resetAlertsResponseCache(env);
+
+  const futureExpiry = new Date(Date.now() + 3600_000).toISOString();
+  await storage.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      alerts: [
+        {
+          id: "utf8-alert-1",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning — OKC Metro",
+          expires: futureExpiry,
+          affectedFacilityIds: ["fac-1"]
+        }
+      ],
+      tropicalStorms: [],
+      feedStatus: { feeds: { nws: { ok: true, status: "active", lastCheck: Date.now() } } },
+      recentResolutions: [],
+      lastUpdated: Date.now()
+    })
+  );
+
+  // 1. Primary path cache miss populates Uint8Array bytes
+  const missRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+    env
+  );
+  assert.equal(missRes.status, 200);
+  const missJson = await missRes.json();
+  const etag = missRes.headers.get("ETag");
+  assert.ok(etag);
+  assert.equal(missJson.alerts.length, 1);
+
+  const cachedEntry = getCachedAlertsEntry(env, "sysadmin");
+  assert.ok(cachedEntry, "Cache entry must exist after GET /api/alerts miss");
+  assert.ok(cachedEntry.body instanceof Uint8Array, "Cached body must be stored as UTF-8 Uint8Array bytes");
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(cachedEntry.body)), missJson);
+
+  // 2. Repeated cache hits must NOT call TextEncoder.prototype.encode again
+  let encodeCalls = 0;
+  const origEncode = TextEncoder.prototype.encode;
+  TextEncoder.prototype.encode = function (...args) {
+    encodeCalls += 1;
+    return origEncode.apply(this, args);
+  };
+  try {
+    const hit1 = await worker.fetch(
+      new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+      env
+    );
+    const hit2 = await worker.fetch(
+      new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+      env
+    );
+    assert.equal(hit1.status, 200);
+    assert.equal(hit2.status, 200);
+    assert.deepEqual(await hit1.json(), missJson);
+    assert.deepEqual(await hit2.json(), missJson);
+    assert.equal(encodeCalls, 0, "Cache hits must serve cached Uint8Array without invoking TextEncoder.encode");
+
+    // 3. Matching weak ETag (RFC 9110 compressed representation) returns 304 without body
+    const res304 = await worker.fetch(
+      new Request("https://alerts.local/api/alerts", {
+        headers: { "X-Admin-Key": "admin_secret", "If-None-Match": `W/${etag}` }
+      }),
+      env
+    );
+    assert.equal(res304.status, 304);
+    assert.equal(await res304.text(), "");
+  } finally {
+    TextEncoder.prototype.encode = origEncode;
+  }
+
+  // 4. Legacy fallback path also caches Uint8Array bytes
+  const legacyStorage = new MemoryStorageAdapter();
+  const legacyEnv = { HAZARD_STORAGE: legacyStorage, ADMIN_API_KEY: "admin_secret" };
+  resetAlertsResponseCache(legacyEnv);
+  await legacyStorage.put(
+    "ACTIVE_ALERTS",
+    JSON.stringify([{ id: "legacy-utf8-1", event: "Flood Warning", expires: futureExpiry }])
+  );
+  const legacyRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+    legacyEnv
+  );
+  assert.equal(legacyRes.status, 200);
+  const legacyCached = getCachedAlertsEntry(legacyEnv, "sysadmin");
+  assert.ok(legacyCached?.body instanceof Uint8Array, "Legacy fallback cache entry must store Uint8Array bytes");
+  assert.equal((await legacyRes.json()).alerts[0].id, "legacy-utf8-1");
+});
+
+test("Isolate Alerts Cache: getAlertsCacheStore isolates distinct env.HAZARD_KV bindings from each other and fallback store", () => {
+  const kvA = { get: async () => null, put: async () => {} };
+  const kvB = { get: async () => null, put: async () => {} };
+
+  const storeDefault = getAlertsCacheStore({});
+  const storeA = getAlertsCacheStore({ HAZARD_KV: kvA });
+  const storeB = getAlertsCacheStore({ HAZARD_KV: kvB });
+
+  assert.notEqual(storeA, storeDefault, "HAZARD_KV store must not share the module-global fallback store");
+  assert.notEqual(storeB, storeDefault, "HAZARD_KV store B must not share the module-global fallback store");
+  assert.notEqual(storeA, storeB, "Distinct HAZARD_KV bindings must receive distinct cache stores");
+  assert.equal(getAlertsCacheStore({ HAZARD_KV: kvA }), storeA, "Same HAZARD_KV binding must return the same store");
+
+  const now = Date.now();
+  const versions = getAlertsCacheVersions();
+  setCachedAlertsEntry(
+    { HAZARD_KV: kvA },
+    "sysadmin",
+    {
+      body: new TextEncoder().encode('{"alerts":["a"]}'),
+      etag: '"kv-a"',
+      telemetryVersion: "v1",
+      telemetryRevision: versions.telemetryRevision,
+      workspaceRevision: versions.workspaceRevision,
+      nextExpiryMs: Number.POSITIVE_INFINITY,
+      cachedAt: now
+    },
+    { now }
+  );
+  assert.equal(getCachedAlertsEntry({ HAZARD_KV: kvA }, "sysadmin", now)?.etag, '"kv-a"');
+  assert.equal(getCachedAlertsEntry({ HAZARD_KV: kvB }, "sysadmin", now), null);
+  assert.equal(getCachedAlertsEntry({}, "sysadmin", now), null);
+});
+
+test("Alerts Scoping: non-admin cache miss invokes getVisibleFacilitiesForUser once and returns identical alerts and recentResolutions", () => {
+  const user = {
+    uid: "operator-1",
+    role: "user",
+    prefs: { silencedGroupIds: ["grp-silenced"] }
+  };
+  const groups = [
+    { id: "grp-active", name: "Active Group", ownerUid: "operator-1" },
+    { id: "grp-silenced", name: "Silenced Group", ownerUid: "operator-1" },
+    { id: "grp-other", name: "Other User Group", ownerUid: "operator-2" }
+  ];
+  const facilities = [
+    { id: "fac-vis", name: "Visible Site", ownerUid: "operator-1", groupId: "grp-active" },
+    { id: "fac-sil", name: "Silenced Site", ownerUid: "operator-1", groupId: "grp-silenced" },
+    { id: "fac-other", name: "Other Site", ownerUid: "operator-2", groupId: "grp-other" }
+  ];
+  const alerts = [
+    {
+      id: "a-vis",
+      event: "Tornado Warning",
+      affectedFacilityIds: ["fac-vis", "fac-other"],
+      affectedFacilities: [
+        { facilityId: "fac-vis", name: "Visible Site" },
+        { facilityId: "fac-other", name: "Other Site" }
+      ]
+    },
+    {
+      id: "a-sil",
+      event: "Flood Warning",
+      affectedFacilityIds: ["fac-sil"]
+    },
+    {
+      id: "a-global",
+      event: "Geomagnetic Storm",
+      isGlobal: true,
+      affectedFacilityIds: ["fac-vis", "fac-sil"]
+    }
+  ];
+  const recentResolutions = [
+    { id: "res-1", affectedFacilityIds: ["fac-vis", "fac-other"], resolutionType: "expired" },
+    { id: "res-2", affectedFacilityIds: ["fac-sil"], resolutionType: "expired" },
+    { id: "res-basin", isBasinWide: true, resolutionType: "cleared" }
+  ];
+
+  // Baseline computation (two independent passes)
+  const expectedAlerts = filterAlertsForUser(alerts, user, facilities, groups, null, null);
+  const baselineVisibleSet = new Set(
+    getVisibleFacilitiesForUser(user, facilities, groups, { excludeSilenced: true }).map((f) => f.id)
+  );
+  const expectedResolutions = [
+    { id: "res-1", affectedFacilityIds: ["fac-vis"], resolutionType: "expired" },
+    { id: "res-basin", isBasinWide: true, resolutionType: "cleared" }
+  ];
+  assert.deepEqual([...baselineVisibleSet], ["fac-vis"]);
+
+  // Single-pass helper with spy on getVisibleFacilities
+  let visibleCalls = 0;
+  const spyGetVisible = (...args) => {
+    visibleCalls += 1;
+    return getVisibleFacilitiesForUser(...args);
+  };
+
+  const scoped = scopeAlertsPayloadForUser({
+    alerts,
+    recentResolutions,
+    user,
+    facilities,
+    groups,
+    userAlerts: null,
+    isDisabledFn: null,
+    getVisibleFacilities: spyGetVisible
+  });
+
+  assert.equal(visibleCalls, 1, "Non-admin alerts scoping must invoke getVisibleFacilitiesForUser exactly once");
+  assert.deepEqual(scoped.alerts, expectedAlerts);
+  assert.deepEqual(scoped.recentResolutions, expectedResolutions);
+
+  // Also verify filterAlertsForUser directly with precomputed Set matches baseline
+  const directWithSet = filterAlertsForUser(alerts, user, facilities, groups, null, null, null, baselineVisibleSet);
+  assert.deepEqual(directWithSet, expectedAlerts);
+});
+
+test("Response Header Finalization: reuses parsed URL without reparsing req.url and preserves CORS, Vary, and HSTS headers", () => {
+  const env = { ALLOWED_ORIGIN: "https://dashboard.example.com" };
+  const parsedHttpsUrl = new URL("https://alerts.local/api/alerts");
+  const parsedHttpUrl = new URL("http://alerts.local/api/alerts");
+
+  // Mock request whose url getter throws if accessed
+  const reqWithThrowingUrl = {
+    get url() {
+      throw new Error("req.url must not be reparsed when parsedUrl is supplied");
+    },
+    headers: new Headers({ Origin: "https://dashboard.example.com" })
+  };
+
+  assert.equal(isHttpsRequest(reqWithThrowingUrl, env, parsedHttpsUrl), true);
+  assert.equal(isHttpsRequest(reqWithThrowingUrl, env, parsedHttpUrl), false);
+
+  // Response built without req (like jsonResponse) still resolves CORS origin + Vary + HSTS
+  const resFromJson = new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: corsHeaders(env)
+  });
+  const finalizedHttps = finalizeResponseHeaders(resFromJson, reqWithThrowingUrl, env, parsedHttpsUrl);
+  assert.equal(finalizedHttps.headers.get("Access-Control-Allow-Origin"), "https://dashboard.example.com");
+  assert.equal(finalizedHttps.headers.get("Vary"), "Origin");
+  assert.ok(finalizedHttps.headers.get("Strict-Transport-Security")?.includes("max-age="));
+
+  // Re-finalizing an already-finalized response skips recomputing CORS headers even if Origin header getter throws
+  const reqWithThrowingOrigin = {
+    get url() {
+      throw new Error("req.url must not be reparsed");
+    },
+    headers: {
+      get(name) {
+        if (String(name).toLowerCase() === "origin") {
+          throw new Error("Origin header must not be re-read when CORS is already finalized");
+        }
+        return null;
+      }
+    }
+  };
+  const finalizedAgain = finalizeResponseHeaders(finalizedHttps, reqWithThrowingOrigin, env, parsedHttpUrl);
+  assert.equal(finalizedAgain.headers.get("Access-Control-Allow-Origin"), "https://dashboard.example.com");
+  assert.equal(finalizedAgain.headers.get("Vary"), "Origin");
+  assert.equal(finalizedAgain.headers.get("Strict-Transport-Security"), null);
 });
