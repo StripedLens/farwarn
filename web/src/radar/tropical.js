@@ -613,8 +613,8 @@ export function renderTropicalOnMap(storms) {
                       <g class="hurricane-spinning-arms" style="transform-origin: 8px 7.5px; transform-box: view-box;">
                         <path d="M6.999 2.6A5.5 5.5 0 0 1 15 7.5a.5.5 0 0 0 1 0 6.5 6.5 0 1 0-13 0 5 5 0 0 0 6.001 4.9A5.5 5.5 0 0 1 1 7.5a.5.5 0 0 0-1 0 6.5 6.5 0 1 0 13 0 5 5 0 0 0-6.001-4.9" fill="${stageColor}"/>
                       </g>
-                      <circle cx="8" cy="7.5" r="4.3" fill=getCssToken("--bg-slate-deep") stroke="${stageColor}" stroke-width="0.9"/>
-                      <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill=getCssToken("--text-white") stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(catNum)}</text>
+                      <circle cx="8" cy="7.5" r="4.3" fill="var(--bg-slate-deep)" stroke="${stageColor}" stroke-width="0.9"/>
+                      <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill="var(--text-white)" stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(catNum)}</text>
                     </svg>
                     ${timeShort ? `<span class="wp-time-tag">${escapeHtml(timeShort)}</span>` : ""}
                   </div>
@@ -731,8 +731,8 @@ export function renderTropicalOnMap(storms) {
               <g class="hurricane-spinning-arms" style="transform-origin: 8px 7.5px; transform-box: view-box;">
                 <path d="M6.999 2.6A5.5 5.5 0 0 1 15 7.5a.5.5 0 0 0 1 0 6.5 6.5 0 1 0-13 0 5 5 0 0 0 6.001 4.9A5.5 5.5 0 0 1 1 7.5a.5.5 0 0 0-1 0 6.5 6.5 0 1 0 13 0 5 5 0 0 0-6.001-4.9" fill="${currentCatStyles.color}"/>
               </g>
-              <circle cx="8" cy="7.5" r="4.3" fill=getCssToken("--bg-slate-deep") stroke="${currentCatStyles.color}" stroke-width="0.9"/>
-              <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill=getCssToken("--text-white") stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(currentCatNum)}</text>
+              <circle cx="8" cy="7.5" r="4.3" fill="var(--bg-slate-deep)" stroke="${currentCatStyles.color}" stroke-width="0.9"/>
+              <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill="var(--text-white)" stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(currentCatNum)}</text>
             </svg>
           </div>
         `
