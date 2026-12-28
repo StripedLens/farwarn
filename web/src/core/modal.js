@@ -122,12 +122,10 @@ function syncModalStackZIndices() {
   for (let i = 0; i < openStack.length; i++) {
     const id = openStack[i];
     const el = document.getElementById(id);
-    if (!el || !el.style) continue;
+    if (!el?.style) continue;
     const config = modalRegistry.get(id);
     const isAlwaysOnTop = Boolean(
-      config?.alwaysOnTop ||
-        id === "modal-shared-dialog" ||
-        (el.classList && el.classList.contains("shared-dialog-overlay"))
+      config?.alwaysOnTop || id === "modal-shared-dialog" || el.classList?.contains("shared-dialog-overlay")
     );
     const zIndex = isAlwaysOnTop
       ? Math.max(SHARED_DIALOG_MIN_Z_INDEX, standardTopZ + 50 + i)
@@ -182,6 +180,7 @@ export function openModal(idOrEl, options = {}) {
     closeOnEscape: options.closeOnEscape !== undefined ? Boolean(options.closeOnEscape) : true,
     closeOnBackdrop: options.closeOnBackdrop !== undefined ? Boolean(options.closeOnBackdrop) : true,
     onClose: typeof options.onClose === "function" ? options.onClose : null,
+    onDismiss: typeof options.onDismiss === "function" ? options.onDismiss : null,
     alwaysOnTop: Boolean(options.alwaysOnTop)
   };
 
@@ -203,11 +202,12 @@ export function openModal(idOrEl, options = {}) {
 
 export function updateModalOptions(idOrEl, partialOptions = {}) {
   const el = resolveModalEl(idOrEl);
-  if (!el || !el.id) return;
+  if (!el?.id) return;
   const existing = modalRegistry.get(el.id) || {
     closeOnEscape: true,
     closeOnBackdrop: true,
     onClose: null,
+    onDismiss: null,
     alwaysOnTop: false
   };
   modalRegistry.set(el.id, { ...existing, ...partialOptions });
@@ -316,6 +316,19 @@ function canDismissModal(el, trigger) {
   return true;
 }
 
+function dismissModal(el, trigger) {
+  const config = el?.id ? modalRegistry.get(el.id) : null;
+  if (config && typeof config.onDismiss === "function") {
+    try {
+      const result = config.onDismiss(el, trigger);
+      if (result === false) return false;
+    } catch (err) {
+      console.warn("Modal onDismiss callback error:", err);
+    }
+  }
+  return closeModal(el);
+}
+
 export function initModalController() {
   if (globalListenersBound || typeof window === "undefined" || typeof document === "undefined") return;
   globalListenersBound = true;
@@ -324,11 +337,11 @@ export function initModalController() {
   if (typeof window.addEventListener === "function") {
     window.addEventListener("click", (e) => {
       const target = e.target;
-      if (target && target.classList && target.classList.contains("modal-overlay")) {
+      if (target?.classList?.contains("modal-overlay")) {
         const topModal = findTopmostVisibleModal();
         if (topModal && topModal !== target) return;
         if (!canDismissModal(target, "backdrop")) return;
-        closeModal(target);
+        dismissModal(target, "backdrop");
       }
     });
   }
@@ -341,7 +354,7 @@ export function initModalController() {
     if (e.key === "Escape") {
       if (!canDismissModal(topModal, "escape")) return;
       e.preventDefault();
-      closeModal(topModal);
+      dismissModal(topModal, "escape");
       return;
     }
 

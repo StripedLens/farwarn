@@ -7,6 +7,7 @@ import {
   sanitizeHttpUrl,
   showToast,
   showConfirmDialog,
+  setControlBusy,
   getFacilityCoords,
   populateGroupSelect,
   isCountyCode,
@@ -19,6 +20,7 @@ import { logDiagnostic } from "../core/diagnostics.js";
 import {
   openModal,
   closeModal,
+  isModalOpen,
   openProgressModal,
   updateProgressModal,
   setProgressStep,
@@ -41,6 +43,98 @@ export { normalizeAddressCandidate };
 
 export let isFacilityGridEditMode = false;
 const facilityZoneCache = new Map();
+
+// --- MUTATION IN-FLIGHT GUARDS & MODAL DIRTY STATE ---
+let isSavingFacility = false;
+let isSavingFacilityGrid = false;
+let isDeletingSelectedFacilities = false;
+const deletingFacilityIds = new Set();
+let facilityFormInitialSnapshot = null;
+let isConfirmingFacilityDiscard = false;
+
+const FACILITY_FORM_FIELD_IDS = [
+  "fac-id",
+  "fac-name",
+  "fac-group",
+  "fac-address",
+  "fac-city",
+  "fac-state",
+  "fac-zip",
+  "fac-county",
+  "fac-lat",
+  "fac-lon",
+  "fac-wfo",
+  "fac-county-fips",
+  "fac-zone-ugc",
+  "fac-fire-zone",
+  "fac-radar"
+];
+
+const FACILITY_MANUAL_FIELD_IDS = [
+  "fac-id",
+  "fac-name",
+  "fac-group",
+  "fac-address",
+  "fac-city",
+  "fac-state",
+  "fac-zip",
+  "fac-lat",
+  "fac-lon"
+];
+
+function captureFacilityFormSnapshot() {
+  const snapshot = {};
+  for (const fieldId of FACILITY_FORM_FIELD_IDS) {
+    const el = document.getElementById(fieldId);
+    snapshot[fieldId] = el ? String(el.value ?? "") : "";
+  }
+  return snapshot;
+}
+
+function isFacilityFormDirty() {
+  if (!facilityFormInitialSnapshot) return false;
+  for (const fieldId of FACILITY_FORM_FIELD_IDS) {
+    const el = document.getElementById(fieldId);
+    const current = el ? String(el.value ?? "") : "";
+    if (current !== facilityFormInitialSnapshot[fieldId]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function areManualFacilityFieldsUnchanged(snapshot) {
+  if (!snapshot) return false;
+  for (const fieldId of FACILITY_MANUAL_FIELD_IDS) {
+    const el = document.getElementById(fieldId);
+    const current = el ? String(el.value ?? "") : "";
+    if (current !== snapshot[fieldId]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function confirmDiscardFacilityChanges() {
+  if (isSavingFacility || isConfirmingFacilityDiscard) return false;
+  isConfirmingFacilityDiscard = true;
+  try {
+    const confirmed = await showConfirmDialog({
+      title: "Discard Unsaved Changes",
+      message: "You have unsaved changes in this facility form. Discard them and close?",
+      confirmLabel: "Discard Changes",
+      cancelLabel: "Keep Editing",
+      danger: true
+    });
+    if (confirmed && !isSavingFacility) {
+      closeFacilityModal({ force: true });
+      return true;
+    }
+    return false;
+  } finally {
+    isConfirmingFacilityDiscard = false;
+  }
+}
 
 // --- ADDRESS AUTOCOMPLETE & TYPEAHEAD STATE ---
 let addressSuggestions = [];
@@ -91,6 +185,7 @@ export async function toggleFacilityGridEditMode() {
 }
 
 export async function cancelFacilityGridEditMode() {
+  if (isSavingFacilityGrid) return;
   isFacilityGridEditMode = false;
   state.isFacilityGridEditMode = false;
   const btn = document.getElementById("btn-toggle-facility-grid");
@@ -152,6 +247,7 @@ export function updateSelectedFacilitiesCount() {
 }
 
 export async function deleteSelectedFacilities() {
+  if (isDeletingSelectedFacilities) return;
   const checked = Array.from(document.querySelectorAll("#facilities-table-body .fac-select-cb:checked"));
   const ids = checked.map((cb) => cb.getAttribute("data-fac-id")).filter(Boolean);
   if (ids.length === 0) {
@@ -159,24 +255,29 @@ export async function deleteSelectedFacilities() {
     return;
   }
 
-  const confirmed = await showConfirmDialog({
-    title: "Delete Selected Facilities",
-    message: `Are you sure you want to delete ${ids.length} selected facility location${ids.length === 1 ? "" : "s"}? This action cannot be undone.`,
-    confirmLabel: "Delete Selected",
-    danger: true
-  });
-  if (!confirmed) {
-    return;
-  }
-
+  isDeletingSelectedFacilities = true;
+  let restoreBtn = null;
+  let confirmed = false;
   try {
+    confirmed = await showConfirmDialog({
+      title: "Delete Selected Facilities",
+      message: `Are you sure you want to delete ${ids.length} selected facility location${ids.length === 1 ? "" : "s"}? This action cannot be undone.`,
+      confirmLabel: "Delete Selected",
+      danger: true
+    });
+    if (!confirmed) {
+      return;
+    }
+
+    const delSelBtn = document.getElementById("btn-delete-selected-facilities");
+    restoreBtn = setControlBusy(delSelBtn, "Deleting...");
+
     await apiRequest("/api/facilities", {
       method: "DELETE",
       body: { ids }
     });
     showToast(`Successfully deleted ${ids.length} facility location${ids.length === 1 ? "" : "s"}.`, "success");
     logDiagnostic("info", "FAC", `Batch deleted ${ids.length} facilities: ${ids.join(", ")}`);
-    updateSelectedFacilitiesCount();
     await loadAdminFacilities();
     if (typeof window.loadFacilitiesOnMap === "function") await window.loadFacilitiesOnMap();
     if (typeof window.loadAdminGroups === "function") await window.loadAdminGroups();
@@ -184,6 +285,10 @@ export async function deleteSelectedFacilities() {
     const msg = formatApiError(err);
     showToast(`Failed to delete facilities: ${msg}`, "error");
     logDiagnostic("error", "FAC", `Failed to batch delete facilities: ${msg}`);
+  } finally {
+    isDeletingSelectedFacilities = false;
+    if (restoreBtn) restoreBtn();
+    if (confirmed) updateSelectedFacilitiesCount();
   }
 }
 
@@ -204,14 +309,21 @@ function clearGridCellInvalid(input, defaultTitle = "") {
 }
 
 export async function saveFacilityGridChanges() {
+  if (isSavingFacilityGrid) return;
   const rows = document.querySelectorAll("#facilities-table-body tr[data-fac-id]");
   const updates = [];
   const validationErrors = [];
   let firstInvalidInput = null;
+  const facilitiesById = new Map();
+  for (const facility of state.currentFacilities || []) {
+    if (facility && facility.id != null && !facilitiesById.has(facility.id)) {
+      facilitiesById.set(facility.id, facility);
+    }
+  }
 
   rows.forEach((row) => {
     const id = row.getAttribute("data-fac-id");
-    const existing = state.currentFacilities.find((f) => f.id === id) || {};
+    const existing = facilitiesById.get(id) || {};
     const isForeign = Boolean(
       !state.currentUser?.isSysAdmin &&
         existing.ownerUid &&
@@ -290,6 +402,13 @@ export async function saveFacilityGridChanges() {
     return;
   }
 
+  isSavingFacilityGrid = true;
+  const btn = document.getElementById("btn-toggle-facility-grid");
+  const cancelBtn = document.getElementById("btn-cancel-facility-grid");
+  const delSelBtn = document.getElementById("btn-delete-selected-facilities");
+  const restoreToggleBtn = setControlBusy(btn, "Saving...");
+  const restoreCancelBtn = setControlBusy(cancelBtn);
+
   try {
     await apiRequest("/api/facilities", {
       method: "POST",
@@ -298,9 +417,8 @@ export async function saveFacilityGridChanges() {
     showToast(`Saved ${updates.length} facilities successfully!`, "success");
     isFacilityGridEditMode = false;
     state.isFacilityGridEditMode = false;
-    const btn = document.getElementById("btn-toggle-facility-grid");
-    const cancelBtn = document.getElementById("btn-cancel-facility-grid");
-    const delSelBtn = document.getElementById("btn-delete-selected-facilities");
+    restoreToggleBtn();
+    restoreCancelBtn();
     if (btn) {
       btn.innerHTML = `<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span>`;
       btn.classList.remove("btn-success");
@@ -313,6 +431,10 @@ export async function saveFacilityGridChanges() {
     if (typeof window.loadAdminGroups === "function") await window.loadAdminGroups();
   } catch (err) {
     showToast(`Failed to save facilities: ${formatApiError(err)}`, "error");
+  } finally {
+    isSavingFacilityGrid = false;
+    restoreToggleBtn();
+    restoreCancelBtn();
   }
 }
 
@@ -341,7 +463,7 @@ export async function resolveFacilityZonesBatch(facilities) {
     const fac = facilities[i];
     if (!fac) continue;
     const coords = getFacilityCoords(fac);
-    if (!coords || !coords.lat || !coords.lon) continue;
+    if (!coords?.lat || !coords.lon) continue;
     const key = fac.id != null && String(fac.id) !== "" ? fac.id : `__idx_${i}`;
     locations.push({ id: key, lat: coords.lat, lon: coords.lon });
   }
@@ -380,9 +502,9 @@ export async function resolveFacilityZonesBatch(facilities) {
 
 export async function queueResolveFacilityZones(facilities) {
   const unresolved = (Array.isArray(facilities) ? facilities : []).filter((f) => {
-    if (!f || !f.id || facilityZoneCache.has(f.id)) return false;
+    if (!f?.id || facilityZoneCache.has(f.id)) return false;
     const coords = getFacilityCoords(f);
-    return Boolean(coords && coords.lat && coords.lon);
+    return Boolean(coords?.lat && coords.lon);
   });
   if (unresolved.length === 0) return;
 
@@ -405,21 +527,75 @@ export async function queueResolveFacilityZones(facilities) {
 }
 
 const boundFacilityContainers = new WeakSet();
+const selectableGroupOptionsCache = new WeakMap();
+
+function getSelectableGroupOptionsData(groups = state.currentGroups) {
+  if (!Array.isArray(groups) || groups.length === 0) {
+    return { byId: new Map(), optionsHtml: "" };
+  }
+  const cached = selectableGroupOptionsCache.get(groups);
+  if (cached && cached.length === groups.length) {
+    return cached;
+  }
+
+  const byId = new Map();
+  const optionParts = [];
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (!g || g.isMasterRoot || String(g.id).startsWith("root:")) continue;
+    const escapedId = escapeHtml(g.id);
+    const escapedName = escapeHtml(g.name);
+    if (!byId.has(g.id)) {
+      byId.set(g.id, { escapedId, escapedName });
+    }
+    optionParts.push(`<option value="${escapedId}">${escapedName}</option>`);
+  }
+
+  const data = {
+    length: groups.length,
+    byId,
+    optionsHtml: optionParts.join("")
+  };
+  selectableGroupOptionsCache.set(groups, data);
+  return data;
+}
+
+export function hydrateGridGroupSelect(selectEl, groups = state.currentGroups) {
+  if (!selectEl || selectEl.getAttribute?.("data-group-options-hydrated") === "true") {
+    return false;
+  }
+  const currentValue = selectEl.value ?? "";
+  const { optionsHtml } = getSelectableGroupOptionsData(groups);
+  selectEl.innerHTML = optionsHtml;
+  selectEl.value = currentValue;
+  selectEl.setAttribute?.("data-group-options-hydrated", "true");
+  return true;
+}
 
 export function bindFacilitiesTableDelegation(tbody) {
   if (!tbody || boundFacilityContainers.has(tbody) || typeof tbody.addEventListener !== "function") return;
   boundFacilityContainers.add(tbody);
 
+  const handleGroupSelectHydration = (e) => {
+    const select = e.target?.closest?.(".fac-grid-group");
+    if (!select || !tbody.contains(select)) return;
+    hydrateGridGroupSelect(select);
+  };
+
+  tbody.addEventListener("focusin", handleGroupSelectHydration);
+  tbody.addEventListener("mousedown", handleGroupSelectHydration);
+  tbody.addEventListener("keydown", handleGroupSelectHydration);
+
   tbody.addEventListener("click", (e) => {
     const btn = e.target?.closest?.("[data-action]");
-    if (!btn || !tbody.contains(btn)) return;
+    if (!btn || !tbody.contains(btn) || btn.disabled) return;
     const action = btn.dataset.action;
     if (action === "zone-code-detail") {
       openZoneCodeDetail(e, btn.dataset.zoneType, btn.dataset.zoneCode, btn.dataset.facId);
     } else if (action === "edit-facility") {
       editFacility(btn.dataset.facId);
     } else if (action === "delete-facility") {
-      deleteFacility(btn.dataset.facId);
+      deleteFacility(btn.dataset.facId, btn);
     }
   });
 
@@ -475,73 +651,78 @@ export function renderZoneBadgesHtml(codes, fac = null) {
     return warning || `<span class="zone-badge loading">N/A</span>`;
   }
   const badges = warning ? [warning] : [];
-  const facId = fac?.id || "";
+  const escapedFacId = escapeHtml(fac?.id || "");
 
   if (codes.wfo) {
+    const escapedWfo = escapeHtml(codes.wfo);
     badges.push(`
       <button type="button" class="zone-badge wfo interactive"
         data-action="zone-code-detail"
         data-zone-type="wfo"
-        data-zone-code="${escapeHtml(codes.wfo)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedWfo}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for WFO details">
-        WFO: ${escapeHtml(codes.wfo)}
+        WFO: ${escapedWfo}
       </button>
     `);
   }
 
   const ctyCode = codes.county || codes.countyFips;
   if (ctyCode) {
+    const escapedCty = escapeHtml(ctyCode);
     badges.push(`
       <button type="button" class="zone-badge county interactive"
         data-action="zone-code-detail"
         data-zone-type="county"
-        data-zone-code="${escapeHtml(ctyCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedCty}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for County Code details">
-        Cty: ${escapeHtml(ctyCode)}
+        Cty: ${escapedCty}
       </button>
     `);
   }
 
   const zoneCode = codes.zone || codes.zoneUgc;
   if (zoneCode) {
+    const escapedZone = escapeHtml(zoneCode);
     badges.push(`
       <button type="button" class="zone-badge zone interactive"
         data-action="zone-code-detail"
         data-zone-type="zone"
-        data-zone-code="${escapeHtml(zoneCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedZone}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for Forecast Zone details">
-        Zone: ${escapeHtml(zoneCode)}
+        Zone: ${escapedZone}
       </button>
     `);
   }
 
   const fireCode = codes.fire || codes.fireZone;
   if (fireCode) {
+    const escapedFire = escapeHtml(fireCode);
     badges.push(`
       <button type="button" class="zone-badge fire interactive"
         data-action="zone-code-detail"
         data-zone-type="fire"
-        data-zone-code="${escapeHtml(fireCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedFire}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for Fire Zone details">
-        Fire: ${escapeHtml(fireCode)}
+        Fire: ${escapedFire}
       </button>
     `);
   }
 
   const radarCode = codes.radar || codes.radarStation;
   if (radarCode) {
+    const escapedRadar = escapeHtml(radarCode);
     badges.push(`
       <button type="button" class="zone-badge radar interactive"
         data-action="zone-code-detail"
         data-zone-type="radar"
-        data-zone-code="${escapeHtml(radarCode)}"
-        data-fac-id="${escapeHtml(facId)}"
+        data-zone-code="${escapedRadar}"
+        data-fac-id="${escapedFacId}"
         title="Click or hover for Doppler Radar details">
-        Radar: ${escapeHtml(radarCode)}
+        Radar: ${escapedRadar}
       </button>
     `);
   }
@@ -584,7 +765,7 @@ export async function enrichFacilitiesBatchWithProgress(facilities, isImport = t
         const fullQ = [fac.address, fac.city, fac.state, fac.zip].filter(Boolean).join(", ");
         try {
           const geo = await geocodeAddressQuery(fullQ);
-          if (geo && geo.lat && geo.lon) {
+          if (geo?.lat && geo.lon) {
             fac.lat = geo.lat;
             fac.lon = geo.lon;
             fac.latitude = geo.lat;
@@ -642,7 +823,7 @@ export async function enrichFacilitiesBatchWithProgress(facilities, isImport = t
       const fac = chunk[j];
       if (!fac) continue;
       const coords = getFacilityCoords(fac);
-      if (!coords || !coords.lat || !coords.lon) continue;
+      if (!coords?.lat || !coords.lon) continue;
 
       const key = fac.id != null && String(fac.id) !== "" ? String(fac.id) : `__idx_${j}`;
       const z = resolvedMap.get(key);
@@ -859,6 +1040,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
     }
 
     if (tbody) {
+      const selectableGroupData = isFacilityGridEditMode ? getSelectableGroupOptionsData(state.currentGroups) : null;
       tbody.innerHTML = state.currentFacilities
         .map((f) => {
           const coords = getFacilityCoords(f) || { lat: 0, lon: 0 };
@@ -900,23 +1082,24 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
               </tr>
             `;
             }
+            const escapedFacId = escapeHtml(f.id);
+            const assignedOption =
+              assignedGroup && selectableGroupData?.byId.has(assignedGroup.id)
+                ? selectableGroupData.byId.get(assignedGroup.id)
+                : null;
+            const initialGroupOptionHtml = assignedOption
+              ? `<option value="${assignedOption.escapedId}" selected>${assignedOption.escapedName}</option>`
+              : `<option value="" selected></option>`;
             return `
-            <tr data-fac-id="${escapeHtml(f.id)}">
+            <tr data-fac-id="${escapedFacId}">
               <td data-label="Select" style="text-align: center; width: 38px;">
-                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapeHtml(f.id)}" onchange="updateSelectedFacilitiesCount()" />
+                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapedFacId}" onchange="updateSelectedFacilitiesCount()" />
               </td>
-              <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
+              <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapedFacId}</td>
               <td data-label="Facility Name"><input type="text" class="grid-edit-input fac-grid-name" value="${escapeHtml(f.name)}" /></td>
               <td data-label="Assigned Group">
-                <select class="grid-edit-select fac-grid-group">
-                  ${(state.currentGroups || [])
-                    .filter((g) => !g.isMasterRoot && !String(g.id).startsWith("root:"))
-                    .map(
-                      (g) => `
-                    <option value="${escapeHtml(g.id)}" ${assignedGroup && g.id === assignedGroup.id ? "selected" : ""}>${escapeHtml(g.name)}</option>
-                  `
-                    )
-                    .join("")}
+                <select class="grid-edit-select fac-grid-group" data-group-options-hydrated="false">
+                  ${initialGroupOptionHtml}
                 </select>
               </td>
               <td data-label="Address"><input type="text" class="grid-edit-input fac-grid-address" value="${escapeHtml(combinedAddress === "—" ? "" : combinedAddress)}" /></td>
@@ -927,11 +1110,11 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
                   <input type="number" step="any" class="grid-edit-input fac-grid-lon" value="${lon.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Longitude" />
                 </div>
               </td>
-              <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapeHtml(f.id)}">
+              <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapedFacId}">
                 ${renderZoneBadgesHtml(cachedCodes, f)}
               </td>
               <td data-label="Actions" style="text-align: right;">
-                <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 7px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility" aria-label="Delete Facility"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 7px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapedFacId}" title="Delete Facility" aria-label="Delete Facility"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
               </td>
             </tr>
           `;
@@ -1044,30 +1227,64 @@ export function openAddFacilityModal(groupId = "", prefill = null) {
   if (document.getElementById("fac-fire-zone")) document.getElementById("fac-fire-zone").value = "";
   if (document.getElementById("fac-radar")) document.getElementById("fac-radar").value = "";
   const nwsStatus = document.getElementById("fac-nws-status");
-  if (nwsStatus) nwsStatus.innerText = "(auto-resolves from coordinates)";
+  if (nwsStatus) nwsStatus.textContent = "(auto-resolves from coordinates)";
 
   const title = document.getElementById("fac-modal-title");
-  if (title) title.innerText = "🏢 Add Monitored Facility";
+  if (title) title.textContent = "🏢 Add Monitored Facility";
   const submitBtn = document.getElementById("fac-submit-btn");
-  if (submitBtn) submitBtn.innerText = "💾 Save Facility";
+  if (submitBtn) submitBtn.textContent = "💾 Save Facility";
+
+  facilityFormInitialSnapshot = captureFacilityFormSnapshot();
 
   openModal(modal, {
     closeOnBackdrop: false,
     closeOnEscape: true,
     initialFocus: idInput,
-    onClose: () => clearFacilityAddressInput()
+    onDismiss: () => {
+      if (isSavingFacility) return false;
+      if (isFacilityFormDirty()) {
+        void confirmDiscardFacilityChanges();
+        return false;
+      }
+      return true;
+    },
+    onClose: () => {
+      cancelAddressAutofillRequest();
+      const spinner = document.getElementById("fac-address-spinner");
+      if (spinner) spinner.style.display = "none";
+      facilityFormInitialSnapshot = null;
+      clearFacilityAddressInput();
+    }
   });
 
   if (hasLat && hasLon && !(latNum === 0 && lonNum === 0)) {
-    resolveLocationMetadata(latNum, lonNum, prefill);
+    const preResolveSnapshot = facilityFormInitialSnapshot;
+    resolveLocationMetadata(latNum, lonNum, prefill).then(() => {
+      if (
+        facilityFormInitialSnapshot === preResolveSnapshot &&
+        isModalOpen(modal) &&
+        areManualFacilityFieldsUnchanged(preResolveSnapshot)
+      ) {
+        facilityFormInitialSnapshot = captureFacilityFormSnapshot();
+      }
+    });
   }
 }
 
-export function closeFacilityModal() {
+export function closeFacilityModal(options = {}) {
+  const force = Boolean(options && typeof options === "object" && options.force);
+  if (!force) {
+    if (isSavingFacility) return false;
+    if (isFacilityFormDirty()) {
+      void confirmDiscardFacilityChanges();
+      return false;
+    }
+  }
   cancelAddressAutofillRequest();
   const spinner = document.getElementById("fac-address-spinner");
   if (spinner) spinner.style.display = "none";
-  closeModal("modal-facility");
+  facilityFormInitialSnapshot = null;
+  return closeModal("modal-facility");
 }
 
 export function editFacility(id) {
@@ -1103,13 +1320,15 @@ export function editFacility(id) {
   if (document.getElementById("fac-radar")) document.getElementById("fac-radar").value = fac.radarStation || "";
 
   const title = document.getElementById("fac-modal-title");
-  if (title) title.innerText = `🏢 Edit Facility: ${fac.name}`;
+  if (title) title.textContent = `🏢 Edit Facility: ${fac.name}`;
   const submitBtn = document.getElementById("fac-submit-btn");
-  if (submitBtn) submitBtn.innerText = "💾 Update Facility";
+  if (submitBtn) submitBtn.textContent = "💾 Update Facility";
+
+  facilityFormInitialSnapshot = captureFacilityFormSnapshot();
 }
 
-export function cancelFacilityEdit() {
-  closeFacilityModal();
+export function cancelFacilityEdit(options) {
+  return closeFacilityModal(options);
 }
 
 // --- DEDUPLICATED GEOCODING ADAPTER (SHARED CORE CLIENT) ---
@@ -1132,7 +1351,7 @@ export async function fetchAddressSuggestions(query, options = {}) {
   const controller = new AbortController();
   addressAutofillAbortController = controller;
 
-  const externalSignal = options && options.signal ? options.signal : null;
+  const externalSignal = options?.signal ? options.signal : null;
   let detachExternalAbort = null;
   if (externalSignal) {
     if (externalSignal.aborted) {
@@ -1257,7 +1476,7 @@ export function updateSuggestionSelection() {
 
 export async function resolveLocationMetadata(lat, lon, addressHint = {}) {
   const nwsStatus = document.getElementById("fac-nws-status");
-  if (nwsStatus) nwsStatus.innerText = "⏳ Resolving NWS zone codes & county...";
+  if (nwsStatus) nwsStatus.textContent = "⏳ Resolving NWS zone codes & county...";
 
   try {
     const data = await apiRequest(`/api/zones/resolve?lat=${lat}&lon=${lon}`, { logErrors: false });
@@ -1289,13 +1508,13 @@ export async function resolveLocationMetadata(lat, lon, addressHint = {}) {
       }
       const displayCounty = countyInput?.value || resolvedCountyName || ctyFips || "—";
       if (nwsStatus)
-        nwsStatus.innerText = `✓ Resolved: WFO ${wfo || "—"}, Zone ${zone || "—"}, County ${displayCounty}`;
+        nwsStatus.textContent = `✓ Resolved: WFO ${wfo || "—"}, Zone ${zone || "—"}, County ${displayCounty}`;
     } else {
-      if (nwsStatus) nwsStatus.innerText = "(could not auto-resolve zone codes)";
+      if (nwsStatus) nwsStatus.textContent = "(could not auto-resolve zone codes)";
     }
   } catch (err) {
     if (nwsStatus) {
-      nwsStatus.innerText = err?.isNetworkError
+      nwsStatus.textContent = err?.isNetworkError
         ? "(network error resolving zone codes)"
         : "(could not auto-resolve zone codes)";
     }
@@ -1304,122 +1523,152 @@ export async function resolveLocationMetadata(lat, lon, addressHint = {}) {
 
 export async function addFacility(e) {
   if (e) e.preventDefault();
-  const idInput = document.getElementById("fac-id");
-  let latVal = Number(document.getElementById("fac-lat")?.value);
-  let lonVal = Number(document.getElementById("fac-lon")?.value);
+  if (isSavingFacility) return;
 
-  // If coordinates are missing or (0,0), attempt auto-geocoding from the entered address before submitting
-  if ((!latVal && !lonVal) || (latVal === 0 && lonVal === 0)) {
-    const address = document.getElementById("fac-address")?.value.trim() || "";
-    const city = document.getElementById("fac-city")?.value.trim() || "";
-    const state = document.getElementById("fac-state")?.value.trim().toUpperCase() || "";
-    const zip = document.getElementById("fac-zip")?.value.trim() || "";
-    const fullQuery = [address, city, state, zip].filter(Boolean).join(", ");
+  isSavingFacility = true;
+  const submitBtn = document.getElementById("fac-submit-btn");
+  const modal = document.getElementById("modal-facility");
+  const closeBtn = modal?.querySelector?.(".modal-close-btn") || null;
+  const cancelBtn = modal?.querySelector?.('.modal-footer [data-click-action="closeFacilityModal"]') || null;
+  const restoreSubmit = setControlBusy(submitBtn, "Saving...");
+  const restoreClose = setControlBusy(closeBtn);
+  const restoreCancel = setControlBusy(cancelBtn);
 
-    if (fullQuery) {
-      const nwsStatus = document.getElementById("fac-nws-status");
-      if (nwsStatus) nwsStatus.innerText = "⏳ Auto-geocoding address coordinates...";
-      const geoResult = await geocodeAddressQuery(fullQuery);
-      if (geoResult && geoResult.lat && geoResult.lon) {
-        latVal = geoResult.lat;
-        lonVal = geoResult.lon;
-        if (document.getElementById("fac-lat")) document.getElementById("fac-lat").value = latVal.toFixed(5);
-        if (document.getElementById("fac-lon")) document.getElementById("fac-lon").value = lonVal.toFixed(5);
-        if (geoResult.city && !city && document.getElementById("fac-city"))
-          document.getElementById("fac-city").value = geoResult.city;
-        if (geoResult.state && !state && document.getElementById("fac-state"))
-          document.getElementById("fac-state").value = geoResult.state;
-        if (geoResult.zip && !zip && document.getElementById("fac-zip"))
-          document.getElementById("fac-zip").value = geoResult.zip;
-        await resolveLocationMetadata(latVal, lonVal, geoResult);
+  try {
+    const idInput = document.getElementById("fac-id");
+    let latVal = Number(document.getElementById("fac-lat")?.value);
+    let lonVal = Number(document.getElementById("fac-lon")?.value);
+
+    // If coordinates are missing or (0,0), attempt auto-geocoding from the entered address before submitting
+    if ((!latVal && !lonVal) || (latVal === 0 && lonVal === 0)) {
+      const address = document.getElementById("fac-address")?.value.trim() || "";
+      const city = document.getElementById("fac-city")?.value.trim() || "";
+      const state = document.getElementById("fac-state")?.value.trim().toUpperCase() || "";
+      const zip = document.getElementById("fac-zip")?.value.trim() || "";
+      const fullQuery = [address, city, state, zip].filter(Boolean).join(", ");
+
+      if (fullQuery) {
+        const nwsStatus = document.getElementById("fac-nws-status");
+        if (nwsStatus) nwsStatus.textContent = "⏳ Auto-geocoding address coordinates...";
+        const geoResult = await geocodeAddressQuery(fullQuery);
+        if (geoResult && geoResult.lat && geoResult.lon) {
+          latVal = geoResult.lat;
+          lonVal = geoResult.lon;
+          if (document.getElementById("fac-lat")) document.getElementById("fac-lat").value = latVal.toFixed(5);
+          if (document.getElementById("fac-lon")) document.getElementById("fac-lon").value = lonVal.toFixed(5);
+          if (geoResult.city && !city && document.getElementById("fac-city"))
+            document.getElementById("fac-city").value = geoResult.city;
+          if (geoResult.state && !state && document.getElementById("fac-state"))
+            document.getElementById("fac-state").value = geoResult.state;
+          if (geoResult.zip && !zip && document.getElementById("fac-zip"))
+            document.getElementById("fac-zip").value = geoResult.zip;
+          await resolveLocationMetadata(latVal, lonVal, geoResult);
+        }
       }
     }
-  }
 
-  if (
-    !latVal ||
-    !lonVal ||
-    Number.isNaN(Number(latVal)) ||
-    Number.isNaN(Number(lonVal)) ||
-    (latVal === 0 && lonVal === 0)
-  ) {
-    showToast("Please enter a valid street address or Latitude and Longitude coordinates before saving.", "warning");
-    return;
-  }
-
-  const newFac = {
-    id: idInput ? idInput.value.trim() : "",
-    name: document.getElementById("fac-name") ? document.getElementById("fac-name").value.trim() : "",
-    groupId: document.getElementById("fac-group") ? document.getElementById("fac-group").value || null : null,
-    address: document.getElementById("fac-address") ? document.getElementById("fac-address").value.trim() : "",
-    city: document.getElementById("fac-city") ? document.getElementById("fac-city").value.trim() : "",
-    state: document.getElementById("fac-state") ? document.getElementById("fac-state").value.trim().toUpperCase() : "",
-    zip: document.getElementById("fac-zip") ? document.getElementById("fac-zip").value.trim() : "",
-    lat: latVal,
-    lon: lonVal,
-    county: (() => {
-      let c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
-      const cf = document.getElementById("fac-county-fips")
-        ? document.getElementById("fac-county-fips").value.trim().toUpperCase()
-        : "";
-      if (isCountyCode(c)) return lookupCountyNameFromCode(c) || "";
-      if (!c && cf) return lookupCountyNameFromCode(cf) || "";
-      return cleanCountyName(c);
-    })(),
-    wfo: document.getElementById("fac-wfo") ? document.getElementById("fac-wfo").value.trim().toUpperCase() : "",
-    countyFips: (() => {
-      let c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
-      let cf = document.getElementById("fac-county-fips")
-        ? document.getElementById("fac-county-fips").value.trim().toUpperCase()
-        : "";
-      if (isCountyCode(c) && !cf) return c;
-      return cf;
-    })(),
-    zoneUgc: document.getElementById("fac-zone-ugc")
-      ? document.getElementById("fac-zone-ugc").value.trim().toUpperCase()
-      : "",
-    fireZone: document.getElementById("fac-fire-zone")
-      ? document.getElementById("fac-fire-zone").value.trim().toUpperCase()
-      : "",
-    radarStation: document.getElementById("fac-radar")
-      ? document.getElementById("fac-radar").value.trim().toUpperCase()
-      : ""
-  };
-
-  try {
-    const saved = await apiRequest("/api/facilities", {
-      method: "POST",
-      body: newFac
-    });
-    if (saved?.missingZoneCodes?.length > 0) {
-      showToast(
-        "Location saved, but its NWS alert codes could not be found yet. Some watches may be missed until they are.",
-        "warning"
-      );
+    if (
+      !latVal ||
+      !lonVal ||
+      Number.isNaN(Number(latVal)) ||
+      Number.isNaN(Number(lonVal)) ||
+      (latVal === 0 && lonVal === 0)
+    ) {
+      showToast("Please enter a valid street address or Latitude and Longitude coordinates before saving.", "warning");
+      return;
     }
-  } catch (err) {
-    showToast(`Error: ${formatApiError(err)}`, "error");
-    return;
-  }
 
-  cancelFacilityEdit();
-  if (typeof window !== "undefined" && typeof window.removeSearchedAddressPin === "function") {
-    window.removeSearchedAddressPin();
+    const newFac = {
+      id: idInput ? idInput.value.trim() : "",
+      name: document.getElementById("fac-name") ? document.getElementById("fac-name").value.trim() : "",
+      groupId: document.getElementById("fac-group") ? document.getElementById("fac-group").value || null : null,
+      address: document.getElementById("fac-address") ? document.getElementById("fac-address").value.trim() : "",
+      city: document.getElementById("fac-city") ? document.getElementById("fac-city").value.trim() : "",
+      state: document.getElementById("fac-state")
+        ? document.getElementById("fac-state").value.trim().toUpperCase()
+        : "",
+      zip: document.getElementById("fac-zip") ? document.getElementById("fac-zip").value.trim() : "",
+      lat: latVal,
+      lon: lonVal,
+      county: (() => {
+        const c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
+        const cf = document.getElementById("fac-county-fips")
+          ? document.getElementById("fac-county-fips").value.trim().toUpperCase()
+          : "";
+        if (isCountyCode(c)) return lookupCountyNameFromCode(c) || "";
+        if (!c && cf) return lookupCountyNameFromCode(cf) || "";
+        return cleanCountyName(c);
+      })(),
+      wfo: document.getElementById("fac-wfo") ? document.getElementById("fac-wfo").value.trim().toUpperCase() : "",
+      countyFips: (() => {
+        const c = document.getElementById("fac-county") ? document.getElementById("fac-county").value.trim() : "";
+        const cf = document.getElementById("fac-county-fips")
+          ? document.getElementById("fac-county-fips").value.trim().toUpperCase()
+          : "";
+        if (isCountyCode(c) && !cf) return c;
+        return cf;
+      })(),
+      zoneUgc: document.getElementById("fac-zone-ugc")
+        ? document.getElementById("fac-zone-ugc").value.trim().toUpperCase()
+        : "",
+      fireZone: document.getElementById("fac-fire-zone")
+        ? document.getElementById("fac-fire-zone").value.trim().toUpperCase()
+        : "",
+      radarStation: document.getElementById("fac-radar")
+        ? document.getElementById("fac-radar").value.trim().toUpperCase()
+        : ""
+    };
+
+    try {
+      const saved = await apiRequest("/api/facilities", {
+        method: "POST",
+        body: newFac
+      });
+      if (saved?.missingZoneCodes?.length > 0) {
+        showToast(
+          "Location saved, but its NWS alert codes could not be found yet. Some watches may be missed until they are.",
+          "warning"
+        );
+      } else {
+        const savedLabel = newFac.name || newFac.id;
+        showToast(savedLabel ? `Facility "${savedLabel}" saved.` : "Facility saved.", "success");
+      }
+    } catch (err) {
+      showToast(`Error: ${formatApiError(err)}`, "error");
+      return;
+    }
+
+    cancelFacilityEdit({ force: true });
+    if (typeof window !== "undefined" && typeof window.removeSearchedAddressPin === "function") {
+      window.removeSearchedAddressPin();
+    }
+    await loadAdminFacilities();
+    if (typeof window.loadFacilitiesOnMap === "function") await window.loadFacilitiesOnMap();
+  } finally {
+    isSavingFacility = false;
+    restoreSubmit();
+    restoreClose();
+    restoreCancel();
   }
-  await loadAdminFacilities();
-  if (typeof window.loadFacilitiesOnMap === "function") await window.loadFacilitiesOnMap();
 }
 
-export async function deleteFacility(id) {
-  const confirmed = await showConfirmDialog({
-    title: "Delete Facility",
-    message: `Delete facility "${id}"? This action cannot be undone.`,
-    confirmLabel: "Delete Facility",
-    danger: true
-  });
-  if (!confirmed) return;
+export async function deleteFacility(id, triggerBtn = null) {
+  const facilityKey = String(id ?? "");
+  if (!facilityKey || deletingFacilityIds.has(facilityKey)) return;
+
+  deletingFacilityIds.add(facilityKey);
+  let restoreBtn = null;
   try {
-    await apiRequest(`/api/facilities/${id}`, {
+    const confirmed = await showConfirmDialog({
+      title: "Delete Facility",
+      message: `Delete facility "${id}"? This action cannot be undone.`,
+      confirmLabel: "Delete Facility",
+      danger: true
+    });
+    if (!confirmed) return;
+
+    restoreBtn = setControlBusy(triggerBtn, "Deleting...");
+    await apiRequest(`/api/facilities/${encodeURIComponent(facilityKey)}`, {
       method: "DELETE"
     });
     showToast(`Deleted facility "${id}".`, "success");
@@ -1427,6 +1676,9 @@ export async function deleteFacility(id) {
     if (typeof window.loadFacilitiesOnMap === "function") await window.loadFacilitiesOnMap();
   } catch (err) {
     showToast(`Failed to delete facility: ${formatApiError(err)}`, "error");
+  } finally {
+    deletingFacilityIds.delete(facilityKey);
+    if (restoreBtn) restoreBtn();
   }
 }
 
@@ -2237,7 +2489,7 @@ export async function commitCsvImport(facilitiesToCommit, options = {}) {
 }
 
 export async function confirmCsvImport() {
-  if (!pendingCsvImport || !pendingCsvImport.validation) return null;
+  if (!pendingCsvImport?.validation) return null;
   const { fileName, fileSize, validation } = pendingCsvImport;
   if (validation.fileError || validation.importableRows.length === 0) return null;
 
@@ -2789,9 +3041,9 @@ export function openZoneCodeDetail(event, type, code, facId) {
   const catEl = document.getElementById("zone-detail-category");
   const iconEl = document.getElementById("zone-detail-icon");
   const nameEl = document.getElementById("zone-detail-name");
-  if (catEl) catEl.innerText = meta.category;
-  if (iconEl) iconEl.innerText = meta.icon;
-  if (nameEl) nameEl.innerText = meta.title;
+  if (catEl) catEl.textContent = meta.category;
+  if (iconEl) iconEl.textContent = meta.icon;
+  if (nameEl) nameEl.textContent = meta.title;
 
   bindZoneDetailDelegation(body);
   body.innerHTML = `

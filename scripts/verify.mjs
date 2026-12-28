@@ -24,10 +24,12 @@ const FORBIDDEN_BASENAMES = new Set([
   "google-services.json",
   "googleservice-info.plist",
   "firebase_options.dart",
-  "service-account.json"
+  "service-account.json",
+  "key.properties",
+  "wrangler.toml"
 ]);
 
-const FORBIDDEN_DIR_SEGMENTS = new Set(["data", "pr-assets", "graft", "temp-user"]);
+const FORBIDDEN_DIR_SEGMENTS = new Set(["data", "pr-assets", "graft", "temp-user", ".wrangler"]);
 
 const FORBIDDEN_EXTENSIONS = [
   ".tmp",
@@ -76,6 +78,16 @@ export const SECRET_RULES = [
     id: "aws-access-key-id",
     description: "AWS Access Key ID (AKIA...)",
     regex: /\bAKIA[0-9A-Z]{16}\b/g
+  },
+  {
+    id: "aws-sts-access-key-id",
+    description: "AWS STS temporary Access Key ID (ASIA...)",
+    regex: /\bASIA[0-9A-Z]{16}\b/g
+  },
+  {
+    id: "google-oauth-client-secret",
+    description: "Google OAuth client secret (GOCSPX-...)",
+    regex: /\bGOCSPX-[A-Za-z0-9_-]{20,}\b/g
   },
   {
     id: "cloudflare-api-token-assignment",
@@ -206,8 +218,17 @@ export function checkForbiddenFilePath(relPath) {
     }
   }
 
-  if (FORBIDDEN_BASENAMES.has(lowerBase) || lowerBase.endsWith("-service-account.json")) {
+  if (
+    FORBIDDEN_BASENAMES.has(lowerBase) ||
+    lowerBase.endsWith("-service-account.json") ||
+    (lowerBase.includes("firebase-adminsdk") && lowerBase.endsWith(".json")) ||
+    (lowerBase.startsWith("client_secret") && lowerBase.endsWith(".json"))
+  ) {
     return `Tracked sensitive config file is forbidden (${normalized}).`;
+  }
+
+  if (lowerBase.startsWith("facilities_import") && lowerBase.endsWith(".csv")) {
+    return `Tracked facility import PII file is forbidden (${normalized}).`;
   }
 
   if (lowerBase.includes("backup") && lowerBase.endsWith(".json")) {
@@ -608,13 +629,131 @@ export function validateRulesetTemplates(rootDir = process.cwd(), { requireDir =
   };
 }
 
+function canonicalizeRulesetValue(value) {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => canonicalizeRulesetValue(item))
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  }
+  if (isPlainObject(value)) {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) {
+      sorted[key] = canonicalizeRulesetValue(value[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+function projectTemplateFields(expected, actual) {
+  if (isPlainObject(expected) && isPlainObject(actual)) {
+    const projected = {};
+    for (const key of Object.keys(expected)) {
+      if (Object.hasOwn(actual, key)) {
+        projected[key] = projectTemplateFields(expected[key], actual[key]);
+      }
+    }
+    return projected;
+  }
+  return actual;
+}
+
+function rulesetRuleMatches(expectedRule, liveRule) {
+  if (!isPlainObject(expectedRule) || !isPlainObject(liveRule)) {
+    return false;
+  }
+  if (expectedRule.type !== liveRule.type) {
+    return false;
+  }
+  if (isPlainObject(expectedRule.parameters)) {
+    if (!isPlainObject(liveRule.parameters)) {
+      return false;
+    }
+    const expectedCanonical = canonicalizeRulesetValue(expectedRule.parameters);
+    const actualCanonical = canonicalizeRulesetValue(
+      projectTemplateFields(expectedRule.parameters, liveRule.parameters)
+    );
+    return JSON.stringify(expectedCanonical) === JSON.stringify(actualCanonical);
+  }
+  return true;
+}
+
+function rulesetRulesMatch(expectedRules, liveRules) {
+  if (!Array.isArray(expectedRules) || !Array.isArray(liveRules)) {
+    return false;
+  }
+  if (expectedRules.length !== liveRules.length) {
+    return false;
+  }
+  const used = new Array(liveRules.length).fill(false);
+  const matchFrom = (expectedIdx) => {
+    if (expectedIdx >= expectedRules.length) {
+      return true;
+    }
+    for (let liveIdx = 0; liveIdx < liveRules.length; liveIdx += 1) {
+      if (used[liveIdx]) continue;
+      if (rulesetRuleMatches(expectedRules[expectedIdx], liveRules[liveIdx])) {
+        used[liveIdx] = true;
+        if (matchFrom(expectedIdx + 1)) {
+          return true;
+        }
+        used[liveIdx] = false;
+      }
+    }
+    return false;
+  };
+  return matchFrom(0);
+}
+
+function collectRulesetDriftedFields(template, live) {
+  const driftedFields = [];
+
+  const expectedTarget =
+    typeof template.target === "string"
+      ? template.target.trim()
+      : typeof template.data?.target === "string"
+        ? template.data.target.trim()
+        : null;
+  if (expectedTarget) {
+    const liveTarget = typeof live.target === "string" ? live.target.trim() : null;
+    if (liveTarget !== expectedTarget) {
+      driftedFields.push("target");
+    }
+  }
+
+  const expectedRefName = template.data?.conditions?.ref_name;
+  if (isPlainObject(expectedRefName)) {
+    const liveRefName = live.conditions?.ref_name;
+    if (!isPlainObject(liveRefName)) {
+      driftedFields.push("conditions.ref_name");
+    } else {
+      const expectedCanonical = canonicalizeRulesetValue(expectedRefName);
+      const actualCanonical = canonicalizeRulesetValue(projectTemplateFields(expectedRefName, liveRefName));
+      if (JSON.stringify(expectedCanonical) !== JSON.stringify(actualCanonical)) {
+        driftedFields.push("conditions.ref_name");
+      }
+    }
+  }
+
+  const expectedRules = template.data?.rules;
+  if (Array.isArray(expectedRules)) {
+    if (!rulesetRulesMatch(expectedRules, live.rules)) {
+      driftedFields.push("rules");
+    }
+  }
+
+  return driftedFields;
+}
+
 /**
  * Compares validated checked-in ruleset templates against live rulesets returned by
- * `GET /repos/{owner}/{repo}/rulesets`, verifying every template exists with `enforcement: active`.
+ * `GET /repos/{owner}/{repo}/rulesets` and per-ruleset `GET /repos/{owner}/{repo}/rulesets/{id}`,
+ * verifying every template exists with `enforcement: active` and matching `target`,
+ * `conditions.ref_name`, and `rules`.
  *
- * @param {Array<{ file: string, name: string, target: string, enforcement: string }>} templates
- * @param {Array<{ id?: number, name?: string, target?: string, enforcement?: string }>} liveRulesets
- * @returns {{ ok: boolean, activeCount: number, missingCount: number, inactiveCount: number, results: Array<{ file: string, name: string, expectedEnforcement: string, status: "active" | "missing" | "inactive", liveEnforcement: string | null, liveId: number | null, ok: boolean }> }}
+ * @param {Array<{ file: string, name: string, target: string, enforcement: string, data?: object }>} templates
+ * @param {Array<{ id?: number, name?: string, target?: string, enforcement?: string, conditions?: object, rules?: Array<object> }>} liveRulesets
+ * @returns {{ ok: boolean, activeCount: number, missingCount: number, inactiveCount: number, driftedCount: number, results: Array<{ file: string, name: string, expectedEnforcement: string, status: "active" | "missing" | "inactive" | "drifted", liveEnforcement: string | null, liveId: number | null, driftedFields: string[], ok: boolean }> }}
  */
 export function evaluateRulesetDrift(templates, liveRulesets) {
   const liveByName = new Map();
@@ -628,6 +767,7 @@ export function evaluateRulesetDrift(templates, liveRulesets) {
   let activeCount = 0;
   let missingCount = 0;
   let inactiveCount = 0;
+  let driftedCount = 0;
 
   for (const template of templates) {
     const live = liveByName.get(template.name);
@@ -640,6 +780,7 @@ export function evaluateRulesetDrift(templates, liveRulesets) {
         status: "missing",
         liveEnforcement: null,
         liveId: null,
+        driftedFields: [],
         ok: false
       });
       continue;
@@ -647,6 +788,8 @@ export function evaluateRulesetDrift(templates, liveRulesets) {
 
     const liveEnforcement = typeof live.enforcement === "string" ? live.enforcement : "unknown";
     const liveId = typeof live.id === "number" ? live.id : null;
+    const driftedFields = collectRulesetDriftedFields(template, live);
+
     if (liveEnforcement !== "active") {
       inactiveCount += 1;
       results.push({
@@ -656,6 +799,22 @@ export function evaluateRulesetDrift(templates, liveRulesets) {
         status: "inactive",
         liveEnforcement,
         liveId,
+        driftedFields,
+        ok: false
+      });
+      continue;
+    }
+
+    if (driftedFields.length > 0) {
+      driftedCount += 1;
+      results.push({
+        file: template.file,
+        name: template.name,
+        expectedEnforcement: "active",
+        status: "drifted",
+        liveEnforcement,
+        liveId,
+        driftedFields,
         ok: false
       });
       continue;
@@ -669,15 +828,17 @@ export function evaluateRulesetDrift(templates, liveRulesets) {
       status: "active",
       liveEnforcement,
       liveId,
+      driftedFields: [],
       ok: true
     });
   }
 
   return {
-    ok: missingCount === 0 && inactiveCount === 0 && results.length > 0,
+    ok: missingCount === 0 && inactiveCount === 0 && driftedCount === 0 && results.length > 0,
     activeCount,
     missingCount,
     inactiveCount,
+    driftedCount,
     results
   };
 }
@@ -720,17 +881,30 @@ export function formatRulesetDriftSummary({
     return `${lines.join("\n")}\n`;
   }
 
+  const driftedCount = evaluation.driftedCount ?? 0;
   const statusText = evaluation.ok
     ? `Passed (${evaluation.activeCount}/${evaluation.results.length} checked-in rulesets active)`
-    : `Drift detected (${evaluation.missingCount} missing, ${evaluation.inactiveCount} inactive)`;
+    : `Drift detected (${evaluation.missingCount} missing, ${evaluation.inactiveCount} inactive, ${driftedCount} drifted)`;
   lines.push(`- **Status**: ${statusText}`);
   lines.push("");
   lines.push("| Template File | Ruleset Name | Expected | Live Status | Live ID |");
   lines.push("| :--- | :--- | :--- | :--- | ---: |");
 
   for (const row of evaluation.results) {
-    const liveStatus =
-      row.status === "active" ? "active" : row.status === "missing" ? "MISSING" : `INACTIVE (${row.liveEnforcement})`;
+    let liveStatus;
+    if (row.status === "active") {
+      liveStatus = "active";
+    } else if (row.status === "missing") {
+      liveStatus = "MISSING";
+    } else if (row.status === "drifted") {
+      const fields =
+        Array.isArray(row.driftedFields) && row.driftedFields.length > 0
+          ? row.driftedFields.join(", ")
+          : "configuration";
+      liveStatus = `DRIFTED (${fields})`;
+    } else {
+      liveStatus = `INACTIVE (${row.liveEnforcement})`;
+    }
     const liveIdDisplay = row.liveId !== null ? String(row.liveId) : "-";
     lines.push(`| \`${row.file}\` | ${row.name} | \`${row.expectedEnforcement}\` | ${liveStatus} | ${liveIdDisplay} |`);
   }
@@ -747,9 +921,9 @@ export function formatRulesetDriftSummary({
     for (const row of evaluation.results) {
       if (row.status === "missing") {
         lines.push(`gh api --method POST repos/${repo}/rulesets --input ${row.file}`);
-      } else if (row.status === "inactive" && row.liveId !== null) {
+      } else if ((row.status === "inactive" || row.status === "drifted") && row.liveId !== null) {
         lines.push(`gh api --method PUT repos/${repo}/rulesets/${row.liveId} --input ${row.file}`);
-      } else if (row.status === "inactive") {
+      } else if (row.status === "inactive" || row.status === "drifted") {
         lines.push(`gh api --method POST repos/${repo}/rulesets --input ${row.file}`);
       }
     }
@@ -769,16 +943,18 @@ function parseNextLinkHeader(linkHeader) {
 }
 
 /**
- * Fetches all live repository rulesets using read-only GitHub REST API access.
+ * Fetches all live repository rulesets using read-only GitHub REST API access,
+ * enriching matched rulesets with full details from `GET /repos/{owner}/{repo}/rulesets/{id}`.
  *
- * @param {{ repo?: string, apiUrl?: string, token?: string, fetchImpl?: typeof fetch }} [options]
+ * @param {{ repo?: string, apiUrl?: string, token?: string, fetchImpl?: typeof fetch, templates?: Array<{ name?: string }> | null }} [options]
  * @returns {Promise<Array<object>>}
  */
 export async function fetchLiveRulesets({
   repo = process.env.GITHUB_REPOSITORY || DEFAULT_RULESET_REPO,
   apiUrl = process.env.GITHUB_API_URL || "https://api.github.com",
   token = process.env.GITHUB_TOKEN || "",
-  fetchImpl = globalThis.fetch
+  fetchImpl = globalThis.fetch,
+  templates = null
 } = {}) {
   const baseApiUrl = String(apiUrl || "https://api.github.com").replace(/\/+$/, "");
   const headers = {
@@ -806,7 +982,7 @@ export async function fetchLiveRulesets({
       let detail = "";
       try {
         const body = await response.json();
-        if (body && body.message) detail = `: ${body.message}`;
+        if (body?.message) detail = `: ${body.message}`;
       } catch {
         // Ignore non-JSON error bodies
       }
@@ -818,10 +994,53 @@ export async function fetchLiveRulesets({
       throw new Error(`Unexpected response from GitHub rulesets API (expected JSON array)`);
     }
     allRulesets.push(...pageData);
-    nextUrl = parseNextLinkHeader(response.headers && response.headers.get ? response.headers.get("link") : null);
+    nextUrl = parseNextLinkHeader(response.headers?.get ? response.headers.get("link") : null);
   }
 
-  return allRulesets;
+  const matchedNames = Array.isArray(templates)
+    ? new Set(
+        templates
+          .map((t) => (typeof t === "string" ? t.trim() : typeof t?.name === "string" ? t.name.trim() : ""))
+          .filter(Boolean)
+      )
+    : null;
+
+  const detailedRulesets = [];
+  for (const item of allRulesets) {
+    const itemName = typeof item?.name === "string" ? item.name.trim() : "";
+    const shouldFetchDetail = typeof item?.id === "number" && (matchedNames === null || matchedNames.has(itemName));
+
+    if (!shouldFetchDetail) {
+      detailedRulesets.push(item);
+      continue;
+    }
+
+    const detailUrl = `${baseApiUrl}/repos/${repo}/rulesets/${item.id}`;
+    const detailResponse = await fetchImpl(detailUrl, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(15000)
+    });
+
+    if (!detailResponse.ok) {
+      let detail = "";
+      try {
+        const body = await detailResponse.json();
+        if (body && body.message) detail = `: ${body.message}`;
+      } catch {
+        // Ignore non-JSON error bodies
+      }
+      throw new Error(`GitHub API GET ${detailUrl} returned HTTP ${detailResponse.status}${detail}`);
+    }
+
+    const detailData = await detailResponse.json();
+    if (!isPlainObject(detailData)) {
+      throw new Error(`Unexpected response from GitHub ruleset detail API (expected JSON object)`);
+    }
+    detailedRulesets.push(detailData);
+  }
+
+  return detailedRulesets;
 }
 
 function writeStepSummary(markdown) {
@@ -844,7 +1063,7 @@ async function runRulesetDriftCheckCli(rootDir, { warnOnly = false } = {}) {
 
   let liveRulesets;
   try {
-    liveRulesets = await fetchLiveRulesets({ repo });
+    liveRulesets = await fetchLiveRulesets({ repo, templates: validation.templates });
   } catch (err) {
     const summary = formatRulesetDriftSummary({
       repo,
@@ -887,6 +1106,18 @@ async function runRulesetDriftCheckCli(rootDir, { warnOnly = false } = {}) {
             : `gh api --method POST repos/${repo}/rulesets --input ${row.file}`;
         console.error(
           `::${annotationLevel}::Checked-in ruleset "${row.name}" (${row.file}) has live enforcement "${row.liveEnforcement}" instead of "active". Re-enable it with: ${updateCmd}`
+        );
+      } else if (row.status === "drifted") {
+        const fields =
+          Array.isArray(row.driftedFields) && row.driftedFields.length > 0
+            ? row.driftedFields.join(", ")
+            : "configuration";
+        const updateCmd =
+          row.liveId !== null
+            ? `gh api --method PUT repos/${repo}/rulesets/${row.liveId} --input ${row.file}`
+            : `gh api --method POST repos/${repo}/rulesets --input ${row.file}`;
+        console.error(
+          `::${annotationLevel}::Checked-in ruleset "${row.name}" (${row.file}) has drifted live configuration (${fields}). Sync it with: ${updateCmd}`
         );
       }
     }

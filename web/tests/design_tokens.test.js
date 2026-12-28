@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadDesignTokens, syncDesignTokens, generateFlutterTokensDart } from "../../scripts/generate-tokens.mjs";
+import {
+  loadDesignTokens,
+  syncDesignTokens,
+  generateFlutterTokensDart,
+  generateWebTokensCss
+} from "../../scripts/generate-tokens.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..", "..");
@@ -76,9 +81,10 @@ test("design tokens: 12/12 shared dark-theme color parity between web CSS vars a
 
 test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast across surfaces, solid buttons, and soft pills", () => {
   const tokens = loadDesignTokens(ROOT_DIR);
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
   const surfaces = ["bgDark", "surfaceDark", "bgSurfaceCard", "surfaceCard", "bgShade", "bgShadeCard"];
   const textTiers = ["textMain", "textMuted", "textDim", "urgencySubtle"];
-  const solidButtons = ["accentBlue", "accentBlueHover", "alertRed", "urgencyHigh", "accentHealthy"];
+  const solidButtons = ["accentBlue", "accentBlueHover", "alertRed", "urgencyHigh", "urgencyDegraded", "accentHealthy"];
   const softPillPairs = [
     ["accentBlueSoftFg", "accentBlueSoft"],
     ["accentHealthySoftFg", "accentHealthySoft"],
@@ -92,6 +98,21 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
   for (const themeName of ["dark", "light"]) {
     const palette = tokens.colors[themeName];
     assert.ok(palette, `Missing colors.${themeName} in shared/design-tokens.json`);
+    assert.equal(
+      palette.textOnAccent?.cssVar,
+      "--text-on-accent",
+      `[${themeName}] Expected textOnAccent cssVar --text-on-accent`
+    );
+    assert.equal(
+      palette.textOnAccent?.value.toLowerCase(),
+      "#ffffff",
+      `[${themeName}] Expected textOnAccent value #ffffff`
+    );
+    assert.equal(
+      palette.urgencyDegraded?.cssVar,
+      "--urgency-degraded",
+      `[${themeName}] Expected urgencyDegraded cssVar --urgency-degraded`
+    );
 
     for (const fgKey of textTiers) {
       for (const bgKey of surfaces) {
@@ -104,10 +125,10 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
     }
 
     for (const btnKey of solidButtons) {
-      const ratio = contrastRatio("#ffffff", palette[btnKey].value);
+      const ratio = contrastRatio(palette.textOnAccent.value, palette[btnKey].value);
       assert.ok(
         ratio >= 4.5,
-        `[${themeName}] Expected #ffffff on ${btnKey} (${palette[btnKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
+        `[${themeName}] Expected textOnAccent (${palette.textOnAccent.value}) on ${btnKey} (${palette[btnKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
       );
     }
 
@@ -118,7 +139,21 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
         `[${themeName}] Expected ${fgKey} (${palette[fgKey].value}) on ${bgKey} (${palette[bgKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
       );
     }
+
+    // Tropical genesis chip percentage tiers must stay >= 4.5:1 on map chip surfaces
+    for (const fgKey of ["urgencyMediumSoftFg", "urgencyHighSoftFg", "urgencyExtremeSoftFg"]) {
+      const ratio = contrastRatio(palette[fgKey].value, palette.surfaceDark.value);
+      assert.ok(
+        ratio >= 4.5,
+        `[${themeName}] Expected ${fgKey} (${palette[fgKey].value}) on surfaceDark (${palette.surfaceDark.value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
+      );
+    }
   }
+
+  // Verify generated --text-on-accent token and primary button rules use --text-on-accent
+  assert.match(styleCss, /--text-on-accent:\s*#ffffff;/);
+  assert.match(styleCss, /\.s4-btn-primary\s*\{[^}]*color:\s*var\(--text-on-accent\);/);
+  assert.match(styleCss, /\.alert-detail-actions\s+\.s4-btn-primary\s*\{[^}]*color:\s*var\(--text-on-accent\);/);
 });
 
 test("design tokens: web CSS and Flutter Dart emit dual-theme light and dark blocks", () => {
@@ -376,4 +411,384 @@ test("design tokens: emailed HTML gets literal colors because CSS variables are 
   );
   const unresolved = inlineCanonicalCssTokens(template).match(/var\(--[a-z0-9-]+\)/g) || [];
   assert.deepEqual(unresolved, [], "SitRep email uses tokens missing from shared/design-tokens.json");
+});
+
+test("design tokens: inline SVGs use canonical CSS var() tokens and zero uninterpolated getCssToken/getThemeColor attributes", () => {
+  function walkFiles(dir, ext) {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walkFiles(full, ext));
+      else if (full.endsWith(ext)) out.push(full);
+    }
+    return out;
+  }
+
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const generatedCss = generateWebTokensCss(tokens);
+  const canonicalCssVars = new Set([...generatedCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+
+  const srcFiles = walkFiles(path.join(ROOT_DIR, "web", "src"), ".js");
+  const assetFiles = walkFiles(path.join(ROOT_DIR, "web", "assets"), ".js");
+  const htmlFiles = [path.join(ROOT_DIR, "web", "index.html"), path.join(ROOT_DIR, "web", "pipeline_explorer.html")];
+  const serverUiFile = path.join(ROOT_DIR, "server", "src", "ui.js");
+
+  const uninterpolatedRe = /=(?:getCssToken|getThemeColor)\(/g;
+  const uninterpolatedHits = [];
+  for (const file of [...srcFiles, ...assetFiles, ...htmlFiles, serverUiFile]) {
+    const rel = path.relative(ROOT_DIR, file);
+    const content = fs.readFileSync(file, "utf8");
+    const matches = content.match(uninterpolatedRe);
+    if (matches && matches.length > 0) {
+      uninterpolatedHits.push(`${rel} (${matches.length})`);
+    }
+  }
+  assert.deepEqual(
+    uninterpolatedHits,
+    [],
+    `Found uninterpolated =getCssToken(/=getThemeColor( attributes in: ${uninterpolatedHits.join(", ")}`
+  );
+
+  // Verify every var(--...) token used in inline SVG or <defs> markup exists in shared/design-tokens.json
+  const svgBlockRe = /<(?:svg|defs)\b[\s\S]*?<\/(?:svg|defs)>/gi;
+  const cssVarRe = /var\((--[a-z0-9-]+)\)/g;
+  const undefinedSvgVars = [];
+  let checkedSvgVarCount = 0;
+
+  for (const file of [...srcFiles, ...assetFiles, ...htmlFiles]) {
+    const rel = path.relative(ROOT_DIR, file);
+    const content = fs.readFileSync(file, "utf8");
+    for (const blockMatch of content.matchAll(svgBlockRe)) {
+      for (const varMatch of blockMatch[0].matchAll(cssVarRe)) {
+        checkedSvgVarCount += 1;
+        const varName = varMatch[1];
+        if (!canonicalCssVars.has(varName)) {
+          undefinedSvgVars.push(`${rel}: ${varName}`);
+        }
+      }
+    }
+  }
+
+  assert.ok(checkedSvgVarCount > 0, "Expected at least one var(--...) token inside inline SVG markup");
+  assert.deepEqual(
+    undefinedSvgVars,
+    [],
+    `Inline SVG markup references CSS variables missing from shared/design-tokens.json: ${undefinedSvgVars.join(", ")}`
+  );
+
+  // Guard the 10 repaired map SVG paint attributes explicitly
+  const facilitiesSrc = fs.readFileSync(path.join(ROOT_DIR, "web", "src", "map", "facilities.js"), "utf8");
+  assert.match(facilitiesSrc, /fill="var\(--accent-blue\)"\s+stroke="var\(--text-white\)"/);
+  assert.match(facilitiesSrc, /<circle\b[^>]*fill="var\(--text-white\)"/);
+
+  const mapSrc = fs.readFileSync(path.join(ROOT_DIR, "web", "src", "map", "map.js"), "utf8");
+  assert.match(mapSrc, /stroke="var\(--accent-yellow\)"/);
+  assert.match(mapSrc, /stroke="var\(--accent-orange\)"/);
+  assert.match(mapSrc, /stroke="var\(--accent-red\)"/);
+
+  const tropicalSrc = fs.readFileSync(path.join(ROOT_DIR, "web", "src", "radar", "tropical.js"), "utf8");
+  assert.equal((tropicalSrc.match(/fill="var\(--bg-slate-deep\)"/g) || []).length, 2);
+  assert.equal((tropicalSrc.match(/fill="var\(--text-white\)"/g) || []).length, 2);
+});
+
+function rgbRelativeLuminance([r, g, b]) {
+  const [rl, gl, bl] = [r, g, b].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
+}
+
+function rgbContrastRatio(rgbA, rgbB) {
+  const l1 = rgbRelativeLuminance(rgbA);
+  const l2 = rgbRelativeLuminance(rgbB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function buildThemeCssVarMap(tokens, themeName) {
+  const map = new Map();
+  for (const entry of Object.values(tokens.colors[themeName] || {})) {
+    map.set(entry.cssVar, entry.value);
+  }
+  const overlays = themeName === "light" ? tokens.colors.overlaysLight : tokens.colors.overlays;
+  for (const entry of Object.values(overlays || {})) {
+    map.set(entry.cssVar, entry.value);
+  }
+  return map;
+}
+
+function resolveCssColorToRgb(rawValue, varMap, backdropRgb) {
+  const cleaned = String(rawValue || "")
+    .replace(/\s*!important\s*$/i, "")
+    .trim();
+  if (!cleaned || /^(transparent|none|inherit|initial|unset|currentColor)$/i.test(cleaned)) {
+    return null;
+  }
+  if (/gradient\(|url\(/i.test(cleaned)) {
+    return null;
+  }
+
+  let resolved = cleaned;
+  const varMatch = cleaned.match(/^var\(\s*(--[a-z0-9-]+)(?:\s*,\s*([^)]+))?\s*\)$/i);
+  if (varMatch) {
+    resolved = varMap.get(varMatch[1]) || (varMatch[2] ? varMatch[2].trim() : "");
+  }
+
+  if (/^#[0-9a-f]{6}$/i.test(resolved)) {
+    return hexToRgb(resolved);
+  }
+  if (/^#[0-9a-f]{3}$/i.test(resolved)) {
+    const h = resolved.slice(1);
+    return hexToRgb(`#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`);
+  }
+  const rgbaMatch = resolved.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+  if (rgbaMatch && backdropRgb) {
+    const alpha = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    if (alpha <= 0) return null;
+    return [
+      Math.round(Number(rgbaMatch[1]) * alpha + backdropRgb[0] * (1 - alpha)),
+      Math.round(Number(rgbaMatch[2]) * alpha + backdropRgb[1] * (1 - alpha)),
+      Math.round(Number(rgbaMatch[3]) * alpha + backdropRgb[2] * (1 - alpha))
+    ];
+  }
+  return null;
+}
+
+function extractCssStyleRules(cssText) {
+  const stripped = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [];
+  let idx = 0;
+
+  function parseBlock(enclosingMedia = "") {
+    while (idx < stripped.length) {
+      while (idx < stripped.length && /\s/.test(stripped[idx])) idx += 1;
+      if (idx >= stripped.length) break;
+      if (stripped[idx] === "}") {
+        idx += 1;
+        return;
+      }
+
+      const headerStart = idx;
+      while (idx < stripped.length && stripped[idx] !== "{" && stripped[idx] !== "}" && stripped[idx] !== ";") {
+        idx += 1;
+      }
+      if (idx >= stripped.length) break;
+      if (stripped[idx] === ";") {
+        idx += 1;
+        continue;
+      }
+      if (stripped[idx] === "}") {
+        idx += 1;
+        return;
+      }
+
+      const header = stripped.slice(headerStart, idx).trim().replace(/\s+/g, " ");
+      idx += 1; // skip '{'
+
+      if (header.startsWith("@")) {
+        if (/^@(?:keyframes|-webkit-keyframes|font-face)\b/i.test(header)) {
+          let depth = 1;
+          while (idx < stripped.length && depth > 0) {
+            if (stripped[idx] === "{") depth += 1;
+            else if (stripped[idx] === "}") depth -= 1;
+            idx += 1;
+          }
+        } else {
+          const nextMedia = enclosingMedia ? `${enclosingMedia} ${header}` : header;
+          parseBlock(nextMedia);
+        }
+        continue;
+      }
+
+      const bodyStart = idx;
+      let depth = 1;
+      while (idx < stripped.length && depth > 0) {
+        if (stripped[idx] === "{") depth += 1;
+        else if (stripped[idx] === "}") depth -= 1;
+        idx += 1;
+      }
+      const body = stripped.slice(bodyStart, idx - 1);
+      rules.push({ selector: header, body, media: enclosingMedia });
+    }
+  }
+
+  parseBlock();
+  return rules;
+}
+
+test("design tokens: borderControl (--border-control) meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on interactive surfaces in both themes", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const interactiveSurfaces = ["bgDark", "surfaceDark", "bgSurfaceCard", "surfaceCard"];
+
+  for (const themeName of ["dark", "light"]) {
+    const palette = tokens.colors[themeName];
+    const borderToken = palette?.borderControl;
+    assert.ok(borderToken, `[${themeName}] Missing borderControl token in shared/design-tokens.json`);
+    assert.equal(borderToken.cssVar, "--border-control");
+
+    for (const surfaceKey of interactiveSurfaces) {
+      const ratio = contrastRatio(borderToken.value, palette[surfaceKey].value);
+      assert.ok(
+        ratio >= 3.0,
+        `[${themeName}] Expected borderControl (${borderToken.value}) on ${surfaceKey} (${palette[surfaceKey].value}) >= 3.0:1, got ${ratio.toFixed(2)}:1`
+      );
+    }
+  }
+
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
+  assert.match(
+    styleCss,
+    /button,\s*\.btn\s*\{[^}]*border:\s*1px solid var\(--border-control\);/,
+    "Expected button, .btn to use var(--border-control)"
+  );
+  assert.match(
+    styleCss,
+    /input,\s*select,\s*textarea\s*\{[^}]*border:\s*1px solid var\(--border-control\);/,
+    "Expected input, select, textarea to use var(--border-control)"
+  );
+  assert.match(
+    styleCss,
+    /\.s4-btn-secondary\s*\{[^}]*border:\s*1px solid var\(--border-control\);/,
+    "Expected .s4-btn-secondary to use var(--border-control)"
+  );
+});
+
+test("design tokens: static CSS rule-pairing scanner enforces WCAG 2.2 SC 1.4.3 (>= 4.5:1) across web/style.css and web/pipeline_explorer.html in both themes", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const themeMaps = {
+    dark: buildThemeCssVarMap(tokens, "dark"),
+    light: buildThemeCssVarMap(tokens, "light")
+  };
+  const themeBackdrops = {
+    dark: hexToRgb(tokens.colors.dark.surfaceDark.value),
+    light: hexToRgb(tokens.colors.light.surfaceDark.value)
+  };
+
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
+  const pipelineHtml = fs.readFileSync(path.join(ROOT_DIR, "web", "pipeline_explorer.html"), "utf8");
+  const pipelineCss = [...pipelineHtml.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+
+  const sources = [
+    { file: "web/style.css", css: styleCss },
+    { file: "web/pipeline_explorer.html", css: pipelineCss }
+  ];
+
+  let checkedPairs = 0;
+  const failures = [];
+
+  for (const { file, css } of sources) {
+    for (const rule of extractCssStyleRules(css)) {
+      if (/:disabled\b|\.leaflet-disabled\b/.test(rule.selector)) continue;
+
+      let fgVal = null;
+      let bgVal = null;
+      for (const decl of rule.body.split(";")) {
+        const colonIdx = decl.indexOf(":");
+        if (colonIdx === -1) continue;
+        const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+        const val = decl.slice(colonIdx + 1).trim();
+        if (prop === "color") fgVal = val;
+        if (prop === "background" || prop === "background-color") bgVal = val;
+      }
+      if (!fgVal || !bgVal) continue;
+
+      const isLightOnly =
+        rule.selector.includes('[data-theme="light"]') ||
+        rule.selector.includes(':root:not([data-theme="dark"])') ||
+        /prefers-color-scheme:\s*light/i.test(rule.media);
+      const isDarkOnly = rule.selector.includes('[data-theme="dark"]') && !isLightOnly;
+      const themes = isLightOnly ? ["light"] : isDarkOnly ? ["dark"] : ["dark", "light"];
+
+      for (const themeName of themes) {
+        const varMap = themeMaps[themeName];
+        const backdropRgb = themeBackdrops[themeName];
+        const bgRgb = resolveCssColorToRgb(bgVal, varMap, backdropRgb);
+        if (!bgRgb) continue;
+        const fgRgb = resolveCssColorToRgb(fgVal, varMap, bgRgb);
+        if (!fgRgb) continue;
+
+        checkedPairs += 1;
+        const ratio = rgbContrastRatio(fgRgb, bgRgb);
+        if (ratio < 4.5) {
+          failures.push(
+            `${file} [${themeName}] ${ratio.toFixed(2)}:1 < 4.5:1 | ${rule.selector} | color: ${fgVal} | background: ${bgVal}`
+          );
+        }
+      }
+    }
+  }
+
+  assert.ok(checkedPairs >= 50, `Expected static CSS scanner to evaluate >= 50 rule pairs, got ${checkedPairs}`);
+  assert.deepEqual(failures, [], `WCAG 2.2 SC 1.4.3 contrast failures:\n${failures.join("\n")}`);
+});
+
+test("pipeline explorer: syncs farwarn_theme_mode without hardcoded dark attribute and tokenizes .version-badge", () => {
+  const pipelineHtml = fs.readFileSync(path.join(ROOT_DIR, "web", "pipeline_explorer.html"), "utf8");
+  assert.doesNotMatch(
+    pipelineHtml,
+    /<html\b[^>]*data-theme="dark"/i,
+    'web/pipeline_explorer.html must not hardcode data-theme="dark" on <html>'
+  );
+  assert.match(pipelineHtml, /farwarn_theme_mode/, "Expected /pipeline bootstrap script to read farwarn_theme_mode");
+  assert.match(
+    pipelineHtml,
+    /prefers-color-scheme:\s*light/,
+    "Expected /pipeline bootstrap script to respect prefers-color-scheme: light"
+  );
+  assert.match(
+    pipelineHtml,
+    /addEventListener\("storage"/,
+    "Expected /pipeline bootstrap script to listen for cross-tab storage updates"
+  );
+  assert.match(
+    pipelineHtml,
+    /\.version-badge\s*\{[^}]*background:\s*var\(--accent-blue-soft\);[^}]*color:\s*var\(--accent-blue-soft-fg\);[^}]*border:\s*1px solid var\(--tint-blue-border\);/,
+    "Expected .version-badge to use tokenized soft blue surface/foreground/border variables"
+  );
+});
+
+test("design tokens: pipeline_explorer.html tokenizes SVG nodes, .version-badge, search strokes, and re-truncates after font load", () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, "docs", "pipeline_explorer.html"), "utf8");
+
+  // .version-badge uses WCAG AA soft-blue design tokens instead of hardcoded #60a5fa
+  const versionBadgeRule = html.match(/\.version-badge\s*\{[\s\S]*?\}/);
+  assert.ok(versionBadgeRule, "Missing .version-badge CSS rule");
+  assert.match(versionBadgeRule[0], /background:\s*var\(--accent-blue-soft\)/);
+  assert.match(versionBadgeRule[0], /color:\s*var\(--accent-blue-soft-fg\)/);
+  assert.match(versionBadgeRule[0], /border:\s*1px solid var\(--tint-blue-border\)/);
+  assert.doesNotMatch(versionBadgeRule[0], /#60a5fa/i);
+
+  // SVG node CSS rules bind fills and strokes to theme tokens
+  assert.match(html, /\.node-rect\s*\{[\s\S]*?fill:\s*var\(--bg-surface\)/);
+  assert.match(html, /\.node-title\s*\{[\s\S]*?fill:\s*var\(--text-bright\)/);
+  assert.match(html, /\.node-sub\s*\{[\s\S]*?fill:\s*var\(--text-muted\)/);
+  assert.match(
+    html,
+    /\.node-user-badge\s+rect\s*\{[\s\S]*?fill:\s*var\(--tint-cyan\)[\s\S]*?stroke:\s*var\(--accent-cyan\)/
+  );
+  assert.match(html, /\.node-user-badge\s+text\s*\{[\s\S]*?fill:\s*var\(--accent-cyan\)/);
+
+  // renderGraph() does not set hardcoded dark SVG fills/strokes and tightens titleMaxUser padding
+  const renderGraphStart = html.indexOf("function renderGraph()");
+  const renderGraphEnd = html.indexOf("function updateTransform()", renderGraphStart);
+  assert.ok(renderGraphStart !== -1 && renderGraphEnd > renderGraphStart, "Could not locate renderGraph()");
+  const renderGraphBody = html.slice(renderGraphStart, renderGraphEnd);
+  assert.doesNotMatch(renderGraphBody, /setAttribute\(\s*"fill"\s*,\s*"(?:#111827|#f8fafc|#94a3b8|#38bdf8|rgba\()/i);
+  assert.doesNotMatch(renderGraphBody, /setAttribute\(\s*"stroke"\s*,\s*"#38bdf8"/i);
+  assert.match(renderGraphBody, /const titleMaxUser = NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD - 28;/);
+
+  // handleSearch() uses CSS custom properties for match/non-match strokes
+  const searchStart = html.indexOf("function handleSearch(");
+  const searchEnd = html.indexOf("function setLegendOpen(", searchStart);
+  assert.ok(searchStart !== -1 && searchEnd > searchStart, "Could not locate handleSearch()");
+  const searchBody = html.slice(searchStart, searchEnd);
+  assert.match(searchBody, /setAttribute\("stroke",\s*"var\(--accent-cyan\)"\)/);
+  assert.match(searchBody, /"var\(--accent-amber\)"/);
+  assert.doesNotMatch(searchBody, /#38bdf8|#f59e0b/i);
+
+  // Re-truncates SVG node labels after web fonts finish loading
+  assert.match(html, /function\s+retruncateGraphText\s*\(/);
+  assert.match(html, /document\.fonts\.ready\.then\(\s*\(\)\s*=>\s*\{[\s\S]*?retruncateGraphText\(\)/);
 });

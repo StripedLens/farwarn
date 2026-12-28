@@ -41,7 +41,7 @@ export function bumpVersion(forceVersion = null) {
   }
 
   versionConfig.version = targetVersion;
-  fs.writeFileSync(VERSION_FILE, JSON.stringify(versionConfig, null, 2) + "\n", "utf-8");
+  fs.writeFileSync(VERSION_FILE, `${JSON.stringify(versionConfig, null, 2)}\n`, "utf-8");
   console.log(`\n🏷️  Application Version: v${targetVersion}`);
 
   // Inject version into web/index.html
@@ -60,7 +60,7 @@ export function bumpVersion(forceVersion = null) {
     if (js.includes("const APP_VERSION =")) {
       js = js.replace(/const APP_VERSION = "[^"]*";/, `const APP_VERSION = "${targetVersion}";`);
     } else {
-      js = `const APP_VERSION = "${targetVersion}";\n` + js;
+      js = `const APP_VERSION = "${targetVersion}";\n${js}`;
     }
     fs.writeFileSync(JS_FILE, js, "utf-8");
   }
@@ -134,7 +134,7 @@ export function bumpVersion(forceVersion = null) {
 }
 
 // Direct execution from CLI
-if (process.argv[1] && process.argv[1].endsWith("bump-version.mjs")) {
+if (process.argv[1]?.endsWith("bump-version.mjs")) {
   const setVersionIdx = process.argv.indexOf("--set-version");
   const forceVersion = setVersionIdx !== -1 && process.argv[setVersionIdx + 1] ? process.argv[setVersionIdx + 1] : null;
   try {

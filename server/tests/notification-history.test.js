@@ -72,7 +72,7 @@ test("sanitizeHistoryError strips secrets, tokens, emails, phone numbers, and tr
   assert.ok(!clean.includes("operator.team@example.org"), "must strip email address");
   assert.ok(!clean.includes("555-0199"), "must strip phone number");
 
-  const truncated = sanitizeHistoryError("SMTP 535 " + "x".repeat(300), 80);
+  const truncated = sanitizeHistoryError(`SMTP 535 ${"x".repeat(300)}`, 80);
   assert.ok(truncated.length <= 80, "must enforce max length");
   assert.ok(truncated.endsWith("…"), "truncated error should end with ellipsis");
 });
@@ -398,4 +398,74 @@ test("GET /api/notifications/history supports filtering, cursor pagination, user
   });
   assert.equal(userBResult.total, 1, "user-b must only see Miami entry (a2)");
   assert.equal(userBResult.items[0].alertId, "a2");
+});
+
+test("resolveHistoryStorage reuses WeakMap-cached SqliteStorageAdapter across worker and dispatcher calls", async () => {
+  const db = new DatabaseSync(":memory:");
+  let prepareCalls = 0;
+  let execCalls = 0;
+  const origPrepare = db.prepare.bind(db);
+  const origExec = db.exec.bind(db);
+  db.prepare = (...args) => {
+    prepareCalls += 1;
+    return origPrepare(...args);
+  };
+  db.exec = (...args) => {
+    execCalls += 1;
+    return origExec(...args);
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.telegram.org")) {
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 99 } }), { status: 200 });
+    }
+    return new Response("ok", { status: 200 });
+  };
+
+  try {
+    const env = { DB: db, TELEGRAM_BOT_TOKEN: "tg-token", TELEGRAM_CHAT_ID: "12345" };
+    const config = {
+      channels: { telegram: { enabled: true } },
+      telegramBotToken: "tg-token",
+      telegramChatId: "12345"
+    };
+
+    await dispatchMultiChannel(env, config, {
+      title: "Cache Check 1",
+      summaryText: "First dispatch initializes SQLite adapter once.",
+      dataTokens: { alertId: "nws-cache-1", event: "Wind Advisory" }
+    });
+    const prepareAfterFirst = prepareCalls;
+    const execAfterFirst = execCalls;
+    assert.ok(prepareAfterFirst > 0);
+    assert.equal(execAfterFirst, 1);
+
+    await dispatchMultiChannel({ SQLITE_DB: db, TELEGRAM_BOT_TOKEN: "tg-token", TELEGRAM_CHAT_ID: "12345" }, config, {
+      title: "Cache Check 2",
+      summaryText: "Second dispatch reuses cached SQLite adapter.",
+      dataTokens: { alertId: "nws-cache-2", event: "Wind Advisory" }
+    });
+
+    // Worker fetch with the same db handle also reuses the exact same cached adapter
+    const statsRes = await worker.fetch(
+      new Request("https://alerts.local/api/telemetry/stats", {
+        method: "GET",
+        headers: { "X-Admin-Key": "admin-secret" }
+      }),
+      { ADMIN_API_KEY: "admin-secret", DB: db }
+    );
+    assert.equal(statsRes.status, 200);
+    const statsData = await statsRes.json();
+    assert.equal(statsData.storageMode, "sqlite");
+
+    assert.equal(prepareCalls, prepareAfterFirst);
+    assert.equal(execCalls, execAfterFirst);
+
+    const history = await readNotificationHistoryEntries(new SqliteStorageAdapter(db));
+    assert.equal(history.length, 2);
+  } finally {
+    globalThis.fetch = origFetch;
+    db.close();
+  }
 });

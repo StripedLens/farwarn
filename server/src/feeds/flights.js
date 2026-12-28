@@ -69,7 +69,7 @@ export function normalizeAircraft(ac) {
     track: ac.track != null ? Number(ac.track) : ac.true_heading != null ? Number(ac.true_heading) : null,
     verticalRate: ac.baro_rate != null ? Number(ac.baro_rate) : ac.geom_rate != null ? Number(ac.geom_rate) : null,
     squawk: ac.squawk || "",
-    emergency: ["7500", "7600", "7700"].includes(ac.squawk) || (ac.emergency && ac.emergency !== "none") ? true : false,
+    emergency: !!(["7500", "7600", "7700"].includes(ac.squawk) || (ac.emergency && ac.emergency !== "none")),
     category: ac.category || "",
     military: Boolean(Number(ac.dbFlags) & 1),
     seen: ac.seen != null ? Number(ac.seen) : null
@@ -328,7 +328,7 @@ export async function fetchAircraft({ lat, lon, radiusNm, lookups = [] } = {}) {
     for (const raw of r.value.list) {
       // Could already be normalized if from OpenSky/Flightradar
       const ac = raw.hex && raw.lat != null ? raw : normalizeAircraft(raw);
-      if (ac && ac.hex) byHex.set(ac.hex, ac);
+      if (ac?.hex) byHex.set(ac.hex, ac);
     }
   }
   if (tasks.length > 0 && failures === tasks.length) {

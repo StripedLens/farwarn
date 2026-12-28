@@ -11,7 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/catalog.dart';
 import '../models/alert.dart';
 import '../models/alert_fetch_result.dart';
-import '../models/alert_tier.dart';
 import '../models/notification_history.dart';
 import 'auth_service.dart';
 import 'database_service.dart';
@@ -161,10 +160,6 @@ class ApiService {
   static Future<AlertFetchResult> Function()? fetchAlertsOverride;
 
   @visibleForTesting
-  static Future<bool> Function(MobileAlertProfile profile)?
-      saveMobileAlertProfileOverride;
-
-  @visibleForTesting
   static Future<Map<String, dynamic>?> Function(String path)? getJsonOverride;
 
   @visibleForTesting
@@ -172,32 +167,10 @@ class ApiService {
       String path, Map<String, dynamic> body)? putJsonOverride;
 
   @visibleForTesting
-  static Future<Map<String, dynamic>?> Function(
-      String path, Map<String, dynamic> body)? patchJsonOverride;
-
-  @visibleForTesting
-  static Future<Map<String, dynamic>?> Function(String path)?
-      deleteJsonOverride;
-
-  @visibleForTesting
-  static Future<Map<String, dynamic>> Function(
-      String path, Map<String, dynamic> body)? postJsonOverride;
-
-  @visibleForTesting
   static Future<bool> Function(String token)? unregisterDevicePushTokenOverride;
 
   /// True when a test has installed a custom GET JSON handler.
   static bool get hasGetJsonOverride => getJsonOverride != null;
-
-  /// Invokes the legacy `saveMobileAlertProfileOverride` hook when present without a `putJsonOverride`.
-  /// Returns `null` when normal `/api/me/alerts` PUT persistence should be used.
-  static Future<bool?> tryLegacyProfileSaveOverride(
-      MobileAlertProfile profile) async {
-    if (putJsonOverride != null || saveMobileAlertProfileOverride == null) {
-      return null;
-    }
-    return await saveMobileAlertProfileOverride!(profile);
-  }
 
   @visibleForTesting
   static Future<bool> Function()? syncCatalogOverride;
@@ -1053,40 +1026,6 @@ class ApiService {
     }
   }
 
-  /// Fetches user's synced mobileAlertProfile from GET /api/mobile/alert-profile
-  static Future<MobileAlertProfile?> fetchMobileAlertProfile() async {
-    try {
-      final res = await _sendRequest('GET', '/api/mobile/alert-profile',
-          timeout: const Duration(seconds: 10));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final raw = data is Map ? data['mobileAlertProfile'] : null;
-        if (raw is Map) {
-          return MobileAlertProfile.fromJson(Map<String, dynamic>.from(raw));
-        }
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  /// Persists user's mobileAlertProfile to POST /api/mobile/alert-profile
-  static Future<bool> saveMobileAlertProfile(MobileAlertProfile profile) async {
-    if (saveMobileAlertProfileOverride != null) {
-      return await saveMobileAlertProfileOverride!(profile);
-    }
-    try {
-      final res = await _sendRequest(
-        'POST',
-        '/api/mobile/alert-profile',
-        body: {'mobileAlertProfile': profile.toJson()},
-        timeout: const Duration(seconds: 10),
-      );
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Registers this device's FCM token for per-user tiered push delivery
   static Future<bool> registerDevicePushToken(
       String token, String platform, String deviceName) async {
@@ -1289,63 +1228,12 @@ class ApiService {
     return null;
   }
 
-  /// Generic authenticated PATCH helper returning decoded JSON map on success or null on failure.
-  static Future<Map<String, dynamic>?> patchJson(
-    String path,
-    Map<String, dynamic> body, {
-    Duration timeout = const Duration(seconds: 12),
-  }) async {
-    if (patchJsonOverride != null) {
-      return await patchJsonOverride!(path, body);
-    }
-    try {
-      final baseUrl = await getBaseUrl();
-      final headers = await _headers();
-      final res = await http
-          .patch(Uri.parse('$baseUrl$path'),
-              headers: headers, body: jsonEncode(body))
-          .timeout(timeout);
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map) return Map<String, dynamic>.from(decoded);
-        return {'success': true};
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  /// Generic authenticated DELETE helper returning decoded JSON map on success or null on failure.
-  static Future<Map<String, dynamic>?> deleteJson(
-    String path, {
-    Duration timeout = const Duration(seconds: 12),
-  }) async {
-    if (deleteJsonOverride != null) {
-      return await deleteJsonOverride!(path);
-    }
-    try {
-      final baseUrl = await getBaseUrl();
-      final headers = await _headers();
-      final res = await http
-          .delete(Uri.parse('$baseUrl$path'), headers: headers)
-          .timeout(timeout);
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map) return Map<String, dynamic>.from(decoded);
-        return {'success': true};
-      }
-    } catch (_) {}
-    return null;
-  }
-
   /// Generic authenticated POST helper returning decoded JSON map (including error details).
   static Future<Map<String, dynamic>> postJson(
     String path,
     Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 15),
   }) async {
-    if (postJsonOverride != null) {
-      return await postJsonOverride!(path, body);
-    }
     try {
       final res =
           await _sendRequest('POST', path, body: body, timeout: timeout);

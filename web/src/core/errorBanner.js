@@ -63,7 +63,7 @@ export function renderInlineError(
     const tr = document.createElement("tr");
     tr.className = "api-inline-error-row";
     tr.innerHTML = `
-      <td colspan="${Number(colspan) || 5}" class="api-inline-error-cell">
+      <td colspan="${Number(colspan) || 5}" class="api-inline-error-cell" role="alert">
         <span class="api-inline-error-icon" aria-hidden="true">⚠️</span>
         <span class="api-inline-error-text">${safeTitle}: ${safeMessage}</span>
         ${typeof onRetry === "function" ? `<button type="button" class="btn-secondary api-inline-retry-btn" style="margin-left: 8px; font-size: var(--font-size-xs);">${safeRetryLabel}</button>` : ""}

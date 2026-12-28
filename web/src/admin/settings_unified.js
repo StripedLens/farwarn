@@ -663,7 +663,7 @@ export function render4ScreenSettings() {
         </div>
       </header>
 
-      <div class="s4-mobile-switcher" role="tablist" aria-label="Settings sections">
+      <div class="s4-mobile-switcher" role="tablist" aria-label="Settings sections" data-tab-count="${allNavItems.length}">
         ${allNavItems
           .map(
             (item) => `
@@ -1002,6 +1002,17 @@ export async function s4SaveSecret(scope, fieldPath, inputId) {
   }
 }
 
+const SECRET_CREDENTIAL_LABELS = Object.freeze({
+  "push.serviceAccount": "Mobile Push Service Account JSON",
+  "email.resendKey": "Resend API Key",
+  "email.sendgridKey": "SendGrid API Key",
+  "email.postmarkKey": "Postmark API Key",
+  "telegram.botToken": "Telegram Bot Token",
+  "whatsapp.accessToken": "WhatsApp Cloud API Token",
+  "signal.apiToken": "Signal API Token",
+  "airnow.apiKey": "AirNow API Key"
+});
+
 export async function s4SaveSesSecrets() {
   const saveKey = "save:dispatcher:email.ses";
   if (s4.pendingMutations.has(saveKey)) return;
@@ -1015,8 +1026,15 @@ export async function s4SaveSesSecrets() {
     return;
   }
   const emailPayload = {};
-  if (keyVal) emailPayload.sesKeyId = { value: keyVal };
-  if (secVal) emailPayload.sesSecret = { value: secVal };
+  const submittedPaths = [];
+  if (keyVal) {
+    emailPayload.sesKeyId = { value: keyVal };
+    submittedPaths.push("email.sesKeyId");
+  }
+  if (secVal) {
+    emailPayload.sesSecret = { value: secVal };
+    submittedPaths.push("email.sesSecret");
+  }
   s4.pendingMutations.add(saveKey);
   render4ScreenSettings();
   try {
@@ -1024,7 +1042,7 @@ export async function s4SaveSesSecrets() {
       method: "PUT",
       body: JSON.stringify({ email: emailPayload })
     });
-    s4.systemDispatchers = res.dispatchers;
+    mergeSecretStatusIntoSlice("dispatcher", res?.dispatchers, submittedPaths);
     if (keyEl && keyVal) keyEl.value = "";
     if (secEl && secVal) secEl.value = "";
     showToast("SES credentials saved securely (write-only).");
@@ -1082,7 +1100,19 @@ export async function s4SaveSecretBatch(scope, entries = []) {
 export async function s4ClearSecret(scope, fieldPath) {
   const saveKey = `save:${scope}:${fieldPath}`;
   const clearKey = `clear:${scope}:${fieldPath}`;
-  if (s4.pendingMutations.has(saveKey) || s4.pendingMutations.has(clearKey)) return;
+  if (s4.pendingMutations.has(saveKey) || s4.pendingMutations.has(clearKey)) return false;
+
+  const credentialLabel = SECRET_CREDENTIAL_LABELS[fieldPath] || "Saved Credential";
+  const impactTarget = scope === "feed" ? "feed polling" : "live alert delivery";
+  const confirmed = await showConfirmDialog({
+    title: `Clear ${credentialLabel}`,
+    message: `Remove the saved ${credentialLabel}? Write-only credentials cannot be recovered after clearing, and ${impactTarget} may stop until a new key is saved.`,
+    confirmLabel: "Clear Credential",
+    cancelLabel: "Cancel",
+    danger: true
+  });
+  if (!confirmed) return false;
+  if (s4.pendingMutations.has(saveKey) || s4.pendingMutations.has(clearKey)) return false;
 
   const payload = {};
   setNested(payload, fieldPath, { clear: true });
@@ -1094,8 +1124,10 @@ export async function s4ClearSecret(scope, fieldPath) {
     const serverSlice = scope === "feed" ? res?.feeds : res?.dispatchers;
     mergeSecretStatusIntoSlice(scope, serverSlice, [fieldPath]);
     showToast("Saved credential cleared.");
+    return true;
   } catch (err) {
     showToast(`Failed to clear credential: ${err.message}`);
+    return false;
   } finally {
     s4.pendingMutations.delete(clearKey);
     render4ScreenSettings();

@@ -20,7 +20,7 @@ const defaultCacheStore = createCacheStore();
 const storageCacheStores = new WeakMap();
 
 export function getAlertsCacheStore(env) {
-  const storageKey = env?.HAZARD_STORAGE || env?.DB || env?.SQLITE_DB;
+  const storageKey = env?.HAZARD_STORAGE || env?.DB || env?.SQLITE_DB || env?.HAZARD_KV;
   if (storageKey && typeof storageKey === "object") {
     let store = storageCacheStores.get(storageKey);
     if (!store) {
@@ -43,7 +43,7 @@ export function computeNextAlertExpiryMs(alerts) {
   if (!Array.isArray(alerts) || alerts.length === 0) return Number.POSITIVE_INFINITY;
   let earliest = Number.POSITIVE_INFINITY;
   for (const alert of alerts) {
-    if (!alert || !alert.expires) continue;
+    if (!alert?.expires) continue;
     const expMs = new Date(alert.expires).getTime();
     if (Number.isFinite(expMs) && expMs < earliest) {
       earliest = expMs;

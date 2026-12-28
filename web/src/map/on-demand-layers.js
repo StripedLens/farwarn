@@ -9,12 +9,13 @@ import { state } from "../core/state.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { escapeHtml, sanitizeHttpUrl, formatFeedTimeAgo } from "../core/utils.js";
 import { logDiagnostic } from "../core/diagnostics.js";
-import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
+import { reportMapLayerError, clearMapLayerError, reportMapLayerStatus, clearMapLayerStatus } from "./resilience.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
 
 const VALID_THERMAL_HOURS = [24, 48, 168];
 const DEFAULT_DEBOUNCE_MS = 350;
+const TELEMETRY_MARKER_PANE = "telemetryMarkerPane";
 
 const controllers = {
   buoys: null,
@@ -284,7 +285,7 @@ function createTideMarker(lat, lon, props) {
       iconSize: [0, 0],
       iconAnchor: [0, 0]
     });
-    return L.marker([lat, lon], { icon });
+    return L.marker([lat, lon], { icon, pane: TELEMETRY_MARKER_PANE });
   }
   if (typeof L !== "undefined" && typeof L.circleMarker === "function") {
     return L.circleMarker([lat, lon], {
@@ -292,7 +293,8 @@ function createTideMarker(lat, lon, props) {
       color: getCssToken("--bg-slate-deep"),
       weight: 1.5,
       fillColor: getCssToken("--accent-green-light"),
-      fillOpacity: 0.9
+      fillOpacity: 0.9,
+      pane: TELEMETRY_MARKER_PANE
     });
   }
   return null;
@@ -307,7 +309,7 @@ function createBuoyMarker(lat, lon, props) {
       iconSize: [14, 14],
       iconAnchor: [7, 7]
     });
-    return L.marker([lat, lon], { icon });
+    return L.marker([lat, lon], { icon, pane: TELEMETRY_MARKER_PANE });
   }
   if (typeof L !== "undefined" && typeof L.circleMarker === "function") {
     return L.circleMarker([lat, lon], {
@@ -315,7 +317,8 @@ function createBuoyMarker(lat, lon, props) {
       color: getCssToken("--bg-slate-deep"),
       weight: 1.5,
       fillColor: color,
-      fillOpacity: 0.9
+      fillOpacity: 0.9,
+      pane: TELEMETRY_MARKER_PANE
     });
   }
   return null;
@@ -329,11 +332,12 @@ function createRiverMarker(lat, lon, props) {
       color: getCssToken("--bg-slate-deep"),
       weight: 1.5,
       fillColor: color,
-      fillOpacity: 0.88
+      fillOpacity: 0.88,
+      pane: TELEMETRY_MARKER_PANE
     });
   }
   if (typeof L !== "undefined" && typeof L.marker === "function") {
-    return L.marker([lat, lon]);
+    return L.marker([lat, lon], { pane: TELEMETRY_MARKER_PANE });
   }
   return null;
 }
@@ -346,11 +350,12 @@ function createHotspotMarker(lat, lon, props) {
       color: style.color,
       weight: 1.5,
       fillColor: style.fillColor,
-      fillOpacity: 0.82
+      fillOpacity: 0.82,
+      pane: TELEMETRY_MARKER_PANE
     });
   }
   if (typeof L !== "undefined" && typeof L.marker === "function") {
-    return L.marker([lat, lon]);
+    return L.marker([lat, lon], { pane: TELEMETRY_MARKER_PANE });
   }
   return null;
 }
@@ -372,6 +377,7 @@ export function clearOnDemandLayerState(layerKey) {
     grp.clearLayers();
   }
   clearMapLayerError(layerKey);
+  clearMapLayerStatus(layerKey);
 
   if (layerKey === "buoys" && state.mapBuoysState) {
     state.mapBuoysState.loading = false;
@@ -406,7 +412,6 @@ async function loadAndRenderOnDemandLayer({
   buildPopupHtml,
   onLoadedState = null,
   getEmptyStatusText = null,
-  getEmptyErrorText,
   getLoadedStatusText = null,
   errorLogPrefix,
   onRetry
@@ -431,10 +436,10 @@ async function loadAndRenderOnDemandLayer({
   if (statusElementId && typeof getLoadingStatusText === "function") {
     updateElementText(statusElementId, getLoadingStatusText(context));
   }
-  reportMapLayerError(layerKey, {
+  reportMapLayerStatus(layerKey, {
     label,
     statusText: "Loading...",
-    severity: "warning"
+    kind: "loading"
   });
 
   try {
@@ -477,16 +482,14 @@ async function loadAndRenderOnDemandLayer({
       if (statusElementId && typeof getEmptyStatusText === "function") {
         updateElementText(statusElementId, getEmptyStatusText(context));
       }
-      reportMapLayerError(layerKey, {
-        label,
-        statusText: typeof getEmptyErrorText === "function" ? getEmptyErrorText(context) : getEmptyErrorText,
-        severity: "warning"
-      });
+      clearMapLayerError(layerKey);
+      clearMapLayerStatus(layerKey);
     } else {
       if (statusElementId && typeof getLoadedStatusText === "function") {
         updateElementText(statusElementId, getLoadedStatusText(features, payload, context));
       }
       clearMapLayerError(layerKey);
+      clearMapLayerStatus(layerKey);
     }
 
     return payload;
@@ -495,6 +498,7 @@ async function loadAndRenderOnDemandLayer({
       return null;
     }
     layerState.loading = false;
+    clearMapLayerStatus(layerKey);
     const msg = err?.status ? `HTTP ${err.status}` : formatApiError(err, "Unavailable");
     logDiagnostic("error", "MAP", `${errorLogPrefix}: ${msg}`);
     if (statusElementId) {
@@ -525,7 +529,6 @@ export async function loadAndRenderMapBuoys(_force = false) {
     buildUrl: (bbox) => `/api/map/buoys?bbox=${encodeURIComponent(bbox)}`,
     createMarker: createBuoyMarker,
     buildPopupHtml: buildBuoyPopupHtml,
-    getEmptyErrorText: "No buoys in view",
     errorLogPrefix: "Failed to load NDBC map buoys",
     onRetry: () => loadAndRenderMapBuoys(true)
   });
@@ -550,10 +553,11 @@ export async function loadAndRenderMapRivers(_force = false) {
       const minZoomText = Number.isFinite(payload.minZoom) ? ` (zoom ${payload.minZoom}+)` : "";
       const guidance = `Zoom in closer to load gauges${minZoomText}`;
       updateElementText("rivers-map-status", guidance);
-      reportMapLayerError("rivers", {
+      clearMapLayerError("rivers");
+      reportMapLayerStatus("rivers", {
         label: "River Gauges (USGS)",
         statusText: guidance,
-        severity: "warning"
+        kind: "info"
       });
       return true;
     },
@@ -563,7 +567,6 @@ export async function loadAndRenderMapRivers(_force = false) {
       layerState.zoomRequired = false;
     },
     getEmptyStatusText: () => "No river gauges in view",
-    getEmptyErrorText: "No river gauges in view",
     getLoadedStatusText: (features, payload) => {
       const suffix = payload?.truncated
         ? ` (showing ${features.length} of ${payload.totalInViewport || features.length})`
@@ -589,7 +592,6 @@ export async function loadAndRenderMapTides(_force = false) {
     createMarker: createTideMarker,
     buildPopupHtml: buildTidePopupHtml,
     getEmptyStatusText: () => "No CO-OPS stations in view",
-    getEmptyErrorText: "No tide stations in view",
     getLoadedStatusText: (features, payload) => {
       const suffix = payload?.truncated
         ? ` (showing ${features.length} of ${payload.totalInViewport || features.length})`
@@ -631,7 +633,6 @@ export async function loadAndRenderMapThermalHotspots(_force = false) {
       layerState.hours = hours;
     },
     getEmptyStatusText: ({ windowLabel }) => `0 hotspots in view (${windowLabel})`,
-    getEmptyErrorText: ({ windowLabel }) => `No hotspots in view (${windowLabel})`,
     getLoadedStatusText: (features, payload, { windowLabel }) => {
       const unit = features.length === 1 ? "hotspot" : "hotspots";
       const truncatedSuffix = payload?.truncated ? "+" : "";

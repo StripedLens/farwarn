@@ -47,6 +47,7 @@ import {
   closeDockFlyout,
   openAlertFiltersForProvider,
   selectBasemap,
+  frameMapRegion,
   setTropicalPastDays,
   toggleTropicalPast,
   setMapEarthquakeMinMag,
@@ -199,6 +200,7 @@ window.hideFlyouts = hideFlyouts;
 window.closeDockFlyout = closeDockFlyout;
 window.openAlertFiltersForProvider = openAlertFiltersForProvider;
 window.selectBasemap = selectBasemap;
+window.frameMapRegion = frameMapRegion;
 window.setTropicalPastDays = setTropicalPastDays;
 window.toggleTropicalPast = toggleTropicalPast;
 window.setMapEarthquakeMinMag = setMapEarthquakeMinMag;

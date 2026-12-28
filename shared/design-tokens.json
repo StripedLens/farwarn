@@ -88,6 +88,12 @@
         "shared": true,
         "description": "Primary high-contrast foreground text"
       },
+      "textOnAccent": {
+        "value": "#ffffff",
+        "cssVar": "--text-on-accent",
+        "shared": true,
+        "description": "High-contrast white foreground text on solid accent fills (WCAG AA >= 4.5:1)"
+      },
       "textMuted": {
         "value": "#94a3b8",
         "cssVar": "--text-muted",
@@ -171,6 +177,12 @@
         "cssVar": "--urgency-high",
         "shared": false,
         "description": "High/urgent tier accent and solid fill (WCAG AA >= 4.5:1 with white foreground)"
+      },
+      "urgencyDegraded": {
+        "value": "#b45309",
+        "cssVar": "--urgency-degraded",
+        "shared": false,
+        "description": "Degraded status solid badge fill (WCAG AA >= 4.5:1 with --text-on-accent foreground)"
       },
       "urgencyHighSoft": {
         "value": "#431407",
@@ -261,6 +273,12 @@
         "cssVar": "--border-light",
         "shared": false,
         "description": "Highlighted slate border and muted inactive indicator"
+      },
+      "borderControl": {
+        "value": "#64748b",
+        "cssVar": "--border-control",
+        "shared": false,
+        "description": "Interactive control border (buttons, inputs, selects, textareas; WCAG 2.2 SC 1.4.11 >= 3:1)"
       },
       "textWhite": {
         "value": "#ffffff",
@@ -627,6 +645,12 @@
         "shared": true,
         "description": "Daylight primary deep charcoal foreground text"
       },
+      "textOnAccent": {
+        "value": "#ffffff",
+        "cssVar": "--text-on-accent",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground text on solid accent fills (WCAG AA >= 4.5:1)"
+      },
       "textMuted": {
         "value": "#334155",
         "cssVar": "--text-muted",
@@ -710,6 +734,12 @@
         "cssVar": "--urgency-high",
         "shared": false,
         "description": "Daylight high/urgent tier accent and border"
+      },
+      "urgencyDegraded": {
+        "value": "#b45309",
+        "cssVar": "--urgency-degraded",
+        "shared": false,
+        "description": "Daylight degraded status solid badge fill (WCAG AA >= 4.5:1 with --text-on-accent foreground)"
       },
       "urgencyHighSoft": {
         "value": "#ffedd5",
@@ -800,6 +830,12 @@
         "cssVar": "--border-light",
         "shared": false,
         "description": "Highlighted slate border and muted inactive indicator"
+      },
+      "borderControl": {
+        "value": "#64748b",
+        "cssVar": "--border-control",
+        "shared": false,
+        "description": "Daylight interactive control border (buttons, inputs, selects, textareas; WCAG 2.2 SC 1.4.11 >= 3:1)"
       },
       "textWhite": {
         "value": "#ffffff",

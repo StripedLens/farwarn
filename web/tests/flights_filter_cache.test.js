@@ -21,6 +21,7 @@ const {
   shouldPollLiveFlights,
   enableFlightTrackingLayer,
   disableFlightTrackingLayer,
+  onFlightMapZoomChange,
   onFlightMapMoveEnd,
   toggleFlightShowAll,
   setFlightTextFilter,
@@ -388,7 +389,7 @@ test("normalizeBrowserAdsbRecord sets uppercase registration and matches reg/any
 // ---------------------------------------------------------------------------
 // 8. Wide-zoom polling gating (shouldPollLiveFlights) and fetch resumption
 // ---------------------------------------------------------------------------
-test("shouldPollLiveFlights suppresses polling below zoom 8 without active criteria and allows with zoom >= 8 or filters", () => {
+test("shouldPollLiveFlights gates polling on active filters or showAll at zoom >= 8", () => {
   resetFlightState();
   state.mapInstance.getZoom = () => 6;
 
@@ -414,14 +415,19 @@ test("shouldPollLiveFlights suppresses polling below zoom 8 without active crite
     fState[key] = false;
   }
 
-  // showAll at wide zoom -> true
+  // showAll below zoom 8 without active filters -> false
+  fState.showAll = true;
+  assert.equal(shouldPollLiveFlights(), false);
+  fState.showAll = false;
+
+  // Zoom >= 8 with showAll=false and no active filters -> false
+  state.mapInstance.getZoom = () => 8;
+  assert.equal(shouldPollLiveFlights(), false);
+
+  // Zoom >= 8 with showAll=true -> true
   fState.showAll = true;
   assert.equal(shouldPollLiveFlights(), true);
   fState.showAll = false;
-
-  // Zoom >= 8 -> true even without filters
-  state.mapInstance.getZoom = () => 8;
-  assert.equal(shouldPollLiveFlights(), true);
 });
 
 test("wide-zoom polling skips automatic fetches and resumes when showAll or a filter is activated on empty/stale data", async () => {
@@ -504,6 +510,198 @@ test("wide-zoom polling skips automatic fetches and resumes when showAll or a fi
     addFlightFilterChip("reg", "N123*");
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(fetchCalls, 3, "addFlightFilterChip should fetch when data is stale");
+  } finally {
+    stopFlightRefresh();
+    disableFlightTrackingLayer();
+    globalThis.fetch = origFetch;
+    state.layerGroups.flights = null;
+  }
+});
+
+test("zoom-in restores showAll after wide-zoom enable or zoom-out, respects explicit off and filters, and avoids duplicate in-flight fetches", async () => {
+  const origFetch = globalThis.fetch;
+
+  const setupMapEnv = (initialZoom) => {
+    resetFlightState([]);
+    fState.lastFetched = null;
+    fState.loading = false;
+    fState.autoRefresh = false;
+
+    let zoom = initialZoom;
+    const mockFlightsGroup = {
+      hasLayer: () => false,
+      addLayer: () => {},
+      clearLayers: () => {}
+    };
+    state.layerGroups.flights = mockFlightsGroup;
+    state.mapInstance = {
+      _center: { lat: 33.64, lng: -84.42 },
+      getCenter() {
+        return this._center;
+      },
+      getZoom() {
+        return zoom;
+      },
+      hasLayer(layer) {
+        return layer === mockFlightsGroup;
+      },
+      on() {},
+      off() {},
+      closePopup() {}
+    };
+    return {
+      setZoom(nextZoom) {
+        zoom = nextZoom;
+      }
+    };
+  };
+
+  let fetchCalls = 0;
+  let fetchDelayMs = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    if (fetchDelayMs > 0) {
+      await new Promise((r) => setTimeout(r, fetchDelayMs));
+    }
+    return {
+      ok: true,
+      async json() {
+        return {
+          ac: [
+            { hex: "a10001", flight: "DAL123", r: "n123dl", lat: 33.64, lon: -84.42, alt_baro: 30000 },
+            { hex: "a20002", flight: "UAL456", r: "n456ua", lat: 33.7, lon: -84.3, alt_baro: 25000 }
+          ]
+        };
+      }
+    };
+  };
+
+  try {
+    // 1. Enable at zoom 5, then zoom in to 9 -> restores showAll, fetches once, and filters return aircraft
+    {
+      fetchCalls = 0;
+      fetchDelayMs = 450;
+      const env = setupMapEnv(5);
+
+      enableFlightTrackingLayer();
+      assert.equal(fState.showAll, false);
+      assert.equal(fState.showAllPausedByZoom, true);
+      assert.equal(shouldPollLiveFlights(), false);
+      assert.equal(fetchCalls, 0);
+
+      // Simulate Leaflet firing zoomend + moveend together while fetch is in-flight
+      env.setZoom(9);
+      onFlightMapZoomChange();
+      onFlightMapMoveEnd();
+
+      assert.equal(fState.showAll, true);
+      assert.equal(fState.showAllPausedByZoom, false);
+      assert.equal(shouldPollLiveFlights(), true);
+      assert.equal(fetchCalls, 1, "zoom-in should trigger fetch when data is empty");
+
+      // Wait past 400ms moveend debounce while first fetch is still loading
+      await new Promise((r) => setTimeout(r, 420));
+      assert.equal(fetchCalls, 1, "moveend debounce must not duplicate fetch while loading");
+
+      // Wait for first fetch to resolve
+      await new Promise((r) => setTimeout(r, 80));
+      assert.equal(getFilteredFlights().length, 2);
+
+      stopFlightRefresh();
+      disableFlightTrackingLayer();
+    }
+
+    // 2. Enable at zoom 9, zoom out to 6, then zoom back in to 9 -> restores showAll
+    {
+      fetchCalls = 0;
+      fetchDelayMs = 0;
+      const env = setupMapEnv(9);
+
+      enableFlightTrackingLayer();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(fState.showAll, true);
+      assert.equal(fState.showAllPausedByZoom, false);
+      assert.equal(fetchCalls, 1);
+
+      env.setZoom(6);
+      onFlightMapZoomChange();
+      assert.equal(fState.showAll, false);
+      assert.equal(fState.showAllPausedByZoom, true);
+      assert.equal(shouldPollLiveFlights(), false);
+      assert.equal(getFilteredFlights().length, 0);
+
+      fState.lastFetched = new Date(Date.now() - 30000);
+      env.setZoom(9);
+      onFlightMapZoomChange();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(fState.showAll, true);
+      assert.equal(fState.showAllPausedByZoom, false);
+      assert.equal(shouldPollLiveFlights(), true);
+      assert.equal(fetchCalls, 2);
+      assert.equal(getFilteredFlights().length, 2);
+
+      stopFlightRefresh();
+      disableFlightTrackingLayer();
+    }
+
+    // 3. Explicit toggleFlightShowAll(false) stays off after zoom-out and zoom-in, and polling stays idle
+    {
+      fetchCalls = 0;
+      fetchDelayMs = 0;
+      const env = setupMapEnv(9);
+
+      enableFlightTrackingLayer();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(fState.showAll, true);
+      assert.equal(fetchCalls, 1);
+
+      toggleFlightShowAll(false);
+      assert.equal(fState.showAll, false);
+      assert.equal(fState.showAllPausedByZoom, false);
+      assert.equal(shouldPollLiveFlights(), false);
+
+      env.setZoom(6);
+      onFlightMapZoomChange();
+      assert.equal(fState.showAll, false);
+      assert.equal(fState.showAllPausedByZoom, false);
+
+      env.setZoom(9);
+      onFlightMapZoomChange();
+      assert.equal(fState.showAll, false);
+      assert.equal(fState.showAllPausedByZoom, false);
+      assert.equal(shouldPollLiveFlights(), false);
+      assert.equal(fetchCalls, 1, "no idle fetch when user explicitly turned showAll off");
+
+      stopFlightRefresh();
+      disableFlightTrackingLayer();
+    }
+
+    // 4. Filter activation at wide zoom clears showAllPausedByZoom and prevents automatic showAll restoration
+    {
+      fetchCalls = 0;
+      fetchDelayMs = 0;
+      const env = setupMapEnv(5);
+
+      enableFlightTrackingLayer();
+      assert.equal(fState.showAll, false);
+      assert.equal(fState.showAllPausedByZoom, true);
+
+      setFlightTextFilter("DAL123");
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(fState.showAll, false);
+      assert.equal(fState.showAllPausedByZoom, false);
+      assert.equal(shouldPollLiveFlights(), true);
+      assert.equal(getFilteredFlights().length, 1);
+
+      env.setZoom(9);
+      onFlightMapZoomChange();
+      assert.equal(fState.showAll, false, "active filter at wide zoom must prevent auto-restoring showAll");
+      assert.equal(fState.showAllPausedByZoom, false);
+      assert.equal(getFilteredFlights().length, 1);
+
+      stopFlightRefresh();
+      disableFlightTrackingLayer();
+    }
   } finally {
     stopFlightRefresh();
     disableFlightTrackingLayer();

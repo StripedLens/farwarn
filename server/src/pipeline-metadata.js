@@ -108,7 +108,9 @@ export const FEED_DEFAULTS = Object.freeze({
   }),
   sqlite: Object.freeze({
     journalMode: "WAL",
-    busyTimeoutMs: 5000
+    busyTimeoutMs: 5000,
+    pruneIntervalMs: 300000,
+    pruneBatchSize: 500
   })
 });
 
@@ -253,5 +255,17 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "`Off`, `Low`, `Medium`, `High`, and `Extreme`",
   "mesonet.agron.iastate.edu",
   "ATCF guidance ensemble tracks",
-  "conditionalJsonResponse"
+  "conditionalJsonResponse",
+  "Node DNS lookup is skipped cleanly",
+  "skip Node DNS lookup cleanly",
+  "syntax/literal-host checks",
+  "theamazingaustin/NWS-Mission-Control-Alerts",
+  "view and manage all users' facilities and groups",
+  "regionalerts://auth-callback",
+  "iOS 13+",
+  "fetchCoOpsTides",
+  "tides.minStage",
+  "tides.surgeThresholdFt",
+  "tides.maxRadiusMiles",
+  "feeds.tides.enabled"
 ]);

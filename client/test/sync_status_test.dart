@@ -24,6 +24,7 @@ import 'package:region_alerts_client/screens/map_screen.dart';
 import 'package:region_alerts_client/services/alert_profile_service.dart';
 import 'package:region_alerts_client/services/api_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
+import 'package:region_alerts_client/services/settings_store.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -141,7 +142,8 @@ void main() {
   tearDown(() {
     ApiService.resetAlertsCacheForTesting();
     ApiService.fetchAlertsOverride = null;
-    ApiService.saveMobileAlertProfileOverride = null;
+    ApiService.putJsonOverride = null;
+    SettingsStore.instance.resetForTesting();
     DatabaseService.getFacilitiesOverride = null;
   });
 
@@ -544,17 +546,24 @@ void main() {
       () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
+      ApiService.putJsonOverride = null;
+      SettingsStore.instance.resetForTesting();
       AlertProfileService.instance.profileNotifier.value =
           MobileAlertProfile.defaults();
+    });
+
+    tearDown(() {
+      ApiService.putJsonOverride = null;
+      SettingsStore.instance.resetForTesting();
     });
 
     testWidgets(
         'AlertTiersScreen shows warning snackbar with working Retry when sync fails',
         (tester) async {
       var saveCalls = 0;
-      ApiService.saveMobileAlertProfileOverride = (_) async {
+      ApiService.putJsonOverride = (path, body) async {
         saveCalls++;
-        return saveCalls >= 2;
+        return saveCalls >= 2 ? {'alerts': <String, dynamic>{}} : null;
       };
 
       await tester.pumpWidget(
@@ -591,9 +600,9 @@ void main() {
 
       // Also verify second tier-level mutation (_saveTier) shows warning snackbar on failure
       saveCalls = 0;
-      ApiService.saveMobileAlertProfileOverride = (_) async {
+      ApiService.putJsonOverride = (path, body) async {
         saveCalls++;
-        return false;
+        return null;
       };
       final dndFinder = find.text('Override Silent Mode & Volume').first;
       await tester.ensureVisible(dndFinder);
@@ -610,9 +619,9 @@ void main() {
         'EventRoutingScreen shows warning snackbar with working Retry on reset, category, and override failures',
         (tester) async {
       var saveCalls = 0;
-      ApiService.saveMobileAlertProfileOverride = (_) async {
+      ApiService.putJsonOverride = (path, body) async {
         saveCalls++;
-        return saveCalls >= 2;
+        return saveCalls >= 2 ? {'alerts': <String, dynamic>{}} : null;
       };
 
       await tester.pumpWidget(
@@ -646,9 +655,9 @@ void main() {
 
       // 2. Category default failure
       saveCalls = 0;
-      ApiService.saveMobileAlertProfileOverride = (_) async {
+      ApiService.putJsonOverride = (path, body) async {
         saveCalls++;
-        return false;
+        return null;
       };
 
       await tester.tap(find.text('URGENT').first);

@@ -50,7 +50,7 @@ This section details every external account, credential, and API used by the sys
 | **EPA AirNow AQI** | EPA / AirNow | Free ($0) | **Yes (Free API Key)** | `https://www.airnowapi.org/aq/observation/latLong/current/?format=application/json&API_KEY={KEY}` |
 | **USGS River Gauges** *(Map Only)* | USGS Water Services (NWIS) | Free ($0) | **No** | `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox={W,S,E,N}&parameterCd=00065&siteStatus=active` (On-demand `/api/map/rivers`) |
 | **NOAA Space Weather** | Space Weather Prediction Center | Free ($0) | **No** | `https://services.swpc.noaa.gov/products/alerts.json` |
-| **NOAA CO-OPS Tides** | Center for Operational Oceanographic Products | Free ($0) | **No** | `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` |
+| **NOAA CO-OPS Tides** *(Map Only)* | Center for Operational Oceanographic Products | Free ($0) | **No** | `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` (On-demand `/api/map/tides`) |
 | **FEMA IPAWS-OPEN** | Federal Emergency Management Agency | Free ($0) | **No** | `https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries` |
 
 #### How to Obtain the Free EPA AirNow API Key:
@@ -76,10 +76,10 @@ This section details every external account, credential, and API used by the sys
 
 All operator-configurable outbound targets are protected by [`server/src/security/outbound.js`](../server/src/security/outbound.js) and [`server/src/dispatch/email.js`](../server/src/dispatch/email.js):
 
-* **URL Scheme & Redirects**: `validateOutboundUrlSyntax` / `validateOutboundUrl` enforce `https:` by default (`allowHttp = false`). Dispatchers and feed fetchers (`signal.js`, `email.js`, `ipaws.js`) set `redirect: "error"` on outbound `fetch` calls so HTTP redirects cannot bypass host validation.
+* **URL Scheme & Redirects**: `validateOutboundUrlSyntax` / `validateOutboundUrlPinned` enforce `https:` by default (`allowHttp = false`). Dispatchers and feed fetchers (`signal.js`, `email.js`, `ipaws.js`) set `redirect: "error"` on outbound `fetch` calls so HTTP redirects cannot bypass host validation.
 * **Blocked Hostnames & Non-Public IP Ranges**: `isBlockedHostname` and `isBlockedIp` reject empty hosts, `localhost`, `*.localhost`, and non-public IPv4 (`0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `224.0.0.0/4`, `240.0.0.0/4`) and IPv6 (`::`, `::1`, `::/96`, `::ffff:0:0/96`, `fc00::/7`, `fe80::/10`, `ff00::/8`) literals. `validateOutboundHostSyntax` additionally requires a bare hostname or IP without scheme, port, path, or credentials.
 * **AWS Region Format**: `validateAwsRegion` validates `AWS_REGION` / `channels.email.region` against `/^[a-z]{2}-[a-z]+-\d$/` (e.g., `us-east-1`).
-* **Runtime DNS Validation**: At dispatch/fetch time, `resolveAndValidateHostDns` resolves hostnames in Node.js via `node:dns/promises` (`dns.lookup(..., { all: true, verbatim: true })`) and rejects targets that fail to resolve or resolve to any blocked IP. On non-Node runtimes such as Cloudflare Workers, Node DNS lookup is skipped cleanly and syntax/literal-host checks apply.
+* **Runtime DNS Validation & DNS Pinning**: At dispatch/fetch time, `resolveAndValidateHostDns` enforces fail-closed hostname validation across both runtimes. On Node.js, it resolves hostnames via `node:dns/promises` (`dns.lookup(..., { all: true, verbatim: true })`), rejects targets that fail to resolve or resolve to any blocked IP, and pins the validated IP records into a custom Node.js `lookup` callback via `createPinnedLookup`, `validateOutboundUrlPinned`, and `validateOutboundHostPinned` to prevent DNS rebinding (TOCTOU) between validation and connection. On non-Node runtimes such as Cloudflare Workers, it runs fail-closed DNS-over-HTTPS (`A` and `AAAA`) queries via `resolveHostViaDoh` against `https://cloudflare-dns.com/dns-query` with a `5000ms` timeout, rejecting targets on DoH lookup failure, empty answers, or blocked IPs.
 * **Configuration Save Validation (`POST /api/config`)**: Before persisting updates, `server/src/index.js` syntactically validates `ipaws.feedUrl`, `feeds.ipaws.feedUrl`, `channels.signal.apiUrl`, `channels.email.relayUrl`, `channels.email.host`, and `channels.email.region`, returning HTTP `400` with `{"error": "invalid_config", "message": "..."}` on failure.
 * **Direct SMTP Hardening (`server/src/dispatch/email.js`)**:
   * Strictly parses and validates `MAIL FROM` and `RCPT TO` addresses (`parseAndValidateSmtpAddress`), rejecting ASCII control characters (`0x00`–`0x1F`, `0x7F`), malformed angle brackets, and whitespace.
@@ -172,7 +172,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | Key Name | Value Type | TTL | Purpose |
 | :--- | :--- | :--- | :--- |
 | `SYSTEM_CONFIG` | JSON Object | None (Permanent) | Legacy monolithic config fallback read during lazy migration into the 4 isolated settings slices. |
-| `SYSTEM_FEEDS` | JSON Object | None (Permanent) | Admin-only 12-feed inbound settings (`enabled`, NWS email, write-only API keys, outage threshold, auth policy). |
+| `SYSTEM_FEEDS` | JSON Object | None (Permanent) | Admin-only 11-feed inbound settings (`enabled`, NWS email, write-only API keys, outage threshold, auth policy). |
 | `SYSTEM_DISPATCHERS` | JSON Object | None (Permanent) | Admin-only outbound gateway settings (`push`, `email`, `telegram`, `whatsapp`, `signal`) with write-only credentials. |
 | `GROUPS` | JSON Array | None (Permanent) | Hierarchical group tree (`id`, `name`, `parentId`, `ownerUid`) supporting up to 20 levels. |
 | `FACILITY_REGISTRY` | JSON Array | None (Permanent) | Array of registered facilities with coordinates, `groupId`, and resolved geocode/zone tags (`POST /api/facilities` strips contact fields on write). |
@@ -207,9 +207,9 @@ When the optional `DISPATCH_QUEUE` binding is configured in `server/wrangler.tom
 
 # 3. User Interface & Access Control Specification
 
-The platform implements **Two Primary In-App Roles** (`admin` and `user`) paired with an out-of-band **Infrastructure Sys Admin**:
-* **Infrastructure Sys Admin (Terminal / `.env` / Cloudflare Secrets):** Master cloud credentials (`CF_API_TOKEN`, Firebase private key, SQLite backups, master `ADMIN_API_KEY`). Not exposed over browser sessions.
-* **Operations Admin (`admin`, In-App):** Manages user approvals/disabling, system-wide facility and group tree hierarchies, notification webhooks, physical sensitivity thresholds, and drill testing.
+The platform implements **Two Primary In-App Roles** (`admin` and `user`) paired with an out-of-band **Infrastructure Sys Admin** (`system_admin`):
+* **Infrastructure Sys Admin (`system_admin` via master `ADMIN_API_KEY`, `isSysAdmin: true` — Terminal / `.env` / Cloudflare Secrets):** Master cloud credentials (`CF_API_TOKEN`, Firebase private key, SQLite backups, master `ADMIN_API_KEY`) and exclusive ownership of cross-user facility and group writes and deletes (`POST /api/facilities`, `DELETE /api/facilities`, `DELETE /api/facilities/:id`, `POST /api/groups`, `DELETE /api/groups/:id`). Not exposed over browser sessions.
+* **Operations Admin (`admin`, In-App):** Cross-tenant read visibility over all users' facilities and groups plus self-owned location and group edits (cannot modify or delete other users' facilities or groups, which return HTTP `403` without `isSysAdmin: true`). Manages user approvals/disabling, system configuration, notification webhooks, physical sensitivity thresholds, and drill testing.
 * **User (`user`, In-App):** Read-write tenant-scoped workspace access (managing their own facilities, groups, personal preferences, and registered push devices isolated by `ownerUid`), plus the live command map, active hazard alerts, and storm vector trajectory cone. Legacy `viewer` and `operator` role values are normalized to `user`.
 * **Pending Approval State (Lockout Screen):** Brand-new users who authenticate via verified Firebase OAuth have **zero view access** to facilities, maps, or alerts until an Admin approves them.
 
@@ -245,8 +245,8 @@ The platform implements **Two Primary In-App Roles** (`admin` and `user`) paired
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ 🌐 REGION ALERTS MISSION CONTROL                                            │
-│ [ 🗺️ LIVE COMMAND MAP ]       [ 👥 USERS & GROUPS ]       [ ⚙️ SAFETY OPS ]   │
+│ FARWARN MISSION CONTROL                                                     │
+│ [ Map ]     [ Locations ]     [ Users ]     [ History ]     [ Settings ]    │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -303,42 +303,37 @@ The web interface is a single-page application (SPA) served at `/` (along with `
 * **Interactive Table:** Displays all facilities with columns: `ID`, `Facility Name`, `Assigned Group`, `Latitude`, `Longitude`, `County`, `Zone UGC`.
 * **Add Facility Modal:** Form with coordinate validation and automated County/UGC geocode lookup (if `groupId` is omitted, the server assigns the facility to the user's default group).
 * **Bulk CSV Importer:**
-  * Dropzone accepting `.csv` files with headers: `id,name,groupId,lat,lon,county,countyFips,zoneUgc,marineZoneUgc,address`. (If `groupId` is empty, the facility is assigned to the user's default group; any legacy `contactName`, `contactPhone`, `contact`, or `phone` fields are stripped by `POST /api/facilities`).
-  * Real-time CSV syntax and coordinate validator before saving.
-* **Export CSV:** Downloads current facility inventory.
+  * Dropzone accepting `.csv` files matching the canonical 16-column template header (`web/facility_import_template.csv`): `id,name,groupId,address,city,state,zip,county,lat,lon,wfo,countyFips,zoneUgc,fireZone,radarStation,importedAt` (with UTF-8 BOM stripping, comma/semicolon/tab delimiter auto-detection, and case-insensitive header aliases). If `groupId` is empty, the facility is assigned to the user's default group; any legacy `contactName`, `contactPhone`, `contact`, or `phone` fields are stripped by `POST /api/facilities`.
+  * Interactive `#modal-csv-import-preview` validation workflow before commit, categorizing rows as ready, warning (e.g., `Will Geocode`, `Swapped Lat/Lon`, `Missing State`), or error/skipped (duplicate `id` or missing both valid coordinates and a geocodable address), with one-click error recovery export (`failed_facility_imports_YYYY-MM-DD.csv`) for skipped or failed rows.
+* **Export CSV:** Downloads current facility inventory using the same 16-column schema.
 
 #### Card 4: Unified 4-Screen Settings Architecture
 Settings are partitioned across four focused screens backed by four isolated KV slices (`server/src/settings-store.js`) to eliminate overwrite races on eventually consistent Cloudflare KV and enforce write-only secret redaction. On the web, each screen is split into sub-pages, and feeds and alerts are grouped by hazard; the grouping is display only and never changes what is saved:
 
 * **Screen 1 — My Alerts (`GET/PUT /api/me/alerts`, `USER_ALERTS:<uid>`):**
   * **Monitored Places & Rollup:** Configure per-group silencing (`silencedGroupIds`), shared external groups (`enabledExternalGroupIds`), per-place overrides (`placeOverrides`), and `displayRollup`.
-  * **12-Feed `HAZARD_CATALOG` & Sensitivity Thresholds:** Enable/disable individual scheduled alerting feeds (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `tides`, `ipaws`, `wpc`, `tsunami`, `gdelt`) and tune per-hazard thresholds:
+  * **11-Feed `HAZARD_CATALOG` & Sensitivity Thresholds:** Enable/disable individual scheduled alerting feeds (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `ipaws`, `wpc`, `tsunami`, `gdelt`) and tune per-hazard thresholds:
     * *Earthquakes (USGS GMPE):* Dynamic attenuation toggle, minimum magnitude (default `2.8`), and `earthquakes.maxRadiusMiles` (default `300 mi`; `calculateEarthquakeFeltRadius` enforces a 15-mile floor for $M \ge 3.0$, 5-mile floor for $2.5 \le M < 3.0$, and a **500-mile** hard ceiling cap).
     * *Wildfires (NIFC):* Standard proximity buffer (range `1.0`–`25.0 mi`, default `5.0 mi`, minimum `1.0 mi` floor) and high-risk Red Flag / Fire Weather escalation buffer (default `15.0 mi`).
-    * *Tropical Cyclones (NHC), SPC/WPC Outlooks, AirNow AQI, Coastal Tides, Space Weather, IPAWS, Tsunami, and GDELT:* Feed-specific thresholds, risk levels, and proximity buffers.
+    * *Tropical Cyclones (NHC), SPC/WPC Outlooks, AirNow AQI, Space Weather, IPAWS, Tsunami, and GDELT:* Feed-specific thresholds, risk levels, and proximity buffers.
   * **v2 Urgency Levels:** Assign every hazard type or preset to one of five urgency levels: `critical`, `urgent`, `standard`, `subtle`, or `off` (with bi-directional sync between `mobileAlertProfile.eventOverrides` and `disabledAlertTypes`).
   * **Quiet Hours & Snooze:** Configure `quietHours` (`enabled`, `startTime`, `endTime`, and `quietHours.bypassLevels`, default `["critical"]`) and temporary `snooze` (`untilIso`, `criticalBypass`).
   * **All-Clear Controls:** Configure `allClear` in either `uniform` mode (`defaultLevel`, default `"subtle"`) or `per_level` mode (`perLevel` overrides for `critical`, `urgent`, `standard`, and `subtle`) to deliver `"ALL-CLEAR"` / `"CANCELLED EARLY"` notices when hazards end.
-  * **Dry-Run Check (`POST /api/me/alerts/check`):** Evaluate current alert rules, urgency levels, quiet hours, and snooze state against a test scenario without dispatching live notifications.
-* **Screen 2 — My Contacts (`GET/PUT /api/me/contacts`, `POST /api/me/contacts/:method/test`, `USER_CONTACTS:<uid>`):**
-  * **Always-On Connected App (FCM):** Displays registered mobile/web push devices (`devices`) and OS notification health flags (server-managed; tokens are never blindly overwritten by contact saves).
+  * **Dry-Run API Capability (`POST /api/me/alerts/check`):** Backend API endpoint for evaluating alert rules, urgency levels, quiet hours, and snooze state against a test payload without dispatching live notifications (programmatic API only; no dedicated dry-run form is rendered in the web Settings UI).
+* **Screen 2 — Dispatch (`GET/PUT /api/me/contacts`, `POST /api/me/contacts/:method/test`, `USER_CONTACTS:<uid>`):**
+  * **Always-On Connected App (FCM):** Displays registered mobile/desktop devices (`devices`) linked via the Flutter app and OS notification health flags (server-managed; tokens are never blindly overwritten by contact saves).
   * **Personal Outbound Destinations:** Configure personal destinations (`email`, `telegram`, `whatsapp`, `signal`), select per-channel urgency-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`), and send per-channel verification tests.
-* **Screen 3 — System Feeds (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `SYSTEM_FEEDS`):**
-  * Toggle any of the **12 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, `feedStaleThresholdMinutes` (default `20`), and authentication/registration policy (`auth.policy`, `auth.allowedDomains`).
+* **Screen 3 — Feed Endpoints (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `SYSTEM_FEEDS`):**
+  * Toggle any of the **11 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
   * **Write-Only Secret Redaction:** The EPA AirNow API key is write-only; `GET` responses never return raw keys and instead return `{ configured: boolean, source: "env" | "saved" | null }`.
-* **Screen 4 — System Dispatchers (Admin, `GET/PUT /api/admin/dispatchers`, `POST /api/admin/dispatchers/:channel/test`, `SYSTEM_DISPATCHERS`):**
+* **Screen 4 — Dispatchers (Admin, `GET/PUT /api/admin/dispatchers`, `POST /api/admin/dispatchers/:channel/test`, `SYSTEM_DISPATCHERS`):**
   * Configure global outbound providers: Always-On FCM v1 push relay (`push`), Email (`ses`, `smtp`, `resend`, `sendgrid`, `postmark`), Telegram, WhatsApp Cloud API, and Signal REST Gateway.
   * **Write-Only Secret Redaction:** Raw API keys, bot tokens, Firebase service accounts, AWS secret keys, and SMTP passwords are never returned on `GET`; each secret field is redacted to `{ configured: boolean, source: "env" | "saved" | null }`.
 
-#### Card 5: Live Drill & Test Dispatcher
-* Select Facility: Dropdown (or *"All Facilities"*).
-* Select Test Scenario:
-  * `Tornado Warning Drill`
-  * `Hurricane 5-Day Cone Notice`
-  * `Wildfire Proximity Alert`
-  * `All Clear Notice`
-* Channels: Checkboxes `[✔] WhatsApp [✔] Telegram [✔] Signal [✔] Push`.
-* Button: `⚡ Dispatch Test Alert Now` (executes `/api/admin/drill`).
+#### Card 5: Simulated Alert Drills (`Settings > Dispatchers`)
+* Rendered at the bottom of **Settings > Dispatchers** (`web/src/admin/settings_dispatchers.js`).
+* Single **`Launch Drill`** button invokes `triggerEmergencyDrill()` (`web/src/admin/settings.js`), prompting an in-app confirmation dialog (`Dispatch Emergency Drill`) before posting a fixed `custom` scenario payload (`⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness`) to `POST /api/admin/drill` across all enabled notification channels.
+* Custom drill payloads and scenario overrides are available programmatically via `POST /api/admin/drill` or the `trigger_emergency_drill` MCP tool (see [AI Agent & MCP Integration Guide](AI_AGENT_API_GUIDE.md)).
 
 ---
 
@@ -351,33 +346,18 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 * **Collapsible Layer Dock, Mobile Bottom-Sheet & Filter Flyouts (`web/src/map/map.js`):**
   * **Desktop:** Collapsible panel dock and compact **split-action icon rail** (`setLayerDockMode`, persisted in `localStorage`).
   * **Mobile:** Collapsible bottom-sheet dock (`#mobile-layer-sheet`, launched via `#btn-mobile-layer-launcher` and `toggleMobileLayerSheet`) paired with a mobile map/alerts view switcher.
-  * **Dock Filter Flyouts:** Dedicated `.dock-flyout-popover` controls for basemaps (`flyout-basemap`), master alert/event filters (`flyout-alert-filters` with direct provider jumps via `openAlertFiltersForProvider`), animated Doppler radar (`flyout-radar`), tropical tracks & spaghetti models (`flyout-tropical`), facility display & spotlight mask (`flyout-facilities`), coastal tides (`flyout-tides`), satellite thermal hotspots (`flyout-thermalHotspots`), USGS earthquakes (`flyout-earthquakes`), and historical past tornado warnings (`flyout-pastTornadoes`), alongside live ADS-B flight tracking (`web/src/radar/flights.js`).
+  * **Dock Filter Flyouts:** Dedicated `.dock-flyout-popover` controls for master alert/event filters (`flyout-alert-filters` with direct provider jumps via `openAlertFiltersForProvider`), animated Doppler radar (`flyout-radar`), tropical tracks & spaghetti models (`flyout-tropical`), facility display & spotlight mask (`flyout-facilities`), river height gauges (`flyout-rivers`), coastal tides (`flyout-tides`), satellite thermal hotspots (`flyout-thermalHotspots`), USGS earthquakes (`flyout-earthquakes`), and historical past tornado warnings (`flyout-pastTornadoes`), alongside live ADS-B flight tracking (`web/src/radar/flights.js`).
 * **Facility Pin Interactivity & Clustering (`web/src/map/facilities.js`):**
   * 🟢 **Green Pin:** Normal conditions (or amber ⚠️ *Unverified* when upstream feeds are degraded).
   * 🔴 **Pulsing Red / Orange / Yellow Pin:** Facility is inside an active hazard zone (`Extreme` / `Severe` / `Moderate`). Clicking a pin or cluster opens a detail popup displaying active warnings, expiration times, and assigned contact details.
   * Nearby pins at zoom levels `< 13` aggregate automatically via shipped `O(F)` pixel-space spatial hash grid clustering (`clusterFacilityItems`) with signature-based incremental Leaflet layer diffing (`facilityMarkerRegistry`).
 
-#### Section 2: Interactive Hurricane Vector Trajectory Diagram
-* Interactive SVG radar diagram showing:
-  1. South Carolina Facility Cluster location.
-  2. Active Atlantic Storm marker.
-  3. Colored Approach Corridor Cones (from `calculateStormApproachTrajectory` in `server/src/engine/physics.js`; note `server/src/feeds/nhc.js` currently uses a flat 500-mile proximity radius rather than calling this helper):
-     * 🟢 **Green Corridor ($>50^\circ$):** Diverging / recurving safely.
-     * 🟡 **Yellow Corridor ($26^\circ - 50^\circ$):** Angled threat corridor.
-     * 🔴 **Red Corridor ($\le 25^\circ$):** Direct approach corridor.
-  4. Animated arrow showing current storm heading.
-  5. Distance & Trend Badge: `Distance: 1,850 mi | Trend: Closing -320 mi/day`.
+#### Section 2: Active Hazards Feed & Facility Threat Grid
+* Filterable sidebar and responsive card-table views showing active alerts grouped by facility scope (**All Threats**, **Inland**, **Marine & Tropical**), search query, severity chips (**All**, **Critical**, **Urgent**, **Standard**, **Notice**), tracked facility dropdown, and collapsible **Recent All-Clear Resolutions**, updated via payload fingerprinting (`computeAlertsFingerprint`) and keyed DOM reconciliation (`reconcileSidebarNodes` in `web/src/alerts/alerts.js`) to preserve scroll position and avoid full redraws during polling.
+* Split-action **Copy SitRep** and Administrator-gated **Email SitRep** controls for regional managers to share updates.
+* *For end-user workflows, see the [Web Command Center User Guide](WEB_USER_GUIDE.md). For complete frontend module contracts, shared `core/` primitives, `auth/interceptor.js`, and Node-native tests, see the [Frontend Architecture Guide](FRONTEND_ARCHITECTURE.md).*
 
-#### Section 3: Active Hazards Feed & Facility Threat Grid
-* Filterable sidebar and responsive card-table views showing active alerts grouped by facility scope, updated via payload fingerprinting (`computeAlertsFingerprint`) and keyed DOM reconciliation (`reconcileSidebarNodes` in `web/src/alerts/alerts.js`) to preserve scroll position and avoid full redraws during polling.
-* Copy-to-clipboard and email SitRep controls for regional managers to share updates.
-* *For complete frontend module contracts, shared `core/` primitives, `auth/interceptor.js`, and Node-native tests, see the [Frontend Architecture Guide](FRONTEND_ARCHITECTURE.md).*
-
-#### Section 4: Personal Push Notification Subscription
-* One-tap button: `🔔 Enable Push Alerts on This Device`.
-* Prompts browser for W3C Web Push permission and saves token to KV.
-
-#### Section 5: Native Client Offline Pre-Caching & Zero-Network Rehydration (Flutter)
+#### Section 3: Native Client Offline Pre-Caching & Zero-Network Rehydration (Flutter)
 * **Local Offline Database (Native Flutter SQLite):**
   * Automatically synchronizes via `GET /api/sync/catalog` (facilities and 20-level group tree).
   * Consumes under 60 KB of local storage.
@@ -391,11 +371,11 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 
 ### 4.1 Parallel Interval-Gated Ingestion Orchestration
 
-The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`](../server/src/index.js)) loads configuration, facilities, groups, user registry, `HAZARD_TELEMETRY`, and `HAZARD_DISPATCH_STATE` in parallel, computes the union ingestion configuration across approved users (`computeUnionIngestionConfig`), and executes all **12 active scheduled alert feeds** concurrently via `Promise.allSettled`:
+The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`](../server/src/index.js)) loads configuration, facilities, groups, user registry, `HAZARD_TELEMETRY`, and `HAZARD_DISPATCH_STATE` in parallel, computes the union ingestion configuration across approved users (`computeUnionIngestionConfig`), and executes all **11 active scheduled alert feeds** concurrently via `Promise.allSettled`:
 
 * **Enable & Interval Gating (`isFeedEnabled`, `isFeedDue`, `runFeedIfDue`):** Each feed checks `config.feeds[key].enabled !== false` and compares `Date.now() - initialFeedState[key].lastSuccessTime` against `(intervalMins * 60 * 1000) - 30000` (a 30-second jitter margin). Feeds with `intervalMinutes <= 5` (`nws`, `usgs`, `ipaws`) or invocations with `event?.forcePoll` run every cycle; skipped feeds return `{ skippedInterval: true }` or `{ skippedDisabled: true }`.
 * **Stale Alert Retention (`retainUnexpiredForFeed`):** When a scheduled feed is skipped by interval or temporarily unreachable, unexpired alerts from `HAZARD_TELEMETRY` are retained (and tagged `feedStale: true` on upstream failure) so coverage never flickers.
-* **Map-Only Exclusion:** On-demand map-only layers (`rivers`, `ndbc`, `iem`, `thermalHotspots`) and live ADS-B aircraft queries (`flights`) are **never** polled inside `scheduled()`.
+* **Map-Only Exclusion:** On-demand map-only layers (`rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots` — 5 map-only layers) and live ADS-B aircraft queries (`flights`) are **never** polled inside `scheduled()`.
 
 ```javascript
 // Simplified summary of server/src/index.js scheduled(event, env, ctx)
@@ -415,7 +395,7 @@ const runFeedIfDue = (key, fn) => {
   return fn();
 };
 
-const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, tideRes, ipawsRes, wpcRes, tsunamiRes, gdeltRes] =
+const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes, gdeltRes] =
   await Promise.allSettled([
     runFeedIfDue("nws", () => fetchNwsActiveAlerts(env, config, facilities)),
     runFeedIfDue("usgs", () => fetchUsgsEarthquakes(config, facilities)),
@@ -424,7 +404,6 @@ const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, tideRes, ipaw
     runFeedIfDue("spc", () => fetchSpcOutlooks(config, facilities)),
     runFeedIfDue("airnow", () => fetchAirNowAqi(env, config, facilities)),
     runFeedIfDue("space", () => fetchSpaceWeather(config)),
-    runFeedIfDue("tides", () => fetchCoOpsTides(config, facilities)),
     runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
     runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
     runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities)),
@@ -441,7 +420,7 @@ Regardless of whether an alert originates from CAP XML, GeoJSON REST, or proprie
 ```typescript
 interface NormalizedHazardAlert {
   id: string;                     // Deterministic unique identifier: `${feed}:${externalId}`
-  source: string;                 // Source feed tag: 'nws' | 'usgs' | 'nhc' | 'nifc' | 'spc' | 'airnow' | 'space' | 'tides' | 'ipaws' | 'wpc' | 'tsunami' | 'gdelt'
+  source: string;                 // Source feed tag: 'nws' | 'usgs' | 'nhc' | 'nifc' | 'spc' | 'airnow' | 'space' | 'ipaws' | 'wpc' | 'tsunami' | 'gdelt'
   event: string;                  // Canonical alert event name (e.g. 'Tornado Warning', 'M 5.8 Earthquake')
   severity: string;               // Normalized severity: 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown'
   headline?: string;              // High-level operational summary (1–2 sentences)
@@ -889,29 +868,19 @@ interface NormalizedHazardAlert {
 
 ---
 
-#### Feed 9: NOAA CO-OPS Tides & Coastal Currents (Tide Watch)
-* **Ingestion Source:** `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` (station discovery via `mdapi/prod/webapi/stations.json?type=waterlevels`, up to 8 nearest stations within `20` miles)
-* **Format:** REST JSON
-* **Frequency:** Evaluated every 15 minutes
-* **Inundation Thresholds:** Queries `datum=MLLW` (English feet) and compares water level against `station.floodLevelFt || config.tides.surgeThresholdFt || 6.5`. Because all core and dynamic stations define a truthy `floodLevelFt`, `config.tides.surgeThresholdFt` acts only as a fallback when a station omits `floodLevelFt`. Stages trigger at `minor` ($\ge 0\text{ ft}$ above threshold), `moderate` ($\ge 1.0\text{ ft}$), and `major` ($\ge 2.0\text{ ft}$).
-
-##### Supported Coastal Inundation Categories:
-1. `Astronomical King Tide` — Highest seasonal astronomical tide without atmospheric storm surge.
-2. `Minor Coastal Inundation` — Water level $\ge 1.0\text{ ft}$ above MHHW (flooding of coastal roadways and parking lots).
-3. `Moderate Coastal Inundation` — Water level $\ge 2.0\text{ ft}$ above MHHW (widespread coastal road closures and low-lying structural ingress).
-4. `Major Coastal Inundation / Storm Surge` — Water level $\ge 3.0\text{ ft}$ above MHHW (severe coastal destruction, seawall breaches, mandatory evacuations).
-5. `Tsunami / Harbor Seiche Anomaly` — Abrupt water displacement exceeding $1.0\text{ ft}$ in under 15 minutes.
+#### Feed 9: NOAA CO-OPS Coastal Tides (Map-Only On-Demand Layer)
+* **Ingestion Source:** `GET /api/map/tides?bbox=w,s,e,n` → `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` (24h-cached station discovery via `mdapi/prod/webapi/stations.json?type=waterlevels`, up to `24` stations per viewport)
+* **Format:** REST JSON → GeoJSON `FeatureCollection` (`mapOnly: true`)
+* **Execution Mode:** On-demand viewport query only (5-minute per-station in-memory cache; **never polled by cron and never dispatches alerts**).
+* **Datum & Units:** Queries `product=water_level`, `datum=MLLW`, `units=english` (feet).
 
 ##### NOAA CO-OPS Attached Data Fields:
 * `stationId` — 7-digit NOAA station number (e.g. `"8665530"` Charleston Harbor, SC).
 * `stationName` — Coastal harbor / pier name.
 * `latitude` / `longitude` — Sensor geographic location.
-* `datum` — Vertical reference datum (`"MHHW"`, `"NAVD88"`, `"MLLW"`).
+* `datum` — Vertical reference datum (`"MLLW"`).
 * `timestamp` — UTC observation timestamp.
-* `waterLevel` — Measured real-time water elevation in feet.
-* `predictedTide` — Astronomically calculated harmonic tide elevation in feet.
-* `surgeResidual` — Meteorological storm surge anomaly: $\text{waterLevel} - \text{predictedTide}$.
-* `inundationStatus` — Severity classification: `"Nominal"`, `"Minor"`, `"Moderate"`, or `"Major"`.
+* `waterLevelFt` — Measured real-time water elevation in feet (MLLW).
 
 ---
 
@@ -1335,24 +1304,37 @@ Planned for release v2.2 to provide hands-off offsite disaster recovery for sing
 ### 5.5 Facility CSV Import / Export Specifications & Multi-Territory Geocoding Guide
 
 #### 1. Standard CSV File Header Specification
-The Bulk CSV Importer accepts `.csv` files using standard UTF-8 formatting and comma delimiters. The header row MUST match the following schema:
+The Bulk CSV Importer, template download (`web/facility_import_template.csv`), and CSV inventory export use the following canonical 16-column schema:
 
 ```csv
-id,name,groupId,lat,lon,county,countyFips,zoneUgc,marineZoneUgc,address
+id,name,groupId,address,city,state,zip,county,lat,lon,wfo,countyFips,zoneUgc,fireZone,radarStation,importedAt
 ```
 
-| Field Name | Required? | Example | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | **Yes** | `FAC-101` | Unique alphanumeric facility identifier. Primary key. |
-| `name` | **Yes** | `Greenville Assembly Plant` | Descriptive facility name. |
-| `groupId` | Optional | `grp_upstate_01` | Assigned parent group ID. If blank, the server assigns the facility to the user's default group. |
-| `lat` | **Yes** | `34.8526` | Decimal latitude (WGS 84, $-90.0^\circ$ to $+90.0^\circ$). |
-| `lon` | **Yes** | `-82.3940` | Decimal longitude (WGS 84, $-180.0^\circ$ to $+180.0^\circ$). |
-| `county` | Optional | `Greenville` | County or municipality name. |
-| `countyFips`| Optional | `45045` | 5-digit US County FIPS code (used for county-level NWS and FEMA alerts). |
-| `zoneUgc` | Optional | `SCZ006` | NWS Public Forecast Zone code. |
-| `marineZoneUgc`| Optional | `AMZ352` | NWS Coastal / Marine Zone code for waterfront and offshore facilities. |
-| `address` | Optional | `100 Technology Dr, Greenville, SC` | Physical street address. |
+| Field Name | Required? | Aliases | Example | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | Optional *(auto-generated)* | — | `FAC-001` | Unique alphanumeric facility identifier. When blank, sequential IDs (`FAC-001`, `FAC-002`, ...) are auto-generated. Duplicate `id` values are flagged as errors and skipped. |
+| `name` | Optional *(fallback)* | — | `North Operations Center` | Descriptive facility name. When blank, falls back to `address`, then `<city> Facility`, then the resolved `id`. |
+| `groupId` | Optional | `group` | `Region 01 - North Operations` | Assigned parent group ID or name. If blank, the facility is assigned to the user's default group. |
+| `address` | Conditional | `street` | `100 Sample Industrial Pkwy` | Physical street address. Required (or `city` + `state`) when valid `lat`/`lon` coordinates are omitted. |
+| `city` | Optional | — | `Springfield` | City or municipality name. Used with `state` for geocoding if `address` and coordinates are omitted, and for `name` fallback. |
+| `state` | Optional | — | `SC` | 2-letter US state or territory code (normalized automatically; omitting `state` emits a `Missing State` warning). |
+| `zip` | Optional | `zipcode`, `postal` | `29000` | Postal / ZIP code. |
+| `county` | Optional | — | `Sample County` | County or municipality name. If a county code is provided here, it is mapped to `countyFips` and resolved to the county name. |
+| `lat` | Conditional | `latitude` | `34.10` | Decimal latitude (WGS 84, $-90.0^\circ$ to $+90.0^\circ$). Required unless a geocodable `address` or `city` + `state` is provided. |
+| `lon` | Conditional | `longitude` | `-79.80` | Decimal longitude (WGS 84, $-180.0^\circ$ to $+180.0^\circ$). Required unless a geocodable `address` or `city` + `state` is provided. |
+| `wfo` | Optional | — | `CAE` | 3-character NWS Weather Forecast Office (WFO) identifier. |
+| `countyFips` | Optional | `fips` | `SCC041` | NWS UGC county code (e.g., `SCC041`, `SCC079`, `SCC019`) used for county-level NWS and FEMA alerts. |
+| `zoneUgc` | Optional | `zone` | `SCZ039` | NWS Public Forecast Zone UGC code. |
+| `fireZone` | Optional | — | `SCZ039` | NWS Fire Weather Zone UGC code. |
+| `radarStation` | Optional | `radar` | `KCAE` | Nearest NEXRAD WSR-88D radar station identifier. |
+| `importedAt` | Optional | — | `2026-10-08T16:00:00.000Z` | ISO-8601 UTC import timestamp. Defaults to the current timestamp when blank. |
+
+**Parser Normalization, Preview & Error Recovery (`web/src/admin/facilities.js`):**
+* **Encoding & Delimiters:** Leading UTF-8 BOM (`\uFEFF`) bytes are stripped automatically, and the parser auto-detects tab (`\t`), semicolon (`;`), or comma (`,`) delimiters from the header row.
+* **Flexible Column Matching:** Headers are matched case-insensitively in any column order, supporting aliases (`street`, `zipcode`/`postal`, `latitude`/`longitude`, `group`, `fips`, `zone`, `radar`).
+* **Auto-ID & Name Fallbacks:** Blank `id` cells are assigned sequential `FAC-001`-style IDs (skipping already-seen IDs), and blank `name` cells fall back to `address`, `<city> Facility`, or the assigned `id`.
+* **Address Geocoding & Swapped Coordinate Repair:** Rows lacking valid coordinates but containing `address` or `city` + `state` are marked `Will Geocode` and resolved during commit. Swapped US lat/lon pairs (latitude in `[-180, -60]` and longitude in `[15, 75]`) are automatically repaired and surfaced with a `Swapped Lat/Lon` warning.
+* **Interactive Preview & Skipped-Row Export:** Every upload opens `#modal-csv-import-preview` for operator review before saving. Rows missing both valid coordinates and a geocodable address (`address` or `city` + `state`), or containing duplicate `id` values, are flagged as errors and skipped. Operators can download all skipped or failed rows as `failed_facility_imports_YYYY-MM-DD.csv` (which appends a `failureReason` column) for correction and re-import.
 
 *(Note: For privacy hygiene, `POST /api/facilities` strips `contactName`, `contactPhone`, `contact`, and `phone` fields if present in uploaded payloads.)*
 
@@ -1452,7 +1434,7 @@ Current Cloudflare Workers deployments use **KV-Only** (`HAZARD_KV`), while Dock
 *(Note: A speculative "Hybrid KV + D1" architecture was formally evaluated and rejected: adding KV caching in front of D1 adds cache invalidation bugs and dual-resource provisioning with zero perceptible benefit, since D1's 15ms latency and 5M free read rows already exceed all performance and quota requirements).*
 
 #### Automated Cloudflare R2 Disaster Recovery Backups (Planned / Unbuilt)
-* **Planned Mechanism:** Opt-in toggle in System Settings (`"Automated Nightly Cloudflare R2 Offsite Backup"`) — not yet built.
+* **Planned Mechanism:** Opt-in toggle in Settings (`"Automated Nightly Cloudflare R2 Offsite Backup"`) — not yet built.
 * **Planned Execution:** Background scheduler would generate an encrypted AES-256-GCM snapshot archive (`facilities`, `groups`, `config`, and operational telemetry) and write it directly to an R2 bucket (`region-alerts-backups`).
 * **Free Tier Utilization:** R2 provides **10 GB storage**, **1,000,000 free write operations/month**, and **$0 egress fees**, enabling completely free offsite disaster recovery once implemented.
 

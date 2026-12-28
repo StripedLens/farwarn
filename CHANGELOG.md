@@ -7,7 +7,14 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 in `server/tests/` and 28 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 45 Node.js test suites (14 in `server/tests/` and 31 in `web/tests/`), and 20 Flutter test files.
+
+### Changed
+- Merged 55 maintenance pull requests (#54-#82, #84-#109): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
+- Node.js 26 is now the project's version (`.node-version`).
+
+### Added
+- Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.
 
 ## [v2.126] - 2026-12-27
 
@@ -23,7 +30,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs
 - Added per-`kid` JWKS `CryptoKey` caching in `server/src/auth/jwt.js` with unit coverage in `server/tests/jwt.test.js`.
 - Added `docs/FRONTEND_ARCHITECTURE.md`, `web/README.md`, and `esbuild` generated-file warning banners for `web/app.js` and `server/src/ui.js`.
 - Added `scripts/env-utils.mjs` shared `.env` parsing helper and shared timezone clock / `HH:mm` parsing helpers in `server/src/engine/time.js`.
-- Added cross-platform design token codegen (`scripts/generate-tokens.mjs`), Biome/Husky/secret scanning (`scripts/scan-secrets.mjs`), non-mutating UI sync check (`npm run check:ui`), notification delivery history, extracted alert lifecycle evaluator (`server/tests/lifecycle.test.js`), CSS, outbound-fetch, and workflow timeout audits (`scripts/audit-css.mjs`, `scripts/audit-outbound-fetch.mjs`, `scripts/audit-workflow-timeouts.mjs`), and expanded test coverage to 42 Node.js test suites (14 in `server/tests/` and 28 in `web/tests/`) discovered via `scripts/run-tests.mjs` plus 19 Flutter test files in `client/test/`.
+- Added cross-platform design token codegen (`scripts/generate-tokens.mjs`), Biome/Husky/secret scanning (`scripts/scan-secrets.mjs`), non-mutating UI sync check (`npm run check:ui`), notification delivery history, extracted alert lifecycle evaluator (`server/tests/lifecycle.test.js`), CSS, outbound-fetch, and workflow timeout audits (`scripts/audit-css.mjs`, `scripts/audit-outbound-fetch.mjs`, `scripts/audit-workflow-timeouts.mjs`), and expanded test coverage to 45 Node.js test suites (14 in `server/tests/` and 31 in `web/tests/`) discovered via `scripts/run-tests.mjs` plus 19 Flutter test files in `client/test/`.
 - Added automated doc-sync guards in `server/tests/doc-sync.test.js` verifying `README.md` script/utility coverage, `package.json` vs. `scripts/verify.mjs` test-runner parity, `DOC_SYNC:AUTH_POLICY` tables, `client/README.md` Android release signing and `client/lib/` layout accuracy, same-file `#anchor` targets, `web/src/` module counts, `server/tests/` listings, Mermaid node references, inventory counts, legacy 5-tier wording bans, and stale MCP version rejection.
 - Added root `CHANGELOG.md`, standalone script guides, Flutter testing instructions, and a 5-file component versioning policy.
 - Added unified Node/Flutter CI (`.github/workflows/ci.yml`), concurrency groups, Gradle caching, signing-secret preflight checks, and `keytool` keystore validation to `.github/workflows/release-android-apk.yml`.
@@ -40,7 +47,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs
 - Deferred Flutter push initialization post-frame and parallelized local startup (`client/lib/`).
 - Removed dead `window.*` bridges, uncalled exports, dead alert card code, and redundant countdown timers, with audit guardrails in `scripts/audit-handlers.mjs`.
 - Gated `.github/workflows/release-android-apk.yml` on SemVer tags (`v*.*.*`) matching `client/pubspec.yaml`, added `workflow_dispatch` `draft` (default `true`) and `prerelease` (default `false`) inputs, and added `scripts/check-client-version.mjs` (`npm run check:client-version`) to `scripts/verify.mjs`.
-- Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 server, 28 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
+- Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 22 `scripts/*.mjs` utilities, 45 Node.js test suites (14 server, 29 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
 
 ### Fixed
 - FEMA, email and Signal requests failed on Cloudflare because its runtime rejects `redirect: "error"`. Redirects are now refused in `server/src/http.js`, without contacting the redirect target.

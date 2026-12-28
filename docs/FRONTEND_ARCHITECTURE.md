@@ -1,7 +1,7 @@
 # Web Frontend Architecture Guide
 
 > **Audience:** Contributors working on the Region Alerts Mission Control Web Command Center (`web/`).  
-> **Golden Rule:** Author all client JavaScript in [`web/src/`](../web/src/) and rebuild with `npm run build:ui`. **Never edit generated [`web/app.js`](../web/app.js), [`web/assets/`](../web/assets/), or [`server/src/ui.js`](../server/src/ui.js) directly.**
+> **Golden Rule:** Author all client JavaScript in [`web/src/`](../web/src/) and design tokens in [`shared/design-tokens.json`](../shared/design-tokens.json), then rebuild with `npm run build:ui`. **Never hand-edit generated [`web/app.js`](../web/app.js), [`web/assets/`](../web/assets/), [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart), [`server/src/ui.js`](../server/src/ui.js), [`server/src/ui-fonts.js`](../server/src/ui-fonts.js), or the generated design-token block in [`web/style.css`](../web/style.css).**
 
 ---
 
@@ -10,19 +10,27 @@
 The Web Command Center has zero runtime framework dependencies: it is written as native ES modules under `web/src/`, compiled by **esbuild** with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`), and inlined into the backend so both Cloudflare Workers and the standalone Node.js server serve the UI and its 13 lazy JavaScript chunks with zero external asset hops.
 
 ```text
+shared/design-tokens.json
+        │
+        ▼  scripts/generate-tokens.mjs  (invoked by scripts/sync-ui.mjs: regenerates
+        │                                CSS custom-property token block in web/style.css
+        │                                and Dart constants in client/lib/design_tokens.g.dart)
 web/src/main.js (+ 40 ES modules)
         │
         ▼  scripts/build-ui.mjs  (esbuild: format: "esm", splitting: true,
-        │                         chunkNames: "assets/[name]-[hash]", ES2022,
+        │                         chunkNames: "assets/[name]-[hash]", target: ["es2022"],
         │                         minify: true, banner.js; sourcemaps opt-in via
         │                         DEBUG_SOURCEMAPS=1|true|yes, deletes stale
         │                         web/app.js.map & web/assets/*.js.map when disabled)
    web/app.js  +  13 lazy chunks in web/assets/*.js
         │
-        ▼  scripts/sync-ui.mjs   (minifies web/style.css via esbuild.transform; inlines
-        │                         web/index.html, minified CSS, web/app.js,
+        ▼  scripts/sync-ui.mjs   (runs generate-tokens.mjs; runs build-ui.mjs; minifies
+        │                         web/index.html via minifyHtml() and web/style.css via
+        │                         esbuild.transform; syncs docs/pipeline_explorer.html ->
+        │                         web/pipeline_explorer.html; inlines HTML, CSS, web/app.js,
         │                         13 web/assets/*.js chunks into UI_JS_CHUNKS, and
-        │                         docs/pipeline_explorer.html + computes SHA-256 ETags)
+        │                         docs/pipeline_explorer.html + computes SHA-256 ETags;
+        │                         also syncs web/fonts/*.woff2 -> server/src/ui-fonts.js)
  server/src/ui.js  (9 exports: HTML_PAGE, CSS_PAGE, JS_PAGE, UI_JS_CHUNKS,
                     PIPELINE_EXPLORER_PAGE, HTML_PAGE_ETAG, CSS_PAGE_ETAG,
                     JS_PAGE_ETAG, PIPELINE_EXPLORER_PAGE_ETAG)
@@ -32,16 +40,17 @@ web/src/main.js (+ 40 ES modules)
 
 | Command | Script | What It Does |
 | :--- | :--- | :--- |
-| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 13 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, `web/style.css`, `web/app.js`, the 13 `web/assets/` chunks, and [`docs/pipeline_explorer.html`](pipeline_explorer.html) (served at `/pipeline`) into [`server/src/ui.js`](../server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`). |
-| `npm test` | `node --test ...` | Runs all 42 Node.js test suites: 14 server/doc-sync/audit-script suites in `server/tests/` and all 28 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
-| `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Atomic check: `sync-ui.mjs` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → `node --test` suite → optional local `graft/` graph rebuild on demand (gitignored, not checked into git). |
+| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) to regenerate the design-token block in [`web/style.css`](../web/style.css) and [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart) from [`shared/design-tokens.json`](../shared/design-tokens.json); runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`, `target: ["es2022"]`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 13 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/index.html` via `minifyHtml()` (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` blocks verbatim), minifies `web/style.css` via `esbuild.transform`, copies [`docs/pipeline_explorer.html`](pipeline_explorer.html) to [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), computes SHA-256 strong ETags, writes [`server/src/ui.js`](../server/src/ui.js) with 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`), and inlines `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js). |
+| `npm run check:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) `--check` | Non-mutating parity check verifying that `web/style.css` tokens, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js` are all in sync without modifying disk files. |
+| `npm test` | [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) | Runs all 45 Node.js test suites: 14 server/doc-sync/audit-script suites in `server/tests/` and all 31 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
+| `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Non-mutating verification pipeline: Biome strict lint & format checks (`runBiomeChecks`) → non-mutating `scripts/sync-ui.mjs --check` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-css.mjs` → [`audit-outbound-fetch.mjs`](../scripts/audit-outbound-fetch.mjs) → [`audit-workflow-timeouts.mjs`](../scripts/audit-workflow-timeouts.mjs) → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → [`check-client-version.mjs`](../scripts/check-client-version.mjs) → repository hygiene & secret scan (`runHygieneAudit`) → GitHub ruleset template validation (`validateRulesetTemplates`) → [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) (all 42 Node.js test suites) → optional local `graft/` graph rebuild on demand when `graft` CLI is installed (gitignored, not checked into git). |
 | `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
 
-> **Generated-file guards:** Both [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) (`banner.js` on `web/app.js` and `web/assets/*.js`) and [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) (header on `server/src/ui.js`) emit plain JavaScript do-not-edit warning banners so sourcemaps and JSON-stringified inlining remain valid. Whenever you edit files in `web/` or `docs/pipeline_explorer.html`, run `npm run build:ui` and commit the regenerated `web/app.js`, `web/assets/`, and `server/src/ui.js` alongside your source changes.
+> **Generated-file guards:** Both [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) (`banner.js` on `web/app.js` and `web/assets/*.js`) and [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) (header on `server/src/ui.js` and `server/src/ui-fonts.js`) emit plain JavaScript do-not-edit warning banners so sourcemaps and JSON-stringified inlining remain valid. Likewise, [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) delimits the generated CSS custom-property block in [`web/style.css`](../web/style.css) with `/* BEGIN GENERATED DESIGN TOKENS ... */` and `/* END GENERATED DESIGN TOKENS */` — **do not hand-edit generated token blocks in `web/style.css`**; edit [`shared/design-tokens.json`](../shared/design-tokens.json) instead. Whenever you edit files in `shared/design-tokens.json`, `web/`, or `docs/pipeline_explorer.html`, run `npm run build:ui` and commit the regenerated outputs alongside your source changes.
 
 ---
 
-## 2. Module Layout (`web/src/`, 42 ES Modules)
+## 2. Module Layout (`web/src/`, 43 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -52,7 +61,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 16 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 18 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -61,6 +70,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/core/api.js`](../web/src/core/api.js) | Centralized HTTP client: `ApiError`, `parseErrorResponse`, `formatApiError`, and `apiRequest`. |
 | [`web/src/core/delegation.js`](../web/src/core/delegation.js) | Document-level DOM event delegation (`initDomEventDelegation`) dispatching `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, and `data-keydown-action` attributes with zero inline HTML event handlers. |
 | [`web/src/core/theme.js`](../web/src/core/theme.js) | Dual-theme controller (`System`, `Dark`, `Light`) with `prefers-color-scheme: light` detection, `localStorage` persistence, and theme-change subscriptions for basemap synchronization. |
+| [`web/src/core/icons.js`](../web/src/core/icons.js) | Shared monochrome inline SVG icon registry (`ICONS`, `renderIcon`, `hasIcon`, `getIconNames`) rendering `24x24` `currentColor` stroke icons with `aria-hidden="true"` across web chrome. |
 | [`web/src/core/errorBanner.js`](../web/src/core/errorBanner.js) | Reusable dark-theme inline error UI (`renderInlineError`) with `block`, `tableRow`, and `compact` variants, Retry wiring, and automatic 401 Sign-In action. |
 | [`web/src/core/dialogs.js`](../web/src/core/dialogs.js) | Accessible Promise-based shared dialogs (`showConfirmDialog`, `showPromptDialog`, `showCopyTextDialog`) backed by `#modal-shared-dialog`. |
 | [`web/src/core/lazy.js`](../web/src/core/lazy.js) | Lazy ESM chunk loader with in-flight promise deduplication, recoverable error toasts, and dynamic import hooks for secondary tabs (`groups`, `facilities`, `users`, `history`, `settings_unified`) and optional map overlays (`flights`, `tropical`). |
@@ -95,7 +105,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | :--- | :--- |
 | [`web/src/map/map.js`](../web/src/map/map.js) | Leaflet initialization, basemap switching, collapsible layer dock & split-action icon rail, mobile bottom-sheet dock (`#mobile-layer-sheet`), dock filter flyouts, spotlight mask, and map settings saved per account in `localStorage` only (applied once sign-in is known by `applyAccountMapSettings`, no server reads or writes; optional layers stay off until then). |
 | [`web/src/map/facilities.js`](../web/src/map/facilities.js) | Facility loading, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), signature-based incremental marker diffing (`facilityMarkerRegistry`, `renderFacilityMarkers`), cluster popups, and map top search bar. |
-| [`web/src/map/on-demand-layers.js`](../web/src/map/on-demand-layers.js) | On-demand, map-only environmental overlay renderers for Ocean Buoys (`GET /api/map/buoys`), River Height Gauges (`GET /api/map/rivers`), and NASA FIRMS / VIIRS Thermal Hotspots (`GET /api/map/thermal-hotspots`). |
+| [`web/src/map/on-demand-layers.js`](../web/src/map/on-demand-layers.js) | On-demand, map-only environmental overlay renderers for Ocean Buoys (`GET /api/map/buoys`), River Height Gauges (`GET /api/map/rivers`), Coastal Tides (`GET /api/map/tides`), and NASA FIRMS / VIIRS Thermal Hotspots (`GET /api/map/thermal-hotspots`). |
 | [`web/src/map/polygons.js`](../web/src/map/polygons.js) | Hazard polygon rendering and diffing (`hazardPolygonRegistry`), multi-alert click intersection popups (`handleMapPointClick`, `findIntersectingMapItems`), past tornado history overlay, and viewport-wide alert inspection. |
 | [`web/src/map/resilience.js`](../web/src/map/resilience.js) | Map Resilience Status Bar, debounced tile error tracker (`createTileErrorTracker`), per-layer offline/retry reporting, and Leaflet CDN fallback banner (`reloadLeafletMapEngine`). |
 
@@ -118,7 +128,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/admin/settings_contacts.js`](../web/src/admin/settings_contacts.js) | Unified Settings Screen 2 (Dispatch — User): Connected App & local OS channels, registered devices table, Monitored Places rollup, and optional Email/Telegram/WhatsApp/Signal targets. |
 | [`web/src/admin/settings_diagnostics.js`](../web/src/admin/settings_diagnostics.js) | Shared inline Passed / Failed / Testing diagnostic status strip and timestamp helpers (`formatCheckedAgo`, `renderTestDiagnosticStrip`) for 4-Screen Settings cards. |
 | [`web/src/admin/settings_dispatchers.js`](../web/src/admin/settings_dispatchers.js) | Unified Settings Screen 4 (Dispatchers — Admin-only): FCM v1 core status, optional Email/Telegram/WhatsApp/Signal gateway credentials with write-only secret badges, and simulated alert drills. |
-| [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 12 cron-ingested alerting feeds with live endpoint health tests (excluding map-only layers). |
+| [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 11 cron-ingested alerting feeds with live endpoint health tests (excluding the 5 map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`). |
 | [`web/src/admin/settings_unified.js`](../web/src/admin/settings_unified.js) | Unified 4-Screen Settings orchestrator (sections, their sub-pages in `SUB_PAGES`, unsaved changes, and keeping focus and scroll position on redraw) coordinating Alerts (`/api/me/alerts`), Dispatch (`/api/me/contacts`), Feed Endpoints (`/api/admin/feeds`), and Dispatchers (`/api/admin/dispatchers`). |
 | [`web/src/admin/users.js`](../web/src/admin/users.js) | Admin user directory, pending user approval/role updates, disable/delete actions, and invite code creation/revocation. |
 
@@ -128,7 +138,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 
 ### Startup Flow (`bootstrapApp()`)
 
-In [`web/src/main.js`](../web/src/main.js) (`L292-L298`):
+In [`web/src/main.js`](../web/src/main.js) (`bootstrapApp()`):
 
 1. `initDiagnostics()` runs immediately at module evaluation to capture early runtime errors and console diagnostics.
 2. `bootstrapApp()` executes on `DOMContentLoaded` (or immediately if `document.readyState !== "loading"`):
@@ -141,7 +151,7 @@ In [`web/src/main.js`](../web/src/main.js) (`L292-L298`):
 
 ### Delegated Event Wiring (`initDomEventDelegation()`)
 
-[`web/index.html`](../web/index.html) and dynamically rendered HTML fragments (such as dock popovers, map popups, and table action buttons) contain zero inline HTML event attributes; instead, interactive elements declare declarative `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, or `data-keydown-action` attributes (plus optional `data-action-arg` / `data-action-arg2` / `data-stop-propagation="true"`). `initDomEventDelegation()` in [`web/src/core/delegation.js`](../web/src/core/delegation.js) (invoked first inside `bootstrapApp()` at [`web/src/main.js`](../web/src/main.js) `L292-L298`) dispatches these actions to registered `window.*` functions or lazy-loaded tab modules via [`web/src/core/lazy.js`](../web/src/core/lazy.js).
+[`web/index.html`](../web/index.html) and dynamically rendered HTML fragments (such as dock popovers, map popups, and table action buttons) contain zero inline HTML event attributes; instead, interactive elements declare declarative `data-click-action`, `data-change-action`, `data-input-action`, `data-submit-action`, `data-focus-action`, or `data-keydown-action` attributes (plus optional `data-action-arg` / `data-action-arg2` / `data-stop-propagation="true"`). `initDomEventDelegation()` in [`web/src/core/delegation.js`](../web/src/core/delegation.js) (invoked first inside `bootstrapApp()` in [`web/src/main.js`](../web/src/main.js)) dispatches these actions to registered `window.*` functions or lazy-loaded tab modules via [`web/src/core/lazy.js`](../web/src/core/lazy.js).
 
 When adding or removing a delegated UI action in HTML or template strings:
 1. Export the handler function from its domain module under `web/src/`.
@@ -194,12 +204,46 @@ Promise-based replacements for blocking browser `confirm()` / `prompt()` dialogs
 
 ### 4.5 Global 401 Auth & Timing Interceptor (`web/src/auth/interceptor.js`)
 
-Wired onto `window.fetch` at module load in [`web/src/core/nav.js`](../web/src/core/nav.js) (`L421-L439`) via `createAuthFetchWrapper(window.fetch, { ... })`:
+Wired onto `window.fetch` at module load in [`web/src/core/nav.js`](../web/src/core/nav.js) via `createAuthFetchWrapper(window.fetch, { ... })`:
 
 - **Eligibility (`shouldInterceptAuthRequest`)**: Intercepts only **same-origin `/api/*`** requests carrying an `Authorization` header, excluding `/api/auth/config` and already-retried requests (`__authRetried`).
 - **Single-Flight Refresh & At-Most-Once Retry**: On HTTP `401`, if another concurrent request already rotated `state.authToken`, reuses that fresh token immediately; otherwise calls `refreshFirebaseTokenIfPossible()` once, clones/rebuilds the request headers with the new bearer token, and retries at most once.
 - **Session Expiry & Localhost Dev-Key Fallback**: If refresh fails or the retry still returns `401`, marks the response with `__authRefreshAttempted = true` and invokes `handleAuthSessionExpired(...)`—except for localhost `/api/me` requests without `DEV_LOCAL_KEY`, allowing `checkAuthAndLoad()` to fall back cleanly to the local dev key without flashing the login modal.
 - **Server-Timing Observer**: The `onResponse` hook parses `Server-Timing: ... dur=<ms>` headers on responses and updates footer runtime telemetry via `updateFooterTelemetry({ runtimeMs })`.
+
+### 4.6 Design-Token Codegen (`shared/design-tokens.json`)
+
+Shared visual tokens (dark/light palettes, overlays, typography, spacing, radii, shadows, z-index scale, and control sizes) are authored once in [`shared/design-tokens.json`](../shared/design-tokens.json):
+
+- [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) (run automatically by `npm run build:ui` / [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs)) writes the `:root`, `[data-theme="light"]`, `[data-theme="dark"]`, and `@media (prefers-color-scheme: light)` custom-property block inside [`web/style.css`](../web/style.css) (between `WEB_TOKENS_START` and `WEB_TOKENS_END`) as well as [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart).
+- **Never hand-edit the generated token block in `web/style.css`:** edit `shared/design-tokens.json`, run `npm run build:ui`, and verify parity and WCAG 2.2 AA contrast with [`web/tests/design_tokens.test.js`](../web/tests/design_tokens.test.js).
+- Client JavaScript reads CSS tokens at runtime via [`web/src/core/theme-tokens.js`](../web/src/core/theme-tokens.js) (`getCssToken`, `getThemeColor`, `clearTokenCache`).
+
+### 4.7 Browser Target & CSP Allowlists (`scripts/build-ui.mjs`, `server/src/index.js`)
+
+- **ES2022 Native ESM Target**: [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) compiles `web/src/main.js` with `format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`, and `target: ["es2022"]`, requiring evergreen browsers with native ES module and ES2022 runtime support.
+- **Strict CSP Allowlists (`SECURITY_HEADERS`)**: Defined in [`server/src/index.js`](../server/src/index.js) (`SECURITY_HEADERS["Content-Security-Policy"]`, with per-request script nonces added by `buildCspWithNonce()`):
+  - `default-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`.
+  - `script-src`: `'self'`, `https://unpkg.com`, `https://www.gstatic.com`, `https://apis.google.com` (no `'unsafe-inline'` scripts and zero inline HTML event handlers).
+  - `style-src`: `'self'`, `'unsafe-inline'`, `https://unpkg.com`.
+  - `frame-src`: `'self'`, `https://*.firebaseapp.com`, `https://accounts.google.com`, `https://appleid.apple.com`, `https://login.microsoftonline.com`, `https://github.com`, `https://www.facebook.com`.
+  - `connect-src`: `'self'`, Firebase/Google auth APIs (`*.firebaseio.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, `*.googleapis.com`), RainViewer (`api.rainviewer.com`, `tilecache.rainviewer.com`), geocoders (`nominatim.openstreetmap.org`, `geocoding.geo.census.gov`, `photon.komoot.io`), ADS-B (`api.adsb.lol`, `opendata.adsb.fi`), NWS (`api.weather.gov`), and Telegram (`api.telegram.org`).
+  - `img-src`: `'self'`, `data:`, `blob:`, Google avatars, OSM/USGS/ArcGIS/Fastly basemap tiles, `unpkg.com`, IEM NEXRAD fallback tiles, and RainViewer.
+  - `font-src`: `'self'`, `data:`, `https://unpkg.com`.
+  - Whenever you add a new direct browser `fetch()` origin in `web/src/`, update `SECURITY_HEADERS` in [`server/src/index.js`](../server/src/index.js) and keep [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js) green.
+
+### 4.8 Keyboard Focus Trapping, Unsaved Edit Guards & Client Recovery Flows
+
+- **Modal `Escape` / `Tab` Focus Trapping ([`web/src/core/modal.js`](../web/src/core/modal.js))**: `initModalController()` registers a global `keydown` listener scoped strictly to `findTopmostVisibleModal()`. Pressing `Escape` dismisses the topmost modal when `canDismissModal(topModal, "escape")` allows it; `Tab` and `Shift+Tab` cycle focus within `getFocusableElements(topModal)` (wrapping between first and last focusable controls, or calling `focusModalInitialElement(topModal)` when none exist), and `closeModal()` restores focus to the triggering element.
+- **Unsaved Edit-Mode Navigation Guards ([`web/src/core/nav.js`](../web/src/core/nav.js))**:
+  - `activateTab()` blocks tab switches with a warning toast while `state.isFacilityGridEditMode` or `state.isGroupEditMode` is active, and prompts via `showUnsavedSettingsDialog()` when leaving `#view-settings` with unsaved changes.
+  - The `popstate` handler blocks browser Back/Forward transitions during active facility grid or group edit mode and restores the current `?tab=` history entry.
+  - The `beforeunload` handler prevents accidental tab close/reload (`e.preventDefault()`) while `state.isFacilityGridEditMode || state.isGroupEditMode` is true.
+- **Client Recovery Flows**:
+  - **Leaflet CDN Reload ([`web/src/map/resilience.js`](../web/src/map/resilience.js))**: If Leaflet fails to load from CDN at startup, `initMap()` renders a resilience fallback banner with a one-click `reloadLeafletMapEngine()` retry, while `createTileErrorTracker()` surfaces degraded tile layers in the Map Resilience Status Bar.
+  - **IEM Radar Fallback ([`web/src/radar/radar.js`](../web/src/radar/radar.js))**: If RainViewer metadata or Doppler tiles fail, the radar controller automatically falls back to Iowa Environmental Mesonet (IEM) NEXRAD tiles (`initIemFallbackRadar()`) with tile retry countdowns.
+  - **Geocoder Cascade ([`web/src/core/geocoder.js`](../web/src/core/geocoder.js))**: Executes US Census and Photon lookups in parallel (with `AbortSignal` cancellation, in-flight deduplication, and bounded LRU caching) and falls back to a rate-limited Nominatim queue when primary geocoders fail or return no match.
+  - **Copy Fallback Dialog ([`web/src/core/dialogs.js`](../web/src/core/dialogs.js))**: `showCopyTextDialog()` attempts `navigator.clipboard.writeText()`, falls back to `document.execCommand("copy")`, and opens a read-only selectable textarea in `#modal-shared-dialog` whenever clipboard APIs are blocked.
 
 ---
 
@@ -232,7 +276,7 @@ To avoid tearing down DOM nodes, losing scroll position, or causing flicker duri
 
 ## 6. Node-Native Frontend Testing (`web/tests/`)
 
-Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/strict`)** with zero browser driver or third-party test-runner overhead. Tests import ES modules directly from `web/src/` using minimal in-memory DOM and Leaflet mocks.
+Frontend logic is verified directly in **Node.js 26 (`node:test` + `node:assert/strict`)** with zero browser driver or third-party test-runner overhead. Tests import ES modules directly from `web/src/` using minimal in-memory DOM and Leaflet mocks.
 
 | Test Suite | Coverage |
 | :--- | :--- |
@@ -240,8 +284,10 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 | [`web/tests/admin_users.test.js`](../web/tests/admin_users.test.js) | Multi-email invite parsing and inline feedback, inline role selectors, signed-in admin self-session lockouts, and in-flight busy states in `web/src/admin/users.js`. |
 | [`web/tests/api_request.test.js`](../web/tests/api_request.test.js) | Centralized `apiRequest` client: `acceptedStatuses` (`304`, `401`, `403`), default `ApiError` throwing and diagnostic logging, `auth`/`logErrors` flags, and custom headers in `web/src/core/api.js`. |
 | [`web/tests/batch_zone_enrichment.test.js`](../web/tests/batch_zone_enrichment.test.js) | Batched `POST /api/zones/resolve` and atomic `POST /api/facilities` commits across `enrichAllFacilitiesNow`, `importCsv`, and `queueResolveFacilityZones` in `web/src/admin/facilities.js`. |
+| [`web/tests/contrast_regression.test.js`](../web/tests/contrast_regression.test.js) | Headless browser WCAG 2.2 AA (>= 4.5:1) computed-contrast regression checks across Settings buttons, NHC advisory links, tropical genesis chips, map filter badges, and degraded facility cluster badges in light and dark themes. |
 | [`web/tests/design_tokens.test.js`](../web/tests/design_tokens.test.js) | Cross-platform design token codegen parity (`shared/design-tokens.json` -> `web/style.css` & `client/lib/design_tokens.g.dart`), dual-theme WCAG 2.2 AA contrast checks, and `#view-settings` semantic CSS hygiene. |
 | [`web/tests/theme.test.js`](../web/tests/theme.test.js) | Dual-theme controller (`System` / `Dark` / `Light`) `localStorage` persistence, `prefers-color-scheme: light` detection, and theme-synchronized default basemap selection with manual pin preservation. |
+| [`web/tests/icons.test.js`](../web/tests/icons.test.js) | Shared monochrome SVG icon registry (`web/src/core/icons.js`) contract tests and regression checks verifying emoji-free web chrome across theme menu, SitRep menu, scope pills, Map Layers dock, feed status bar, Sign Out button, and Pipeline Explorer badges. |
 | [`web/tests/incremental_render.test.js`](../web/tests/incremental_render.test.js) | Incremental Leaflet marker/polygon diffing, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), payload fingerprinting (`computeAlertsFingerprint`), keyed sidebar reconciliation (`reconcileSidebarNodes`), and scaling benchmarks. |
 | [`web/tests/layer_dock.test.js`](../web/tests/layer_dock.test.js) | Split-action icon rail, flyout master switches, provider filter jumps, map filter persistence, and mobile map click/sheet behavior. |
 | [`web/tests/modal_controller.test.js`](../web/tests/modal_controller.test.js) | Unified `modal.js` stacking, z-index ordering, focus trapping, scroll lock, and markup invariants across all web modals. |
@@ -256,6 +302,7 @@ Frontend logic is verified directly in **Node.js 22 (`node:test` + `node:assert/
 | [`web/tests/settings_4screen.test.js`](../web/tests/settings_4screen.test.js) | Unified 4-Screen Settings rendering helpers (every alert and setting shown exactly once, hazard grouping and fallbacks, search, sub-pages keeping unsaved edits, `Disabled by admin` rows, write-only secret badges). |
 | [`web/tests/delegated_handlers_xss.test.js`](../web/tests/delegated_handlers_xss.test.js) | Delegated event handlers and XSS regression tests for popup/sidebar/tree/layer-dock renderers. |
 | [`web/tests/facilities_api.test.js`](../web/tests/facilities_api.test.js) | Admin facilities API migration tests (`apiRequest`). |
+| [`web/tests/facilities_grid_perf.test.js`](../web/tests/facilities_grid_perf.test.js) | Indexed `resolveFacilityGroup` lookup parity & cache invalidation, lazy Grid Edit `.fac-grid-group` select hydration on `focusin`/`mousedown`/`keydown`, and `Map`-indexed `saveFacilityGridChanges` payload parity. |
 | [`web/tests/legacy_settings_payload.test.js`](../web/tests/legacy_settings_payload.test.js) | Regression guards ensuring removed legacy settings markup/comments never return to `server/src/ui.js`, HTML minification preserves whitespace-sensitive tags, and active `web/src/admin/settings.js` helpers remain functional. |
 | [`web/tests/on_demand_map_layers.test.js`](../web/tests/on_demand_map_layers.test.js) | On-demand map layer renderers (`buoys`, `rivers`, `thermalHotspots`), viewport `bbox` formatting, `zoomRequired` guidance, resilience errors, debounced refresh, request deduplication, and provider filter key parity. |
 | [`web/tests/sitrep.test.js`](../web/tests/sitrep.test.js) | Compact SitRep split action dropdown (`aria-expanded`, outside-click/Escape dismissal, admin-only guidance), shared plaintext formatter parity, clipboard fallback dialog, and `#modal-sitrep` email dispatch. |

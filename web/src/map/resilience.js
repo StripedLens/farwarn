@@ -5,13 +5,15 @@ import { escapeHtml } from "../core/utils.js";
 import { logDiagnostic } from "../core/diagnostics.js";
 
 const layerErrors = new Map();
+const layerStatuses = new Map();
 let barCollapsed = false;
 
 const LEAFLET_JS_URL = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
 const LEAFLET_JS_INTEGRITY = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
 
 /**
- * Report or update a degraded map layer in the Map Resilience Status Bar.
+ * Report or update a genuine degraded/failing map layer in the Map Resilience Status Bar.
+ * Never use for routine loading, zoom guidance, or empty viewports; use reportMapLayerStatus instead.
  * Plain user-facing copy only (never raw stack traces).
  */
 export function reportMapLayerError(
@@ -64,6 +66,111 @@ export function clearAllMapLayerErrors() {
  */
 export function getMapLayerErrors() {
   return Array.from(layerErrors.values());
+}
+
+/**
+ * Report or update a neutral, non-warning map layer status chip (e.g. active loading,
+ * zoom-in guidance, or viewport truncation) outside the Map Issue collapse counter.
+ */
+export function reportMapLayerStatus(layerKey, { label = "Map Layer", statusText = "", kind = "info" } = {}) {
+  if (!layerKey) return;
+  const text = String(statusText || "").trim();
+  if (!text) {
+    clearMapLayerStatus(layerKey);
+    return;
+  }
+  layerStatuses.set(layerKey, {
+    key: layerKey,
+    label: String(label),
+    statusText: text,
+    kind: kind === "loading" ? "loading" : "info",
+    updatedAt: Date.now()
+  });
+  renderMapStatusStrip();
+}
+
+/**
+ * Clear a single layer's neutral status chip.
+ */
+export function clearMapLayerStatus(layerKey) {
+  if (!layerKey) return;
+  if (layerStatuses.delete(layerKey)) {
+    renderMapStatusStrip();
+  }
+}
+
+/**
+ * Clear all neutral map layer status chips (e.g. on reset or tests).
+ */
+export function clearAllMapLayerStatuses() {
+  layerStatuses.clear();
+  renderMapStatusStrip();
+}
+
+/**
+ * Return a snapshot array of currently active neutral map layer status chips.
+ */
+export function getMapLayerStatuses() {
+  return Array.from(layerStatuses.values());
+}
+
+/**
+ * Ensure #map-status-strip exists inside #map-overlay-top-bar (or #map-container)
+ * and render subtle neutral status chips outside #map-resilience-bar.
+ * Stays completely hidden when idle or when the Leaflet engine banner is active.
+ */
+export function renderMapStatusStrip() {
+  if (typeof document === "undefined") return;
+  const parent = document.getElementById("map-overlay-top-bar") || document.getElementById("map-container");
+  let strip = document.getElementById("map-status-strip");
+
+  if (!strip && parent) {
+    strip = document.createElement("div");
+    strip.id = "map-status-strip";
+    strip.className = "map-status-strip";
+    if (typeof strip.setAttribute === "function") {
+      strip.setAttribute("role", "status");
+      strip.setAttribute("aria-live", "polite");
+      strip.setAttribute("aria-label", "Map layer activity");
+    }
+    parent.appendChild(strip);
+  }
+  if (!strip) return;
+
+  const engineBanner = document.getElementById("map-engine-unavailable-banner");
+  if (layerStatuses.size === 0 || engineBanner) {
+    strip.style.display = "none";
+    strip.innerHTML = "";
+    return;
+  }
+
+  strip.style.display = "flex";
+  strip.innerHTML = "";
+
+  const chipsWrap = document.createElement("div");
+  chipsWrap.className = "map-status-chips";
+
+  for (const entry of layerStatuses.values()) {
+    const chip = document.createElement("div");
+    chip.className = `map-status-chip ${entry.kind}`;
+    if (typeof chip.setAttribute === "function") {
+      chip.setAttribute("data-layer-key", entry.key);
+    }
+
+    const dot = document.createElement("span");
+    dot.className = "map-status-dot";
+    if (typeof dot.setAttribute === "function") dot.setAttribute("aria-hidden", "true");
+    chip.appendChild(dot);
+
+    const text = document.createElement("span");
+    text.className = "map-status-text";
+    text.textContent = `${entry.label}: ${entry.statusText}`;
+    chip.appendChild(text);
+
+    chipsWrap.appendChild(chip);
+  }
+
+  strip.appendChild(chipsWrap);
 }
 
 /**
@@ -337,8 +444,9 @@ export function renderMapEngineUnavailableBanner(reason = "") {
     </div>
   `;
 
-  // Hide resilience bar while engine banner is shown
+  // Hide resilience bar and neutral status strip while engine banner is shown
   renderMapResilienceBar();
+  renderMapStatusStrip();
   return banner;
 }
 
@@ -350,6 +458,7 @@ export function clearMapEngineUnavailableBanner() {
   const banner = document.getElementById("map-engine-unavailable-banner");
   if (banner) banner.remove();
   renderMapResilienceBar();
+  renderMapStatusStrip();
 }
 
 /**

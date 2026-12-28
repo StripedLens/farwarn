@@ -150,48 +150,48 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
 ''';
 
     Clipboard.setData(ClipboardData(text: sitrep));
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content:
-            Text("📋 Situation Report copied to clipboard for Slack/Teams!"),
-        backgroundColor: MissionControlTheme.surfaceDark,
+      SnackBar(
+        content: Text(
+          "📋 Situation Report copied to clipboard for Slack/Teams!",
+          style: TextStyle(color: palette.textPrimary),
+        ),
+        backgroundColor: palette.surfaceDark,
       ),
     );
   }
 
-  Widget _buildHydrationRetryBanner() {
+  Widget _buildHydrationRetryBanner(MissionControlPalette palette) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: MissionControlTheme.alertAmber.withValues(alpha: 0.14),
+        color: palette.alertAmber.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        border: Border.all(
-            color: MissionControlTheme.alertAmber.withValues(alpha: 0.7)),
+        border: Border.all(color: palette.alertAmber.withValues(alpha: 0.7)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const Icon(Icons.cloud_off,
-              color: MissionControlTheme.alertAmber, size: 18),
+          Icon(Icons.cloud_off, color: palette.alertAmber, size: 18),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Full alert details unavailable offline',
                   style: TextStyle(
-                    color: MissionControlTheme.alertAmber,
+                    color: palette.alertAmber,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Showing compact push summary. Retry to load full NWS description and safety guidance.',
-                  style: TextStyle(
-                      color: MissionControlTheme.textMain, fontSize: 12),
+                  style: TextStyle(color: palette.textMain, fontSize: 12),
                 ),
               ],
             ),
@@ -201,20 +201,18 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
             OutlinedButton.icon(
               onPressed: _isRetrying ? null : _retryHydration,
               icon: _isRetrying
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 14,
                       height: 14,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: MissionControlTheme.alertAmber),
+                          strokeWidth: 2, color: palette.alertAmber),
                     )
                   : const Icon(Icons.refresh, size: 15),
               label: Text(_isRetrying ? 'Retrying' : 'Retry'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: MissionControlTheme.alertAmber,
+                foregroundColor: palette.alertAmber,
                 side: BorderSide(
-                    color:
-                        MissionControlTheme.alertAmber.withValues(alpha: 0.7)),
+                    color: palette.alertAmber.withValues(alpha: 0.7)),
                 visualDensity: VisualDensity.compact,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -228,6 +226,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final alert = _alert;
     final facilityMap = {for (var f in widget.facilities) f.id: f};
     final affectedFacilities = alert.affectedFacilityIds
@@ -242,10 +241,10 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
           if (widget.onViewOnMap != null)
             IconButton(
               key: const Key('alert_detail_appbar_map_button'),
-              icon: const Icon(
+              icon: Icon(
                 Icons.map_outlined,
                 size: 20,
-                color: MissionControlTheme.accentBlue,
+                color: palette.accentBlue,
               ),
               tooltip: "View on Map",
               onPressed: () {
@@ -268,7 +267,7 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (_hydrationFailed && !alert.hasFullDetails)
-              _buildHydrationRetryBanner(),
+              _buildHydrationRetryBanner(palette),
             if (alert.feedStale) AlertStaleCaveatBanner(alert: alert),
             // Stitch Expanded Alert Card (Android Shade: Expanded layout, no Acknowledge button)
             StitchExpandedAlertCard(
@@ -298,11 +297,11 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
             // Metadata Badges
             Row(
               children: [
-                _buildBadge("Severity", alert.severity),
+                _buildBadge("Severity", alert.severity, palette),
                 const SizedBox(width: 8),
-                _buildBadge("Urgency", alert.urgency),
+                _buildBadge("Urgency", alert.urgency, palette),
                 const SizedBox(width: 8),
-                _buildBadge("Certainty", alert.certainty),
+                _buildBadge("Certainty", alert.certainty, palette),
               ],
             ),
             if (alert.telemetry != null && alert.telemetry!.isNotEmpty) ...[
@@ -316,9 +315,9 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: MissionControlTheme.surfaceCardStitch,
+                  color: palette.surfaceCardStitch,
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  border: Border.all(color: MissionControlTheme.borderHairline),
+                  border: Border.all(color: palette.borderHairline),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -339,9 +338,9 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                               flex: 2,
                               child: Text(
                                 formatTelemetryLabel(entry.key),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: MissionControlTheme.textDim,
+                                  color: palette.textDim,
                                 ),
                               ),
                             ),
@@ -353,10 +352,10 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                                     ? ((entry.value as bool) ? 'Yes' : 'No')
                                     : entry.value.toString(),
                                 textAlign: TextAlign.end,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: MissionControlTheme.textMain,
+                                  color: palette.textMain,
                                 ),
                               ),
                             ),
@@ -378,10 +377,9 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text("Effective:",
+                        Text("Effective:",
                             style: TextStyle(
-                                color: MissionControlTheme.textDim,
-                                fontSize: 12)),
+                                color: palette.textDim, fontSize: 12)),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
@@ -399,10 +397,9 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text("Expires:",
+                        Text("Expires:",
                             style: TextStyle(
-                                color: MissionControlTheme.textDim,
-                                fontSize: 12)),
+                                color: palette.textDim, fontSize: 12)),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Column(
@@ -421,14 +418,17 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                                     horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: (alert.isExpired
-                                          ? MissionControlTheme.alertAmber
-                                          : severityColor(alert.severity))
+                                          ? palette.alertAmber
+                                          : MissionControlTheme
+                                              .severityUrgencyColor(
+                                                  alert.severity,
+                                                  palette: palette))
                                       .withValues(alpha: 0.18),
                                   borderRadius: BorderRadius.circular(
                                       AppThemeTokens.radiusLg),
                                   border: alert.isExpired
                                       ? Border.all(
-                                          color: MissionControlTheme.alertAmber
+                                          color: palette.alertAmber
                                               .withValues(alpha: 0.45),
                                         )
                                       : null,
@@ -439,8 +439,11 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                                     fontSize: AppThemeTokens.fontSizeXs,
                                     fontWeight: FontWeight.w600,
                                     color: alert.isExpired
-                                        ? MissionControlTheme.alertAmber
-                                        : severityColor(alert.severity),
+                                        ? palette.alertAmber
+                                        : MissionControlTheme
+                                            .severityUrgencyColor(
+                                                alert.severity,
+                                                palette: palette),
                                   ),
                                 ),
                               ),
@@ -466,16 +469,15 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                 alert.affectedFacilityIds.isEmpty
                     ? "Regional broad-area advisory"
                     : alert.affectedFacilityIds.join(", "),
-                style: const TextStyle(
-                    color: MissionControlTheme.textMuted, fontSize: 13),
+                style: TextStyle(color: palette.textMuted, fontSize: 13),
               )
             else
               ...affectedFacilities.map((f) => Card(
                     margin: const EdgeInsets.only(bottom: 6),
                     child: ListTile(
                       dense: true,
-                      leading: const Icon(Icons.business,
-                          color: MissionControlTheme.alertRed, size: 18),
+                      leading: Icon(Icons.business,
+                          color: palette.alertRed, size: 18),
                       title: Text(f.name,
                           style: const TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w600)),
@@ -484,8 +486,8 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                           style: const TextStyle(
                               fontSize: AppThemeTokens.fontSizeXs)),
                       trailing: widget.onFacilityTap != null
-                          ? const Icon(Icons.map_outlined,
-                              color: MissionControlTheme.accentBlue, size: 18)
+                          ? Icon(Icons.map_outlined,
+                              color: palette.accentBlue, size: 18)
                           : null,
                       onTap: widget.onFacilityTap != null
                           ? () {
@@ -508,16 +510,14 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: MissionControlTheme.surfaceCardStitch,
+                  color: palette.surfaceCardStitch,
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  border: Border.all(color: MissionControlTheme.borderHairline),
+                  border: Border.all(color: palette.borderHairline),
                 ),
                 child: Text(
                   alert.description!,
-                  style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: MissionControlTheme.textSecondary),
+                  style: TextStyle(
+                      fontSize: 12, height: 1.5, color: palette.textSecondary),
                 ),
               ),
               const SizedBox(height: 16),
@@ -532,16 +532,14 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: MissionControlTheme.surfaceCardStitch,
+                  color: palette.surfaceCardStitch,
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  border: Border.all(color: MissionControlTheme.borderHairline),
+                  border: Border.all(color: palette.borderHairline),
                 ),
                 child: Text(
                   alert.instruction!,
-                  style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: MissionControlTheme.textPrimary),
+                  style: TextStyle(
+                      fontSize: 12, height: 1.5, color: palette.textPrimary),
                 ),
               ),
             ],
@@ -551,27 +549,28 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
     );
   }
 
-  Widget _buildBadge(String label, String value) {
+  Widget _buildBadge(
+      String label, String value, MissionControlPalette palette) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
         decoration: BoxDecoration(
-          color: MissionControlTheme.surfaceDark,
+          color: palette.surfaceDark,
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-          border: Border.all(color: MissionControlTheme.borderDark),
+          border: Border.all(color: palette.borderDark),
         ),
         child: Column(
           children: [
             Text(label,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
-                    color: MissionControlTheme.textDim)),
+                    color: palette.textDim)),
             const SizedBox(height: 2),
             Text(value,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: MissionControlTheme.textMain)),
+                    color: palette.textMain)),
           ],
         ),
       ),

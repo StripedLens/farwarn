@@ -4,7 +4,7 @@ This repository is a monorepo containing the Node.js / Cloudflare Workers backen
 
 ## Prerequisites & Dependency Installation
 
-- **Node.js**: `>= 22.5.0` (required for native `node:sqlite`, `node:test`, and Web Crypto).
+- **Node.js**: `>= 26.0.0` (pinned in `.node-version`; required for native `node:sqlite`, `node:test`, and Web Crypto).
 - **Flutter / Dart (`client/`)**: Pinned Flutter SDK version in `client/.fvmrc` (`3.50.1`, `stable` channel; `client/pubspec.yaml` supports Dart `>= 3.2.0 < 4.0.0`, Flutter `>= 3.16.0`, lockfile floor Flutter `>= 3.44.0` / Dart `>= 3.13.0 < 4.0.0`). Use a direct Flutter installation matching `client/.fvmrc` or optional FVM (`fvm use`).
 - **Install development & build dependencies** before linting, formatting, building UI assets, or running verification:
   - **Local development**: `npm install` installs workspace dependencies and automatically sets up Husky pre-commit hooks via the `prepare` script.
@@ -22,13 +22,15 @@ Run all commands from the repository root:
 | Command | Purpose |
 | :--- | :--- |
 | `npm run verify` | Runs the full local verification pipeline (`scripts/verify.mjs`): Biome strict lint & format checks (`npm run lint`, `npm run format:check`), non-mutating UI sync check (`scripts/sync-ui.mjs --check`), handler, DOM ID, CSS, outbound-fetch, and GitHub Actions workflow timeout (`scripts/audit-workflow-timeouts.mjs`) audits, API docs audit (`npm run audit:api-docs`), env docs parity check (`npm run check:env-docs`), Flutter client version parity check (`npm run check:client-version`), repository hygiene & secret scan (`npm run lint:secrets`), all Node.js test suites (`scripts/run-tests.mjs`), and optional local `graft` rebuild if installed (skipped cleanly when `graft` is absent). |
-| `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across `server/src/`, `server/tests/`, `web/src/`, `web/tests/`, `scripts/`, and `mcp/` (excluding generated `web/app.js` and `server/src/ui.js`). |
+| `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across `server/src/`, `server/tests/`, `web/src/`, `web/tests/`, `scripts/`, and `mcp/` (excluding generated `web/app.js`, `web/assets/`, `server/src/ui.js`, and `server/src/ui-fonts.js`). |
 | `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode; exits non-zero on formatting drift. |
 | `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts (`*.tmp`, `client/android/local.properties`, `server/wrangler.toml`, `.env`, `.dev.vars`, keystores, etc.). |
 | `npm test` | Runs all discovered Node.js test suites (`server/tests/` and `web/tests/`) via `scripts/run-tests.mjs`. |
-| `npm run build:ui` | Runs `scripts/sync-ui.mjs`: regenerates design tokens (`web/style.css` token block and `client/lib/design_tokens.g.dart`), bundles `web/src/main.js` -> `web/app.js`, syncs `docs/pipeline_explorer.html` -> `web/pipeline_explorer.html`, minifies `web/style.css` with `esbuild`, and writes `server/src/ui.js` with SHA-256 ETags. Exits non-zero without modifying `server/src/ui.js` if `esbuild` is missing or bundling/minification fails. |
-| `npm run check:ui` | Runs `scripts/sync-ui.mjs --check`: verifies in non-mutating mode that all six generated outputs (`web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js`) are in sync without modifying disk files. |
+| `npm run build:ui` | Runs `scripts/sync-ui.mjs`: regenerates design tokens (`web/style.css` token block and `client/lib/design_tokens.g.dart`), bundles `web/src/main.js` -> `web/app.js` plus lazy ESM chunks in `web/assets/*.js`, syncs `docs/pipeline_explorer.html` -> `web/pipeline_explorer.html`, minifies `web/style.css` with `esbuild`, and writes `server/src/ui.js` (and `server/src/ui-fonts.js`) with SHA-256 ETags. Exits non-zero without modifying `server/src/ui.js` if `esbuild` is missing or bundling/minification fails. |
+| `npm run check:ui` | Runs `scripts/sync-ui.mjs --check`: verifies in non-mutating mode that all generated UI outputs (`web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js`) are in sync without modifying disk files. |
 | `npm run check:client-version` | Runs `scripts/check-client-version.mjs`: verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax and matches `APP_VERSION` / `APP_BUILD` fallback defaults in `client/lib/services/update_service.dart` (it does not compare against `version.json`; `npm run version:bump` keeps both in step). |
+| `node scripts/verify.mjs --validate-rulesets` | Validates all checked-in `.github/rulesets/*.json` templates (JSON syntax, required fields `name`, `target`, `enforcement`, `conditions`, `rules`, and unique ruleset names). |
+| `node scripts/verify.mjs --check-ruleset-drift` | Runs a read-only GitHub API drift check comparing `.github/rulesets/*.json` templates against live ruleset details (`target`, `enforcement`, `conditions.ref_name`, and `rules`), printing `gh api` remediation commands on drift (supports `--warn-only` for non-blocking local audits). |
 | `npm run version:bump` | Runs `scripts/bump-version.mjs` to increment `version.json`, update version references (`web/index.html`, `web/app.js`, `web/src/constants.js`, `docs/pipeline_explorer.html`), set the matching Flutter version with the next build number (`client/pubspec.yaml`, `client/lib/services/update_service.dart`), and run `scripts/sync-ui.mjs`. Exits non-zero if UI sync fails. Commit the resulting changes before releasing. |
 | `npx --workspace server wrangler deploy --dry-run --config wrangler.example.toml` | Validates the Cloudflare Worker bundle locally without credentials. |
 | `npm run deploy` | Local Worker deployment (`scripts/deploy.mjs`). Verifies `server/wrangler.toml` exists, requires a **clean git working tree**, runs `npm run verify`, and then invokes `npx wrangler deploy`. Does **not** bump version files. |
@@ -48,37 +50,32 @@ On `git commit`, `.husky/pre-commit` automatically runs:
 
 ## Generated Files
 
-- Do **not** edit generated outputs directly: `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, and `server/src/ui.js`. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html` and regenerate with `npm run build:ui`.
-- `web/app.js` and `server/src/ui.js` are excluded from Biome in `biome.json`.
+- Do **not** edit generated outputs directly: `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js` (lazy ESM chunks under `web/assets/`), `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js`. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html` and regenerate with `npm run build:ui`.
+- `web/app.js`, `web/assets/`, `server/src/ui.js`, and `server/src/ui-fonts.js` are excluded from Biome in `biome.json`.
 
 ## Local Verification Commands (CI Parity)
 
-Before pushing changes or opening a pull request, run the exact verification commands executed by `.github/workflows/ci.yml` as well as full local verification (`npm run verify`):
+Before pushing changes or opening a pull request, run the exact verification commands executed by the three jobs in `.github/workflows/ci.yml` (`server-and-web`, `flutter-client`, and `docker-build`):
 
-### 1. Server & Web (Node 22)
+### 1. Server & Web (`server-and-web`, Node 26)
 
 ```bash
 # Install dependencies cleanly (npm ci --workspaces=false also works for Docker parity)
 npm ci
 
-# Verify all six generated UI outputs (web/style.css, client/lib/design_tokens.g.dart,
-# web/app.js, web/pipeline_explorer.html, server/src/ui.js, server/src/ui-fonts.js) are in sync without mutating files
-npm run check:ui
-
-# Run all discovered Node.js test suites (server/tests/ and web/tests/)
-npm test
+# Run the full verification suite executed directly by the `server-and-web` CI job
+# (Biome lint/format, `scripts/sync-ui.mjs --check` including `web/assets/*.js`,
+# DOM/handler/CSS/outbound-fetch/workflow-timeout/API-docs/env-docs/client-version audits,
+# `npm run lint:secrets`, and all Node.js test suites via `npm test`)
+npm run verify
 
 # Validate the Cloudflare Worker bundle without credentials
 npx --workspace server wrangler deploy --dry-run --config wrangler.example.toml
 ```
 
-For full local pre-push verification beyond `.github/workflows/ci.yml` — including Biome strict lint/format checks (`npm run lint`, `npm run format:check`), secret scanning (`npm run lint:secrets`), UI/DOM/CSS/outbound-fetch/workflow-timeout audits, API docs audit (`npm run audit:api-docs`), env docs parity (`npm run check:env-docs`), and Flutter client version parity (`npm run check:client-version`) — run from the repository root:
+For fast targeted iteration during development, you can also run `npm run check:ui` (non-mutating UI sync check covering `web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js`) or `npm test` individually before running `npm run verify`.
 
-```bash
-npm run verify
-```
-
-### 2. Flutter Client (`client/`)
+### 2. Flutter Client (`flutter-client`, `client/`)
 
 Match the pinned Flutter SDK version in `client/.fvmrc` (used by CI and Android releases via `.github/actions/setup-flutter`; works with either a direct Flutter install or optional FVM):
 
@@ -101,11 +98,17 @@ flutter analyze
 flutter test
 ```
 
-### 3. Docker Image Build
+### 3. Docker Image Build (`docker-build`)
+
+For local builds, run:
 
 ```bash
 docker build -t nws-mission-control-alerts:ci .
 ```
+
+In CI, the `docker-build` job in `.github/workflows/ci.yml` builds the same `nws-mission-control-alerts:ci` image using Docker Buildx with GitHub Actions layer caching (`cache-from: type=gha`, exporting `cache-to: type=gha,mode=max` on pushes to `main`).
+
+The `docker-build` CI job also starts the built image and verifies `GET /api/health` responds with HTTP 200.
 
 ### Guidelines
 
@@ -113,9 +116,15 @@ docker build -t nws-mission-control-alerts:ci .
 - Do not disable lint rules in `client/analysis_options.yaml`, suppress analyzer warnings, or mask non-zero exit codes from `flutter analyze` or `flutter test`.
 - `flutter test` runs the full unit and widget test suite in `client/test/`.
 
+## Security & Governance Workflows
+
+- **Secret Scanning (`.github/workflows/secret-scan.yml`)**: Runs on every pull request, push to `main`, and manual `workflow_dispatch`. Executes pinned Gitleaks `v8.30.1` (SHA-256 verified) with `.gitleaks.toml` across full git history (`fetch-depth: 0`) and then runs `npm run lint:secrets` (`scripts/scan-secrets.mjs`).
+- **Dependency Updates (`.github/dependabot.yml`)**: Schedules weekly grouped minor and patch update PRs for `github-actions` (`github-actions-minor-and-patch`) and `docker` (`docker-minor-and-patch`).
+- **Code Ownership (`.github/CODEOWNERS`)**: Requires `@theamazingaustin` review on changes to `/.github/workflows/`, `/.gitleaks.toml`, `/.github/CODEOWNERS`, `/.github/rulesets/`, `/.github/dependabot.yml`, `/.husky/`, `/.gitignore`, `/.dockerignore`, `/biome.json`, `/client/analysis_options.yaml`, `/package.json`, and core verification/audit scripts under `/scripts/`.
+
 ## Key Guardrails
 
-- **Generated UI files**: Do **not** edit `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, or `server/src/ui.js` directly. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html`, then run `npm run build:ui` and commit the regenerated outputs.
-- **Strict checks**: Do not disable lint rules in `biome.json` or `client/analysis_options.yaml`, suppress analyzer warnings, or skip tests to make CI pass. Run `npm run lint` and `npm run verify` locally (which includes Biome checks and `npm run lint:secrets`) in addition to the `.github/workflows/ci.yml` parity steps.
-- **Workflows**: Keep `.github/workflows/ci.yml` free of top-level `paths` filters so both `server-and-web` and `flutter-client` status checks always report on pull requests, and ensure every job in `.github/workflows/*.yml` declares an explicit integer `timeout-minutes` value (<= 60 minutes, enforced by `scripts/audit-workflow-timeouts.mjs` via `npm run verify`).
-- **Android releases & version ownership**: `.github/workflows/release-android-apk.yml` triggers automated releases only on SemVer tags (`vX.Y.Z`) matching `client/pubspec.yaml` (`X.Y.Z+N`) and defaults manual `workflow_dispatch` runs to `draft: true` (optional `prerelease`). `npm run version:bump` updates `version.json`, `client/pubspec.yaml`, and the `client/lib/services/update_service.dart` fallbacks together; for an app-only release, edit the last two together. Verify with `npm run check:client-version` (or `npm run verify`).
+- **Generated UI files**: Do **not** edit `web/style.css` (generated design tokens block), `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, or `server/src/ui-fonts.js` directly. Edit source files under `shared/design-tokens.json`, `web/src/`, `web/index.html`, `web/style.css` (non-token styles), or `docs/pipeline_explorer.html`, then run `npm run build:ui` and commit the regenerated outputs.
+- **Strict checks**: Do not disable lint rules in `biome.json` or `client/analysis_options.yaml`, suppress analyzer warnings, or skip tests to make CI pass. Run `npm run verify` locally (which matches the `server-and-web` CI job, including Biome checks and `npm run lint:secrets`).
+- **Workflows**: Keep `.github/workflows/ci.yml` free of top-level `paths` filters so all three status checks (`server-and-web`, `flutter-client`, and `docker-build`) always report on pull requests, and ensure every job in `.github/workflows/*.yml` declares an explicit integer `timeout-minutes` value (<= 60 minutes, enforced by `scripts/audit-workflow-timeouts.mjs` via `npm run verify`).
+- **Android releases & version ownership**: `.github/workflows/release-android-apk.yml` triggers automated releases only on SemVer tags (`vX.Y.Z`) matching `client/pubspec.yaml` (`X.Y.Z+N`), defaults manual `workflow_dispatch` runs to `draft: true` (optional `prerelease`), and enforces both `dart format --output=none --set-exit-if-changed lib test` and `scripts/check-client-version.mjs` (`npm run check:client-version`) in its `verify` job before signing APKs. `npm run version:bump` updates `version.json`, `client/pubspec.yaml`, and the `client/lib/services/update_service.dart` fallbacks together; for an app-only release, edit the last two together. Verify with `npm run check:client-version` (or `npm run verify`).

@@ -6,6 +6,7 @@
 import { state } from "../core/state.js";
 import { apiRequest } from "../core/api.js";
 import { resolveAlertTier } from "../core/alert_tiers.js";
+import { renderInlineError } from "../core/errorBanner.js";
 import { escapeHtml } from "../core/utils.js";
 
 const PAGE_LIMIT = 25;
@@ -93,7 +94,7 @@ export function formatHistoryTimestamp(ts, isoFallback = "") {
       timeZoneName: "short"
     });
   } catch {
-    return d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+    return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
   }
 }
 
@@ -270,14 +271,14 @@ export function renderNotificationHistory() {
   if (historyState.loading && historyState.items.length === 0) {
     tbody.innerHTML = `<tr><td colspan="5" class="history-empty-cell">Loading notification delivery history...</td></tr>`;
   } else if (historyState.error) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="5" class="history-empty-cell history-error-cell">
-          <div>Failed to load delivery history: ${escapeHtml(historyState.error)}</div>
-          <button type="button" class="btn-secondary" style="margin-top: 10px;" onclick="refreshNotificationHistory()">Retry</button>
-        </td>
-      </tr>
-    `;
+    const errorObj = typeof historyState.error === "string" ? new Error(historyState.error) : historyState.error;
+    renderInlineError(tbody, {
+      title: "Failed to load delivery history",
+      error: errorObj,
+      variant: "tableRow",
+      colspan: 5,
+      onRetry: refreshNotificationHistory
+    });
   } else if (historyState.items.length === 0) {
     tbody.innerHTML = `
       <tr>
@@ -314,13 +315,21 @@ export function renderNotificationHistory() {
               ? entry.channels.map(renderChannelPill).join("")
               : `<span class="history-badge history-badge-resolved"><span class="history-dot"></span>No Channels</span>`;
 
+        const drawerId = `history-drawer-${safeId}`;
         const mainRow = `
         <tr class="history-data-row${isExpanded ? " expanded" : ""}" data-history-id="${safeId}" onclick="toggleHistoryRow('${safeId}')">
           <td class="history-col-time">
-            <div class="history-time-cell">
+            <button
+              type="button"
+              class="history-row-toggle"
+              data-history-toggle="${safeId}"
+              aria-expanded="${isExpanded ? "true" : "false"}"
+              aria-controls="${drawerId}"
+              onclick="event.stopPropagation(); toggleHistoryRow('${safeId}', this)"
+            >
               <span class="history-chevron" aria-hidden="true">${isExpanded ? "▾" : "▸"}</span>
               <span class="history-mono">${escapeHtml(timeStr)}</span>
-            </div>
+            </button>
           </td>
           <td class="history-col-event">
             <div class="history-event-cell">
@@ -337,7 +346,7 @@ export function renderNotificationHistory() {
       `;
 
         const drawerRow = isExpanded
-          ? `<tr class="history-drawer-row" data-history-drawer="${safeId}"><td colspan="5">${renderExpandedDrawer(entry)}</td></tr>`
+          ? `<tr id="${drawerId}" class="history-drawer-row" data-history-drawer="${safeId}"><td colspan="5">${renderExpandedDrawer(entry)}</td></tr>`
           : "";
 
         return mainRow + drawerRow;
@@ -399,7 +408,7 @@ export async function loadNotificationHistory({ resetPage = false } = {}) {
       }
     }
   } catch (err) {
-    historyState.error = err?.message || "Unable to fetch delivery history";
+    historyState.error = err || new Error("Unable to fetch delivery history");
   } finally {
     historyState.loading = false;
     renderNotificationHistory();
@@ -427,14 +436,38 @@ export function refreshNotificationHistory() {
   return loadNotificationHistory({ resetPage: false });
 }
 
-export function toggleHistoryRow(id) {
+export function toggleHistoryRow(id, triggerEl = null) {
   if (!id) return;
+  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+  const isTriggerToggleBtn = Boolean(
+    triggerEl &&
+      (triggerEl.classList?.contains?.("history-row-toggle") || triggerEl.getAttribute?.("data-history-toggle") === id)
+  );
+  const isActiveToggleBtn = Boolean(
+    activeEl &&
+      (activeEl.getAttribute?.("data-history-toggle") === id ||
+        activeEl.dataset?.historyToggle === id ||
+        activeEl.closest?.(".history-row-toggle")?.getAttribute?.("data-history-toggle") === id)
+  );
+  const shouldRestoreFocus = isTriggerToggleBtn || isActiveToggleBtn;
+
   if (historyState.expandedIds.has(id)) {
     historyState.expandedIds.delete(id);
   } else {
     historyState.expandedIds.add(id);
   }
   renderNotificationHistory();
+
+  if (shouldRestoreFocus && typeof document !== "undefined") {
+    const tbody = document.getElementById("history-table-body");
+    const escapedId =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(id)
+        : String(id).replace(/["\\]/g, "\\$&");
+    const selector = `button.history-row-toggle[data-history-toggle="${escapedId}"]`;
+    const nextBtn = tbody?.querySelector?.(selector) || document.querySelector?.(selector);
+    nextBtn?.focus?.();
+  }
 }
 
 export function historyNextPage() {

@@ -96,7 +96,7 @@ export function runBaselineFacilityClustering(facilities, alerts, clusterPx) {
   const clusterPxSq = clusterPx * clusterPx;
   const items = [];
   for (const f of facilities) {
-    const activeThreats = alerts.filter((a) => a.affectedFacilityIds && a.affectedFacilityIds.includes(f.id));
+    const activeThreats = alerts.filter((a) => a.affectedFacilityIds?.includes(f.id));
     let sevRank = 0;
     let pinColor = "#22c55e";
     let pulseClass = "";

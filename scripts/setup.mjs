@@ -83,7 +83,7 @@ export function updateWranglerConfig(content, { nwsEmail = "", customDomain = ""
   // Always strip existing route blocks before applying (or omitting) custom domain
   updated = updated.replace(/\r?\n?\s*routes\s*=\s*\[[\s\S]*?\]/g, "");
   updated = updated.replace(/\r?\n?\s*\[\[routes\]\][\s\S]*?(?=\r?\n\s*\[|$)/g, "");
-  updated = updated.replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  updated = `${updated.replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
 
   if (normalizedDomain) {
     updated += `\n[[routes]]\npattern = "${normalizedDomain}"\ncustom_domain = true\n`;
@@ -166,9 +166,9 @@ function saveEnvKey(key, value) {
   existing[key] = cleanVal;
   const lines = Object.entries(existing).map(([k, v]) => `${k}=${v}`);
   try {
-    fs.writeFileSync(ENV_FILE, lines.join("\n") + "\n", { encoding: "utf-8", mode: 0o600 });
+    fs.writeFileSync(ENV_FILE, `${lines.join("\n")}\n`, { encoding: "utf-8", mode: 0o600 });
   } catch {
-    fs.writeFileSync(ENV_FILE, lines.join("\n") + "\n", "utf-8");
+    fs.writeFileSync(ENV_FILE, `${lines.join("\n")}\n`, "utf-8");
   }
 }
 
@@ -603,7 +603,7 @@ async function main() {
           env: wranglerEnv
         }).toString();
         const match = kvOutput.match(/id\s*=\s*"([a-f0-9]{32})"/i);
-        if (match && match[1]) {
+        if (match?.[1]) {
           const kvId = match[1];
           wranglerToml = applyKvNamespaceId(wranglerToml, kvId);
           fs.writeFileSync(WRANGLER_FILE, wranglerToml, "utf-8");
@@ -622,8 +622,8 @@ async function main() {
             env: wranglerEnv
           }).toString();
           const list = JSON.parse(listOutput);
-          const existing = list.find((n) => n.title && n.title.includes("HAZARD_KV"));
-          if (existing && existing.id) {
+          const existing = list.find((n) => n.title?.includes("HAZARD_KV"));
+          if (existing?.id) {
             wranglerToml = applyKvNamespaceId(wranglerToml, existing.id);
             fs.writeFileSync(WRANGLER_FILE, wranglerToml, "utf-8");
             renderProgressBar(1, 1, `✓ Discovered and bound existing HAZARD_KV namespace (ID: ${existing.id})`);

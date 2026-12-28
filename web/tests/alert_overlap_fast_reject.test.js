@@ -14,7 +14,7 @@ const storageData = new Map();
 function createMockElement(id, initial = {}) {
   const el = {
     id,
-    innerText: initial.innerText ?? "",
+    textContent: initial.textContent ?? "",
     value: initial.value ?? "",
     style: {},
     classList: {
@@ -92,7 +92,7 @@ function baselineAlertOverlapsFacilityRadius(alert, radiusMiles) {
     const fLon = Number(fac.lon ?? fac.longitude);
     if (Number.isNaN(fLat) || Number.isNaN(fLon)) continue;
 
-    if (alert.affectedFacilityIds && alert.affectedFacilityIds.includes(fac.id)) {
+    if (alert.affectedFacilityIds?.includes(fac.id)) {
       return true;
     }
 
@@ -419,7 +419,7 @@ test("Regression: distant non-overlapping alerts do not invoke per-vertex havers
 
 test("setFacilityRadius updates badge/slider/state synchronously and coalesces renderHazardPolygons to once per animation frame", () => {
   resetState();
-  const badge = createMockElement("radius-val-badge", { innerText: "5.0 mi" });
+  const badge = createMockElement("radius-val-badge", { textContent: "5.0 mi" });
   const slider = createMockElement("facility-radius-slider", { value: "5" });
 
   let renderHazardCalls = 0;
@@ -441,7 +441,7 @@ test("setFacilityRadius updates badge/slider/state synchronously and coalesces r
     // Simulate rapid slider drag events within a single frame
     setFacilityRadius("2.5");
     assert.equal(state.facilityRadiusMiles, 2.5);
-    assert.equal(badge.innerText, "2.5 mi");
+    assert.equal(badge.textContent, "2.5 mi");
     assert.equal(slider.value, "2.5");
 
     setFacilityRadius("7.0");
@@ -449,7 +449,7 @@ test("setFacilityRadius updates badge/slider/state synchronously and coalesces r
     setFacilityRadius("15.0");
 
     assert.equal(state.facilityRadiusMiles, 15.0);
-    assert.equal(badge.innerText, "15.0 mi");
+    assert.equal(badge.textContent, "15.0 mi");
     assert.equal(slider.value, "15");
     assert.equal(renderHazardCalls, 0, "renderHazardPolygons must not run synchronously during slider drag");
     assert.equal(rafQueue.length, 1, "multiple drag events in one frame must coalesce into one rAF callback");
@@ -463,7 +463,7 @@ test("setFacilityRadius updates badge/slider/state synchronously and coalesces r
     // Drag again in frame 2
     setFacilityRadius("18.5");
     setFacilityRadius("20.0");
-    assert.equal(badge.innerText, "20.0 mi");
+    assert.equal(badge.textContent, "20.0 mi");
     assert.equal(rafQueue.length, 1, "next frame drag schedules one new rAF callback");
     assert.equal(renderHazardCalls, 1);
 

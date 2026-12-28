@@ -39,7 +39,6 @@ class MockElement {
     this.style = {};
     this.classList = new MockClassList();
     this.innerHTML = "";
-    this.innerText = "";
     this.textContent = "";
     this.value = "";
     this.disabled = false;
@@ -142,13 +141,10 @@ function setupMockDom() {
 
 const dom = setupMockDom();
 
-const {
-  getLocalTimeZoneAbbr,
-  formatTimeWithZone,
-  formatDateTimeWithZone,
-  formatAbbreviatedTimeWindow,
-  formatTelemetryLabel
-} = await import("../src/core/utils.js");
+const { getLocalTimeZoneAbbr, formatTimeWithZone, formatDateTimeWithZone, formatAbbreviatedTimeWindow } = await import(
+  "../src/core/utils.js"
+);
+const { formatTelemetryLabel } = await import("../src/alerts/telemetry.js");
 const { state } = await import("../src/core/state.js");
 const {
   loadActiveAlerts,
@@ -211,7 +207,7 @@ test("timezone helpers and telemetry labels format unambiguously without raw cam
 
   assert.equal(formatTelemetryLabel("maxHailSize"), "Max Hail Size");
   assert.equal(formatTelemetryLabel("maxWindGust"), "Max Wind Gust");
-  assert.equal(formatTelemetryLabel("tornadoClassification"), "Tornado Verification");
+  assert.equal(formatTelemetryLabel("tornadoClassification"), "Tornado Status");
   assert.equal(formatTelemetryLabel("tornadoDetection"), "Tornado Detection");
   assert.equal(formatTelemetryLabel("damageThreat"), "Damage Threat");
   assert.equal(formatTelemetryLabel("vtec"), "VTEC Code");

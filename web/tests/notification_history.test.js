@@ -12,6 +12,7 @@ import {
   historyState,
   resetHistoryStateForTesting,
   buildHistoryQueryString,
+  renderNotificationHistory,
   renderSeverityTag,
   loadNotificationHistory,
   onHistoryFilterChange,
@@ -19,6 +20,7 @@ import {
   historyNextPage,
   historyPrevPage
 } from "../src/alerts/history.js";
+import { renderInlineError } from "../src/core/errorBanner.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -263,4 +265,321 @@ test("renderSeverityTag maps all four CAP severities to unified operational tier
   assert.equal(renderSeverityTag("Minor"), '<span class="history-severity-tag history-severity-minor">NOTICE</span>');
   assert.equal(renderSeverityTag(""), "");
   assert.equal(renderSeverityTag("Unknown"), "");
+});
+
+function createInteractiveMockDom() {
+  const elements = new Map();
+  let activeElement = null;
+
+  const makeButtonMock = (cls, attrs = {}) => {
+    const listeners = new Map();
+    const btn = {
+      className: cls,
+      disabled: false,
+      textContent: "",
+      isConnected: true,
+      focusCalls: 0,
+      classList: {
+        contains: (name) => cls.split(/\s+/).includes(name)
+      },
+      dataset: attrs.dataset || {},
+      getAttribute: (name) => attrs[name] ?? null,
+      closest: (selector) => (selector === ".history-row-toggle" && cls.includes("history-row-toggle") ? btn : null),
+      focus: () => {
+        btn.focusCalls += 1;
+        activeElement = btn;
+      },
+      addEventListener: (type, handler) => {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(handler);
+      },
+      click: () => {
+        const evt = { preventDefault() {}, stopPropagation() {} };
+        for (const fn of listeners.get("click") || []) fn(evt);
+      }
+    };
+    return btn;
+  };
+
+  const makeEl = (id, value = "all") => {
+    const el = {
+      id,
+      value,
+      innerHTML: "",
+      textContent: "",
+      disabled: false,
+      children: [],
+      appendChild(child) {
+        this.children.push(child);
+        if (child && typeof child.innerHTML === "string") {
+          this.innerHTML += `<tr class="${child.className || ""}">${child.innerHTML}</tr>`;
+        }
+        return child;
+      },
+      querySelector(selector) {
+        const toggleMatch = selector.match(/data-history-toggle="([^"]+)"/);
+        if (toggleMatch) {
+          const targetId = toggleMatch[1];
+          if (this.innerHTML.includes(`data-history-toggle="${targetId}"`)) {
+            if (!this._toggleButtons) this._toggleButtons = new Map();
+            const btn = makeButtonMock("history-row-toggle", {
+              "data-history-toggle": targetId,
+              dataset: { historyToggle: targetId }
+            });
+            this._toggleButtons.set(targetId, btn);
+            return btn;
+          }
+        }
+        return null;
+      }
+    };
+    return el;
+  };
+
+  for (const id of [
+    "history-filter-status",
+    "history-filter-channel",
+    "history-filter-location",
+    "history-filter-type",
+    "history-filter-range",
+    "history-table-body",
+    "history-pagination-summary",
+    "btn-history-prev",
+    "btn-history-next",
+    "btn-history-refresh"
+  ]) {
+    elements.set(id, makeEl(id, id === "history-filter-range" ? "7d" : "all"));
+  }
+
+  globalThis.document = {
+    get activeElement() {
+      return activeElement;
+    },
+    set activeElement(v) {
+      activeElement = v;
+    },
+    getElementById: (id) => elements.get(id) || null,
+    querySelector: (selector) => elements.get("history-table-body")?.querySelector(selector) || null,
+    createElement: (tag) => {
+      const node = {
+        tagName: String(tag).toUpperCase(),
+        className: "",
+        attrs: {},
+        _html: "",
+        _buttons: new Map(),
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        getAttribute(k) {
+          return this.attrs[k] ?? null;
+        },
+        get innerHTML() {
+          return this._html;
+        },
+        set innerHTML(val) {
+          this._html = String(val);
+          this._buttons.clear();
+          if (this._html.includes("api-inline-retry-btn")) {
+            this._buttons.set(".api-inline-retry-btn", makeButtonMock("btn-secondary api-inline-retry-btn"));
+          }
+          if (this._html.includes("api-inline-signin-btn")) {
+            this._buttons.set(".api-inline-signin-btn", makeButtonMock("btn-primary api-inline-signin-btn"));
+          }
+        },
+        querySelector(selector) {
+          return this._buttons.get(selector) || null;
+        }
+      };
+      return node;
+    }
+  };
+
+  return { elements, makeButtonMock };
+}
+
+test("history rows render native keyboard toggle buttons with ARIA disclosure attributes and restore focus on toggle", () => {
+  const origDoc = globalThis.document;
+  try {
+    resetHistoryStateForTesting();
+    const { elements, makeButtonMock } = createInteractiveMockDom();
+
+    historyState.items = [
+      {
+        id: "disp-a",
+        type: "dispatch",
+        timestamp: Date.UTC(2026, 11, 23, 19, 22, 0),
+        event: "Tornado Warning",
+        severity: "Severe",
+        locationNames: ["Austin North Hub"],
+        status: "partial",
+        channels: [{ channel: "email", status: "failed", durationMs: 300, error: "SMTP 535" }]
+      },
+      {
+        id: "disp-b",
+        type: "dispatch",
+        timestamp: Date.UTC(2026, 11, 23, 16, 15, 0),
+        event: "Coastal Flood Advisory",
+        severity: "Minor",
+        locationNames: ["Miami Coastal Station"],
+        status: "sent",
+        channels: [{ channel: "push", status: "sent", durationMs: 120 }]
+      }
+    ];
+    historyState.total = 2;
+    historyState.expandedIds.add("disp-a");
+
+    renderNotificationHistory();
+    const tbody = elements.get("history-table-body");
+    const html = tbody.innerHTML;
+
+    assert.ok(html.includes("<button"), "history rows must render native <button> toggle controls");
+    assert.ok(html.includes('type="button"'), 'row toggle button must explicitly set type="button"');
+    assert.ok(html.includes('class="history-row-toggle"'), "row toggle button must have .history-row-toggle class");
+    assert.ok(html.includes('data-history-toggle="disp-a"'));
+    assert.ok(html.includes('aria-expanded="true"'), 'expanded row toggle must expose aria-expanded="true"');
+    assert.ok(html.includes('aria-controls="history-drawer-disp-a"'), "row toggle must point aria-controls to drawer");
+    assert.ok(
+      html.includes('<tr id="history-drawer-disp-a" class="history-drawer-row"'),
+      "expanded drawer row must have matching id for aria-controls"
+    );
+    assert.ok(html.includes('data-history-toggle="disp-b"'));
+    assert.ok(html.includes('aria-expanded="false"'), 'collapsed row toggle must expose aria-expanded="false"');
+    assert.ok(html.includes('aria-controls="history-drawer-disp-b"'));
+
+    // Triggering toggle from the button must restore focus to the rebuilt button for that row
+    const triggerBtn = makeButtonMock("history-row-toggle", {
+      "data-history-toggle": "disp-a",
+      dataset: { historyToggle: "disp-a" }
+    });
+    globalThis.document.activeElement = triggerBtn;
+
+    toggleHistoryRow("disp-a", triggerBtn);
+    const refocusedBtn = tbody._toggleButtons?.get("disp-a");
+    assert.ok(refocusedBtn, "rebuilt toggle button must be queried after render");
+    assert.equal(refocusedBtn.focusCalls, 1, "toggleHistoryRow must restore focus to the toggled button");
+    assert.equal(globalThis.document.activeElement, refocusedBtn);
+
+    // Triggering toggle programmatically / from non-button must NOT steal focus
+    const unrelatedEl = { id: "outside" };
+    globalThis.document.activeElement = unrelatedEl;
+    toggleHistoryRow("disp-b");
+    assert.equal(globalThis.document.activeElement, unrelatedEl, "non-button toggle must not steal focus");
+  } finally {
+    globalThis.document = origDoc;
+  }
+});
+
+test('renderInlineError tableRow variant sets role="alert" on the error cell', () => {
+  const origDoc = globalThis.document;
+  try {
+    const { elements } = createInteractiveMockDom();
+    const tbody = elements.get("history-table-body");
+    const tr = renderInlineError(tbody, {
+      title: "Failed to load delivery history",
+      error: new Error("Upstream timeout"),
+      variant: "tableRow",
+      colspan: 5,
+      onRetry: () => {}
+    });
+
+    assert.ok(tr, "renderInlineError should return the created <tr> element");
+    assert.ok(tr.innerHTML.includes('role="alert"'), 'tableRow error cell must include role="alert"');
+    assert.ok(tr.innerHTML.includes('colspan="5"'), "tableRow error cell must preserve colspan");
+    assert.ok(tr.innerHTML.includes("Upstream timeout"), "tableRow error must include formatted error message");
+  } finally {
+    globalThis.document = origDoc;
+  }
+});
+
+test('loadNotificationHistory renders 401 errors with role="alert", Retry, and Sign In opening showLoginModal', async () => {
+  const origDoc = globalThis.document;
+  const origFetch = globalThis.fetch;
+  const origWindow = globalThis.window;
+
+  try {
+    resetHistoryStateForTesting();
+    const { elements } = createInteractiveMockDom();
+
+    const loginCalls = [];
+    globalThis.window = {
+      ...(origWindow || {}),
+      showLoginModal: (msg) => loginCalls.push(msg)
+    };
+
+    let fetchCount = 0;
+    globalThis.fetch = async () => {
+      fetchCount += 1;
+      return new Response(JSON.stringify({ message: "Token expired" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" }
+      });
+    };
+
+    await loadNotificationHistory({ resetPage: true });
+
+    assert.equal(historyState.error?.status, 401, "historyState.error must preserve ApiError.status");
+    assert.equal(historyState.error?.isAuthError, true, "historyState.error must preserve ApiError.isAuthError");
+
+    const tbody = elements.get("history-table-body");
+    const renderedTr = tbody.children[tbody.children.length - 1];
+    assert.ok(renderedTr, "error row should be appended to tbody");
+    assert.ok(renderedTr.innerHTML.includes('role="alert"'), '401 error row must include role="alert"');
+    assert.ok(renderedTr.innerHTML.includes("Failed to load delivery history"));
+    assert.ok(renderedTr.innerHTML.includes("Please sign in again"), "401 message must format through formatApiError");
+
+    const retryBtn = renderedTr.querySelector(".api-inline-retry-btn");
+    const signInBtn = renderedTr.querySelector(".api-inline-signin-btn");
+    assert.ok(retryBtn, "401 error row must render a Retry button");
+    assert.ok(signInBtn, "401 error row must render a Sign In button");
+
+    signInBtn.click();
+    assert.equal(loginCalls.length, 1, "clicking Sign In must invoke window.showLoginModal");
+    assert.ok(loginCalls[0].includes("Please sign in again"));
+
+    const beforeRetryCount = fetchCount;
+    retryBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(fetchCount, beforeRetryCount + 1, "clicking Retry must trigger refreshNotificationHistory");
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.fetch = origFetch;
+    globalThis.window = origWindow;
+  }
+});
+
+test("history error banner handles non-401 ApiError and plain string errors with Retry only", async () => {
+  const origDoc = globalThis.document;
+  const origFetch = globalThis.fetch;
+
+  try {
+    resetHistoryStateForTesting();
+    const { elements } = createInteractiveMockDom();
+
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ message: "Database temporarily unavailable" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" }
+      });
+
+    await loadNotificationHistory({ resetPage: true });
+
+    const tbody = elements.get("history-table-body");
+    const tr503 = tbody.children[tbody.children.length - 1];
+    assert.ok(tr503.innerHTML.includes('role="alert"'));
+    assert.ok(tr503.innerHTML.includes("Database temporarily unavailable (HTTP 503)"));
+    assert.ok(tr503.querySelector(".api-inline-retry-btn"), "non-401 error must show Retry button");
+    assert.equal(tr503.querySelector(".api-inline-signin-btn"), null, "non-401 error must not show Sign In button");
+
+    // Plain string error assigned directly to historyState.error
+    historyState.error = "Plain string failure";
+    renderNotificationHistory();
+    const trString = tbody.children[tbody.children.length - 1];
+    assert.ok(trString.innerHTML.includes('role="alert"'));
+    assert.ok(trString.innerHTML.includes("Plain string failure"));
+    assert.ok(trString.querySelector(".api-inline-retry-btn"));
+    assert.equal(trString.querySelector(".api-inline-signin-btn"), null);
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.fetch = origFetch;
+  }
 });

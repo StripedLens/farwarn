@@ -4,9 +4,13 @@
 import { state } from "./state.js";
 
 // --- HTML SANITIZATION ---
+const HTML_ESCAPE_RE = /[&<>"']/;
+
 export function escapeHtml(str) {
   if (str === null || str === undefined) return "";
-  return String(str)
+  const s = String(str);
+  if (!HTML_ESCAPE_RE.test(s)) return s;
+  return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -49,6 +53,35 @@ export function showToast(message, type = "info", duration = 4000) {
 
 export { showConfirmDialog, showPromptDialog, showCopyTextDialog } from "./dialogs.js";
 
+// --- BUSY CONTROL STATE HELPER ---
+export function setControlBusy(control, busyLabel) {
+  if (!control) return () => {};
+  const isSelect = String(control.tagName || "").toUpperCase() === "SELECT";
+  const prevDisabled = Boolean(control.disabled);
+  const hasMarkup = !isSelect && typeof control.innerHTML === "string" && control.innerHTML.includes("<");
+  const prevHtml = hasMarkup ? control.innerHTML : null;
+  const prevText = isSelect ? null : control.textContent;
+  control.disabled = true;
+  control.setAttribute?.("aria-busy", "true");
+  if (!isSelect && busyLabel) {
+    control.textContent = busyLabel;
+  }
+  let restored = false;
+  return () => {
+    if (restored) return;
+    restored = true;
+    control.disabled = prevDisabled;
+    control.removeAttribute?.("aria-busy");
+    if (!isSelect) {
+      if (prevHtml !== null) {
+        control.innerHTML = prevHtml;
+      } else if (prevText !== null) {
+        control.textContent = prevText;
+      }
+    }
+  };
+}
+
 // --- USER STATUS LABEL FORMATTER ---
 const USER_STATUS_LABELS = {
   pending_approval: "Pending approval",
@@ -61,12 +94,6 @@ export function formatUserStatusLabel(status) {
   const key = String(status).trim().toLowerCase();
   if (USER_STATUS_LABELS[key]) return USER_STATUS_LABELS[key];
   return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-}
-// --- DEDUPLICATED ALERT TIER HELPER ---
-export function isTierDisabled(disabledList, key) {
-  if (!Array.isArray(disabledList) || disabledList.length === 0 || !key) return false;
-  const target = String(key).toLowerCase();
-  return disabledList.some((k) => String(k).toLowerCase() === target);
 }
 
 // --- FEED MASTER TOGGLE HELPER ---
@@ -137,41 +164,6 @@ export function formatDateTimeWithZone(dateInput) {
   const timePart = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const tz = getLocalTimeZoneAbbr(d);
   return `${datePart}, ${timePart} ${tz}`;
-}
-
-const TELEMETRY_LABELS = {
-  tornadoClassification: "Tornado Verification",
-  tornadoDetection: "Tornado Detection",
-  tornadoVerified: "Tornado Confirmed",
-  maxHailSize: "Max Hail Size",
-  hailLabel: "Hail Size Comparison",
-  hailThreat: "Hail Threat",
-  hailSeverity: "Hail Severity",
-  maxWindGust: "Max Wind Gust",
-  windThreat: "Wind Threat",
-  damageThreat: "Damage Threat",
-  vtec: "VTEC Code",
-  productId: "Product ID",
-  awipsId: "AWIPS ID",
-  spsCategory: "Statement Category",
-  spsLabel: "Category Summary",
-  magnitude: "Magnitude",
-  depthKm: "Depth (km)",
-  place: "Epicenter",
-  aqi: "Air Quality Index",
-  category: "Hazard Category",
-  advisoryUrl: "Official Advisory"
-};
-
-export function formatTelemetryLabel(key) {
-  if (!key) return "";
-  const str = String(key);
-  if (TELEMETRY_LABELS[str]) return TELEMETRY_LABELS[str];
-  return str
-    .replace(/_/g, " ")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .trim()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export function formatAbbreviatedTimeWindow(alert) {
@@ -278,7 +270,7 @@ export function shiftGeoJsonCoordinates(coords, lonOffset) {
 }
 
 export function cloneGeometryWithLonOffset(geometry, lonOffset) {
-  if (!geometry || !geometry.coordinates || lonOffset === 0) return geometry;
+  if (!geometry?.coordinates || lonOffset === 0) return geometry;
   return {
     ...geometry,
     coordinates: shiftGeoJsonCoordinates(geometry.coordinates, lonOffset)
@@ -317,7 +309,7 @@ export function smoothCoordinates(coords, iterations = 2) {
 }
 
 export function smoothGeoJsonGeometry(geom) {
-  if (!geom || !geom.coordinates) return geom;
+  if (!geom?.coordinates) return geom;
   if (geom.type === "Polygon") {
     return {
       type: "Polygon",
@@ -348,7 +340,7 @@ export function pointInRing(lat, lng, ring) {
 }
 
 export function pointInGeoJsonGeometry(latlng, geometry, mapInstance = state.mapInstance) {
-  if (!geometry || !geometry.type || !geometry.coordinates) return false;
+  if (!geometry?.type || !geometry.coordinates) return false;
   const lat = latlng.lat;
   const lng = latlng.lng;
 
@@ -617,7 +609,7 @@ export function isUsJurisdiction(item) {
 }
 
 export function getDegradedFeedSummary(feedStatus) {
-  if (!feedStatus || !feedStatus.feeds || typeof feedStatus.feeds !== "object") {
+  if (!feedStatus?.feeds || typeof feedStatus.feeds !== "object") {
     return {
       isDegraded: false,
       isStale: false,
@@ -679,7 +671,7 @@ export function facilityMatchesGroup(f, g) {
   if (fg === gid || fg === gname) return true;
   if (gname.includes(" - ")) {
     const prefix = gname.split(" - ")[0].trim();
-    if (fg === prefix || fg.startsWith(prefix + " ") || fg.startsWith(prefix + "-")) return true;
+    if (fg === prefix || fg.startsWith(`${prefix} `) || fg.startsWith(`${prefix}-`)) return true;
   }
   if (fg.includes(" - ")) {
     const fgPrefix = fg.split(" - ")[0].trim();
@@ -689,23 +681,92 @@ export function facilityMatchesGroup(f, g) {
   return false;
 }
 
-export function resolveFacilityGroup(f, groups = state.currentGroups) {
-  if (!f || !Array.isArray(groups) || groups.length === 0) return null;
-  const fg = String(f.groupId || f.group || "")
-    .trim()
-    .toLowerCase();
-  if (!fg) return null;
-  // 1. Exact ID or exact full name match first
-  const exact = groups.find((g) => {
+const facilityGroupIndexCache = new WeakMap();
+
+function getFacilityGroupIndex(groups) {
+  const cached = facilityGroupIndexCache.get(groups);
+  if (cached && cached.length === groups.length) {
+    return cached;
+  }
+
+  const exactMap = new Map();
+  const dashPrefixMap = new Map();
+  const fgPrefixMap = new Map();
+
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (!g) continue;
     const gid = String(g.id || "")
       .trim()
       .toLowerCase();
     const gname = String(g.name || "")
       .trim()
       .toLowerCase();
-    return fg === gid || fg === gname;
-  });
+
+    if (gid && !exactMap.has(gid)) exactMap.set(gid, g);
+    if (gname && !exactMap.has(gname)) exactMap.set(gname, g);
+
+    const hasDashSeparator = gname.includes(" - ");
+    const gPrefix = hasDashSeparator ? gname.split(" - ")[0].trim() : gname;
+
+    if (hasDashSeparator && !dashPrefixMap.has(gPrefix)) {
+      dashPrefixMap.set(gPrefix, { group: g, index: i });
+    }
+    if (!fgPrefixMap.has(gid)) {
+      fgPrefixMap.set(gid, { group: g, index: i });
+    }
+    if (!fgPrefixMap.has(gPrefix)) {
+      fgPrefixMap.set(gPrefix, { group: g, index: i });
+    }
+  }
+
+  const index = {
+    length: groups.length,
+    exactMap,
+    dashPrefixMap,
+    fgPrefixMap
+  };
+  facilityGroupIndexCache.set(groups, index);
+  return index;
+}
+
+export function resolveFacilityGroup(f, groups = state.currentGroups) {
+  if (!f || !Array.isArray(groups) || groups.length === 0) return null;
+  const fg = String(f.groupId || f.group || "")
+    .trim()
+    .toLowerCase();
+  if (!fg) return null;
+
+  const { exactMap, dashPrefixMap, fgPrefixMap } = getFacilityGroupIndex(groups);
+
+  // 1. Exact ID or exact full name match first
+  const exact = exactMap.get(fg);
   if (exact) return exact;
+
   // 2. Prefix code match (e.g. "02.03.08" -> "02.03.08 - Columbia SC")
-  return groups.find((g) => facilityMatchesGroup(f, g)) || null;
+  // Preserve exact array-order precedence of groups.find((g) => facilityMatchesGroup(f, g)).
+  let best = null;
+  const consider = (candidate) => {
+    if (candidate && (!best || candidate.index < best.index)) {
+      best = candidate;
+    }
+  };
+
+  if (dashPrefixMap.size > 0) {
+    consider(dashPrefixMap.get(fg));
+    for (let pos = 0; pos < fg.length; pos++) {
+      const ch = fg.charCodeAt(pos);
+      if (ch === 32 || ch === 45) {
+        // " " or "-"
+        consider(dashPrefixMap.get(fg.slice(0, pos)));
+      }
+    }
+  }
+
+  if (fg.includes(" - ")) {
+    const fgPrefix = fg.split(" - ")[0].trim();
+    consider(fgPrefixMap.get(fgPrefix));
+  }
+
+  return best ? best.group : null;
 }

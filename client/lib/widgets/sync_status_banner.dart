@@ -52,9 +52,10 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
 
   Widget _buildDegradedFeedBanner(
       BuildContext context, FeedStatusSnapshot snapshot) {
+    final palette = MissionControlTheme.paletteOf(context);
     final degraded = snapshot.degradedFeeds;
     final total = snapshot.totalFeeds;
-    const Color accentColor = MissionControlTheme.alertAmber;
+    final Color accentColor = palette.alertAmber;
 
     final String title = total > 0
         ? 'Coverage Degraded — ${degraded.length} of $total Feed${total == 1 ? '' : 's'} Unreachable'
@@ -76,8 +77,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 1),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
                 child: Icon(Icons.warning_amber_rounded,
                     color: accentColor, size: 20),
               ),
@@ -88,7 +89,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: accentColor,
                         fontWeight: FontWeight.bold,
                         fontSize: 13.5,
@@ -96,10 +97,10 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    const Text(
+                    Text(
                       'Some upstream hazard feeds are offline. Live all-clear status cannot be verified.',
                       style: TextStyle(
-                        color: MissionControlTheme.textMuted,
+                        color: palette.textSecondary,
                         fontSize: 12,
                         height: 1.3,
                       ),
@@ -109,8 +110,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                       const SizedBox(height: 5),
                       Text(
                         'Affected: ${snapshot.compactOutageSummary}',
-                        style: const TextStyle(
-                          color: MissionControlTheme.textMain,
+                        style: TextStyle(
+                          color: palette.textPrimary,
                           fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w500,
                         ),
@@ -125,14 +126,13 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
             const SizedBox(height: 10),
             Divider(
               height: 1,
-              color: MissionControlTheme.borderDark.withValues(alpha: 0.9),
+              color: palette.borderStrong.withValues(alpha: 0.9),
             ),
             const SizedBox(height: 8),
             ...degraded.map((feed) {
               final bool isStale = feed.isStaleOutage;
-              final Color statusColor = isStale
-                  ? MissionControlTheme.alertRed
-                  : MissionControlTheme.alertAmber;
+              final Color statusColor =
+                  isStale ? palette.urgencyExtreme : palette.alertAmber;
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
@@ -149,8 +149,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                     Expanded(
                       child: Text(
                         '${feed.displayName} — Unreachable ${feed.unreachableMins}m',
-                        style: const TextStyle(
-                          color: MissionControlTheme.textMain,
+                        style: TextStyle(
+                          color: palette.textPrimary,
                           fontSize: 12,
                         ),
                       ),
@@ -188,7 +188,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                 onPressed: () =>
                     setState(() => _detailsExpanded = !_detailsExpanded),
                 style: TextButton.styleFrom(
-                  foregroundColor: MissionControlTheme.textMuted,
+                  foregroundColor: palette.textSecondary,
                   visualDensity: VisualDensity.compact,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -229,11 +229,11 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
       return const SizedBox.shrink();
     }
 
+    final palette = MissionControlTheme.paletteOf(context);
     final bool isAuth = result.isAuthError;
     final bool isUnavailable = result.isUnavailable;
-    final Color accentColor = (isAuth || isUnavailable)
-        ? MissionControlTheme.alertRed
-        : MissionControlTheme.alertAmber;
+    final Color accentColor =
+        (isAuth || isUnavailable) ? palette.urgencyExtreme : palette.alertAmber;
 
     final IconData icon = isAuth
         ? Icons.lock_outline
@@ -284,8 +284,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                     const SizedBox(height: 2),
                     Text(
                       message,
-                      style: const TextStyle(
-                        color: MissionControlTheme.textMain,
+                      style: TextStyle(
+                        color: palette.textPrimary,
                         fontSize: 12,
                       ),
                     ),
@@ -293,8 +293,8 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                       const SizedBox(height: 3),
                       Text(
                         'Last verified: $lastSyncedText',
-                        style: const TextStyle(
-                          color: MissionControlTheme.textMuted,
+                        style: TextStyle(
+                          color: palette.textSecondary,
                           fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w500,
                         ),
@@ -315,7 +315,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                   icon: const Icon(Icons.settings, size: 15),
                   label: const Text('Settings'),
                   style: TextButton.styleFrom(
-                    foregroundColor: MissionControlTheme.textMain,
+                    foregroundColor: palette.textPrimary,
                     visualDensity: VisualDensity.compact,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -350,34 +350,34 @@ void showProfileSyncFailureSnackBar(
   required Future<bool> Function() onRetry,
 }) {
   if (!context.mounted) return;
+  final palette = MissionControlTheme.paletteOf(context);
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
-      backgroundColor: MissionControlTheme.surfaceCard,
+      backgroundColor: palette.surfaceElevated,
       duration: const Duration(seconds: 6),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        side: const BorderSide(color: MissionControlTheme.alertAmber),
+        side: BorderSide(color: palette.alertAmber),
       ),
-      content: const Row(
+      content: Row(
         children: [
           Icon(Icons.warning_amber_rounded,
-              color: MissionControlTheme.alertAmber, size: 18),
-          SizedBox(width: 8),
+              color: palette.alertAmber, size: 18),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Saved locally only — failed to sync with server.',
-              style:
-                  TextStyle(color: MissionControlTheme.textMain, fontSize: 13),
+              style: TextStyle(color: palette.textPrimary, fontSize: 13),
             ),
           ),
         ],
       ),
       action: SnackBarAction(
         label: 'Retry',
-        textColor: MissionControlTheme.alertAmber,
+        textColor: palette.alertAmber,
         onPressed: () async {
           final ok = await onRetry();
           if (!context.mounted) return;

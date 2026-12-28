@@ -28,7 +28,6 @@ function createMockDom({ hostname = "alerts.example.com", origin = "https://aler
   const makeEl = (id) => ({
     id,
     innerHTML: "",
-    innerText: "",
     textContent: "",
     value: "",
     checked: false,
@@ -328,7 +327,7 @@ test("Web Auth Interceptor: prevents infinite retry loop and triggers session-ex
     assert.equal(env.elements.get("feed-status-bar").dataset.feedState, "auth-expired");
     assert.ok(env.elements.get("feed-status-bar").innerHTML.includes("Session expired"));
     assert.equal(env.elements.get("login-screen").style.display, "flex");
-    assert.ok(env.elements.get("login-error-msg").innerText.includes("session has expired"));
+    assert.ok(env.elements.get("login-error-msg").textContent.includes("session has expired"));
 
     // Case 2: Refresh returns null -> no retry, immediate session expired
     let nullRefreshFetchCount = 0;
@@ -586,9 +585,9 @@ test("Web Auth Startup: checkAuthAndLoad renders matching lockout screens for HT
       await checkAuthAndLoad();
 
       assert.equal(env.elements.get("lockout-screen").style.display, "flex");
-      assert.equal(env.elements.get("lockout-icon").innerText, c.expectedIcon);
-      assert.equal(env.elements.get("lockout-title").innerText, c.expectedTitle);
-      assert.equal(env.elements.get("lockout-message").innerText, `Custom msg for ${c.error}`);
+      assert.equal(env.elements.get("lockout-icon").textContent, c.expectedIcon);
+      assert.equal(env.elements.get("lockout-title").textContent, c.expectedTitle);
+      assert.equal(env.elements.get("lockout-message").textContent, `Custom msg for ${c.error}`);
     });
   }
 });
@@ -644,8 +643,8 @@ test("Web Auth Startup: HTTP 503 and network failures show truthful recovery ban
       await checkAuthAndLoad();
       assert.equal(env.elements.get("login-screen").style.display, "flex");
       assert.equal(env.elements.get("login-recovery-banner").style.display, "block");
-      assert.ok(env.elements.get("login-recovery-title").innerText.includes("HTTP 503"));
-      assert.ok(env.elements.get("login-recovery-message").innerText.includes("saved session is still intact"));
+      assert.ok(env.elements.get("login-recovery-title").textContent.includes("HTTP 503"));
+      assert.ok(env.elements.get("login-recovery-message").textContent.includes("saved session is still intact"));
       assert.equal(
         env.elements.get("toast-container").children.some((c) => c.innerHTML.includes("Retrying")),
         false,
@@ -656,8 +655,8 @@ test("Web Auth Startup: HTTP 503 and network failures show truthful recovery ban
       mode = "network";
       await checkAuthAndLoad();
       assert.equal(env.elements.get("login-recovery-banner").style.display, "block");
-      assert.equal(env.elements.get("login-recovery-title").innerText, "Unable to reach Mission Control");
-      assert.ok(env.elements.get("login-recovery-message").innerText.includes("internet connection"));
+      assert.equal(env.elements.get("login-recovery-title").textContent, "Unable to reach Mission Control");
+      assert.ok(env.elements.get("login-recovery-message").textContent.includes("internet connection"));
       assert.equal(env.elements.get("toast-container").children.length, 0);
 
       // 3. Recovery via retryAuthConnection
@@ -735,7 +734,7 @@ test("Web Auth Actions: single-flight busy states disable and restore buttons ac
       assert.equal(oauthBtn.classList.contains("login-btn-busy"), false);
       assert.ok(oauthBtn.innerHTML.includes("Continue with Google"));
       assert.equal(
-        env.elements.get("login-error-msg").innerText,
+        env.elements.get("login-error-msg").textContent,
         "Sign-in was cancelled before completing. Please try again."
       );
 
@@ -801,7 +800,7 @@ test("Web Auth Errors: missing Firebase config and SDK errors render plain user 
         firebaseConfig: { firebase: { apiKey: "", projectId: "" } }
       });
       await handleOAuthSignIn("google");
-      const missingMsg = env.elements.get("login-error-msg").innerText;
+      const missingMsg = env.elements.get("login-error-msg").textContent;
       assert.ok(missingMsg.includes("Google sign-in is not enabled on this server"));
       assert.equal(missingMsg.includes("FIREBASE_WEB_API_KEY"), false);
       assert.equal(missingMsg.includes("FIREBASE_PROJECT_ID"), false);
@@ -845,21 +844,21 @@ test("Web Auth Errors: missing Firebase config and SDK errors render plain user 
           })
         });
         await handleOAuthSignIn("google");
-        const rendered = env.elements.get("login-error-msg").innerText;
+        const rendered = env.elements.get("login-error-msg").textContent;
         assert.equal(rendered, ec.expected);
         assert.equal(rendered.includes("Firebase:"), false);
       }
 
       // 3. switchLoginTab clears stale error and recovery banners
       env.elements.get("login-error-msg").style.display = "block";
-      env.elements.get("login-error-msg").innerText = "Stale error";
+      env.elements.get("login-error-msg").textContent = "Stale error";
       env.elements.get("login-recovery-banner").style.display = "block";
-      env.elements.get("login-recovery-title").innerText = "Stale recovery";
+      env.elements.get("login-recovery-title").textContent = "Stale recovery";
       switchLoginTab("admin");
       assert.equal(env.elements.get("login-error-msg").style.display, "none");
-      assert.equal(env.elements.get("login-error-msg").innerText, "");
+      assert.equal(env.elements.get("login-error-msg").textContent, "");
       assert.equal(env.elements.get("login-recovery-banner").style.display, "none");
-      assert.equal(env.elements.get("login-recovery-title").innerText, "");
+      assert.equal(env.elements.get("login-recovery-title").textContent, "");
     } finally {
       console.error = origConsoleError;
     }

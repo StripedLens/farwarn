@@ -25,6 +25,7 @@ import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
 import '../utils/alert_navigation.dart';
+import '../utils/tile_error_tracker.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
@@ -51,6 +52,8 @@ class MapScreen extends StatefulWidget {
   final void Function(HazardAlert alert, List<Facility> facilities)?
       onViewAlertOnMap;
   final void Function(Facility facility)? onViewFacilityOnMap;
+  @visibleForTesting
+  final DateTime Function()? tileErrorClock;
 
   const MapScreen({
     super.key,
@@ -63,6 +66,7 @@ class MapScreen extends StatefulWidget {
     this.focusRequestListenable,
     this.onViewAlertOnMap,
     this.onViewFacilityOnMap,
+    this.tileErrorClock,
   });
 
   static MapBasemap defaultBasemapForBrightness(Brightness brightness) {
@@ -78,6 +82,8 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   static const double _minZoom = 3.0;
   static const double _maxZoom = 18.0;
+  static const int _darkCanvasMaxNativeZoom = 16;
+  static const int _defaultMaxNativeZoom = 18;
   static const Duration _viewportCullThrottle = Duration(milliseconds: 100);
   static const double _viewportCullMarginFraction = 0.20;
 
@@ -144,6 +150,9 @@ class _MapScreenState extends State<MapScreen> {
   int _tileReloadGeneration = 0;
   bool _basemapPinnedByUser = false;
   Brightness? _lastThemeBrightness;
+  late final TileErrorTracker _tileErrorTracker;
+  Expando<DateTime> _observedCleanTileLoads =
+      Expando<DateTime>('observedCleanTileLoads');
 
   // Map choices saved on this phone only. An empty list means the defaults.
   static const String _prefMapChoicesKey = 'map_choices_v1';
@@ -223,6 +232,9 @@ class _MapScreenState extends State<MapScreen> {
   void initState() {
     super.initState();
     unawaited(_restoreMapChoices());
+    _tileErrorTracker = TileErrorTracker(
+      now: () => (widget.tileErrorClock ?? DateTime.now)(),
+    );
     _mapController = widget.mapController ?? MapController();
     _ownsAlertStore = widget.alertStore == null;
     _alertStore = widget.alertStore ?? AlertStore();
@@ -256,10 +268,7 @@ class _MapScreenState extends State<MapScreen> {
     if (_lastThemeBrightness != brightness) {
       _lastThemeBrightness = brightness;
       if (!_basemapPinnedByUser) {
-        final desired = defaultBasemapForBrightness(brightness);
-        if (_selectedBasemap != desired) {
-          _selectedBasemap = desired;
-        }
+        _applyBasemapChange(defaultBasemapForBrightness(brightness));
       }
     }
   }
@@ -599,12 +608,13 @@ class _MapScreenState extends State<MapScreen> {
       }
     }
     if (saved && mounted) {
+      final palette = MissionControlTheme.paletteOf(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: MissionControlTheme.safeGreen,
+        SnackBar(
+          backgroundColor: palette.safeGreen,
           content: Text(
             'Location added successfully.',
-            style: TextStyle(color: AppThemeTokens.textWhite),
+            style: TextStyle(color: palette.onAccent),
           ),
         ),
       );
@@ -626,17 +636,16 @@ class _MapScreenState extends State<MapScreen> {
     }
 
     if (mounted) {
+      final palette = MissionControlTheme.paletteOf(context);
       setState(() => _isSyncingCatalog = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: synced
-              ? MissionControlTheme.safeGreen
-              : MissionControlTheme.alertRed,
+          backgroundColor: synced ? palette.safeGreen : palette.urgencyExtreme,
           content: Text(
             synced
                 ? 'Facility catalog synced successfully.'
                 : 'Catalog sync failed. Check your server connection or sign in again.',
-            style: const TextStyle(color: AppThemeTokens.textWhite),
+            style: TextStyle(color: palette.onAccent),
           ),
         ),
       );
@@ -654,7 +663,37 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  void _resetTileErrorTracking() {
+    _tileErrorTracker.reset();
+    _observedCleanTileLoads = Expando<DateTime>('observedCleanTileLoads');
+  }
+
+  void _applyBasemapChange(MapBasemap nextBasemap) {
+    if (_selectedBasemap == nextBasemap) return;
+    _selectedBasemap = nextBasemap;
+    _resetTileErrorTracking();
+    _basemapTileError = false;
+    _tileReloadGeneration++;
+  }
+
+  void _syncBasemapTileErrorState() {
+    final desired = _tileErrorTracker.isDegraded;
+    if (!mounted || _basemapTileError == desired) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final latest = _tileErrorTracker.isDegraded;
+        if (mounted && _basemapTileError != latest) {
+          setState(() => _basemapTileError = latest);
+        }
+      });
+    } else {
+      setState(() => _basemapTileError = desired);
+    }
+  }
+
   Future<void> _loadData() async {
+    _resetTileErrorTracking();
     if (_basemapTileError && mounted) {
       setState(() {
         _basemapTileError = false;
@@ -668,22 +707,40 @@ class _MapScreenState extends State<MapScreen> {
     ]);
   }
 
-  void _onTileLoadError(TileImage tile, Object error, StackTrace? stackTrace) {
-    if (!mounted || _basemapTileError) return;
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_basemapTileError) {
-          setState(() => _basemapTileError = true);
-        }
-      });
-    } else {
-      setState(() => _basemapTileError = true);
+  void _onTileLoadError(
+    int generation,
+    TileImage tile,
+    Object error,
+    StackTrace? stackTrace,
+  ) {
+    if (!mounted || generation != _tileReloadGeneration) return;
+    _tileErrorTracker.recordError();
+    _syncBasemapTileErrorState();
+  }
+
+  Widget _buildObservedTile(
+    int generation,
+    BuildContext context,
+    Widget tileWidget,
+    TileImage tile,
+  ) {
+    final loadFinishedAt = tile.loadFinishedAt;
+    if (generation == _tileReloadGeneration &&
+        !tile.loadError &&
+        loadFinishedAt != null &&
+        tile.imageInfo != null &&
+        _observedCleanTileLoads[tile] != loadFinishedAt) {
+      _observedCleanTileLoads[tile] = loadFinishedAt;
+      if (_tileErrorTracker.recordCleanLoad()) {
+        _syncBasemapTileErrorState();
+      }
     }
+    return tileWidget;
   }
 
   void _retryBasemapTiles() {
     if (!mounted) return;
+    _resetTileErrorTracking();
     setState(() {
       _basemapTileError = false;
       _tileReloadGeneration++;
@@ -750,54 +807,71 @@ class _MapScreenState extends State<MapScreen> {
       _alerts.where(_matchesAlertFilter).toList();
 
   List<TileLayer> _buildTileLayers() {
+    final generation = _tileReloadGeneration;
+    void onError(TileImage tile, Object error, StackTrace? stackTrace) =>
+        _onTileLoadError(generation, tile, error, stackTrace);
+    Widget onBuildTile(
+            BuildContext context, Widget tileWidget, TileImage tile) =>
+        _buildObservedTile(generation, context, tileWidget, tile);
+
     switch (_selectedBasemap) {
       case MapBasemap.darkCanvas:
         return [
           TileLayer(
-            key: ValueKey('tile_dark_base_$_tileReloadGeneration'),
+            key: ValueKey('tile_dark_base_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _darkCanvasMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
           TileLayer(
-            key: ValueKey('tile_dark_ref_$_tileReloadGeneration'),
+            key: ValueKey('tile_dark_ref_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _darkCanvasMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
         ];
       case MapBasemap.street:
         return [
           TileLayer(
-            key: ValueKey('tile_street_$_tileReloadGeneration'),
+            key: ValueKey('tile_street_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _defaultMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
         ];
       case MapBasemap.satelliteTopo:
         return [
           TileLayer(
-            key: ValueKey('tile_sat_base_$_tileReloadGeneration'),
+            key: ValueKey('tile_sat_base_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _defaultMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
           TileLayer(
-            key: ValueKey('tile_sat_ref_$_tileReloadGeneration'),
+            key: ValueKey('tile_sat_ref_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _defaultMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
         ];
     }
@@ -845,6 +919,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   List<Marker> _buildPointHazardMarkers(LatLngBounds? cullBounds) {
+    final palette = context.palette;
     final markers = <Marker>[];
     for (final entry in _cachedParsedPoints) {
       final alert = entry.alert;
@@ -876,9 +951,7 @@ class _MapScreenState extends State<MapScreen> {
                   color: color,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isSelected
-                        ? MissionControlTheme.accentBlue
-                        : AppThemeTokens.textWhite,
+                    color: isSelected ? palette.accentBlue : palette.onAccent,
                     width: isSelected ? 2.5 : 2,
                   ),
                   boxShadow: [
@@ -892,7 +965,7 @@ class _MapScreenState extends State<MapScreen> {
                 child: Icon(
                   pointHazardIcon(alert),
                   size: 16,
-                  color: AppThemeTokens.textWhite,
+                  color: palette.onAccent,
                 ),
               ),
             ),
@@ -907,6 +980,7 @@ class _MapScreenState extends State<MapScreen> {
     List<Facility> visibleFacilities,
     Set<String> affectedIds,
   ) {
+    final palette = context.palette;
     final nominal = <Facility>[];
     final threatened = <Facility>[];
     for (final f in visibleFacilities) {
@@ -922,10 +996,8 @@ class _MapScreenState extends State<MapScreen> {
       final isThreatened = affectedIds.contains(f.id);
       final isSelected = _selectedFacilityId == f.id;
       final Color markerColor = isThreatened
-          ? MissionControlTheme.alertRed
-          : (_isFullyHealthy
-              ? MissionControlTheme.safeGreen
-              : MissionControlTheme.alertAmber);
+          ? palette.alertRed
+          : (_isFullyHealthy ? palette.safeGreen : palette.alertAmber);
 
       final Widget innerMarker = Container(
         width: 36,
@@ -933,7 +1005,7 @@ class _MapScreenState extends State<MapScreen> {
         decoration: BoxDecoration(
           color: markerColor,
           shape: BoxShape.circle,
-          border: Border.all(color: AppThemeTokens.textWhite, width: 2),
+          border: Border.all(color: palette.onAccent, width: 2),
           boxShadow: [
             BoxShadow(
               color: markerColor.withValues(alpha: 0.5),
@@ -946,7 +1018,7 @@ class _MapScreenState extends State<MapScreen> {
           child: Icon(
             isThreatened ? Icons.warning_amber_rounded : Icons.business,
             size: 18,
-            color: AppThemeTokens.textWhite,
+            color: palette.onAccent,
           ),
         ),
       );
@@ -966,10 +1038,9 @@ class _MapScreenState extends State<MapScreen> {
                     height: 48,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: MissionControlTheme.accentBlue
-                          .withValues(alpha: 0.24),
+                      color: palette.accentBlue.withValues(alpha: 0.24),
                       border: Border.all(
-                        color: MissionControlTheme.accentBlue,
+                        color: palette.accentBlue,
                         width: 2.5,
                       ),
                     ),
@@ -985,6 +1056,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     _scheduleStatusBarMeasurement();
     _ensureAlertDerivedCache();
 
@@ -1034,7 +1106,7 @@ class _MapScreenState extends State<MapScreen> {
               TextSpan(
                 text: "COMMAND MAP",
                 style: TextStyle(
-                  color: MissionControlTheme.accentBlue,
+                  color: palette.accentBlue,
                   fontSize: isNarrowAppBar ? 11 : 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1054,8 +1126,8 @@ class _MapScreenState extends State<MapScreen> {
                 child: ElevatedButton.icon(
                   key: const Key('map_silence_siren_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: MissionControlTheme.alertRed,
-                    foregroundColor: AppThemeTokens.textWhite,
+                    backgroundColor: palette.alertRed,
+                    foregroundColor: palette.onAccent,
                     padding: EdgeInsets.symmetric(
                       horizontal: isNarrowAppBar ? 8 : 10,
                       vertical: 4,
@@ -1081,13 +1153,13 @@ class _MapScreenState extends State<MapScreen> {
           IconButton(
             key: const Key('map_refresh_button'),
             icon: isRefreshing
-                ? const SizedBox(
-                    key: Key('map_refresh_spinner'),
+                ? SizedBox(
+                    key: const Key('map_refresh_spinner'),
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: MissionControlTheme.accentBlue,
+                      color: palette.accentBlue,
                     ),
                   )
                 : const Icon(Icons.refresh, size: 20),
@@ -1208,31 +1280,29 @@ class _MapScreenState extends State<MapScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
-                            color: MissionControlTheme.surfaceDark
-                                .withValues(alpha: 0.94),
+                            color: palette.surface.withValues(alpha: 0.94),
                             borderRadius:
                                 BorderRadius.circular(AppThemeTokens.radiusLg),
                             border: Border.all(
-                              color: MissionControlTheme.alertAmber
-                                  .withValues(alpha: 0.75),
+                              color: palette.alertAmber.withValues(alpha: 0.75),
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.layers_clear,
                                 size: 14,
-                                color: MissionControlTheme.alertAmber,
+                                color: palette.alertAmber,
                               ),
                               const SizedBox(width: 8),
-                              const Flexible(
+                              Flexible(
                                 child: Text(
                                   'Basemap tiles unavailable',
                                   style: TextStyle(
                                     fontSize: AppThemeTokens.fontSizeXs,
                                     fontWeight: FontWeight.w600,
-                                    color: MissionControlTheme.textMain,
+                                    color: palette.textPrimary,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -1242,8 +1312,7 @@ class _MapScreenState extends State<MapScreen> {
                                 key: const Key('map_basemap_retry_button'),
                                 onPressed: _retryBasemapTiles,
                                 style: TextButton.styleFrom(
-                                  foregroundColor:
-                                      MissionControlTheme.accentBlue,
+                                  foregroundColor: palette.primary,
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 2),
                                   minimumSize: const Size(0, 28),
@@ -1290,18 +1359,17 @@ class _MapScreenState extends State<MapScreen> {
                 child: FloatingActionButton.extended(
                   key: const Key('map_recenter_button'),
                   heroTag: 'map_recenter_fab',
-                  backgroundColor: MissionControlTheme.surfaceDark,
-                  foregroundColor: MissionControlTheme.textMain,
+                  backgroundColor: palette.surface,
+                  foregroundColor: palette.textPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusXxl),
-                    side:
-                        const BorderSide(color: MissionControlTheme.accentBlue),
+                    side: BorderSide(color: palette.primary),
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.my_location,
                     size: 18,
-                    color: MissionControlTheme.accentBlue,
+                    color: palette.primary,
                   ),
                   label: const Text(
                     'Re-center',
@@ -1349,6 +1417,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Widget _buildTrailingControls() {
+    final palette = MissionControlTheme.paletteOf(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1359,10 +1428,10 @@ class _MapScreenState extends State<MapScreen> {
             onPressed: _resetRotation,
             child: Transform.rotate(
               angle: -_mapRotation * math.pi / 180.0,
-              child: const Icon(
+              child: Icon(
                 Icons.explore,
                 size: 20,
-                color: MissionControlTheme.accentBlue,
+                color: palette.primary,
               ),
             ),
           ),
@@ -1370,9 +1439,9 @@ class _MapScreenState extends State<MapScreen> {
         ],
         Container(
           decoration: BoxDecoration(
-            color: MissionControlTheme.surfaceDark.withValues(alpha: 0.92),
+            color: palette.surface.withValues(alpha: 0.92),
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            border: Border.all(color: MissionControlTheme.borderDark),
+            border: Border.all(color: palette.borderStrong),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1384,15 +1453,14 @@ class _MapScreenState extends State<MapScreen> {
                   key: const Key('map_zoom_in_button'),
                   tooltip: 'Zoom in',
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.add,
-                      size: 20, color: MissionControlTheme.textMain),
+                  icon: Icon(Icons.add, size: 20, color: palette.textPrimary),
                   onPressed: () => _zoomBy(1.0),
                 ),
               ),
               Container(
                 width: 44,
                 height: 1,
-                color: MissionControlTheme.borderDark,
+                color: palette.borderStrong,
               ),
               SizedBox(
                 width: 44,
@@ -1401,8 +1469,8 @@ class _MapScreenState extends State<MapScreen> {
                   key: const Key('map_zoom_out_button'),
                   tooltip: 'Zoom out',
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.remove,
-                      size: 20, color: MissionControlTheme.textMain),
+                  icon:
+                      Icon(Icons.remove, size: 20, color: palette.textPrimary),
                   onPressed: () => _zoomBy(-1.0),
                 ),
               ),
@@ -1421,9 +1489,8 @@ class _MapScreenState extends State<MapScreen> {
               Icon(
                 Icons.layers,
                 size: 20,
-                color: _hasActiveFilters
-                    ? MissionControlTheme.accentBlue
-                    : MissionControlTheme.textMain,
+                color:
+                    _hasActiveFilters ? palette.primary : palette.textPrimary,
               ),
               if (_hasActiveFilters)
                 Positioned(
@@ -1432,8 +1499,8 @@ class _MapScreenState extends State<MapScreen> {
                   child: Container(
                     width: 7,
                     height: 7,
-                    decoration: const BoxDecoration(
-                      color: MissionControlTheme.accentBlue,
+                    decoration: BoxDecoration(
+                      color: palette.primary,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -1452,16 +1519,15 @@ class _MapScreenState extends State<MapScreen> {
     required Widget child,
     bool isHighlighted = false,
   }) {
+    final palette = MissionControlTheme.paletteOf(context);
     return Container(
       width: 44,
       height: 44,
       decoration: BoxDecoration(
-        color: MissionControlTheme.surfaceDark.withValues(alpha: 0.92),
+        color: palette.surface.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
         border: Border.all(
-          color: isHighlighted
-              ? MissionControlTheme.accentBlue
-              : MissionControlTheme.borderDark,
+          color: isHighlighted ? palette.primary : palette.borderStrong,
         ),
       ),
       child: IconButton(
@@ -1476,6 +1542,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Widget _buildTopStatusBar({required bool isCompactLandscape}) {
     final readiness = _readiness;
+    final palette = MissionControlTheme.paletteOf(context);
     final result = _fetchResult;
     final bool isFeedDegraded = readiness == MonitoringReadiness.degraded &&
         (result?.isFeedDegraded ?? false);
@@ -1492,20 +1559,18 @@ class _MapScreenState extends State<MapScreen> {
 
     switch (readiness) {
       case MonitoringReadiness.loading:
-        dotColor = MissionControlTheme.accentBlue;
+        dotColor = palette.primary;
         primaryStatus = "Syncing hazard telemetry...";
         compactText = "Syncing...";
         break;
       case MonitoringReadiness.authRequired:
-        dotColor = MissionControlTheme.alertRed;
+        dotColor = palette.urgencyExtreme;
         primaryStatus =
             "Authentication required — update credentials in Settings";
         compactText = "Auth required";
         break;
       case MonitoringReadiness.degraded:
-        dotColor = isUnavailable
-            ? MissionControlTheme.alertRed
-            : MissionControlTheme.alertAmber;
+        dotColor = isUnavailable ? palette.urgencyExtreme : palette.alertAmber;
         primaryStatus = isFeedDegraded
             ? "Coverage Degraded — ${feedStatus!.degradedFeeds.length} of ${feedStatus.totalFeeds} feeds unreachable"
             : isUnavailable
@@ -1519,18 +1584,18 @@ class _MapScreenState extends State<MapScreen> {
         break;
       case MonitoringReadiness.noFacilities:
       case MonitoringReadiness.unauthenticatedEmpty:
-        dotColor = MissionControlTheme.alertAmber;
+        dotColor = palette.alertAmber;
         primaryStatus = "Setup Required · 0 monitored facilities";
         compactText = "Setup Required · 0 sites";
         break;
       case MonitoringReadiness.activeHazards:
-        dotColor = MissionControlTheme.alertRed;
+        dotColor = palette.urgencyExtreme;
         primaryStatus =
             "${_alerts.length} active hazard alerts | ${_facilities.length} monitored facilities";
         compactText = "${_alerts.length} alerts | ${_facilities.length} sites";
         break;
       case MonitoringReadiness.allClear:
-        dotColor = MissionControlTheme.safeGreen;
+        dotColor = palette.safeGreen;
         primaryStatus =
             "0 active hazard alerts | ${_facilities.length} monitored facilities";
         compactText = "0 alerts | ${_facilities.length} sites";
@@ -1539,7 +1604,7 @@ class _MapScreenState extends State<MapScreen> {
 
     final Color borderColor = (isImpaired || isSetupRequired)
         ? dotColor.withValues(alpha: 0.75)
-        : MissionControlTheme.borderDark;
+        : palette.borderStrong;
 
     if (isCompactLandscape && !_statusBarExpandedInLandscape) {
       return GestureDetector(
@@ -1550,9 +1615,7 @@ class _MapScreenState extends State<MapScreen> {
           key: const Key('map_status_compact_pill'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: MissionControlTheme.paletteOf(context)
-                .surface
-                .withValues(alpha: 0.94),
+            color: palette.surface.withValues(alpha: 0.94),
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusXxl),
             border: Border.all(color: borderColor),
           ),
@@ -1579,9 +1642,7 @@ class _MapScreenState extends State<MapScreen> {
                     fontWeight: (isImpaired || isSetupRequired)
                         ? FontWeight.w600
                         : FontWeight.w500,
-                    color: isImpaired
-                        ? dotColor
-                        : MissionControlTheme.paletteOf(context).textPrimary,
+                    color: isImpaired ? dotColor : palette.textPrimary,
                   ),
                 ),
               ),
@@ -1595,11 +1656,10 @@ class _MapScreenState extends State<MapScreen> {
       );
     }
 
-    final statusPalette = MissionControlTheme.paletteOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: statusPalette.surface.withValues(alpha: 0.94),
+        color: palette.surface.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(
           isSetupRequired ? AppThemeTokens.radiusXxl : AppThemeTokens.radiusLg,
         ),
@@ -1629,7 +1689,7 @@ class _MapScreenState extends State<MapScreen> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: statusPalette.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                 )
@@ -1641,7 +1701,7 @@ class _MapScreenState extends State<MapScreen> {
                       fontSize: 12,
                       fontWeight:
                           isImpaired ? FontWeight.w600 : FontWeight.normal,
-                      color: isImpaired ? dotColor : statusPalette.textPrimary,
+                      color: isImpaired ? dotColor : palette.textPrimary,
                     ),
                   ),
                 ),
@@ -1649,10 +1709,10 @@ class _MapScreenState extends State<MapScreen> {
                 InkWell(
                   onTap: () =>
                       setState(() => _statusBarExpandedInLandscape = false),
-                  child: const Padding(
-                    padding: EdgeInsets.only(left: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8),
                     child: Icon(Icons.expand_less,
-                        size: 16, color: MissionControlTheme.textMuted),
+                        size: 16, color: palette.textSecondary),
                   ),
                 ),
             ],
@@ -1664,24 +1724,24 @@ class _MapScreenState extends State<MapScreen> {
                 feedStatus.compactOutageSummary.isNotEmpty)
               Text(
                 'Affected: ${feedStatus.compactOutageSummary}',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
-                    color: MissionControlTheme.textMain),
+                    color: palette.textPrimary),
               )
             else if (result?.errorMessage != null)
               Text(
                 result!.errorMessage!,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
-                    color: MissionControlTheme.textMain),
+                    color: palette.textPrimary),
               ),
             if (result?.formattedLastSyncedAt != null) ...[
               const SizedBox(height: 2),
               Text(
                 'Last verified: ${result!.formattedLastSyncedAt}',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
-                    color: MissionControlTheme.textMuted),
+                    color: palette.textSecondary),
               ),
             ],
             const SizedBox(height: 6),
@@ -1695,7 +1755,7 @@ class _MapScreenState extends State<MapScreen> {
                     label:
                         const Text('Settings', style: TextStyle(fontSize: 12)),
                     style: TextButton.styleFrom(
-                      foregroundColor: MissionControlTheme.textMain,
+                      foregroundColor: palette.textPrimary,
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 2),
@@ -1725,20 +1785,22 @@ class _MapScreenState extends State<MapScreen> {
 
   Future<void> _showLayersAndFiltersSheet() async {
     if (_isModalSheetOpen) return;
+    final palette = MissionControlTheme.paletteOf(context);
     setState(() => _isModalSheetOpen = true);
     try {
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        backgroundColor: MissionControlTheme.surfaceDark,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-          side: BorderSide(color: MissionControlTheme.borderDark),
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          side: BorderSide(color: palette.borderStrong),
         ),
         builder: (sheetContext) {
           return StatefulBuilder(
             builder: (sheetContext, setSheetState) {
+              final sheetPalette = MissionControlTheme.paletteOf(sheetContext);
               void updateMapState(VoidCallback fn) {
                 setState(fn);
                 setSheetState(() {});
@@ -1759,7 +1821,7 @@ class _MapScreenState extends State<MapScreen> {
                           height: 4,
                           margin: const EdgeInsets.only(bottom: 14),
                           decoration: BoxDecoration(
-                            color: MissionControlTheme.borderDark,
+                            color: sheetPalette.borderStrong,
                             borderRadius:
                                 BorderRadius.circular(AppThemeTokens.radiusXs),
                           ),
@@ -1767,13 +1829,13 @@ class _MapScreenState extends State<MapScreen> {
                       ),
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'Map Layers & Filters',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: MissionControlTheme.textMain,
+                                color: sheetPalette.textPrimary,
                               ),
                             ),
                           ),
@@ -1782,8 +1844,8 @@ class _MapScreenState extends State<MapScreen> {
                               key: const Key('map_filters_reset_button'),
                               onPressed: () => updateMapState(() {
                                 _basemapPinnedByUser = false;
-                                _selectedBasemap = defaultBasemapForBrightness(
-                                    Theme.of(context).brightness);
+                                _applyBasemapChange(defaultBasemapForBrightness(
+                                    Theme.of(sheetContext).brightness));
                                 _showExtremeAlerts = true;
                                 _showSevereAlerts = true;
                                 _showModerateOtherAlerts = true;
@@ -1801,8 +1863,7 @@ class _MapScreenState extends State<MapScreen> {
                           fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.8,
-                          color: MissionControlTheme.paletteOf(context)
-                              .textSecondary,
+                          color: sheetPalette.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -1816,7 +1877,7 @@ class _MapScreenState extends State<MapScreen> {
                             selected: _selectedBasemap == MapBasemap.darkCanvas,
                             onSelected: (_) => updateMapState(() {
                               _basemapPinnedByUser = true;
-                              _selectedBasemap = MapBasemap.darkCanvas;
+                              _applyBasemapChange(MapBasemap.darkCanvas);
                             }),
                           ),
                           ChoiceChip(
@@ -1825,7 +1886,7 @@ class _MapScreenState extends State<MapScreen> {
                             selected: _selectedBasemap == MapBasemap.street,
                             onSelected: (_) => updateMapState(() {
                               _basemapPinnedByUser = true;
-                              _selectedBasemap = MapBasemap.street;
+                              _applyBasemapChange(MapBasemap.street);
                             }),
                           ),
                           ChoiceChip(
@@ -1835,20 +1896,19 @@ class _MapScreenState extends State<MapScreen> {
                                 _selectedBasemap == MapBasemap.satelliteTopo,
                             onSelected: (_) => updateMapState(() {
                               _basemapPinnedByUser = true;
-                              _selectedBasemap = MapBasemap.satelliteTopo;
+                              _applyBasemapChange(MapBasemap.satelliteTopo);
                             }),
                           ),
                         ],
                       ),
-                      const Divider(
-                          color: MissionControlTheme.borderDark, height: 24),
-                      const Text(
+                      Divider(color: sheetPalette.borderStrong, height: 24),
+                      Text(
                         'HAZARD SEVERITY FILTERS',
                         style: TextStyle(
                           fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.8,
-                          color: MissionControlTheme.textMuted,
+                          color: sheetPalette.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -1860,9 +1920,9 @@ class _MapScreenState extends State<MapScreen> {
                             key: const Key('map_filter_extreme'),
                             label: const Text('Extreme'),
                             selected: _showExtremeAlerts,
-                            selectedColor: MissionControlTheme.alertRed
+                            selectedColor: sheetPalette.urgencyExtreme
                                 .withValues(alpha: 0.25),
-                            checkmarkColor: MissionControlTheme.alertRed,
+                            checkmarkColor: sheetPalette.urgencyExtreme,
                             onSelected: (val) =>
                                 updateMapState(() => _showExtremeAlerts = val),
                           ),
@@ -1870,9 +1930,9 @@ class _MapScreenState extends State<MapScreen> {
                             key: const Key('map_filter_severe'),
                             label: const Text('Severe'),
                             selected: _showSevereAlerts,
-                            selectedColor: MissionControlTheme.alertOrange
+                            selectedColor: sheetPalette.urgencyHigh
                                 .withValues(alpha: 0.25),
-                            checkmarkColor: MissionControlTheme.alertOrange,
+                            checkmarkColor: sheetPalette.urgencyHigh,
                             onSelected: (val) =>
                                 updateMapState(() => _showSevereAlerts = val),
                           ),
@@ -1880,9 +1940,9 @@ class _MapScreenState extends State<MapScreen> {
                             key: const Key('map_filter_moderate_other'),
                             label: const Text('Moderate / Other'),
                             selected: _showModerateOtherAlerts,
-                            selectedColor: MissionControlTheme.alertYellow
+                            selectedColor: sheetPalette.urgencyMedium
                                 .withValues(alpha: 0.25),
-                            checkmarkColor: MissionControlTheme.alertYellow,
+                            checkmarkColor: sheetPalette.urgencyMedium,
                             onSelected: (val) => updateMapState(
                                 () => _showModerateOtherAlerts = val),
                           ),
@@ -1893,31 +1953,29 @@ class _MapScreenState extends State<MapScreen> {
                         key: const Key('map_filter_threatened_only'),
                         contentPadding: EdgeInsets.zero,
                         dense: true,
-                        title: const Text(
+                        title: Text(
                           'Threatened facilities only',
                           style: TextStyle(
-                              fontSize: 13,
-                              color: MissionControlTheme.textMain),
+                              fontSize: 13, color: sheetPalette.textPrimary),
                         ),
-                        subtitle: const Text(
+                        subtitle: Text(
                           'Hide nominal facilities without active alerts',
                           style: TextStyle(
                               fontSize: AppThemeTokens.fontSizeXs,
-                              color: MissionControlTheme.textMuted),
+                              color: sheetPalette.textSecondary),
                         ),
                         value: _threatenedFacilitiesOnly,
                         onChanged: (val) => updateMapState(
                             () => _threatenedFacilitiesOnly = val),
                       ),
-                      const Divider(
-                          color: MissionControlTheme.borderDark, height: 24),
-                      const Text(
+                      Divider(color: sheetPalette.borderStrong, height: 24),
+                      Text(
                         'COLOR LEGEND',
                         style: TextStyle(
                           fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.8,
-                          color: MissionControlTheme.textMuted,
+                          color: sheetPalette.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -1926,16 +1984,31 @@ class _MapScreenState extends State<MapScreen> {
                         spacing: 14,
                         runSpacing: 8,
                         children: [
-                          _buildLegendItem(MissionControlTheme.alertRed,
-                              'Extreme / Threatened'),
                           _buildLegendItem(
-                              MissionControlTheme.alertOrange, 'Severe'),
-                          _buildLegendItem(MissionControlTheme.alertYellow,
-                              'Moderate / Other'),
-                          _buildLegendItem(MissionControlTheme.safeGreen,
-                              'Nominal Facility'),
-                          _buildLegendItem(MissionControlTheme.alertAmber,
-                              'Unverified Status'),
+                            sheetPalette.urgencyExtreme,
+                            'Extreme / Threatened',
+                            textColor: sheetPalette.textPrimary,
+                          ),
+                          _buildLegendItem(
+                            sheetPalette.urgencyHigh,
+                            'Severe',
+                            textColor: sheetPalette.textPrimary,
+                          ),
+                          _buildLegendItem(
+                            sheetPalette.urgencyMedium,
+                            'Moderate / Other',
+                            textColor: sheetPalette.textPrimary,
+                          ),
+                          _buildLegendItem(
+                            sheetPalette.safeGreen,
+                            'Nominal Facility',
+                            textColor: sheetPalette.textPrimary,
+                          ),
+                          _buildLegendItem(
+                            sheetPalette.alertAmber,
+                            'Unverified Status',
+                            textColor: sheetPalette.textPrimary,
+                          ),
                         ],
                       ),
                     ],
@@ -1953,7 +2026,11 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  Widget _buildLegendItem(Color color, String label) {
+  Widget _buildLegendItem(
+    Color color,
+    String label, {
+    required Color textColor,
+  }) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1968,9 +2045,8 @@ class _MapScreenState extends State<MapScreen> {
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(
-              fontSize: AppThemeTokens.fontSizeXs,
-              color: MissionControlTheme.textMain),
+          style:
+              TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: textColor),
         ),
       ],
     );
@@ -2032,16 +2108,18 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _showPolygonAlertsPicker(List<HazardAlert> matchedAlerts) {
+    final palette = MissionControlTheme.paletteOf(context);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: MissionControlTheme.surfaceDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        side: BorderSide(color: MissionControlTheme.borderDark),
+      backgroundColor: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        side: BorderSide(color: palette.borderStrong),
       ),
       builder: (sheetContext) {
+        final sheetPalette = MissionControlTheme.paletteOf(sheetContext);
         final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
         return SafeArea(
           top: false,
@@ -2059,7 +2137,7 @@ class _MapScreenState extends State<MapScreen> {
                       height: 4,
                       margin: const EdgeInsets.only(bottom: 14),
                       decoration: BoxDecoration(
-                        color: MissionControlTheme.borderDark,
+                        color: sheetPalette.borderStrong,
                         borderRadius:
                             BorderRadius.circular(AppThemeTokens.radiusXs),
                       ),
@@ -2067,20 +2145,19 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                   Text(
                     'Overlapping Hazard Alerts (${matchedAlerts.length})',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: MissionControlTheme.textMain,
+                      color: sheetPalette.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Select a hazard to inspect full details and guidance.',
                     style: TextStyle(
-                        fontSize: 12, color: MissionControlTheme.textMuted),
+                        fontSize: 12, color: sheetPalette.textSecondary),
                   ),
-                  const Divider(
-                      color: MissionControlTheme.borderDark, height: 20),
+                  Divider(color: sheetPalette.borderStrong, height: 20),
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
@@ -2100,17 +2177,19 @@ class _MapScreenState extends State<MapScreen> {
                               ),
                               title: Text(
                                 alert.event,
-                                style: const TextStyle(
-                                    fontSize: 13, fontWeight: FontWeight.w600),
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: sheetPalette.textPrimary),
                               ),
                               subtitle: Text(
                                 '${alert.sourceFeed.toUpperCase()} • ${formatExpirationCountdown(alert.expires)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: AppThemeTokens.fontSizeXs,
-                                    color: MissionControlTheme.textMuted),
+                                    color: sheetPalette.textSecondary),
                               ),
-                              trailing: const Icon(Icons.chevron_right,
-                                  color: MissionControlTheme.textDim),
+                              trailing: Icon(Icons.chevron_right,
+                                  color: sheetPalette.textDim),
                               onTap: () {
                                 Navigator.of(sheetContext).pop();
                                 _openAlertDetail(alert);
@@ -2136,12 +2215,13 @@ class _MapScreenState extends State<MapScreen> {
       existingFacility: facility,
     );
     if (saved && mounted) {
+      final palette = MissionControlTheme.paletteOf(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: MissionControlTheme.safeGreen,
+        SnackBar(
+          backgroundColor: palette.safeGreen,
           content: Text(
             'Location updated successfully.',
-            style: TextStyle(color: AppThemeTokens.textWhite),
+            style: TextStyle(color: palette.onAccent),
           ),
         ),
       );

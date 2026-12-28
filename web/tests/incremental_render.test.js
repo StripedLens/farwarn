@@ -50,7 +50,6 @@ class MockElement {
     this.classList = new MockClassList();
     this._innerHTML = "";
     this._textContent = "";
-    this._innerText = "";
     this._innerHTMLWrites = 0;
   }
 
@@ -68,13 +67,6 @@ class MockElement {
   }
   set textContent(v) {
     this._textContent = String(v);
-  }
-
-  get innerText() {
-    return this._innerText;
-  }
-  set innerText(v) {
-    this._innerText = String(v);
   }
 
   get innerHTML() {
@@ -447,7 +439,7 @@ function setupMapAndGroups(zoom = 8) {
     latLngToLayerPoint(ll) {
       const lat = Array.isArray(ll) ? ll[0] : ll.lat;
       const lon = Array.isArray(ll) ? ll[1] : ll.lng;
-      const s = Math.pow(2, this._zoom) * 0.5;
+      const s = 2 ** this._zoom * 0.5;
       return { x: (lon + 180) * s, y: (90 - lat) * s };
     },
     removeLayer() {}
@@ -632,7 +624,7 @@ test("Keyed sidebar reconciliation inserts only new inland card and preserves ex
   assert.strictEqual(inlandHeaderAfter, inlandHeaderBefore, "inland header node should be updated in place");
   assert.match(inlandHeaderAfter.firstElementChild.textContent, /\(2\)/, "inland header count updated to 2");
   assert.ok(alert2NodeAfter, "new alert2 card inserted");
-  assert.equal(document.getElementById("count-inland-threats").innerText, "2");
+  assert.equal(document.getElementById("count-inland-threats").textContent, "2");
 });
 
 // ---------------------------------------------------------------------------

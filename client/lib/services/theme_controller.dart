@@ -11,8 +11,6 @@ class ThemeController {
 
   static const String prefThemeModeKey = 'app_theme_mode_v1';
 
-  /// Dark until every screen reads its colors from `MissionControlPalette`: screens still using the
-  /// static dark tokens are unreadable on a light scaffold. Light and System stay opt-in in Settings.
   static const ThemeMode defaultThemeMode = ThemeMode.dark;
 
   final ValueNotifier<ThemeMode> themeModeNotifier =

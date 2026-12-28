@@ -26,7 +26,7 @@ import {
   BANNED_DOC_STRINGS
 } from "../src/pipeline-metadata.js";
 import { DEFAULT_CONFIG } from "../src/config.js";
-import { getMarkdownFilesToScan, scanDocHygiene } from "../../scripts/audit-api-docs.mjs";
+import { auditContractParity, getMarkdownFilesToScan, scanDocHygiene } from "../../scripts/audit-api-docs.mjs";
 import { parseSystemSpecEnvKeys } from "../../scripts/check-config.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -133,7 +133,10 @@ export function validateDocInventories({
     errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: expected client/test/ file count of ${clientCount}`);
   }
 
-  // 3. docs/FRONTEND_ARCHITECTURE.md and web/README.md web/tests/ counts and listings
+  // 3. docs/FRONTEND_ARCHITECTURE.md and web/README.md web/tests/ and total Node.js suite counts and listings
+  if (!new RegExp(`all\\s+${totalNodeCount}\\s+Node\\.js\\s+test\\s+suites`).test(frontendDoc)) {
+    errors.push(`docs/FRONTEND_ARCHITECTURE.md: expected total Node.js test suite count of ${totalNodeCount}`);
+  }
   if (!new RegExp(`all\\s+${webCount}\\s+Node-native frontend test suites`).test(frontendDoc)) {
     errors.push(`docs/FRONTEND_ARCHITECTURE.md: expected web/tests/ suite count of ${webCount}`);
   }
@@ -141,6 +144,9 @@ export function validateDocInventories({
     if (!frontendDoc.includes(`web/tests/${testFile}`)) {
       errors.push(`docs/FRONTEND_ARCHITECTURE.md: missing web/tests/${testFile} (expected all ${webCount} suites)`);
     }
+  }
+  if (webReadme && !new RegExp(`\\b${totalNodeCount}\\s+Node\\.js\\s+(?:test\\s+)?suites\\b`).test(webReadme)) {
+    errors.push(`web/README.md: expected total Node.js test suite count of ${totalNodeCount}`);
   }
   if (!new RegExp(`all\\s+${webCount}\\s+Node-native\\s+web/tests/\\s+suites`).test(webReadme)) {
     errors.push(`web/README.md: expected web/tests/ suite count of ${webCount}`);
@@ -181,10 +187,13 @@ export function validateDocInventories({
     }
   }
 
-  // 6. Reject stale hardcoded 2.44.0 MCP version string across docs
+  // 6. Reject stale hardcoded 2.44.0 MCP version string and removed flyout-basemap references across docs
   for (const [relPath, content] of Object.entries(docs)) {
     if (/\b2\.44\.0\b/.test(content)) {
       errors.push(`Stale hardcoded MCP version "2.44.0" found in ${relPath}`);
+    }
+    if (/\bflyout-basemap\b/i.test(content)) {
+      errors.push(`Removed "flyout-basemap" reference found in ${relPath}`);
     }
   }
 
@@ -364,6 +373,28 @@ export function validatePrMediaWorkflowAndRulesets(repoRoot = REPO_ROOT) {
     if (!/createComment/.test(workflow)) {
       errors.push(
         ".github/workflows/pr-verification.yml must post a PR comment linking to the ephemeral artifact summary."
+      );
+    }
+    const mediaJobMatch = workflow.match(/^ {2}pr-verification-media:[\s\S]*?^\s{4}steps:/m);
+    const mediaJobHeader = mediaJobMatch ? mediaJobMatch[0] : "";
+    if (
+      !mediaJobHeader ||
+      !/workflow_dispatch/.test(mediaJobHeader) ||
+      !/contains\(\s*github\.event\.pull_request\.labels\.\*\.name\s*,\s*['"]capture-media['"]\s*\)/.test(
+        mediaJobHeader
+      )
+    ) {
+      errors.push(
+        ".github/workflows/pr-verification.yml must gate pr-verification-media on workflow_dispatch or the capture-media PR label."
+      );
+    }
+    const commentStepMatch = workflow.match(
+      /- name:\s*Post or update PR comment[\s\S]*?uses:\s*actions\/github-script@(?:v\d+|[0-9a-f]{40})/
+    );
+    const commentStepHeader = commentStepMatch ? commentStepMatch[0] : "";
+    if (!commentStepHeader || !/steps\.media_audit\.outputs\.file_count\s*!=\s*['"]0['"]/.test(commentStepHeader)) {
+      errors.push(
+        ".github/workflows/pr-verification.yml must require steps.media_audit.outputs.file_count != '0' before posting a PR comment."
       );
     }
   }
@@ -725,7 +756,15 @@ const DEFAULT_BANNED_DOC_STRINGS = Object.freeze([
   ...BANNED_DOC_STRINGS,
   "5-tier alert profile",
   "`Off`–`Extreme`",
-  "`Low`/`Medium`/`High`/`Extreme`"
+  "`Low`/`Medium`/`High`/`Extreme`",
+  "Users & Groups",
+  "Safety Ops",
+  "Tropical Radar",
+  "Dispatch Test Alert Now",
+  "Emergency Drill & Test Dispatcher",
+  "Live Drill & Test Dispatcher",
+  "Enable Push Alerts on This Device",
+  "Interactive Hurricane Vector Trajectory Diagram"
 ]);
 
 export function validateBannedStrings(docContentsByPath, bannedStrings = DEFAULT_BANNED_DOC_STRINGS) {
@@ -893,6 +932,18 @@ const BANNED_FRONTEND_DOC_PATTERNS = Object.freeze([
   {
     label: "unconditional sourcemap claim (IIFE, ES2022, sourcemap)",
     regex: /IIFE,\s*ES2022,\s*sourcemap\b/i
+  },
+  {
+    label: "removed flyout-basemap popover",
+    regex: /\bflyout-basemap\b/i
+  },
+  {
+    label: "brittle shifted main.js line citation (L292-L298)",
+    regex: /\bL292\s*[–-]\s*L?298\b/i
+  },
+  {
+    label: "brittle shifted nav.js line citation (L421-L439)",
+    regex: /\bL421\s*[–-]\s*L?439\b/i
   }
 ]);
 
@@ -972,10 +1023,20 @@ export function validateFrontendDocs({
     }
   }
 
-  // 5. Key frontend contracts: unusedInMain dead-bridge check and apiRequest acceptedStatuses
+  // 5. Key frontend contracts: unusedInMain dead-bridge check, apiRequest acceptedStatuses, design-token codegen, and Coastal Tides layer
   for (const token of ["unusedInMain", "acceptedStatuses"]) {
     if (!new RegExp(`\\b${token}\\b`).test(frontendArchDoc)) {
       errors.push(`Missing frontend contract "${token}" in ${archFile}`);
+    }
+  }
+  for (const requiredRef of ["generate-tokens.mjs", "shared/design-tokens.json", "GET /api/map/tides"]) {
+    if (!String(frontendArchDoc || "").includes(requiredRef)) {
+      errors.push(`Missing frontend contract "${requiredRef}" in ${archFile}`);
+    }
+  }
+  for (const requiredRef of ["generate-tokens.mjs", "shared/design-tokens.json"]) {
+    if (!String(webReadmeDoc || "").includes(requiredRef)) {
+      errors.push(`Missing frontend contract "${requiredRef}" in ${webReadmeFile}`);
     }
   }
 
@@ -1092,10 +1153,45 @@ export function validateTestRunnerParity({ packageJson, verifyScriptContent }) {
 }
 
 export const REQUIRED_CLIENT_BUILD_FLAGS = Object.freeze(["APP_VERSION", "APP_BUILD"]);
+export const EXPECTED_MOBILE_OAUTH_CALLBACK_URI = "regionalerts://auth/callback";
+export const STALE_MOBILE_OAUTH_CALLBACK_URI = "regionalerts://auth-callback";
+export const REQUIRED_AUDIO_README_TOKENS = Object.freeze([
+  "client/android/app/src/main/res/raw/",
+  "keep.xml",
+  "node scripts/generate-alert-tones.mjs"
+]);
 
 export const BANNED_CLIENT_ALARM_PATTERNS = Object.freeze([
   { label: "alert acknowledgment claim", regex: /\backnowledg(?:e|ed|es|ing|ment|ement)\b/i }
 ]);
+
+/**
+ * Extracts unique IPHONEOS_DEPLOYMENT_TARGET values from client/ios/Runner.xcodeproj/project.pbxproj.
+ */
+export function extractIosDeploymentTargets(pbxprojContent) {
+  const targets = new Set();
+  for (const match of String(pbxprojContent || "").matchAll(
+    /\bIPHONEOS_DEPLOYMENT_TARGET\s*=\s*([0-9]+(?:\.[0-9]+)*)\s*;/g
+  )) {
+    targets.add(match[1]);
+  }
+  return [...targets].sort();
+}
+
+/**
+ * Validates that client/assets/audio/README.md documents Android res/raw/ copies,
+ * keep.xml shrinking protection, and node scripts/generate-alert-tones.mjs.
+ */
+export function validateClientAudioReadmeDocs({ audioReadmeContent, requiredTokens = REQUIRED_AUDIO_README_TOKENS }) {
+  const errors = [];
+  const text = String(audioReadmeContent || "");
+  for (const token of requiredTokens) {
+    if (!text.includes(token)) {
+      errors.push(`Missing required audio sync documentation "${token}" in client/assets/audio/README.md`);
+    }
+  }
+  return errors;
+}
 
 /**
  * Validates that client/README.md contains no banned stale Android signing claims.
@@ -1127,6 +1223,22 @@ export function parsePipelineExplorerNodes(htmlContent, fileLabel = "docs/pipeli
 }
 
 /**
+ * Extracts and parses the `const EDGES = [...]` array from docs/pipeline_explorer.html
+ * using Node's built-in vm module in an isolated empty context.
+ */
+export function parsePipelineExplorerEdges(htmlContent, fileLabel = "docs/pipeline_explorer.html") {
+  const match = String(htmlContent || "").match(/const\s+EDGES\s*=\s*(\[[\s\S]*?\]);/);
+  if (!match) {
+    throw new Error(`Unable to locate EDGES array in ${fileLabel}`);
+  }
+  const edges = vm.runInNewContext(`(${match[1]})`, Object.create(null), { timeout: 1000 });
+  if (!Array.isArray(edges)) {
+    throw new Error(`Parsed EDGES in ${fileLabel} is not an array`);
+  }
+  return edges;
+}
+
+/**
  * Validates key node metadata in docs/pipeline_explorer.html against canonical
  * exports from server/src/pipeline-metadata.js.
  */
@@ -1138,13 +1250,17 @@ export function validatePipelineExplorerHtml(
     feedDefaults = FEED_DEFAULTS,
     spaghettiMetadata = SPAGHETTI_TRACK_METADATA,
     allClearPrefixes = ALL_CLEAR_PREFIXES,
-    nifcQueryFields = NIFC_QUERY_FIELDS
+    nifcQueryFields = NIFC_QUERY_FIELDS,
+    scheduledFeedCadences = SCHEDULED_FEED_CADENCES,
+    mapOnlyProviders = MAP_ONLY_PROVIDERS
   } = {}
 ) {
   const errors = [];
   let nodes;
+  let edges;
   try {
     nodes = parsePipelineExplorerNodes(htmlContent, fileLabel);
+    edges = parsePipelineExplorerEdges(htmlContent, fileLabel);
   } catch (err) {
     return [err.message];
   }
@@ -1278,6 +1394,54 @@ export function validatePipelineExplorerHtml(
     }
   }
 
+  // 7. Metadata-driven scheduled feed & map-only layer counts + map-only e_tides contract
+  const expectedScheduledCount = Object.keys(scheduledFeedCadences).length;
+  const expectedMapOnlyCount = mapOnlyProviders.length;
+  const expectedBadge = `${expectedScheduledCount} ALERT FEEDS + ${expectedMapOnlyCount} MAP LAYERS`;
+  if (!String(htmlContent || "").includes(expectedBadge)) {
+    errors.push(`Mismatch in ${fileLabel}: missing header badge "${expectedBadge}"`);
+  }
+
+  const endpointNodes = nodes.filter((node) => node.type === "endpoint");
+  const alertEndpoints = endpointNodes.filter((node) => node.isUserControlled === true);
+  const mapOnlyEndpoints = endpointNodes.filter((node) => node.isUserControlled === false);
+  if (alertEndpoints.length !== expectedScheduledCount) {
+    errors.push(
+      `Mismatch in ${fileLabel}: expected ${expectedScheduledCount} user-controlled alert endpoint nodes, found ${alertEndpoints.length}`
+    );
+  }
+  if (mapOnlyEndpoints.length !== expectedMapOnlyCount) {
+    errors.push(
+      `Mismatch in ${fileLabel}: expected ${expectedMapOnlyCount} map-only endpoint nodes, found ${mapOnlyEndpoints.length}`
+    );
+  }
+
+  const tidesNode = byId.get("e_tides");
+  if (!tidesNode) {
+    errors.push(`Missing node "e_tides" in ${fileLabel}`);
+  } else {
+    if (tidesNode.isUserControlled !== false) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): must be map-only with isUserControlled: false`);
+    }
+    const text = nodeText(tidesNode);
+    if (!text.includes("/api/map/tides")) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): missing map-only route "/api/map/tides"`);
+    }
+    if (!text.includes(feedDefaults.tides.datum)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): missing datum "${feedDefaults.tides.datum}"`);
+    }
+    if (!text.includes(String(feedDefaults.tides.maxFeatures))) {
+      errors.push(`Mismatch in ${fileLabel} (node e_tides): missing maxFeatures "${feedDefaults.tides.maxFeatures}"`);
+    }
+  }
+
+  const tidesAlertEdges = edges.filter((edge) => edge.from === "e_tides");
+  if (tidesAlertEdges.length > 0) {
+    errors.push(
+      `Mismatch in ${fileLabel}: map-only node "e_tides" must not connect to alerting pipeline (found edges: ${tidesAlertEdges.map((e) => `${e.from}->${e.to}`).join(", ")})`
+    );
+  }
+
   return errors;
 }
 
@@ -1303,13 +1467,15 @@ export function extractClientLibLayoutEntries(clientReadmeContent) {
 /**
  * Validates that client/README.md lists every *_test.dart file in client/test/,
  * matches the live client/lib/ tree in its Directory Layout section, documents
- * required release build flags (APP_VERSION, APP_BUILD), and makes no stale
- * alert acknowledgment claims.
+ * required release build flags (APP_VERSION, APP_BUILD), documents the live
+ * OAuth callback URI, matches the Xcode iOS deployment target when provided,
+ * and makes no stale alert acknowledgment claims.
  */
 export function validateClientReadmeDocs({
   clientReadmeContent,
   clientTestFiles,
   clientLibEntries,
+  iosPbxprojContent,
   requiredBuildFlags = REQUIRED_CLIENT_BUILD_FLAGS,
   bannedAlarmPatterns = BANNED_CLIENT_ALARM_PATTERNS
 }) {
@@ -1347,6 +1513,37 @@ export function validateClientReadmeDocs({
     const escaped = flag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (!new RegExp(`\\b${escaped}\\b`).test(clientReadmeContent)) {
       errors.push(`Missing required release build flag "${flag}" in client/README.md`);
+    }
+  }
+
+  if (clientReadmeContent.includes(STALE_MOBILE_OAUTH_CALLBACK_URI)) {
+    errors.push(
+      `Stale OAuth callback URI "${STALE_MOBILE_OAUTH_CALLBACK_URI}" found in client/README.md (expected "${EXPECTED_MOBILE_OAUTH_CALLBACK_URI}")`
+    );
+  }
+  if (!clientReadmeContent.includes(EXPECTED_MOBILE_OAUTH_CALLBACK_URI)) {
+    errors.push(`Missing live OAuth callback URI "${EXPECTED_MOBILE_OAUTH_CALLBACK_URI}" in client/README.md`);
+  }
+
+  if (/\biOS\s+13\+/i.test(clientReadmeContent)) {
+    errors.push('Stale "iOS 13+" target claim found in client/README.md');
+  }
+
+  if (typeof iosPbxprojContent === "string") {
+    const iosTargets = extractIosDeploymentTargets(iosPbxprojContent);
+    if (iosTargets.length === 0) {
+      errors.push("Unable to find IPHONEOS_DEPLOYMENT_TARGET in client/ios/Runner.xcodeproj/project.pbxproj");
+    } else if (iosTargets.length > 1) {
+      errors.push(
+        `Inconsistent IPHONEOS_DEPLOYMENT_TARGET values (${iosTargets.join(", ")}) in client/ios/Runner.xcodeproj/project.pbxproj`
+      );
+    } else {
+      const expectedIosLabel = `iOS ${iosTargets[0]}+`;
+      if (!clientReadmeContent.includes(expectedIosLabel)) {
+        errors.push(
+          `Missing iOS deployment target "${expectedIosLabel}" in client/README.md (project.pbxproj sets IPHONEOS_DEPLOYMENT_TARGET = ${iosTargets[0]})`
+        );
+      }
     }
   }
 
@@ -1549,7 +1746,7 @@ export function validateMermaidNodeReferences(docContentsByPath) {
         }
 
         const standalone = parseMermaidNodeToken(line);
-        if (standalone && standalone.hasShapeDeclaration) {
+        if (standalone?.hasShapeDeclaration) {
           declaredNodes.add(standalone.id);
         }
       }
@@ -1571,6 +1768,7 @@ function loadRepoDocs() {
     "README.md",
     "CHANGELOG.md",
     "client/README.md",
+    "client/assets/audio/README.md",
     "web/README.md",
     ...fs
       .readdirSync(docsDir)
@@ -1828,16 +2026,31 @@ test("Doc-Sync: client/README.md contains no banned stale Android signing claims
   assert.deepEqual(errors, [], `Stale Android signing claims found:\n${errors.join("\n")}`);
 });
 
-test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matches client/lib/ layout, documents APP_VERSION/APP_BUILD, and makes no alert acknowledgment claims", () => {
+test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matches client/lib/ layout, documents APP_VERSION/APP_BUILD, OAuth callback URI, and iOS deployment target parity, and makes no alert acknowledgment claims", () => {
   const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const iosPbxprojContent = fs.readFileSync(
+    path.join(REPO_ROOT, "client", "ios", "Runner.xcodeproj", "project.pbxproj"),
+    "utf8"
+  );
   const clientTestFiles = fs
     .readdirSync(path.join(REPO_ROOT, "client", "test"))
     .filter((f) => f.endsWith("_test.dart"))
     .sort();
   const clientLibEntries = listClientLibEntries(REPO_ROOT);
 
-  const errors = validateClientReadmeDocs({ clientReadmeContent, clientTestFiles, clientLibEntries });
+  const errors = validateClientReadmeDocs({
+    clientReadmeContent,
+    clientTestFiles,
+    clientLibEntries,
+    iosPbxprojContent
+  });
   assert.deepEqual(errors, [], `Flutter client README drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync: client/assets/audio/README.md documents Android res/raw/ copies, keep.xml, and generate-alert-tones.mjs", () => {
+  const audioReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "assets", "audio", "README.md"), "utf8");
+  const errors = validateClientAudioReadmeDocs({ audioReadmeContent });
+  assert.deepEqual(errors, [], `Audio README drift found:\n${errors.join("\n")}`);
 });
 
 test("Doc-Sync (Negative): adding an undocumented script or utility fails naming README.md and item", () => {
@@ -2014,6 +2227,47 @@ test("Doc-Sync (Negative): reintroducing stale window.* counts, line ranges, or 
   assert.ok(
     errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes("DEBUG_SOURCEMAPS")),
     `Expected error naming docs/FRONTEND_ARCHITECTURE.md and DEBUG_SOURCEMAPS, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): missing token codegen/tides contracts or reintroducing flyout-basemap and brittle line citations fails clearly", () => {
+  const docs = loadRepoDocs();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"));
+  const uiExports = extractUiExports(fs.readFileSync(path.join(REPO_ROOT, "scripts", "sync-ui.mjs"), "utf8"));
+
+  const mutatedArch =
+    docs["docs/FRONTEND_ARCHITECTURE.md"]
+      .replaceAll("generate-tokens.mjs", "removed-token-script.mjs")
+      .replaceAll("shared/design-tokens.json", "removed-tokens.json")
+      .replaceAll("GET /api/map/tides", "GET /api/map/removed") +
+    "\nSee `web/src/main.js` (`L292-L298`), `web/src/core/nav.js` (`L421-L439`), and `flyout-basemap`.\n";
+
+  const errors = validateFrontendDocs({
+    frontendArchDoc: mutatedArch,
+    webReadmeDoc: docs["web/README.md"].replaceAll("generate-tokens.mjs", "removed-token-script.mjs"),
+    readmeDoc: docs["README.md"],
+    webTestFiles,
+    uiExports
+  });
+
+  for (const expectedFragment of [
+    "generate-tokens.mjs",
+    "shared/design-tokens.json",
+    "GET /api/map/tides",
+    "removed flyout-basemap popover",
+    "brittle shifted main.js line citation (L292-L298)",
+    "brittle shifted nav.js line citation (L421-L439)"
+  ]) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes(expectedFragment)),
+      `Expected error naming docs/FRONTEND_ARCHITECTURE.md and "${expectedFragment}", got: ${errors.join("; ")}`
+    );
+  }
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md") && e.includes("generate-tokens.mjs")),
+    `Expected error naming web/README.md and generate-tokens.mjs, got: ${errors.join("; ")}`
   );
 });
 
@@ -2487,8 +2741,7 @@ test("Doc-Sync (Negative): drifted inventory counts or stale 2.44.0 MCP version 
 
   const mutatedDocs = {
     ...docs,
-    "docs/OPERATIONS_AND_DEPLOYMENT.md":
-      docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] + "\n| `mcp/server.mjs` | `2.44.0` |\n"
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": `${docs["docs/OPERATIONS_AND_DEPLOYMENT.md"]}\n| \`mcp/server.mjs\` | \`2.44.0\` |\n`
   };
 
   const errors = validateDocInventories({
@@ -2518,6 +2771,29 @@ test("Doc-Sync (Negative): drifted inventory counts or stale 2.44.0 MCP version 
   assert.ok(
     errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("2.44.0")),
     `Expected stale MCP version 2.44.0 error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes(String(expectedTotal))),
+    `Expected docs/FRONTEND_ARCHITECTURE.md error with total count ${expectedTotal}, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md") && e.includes(String(expectedTotal))),
+    `Expected web/README.md error with total count ${expectedTotal}, got: ${errors.join("; ")}`
+  );
+
+  const flyoutErrors = validateDocInventories({
+    docs: {
+      ...docs,
+      "docs/SYSTEM_SPECIFICATION.md": `${docs["docs/SYSTEM_SPECIFICATION.md"]}\nUses \`flyout-basemap\`.\n`
+    },
+    serverTestFiles,
+    webTestFiles,
+    clientTestFiles,
+    scriptFiles
+  });
+  assert.ok(
+    flyoutErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("flyout-basemap")),
+    `Expected docs/SYSTEM_SPECIFICATION.md flyout-basemap error, got: ${flyoutErrors.join("; ")}`
   );
 });
 
@@ -2739,6 +3015,50 @@ test("Doc-Sync (Negative): cleanup-pr-assets-branch.yml missing push/schedule tr
     assert.ok(
       errors.some((e) => e.includes("GITHUB_STEP_SUMMARY")),
       `Expected missing GITHUB_STEP_SUMMARY error, got: ${errors.join("; ")}`
+    );
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test("Doc-Sync (Negative): ungated pr-verification-media job or unconditional PR comment fails validation", () => {
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), "nws-doc-sync-pr-media-gate-"));
+  try {
+    fs.writeFileSync(path.join(tmpRepo, ".gitignore"), "pr-assets/\n", "utf8");
+    fs.mkdirSync(path.join(tmpRepo, ".github", "workflows"), { recursive: true });
+    fs.mkdirSync(path.join(tmpRepo, ".github", "rulesets"), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "workflows", "cleanup-pr-assets-branch.yml"),
+      path.join(tmpRepo, ".github", "workflows", "cleanup-pr-assets-branch.yml")
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets.json"),
+      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets.json")
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, ".github", "rulesets", "block-pr-assets-paths.json"),
+      path.join(tmpRepo, ".github", "rulesets", "block-pr-assets-paths.json")
+    );
+    const originalWorkflow = fs.readFileSync(
+      path.join(REPO_ROOT, ".github", "workflows", "pr-verification.yml"),
+      "utf8"
+    );
+    const brokenWorkflow = originalWorkflow
+      .replace(
+        /if: >-\n\s+github\.event_name == 'workflow_dispatch' \|\|\n\s+\(github\.event_name == 'pull_request' && contains\(github\.event\.pull_request\.labels\.\*\.name, 'capture-media'\)\)/,
+        "if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
+      )
+      .replace(/\s+steps\.media_audit\.outputs\.file_count != '0' &&\n/, "\n");
+    fs.writeFileSync(path.join(tmpRepo, ".github", "workflows", "pr-verification.yml"), brokenWorkflow, "utf8");
+
+    const errors = validatePrMediaWorkflowAndRulesets(tmpRepo);
+    assert.ok(
+      errors.some((e) => e.includes("capture-media")),
+      `Expected missing capture-media gate error, got: ${errors.join("; ")}`
+    );
+    assert.ok(
+      errors.some((e) => e.includes("file_count != '0'")),
+      `Expected missing non-zero file_count comment guard error, got: ${errors.join("; ")}`
     );
   } finally {
     fs.rmSync(tmpRepo, { recursive: true, force: true });
@@ -3237,6 +3557,227 @@ test("Doc-Sync (Negative): non-semver client/.fvmrc or floating channel: stable 
   assert.ok(
     errors.some((e) => e.includes(".github/actions/setup-flutter")),
     `Expected composite setup-flutter error, got: ${errors.join("; ")}`
+  );
+});
+
+/**
+ * Extracts step blocks using `actions/setup-node` from a GitHub Actions workflow YAML string.
+ * Each block runs from the `uses: actions/setup-node...` line through the end of that step.
+ */
+function extractSetupNodeSteps(workflowText) {
+  const lines = String(workflowText || "").split(/\r?\n/);
+  const steps = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const usesMatch = lines[i].match(/^(\s*)(?:-\s*)?uses:\s*(actions\/setup-node(?:@[^\s#]+)?)/);
+    if (!usesMatch) continue;
+
+    const usesIndent = usesMatch[1].length;
+    const stepIndent = lines[i].trimStart().startsWith("-") ? usesIndent : Math.max(0, usesIndent - 2);
+    const usesRef = usesMatch[2];
+    const blockLines = [lines[i]];
+
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const nextLine = lines[j];
+      const trimmed = nextLine.trim();
+      if (trimmed === "" || trimmed.startsWith("#")) {
+        blockLines.push(nextLine);
+        continue;
+      }
+      const nextIndent = nextLine.length - nextLine.trimStart().length;
+      if (nextIndent < usesIndent || (nextIndent === stepIndent && trimmed.startsWith("-"))) {
+        break;
+      }
+      if (nextIndent === usesIndent && trimmed.startsWith("-")) {
+        break;
+      }
+      blockLines.push(nextLine);
+    }
+
+    steps.push({
+      line: i + 1,
+      usesRef,
+      block: blockLines.join("\n")
+    });
+  }
+
+  return steps;
+}
+
+/**
+ * Validates that `.node-version` declares a pinned Node.js version matching every
+ * `FROM node:...` stage in `Dockerfile` (kept SHA-256 digest-pinned), that every
+ * `actions/setup-node` step across Node workflows reads `node-version-file: ".node-version"`
+ * without hardcoded `node-version:`, and (when provided) that `package.json`
+ * `engines.node` aligns with the pinned major version.
+ */
+export function validateNodeVersionParity({ nodeVersion, dockerfile, workflows = {}, packageJson }) {
+  const errors = [];
+  const rawVersion = String(nodeVersion ?? "").trim();
+  const versionMatch = rawVersion.match(/^(\d+)(?:\.\d+\.\d+)?$/);
+  const pinnedMajor = versionMatch ? versionMatch[1] : null;
+
+  if (!pinnedMajor) {
+    errors.push(
+      `.node-version: must specify a concrete Node.js major or semantic version (e.g. "26"), got ${JSON.stringify(rawVersion)}`
+    );
+  }
+
+  if (dockerfile !== undefined) {
+    const dockerLines = String(dockerfile || "").split(/\r?\n/);
+    const nodeFromLines = [];
+    for (let i = 0; i < dockerLines.length; i += 1) {
+      const match = dockerLines[i].match(/^\s*FROM\s+node:(\S+)/i);
+      if (match) {
+        nodeFromLines.push({ line: i + 1, spec: match[1] });
+      }
+    }
+
+    if (nodeFromLines.length === 0) {
+      errors.push("Dockerfile: expected at least one `FROM node:...` stage.");
+    } else {
+      for (const entry of nodeFromLines) {
+        const majorMatch = entry.spec.match(/^(\d+)(?:[.-]|$)/);
+        const dockerMajor = majorMatch ? majorMatch[1] : null;
+        if (pinnedMajor && dockerMajor !== pinnedMajor) {
+          errors.push(
+            `Dockerfile:${entry.line}: Node image "node:${entry.spec}" does not match .node-version (${rawVersion}).`
+          );
+        }
+        if (!/@sha256:[0-9a-f]{64}$/i.test(entry.spec)) {
+          errors.push(
+            `Dockerfile:${entry.line}: Node image "node:${entry.spec}" must remain pinned by full SHA-256 digest.`
+          );
+        }
+      }
+    }
+  }
+
+  let setupNodeCount = 0;
+  for (const [relPath, content] of Object.entries(workflows)) {
+    const steps = extractSetupNodeSteps(content);
+    for (const step of steps) {
+      setupNodeCount += 1;
+      if (!/^actions\/setup-node@[0-9a-f]{40}$/.test(step.usesRef)) {
+        errors.push(`${relPath}:${step.line}: must pin actions/setup-node by full commit SHA (got "${step.usesRef}").`);
+      }
+      if (/^\s*node-version\s*:/m.test(step.block)) {
+        errors.push(
+          `${relPath}:${step.line}: must not hardcode "node-version"; use 'node-version-file: ".node-version"' instead.`
+        );
+      }
+      if (!/^\s*node-version-file\s*:\s*["']?\.node-version["']?\s*(?:#.*)?$/m.test(step.block)) {
+        errors.push(`${relPath}:${step.line}: actions/setup-node must set 'node-version-file: ".node-version"'.`);
+      }
+    }
+  }
+
+  if (Object.keys(workflows).length > 0 && setupNodeCount === 0) {
+    errors.push("Workflows: expected at least one actions/setup-node step across inspected workflows.");
+  }
+
+  if (packageJson != null && pinnedMajor) {
+    const pkg = typeof packageJson === "string" ? JSON.parse(packageJson) : packageJson;
+    const enginesNode = String(pkg?.engines?.node ?? "").trim();
+    const expectedEngine = `>=${pinnedMajor}.0.0`;
+    if (enginesNode !== expectedEngine) {
+      errors.push(
+        `package.json: engines.node must be "${expectedEngine}" to match .node-version (${rawVersion}), got ${JSON.stringify(enginesNode)}`
+      );
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: .node-version matches Dockerfile, package.json engines.node, and all Node.js workflows use node-version-file", () => {
+  const nodeVersion = fs.readFileSync(path.join(REPO_ROOT, ".node-version"), "utf8");
+  const dockerfile = fs.readFileSync(path.join(REPO_ROOT, "Dockerfile"), "utf8");
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+
+  const workflowsDir = path.join(REPO_ROOT, ".github", "workflows");
+  const workflows = {};
+  for (const file of fs.readdirSync(workflowsDir).sort()) {
+    if (!file.endsWith(".yml") && !file.endsWith(".yaml")) continue;
+    workflows[`.github/workflows/${file}`] = fs.readFileSync(path.join(workflowsDir, file), "utf8");
+  }
+
+  for (const requiredWorkflow of [
+    ".github/workflows/ci.yml",
+    ".github/workflows/secret-scan.yml",
+    ".github/workflows/ruleset-drift-check.yml"
+  ]) {
+    assert.ok(requiredWorkflow in workflows, `Expected ${requiredWorkflow} to exist`);
+  }
+
+  const errors = validateNodeVersionParity({
+    nodeVersion,
+    dockerfile,
+    workflows,
+    packageJson
+  });
+  assert.deepEqual(errors, [], `Node.js version parity errors:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): .node-version / Dockerfile mismatch or hardcoded workflow node-version fails", () => {
+  const divergedDockerfile = [
+    "FROM node:22-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS builder",
+    "FROM node:26-alpine"
+  ].join("\n");
+
+  const hardcodedWorkflow = [
+    "jobs:",
+    "  build:",
+    "    steps:",
+    "      - name: Set up Node.js",
+    "        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "        with:",
+    '          node-version-file: ".node-version"',
+    "  second:",
+    "    steps:",
+    "      - name: Set up Node.js 22",
+    "        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "        with:",
+    '          node-version: "22"'
+  ].join("\n");
+
+  const errors = validateNodeVersionParity({
+    nodeVersion: "26\n",
+    dockerfile: divergedDockerfile,
+    workflows: {
+      ".github/workflows/example.yml": hardcodedWorkflow
+    },
+    packageJson: { engines: { node: ">=22.5.0" } }
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("Dockerfile:1") && e.includes("does not match .node-version")),
+    `Expected Dockerfile version mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Dockerfile:2") && e.includes("SHA-256 digest")),
+    `Expected Dockerfile SHA-256 digest error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes(".github/workflows/example.yml") && e.includes('hardcode "node-version"')),
+    `Expected hardcoded workflow node-version error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes(".github/workflows/example.yml") && e.includes('node-version-file: ".node-version"')),
+    `Expected missing node-version-file error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("package.json") && e.includes(">=26.0.0")),
+    `Expected package.json engines.node mismatch error, got: ${errors.join("; ")}`
+  );
+
+  const badNodeVersionErrors = validateNodeVersionParity({
+    nodeVersion: "lts/*",
+    dockerfile: "FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33"
+  });
+  assert.ok(
+    badNodeVersionErrors.some((e) => e.includes(".node-version") && e.includes("concrete Node.js")),
+    `Expected invalid .node-version error, got: ${badNodeVersionErrors.join("; ")}`
   );
 });
 
@@ -3973,9 +4514,9 @@ test("Doc-Sync (Negative): stale IIFE claims, missing UI_JS_CHUNKS, inline handl
 
   const mutatedDocs = {
     ...docs,
-    "README.md": docs["README.md"].replaceAll("UI_JS_CHUNKS", "OMITTED_EXPORT") + "\nSingle browser IIFE bundle.\n",
-    "web/README.md": docs["web/README.md"] + "\n- **Inline HTML handlers:** bind onclick on window.*\n",
-    "docs/FRONTEND_ARCHITECTURE.md": docs["docs/FRONTEND_ARCHITECTURE.md"] + "\n- `initAddressAutofill()`\n"
+    "README.md": `${docs["README.md"].replaceAll("UI_JS_CHUNKS", "OMITTED_EXPORT")}\nSingle browser IIFE bundle.\n`,
+    "web/README.md": `${docs["web/README.md"]}\n- **Inline HTML handlers:** bind onclick on window.*\n`,
+    "docs/FRONTEND_ARCHITECTURE.md": `${docs["docs/FRONTEND_ARCHITECTURE.md"]}\n- \`initAddressAutofill()\`\n`
   };
 
   const errors = validateEsmBuildAndExportsParity({
@@ -4086,5 +4627,1336 @@ test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCH
         e.includes("map_pin_facility_modal.test.js")
     ),
     `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
+  );
+});
+
+export function validateOutboundSecurityDocs(docs) {
+  const errors = [];
+  const fullChecks = ["docs/SYSTEM_SPECIFICATION.md", "docs/ALERT_PIPELINE_REFERENCE.md"];
+  const fullRequiredTokens = [
+    "resolveHostViaDoh",
+    "https://cloudflare-dns.com/dns-query",
+    "5000ms",
+    "fail-closed DNS-over-HTTPS",
+    "createPinnedLookup",
+    "validateOutboundUrlPinned",
+    "validateOutboundHostPinned"
+  ];
+
+  for (const relPath of fullChecks) {
+    const content = docs[relPath] || "";
+    for (const token of fullRequiredTokens) {
+      if (!content.includes(token)) {
+        errors.push(`${relPath} is missing required outbound DNS security detail "${token}".`);
+      }
+    }
+  }
+
+  const apiGuide = docs["docs/AI_AGENT_API_GUIDE.md"] || "";
+  const apiGuideRequiredTokens = [
+    "validateOutboundUrlPinned",
+    "createPinnedLookup",
+    "fail-closed DNS-over-HTTPS",
+    "https://cloudflare-dns.com/dns-query",
+    "5000ms"
+  ];
+  for (const token of apiGuideRequiredTokens) {
+    if (!apiGuide.includes(token)) {
+      errors.push(`docs/AI_AGENT_API_GUIDE.md is missing required outbound DNS security detail "${token}".`);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: outbound security docs document Workers fail-closed DoH validation and Node.js DNS pinning", () => {
+  const docs = loadRepoDocs();
+  const errors = validateOutboundSecurityDocs(docs);
+  assert.deepEqual(errors, [], `Outbound security documentation drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): reintroducing stale Workers skip-DNS phrases or omitting DoH/pinning details fails clearly", () => {
+  const bannedErrors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md":
+      "On non-Node runtimes such as Cloudflare Workers, Node DNS lookup is skipped cleanly and syntax/literal-host checks apply.",
+    "docs/ALERT_PIPELINE_REFERENCE.md":
+      "non-Node runtimes such as Cloudflare Workers skip Node DNS lookup cleanly and rely on syntax/literal-host checks."
+  });
+
+  assert.ok(
+    bannedErrors.some(
+      (e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("Node DNS lookup is skipped cleanly")
+    ),
+    `Expected banned error for Node DNS lookup is skipped cleanly, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some(
+      (e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("skip Node DNS lookup cleanly")
+    ),
+    `Expected banned error for skip Node DNS lookup cleanly, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("syntax/literal-host checks")),
+    `Expected banned error for syntax/literal-host checks, got: ${bannedErrors.join("; ")}`
+  );
+
+  const docs = loadRepoDocs();
+  const mutatedDocs = {
+    ...docs,
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
+      .replaceAll("resolveHostViaDoh", "OMITTED_DOH")
+      .replaceAll("createPinnedLookup", "OMITTED_PIN"),
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"].replaceAll(
+      "https://cloudflare-dns.com/dns-query",
+      "OMITTED_DOH_URL"
+    ),
+    "docs/AI_AGENT_API_GUIDE.md": docs["docs/AI_AGENT_API_GUIDE.md"].replaceAll(
+      "fail-closed DNS-over-HTTPS",
+      "OMITTED_WORKERS_DOH"
+    )
+  };
+
+  const driftErrors = validateOutboundSecurityDocs(mutatedDocs);
+  assert.ok(
+    driftErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("resolveHostViaDoh")),
+    `Expected missing resolveHostViaDoh error, got: ${driftErrors.join("; ")}`
+  );
+  assert.ok(
+    driftErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("createPinnedLookup")),
+    `Expected missing createPinnedLookup error, got: ${driftErrors.join("; ")}`
+  );
+  assert.ok(
+    driftErrors.some(
+      (e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("https://cloudflare-dns.com/dns-query")
+    ),
+    `Expected missing DoH URL error, got: ${driftErrors.join("; ")}`
+  );
+  assert.ok(
+    driftErrors.some((e) => e.includes("docs/AI_AGENT_API_GUIDE.md") && e.includes("fail-closed DNS-over-HTTPS")),
+    `Expected missing Workers DoH error in AI_AGENT_API_GUIDE.md, got: ${driftErrors.join("; ")}`
+  );
+});
+
+/**
+ * Extracts a markdown section starting at a heading line matching `headingPattern`
+ * and ending right before the next heading of the same or higher level.
+ */
+function extractMarkdownSection(doc, headingPattern) {
+  const lines = String(doc || "").split(/\r?\n/);
+  const startIdx = lines.findIndex((line) => headingPattern.test(line));
+  if (startIdx === -1) return null;
+
+  const levelMatch = lines[startIdx].match(/^(#{1,6})\s+/);
+  const startLevel = levelMatch ? levelMatch[1].length : 6;
+
+  let endIdx = lines.length;
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const nextHeading = lines[i].match(/^(#{1,6})\s+/);
+    if (nextHeading && nextHeading[1].length <= startLevel) {
+      endIdx = i;
+      break;
+    }
+  }
+  return lines.slice(startIdx, endIdx).join("\n");
+}
+
+/**
+ * Verifies that docs/SYSTEM_SPECIFICATION.md Card 3 and Section 5.5 document the exact
+ * canonical header row from web/facility_import_template.csv and do not mention marineZoneUgc.
+ */
+export function validateFacilityCsvSchemaDocs({ systemSpecDoc, templateCsv }) {
+  const errors = [];
+  const specFile = "docs/SYSTEM_SPECIFICATION.md";
+  const templateHeader = String(templateCsv || "")
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+
+  if (!templateHeader) {
+    return ["web/facility_import_template.csv is missing a header row"];
+  }
+
+  const card3Section = extractMarkdownSection(systemSpecDoc, /^####\s+Card 3:\s+Facility Registry Manager\b/);
+  if (!card3Section) {
+    errors.push(`Missing "#### Card 3: Facility Registry Manager" section in ${specFile}`);
+  } else {
+    if (!card3Section.includes(templateHeader)) {
+      errors.push(
+        `${specFile} Card 3 must include the exact facility CSV header "${templateHeader}" from web/facility_import_template.csv`
+      );
+    }
+    if (/\bmarineZoneUgc\b/.test(card3Section)) {
+      errors.push(`${specFile} Card 3 must not reference legacy "marineZoneUgc" column`);
+    }
+  }
+
+  const section55 = extractMarkdownSection(systemSpecDoc, /^###\s+5\.5\s+Facility CSV Import\b/);
+  if (!section55) {
+    errors.push(`Missing "### 5.5 Facility CSV Import" section in ${specFile}`);
+  } else {
+    if (!section55.includes(templateHeader)) {
+      errors.push(
+        `${specFile} Section 5.5 must include the exact facility CSV header "${templateHeader}" from web/facility_import_template.csv`
+      );
+    }
+    if (/\bmarineZoneUgc\b/.test(section55)) {
+      errors.push(`${specFile} Section 5.5 must not reference legacy "marineZoneUgc" column`);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: docs/SYSTEM_SPECIFICATION.md matches 16-column web/facility_import_template.csv header without marineZoneUgc", () => {
+  const systemSpecDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "SYSTEM_SPECIFICATION.md"), "utf8");
+  const templateCsv = fs.readFileSync(path.join(REPO_ROOT, "web", "facility_import_template.csv"), "utf8");
+
+  const errors = validateFacilityCsvSchemaDocs({ systemSpecDoc, templateCsv });
+  assert.deepEqual(errors, [], `Facility CSV schema doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): facility CSV header drift or marineZoneUgc reappearance in docs/SYSTEM_SPECIFICATION.md fails clearly", () => {
+  const systemSpecDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "SYSTEM_SPECIFICATION.md"), "utf8");
+  const templateCsv = fs.readFileSync(path.join(REPO_ROOT, "web", "facility_import_template.csv"), "utf8");
+  const templateHeader = templateCsv
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)[0]
+    .trim();
+
+  const mutatedDoc = systemSpecDoc.replaceAll(
+    templateHeader,
+    "id,name,groupId,lat,lon,county,countyFips,zoneUgc,marineZoneUgc,address"
+  );
+
+  const errors = validateFacilityCsvSchemaDocs({ systemSpecDoc: mutatedDoc, templateCsv });
+  assert.ok(
+    errors.some((e) => e.includes("Card 3") && e.includes("exact facility CSV header")),
+    `Expected Card 3 header mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Card 3") && e.includes("marineZoneUgc")),
+    `Expected Card 3 marineZoneUgc error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Section 5.5") && e.includes("exact facility CSV header")),
+    `Expected Section 5.5 header mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Section 5.5") && e.includes("marineZoneUgc")),
+    `Expected Section 5.5 marineZoneUgc error, got: ${errors.join("; ")}`
+  );
+});
+
+// ==========================================================================
+// CI JOBS, GENERATED WEB ASSETS & SECURITY WORKFLOW DOC-SYNC GUARDS
+// ==========================================================================
+
+export function extractWorkflowJobIds(workflowYaml) {
+  const lines = String(workflowYaml || "").split(/\r?\n/);
+  const jobIds = [];
+  let inJobs = false;
+
+  for (const line of lines) {
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true;
+      continue;
+    }
+    if (inJobs) {
+      if (/^[A-Za-z0-9_-]+:/.test(line)) {
+        break;
+      }
+      const jobMatch = line.match(/^ {2}([A-Za-z0-9_-]+):\s*$/);
+      if (jobMatch) {
+        jobIds.push(jobMatch[1]);
+      }
+    }
+  }
+
+  return jobIds;
+}
+
+export function validateCiAndSecurityDocsParity({ agentsDoc, opsDoc, ciWorkflow }) {
+  const errors = [];
+  const agentsText = String(agentsDoc || "");
+  const opsText = String(opsDoc || "");
+  const jobIds = extractWorkflowJobIds(ciWorkflow);
+
+  if (jobIds.length === 0) {
+    errors.push(".github/workflows/ci.yml: failed to extract any job IDs under jobs:");
+  }
+
+  for (const jobId of jobIds) {
+    const escaped = jobId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\b${escaped}\\b`).test(agentsText)) {
+      errors.push(`AGENTS.md: missing .github/workflows/ci.yml job ID "${jobId}"`);
+    }
+  }
+
+  if (!agentsText.includes("web/assets/")) {
+    errors.push('AGENTS.md: missing generated UI output reference "web/assets/"');
+  }
+
+  const requiredSecurityDocs = ["secret-scan.yml", "dependabot.yml", "CODEOWNERS"];
+  for (const token of requiredSecurityDocs) {
+    if (!opsText.includes(token)) {
+      errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: missing security/governance reference "${token}"`);
+    }
+    if (!agentsText.includes(token)) {
+      errors.push(`AGENTS.md: missing security/governance reference "${token}"`);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: AGENTS.md matches all .github/workflows/ci.yml job IDs, lists web/assets/, and docs cover secret-scan.yml, dependabot.yml, and CODEOWNERS", () => {
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
+
+  const errors = validateCiAndSecurityDocsParity({ agentsDoc, opsDoc, ciWorkflow });
+  assert.deepEqual(errors, [], `CI / security workflow doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): missing CI job IDs, web/assets/, or security workflow references fail clearly", () => {
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
+
+  const mutatedAgents = agentsDoc.replaceAll("docker-build", "container-check").replaceAll("web/assets/", "web/out/");
+  const mutatedOps = opsDoc
+    .replaceAll("secret-scan.yml", "redacted-scan.yml")
+    .replaceAll("dependabot.yml", "redacted-deps.yml")
+    .replaceAll("CODEOWNERS", "OWNERS_REDACTED");
+
+  const errors = validateCiAndSecurityDocsParity({
+    agentsDoc: mutatedAgents,
+    opsDoc: mutatedOps,
+    ciWorkflow
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("docker-build")),
+    `Expected missing docker-build error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("web/assets/")),
+    `Expected missing web/assets/ error, got: ${errors.join("; ")}`
+  );
+  for (const token of ["secret-scan.yml", "dependabot.yml", "CODEOWNERS"]) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes(token)),
+      `Expected missing ${token} error in docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+    );
+  }
+});
+
+/**
+ * Validates that documentation stays aligned with scripts/deploy.mjs and scripts/verify.mjs:
+ * 1. No doc instructs passing --set-version or --bump-version to scripts/deploy.mjs.
+ * 2. No doc claims npm run deploy / deploy.mjs bumps versions or runs bump-version.mjs.
+ * 3. No doc claims npm run verify bundles web/src/ or mutates/syncs server/src/ui.js.
+ * 4. The README.md "Root `package.json` Scripts" Markdown table has no stray blank lines
+ *    splitting its rows.
+ */
+export function validateDeployAndVerifyDocs({ docs }) {
+  const errors = [];
+
+  const bannedDeployFlagRegex = /\bscripts\/deploy\.mjs\b[^\n]*?(?:--set-version|--bump-version)/i;
+  const bannedDeployMutatePatterns = [
+    {
+      label: "npm run deploy version-bump claim",
+      regex: /`npm run deploy`[^\n]*?(?:&\s*version\s+bump|subsequent\s+version\s+bump)/i
+    },
+    {
+      label: "deploy.mjs runs bump-version.mjs claim",
+      regex: /\bdeploy\.mjs\b[^\n]*?runs\s+`?bump-version\.mjs`?/i
+    },
+    {
+      label: "npm run deploy shell comment version-bump claim",
+      regex: /npm run deploy\s+#[^\n]*?version\s+bump/i
+    }
+  ];
+  const bannedVerifyMutatePatterns = [
+    {
+      label: "npm run verify bundles web/src/ claim",
+      regex: /npm run verify[^\n.;]*\b(?:to\s+bundle|bundles?)\b[^\n.;]*`?web\/src/i
+    },
+    {
+      label: "npm run verify syncs server/src/ui.js claim",
+      regex: /npm run verify[^\n.;]*\b(?:to\s+sync|syncs?)\b[^\n.;]*`?server\/src\/ui\.js`?/i
+    }
+  ];
+
+  for (const [relPath, content] of Object.entries(docs || {})) {
+    if (!relPath.endsWith(".md") || relPath === "CHANGELOG.md") continue;
+    const text = String(content || "");
+
+    const deployFlagMatch = text.match(bannedDeployFlagRegex);
+    if (deployFlagMatch) {
+      errors.push(`${relPath}: forbidden deploy.mjs version flag instruction "${deployFlagMatch[0].trim()}"`);
+    }
+
+    for (const { label, regex } of bannedDeployMutatePatterns) {
+      if (regex.test(text)) {
+        errors.push(`${relPath}: stale deploy behavior claim (${label})`);
+      }
+    }
+
+    for (const { label, regex } of bannedVerifyMutatePatterns) {
+      if (regex.test(text)) {
+        errors.push(`${relPath}: stale mutating verify claim (${label})`);
+      }
+    }
+  }
+
+  const readme = String(docs?.["README.md"] || "");
+  if (readme) {
+    const headingMatch = readme.match(/^###\s+Root\s+`package\.json`\s+Scripts[^\r\n]*$/m);
+    if (!headingMatch || headingMatch.index === undefined) {
+      errors.push("README.md: missing '### Root `package.json` Scripts' section");
+    } else {
+      const afterHeading = readme.slice(headingMatch.index + headingMatch[0].length);
+      const nextHeadingMatch = afterHeading.match(/^#{1,6}\s+/m);
+      const sectionBody =
+        nextHeadingMatch && nextHeadingMatch.index !== undefined
+          ? afterHeading.slice(0, nextHeadingMatch.index)
+          : afterHeading;
+      const lines = sectionBody.split(/\r?\n/);
+      const firstTableIdx = lines.findIndex((line) => line.trim().startsWith("|"));
+      let lastTableIdx = -1;
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        if (lines[i].trim().startsWith("|")) {
+          lastTableIdx = i;
+          break;
+        }
+      }
+      if (firstTableIdx === -1 || lastTableIdx <= firstTableIdx) {
+        errors.push("README.md: missing Markdown table under '### Root `package.json` Scripts'");
+      } else {
+        for (let i = firstTableIdx; i <= lastTableIdx; i += 1) {
+          const trimmed = lines[i].trim();
+          if (trimmed === "") {
+            errors.push("README.md: stray blank line splits the 'Root `package.json` Scripts' Markdown table");
+            break;
+          }
+          if (!trimmed.startsWith("|")) {
+            errors.push(
+              `README.md: unexpected non-table line inside 'Root \`package.json\` Scripts' table: "${trimmed}"`
+            );
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: deploy and verify docs match non-mutating scripts and README.md scripts table is continuous", () => {
+  const docs = loadRepoDocs();
+  const errors = validateDeployAndVerifyDocs({ docs });
+  assert.deepEqual(errors, [], `Deploy/verify doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): deploy.mjs version flags, mutating verify claims, and split README scripts table fail clearly", () => {
+  const docs = loadRepoDocs();
+
+  const mutatedDocs = {
+    ...docs,
+    "README.md": docs["README.md"]
+      .replace("| `npm test` |", "\n| `npm test` |")
+      .replace(
+        "| `npm run deploy` |",
+        "| `npm run deploy` | Runs terminal deployment & version bump (`scripts/deploy.mjs`) |\n| `npm run deploy` |"
+      ),
+    "docs/OPERATIONS_AND_DEPLOYMENT.md":
+      docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] +
+      "\nRun `node scripts/deploy.mjs --set-version 2.130` or `node scripts/deploy.mjs --bump-version`.\n" +
+      "Run `npm run verify` to bundle `web/src/`, sync `server/src/ui.js`, and validate tests.\n"
+  };
+
+  const errors = validateDeployAndVerifyDocs({ docs: mutatedDocs });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("--set-version")),
+    `Expected deploy.mjs --set-version error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("version-bump claim")),
+    `Expected README.md deploy version-bump claim error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("bundles web/src/")),
+    `Expected mutating verify bundle error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("syncs server/src/ui.js")),
+    `Expected mutating verify sync error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("stray blank line")),
+    `Expected README.md stray blank line table error, got: ${errors.join("; ")}`
+  );
+
+  // Also verify --bump-version alone is rejected
+  const bumpOnlyErrors = validateDeployAndVerifyDocs({
+    docs: {
+      "docs/OPERATIONS_AND_DEPLOYMENT.md": "Use `node scripts/deploy.mjs --bump-version` to release.\n"
+    }
+  });
+  assert.ok(
+    bumpOnlyErrors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("--bump-version")),
+    `Expected deploy.mjs --bump-version error, got: ${bumpOnlyErrors.join("; ")}`
+  );
+});
+
+// ==========================================================================
+// ANDROID CI SECRETS, APP LINKS & PLATFORM IDENTIFIER SPLIT PARITY GUARDS
+// ==========================================================================
+
+/**
+ * Extracts required Android release secret names checked in
+ * .github/workflows/release-android-apk.yml (from the fail-fast `for secret_name in ...` loop).
+ */
+export function extractAndroidReleaseRequiredSecrets(workflowContent) {
+  const text = String(workflowContent || "");
+  const loopMatch = text.match(/for\s+secret_name\s+in\s+([A-Z0-9_\s]+?)\s*;\s*do/);
+  if (loopMatch) {
+    const names = loopMatch[1]
+      .trim()
+      .split(/\s+/)
+      .filter((token) => /^[A-Z][A-Z0-9_]+$/.test(token));
+    return [...new Set(names)];
+  }
+  const fallback = [];
+  for (const match of text.matchAll(/\$\{\{\s*secrets\.(ANDROID_[A-Z0-9_]+)\s*\}\}/g)) {
+    fallback.push(match[1]);
+  }
+  return [...new Set(fallback)];
+}
+
+/**
+ * Verifies parity between .github/workflows/release-android-apk.yml required secrets,
+ * Android App Links setup docs, and platform identifier split documentation across
+ * docs/SETUP_AND_CREDENTIALS.md and client/README.md.
+ */
+export function validateAndroidCiAppLinksAndSplitIdDocs({ releaseAndroidWorkflow, docs }) {
+  const errors = [];
+  const requiredSecrets = extractAndroidReleaseRequiredSecrets(releaseAndroidWorkflow);
+  if (requiredSecrets.length === 0) {
+    errors.push(
+      ".github/workflows/release-android-apk.yml: unable to extract required Android release secrets from workflow"
+    );
+    return errors;
+  }
+
+  const targetGuides = ["docs/SETUP_AND_CREDENTIALS.md", "client/README.md"];
+  const sharedAppLinksTokens = [
+    "ANDROID_APP_PACKAGE",
+    "ANDROID_APP_SHA256_FINGERPRINTS",
+    "/.well-known/assetlinks.json"
+  ];
+  const sharedSplitIdTokens = [
+    "com.stripedlens.farwarn",
+    "com.regionalerts.missioncontrol",
+    "applicationId",
+    "PRODUCT_BUNDLE_IDENTIFIER",
+    "MethodChannel"
+  ];
+
+  for (const guide of targetGuides) {
+    const content = String(docs?.[guide] || "");
+    if (!content) {
+      errors.push(`${guide}: missing guide content`);
+      continue;
+    }
+
+    for (const secret of requiredSecrets) {
+      if (!new RegExp(`\\b${secret}\\b`).test(content)) {
+        errors.push(
+          `${guide}: missing required Android release CI secret "${secret}" from .github/workflows/release-android-apk.yml`
+        );
+      }
+    }
+
+    for (const token of sharedAppLinksTokens) {
+      if (!content.includes(token)) {
+        errors.push(`${guide}: missing Android App Links documentation token "${token}"`);
+      }
+    }
+
+    for (const token of sharedSplitIdTokens) {
+      if (!content.includes(token)) {
+        errors.push(`${guide}: missing platform identifier split documentation token "${token}"`);
+      }
+    }
+  }
+
+  const setupDoc = String(docs?.["docs/SETUP_AND_CREDENTIALS.md"] || "");
+  if (/\brequire(?:s)?\s+(?:only\s+)?(?:four|4)\s+GitHub\s+Actions/i.test(setupDoc)) {
+    errors.push(
+      "docs/SETUP_AND_CREDENTIALS.md: stale claim that Android release CI requires only four GitHub Actions secrets (expected all five including ANDROID_GOOGLE_SERVICES_JSON_BASE64)"
+    );
+  }
+  if (!setupDoc.includes("../client/README.md#android-app-links-https-oauth-callback")) {
+    errors.push(
+      "docs/SETUP_AND_CREDENTIALS.md: missing cross-link to Android App Links walkthrough in client/README.md"
+    );
+  }
+
+  const clientDoc = String(docs?.["client/README.md"] || "");
+  if (!clientDoc.includes("APP_LINK_HOST")) {
+    errors.push('client/README.md: missing build-time App Links override token "APP_LINK_HOST"');
+  }
+  if (!/keytool\s+-list\s+-v\b/.test(clientDoc) || !/SHA-?256/i.test(clientDoc)) {
+    errors.push("client/README.md: missing keytool SHA-256 fingerprint extraction command for Android App Links");
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: Android CI secrets, App Links setup, and platform identifier split match release-android-apk.yml across SETUP_AND_CREDENTIALS.md and client/README.md", () => {
+  const docs = loadRepoDocs();
+  const releaseAndroidWorkflow = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
+    "utf8"
+  );
+  const secrets = extractAndroidReleaseRequiredSecrets(releaseAndroidWorkflow);
+  assert.ok(
+    secrets.includes("ANDROID_GOOGLE_SERVICES_JSON_BASE64") && secrets.length >= 5,
+    `Expected >= 5 secrets including ANDROID_GOOGLE_SERVICES_JSON_BASE64, got: ${secrets.join(", ")}`
+  );
+
+  const errors = validateAndroidCiAppLinksAndSplitIdDocs({ releaseAndroidWorkflow, docs });
+  assert.deepEqual(errors, [], `Android CI / App Links / split-ID doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting a workflow secret or reintroducing the 4-secret claim fails clearly", () => {
+  const docs = loadRepoDocs();
+  const releaseAndroidWorkflow = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
+    "utf8"
+  );
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/SETUP_AND_CREDENTIALS.md": docs["docs/SETUP_AND_CREDENTIALS.md"]
+      .replaceAll("ANDROID_GOOGLE_SERVICES_JSON_BASE64", "OMITTED_SECRET")
+      .replace("require all five GitHub Actions", "require four GitHub Actions"),
+    "client/README.md": docs["client/README.md"].replaceAll("ANDROID_KEY_PASSWORD", "OMITTED_KEY_PASSWORD")
+  };
+
+  const errors = validateAndroidCiAppLinksAndSplitIdDocs({
+    releaseAndroidWorkflow,
+    docs: mutatedDocs
+  });
+
+  assert.ok(
+    errors.some(
+      (e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("ANDROID_GOOGLE_SERVICES_JSON_BASE64")
+    ),
+    `Expected missing ANDROID_GOOGLE_SERVICES_JSON_BASE64 error for SETUP_AND_CREDENTIALS.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("four GitHub Actions")),
+    `Expected stale four-secrets error for SETUP_AND_CREDENTIALS.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("ANDROID_KEY_PASSWORD")),
+    `Expected missing ANDROID_KEY_PASSWORD error for client/README.md, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): omitting App Links keys or platform identifier split tokens from either guide fails clearly", () => {
+  const docs = loadRepoDocs();
+  const releaseAndroidWorkflow = fs.readFileSync(
+    path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml"),
+    "utf8"
+  );
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/SETUP_AND_CREDENTIALS.md": docs["docs/SETUP_AND_CREDENTIALS.md"]
+      .replaceAll("ANDROID_APP_SHA256_FINGERPRINTS", "OMITTED_FP")
+      .replaceAll("com.regionalerts.missioncontrol", "com.example.omitted"),
+    "client/README.md": docs["client/README.md"]
+      .replaceAll("APP_LINK_HOST", "OMITTED_HOST")
+      .replaceAll("PRODUCT_BUNDLE_IDENTIFIER", "OMITTED_BUNDLE_ID")
+  };
+
+  const errors = validateAndroidCiAppLinksAndSplitIdDocs({
+    releaseAndroidWorkflow,
+    docs: mutatedDocs
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("ANDROID_APP_SHA256_FINGERPRINTS")),
+    `Expected missing ANDROID_APP_SHA256_FINGERPRINTS error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("com.regionalerts.missioncontrol")),
+    `Expected missing com.regionalerts.missioncontrol error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("APP_LINK_HOST")),
+    `Expected missing APP_LINK_HOST error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("PRODUCT_BUNDLE_IDENTIFIER")),
+    `Expected missing PRODUCT_BUNDLE_IDENTIFIER error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: Web Command Center user guide exists, is indexed in README.md, and docs stay free of removed tabs and phantom web UI controls", () => {
+  const docs = loadRepoDocs();
+  const guide = docs["docs/WEB_USER_GUIDE.md"];
+  const readme = docs["README.md"] || "";
+  const opsDoc = docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] || "";
+  const specDoc = docs["docs/SYSTEM_SPECIFICATION.md"] || "";
+
+  assert.ok(guide && guide.length > 0, "Expected docs/WEB_USER_GUIDE.md to exist and be non-empty");
+  assert.match(
+    readme,
+    /\[Web Command Center User Guide\]\(docs\/WEB_USER_GUIDE\.md\)/,
+    "README.md Documentation Index must link to docs/WEB_USER_GUIDE.md"
+  );
+
+  // Guard against removed tab labels and phantom web UI controls in core operational/spec docs
+  assert.doesNotMatch(
+    opsDoc,
+    /\*\*System Settings\*\*|\bSystem Settings\b/,
+    "docs/OPERATIONS_AND_DEPLOYMENT.md must not reference the removed 'System Settings' tab"
+  );
+  assert.doesNotMatch(
+    specDoc,
+    /\bSystem Settings\b/,
+    "docs/SYSTEM_SPECIFICATION.md must not reference the removed 'System Settings' tab"
+  );
+  assert.doesNotMatch(
+    specDoc,
+    /\*\*Dry-Run Check \(`POST \/api\/me\/alerts\/check`\):\*\*/,
+    "docs/SYSTEM_SPECIFICATION.md must not describe a phantom web Settings UI for POST /api/me/alerts/check"
+  );
+});
+
+test("Doc-Sync (Negative): removed web tab names and phantom web UI controls are rejected by validateBannedStrings", () => {
+  const staleSnippets = [
+    "Open Users & Groups to invite staff.",
+    "Navigate to Safety Ops > Facility Directory.",
+    "Switch to Tropical Radar for storm tracks.",
+    "Click Dispatch Test Alert Now to start a drill.",
+    "Open Emergency Drill & Test Dispatcher.",
+    "#### Card 5: Live Drill & Test Dispatcher",
+    "Click Enable Push Alerts on This Device.",
+    "#### Section 2: Interactive Hurricane Vector Trajectory Diagram"
+  ];
+
+  for (const snippet of staleSnippets) {
+    const errors = validateBannedStrings({ "docs/SAMPLE.md": snippet });
+    assert.ok(errors.length > 0, `Expected validateBannedStrings to reject stale UI snippet: ${snippet}`);
+  }
+});
+
+function loadApiContractParitySources() {
+  return {
+    serverSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "index.js"), "utf8"),
+    guideSource: fs.readFileSync(path.join(REPO_ROOT, "docs", "AI_AGENT_API_GUIDE.md"), "utf8"),
+    mcpSource: fs.readFileSync(path.join(REPO_ROOT, "mcp", "server.mjs"), "utf8"),
+    usersSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "users.js"), "utf8"),
+    alertsCacheSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "alerts-cache.js"), "utf8"),
+    configSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "config.js"), "utf8"),
+    httpSource: fs.readFileSync(path.join(REPO_ROOT, "server", "src", "http.js"), "utf8")
+  };
+}
+
+test("Doc-Sync: auditContractParity passes for push/Signal redaction, flight rate limits, facility validation, MCP runtime options, and HTTP retry defaults", () => {
+  const fullSources = loadApiContractParitySources();
+  const fullIssues = auditContractParity(fullSources);
+  assert.deepEqual(fullIssues, [], `Unexpected contract parity issues: ${JSON.stringify(fullIssues)}`);
+
+  // Backward-compatibility: omitting optional configSource and httpSource must also succeed
+  const { configSource: _c, httpSource: _h, ...legacySources } = fullSources;
+  const legacyIssues = auditContractParity(legacySources);
+  assert.deepEqual(
+    legacyIssues,
+    [],
+    `Unexpected legacy-signature contract parity issues: ${JSON.stringify(legacyIssues)}`
+  );
+});
+
+test("Doc-Sync (Negative): auditContractParity catches push/Signal/WhatsApp config redaction drift in docs and server/src/config.js", () => {
+  const base = loadApiContractParitySources();
+
+  const staleGuide = base.guideSource
+    .replace(/- `channels\.push`:.*\r?\n/, "")
+    .replace(/- `channels\.signal`:.*\r?\n/, "")
+    .replace(/ \(strips both `systemUserToken` and `accessToken`\)/, "")
+    .replace(/, `accessToken`, `serviceAccount`, `apiToken`/, "")
+    .replace(/, `hasServiceAccount`, `hasApiToken`/, "");
+  const docIssues = auditContractParity({ ...base, guideSource: staleGuide });
+  assert.ok(
+    docIssues.some(
+      (m) =>
+        m.includes("GET /api/config") &&
+        m.includes("hasServiceAccount") &&
+        m.includes("hasApiToken") &&
+        m.includes("accessToken")
+    ),
+    `Expected GET /api/config redaction failure, got: ${JSON.stringify(docIssues)}`
+  );
+  assert.ok(
+    docIssues.some(
+      (m) =>
+        m.includes("POST /api/config") &&
+        m.includes("hasServiceAccount") &&
+        m.includes("hasApiToken") &&
+        m.includes("accessToken")
+    ),
+    `Expected POST /api/config redaction failure, got: ${JSON.stringify(docIssues)}`
+  );
+
+  const driftedConfig = base.configSource
+    .replace("delete sanitized.channels.push.serviceAccount;", "")
+    .replace("delete sanitized.channels.signal.apiToken;", "")
+    .replace("delete sanitized.channels.whatsapp.accessToken;", "");
+  const configIssues = auditContractParity({ ...base, configSource: driftedConfig });
+  assert.ok(
+    configIssues.some((m) => m.includes("channels.push.serviceAccount")),
+    `Expected config.js push redaction failure, got: ${JSON.stringify(configIssues)}`
+  );
+  assert.ok(
+    configIssues.some((m) => m.includes("channels.signal.apiToken")),
+    `Expected config.js signal redaction failure, got: ${JSON.stringify(configIssues)}`
+  );
+  assert.ok(
+    configIssues.some((m) => m.includes("channels.whatsapp.accessToken")),
+    `Expected config.js whatsapp accessToken redaction failure, got: ${JSON.stringify(configIssues)}`
+  );
+});
+
+test("Doc-Sync (Negative): auditContractParity catches GET /api/flights rate-limit and POST /api/facilities zone-code validation drift", () => {
+  const base = loadApiContractParitySources();
+
+  // 1. Flight rate-limit docs omitted
+  const staleFlightsGuide = base.guideSource.replace(/- \*\*Rate Limit\*\*: 20 requests per 60 seconds.*\r?\n/, "");
+  const flightDocIssues = auditContractParity({ ...base, guideSource: staleFlightsGuide });
+  assert.ok(
+    flightDocIssues.some(
+      (m) =>
+        m.includes("GET /api/flights") &&
+        m.includes("20 requests") &&
+        m.includes("60 seconds") &&
+        m.includes("500-key cap")
+    ),
+    `Expected GET /api/flights rate-limit doc failure, got: ${JSON.stringify(flightDocIssues)}`
+  );
+
+  // 2. Server flight rate-limit constants drifted
+  const driftedFlightServer = base.serverSource
+    .replace("FLIGHT_RATE_LIMIT_MAX = 20", "FLIGHT_RATE_LIMIT_MAX = 30")
+    .replace("FLIGHT_RATE_LIMIT_MAX_KEYS = 500", "FLIGHT_RATE_LIMIT_MAX_KEYS = 1000");
+  const flightServerIssues = auditContractParity({ ...base, serverSource: driftedFlightServer });
+  assert.ok(
+    flightServerIssues.some(
+      (m) => m.includes("GET /api/flights") && m.includes("30 requests") && m.includes("1000-key cap")
+    ),
+    `Expected GET /api/flights server drift failure, got: ${JSON.stringify(flightServerIssues)}`
+  );
+
+  // 3. POST /api/facilities zone-code validation regex and 400 bad_request omitted
+  const staleFacilitiesGuide = base.guideSource
+    .replace(/ {2}- Optional NWS zone code fields[\s\S]*?\r?\n/, "")
+    .replace(
+      /- \*\*Errors\*\*: `400` `\{"error": "bad_request", "message": "\.\.\."\}` if any zone code field.*\r?\n/,
+      ""
+    );
+  const facilityIssues = auditContractParity({ ...base, guideSource: staleFacilitiesGuide });
+  assert.ok(
+    facilityIssues.some(
+      (m) =>
+        m.includes("POST /api/facilities") && m.includes("/^[A-Za-z0-9_-]{1,16}$/") && m.includes("400 bad_request")
+    ),
+    `Expected POST /api/facilities zone-code validation failure, got: ${JSON.stringify(facilityIssues)}`
+  );
+});
+
+test("Doc-Sync (Negative): auditContractParity catches MCP runtime options/timeout and DISPATCH_RETRY_DEFAULTS drift", () => {
+  const base = loadApiContractParitySources();
+
+  // 1. MCP runtime options omitted from guide
+  const staleMcpGuide = base.guideSource.replace(
+    /\*\*Runtime Environment Variables \(`mcp\/server\.mjs`\):\*\*[\s\S]*?(?=\r?\n### 2\. Available MCP Tools)/,
+    ""
+  );
+  const mcpDocIssues = auditContractParity({ ...base, guideSource: staleMcpGuide });
+  assert.ok(
+    mcpDocIssues.some(
+      (m) =>
+        m.includes("MCP runtime configuration") &&
+        m.includes("APP_URL") &&
+        m.includes("REGION_ALERTS_API_TIMEOUT_MS") &&
+        m.includes("15000")
+    ),
+    `Expected MCP runtime doc failure, got: ${JSON.stringify(mcpDocIssues)}`
+  );
+
+  // 2. MCP DEFAULT_API_TIMEOUT_MS drifted in mcp/server.mjs
+  const driftedMcpSource = base.mcpSource.replace("DEFAULT_API_TIMEOUT_MS = 15000", "DEFAULT_API_TIMEOUT_MS = 20000");
+  const mcpTimeoutIssues = auditContractParity({ ...base, mcpSource: driftedMcpSource });
+  assert.ok(
+    mcpTimeoutIssues.some((m) => m.includes("MCP runtime configuration") && m.includes("20000")),
+    `Expected MCP timeout drift failure, got: ${JSON.stringify(mcpTimeoutIssues)}`
+  );
+
+  // 3. DISPATCH_RETRY_DEFAULTS omitted from guide
+  const staleRetryGuide = base.guideSource.replace(/> \*\*Outbound Alert Dispatch Retry Defaults.*\r?\n/, "");
+  const retryDocIssues = auditContractParity({ ...base, guideSource: staleRetryGuide });
+  assert.ok(
+    retryDocIssues.some(
+      (m) =>
+        m.includes("HTTP dispatch retry default(s)") &&
+        m.includes("DISPATCH_RETRY_DEFAULTS") &&
+        m.includes("maxRetries: 2") &&
+        m.includes("backoffMs: [500, 1500]") &&
+        m.includes("maxRetryAfterMs: 3000")
+    ),
+    `Expected DISPATCH_RETRY_DEFAULTS doc failure, got: ${JSON.stringify(retryDocIssues)}`
+  );
+
+  // 4. DISPATCH_RETRY_DEFAULTS drifted in server/src/http.js
+  const driftedHttpSource = base.httpSource
+    .replace("maxRetries: 2", "maxRetries: 3")
+    .replace("maxRetryAfterMs: 3000", "maxRetryAfterMs: 5000");
+  const retrySourceIssues = auditContractParity({ ...base, httpSource: driftedHttpSource });
+  assert.ok(
+    retrySourceIssues.some(
+      (m) =>
+        m.includes("HTTP dispatch retry default(s)") &&
+        m.includes("maxRetries: 3") &&
+        m.includes("maxRetryAfterMs: 5000")
+    ),
+    `Expected DISPATCH_RETRY_DEFAULTS source drift failure, got: ${JSON.stringify(retrySourceIssues)}`
+  );
+});
+
+export function validateRbacAdminSysAdminScope({ systemSpecDoc, alertPipelineDoc }) {
+  const errors = [];
+  const specText = String(systemSpecDoc || "");
+  const pipelineText = String(alertPipelineDoc || "");
+
+  const specSectionMatch = specText.match(
+    /#\s+3\.\s+User Interface & Access Control Specification[\s\S]*?(?=\n####\s+Registration Policies|$)/
+  );
+  if (!specSectionMatch) {
+    errors.push("docs/SYSTEM_SPECIFICATION.md: missing Section 3 RBAC role summary");
+  } else {
+    const section = specSectionMatch[0];
+    if (/system-wide facility and group tree hierarchies/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must not claim Operations Admin manages system-wide facility and group tree hierarchies"
+      );
+    }
+    if (!/system_admin/i.test(section) || !/ADMIN_API_KEY/.test(section) || !/isSysAdmin/.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must document system_admin (ADMIN_API_KEY, isSysAdmin) for cross-user facility/group writes and deletes"
+      );
+    }
+    if (!/cross-user facility and group writes and deletes/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must assign cross-user facility and group writes and deletes to Infrastructure Sys Admin"
+      );
+    }
+    if (!/cross-tenant read visibility/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must clarify that Operations Admin (admin) has cross-tenant read visibility"
+      );
+    }
+    if (!/self-owned/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must clarify that Operations Admin (admin) is limited to self-owned location/group edits"
+      );
+    }
+  }
+
+  const pipelineSectionMatch = pipelineText.match(/###\s+5\.2\.[\s\S]*?(?=\n###\s+5\.3\.|$)/);
+  if (!pipelineSectionMatch) {
+    errors.push("docs/ALERT_PIPELINE_REFERENCE.md: missing Section 5.2 multi-user ownership documentation");
+  } else {
+    const section = pipelineSectionMatch[0];
+    if (/view and manage all users' facilities and groups/i.test(section)) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md: Section 5.2 must not claim admin accounts view and manage all users' facilities and groups"
+      );
+    }
+    if (!/cross-tenant read visibility/i.test(section)) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md: Section 5.2 must clarify that admin accounts have cross-tenant read visibility"
+      );
+    }
+    if (
+      !/system_admin/i.test(section) ||
+      !/ADMIN_API_KEY/.test(section) ||
+      !/isSysAdmin/.test(section) ||
+      !/403/.test(section)
+    ) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md: Section 5.2 must state that cross-user facility and group mutations require system_admin (ADMIN_API_KEY, isSysAdmin) and return HTTP 403 for non-sysadmin callers"
+      );
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: SYSTEM_SPECIFICATION.md and ALERT_PIPELINE_REFERENCE.md match runtime admin read vs isSysAdmin write RBAC boundary", () => {
+  const docs = loadRepoDocs();
+  const errors = validateRbacAdminSysAdminScope({
+    systemSpecDoc: docs["docs/SYSTEM_SPECIFICATION.md"],
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"]
+  });
+  assert.deepEqual(errors, [], `RBAC admin/sysadmin scope doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): overbroad admin mutation claims or missing isSysAdmin 403 boundary fail clearly", () => {
+  const docs = loadRepoDocs();
+
+  const bannedErrors = validateBannedStrings({
+    "docs/ALERT_PIPELINE_REFERENCE.md": "admin accounts view and manage all users' facilities and groups at top level."
+  });
+  assert.ok(
+    bannedErrors.some(
+      (e) =>
+        e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("view and manage all users' facilities and groups")
+    ),
+    `Expected banned string error for stale admin phrase, got: ${bannedErrors.join("; ")}`
+  );
+
+  const mutatedSpec = docs["docs/SYSTEM_SPECIFICATION.md"]
+    .replace("Cross-tenant read visibility", "system-wide facility and group tree hierarchies")
+    .replace("cross-user facility and group writes and deletes", "cloud infrastructure tasks");
+  const mutatedPipeline = docs["docs/ALERT_PIPELINE_REFERENCE.md"]
+    .replace(
+      "have cross-tenant read visibility over all users' facilities and groups",
+      "view and manage all users' facilities and groups"
+    )
+    .replace("HTTP `403`", "HTTP `200`");
+
+  const scopeErrors = validateRbacAdminSysAdminScope({
+    systemSpecDoc: mutatedSpec,
+    alertPipelineDoc: mutatedPipeline
+  });
+
+  assert.ok(
+    scopeErrors.some(
+      (e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("system-wide facility and group tree hierarchies")
+    ),
+    `Expected SYSTEM_SPECIFICATION.md overbroad admin error, got: ${scopeErrors.join("; ")}`
+  );
+  assert.ok(
+    scopeErrors.some(
+      (e) =>
+        e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("cross-user facility and group writes and deletes")
+    ),
+    `Expected SYSTEM_SPECIFICATION.md missing sysadmin mutation ownership error, got: ${scopeErrors.join("; ")}`
+  );
+  assert.ok(
+    scopeErrors.some(
+      (e) =>
+        e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("view and manage all users' facilities and groups")
+    ),
+    `Expected ALERT_PIPELINE_REFERENCE.md overbroad admin error, got: ${scopeErrors.join("; ")}`
+  );
+  assert.ok(
+    scopeErrors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("HTTP 403")),
+    `Expected ALERT_PIPELINE_REFERENCE.md missing HTTP 403 sysadmin boundary error, got: ${scopeErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): stale regionalerts://auth-callback, iOS 13+, or mismatched project.pbxproj target fail validation", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const iosPbxprojContent = fs.readFileSync(
+    path.join(REPO_ROOT, "client", "ios", "Runner.xcodeproj", "project.pbxproj"),
+    "utf8"
+  );
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+
+  const mutatedReadme = clientReadmeContent
+    .replaceAll("regionalerts://auth/callback", "regionalerts://auth-callback")
+    .replaceAll("iOS 15.0+", "iOS 13+");
+
+  const readmeErrors = validateClientReadmeDocs({
+    clientReadmeContent: mutatedReadme,
+    clientTestFiles,
+    iosPbxprojContent
+  });
+
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("regionalerts://auth-callback")),
+    `Expected stale OAuth URI error, got: ${readmeErrors.join("; ")}`
+  );
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("regionalerts://auth/callback")),
+    `Expected missing live OAuth URI error, got: ${readmeErrors.join("; ")}`
+  );
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 13+")),
+    `Expected stale iOS 13+ error, got: ${readmeErrors.join("; ")}`
+  );
+  assert.ok(
+    readmeErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 15.0+")),
+    `Expected missing iOS 15.0+ target error, got: ${readmeErrors.join("; ")}`
+  );
+
+  const bannedErrors = validateBannedStrings({ "client/README.md": mutatedReadme });
+  assert.ok(
+    bannedErrors.some((e) => e.includes("client/README.md") && e.includes("regionalerts://auth-callback")),
+    `Expected BANNED_DOC_STRINGS error for regionalerts://auth-callback, got: ${bannedErrors.join("; ")}`
+  );
+  assert.ok(
+    bannedErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 13+")),
+    `Expected BANNED_DOC_STRINGS error for iOS 13+, got: ${bannedErrors.join("; ")}`
+  );
+
+  const bumpedPbxproj = iosPbxprojContent.replaceAll(
+    "IPHONEOS_DEPLOYMENT_TARGET = 15.0;",
+    "IPHONEOS_DEPLOYMENT_TARGET = 16.0;"
+  );
+  const targetMismatchErrors = validateClientReadmeDocs({
+    clientReadmeContent,
+    clientTestFiles,
+    iosPbxprojContent: bumpedPbxproj
+  });
+  assert.ok(
+    targetMismatchErrors.some((e) => e.includes("client/README.md") && e.includes("iOS 16.0+")),
+    `Expected iOS 16.0+ parity mismatch error, got: ${targetMismatchErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): omitting Android res/raw/, keep.xml, or generate-alert-tones.mjs from client/assets/audio/README.md fails clearly", () => {
+  const audioReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "assets", "audio", "README.md"), "utf8");
+  const mutatedAudioReadme = audioReadmeContent
+    .replaceAll("client/android/app/src/main/res/raw/", "android/raw/")
+    .replaceAll("keep.xml", "proguard.pro")
+    .replaceAll("node scripts/generate-alert-tones.mjs", "manual copy");
+
+  const errors = validateClientAudioReadmeDocs({ audioReadmeContent: mutatedAudioReadme });
+  assert.ok(
+    errors.some(
+      (e) => e.includes("client/assets/audio/README.md") && e.includes("client/android/app/src/main/res/raw/")
+    ),
+    `Expected missing Android res/raw/ error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/assets/audio/README.md") && e.includes("keep.xml")),
+    `Expected missing keep.xml error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) => e.includes("client/assets/audio/README.md") && e.includes("node scripts/generate-alert-tones.mjs")
+    ),
+    `Expected missing generate-alert-tones.mjs error, got: ${errors.join("; ")}`
+  );
+});
+
+const CORE_FEED_DOCS = Object.freeze([
+  "docs/ALERT_PIPELINE_REFERENCE.md",
+  "docs/SYSTEM_SPECIFICATION.md",
+  "docs/OPERATIONS_AND_DEPLOYMENT.md",
+  "docs/ROADMAP.md",
+  "docs/AI_AGENT_API_GUIDE.md",
+  "docs/FRONTEND_ARCHITECTURE.md",
+  "docs/SETUP_AND_CREDENTIALS.md"
+]);
+
+/**
+ * Validates that repository docs (excluding immutable CHANGELOG.md) report scheduled
+ * alerting feed counts and on-demand map-only layer counts derived from
+ * SCHEDULED_FEED_CADENCES and MAP_ONLY_PROVIDERS, and that NormalizedHazardAlert.source
+ * excludes map-only providers.
+ */
+export function validateFeedCountAndMapOnlyParity(
+  docContentsByPath,
+  { scheduledFeedCadences = SCHEDULED_FEED_CADENCES, mapOnlyProviders = MAP_ONLY_PROVIDERS } = {}
+) {
+  const errors = [];
+  const expectedScheduledCount = Object.keys(scheduledFeedCadences).length;
+  const expectedMapOnlyCount = mapOnlyProviders.length;
+
+  const scheduledCountPatterns = [
+    /\b(\d+)\s+(?:active\s+)?scheduled\s+(?:cron\s+)?(?:alert(?:ing)?\s+|federal\s+and\s+scientific\s+)?(?:feeds?|providers?|endpoints?)\b/gi,
+    /\b(\d+)\s+cron(?:-ingested(?:\s+alert(?:ing)?)?|\s+alert(?:ing)?)\s+(?:feeds?|providers?)\b/gi,
+    /\b(\d+)\s+Cron\s+Providers\b/gi,
+    /(?<!#)\b(\d+)-feed(?!-)\b/gi,
+    /\b(\d+)\s+ALERT\s+FEEDS\b/g
+  ];
+
+  const mapOnlyCountPatterns = [
+    /\b(\d+)\s+(?:hardcoded\s+)?(?:on-demand\s+)?map(?:-only)?\s+(?:browsable\s+)?layers?\b/gi,
+    /\b(\d+)\s+MAP\s+LAYERS\b/g
+  ];
+
+  for (const [filePath, content] of Object.entries(docContentsByPath)) {
+    if (filePath === "CHANGELOG.md") continue;
+    const text = String(content || "");
+
+    for (const pattern of scheduledCountPatterns) {
+      pattern.lastIndex = 0;
+      for (const match of text.matchAll(pattern)) {
+        const foundCount = Number(match[1]);
+        if (foundCount !== expectedScheduledCount) {
+          errors.push(
+            `Stale scheduled feed count "${match[0]}" in ${filePath}: expected ${expectedScheduledCount} (from SCHEDULED_FEED_CADENCES)`
+          );
+        }
+      }
+    }
+
+    for (const pattern of mapOnlyCountPatterns) {
+      pattern.lastIndex = 0;
+      for (const match of text.matchAll(pattern)) {
+        const foundCount = Number(match[1]);
+        if (foundCount !== expectedMapOnlyCount) {
+          errors.push(
+            `Stale map-only layer count "${match[0]}" in ${filePath}: expected ${expectedMapOnlyCount} (from MAP_ONLY_PROVIDERS)`
+          );
+        }
+      }
+    }
+  }
+
+  for (const coreDoc of CORE_FEED_DOCS) {
+    const content = docContentsByPath[coreDoc];
+    if (!content) {
+      errors.push(`Missing core feed documentation file "${coreDoc}"`);
+      continue;
+    }
+    const hasScheduledCount = scheduledCountPatterns.some((pattern) => {
+      pattern.lastIndex = 0;
+      return [...content.matchAll(pattern)].some((m) => Number(m[1]) === expectedScheduledCount);
+    });
+    if (!hasScheduledCount) {
+      errors.push(
+        `${coreDoc}: missing canonical scheduled feed count (${expectedScheduledCount}, from SCHEDULED_FEED_CADENCES)`
+      );
+    }
+  }
+
+  const systemSpec = docContentsByPath["docs/SYSTEM_SPECIFICATION.md"] || "";
+  const sourceLineMatch = systemSpec.match(/^\s*source:\s*string;[^\n]*$/m);
+  if (!sourceLineMatch) {
+    errors.push('docs/SYSTEM_SPECIFICATION.md: missing "source: string;" line in NormalizedHazardAlert');
+  } else {
+    for (const providerId of mapOnlyProviders) {
+      if (new RegExp(`['"]${providerId}['"]`).test(sourceLineMatch[0])) {
+        errors.push(
+          `docs/SYSTEM_SPECIFICATION.md: map-only provider "${providerId}" must not appear in NormalizedHazardAlert.source`
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: all repository docs report canonical scheduled feed and map-only layer counts without map-only sources in NormalizedHazardAlert", () => {
+  const docs = loadRepoDocs();
+  const errors = validateFeedCountAndMapOnlyParity(docs);
+  assert.deepEqual(errors, [], `Feed count / map-only doc parity drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): stale 12-feed / 4-map-layer counts or map-only source in NormalizedHazardAlert fail naming file and expected count", () => {
+  const docs = loadRepoDocs();
+  const expectedScheduledCount = Object.keys(SCHEDULED_FEED_CADENCES).length;
+  const expectedMapOnlyCount = MAP_ONLY_PROVIDERS.length;
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/ROADMAP.md": docs["docs/ROADMAP.md"].replace(
+      `polls ${expectedScheduledCount} scheduled alert providers`,
+      "polls 12 scheduled alert providers"
+    ),
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"].replace(
+      `${expectedMapOnlyCount} on-demand map-only browsable layers`,
+      "4 on-demand map-only browsable layers"
+    ),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"].replace(
+      "'space' | 'ipaws'",
+      "'space' | 'tides' | 'ipaws'"
+    )
+  };
+
+  const errors = validateFeedCountAndMapOnlyParity(mutatedDocs);
+  assert.ok(
+    errors.some((e) => e.includes("docs/ROADMAP.md") && e.includes(String(expectedScheduledCount))),
+    `Expected docs/ROADMAP.md scheduled count error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes(String(expectedMapOnlyCount))),
+    `Expected docs/ALERT_PIPELINE_REFERENCE.md map-only count error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("tides")),
+    `Expected docs/SYSTEM_SPECIFICATION.md NormalizedHazardAlert.source tides error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): reintroducing removed tide alerting tokens fails validateBannedStrings naming file and token", () => {
+  const removedTokens = [
+    "fetchCoOpsTides",
+    "tides.minStage",
+    "tides.surgeThresholdFt",
+    "tides.maxRadiusMiles",
+    "feeds.tides.enabled"
+  ];
+  const errors = validateBannedStrings({
+    "docs/SYSTEM_SPECIFICATION.md": removedTokens.join("\n")
+  });
+
+  for (const token of removedTokens) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes(token)),
+      `Expected banned string error for "${token}", got: ${errors.join("; ")}`
+    );
+  }
+});
+
+test("Doc-Sync (Negative): pipeline_explorer.html 12-feed badge, user-controlled e_tides, or e_tides alerting edge fails validatePipelineExplorerHtml", () => {
+  const docs = loadRepoDocs();
+  const html = docs["docs/pipeline_explorer.html"];
+  const expectedScheduledCount = Object.keys(SCHEDULED_FEED_CADENCES).length;
+  const expectedMapOnlyCount = MAP_ONLY_PROVIDERS.length;
+
+  const mutatedHtml = html
+    .replace(
+      `${expectedScheduledCount} ALERT FEEDS + ${expectedMapOnlyCount} MAP LAYERS`,
+      "12 ALERT FEEDS + 4 MAP LAYERS"
+    )
+    .replace(
+      '{ id: "e_tides", col: 0, row: 4, type: "endpoint", isUserControlled: false,',
+      '{ id: "e_tides", col: 0, row: 4, type: "endpoint", isUserControlled: true,'
+    )
+    .replace(
+      '{ from: "e_usgs", to: "p_grid" },',
+      '{ from: "e_usgs", to: "p_grid" },\n      { from: "e_tides", to: "p_radial" },'
+    );
+
+  const errors = validatePipelineExplorerHtml(mutatedHtml);
+  assert.ok(
+    errors.some((e) => e.includes(`${expectedScheduledCount} ALERT FEEDS + ${expectedMapOnlyCount} MAP LAYERS`)),
+    `Expected header badge mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("e_tides") && e.includes("isUserControlled: false")),
+    `Expected e_tides isUserControlled error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("e_tides") && e.includes("e_tides->p_radial")),
+    `Expected e_tides edge error, got: ${errors.join("; ")}`
   );
 });

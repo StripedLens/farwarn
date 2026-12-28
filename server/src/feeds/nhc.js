@@ -420,7 +420,7 @@ export function parseKmlDisturbances(kmlText, basinCode, basinName) {
       source: "nhc",
       feedPartition: `two:${basinCode}`,
       event: `Tropical Disturbance (${nameMatch})`,
-      headline: `Formation Area: ${nameMatch} — 48h: ${p2d !== null ? p2d + "%" : "N/A"} | 7d: ${p7d !== null ? p7d + "%" : "N/A"} (${basinName})`,
+      headline: `Formation Area: ${nameMatch} — 48h: ${p2d !== null ? `${p2d}%` : "N/A"} | 7d: ${p7d !== null ? `${p7d}%` : "N/A"} (${basinName})`,
       severity: sev,
       classification: "Disturbance / Outlook",
       name: `Formation Area: ${nameMatch}`,
@@ -561,12 +561,195 @@ function getNhcHeaders(config) {
 export async function fetchNhcTropical(config, facilities = []) {
   if (config?.feeds?.nhc?.enabled === false) return createFeedResult([], { status: "ok" });
   const NHC_HEADERS = getNhcHeaders(config);
+  const trackAtlantic = config?.nhc?.trackAtlantic !== false;
+  const trackEasternPacific = config?.nhc?.trackEasternPacific !== false;
+  const trackCentralPacific = config?.nhc?.trackCentralPacific !== false;
+
   const url = FEED_ENDPOINTS.nhc;
-  const res = await fetchWithTimeout(
+  const currentStormsPromise = fetchWithTimeout(
     url,
     { headers: { ...NHC_HEADERS, Accept: "application/json" } },
     FETCH_TIMEOUTS.nhc
   );
+
+  // Ingest Tropical Weather Outlooks (TWO) for disturbances & potential cyclone formations concurrently
+  const twoPromise = (async () => {
+    const outlooks = [];
+    const twoFailedPartitions = [];
+    const twoErrors = [];
+    let twoSucceededCount = 0;
+
+    const twoBasins = [
+      ...(trackAtlantic ? [{ code: "at", name: "Atlantic", kmz: "gtwo_atl.kmz" }] : []),
+      ...(trackEasternPacific ? [{ code: "ep", name: "Eastern Pacific", kmz: "gtwo_pac.kmz" }] : []),
+      ...(trackCentralPacific ? [{ code: "cp", name: "Central Pacific", kmz: "gtwo_cpac.kmz" }] : [])
+    ];
+
+    const twoResults = await Promise.allSettled(
+      twoBasins.map(async (b) => {
+        let kmzError = null;
+        // 1. Ingest official NOAA GTWO KMZ vector shapefile with 100% precision
+        try {
+          const kmzRes = await fetchWithTimeout(
+            `https://www.nhc.noaa.gov/xgtwo/${b.kmz}`,
+            { headers: NHC_HEADERS },
+            FETCH_TIMEOUTS.nhcAsset
+          );
+          if (kmzRes.ok) {
+            const buf = await kmzRes.arrayBuffer();
+            const kml = await extractKmlFromKmz(buf);
+            if (kml !== null) {
+              return parseKmlDisturbances(kml, b.code, b.name);
+            }
+            kmzError = `NHC GTWO KMZ missing valid KML (${b.code})`;
+          } else {
+            kmzError = `NHC GTWO KMZ error HTTP ${kmzRes.status} (${b.code})`;
+          }
+        } catch (err) {
+          kmzError = err?.message || `NHC GTWO KMZ fetch failed (${b.code})`;
+        }
+
+        // 2. Fallback to RSS feed if KMZ is unavailable or invalid
+        let res;
+        try {
+          res = await fetchWithTimeout(
+            `https://www.nhc.noaa.gov/index-${b.code}.xml`,
+            { headers: NHC_HEADERS },
+            FETCH_TIMEOUTS.nhcAsset
+          );
+        } catch (err) {
+          throw new Error(err?.message || kmzError || `NHC TWO RSS fetch failed (${b.code})`);
+        }
+        if (!res.ok) {
+          throw new Error(`NHC TWO RSS error HTTP ${res.status} (${b.code})`);
+        }
+        const text = await res.text();
+        const items = text.split("<item>").slice(1);
+        const disturbances = [];
+
+        for (const item of items) {
+          const title = item.match(/<title>([^<]+)<\/title>/)?.[1] || "";
+          if (title.includes("Tropical Weather Outlook")) {
+            const desc = item.match(/<description>([\s\S]*?)<\/description>/)?.[1] || "";
+            // Extract individual disturbance narratives
+            const sections = desc.replace(/<!\[CDATA\[|\]\]>/g, "").split(/\n\s*\n|<br\s*\/?>\s*<br\s*\/?>/i);
+            for (const sec of sections) {
+              const cleaned = sec.replace(/<[^>]+>/g, " ").trim();
+              if (
+                cleaned.includes("Formation chance through") ||
+                cleaned.includes("Remnants of") ||
+                cleaned.includes("Disturbance")
+              ) {
+                const prob48hMatch = cleaned.match(/through 48 hours[^0-9]*([0-9]+)\s*percent/i);
+                const prob7dMatch = cleaned.match(/through 7 days[^0-9]*([0-9]+)\s*percent/i);
+                const prob48h = prob48hMatch ? `${prob48hMatch[1]}%` : cleaned.includes("near 0 percent") ? "0%" : null;
+                const prob7d = prob7dMatch ? `${prob7dMatch[1]}%` : null;
+                const nameMatch =
+                  cleaned.match(/(?:Remnants of|Disturbance|Invest)\s+([A-Za-z0-9]+)/i)?.[1] || "Disturbance";
+                const isMexico = cleaned.toLowerCase().includes("mexico");
+                const isBermuda = cleaned.toLowerCase().includes("bermuda");
+
+                const lat = b.code === "at" ? 27.0 : isMexico ? 13.5 : b.code === "ep" ? 14.0 : 21.0;
+                const lon = b.code === "at" ? -59.0 : isMexico ? -101.5 : b.code === "ep" ? -105.0 : -160.0;
+
+                // Fallback smooth spline formation risk polygon if KMZ was unavailable
+                let geometry = null;
+                if (b.code === "at" || isBermuda) {
+                  const atCoords = [];
+                  for (let t = 0; t <= 72; t++) {
+                    const theta = (t / 72) * 2 * Math.PI;
+                    const rScale = 1.0 + 0.16 * Math.sin(theta) + 0.1 * Math.cos(2 * theta);
+                    const lonPt = -59.0 + 2.3 * Math.cos(theta) * rScale;
+                    const latPt = 27.2 + 2.7 * Math.sin(theta) * rScale;
+                    atCoords.push([Math.round(lonPt * 10000) / 10000, Math.round(latPt * 10000) / 10000]);
+                  }
+                  atCoords[atCoords.length - 1] = atCoords[0];
+                  geometry = { type: "Polygon", coordinates: [atCoords] };
+                } else if (b.code === "ep" || isMexico) {
+                  const epCoords = [];
+                  for (let t = 0; t <= 72; t++) {
+                    const theta = (t / 72) * 2 * Math.PI;
+                    const tilt = 0.32;
+                    const cosT = Math.cos(theta);
+                    const sinT = Math.sin(theta);
+                    const rScale = 1.0 - 0.18 * Math.max(0, sinT);
+                    const x = 7.8 * cosT * rScale;
+                    const y = 3.6 * sinT * rScale;
+                    const rotX = x * Math.cos(tilt) - y * Math.sin(tilt);
+                    const rotY = x * Math.sin(tilt) + y * Math.cos(tilt);
+                    epCoords.push([
+                      Math.round((-101.5 + rotX) * 10000) / 10000,
+                      Math.round((13.5 + rotY) * 10000) / 10000
+                    ]);
+                  }
+                  epCoords[epCoords.length - 1] = epCoords[0];
+                  geometry = { type: "Polygon", coordinates: [epCoords] };
+                }
+
+                const distKey = nameMatch
+                  ? nameMatch.toLowerCase().replace(/\W+/g, "_")
+                  : `dist_${disturbances.length}`;
+                const p2d = prob48h ? parseInt(prob48h, 10) : null;
+                const p7d = prob7d ? parseInt(prob7d, 10) : null;
+                const pct = p7d !== null ? p7d : p2d !== null ? p2d : 10;
+                const sev = pct >= 70 ? "Severe" : pct >= 40 ? "Moderate" : "Minor";
+
+                disturbances.push({
+                  id: `nhc:two:${b.code}:${distKey}`,
+                  source: "nhc",
+                  feedPartition: `two:${b.code}`,
+                  event: `Tropical Disturbance (${nameMatch})`,
+                  headline: `Formation Area: ${nameMatch} — 48h: ${p2d !== null ? `${p2d}%` : "N/A"} | 7d: ${p7d !== null ? `${p7d}%` : "N/A"} (${b.name})`,
+                  severity: sev,
+                  classification: "Disturbance / Outlook",
+                  name: `Formation Area: ${nameMatch}`,
+                  basin: b.name,
+                  basinCode: b.code,
+                  summary: cleaned.replace(/\s+/g, " ").trim(),
+                  description: cleaned.replace(/\s+/g, " ").trim(),
+                  prob48h,
+                  prob7d,
+                  genesisPercent48h: p2d,
+                  genesisPercent7d: p7d,
+                  category2d: null,
+                  category7d: null,
+                  genesisPercent: pct,
+                  isDisturbance: true,
+                  isBasinWide: true,
+                  affectedFacilityIds: [],
+                  investCenter: { lat, lon },
+                  investName: nameMatch,
+                  advisoryUrl: `https://www.nhc.noaa.gov/gtwo.php?basin=${b.code === "at" ? "atlc" : b.code === "cp" ? "cpac" : "epac"}`,
+                  lat,
+                  lon,
+                  position: { lat, lon },
+                  geometry
+                });
+              }
+            }
+          }
+        }
+        return disturbances;
+      })
+    );
+
+    for (let i = 0; i < twoResults.length; i++) {
+      const r = twoResults[i];
+      const basin = twoBasins[i];
+      if (r.status === "fulfilled" && Array.isArray(r.value)) {
+        twoSucceededCount++;
+        outlooks.push(...r.value);
+      } else if (r.status === "rejected") {
+        const partition = `two:${basin.code}`;
+        twoFailedPartitions.push(partition);
+        twoErrors.push(r.reason?.message || `NHC TWO fetch failed (${partition})`);
+      }
+    }
+
+    return { outlooks, twoSucceededCount, twoFailedPartitions, twoErrors };
+  })();
+
+  const res = await currentStormsPromise;
   if (!res.ok) {
     throw new Error(`NHC Tropical API error HTTP ${res.status}`);
   }
@@ -575,9 +758,6 @@ export async function fetchNhcTropical(config, facilities = []) {
   const activeStorms = data.activeStorms || [];
   let evaluatedStorms = [];
 
-  const trackAtlantic = config.nhc?.trackAtlantic !== false;
-  const trackEasternPacific = config.nhc?.trackEasternPacific !== false;
-  const trackCentralPacific = config.nhc?.trackCentralPacific !== false;
   const stormConcurrency = Math.max(1, Number(config?.feeds?.nhc?.concurrency) || DEFAULT_NHC_STORM_CONCURRENCY);
 
   const eligibleStorms = [];
@@ -670,187 +850,6 @@ export async function fetchNhcTropical(config, facilities = []) {
       };
     }
   );
-
-  // Ingest Tropical Weather Outlooks (TWO) for disturbances & potential cyclone formations concurrently
-  const twoPromise = (async () => {
-    const outlooks = [];
-    const twoFailedPartitions = [];
-    const twoErrors = [];
-    let twoSucceededCount = 0;
-
-    const twoBasins = [
-      ...(trackAtlantic ? [{ code: "at", name: "Atlantic", kmz: "gtwo_atl.kmz" }] : []),
-      ...(trackEasternPacific ? [{ code: "ep", name: "Eastern Pacific", kmz: "gtwo_pac.kmz" }] : []),
-      ...(trackCentralPacific ? [{ code: "cp", name: "Central Pacific", kmz: "gtwo_cpac.kmz" }] : [])
-    ];
-
-    const twoResults = await Promise.allSettled(
-      twoBasins.map(async (b) => {
-        let kmzSucceeded = false;
-        let kmzError = null;
-        // 1. Ingest official NOAA GTWO KMZ vector shapefile with 100% precision
-        try {
-          const kmzRes = await fetchWithTimeout(
-            `https://www.nhc.noaa.gov/xgtwo/${b.kmz}`,
-            { headers: NHC_HEADERS },
-            FETCH_TIMEOUTS.nhcAsset
-          );
-          if (kmzRes.ok) {
-            const buf = await kmzRes.arrayBuffer();
-            const kml = await extractKmlFromKmz(buf);
-            const dists = parseKmlDisturbances(kml, b.code, b.name);
-            kmzSucceeded = true;
-            if (dists.length > 0) {
-              return dists;
-            }
-          } else {
-            kmzError = `NHC GTWO KMZ error HTTP ${kmzRes.status} (${b.code})`;
-          }
-        } catch (err) {
-          kmzError = err?.message || `NHC GTWO KMZ fetch failed (${b.code})`;
-        }
-
-        // 2. Fallback to RSS feed if KMZ is unavailable or had no disturbances
-        let res;
-        try {
-          res = await fetchWithTimeout(
-            `https://www.nhc.noaa.gov/index-${b.code}.xml`,
-            { headers: NHC_HEADERS },
-            FETCH_TIMEOUTS.nhcAsset
-          );
-        } catch (err) {
-          if (kmzSucceeded) return [];
-          throw new Error(err?.message || kmzError || `NHC TWO RSS fetch failed (${b.code})`);
-        }
-        if (!res.ok) {
-          if (kmzSucceeded) return [];
-          throw new Error(`NHC TWO RSS error HTTP ${res.status} (${b.code})`);
-        }
-        const text = await res.text();
-        const items = text.split("<item>").slice(1);
-        const disturbances = [];
-
-        for (const item of items) {
-          const title = item.match(/<title>([^<]+)<\/title>/)?.[1] || "";
-          if (title.includes("Tropical Weather Outlook")) {
-            const desc = item.match(/<description>([\s\S]*?)<\/description>/)?.[1] || "";
-            // Extract individual disturbance narratives
-            const sections = desc.replace(/<!\[CDATA\[|\]\]>/g, "").split(/\n\s*\n|<br\s*\/?>\s*<br\s*\/?>/i);
-            for (const sec of sections) {
-              const cleaned = sec.replace(/<[^>]+>/g, " ").trim();
-              if (
-                cleaned.includes("Formation chance through") ||
-                cleaned.includes("Remnants of") ||
-                cleaned.includes("Disturbance")
-              ) {
-                const prob48hMatch = cleaned.match(/through 48 hours[^0-9]*([0-9]+)\s*percent/i);
-                const prob7dMatch = cleaned.match(/through 7 days[^0-9]*([0-9]+)\s*percent/i);
-                const prob48h = prob48hMatch ? `${prob48hMatch[1]}%` : cleaned.includes("near 0 percent") ? "0%" : null;
-                const prob7d = prob7dMatch ? `${prob7dMatch[1]}%` : null;
-                const nameMatch =
-                  cleaned.match(/(?:Remnants of|Disturbance|Invest)\s+([A-Za-z0-9]+)/i)?.[1] || "Disturbance";
-                const isMexico = cleaned.toLowerCase().includes("mexico");
-                const isBermuda = cleaned.toLowerCase().includes("bermuda");
-
-                const lat = b.code === "at" ? 27.0 : isMexico ? 13.5 : b.code === "ep" ? 14.0 : 21.0;
-                const lon = b.code === "at" ? -59.0 : isMexico ? -101.5 : b.code === "ep" ? -105.0 : -160.0;
-
-                // Fallback smooth spline formation risk polygon if KMZ was unavailable
-                let geometry = null;
-                if (b.code === "at" || isBermuda) {
-                  const atCoords = [];
-                  for (let t = 0; t <= 72; t++) {
-                    const theta = (t / 72) * 2 * Math.PI;
-                    const rScale = 1.0 + 0.16 * Math.sin(theta) + 0.1 * Math.cos(2 * theta);
-                    const lonPt = -59.0 + 2.3 * Math.cos(theta) * rScale;
-                    const latPt = 27.2 + 2.7 * Math.sin(theta) * rScale;
-                    atCoords.push([Math.round(lonPt * 10000) / 10000, Math.round(latPt * 10000) / 10000]);
-                  }
-                  atCoords[atCoords.length - 1] = atCoords[0];
-                  geometry = { type: "Polygon", coordinates: [atCoords] };
-                } else if (b.code === "ep" || isMexico) {
-                  const epCoords = [];
-                  for (let t = 0; t <= 72; t++) {
-                    const theta = (t / 72) * 2 * Math.PI;
-                    const tilt = 0.32;
-                    const cosT = Math.cos(theta);
-                    const sinT = Math.sin(theta);
-                    const rScale = 1.0 - 0.18 * Math.max(0, sinT);
-                    const x = 7.8 * cosT * rScale;
-                    const y = 3.6 * sinT * rScale;
-                    const rotX = x * Math.cos(tilt) - y * Math.sin(tilt);
-                    const rotY = x * Math.sin(tilt) + y * Math.cos(tilt);
-                    epCoords.push([
-                      Math.round((-101.5 + rotX) * 10000) / 10000,
-                      Math.round((13.5 + rotY) * 10000) / 10000
-                    ]);
-                  }
-                  epCoords[epCoords.length - 1] = epCoords[0];
-                  geometry = { type: "Polygon", coordinates: [epCoords] };
-                }
-
-                const distKey = nameMatch
-                  ? nameMatch.toLowerCase().replace(/\W+/g, "_")
-                  : `dist_${disturbances.length}`;
-                const p2d = prob48h ? parseInt(prob48h, 10) : null;
-                const p7d = prob7d ? parseInt(prob7d, 10) : null;
-                const pct = p7d !== null ? p7d : p2d !== null ? p2d : 10;
-                const sev = pct >= 70 ? "Severe" : pct >= 40 ? "Moderate" : "Minor";
-
-                disturbances.push({
-                  id: `nhc:two:${b.code}:${distKey}`,
-                  source: "nhc",
-                  feedPartition: `two:${b.code}`,
-                  event: `Tropical Disturbance (${nameMatch})`,
-                  headline: `Formation Area: ${nameMatch} — 48h: ${p2d !== null ? p2d + "%" : "N/A"} | 7d: ${p7d !== null ? p7d + "%" : "N/A"} (${b.name})`,
-                  severity: sev,
-                  classification: "Disturbance / Outlook",
-                  name: `Formation Area: ${nameMatch}`,
-                  basin: b.name,
-                  basinCode: b.code,
-                  summary: cleaned.replace(/\s+/g, " ").trim(),
-                  description: cleaned.replace(/\s+/g, " ").trim(),
-                  prob48h,
-                  prob7d,
-                  genesisPercent48h: p2d,
-                  genesisPercent7d: p7d,
-                  category2d: null,
-                  category7d: null,
-                  genesisPercent: pct,
-                  isDisturbance: true,
-                  isBasinWide: true,
-                  affectedFacilityIds: [],
-                  investCenter: { lat, lon },
-                  investName: nameMatch,
-                  advisoryUrl: `https://www.nhc.noaa.gov/gtwo.php?basin=${b.code === "at" ? "atlc" : b.code === "cp" ? "cpac" : "epac"}`,
-                  lat,
-                  lon,
-                  position: { lat, lon },
-                  geometry
-                });
-              }
-            }
-          }
-        }
-        return disturbances;
-      })
-    );
-
-    for (let i = 0; i < twoResults.length; i++) {
-      const r = twoResults[i];
-      const basin = twoBasins[i];
-      if (r.status === "fulfilled" && Array.isArray(r.value)) {
-        twoSucceededCount++;
-        outlooks.push(...r.value);
-      } else if (r.status === "rejected") {
-        const partition = `two:${basin.code}`;
-        twoFailedPartitions.push(partition);
-        twoErrors.push(r.reason?.message || `NHC TWO fetch failed (${partition})`);
-      }
-    }
-
-    return { outlooks, twoSucceededCount, twoFailedPartitions, twoErrors };
-  })();
 
   const [stormResults, twoOutcome] = await Promise.all([stormsPromise, twoPromise]);
   for (const r of stormResults) {

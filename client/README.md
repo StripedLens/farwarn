@@ -6,16 +6,19 @@ A resilient, offline-first emergency operations client for multi-hazard facility
 
 ## 🌟 Implemented Features
 
-- **Interactive Command Map (`flutter_map` + ArcGIS)**: Renders dark gray ArcGIS tile layers (`World_Dark_Gray_Base` and `World_Dark_Gray_Reference`) with GeoJSON `Polygon` / `MultiPolygon` hazard overlays, automatic camera framing of synced facilities, and dynamically color-coded facility markers (Red = Active Threat, Green = Nominal live sync, Amber = Unverified/stale sync).
+- **Interactive Command Map (`flutter_map` + ArcGIS)**: Renders three switchable ArcGIS basemaps—`darkCanvas` (`World_Dark_Gray_Base` + `World_Dark_Gray_Reference`), `street` (`World_Street_Map`), and `satelliteTopo` (`World_Imagery` + `World_Boundaries_and_Places`)—with GeoJSON `Polygon` / `MultiPolygon` hazard overlays, automatic camera framing of synced facilities, and dynamically color-coded facility markers (Red = Active Threat, Green = Nominal live sync, Amber = Unverified/stale sync).
 - **Offline SQLite Synchronization**: Caches the enterprise facility catalog, organizational groups, and recent hazard alerts into local SQLite (`sqflite` on Android/iOS, `sqflite_common_ffi` on Windows) via `/api/sync/catalog` and `/api/alerts`.
-- **First-Run Onboarding & Google OAuth (PKCE S256) Auth Gate**: Dedicated `OnboardingScreen` and `AuthService` implementing Google/Gmail OAuth through the backend `/auth/mobile` bridge with PKCE (`S256`), state verification, HTTPS App Link / `regionalerts://auth-callback` return handling, automatic Firebase ID token refresh, and fallback Admin API Key or JWT entry.
-- **Granular 4-Level Alert Profiles**: Customizable `critical`, `urgent`, `standard`, and `subtle` alert levels (plus `off`) (`AlertTiersScreen`, `AlertProfileService`) synced with `/api/mobile/alert-profile`. Each level configures delivery mode (`Notification` vs `Alarm`), vibration pattern (`none`, `once`, `constant`), silent-mode/volume override, Do Not Disturb (DND) bypass, sound source (bundled WAV, Android system ringtone, or custom audio file), and live **Test Tier** preview.
+- **First-Run Onboarding & Google OAuth (PKCE S256) Auth Gate**: Dedicated `OnboardingScreen` and `AuthService` implementing Google/Gmail OAuth through the backend `/auth/mobile` bridge with PKCE (`S256`), state verification, HTTPS App Link / `regionalerts://auth/callback` return handling, automatic Firebase ID token refresh, and fallback Admin API Key or JWT entry.
+- **Unified 4-Screen Settings**: Tabbed `SettingsScreen` organizing **Alerts** (4-level alert profiles, Quiet Hours with explicit IANA timezone selector, and All-Clear configuration), **Contacts** (`ContactMethodsScreen`), **Feeds** (`AdminFeedsScreen`, admin), and **Dispatch** (`AdminDispatchersScreen`, admin).
+- **Dry-Run Alert Check**: Interactive `DryRunCheckSheet` (`POST /api/me/alerts/check`) allowing operators to simulate whether a hazard event would notify immediately or be suppressed/bypassed during Quiet Hours.
+- **Granular 4-Level Alert Profiles**: Customizable `critical`, `urgent`, `standard`, and `subtle` alert levels (plus `off`) (`AlertTiersScreen`, `AlertProfileService`) synced through `SettingsStore` and `/api/me/alerts`. Each level configures delivery mode (`Notification` vs `Alarm`), vibration pattern (`none`, `once`, `constant`), silent-mode/volume override, Do Not Disturb (DND) bypass, sound source (bundled WAV, Android system ringtone, or custom audio file), and live **Test Tier** preview.
 - **Per-Category & Per-Event Hazard Routing**: `EventRoutingScreen` maps hazard categories and individual NWS/multi-hazard event types to specific alert tiers with search, tier filters, and category-default inheritance.
 - **Full-Screen Emergency Alarm Overlay**: High-contrast `AlarmOverlayScreen` for Alarm-mode tiers featuring instant silence/dismiss controls (`_silenceAndClose`) and one-tap silence-and-handoff to full Alert Details (`_silenceAndOpenDetails`) and SitRep copy.
 - **Native Android Alarm & DND Override / iOS Critical Alerts Bridge**: `NativeAlarmBridge` (`com.regionalerts.missioncontrol/alarm` MethodChannel) provides Android `STREAM_ALARM` audio, WakeLock, vibration, NotificationChannel `setBypassDnd(true)`, and native system ringtone picker, plus iOS Critical Alerts and `AVAudioSession` mute-switch override in `ios/Runner/AppDelegate.swift`.
-- **Eight Bundled Offline WAV Tones & Custom Sound Pickers**: Ships 8 offline `.wav` alert tones in `assets/audio/` (with matching iOS copies in `ios/Runner/Sounds/`), plus Android native ringtone picking and cross-platform custom audio file picking (`file_picker`). See [`assets/audio/README.md`](assets/audio/README.md).
+- **Eight Bundled Offline WAV Tones & Custom Sound Pickers**: Ships 8 offline `.wav` alert tones in `assets/audio/` (with matching Android copies in `android/app/src/main/res/raw/` and iOS copies in `ios/Runner/Sounds/`), plus Android native ringtone picking and cross-platform custom audio file picking (`file_picker`). See [`assets/audio/README.md`](assets/audio/README.md).
 - **End-to-End FCM v1 Push Registration & Test Diagnostics**: Background isolate push wakeup and compact payload rehydration (`aid`, `ev`, `facs`, `exp`) via `PushService`, automatic device token registration (`POST /api/devices/register`), and Settings controls to trigger High and Extreme Alarm end-to-end test pushes (`POST /api/devices/test`).
-- **Facility Roster with Live Status, Search & Filtering**: Dedicated `FacilityListScreen` showing all synced facilities with real-time threat/nominal/unverified indicators, search, and tap-to-inspect active hazard details.
+- **Facility Roster, Mobile Facility CRUD & Live Status**: Dedicated `FacilityListScreen` showing all synced facilities with real-time threat/nominal/unverified indicators, search, tap-to-inspect active hazard details (`FacilityDetailSheet`), and mobile facility CRUD (`LocationFormSheet`) for creating, editing, and deleting monitored locations.
+- **7-Day Notification Delivery History**: Persistent 7-day notification delivery history (`ApiService.fetchNotificationHistory`) accessible via the Delivery History toggle in `ActiveAlertsListScreen`.
 - **Typed Sync Status & Offline/Stale Fallback Indicators**: `AlertFetchResult` and `AlertSyncStatusBanner` distinguish live telemetry, cached offline fallback (with last-synced timestamp), authentication errors, and server/network failures, with inline Retry and Settings actions.
 - **In-App OTA APK Self-Updater (Android-only)**: `UpdateService` polls `GET /api/mobile/version`, streams APK downloads with progress reporting, and invokes the Android `FileProvider` package installer.
 - **Copy Situation Report (SitRep)**: One-tap clipboard formatting of active hazard summaries and impacted facilities in `AlertDetailScreen`, ready for Slack, Microsoft Teams, or SMS dispatch.
@@ -27,7 +30,7 @@ A resilient, offline-first emergency operations client for multi-hazard facility
 | Platform | Tier | Runtime / Storage | Push & Alarm Capabilities | Explicit Limitations |
 | --- | --- | --- | --- | --- |
 | **Android** (API 21+) | **Primary** | Native Android, `sqflite` persistent SQLite | Full FCM v1 background push, native `STREAM_ALARM`, DND bypass channels, system ringtone picker, full-screen alarm overlay, OTA APK self-updater | Requires local `google-services.json` (gitignored; copy from `google-services.example.json` or inject via `ANDROID_GOOGLE_SERVICES_JSON_BASE64` in CI) for FCM and `release.keystore` for release signing (see below). |
-| **iOS** (iOS 13+, Xcode deployment target 15.0) | **Secondary** | Native iOS (`ios/Runner.xcodeproj`), `sqflite` persistent SQLite | FCM v1 push, iOS Critical Alerts & `AVAudioSession` mute-switch override (`ios/Runner/AppDelegate.swift`), bundled WAV sounds (`ios/Runner/Sounds/`) | **No OTA APK install**, **no Android DND channels or Android system ringtone picker**. Requires macOS + Xcode, Apple Developer signing, Apple Critical Alerts entitlement, and `ios/Runner/GoogleService-Info.plist`. |
+| **iOS** (iOS 15.0+) | **Secondary** | Native iOS (`ios/Runner.xcodeproj`), `sqflite` persistent SQLite | FCM v1 push, iOS Critical Alerts & `AVAudioSession` mute-switch override (`ios/Runner/AppDelegate.swift`), bundled WAV sounds (`ios/Runner/Sounds/`) | **No OTA APK install**, **no Android DND channels or Android system ringtone picker**. Requires macOS + Xcode, Apple Developer signing, Apple Critical Alerts entitlement, and `ios/Runner/GoogleService-Info.plist`. |
 | **Windows** (Windows 10/11 x64) | **Secondary** | Win32 CMake runner (`windows/runner/`), `sqflite_common_ffi` persistent SQLite | Local API polling, `flutter_map` ArcGIS basemap, foreground `audioplayers` WAV/custom audio playback, SitRep copy | **No FCM push** (degrades gracefully to local polling via `PushService`), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
 | **Web** (Chrome, Edge, Safari, Firefox) | **Secondary** | Flutter Web (`web/index.html`, `web/manifest.json`), **ephemeral in-memory session cache** | Local API polling, `flutter_map` ArcGIS basemap, browser `audioplayers` playback, SitRep copy | **No persistent offline SQLite** (`sqflite` and `sqflite_common_ffi` target mobile/desktop runtimes; Web falls back to ephemeral in-memory storage cleared on reload). **No FCM push** (degrades to local polling), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
 
@@ -45,7 +48,7 @@ client/lib/
 ├── models/               # Immutable domain models (alert, alert_fetch_result, alert_tier, catalog, facility, feed_status, group, monitoring_readiness, notification_history, unified_settings)
 ├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
 ├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart)
-├── utils/                # Shared helper utilities (alert_navigation.dart, iana_timezones.dart, notification_formatter.dart, triage_helpers.dart)
+├── utils/                # Shared helper utilities (alert_navigation.dart, iana_timezones.dart, notification_formatter.dart, tile_error_tracker.dart, triage_helpers.dart)
 └── widgets/              # Reusable UI components (dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, monitoring_setup_sheet.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```
 
@@ -139,17 +142,23 @@ flutter test
 - `startup_performance_test.dart`: Parallel local startup ordering, post-frame push/permission deferral, `PushService` concurrency/timeout hardening, and non-blocking cold-launch OAuth handling.
 - `sync_status_test.dart`: Live vs. cached offline fallback banners, feed health propagation, and retry states.
 - `theme_and_settings_tokens_test.dart`: Design token parity with generated `AppThemeTokens`, dark `TextTheme` completeness, and `SettingsScreen` typography rendering.
-- `unified_4screen_settings_test.dart`: Unified 4-Screen Settings models (`QuietHoursConfig`, `AllClearConfig`, `UserContactsSettings`, `SecretStatus`, 12-feed `AlertingFeedSpec`).
+- `unified_4screen_settings_test.dart`: Unified 4-Screen Settings models (`QuietHoursConfig`, `AllClearConfig`, `UserContactsSettings`, `SecretStatus`, 11-feed `AlertingFeedSpec`).
 
 ---
 
 ## 🔐 Firebase & Platform Signing Setup
 
+### Platform Identifiers (Android, iOS, and MethodChannels)
+Android and iOS intentionally use different platform identifiers so existing installations, Firebase registrations, and Apple Developer entitlements stay intact:
+- **Android `applicationId` & `namespace`**: `com.stripedlens.farwarn` (`client/android/app/build.gradle.kts`). Register Android apps in Firebase Console under `com.stripedlens.farwarn`, download `client/android/app/google-services.json` for this package name, and match `ANDROID_APP_PACKAGE` on the server.
+- **iOS `PRODUCT_BUNDLE_IDENTIFIER`**: `com.regionalerts.missioncontrol` (`client/ios/Runner.xcodeproj/project.pbxproj`). Register iOS apps in Firebase Console and Apple Developer Portal under `com.regionalerts.missioncontrol` when downloading `GoogleService-Info.plist`.
+- **Native MethodChannels (Android & iOS)**: Both `client/android/app/src/main/kotlin/com/stripedlens/farwarn/MainActivity.kt` and `client/ios/Runner/AppDelegate.swift` intentionally retain the `com.regionalerts.missioncontrol/alarm` and `com.regionalerts.missioncontrol/auth` MethodChannel names to preserve Dart-to-native bridge compatibility.
+
 ### Firebase Configuration
 - **Android**: `client/android/app/build.gradle.kts` applies the `com.google.gms.google-services` Gradle plugin and requires `client/android/app/google-services.json` (matching `applicationId = "com.stripedlens.farwarn"`). Live credentials are **gitignored** and not committed to the repository:
   - **Local development**: Copy the sanitized template `client/android/app/google-services.example.json` to `client/android/app/google-services.json` and populate it with your Firebase project values (or download `google-services.json` directly from Firebase Console into `client/android/app/google-services.json`).
   - **CI / GitHub Actions**: `.github/workflows/release-android-apk.yml` base64-decodes the `ANDROID_GOOGLE_SERVICES_JSON_BASE64` repository secret into `client/android/app/google-services.json` and verifies valid JSON before running `flutter build apk --release`.
-- **iOS**: Download `GoogleService-Info.plist` for bundle identifier `com.regionalerts.missioncontrol` from Firebase Console and add it to `client/ios/Runner/` in Xcode (`client/ios/Runner.xcodeproj`). Enable **Push Notifications**, **Background Modes** (`Background fetch`, `Remote notifications`), and the **Critical Alerts** entitlement in Apple Developer Portal / Xcode Signing & Capabilities.
+- **iOS**: Download `GoogleService-Info.plist` for `PRODUCT_BUNDLE_IDENTIFIER` (`com.regionalerts.missioncontrol`) from Firebase Console and add it to `client/ios/Runner/` in Xcode (`client/ios/Runner.xcodeproj`). Enable **Push Notifications**, **Background Modes** (`Background fetch`, `Remote notifications`), and the **Critical Alerts** entitlement in Apple Developer Portal / Xcode Signing & Capabilities.
 - **Windows & Web**: Do not require native Firebase config files; `PushService` automatically detects desktop/Web targets (`kIsWeb || (!Platform.isAndroid && !Platform.isIOS)`) and degrades gracefully to local polling.
 
 ### Android Release Signing (`release.keystore`)
@@ -204,8 +213,44 @@ flutter test
   EOF
   java /tmp/VerifyKeystore.java client/android/release.keystore && rm -f /tmp/VerifyKeystore.java
   ```
-- **Keystore rotation / lost credentials**: If the credentials for an existing `ANDROID_KEYSTORE_BASE64` are lost, generate a new release keystore and update all four GitHub Actions secrets together. Note that devices with an existing APK signed by the previous key will require a fresh install.
+- **Keystore rotation / lost credentials**: If the credentials for an existing `ANDROID_KEYSTORE_BASE64` are lost, generate a new release keystore and update all four keystore GitHub Actions secrets together (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`), then update `ANDROID_APP_SHA256_FINGERPRINTS` on the server for Android App Links. Note that devices with an existing APK signed by the previous key will require a fresh install.
 - **Local unsigned / debug testing**: For local development without `release.keystore`, use `flutter run -d android` or `flutter build apk --debug`.
+
+### Android App Links (HTTPS OAuth Callback)
+Android registers an `android:autoVerify="true"` HTTPS App Link in `client/android/app/src/main/AndroidManifest.xml` for `https://${appLinkHost}/auth/mobile/callback` so Google OAuth sign-in returns directly to the app without an app chooser prompt. To enable verified App Links against your self-hosted backend:
+
+1. **Extract the release keystore SHA-256 fingerprint** using `keytool`:
+   ```bash
+   keytool -list -v \
+     -keystore client/android/release.keystore \
+     -alias "$ANDROID_KEY_ALIAS" \
+     -storepass:env ANDROID_KEYSTORE_PASSWORD
+   ```
+   Copy the colon-separated `SHA256:` value (for example, `AA:BB:CC:...`). If you distribute builds signed by multiple certificates (such as a local release key and Google Play App Signing), collect each SHA-256 fingerprint.
+2. **Configure server environment variables**:
+   Set the Digital Asset Links variables in `server/wrangler.toml` (`[vars]`) for Cloudflare Workers or `.env` for standalone Node.js / Docker:
+   ```dotenv
+   ANDROID_APP_PACKAGE=com.stripedlens.farwarn
+   ANDROID_APP_SHA256_FINGERPRINTS=AA:BB:CC:...
+   ```
+   - `ANDROID_APP_PACKAGE` defaults to `com.stripedlens.farwarn` in `server/src/index.js`.
+   - `ANDROID_APP_SHA256_FINGERPRINTS` accepts one or more comma-separated colon-delimited SHA-256 certificate fingerprints.
+3. **Pass `APP_LINK_HOST` at Android build time**:
+   `client/android/app/build.gradle.kts` reads `APP_LINK_HOST` from the Gradle property (`-PAPP_LINK_HOST`) or environment variable (`APP_LINK_HOST`), defaulting to `alerts.example.org`. Pass your backend host alongside `DEFAULT_API_URL` when building:
+   ```bash
+   APP_LINK_HOST="alerts.yourdomain.com" flutter build apk --release \
+     --dart-define="DEFAULT_API_URL=https://alerts.yourdomain.com"
+   ```
+   (Alternatively, pass `-PAPP_LINK_HOST=alerts.yourdomain.com` directly to Gradle.)
+4. **Verify `/.well-known/assetlinks.json` live**:
+   Deploy or restart the server, then confirm the endpoint returns HTTP `200` with `application/json`, `delegate_permission/common.handle_all_urls`, `namespace: "android_app"`, your `package_name`, and non-empty `sha256_cert_fingerprints`:
+   ```bash
+   curl -fsS https://alerts.yourdomain.com/.well-known/assetlinks.json
+   ```
+   On a connected Android 12+ device with the signed APK installed, you can also inspect domain verification status with:
+   ```bash
+   adb shell pm get-app-links com.stripedlens.farwarn
+   ```
 
 ---
 

@@ -19,14 +19,15 @@ Future<bool> showLocationFormSheet({
   required BuildContext context,
   Facility? existingFacility,
 }) async {
+  final palette = MissionControlTheme.paletteOf(context);
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: MissionControlTheme.surfaceCard,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      side: BorderSide(color: MissionControlTheme.borderDark),
+    backgroundColor: palette.surfaceElevated,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      side: BorderSide(color: palette.borderStrong),
     ),
     builder: (sheetContext) {
       return LocationFormSheet(existingFacility: existingFacility);
@@ -41,17 +42,18 @@ Future<bool> confirmAndDeleteFacility(
 ) async {
   final isAuthed = await ApiService.hasValidAuthCredentials();
   if (!context.mounted) return false;
+  final palette = MissionControlTheme.paletteOf(context);
   if (!isAuthed) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: MissionControlTheme.alertRed,
-        content: const Text(
+        backgroundColor: palette.urgencyExtreme,
+        content: Text(
           'Sign in required before deleting locations.',
-          style: TextStyle(color: AppThemeTokens.textWhite),
+          style: TextStyle(color: palette.onAccent),
         ),
         action: SnackBarAction(
           label: 'Sign In',
-          textColor: AppThemeTokens.textWhite,
+          textColor: palette.onAccent,
           onPressed: () => AuthService.instance.signInWithGoogle(),
         ),
       ),
@@ -62,21 +64,21 @@ Future<bool> confirmAndDeleteFacility(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) {
+      final dialogPalette = MissionControlTheme.paletteOf(dialogContext);
       return AlertDialog(
-        backgroundColor: MissionControlTheme.surfaceCard,
+        backgroundColor: dialogPalette.surfaceElevated,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-          side: const BorderSide(color: MissionControlTheme.borderDark),
+          side: BorderSide(color: dialogPalette.borderStrong),
         ),
-        title: const Text(
+        title: Text(
           'Delete Location?',
           style: TextStyle(
-              color: MissionControlTheme.textMain, fontWeight: FontWeight.bold),
+              color: dialogPalette.textPrimary, fontWeight: FontWeight.bold),
         ),
         content: Text(
           'Remove "${facility.name}" from your monitored locations? This action cannot be undone.',
-          style: const TextStyle(
-              color: MissionControlTheme.textMuted, fontSize: 13),
+          style: TextStyle(color: dialogPalette.textSecondary, fontSize: 13),
         ),
         actions: [
           TextButton(
@@ -87,8 +89,8 @@ Future<bool> confirmAndDeleteFacility(
           ElevatedButton(
             key: const Key('confirm_delete_location_button'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: MissionControlTheme.alertRed,
-              foregroundColor: AppThemeTokens.textWhite,
+              backgroundColor: dialogPalette.urgencyExtreme,
+              foregroundColor: dialogPalette.onAccent,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Delete'),
@@ -106,10 +108,10 @@ Future<bool> confirmAndDeleteFacility(
   if (!writeResult.success) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: MissionControlTheme.alertRed,
+        backgroundColor: palette.urgencyExtreme,
         content: Text(
           writeResult.errorMessage ?? 'Failed to delete location.',
-          style: const TextStyle(color: AppThemeTokens.textWhite),
+          style: TextStyle(color: palette.onAccent),
         ),
       ),
     );
@@ -120,14 +122,12 @@ Future<bool> confirmAndDeleteFacility(
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: synced
-            ? MissionControlTheme.safeGreen
-            : MissionControlTheme.alertAmber,
+        backgroundColor: synced ? palette.safeGreen : palette.alertAmber,
         content: Text(
           synced
               ? 'Deleted "${facility.name}".'
               : 'Deleted "${facility.name}", but catalog refresh failed. Pull to sync.',
-          style: const TextStyle(color: AppThemeTokens.textWhite),
+          style: TextStyle(color: palette.onAccent),
         ),
       ),
     );
@@ -449,32 +449,37 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
     Navigator.of(context).pop(true);
   }
 
-  InputDecoration _inputDecoration({String? hintText}) {
+  InputDecoration _inputDecoration(
+    MissionControlPalette palette, {
+    String? hintText,
+  }) {
     return InputDecoration(
       hintText: hintText,
-      hintStyle:
-          const TextStyle(color: MissionControlTheme.textDim, fontSize: 13),
+      hintStyle: TextStyle(color: palette.textDim, fontSize: 13),
       filled: true,
-      fillColor: MissionControlTheme.surfaceDark,
+      fillColor: palette.surface,
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        borderSide: const BorderSide(color: MissionControlTheme.borderDark),
+        borderSide: BorderSide(color: palette.borderStrong),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        borderSide: const BorderSide(color: MissionControlTheme.borderDark),
+        borderSide: BorderSide(color: palette.borderStrong),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        borderSide:
-            const BorderSide(color: MissionControlTheme.accentBlue, width: 1.5),
+        borderSide: BorderSide(color: palette.primary, width: 1.5),
       ),
     );
   }
 
-  Widget _fieldLabel(String text, {bool section = false}) {
+  Widget _fieldLabel(
+    MissionControlPalette palette,
+    String text, {
+    bool section = false,
+  }) {
     return Padding(
       padding: EdgeInsets.only(bottom: section ? 8 : 6),
       child: Text(
@@ -482,7 +487,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
         style: TextStyle(
           fontSize: section ? 12 : 11,
           fontWeight: section ? FontWeight.w600 : FontWeight.w500,
-          color: MissionControlTheme.textMuted,
+          color: palette.textSecondary,
           letterSpacing: 0.2,
         ),
       ),
@@ -490,6 +495,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
   }
 
   Widget _buildGeocodeStatusCard({
+    required MissionControlPalette palette,
     required Key key,
     required Color accentColor,
     required IconData icon,
@@ -501,9 +507,9 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: MissionControlTheme.surfaceDark,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-          border: Border.all(color: MissionControlTheme.borderDark),
+          border: Border.all(color: palette.borderStrong),
         ),
         child: IntrinsicHeight(
           child: Row(
@@ -522,8 +528,8 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                       Expanded(
                         child: Text(
                           message,
-                          style: const TextStyle(
-                            color: MissionControlTheme.textMain,
+                          style: TextStyle(
+                            color: palette.textPrimary,
                             fontSize: 12,
                             height: 1.35,
                           ),
@@ -542,6 +548,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     final mediaQuery = MediaQuery.of(context);
     final maxHeight = mediaQuery.size.height * 0.85;
     final bottomInset = mediaQuery.viewInsets.bottom;
@@ -562,7 +569,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: MissionControlTheme.borderDark,
+                    color: palette.borderStrong,
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusXs),
                   ),
@@ -576,18 +583,17 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                     Expanded(
                       child: Text(
                         _isEditing ? 'Edit Location' : 'Add Location',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: MissionControlTheme.textMain,
+                          color: palette.textPrimary,
                         ),
                       ),
                     ),
                     IconButton(
                       key: const Key('location_sheet_close_button'),
                       tooltip: 'Close',
-                      icon: const Icon(Icons.close,
-                          color: MissionControlTheme.textMuted),
+                      icon: Icon(Icons.close, color: palette.textSecondary),
                       onPressed: _isSaving
                           ? null
                           : () => Navigator.of(context).pop(false),
@@ -604,29 +610,33 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // 1. Location Name
-                      _fieldLabel('Location Name', section: true),
+                      _fieldLabel(palette, 'Location Name', section: true),
                       TextField(
                         key: const Key('location_name_field'),
                         controller: _nameController,
                         textInputAction: TextInputAction.next,
-                        style: const TextStyle(
-                            color: MissionControlTheme.textMain, fontSize: 14),
+                        style:
+                            TextStyle(color: palette.textPrimary, fontSize: 14),
                         decoration: _inputDecoration(
-                            hintText: 'e.g. Charleston Warehouse'),
+                          palette,
+                          hintText: 'e.g. Charleston Warehouse',
+                        ),
                       ),
                       const SizedBox(height: 16),
 
                       // 2. Address Lookup Section
-                      _fieldLabel('Address Lookup', section: true),
-                      _fieldLabel('Street Address'),
+                      _fieldLabel(palette, 'Address Lookup', section: true),
+                      _fieldLabel(palette, 'Street Address'),
                       TextField(
                         key: const Key('location_street_field'),
                         controller: _streetController,
                         textInputAction: TextInputAction.next,
-                        style: const TextStyle(
-                            color: MissionControlTheme.textMain, fontSize: 14),
-                        decoration:
-                            _inputDecoration(hintText: '1200 Harbor View Rd'),
+                        style:
+                            TextStyle(color: palette.textPrimary, fontSize: 14),
+                        decoration: _inputDecoration(
+                          palette,
+                          hintText: '1200 Harbor View Rd',
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -636,16 +646,17 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _fieldLabel('City'),
+                                _fieldLabel(palette, 'City'),
                                 TextField(
                                   key: const Key('location_city_field'),
                                   controller: _cityController,
                                   textInputAction: TextInputAction.next,
-                                  style: const TextStyle(
-                                      color: MissionControlTheme.textMain,
-                                      fontSize: 14),
-                                  decoration:
-                                      _inputDecoration(hintText: 'Charleston'),
+                                  style: TextStyle(
+                                      color: palette.textPrimary, fontSize: 14),
+                                  decoration: _inputDecoration(
+                                    palette,
+                                    hintText: 'Charleston',
+                                  ),
                                 ),
                               ],
                             ),
@@ -656,17 +667,19 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _fieldLabel('State'),
+                                _fieldLabel(palette, 'State'),
                                 TextField(
                                   key: const Key('location_state_field'),
                                   controller: _stateController,
                                   textCapitalization:
                                       TextCapitalization.characters,
                                   textInputAction: TextInputAction.next,
-                                  style: const TextStyle(
-                                      color: MissionControlTheme.textMain,
-                                      fontSize: 14),
-                                  decoration: _inputDecoration(hintText: 'SC'),
+                                  style: TextStyle(
+                                      color: palette.textPrimary, fontSize: 14),
+                                  decoration: _inputDecoration(
+                                    palette,
+                                    hintText: 'SC',
+                                  ),
                                 ),
                               ],
                             ),
@@ -677,17 +690,18 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _fieldLabel('ZIP'),
+                                _fieldLabel(palette, 'ZIP'),
                                 TextField(
                                   key: const Key('location_zip_field'),
                                   controller: _zipController,
                                   keyboardType: TextInputType.number,
                                   textInputAction: TextInputAction.done,
-                                  style: const TextStyle(
-                                      color: MissionControlTheme.textMain,
-                                      fontSize: 14),
-                                  decoration:
-                                      _inputDecoration(hintText: '29412'),
+                                  style: TextStyle(
+                                      color: palette.textPrimary, fontSize: 14),
+                                  decoration: _inputDecoration(
+                                    palette,
+                                    hintText: '29412',
+                                  ),
                                 ),
                               ],
                             ),
@@ -700,9 +714,8 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                         child: OutlinedButton.icon(
                           key: const Key('location_lookup_button'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: MissionControlTheme.accentBlue,
-                            side: const BorderSide(
-                                color: MissionControlTheme.accentBlue),
+                            foregroundColor: palette.primary,
+                            side: BorderSide(color: palette.primary),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(
@@ -729,8 +742,9 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                       if (_matchedAddress != null) ...[
                         const SizedBox(height: 12),
                         _buildGeocodeStatusCard(
+                          palette: palette,
                           key: const Key('location_geocode_match_card'),
-                          accentColor: MissionControlTheme.safeGreen,
+                          accentColor: palette.safeGreen,
                           icon: Icons.check_circle,
                           message: 'Matched: $_matchedAddress',
                         ),
@@ -738,8 +752,9 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                       if (_geocodeError != null) ...[
                         const SizedBox(height: 12),
                         _buildGeocodeStatusCard(
+                          palette: palette,
                           key: const Key('location_geocode_error_card'),
-                          accentColor: MissionControlTheme.alertRed,
+                          accentColor: palette.urgencyExtreme,
                           icon: Icons.error_outline,
                           message: _geocodeError!,
                         ),
@@ -747,7 +762,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                       const SizedBox(height: 16),
 
                       // 4. Coordinates (Manual Fallback)
-                      _fieldLabel('Coordinates (Manual Fallback)',
+                      _fieldLabel(palette, 'Coordinates (Manual Fallback)',
                           section: true),
                       Row(
                         children: [
@@ -755,7 +770,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _fieldLabel('Latitude'),
+                                _fieldLabel(palette, 'Latitude'),
                                 TextField(
                                   key: const Key('location_lat_field'),
                                   controller: _latController,
@@ -765,11 +780,12 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                                     decimal: true,
                                   ),
                                   textInputAction: TextInputAction.next,
-                                  style: const TextStyle(
-                                      color: MissionControlTheme.textMain,
-                                      fontSize: 14),
-                                  decoration:
-                                      _inputDecoration(hintText: '32.7357'),
+                                  style: TextStyle(
+                                      color: palette.textPrimary, fontSize: 14),
+                                  decoration: _inputDecoration(
+                                    palette,
+                                    hintText: '32.7357',
+                                  ),
                                 ),
                               ],
                             ),
@@ -779,7 +795,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _fieldLabel('Longitude'),
+                                _fieldLabel(palette, 'Longitude'),
                                 TextField(
                                   key: const Key('location_lon_field'),
                                   controller: _lonController,
@@ -789,11 +805,12 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                                     decimal: true,
                                   ),
                                   textInputAction: TextInputAction.next,
-                                  style: const TextStyle(
-                                      color: MissionControlTheme.textMain,
-                                      fontSize: 14),
-                                  decoration:
-                                      _inputDecoration(hintText: '-79.9311'),
+                                  style: TextStyle(
+                                      color: palette.textPrimary, fontSize: 14),
+                                  decoration: _inputDecoration(
+                                    palette,
+                                    hintText: '-79.9311',
+                                  ),
                                 ),
                               ],
                             ),
@@ -803,19 +820,23 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                       const SizedBox(height: 16),
 
                       // 5. Optional Location Code
-                      _fieldLabel('Location Code (Optional)', section: true),
+                      _fieldLabel(palette, 'Location Code (Optional)',
+                          section: true),
                       TextField(
                         key: const Key('location_code_field'),
                         controller: _codeController,
                         textInputAction: TextInputAction.done,
-                        style: const TextStyle(
-                            color: MissionControlTheme.textMain, fontSize: 14),
-                        decoration: _inputDecoration(hintText: 'e.g. CHS-01'),
+                        style:
+                            TextStyle(color: palette.textPrimary, fontSize: 14),
+                        decoration: _inputDecoration(
+                          palette,
+                          hintText: 'e.g. CHS-01',
+                        ),
                       ),
                       const SizedBox(height: 16),
 
                       // 6. Group Dropdown
-                      _fieldLabel('Group', section: true),
+                      _fieldLabel(palette, 'Group', section: true),
                       if (_loadingGroups)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
@@ -829,11 +850,10 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                               : (_groups.any((g) => g.id == _selectedGroupId)
                                   ? _selectedGroupId
                                   : _defaultGroupSentinel),
-                          dropdownColor: MissionControlTheme.surfaceDark,
-                          style: const TextStyle(
-                              color: MissionControlTheme.textMain,
-                              fontSize: 14),
-                          decoration: _inputDecoration(),
+                          dropdownColor: palette.surface,
+                          style: TextStyle(
+                              color: palette.textPrimary, fontSize: 14),
+                          decoration: _inputDecoration(palette),
                           items: [
                             if (_groups.isEmpty)
                               const DropdownMenuItem<String>(
@@ -867,12 +887,11 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: MissionControlTheme.alertRed
-                                .withValues(alpha: 0.14),
+                            color:
+                                palette.urgencyExtreme.withValues(alpha: 0.14),
                             borderRadius:
                                 BorderRadius.circular(AppThemeTokens.radiusLg),
-                            border:
-                                Border.all(color: MissionControlTheme.alertRed),
+                            border: Border.all(color: palette.urgencyExtreme),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -880,17 +899,17 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.warning_amber_rounded,
-                                    color: MissionControlTheme.alertRed,
+                                    color: palette.urgencyExtreme,
                                     size: 18,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       _submitError!,
-                                      style: const TextStyle(
-                                        color: MissionControlTheme.textMain,
+                                      style: TextStyle(
+                                        color: palette.textPrimary,
                                         fontSize: 12,
                                         height: 1.35,
                                       ),
@@ -904,9 +923,8 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                                   key: const Key(
                                       'location_signin_prompt_button'),
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppThemeTokens.textWhite,
-                                    side: const BorderSide(
-                                        color: AppThemeTokens.textLight),
+                                    foregroundColor: palette.textPrimary,
+                                    side: BorderSide(color: palette.textLight),
                                     visualDensity: VisualDensity.compact,
                                   ),
                                   icon: const Icon(Icons.login, size: 16),
@@ -927,10 +945,9 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                decoration: const BoxDecoration(
-                  color: MissionControlTheme.surfaceCard,
-                  border: Border(
-                      top: BorderSide(color: MissionControlTheme.borderDark)),
+                decoration: BoxDecoration(
+                  color: palette.surfaceElevated,
+                  border: Border(top: BorderSide(color: palette.borderStrong)),
                 ),
                 child: SizedBox(
                   width: double.infinity,
@@ -938,8 +955,8 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                   child: ElevatedButton(
                     key: const Key('location_save_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: MissionControlTheme.accentBlue,
-                      foregroundColor: AppThemeTokens.textWhite,
+                      backgroundColor: palette.primary,
+                      foregroundColor: palette.onAccent,
                       shape: RoundedRectangleBorder(
                           borderRadius:
                               BorderRadius.circular(AppThemeTokens.radiusLg)),
@@ -947,12 +964,11 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                     onPressed:
                         (_isSaving || _isGeocoding) ? null : _saveLocation,
                     child: _isSaving
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppThemeTokens.textWhite),
+                                strokeWidth: 2, color: palette.onAccent),
                           )
                         : Text(
                             _isEditing ? 'Save Changes' : 'Save Location',

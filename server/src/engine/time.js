@@ -56,17 +56,51 @@ function parseDate(val) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+const MAX_FORMATTER_CACHE_SIZE = 64;
+const partInfoFormatterCache = new Map();
+const localClockFormatterCache = new Map();
+
+function getCachedFormatter(cache, timeZone, buildFormatter) {
+  let formatter = cache.get(timeZone);
+  if (formatter) return formatter;
+
+  formatter = buildFormatter(timeZone);
+  if (cache.size >= MAX_FORMATTER_CACHE_SIZE) {
+    const oldestKey = cache.keys().next().value;
+    cache.delete(oldestKey);
+  }
+  cache.set(timeZone, formatter);
+  return formatter;
+}
+
+function createPartInfoFormatter(timeZone) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    hour12: true,
+    timeZoneName: "short"
+  });
+}
+
+function createLocalClockFormatter(timeZone) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+}
+
 function getPartInfo(date, timeZone) {
   try {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: timeZone || "America/New_York",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      hour12: true,
-      timeZoneName: "short"
-    });
+    const tz = timeZone || "America/New_York";
+    const formatter = getCachedFormatter(partInfoFormatterCache, tz, createPartInfoFormatter);
     const parts = formatter.formatToParts(date);
     const map = {};
     for (const p of parts) {
@@ -77,7 +111,7 @@ function getPartInfo(date, timeZone) {
     const h = map.hour;
     const min = map.minute;
     const period = (map.dayPeriod || "").toUpperCase().startsWith("A") ? "A" : "P";
-    const tz = map.timeZoneName || "";
+    const tzName = map.timeZoneName || "";
     // Abbreviate :00 to just the hour (e.g. 2P vs 2:30P)
     const timeStr = min === "00" ? `${h}${period}` : `${h}:${min}${period}`;
     return {
@@ -85,7 +119,7 @@ function getPartInfo(date, timeZone) {
       day: d,
       dateStr: `${m}/${d}`,
       timeStr,
-      tz
+      tz: tzName
     };
   } catch {
     const m = date.getUTCMonth() + 1;
@@ -121,15 +155,7 @@ export function getLocalClockParts(nowDate, timeZone = "America/New_York") {
   let minute = 0;
   let dateStr = "";
   try {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: tz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false
-    });
+    const formatter = getCachedFormatter(localClockFormatterCache, tz, createLocalClockFormatter);
     const parts = formatter.formatToParts(dateObj);
     const getPart = (t) => parts.find((p) => p.type === t)?.value;
     hour = parseInt(getPart("hour"), 10);

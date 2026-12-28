@@ -70,30 +70,32 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
   Future<void> _confirmAndReset() async {
     final choice = await showDialog<_ResetScope>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: MissionControlTheme.surfaceCard,
-        title: const Text('Reset Alert Settings?'),
-        content: const Text(
-          'Choose whether to reset only per-event routing overrides (keeping your custom tier sounds, volumes, and DND settings) or reset your entire alert profile to defaults.',
-          style: TextStyle(fontSize: 13, color: MissionControlTheme.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+      builder: (ctx) {
+        final palette = ctx.palette;
+        return AlertDialog(
+          backgroundColor: palette.surfaceCard,
+          title: const Text('Reset Alert Settings?'),
+          content: Text(
+            'Choose whether to reset only per-event routing overrides (keeping your custom tier sounds, volumes, and DND settings) or reset your entire alert profile to defaults.',
+            style: TextStyle(fontSize: 13, color: palette.textMuted),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, _ResetScope.entireProfile),
-            style: TextButton.styleFrom(
-                foregroundColor: MissionControlTheme.alertRed),
-            child: const Text('Reset Entire Profile'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, _ResetScope.routingOnly),
-            child: const Text('Reset Routing Only'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, _ResetScope.entireProfile),
+              style: TextButton.styleFrom(foregroundColor: palette.alertRed),
+              child: const Text('Reset Entire Profile'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, _ResetScope.routingOnly),
+              child: const Text('Reset Routing Only'),
+            ),
+          ],
+        );
+      },
     );
 
     if (choice == null || !mounted) return;
@@ -115,27 +117,27 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
       return;
     }
 
+    final palette = context.palette;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
-        backgroundColor: MissionControlTheme.surfaceCard,
+        backgroundColor: palette.surfaceCard,
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-          side: const BorderSide(color: MissionControlTheme.borderDark),
+          side: BorderSide(color: palette.borderDark),
         ),
         content: Text(
           isFullReset
               ? 'Entire alert profile reset to defaults'
               : 'Routing reset to defaults (tier sounds kept)',
-          style: const TextStyle(
-              color: MissionControlTheme.textMain, fontSize: 13),
+          style: TextStyle(color: palette.textMain, fontSize: 13),
         ),
         action: SnackBarAction(
           label: 'UNDO',
-          textColor: MissionControlTheme.accentBlue,
+          textColor: palette.accentBlue,
           onPressed: () async {
             final restored = await AlertProfileService.instance
                 .updateProfile(previousProfile);
@@ -192,6 +194,7 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
       appBar: AppBar(
         title: const Text('PER-EVENT ALERT ROUTING'),
@@ -270,7 +273,7 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                         'Search hazard categories or events (e.g. Tornado, SPC)...',
                     isDense: true,
                     filled: true,
-                    fillColor: MissionControlTheme.surfaceDark,
+                    fillColor: palette.surfaceDark,
                     border: const OutlineInputBorder(),
                   ),
                   onChanged: (v) => setState(() => _search = v),
@@ -309,18 +312,18 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.search_off,
                                 size: 44,
-                                color: MissionControlTheme.textDim,
+                                color: palette.textDim,
                               ),
                               const SizedBox(height: 12),
-                              const Text(
+                              Text(
                                 'No matching alert events',
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
-                                  color: MissionControlTheme.textMain,
+                                  color: palette.textMain,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -329,9 +332,9 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                     ? 'No categories or events match "${_search.trim()}" with the active filter.'
                                     : 'No categories or events match the selected filter.',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: MissionControlTheme.textDim,
+                                  color: palette.textDim,
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -359,9 +362,9 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                               child: Text(
                                 "Showing $totalMatchingChildEvents of $totalEventsInMatchedCategories events matching '${_search.trim()}'",
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: MissionControlTheme.textDim,
+                                  color: palette.textDim,
                                 ),
                               ),
                             );
@@ -374,13 +377,12 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                               SettingsStore.instance.feedCatalogNotifier.value;
                           final catGuide = catalog.feedGuide(cat.id);
                           return Card(
-                            color: MissionControlTheme.surfaceCardStitch,
+                            color: palette.surfaceCardStitch,
                             margin: const EdgeInsets.only(bottom: 8),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(
                                   AppThemeTokens.radiusXl),
-                              side: const BorderSide(
-                                  color: MissionControlTheme.borderHairline),
+                              side: BorderSide(color: palette.borderHairline),
                             ),
                             child: cat.events.isEmpty
                                 ? ListTile(
@@ -409,10 +411,9 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                       ],
                                     ),
                                     subtitle: Text(cat.subtitle,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: AppThemeTokens.fontSizeXs,
-                                            color:
-                                                MissionControlTheme.textDim)),
+                                            color: palette.textDim)),
                                     trailing: _tierPill(catTier, () {
                                       _pickTierSheet(
                                         title: '${cat.label} — Default Tier',
@@ -460,9 +461,9 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                       isFiltering
                                           ? '${visibleEvents.length} matching ${visibleEvents.length == 1 ? 'event' : 'events'}'
                                           : cat.subtitle,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: AppThemeTokens.fontSizeXs,
-                                          color: MissionControlTheme.textDim),
+                                          color: palette.textDim),
                                     ),
                                     trailing: _tierPill(catTier, () {
                                       _pickTierSheet(
@@ -517,11 +518,10 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
                                                         .containsKey(ev.key)
                                                     ? 'Custom override'
                                                     : 'Inherits ${catTier.displayName}',
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                     fontSize: AppThemeTokens
                                                         .fontSizeXs,
-                                                    color: MissionControlTheme
-                                                        .textDim),
+                                                    color: palette.textDim),
                                               ),
                                               trailing: _tierPill(
                                                 profile.eventOverrides[

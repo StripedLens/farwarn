@@ -31,10 +31,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version-file: ".node-version"
 
       - name: Validate .github/rulesets/*.json templates
         run: node scripts/verify.mjs --validate-rulesets
@@ -48,20 +48,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version-file: ".node-version"
 
       - name: Compare checked-in rulesets against live GitHub rulesets (read-only)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_API_URL: ${{ github.api_url }}
-          DRIFT_CHECK_EVENT: ${{ github.event_name }}
-        run: |
-          if [ "${DRIFT_CHECK_EVENT}" = "pull_request" ]; then
-            node scripts/verify.mjs --check-ruleset-drift --warn-only
-          else
-            node scripts/verify.mjs --check-ruleset-drift
-          fi
+        run: node scripts/verify.mjs --check-ruleset-drift

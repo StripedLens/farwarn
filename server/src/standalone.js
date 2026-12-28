@@ -5,13 +5,97 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import zlib from "node:zlib";
 import worker from "./index.js";
 import { normalizeClientIp } from "./auth/gate.js";
-import { SqliteStorageAdapter } from "./storage/sqlite.js";
+import { getSqliteStorageAdapter } from "./storage/sqlite.js";
 import { MemoryStorageAdapter } from "./storage/memory.js";
 
 export const DEFAULT_CRON_INTERVAL_MS = 300000; // 5 minutes
 export const DEFAULT_MAX_REQUEST_BODY_BYTES = 1048576; // 1 MiB
+export const MIN_COMPRESS_BYTES = 1024;
+
+const gzipAsync = promisify(zlib.gzip);
+const brotliCompressAsync = promisify(zlib.brotliCompress);
+const BROTLI_COMPRESS_OPTIONS = {
+  params: {
+    [zlib.constants.BROTLI_PARAM_QUALITY]: 4
+  }
+};
+
+export function isCompressibleContentType(contentType) {
+  if (!contentType) return false;
+  const mime = String(contentType).split(";")[0].trim().toLowerCase();
+  if (!mime) return false;
+  if (mime.startsWith("text/")) return true;
+  return (
+    mime === "application/json" ||
+    mime === "application/javascript" ||
+    mime === "application/xml" ||
+    mime === "application/xhtml+xml" ||
+    mime === "image/svg+xml" ||
+    mime.endsWith("+json") ||
+    mime.endsWith("+xml")
+  );
+}
+
+export function negotiateContentEncoding(acceptEncodingHeader) {
+  if (!acceptEncodingHeader) return null;
+  const raw = Array.isArray(acceptEncodingHeader) ? acceptEncodingHeader.join(", ") : String(acceptEncodingHeader);
+  if (!raw.trim()) return null;
+
+  let brQ = null;
+  let gzipQ = null;
+  let wildcardQ = null;
+
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const segments = trimmed.split(";").map((s) => s.trim());
+    const encoding = segments[0].toLowerCase();
+    if (!encoding) continue;
+
+    let q = 1;
+    let validQ = true;
+    for (let i = 1; i < segments.length; i++) {
+      const param = segments[i];
+      if (/^q=/i.test(param)) {
+        const parsed = Number(param.slice(2).trim());
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+          validQ = false;
+        } else {
+          q = parsed;
+        }
+        break;
+      }
+    }
+    if (!validQ) continue;
+
+    if (encoding === "br") {
+      brQ = brQ === null ? q : Math.max(brQ, q);
+    } else if (encoding === "gzip" || encoding === "x-gzip") {
+      gzipQ = gzipQ === null ? q : Math.max(gzipQ, q);
+    } else if (encoding === "*") {
+      wildcardQ = wildcardQ === null ? q : Math.max(wildcardQ, q);
+    }
+  }
+
+  const effectiveBr = brQ !== null ? brQ : (wildcardQ ?? 0);
+  const effectiveGzip = gzipQ !== null ? gzipQ : (wildcardQ ?? 0);
+
+  if (effectiveBr <= 0 && effectiveGzip <= 0) return null;
+  if (effectiveBr >= effectiveGzip) return "br";
+  return "gzip";
+}
+
+function appendVaryHeaderValue(existing, token) {
+  if (!existing) return token;
+  const raw = Array.isArray(existing) ? existing.join(", ") : String(existing);
+  const parts = raw.split(",").map((p) => p.trim().toLowerCase());
+  if (parts.includes(token.toLowerCase())) return raw;
+  return `${raw}, ${token}`;
+}
 
 /**
  * Parses `.env` file contents using first-`=` splitting (matching scripts/env-utils.mjs).
@@ -183,7 +267,7 @@ export async function startStandaloneServer(options = {}) {
 
     const { DatabaseSync } = await import("node:sqlite");
     sqliteDb = new DatabaseSync(dbPath);
-    storageAdapter = new SqliteStorageAdapter(sqliteDb);
+    storageAdapter = getSqliteStorageAdapter(sqliteDb);
     console.log(`[STORAGE] Native SQLite persistent database initialized at ${dbPath}`);
   } catch (err) {
     console.warn(`[STORAGE] Native SQLite unavailable (${err.message}). Falling back to In-Memory storage.`);
@@ -437,9 +521,50 @@ export async function startStandaloneServer(options = {}) {
           res.setHeader(key, val);
         });
 
-        const resBody = await webResponse.arrayBuffer();
+        const isNoBodyStatus =
+          webResponse.status === 204 ||
+          webResponse.status === 304 ||
+          (webResponse.status >= 100 && webResponse.status < 200);
+
+        if (isNoBodyStatus || method === "HEAD" || webResponse.body === null) {
+          if (webResponse.body) {
+            await webResponse.body.cancel().catch(() => {});
+          }
+          if (res.writableEnded || res.destroyed) return;
+          res.end();
+          return;
+        }
+
+        const rawBytes = new Uint8Array(await webResponse.arrayBuffer());
         if (res.writableEnded || res.destroyed) return;
-        res.end(Buffer.from(resBody));
+
+        let responseBody = rawBytes;
+        const alreadyEncoded = webResponse.headers.has("content-encoding");
+        const contentType = webResponse.headers.get("content-type");
+        if (!alreadyEncoded && rawBytes.byteLength >= MIN_COMPRESS_BYTES && isCompressibleContentType(contentType)) {
+          res.setHeader("Vary", appendVaryHeaderValue(res.getHeader("vary"), "Accept-Encoding"));
+          const encoding = negotiateContentEncoding(req.headers["accept-encoding"]);
+          if (encoding === "br") {
+            const compressed = await brotliCompressAsync(rawBytes, BROTLI_COMPRESS_OPTIONS);
+            if (res.writableEnded || res.destroyed) return;
+            responseBody = compressed;
+            res.setHeader("Content-Encoding", "br");
+          } else if (encoding === "gzip") {
+            const compressed = await gzipAsync(rawBytes);
+            if (res.writableEnded || res.destroyed) return;
+            responseBody = compressed;
+            res.setHeader("Content-Encoding", "gzip");
+          }
+          if (encoding) {
+            const currentEtag = res.getHeader("etag");
+            if (typeof currentEtag === "string" && currentEtag.startsWith('"')) {
+              res.setHeader("ETag", `W/${currentEtag}`);
+            }
+          }
+        }
+
+        res.setHeader("Content-Length", String(responseBody.byteLength));
+        res.end(responseBody);
       } catch (err) {
         console.error("[HTTP ERROR]", err);
         if (!res.headersSent && !res.writableEnded && !res.destroyed) {
@@ -498,6 +623,9 @@ export async function startStandaloneServer(options = {}) {
   async function runScheduledIngestion() {
     console.log(`[CRON] Initiating multi-hazard feed ingestion cycle at ${new Date().toISOString()}`);
     try {
+      if (typeof storageAdapter?.pruneExpiredIfDue === "function") {
+        storageAdapter.pruneExpiredIfDue();
+      }
       await worker.scheduled({}, workerEnv, {});
       console.log("[CRON] Hazard feed ingestion completed successfully.");
     } catch (err) {

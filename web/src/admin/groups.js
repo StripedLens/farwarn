@@ -100,7 +100,7 @@ export async function renameGroupPrompt(groupId, currentName) {
     placeholder: "Group name",
     confirmLabel: "Rename",
     validate: (val) => {
-      if (!val || !val.trim()) return "Group name cannot be empty.";
+      if (!val?.trim()) return "Group name cannot be empty.";
       return null;
     }
   });
@@ -468,7 +468,7 @@ function renderDropGuide(container, resolution, anchorEl) {
     });
   }
 
-  if (!resolution || !resolution.valid) {
+  if (!resolution?.valid) {
     clearDropVisuals(container);
     return;
   }
@@ -511,7 +511,7 @@ function renderDropGuide(container, resolution, anchorEl) {
 
 function applyStagedHierarchyDrop(dragType, dragId, resolution) {
   if (!isGroupEditMode) return false;
-  if (!resolution || !resolution.valid) {
+  if (!resolution?.valid) {
     if (resolution?.reason === "cycle") {
       showToast("Cannot move a group into its own descendant (would create a circular loop).", "warning");
     } else if (resolution?.reason === "foreign") {
@@ -649,7 +649,7 @@ export async function onGroupDrop(e, targetGroupId = null) {
   } catch {
     data = { type: draggedItemType, id: draggedItemId };
   }
-  if (!data || !data.id) {
+  if (!data?.id) {
     clearAllDragState(container);
     return;
   }
@@ -1349,11 +1349,11 @@ export function openAddGroupModal(parentId = null, parentName = null) {
 
   if (parentIdInput) parentIdInput.value = parentId || "";
   if (parentId && parentName) {
-    if (titleEl) titleEl.innerText = "➕ Add Subgroup";
+    if (titleEl) titleEl.textContent = "➕ Add Subgroup";
     if (parentBanner) parentBanner.style.display = "block";
-    if (parentNameEl) parentNameEl.innerText = parentName;
+    if (parentNameEl) parentNameEl.textContent = parentName;
   } else {
-    if (titleEl) titleEl.innerText = "➕ Add Group";
+    if (titleEl) titleEl.textContent = "➕ Add Group";
     if (parentBanner) parentBanner.style.display = "none";
   }
 
@@ -1419,7 +1419,7 @@ export async function toggleGroupSilence(groupId, silenced) {
         method: "POST",
         body: { silenced: Boolean(silenced) }
       })) || {};
-    if (state.currentUser && state.currentUser.prefs) {
+    if (state.currentUser?.prefs) {
       state.currentUser.prefs.silencedGroupIds = data.silencedGroupIds || [];
       state.currentUser.prefs.enabledExternalGroupIds = data.enabledExternalGroupIds || [];
     }

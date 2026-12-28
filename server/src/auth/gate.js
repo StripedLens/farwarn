@@ -70,7 +70,7 @@ async function resolveSysAdminIdentity(env, storage) {
 
     const registry = await getUsersRegistry(storage);
     const matched = Object.values(registry || {}).find(
-      (u) => u && u.uid && u.uid !== "system_admin" && (u.email || "").toLowerCase().trim() === bootstrapEmail
+      (u) => u?.uid && u.uid !== "system_admin" && (u.email || "").toLowerCase().trim() === bootstrapEmail
     );
     if (matched) {
       const fullRecord = await storage.get(`${KV_KEYS.USER_PREFIX}${matched.uid}`, "json");
@@ -335,7 +335,7 @@ export const AUTH_ERROR_MESSAGES = Object.freeze({
   mobileSessionInvalid:
     "Your mobile sign-in session is missing or expired. Please start sign-in again from the FarWarn app.",
   mobileGoogleNotConfigured:
-    "Google sign-in is not configured on this server. Contact your administrator or sign in with an administrator key.",
+    "Team sign-in is not configured on this server. Contact your administrator or sign in with an administrator key.",
   mobileHandshakeFailed: "Sign-in could not be completed. Please return to the app and sign in again.",
   mobileCodeInFlight: "This sign-in attempt is already being completed. Please wait a moment or try signing in again.",
   mobileCodeUsedOrInvalid:
@@ -426,7 +426,7 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
   }
 
   // 2. Firebase Bearer Token Authentication
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  if (!authHeader?.startsWith("Bearer ")) {
     return {
       ok: false,
       status: 401,

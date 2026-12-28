@@ -13,7 +13,6 @@ function createFakeElement(id = "", tagName = "DIV") {
     id,
     tagName,
     value: "",
-    innerText: "",
     textContent: "",
     innerHTML: "",
     title: "",

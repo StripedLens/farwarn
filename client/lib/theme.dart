@@ -26,6 +26,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color healthy;
   final Color healthySoft;
   final Color onHealthySoft;
+  final Color safeGreen;
+  final Color alertAmber;
   final Color urgencyExtreme;
   final Color urgencyExtremeSoft;
   final Color onUrgencyExtremeSoft;
@@ -44,6 +46,13 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color urgencyOff;
   final Color urgencyOffSoft;
   final Color onUrgencyOffSoft;
+  final Color alertOrange;
+  final Color accentCyan;
+  final Color accentRedDark;
+  final Color borderLight;
+  final Color onAccent;
+  final Color inkOnWhite;
+  final Color textLight;
 
   const MissionControlPalette({
     required this.canvas,
@@ -64,6 +73,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     required this.healthy,
     required this.healthySoft,
     required this.onHealthySoft,
+    required this.safeGreen,
+    required this.alertAmber,
     required this.urgencyExtreme,
     required this.urgencyExtremeSoft,
     required this.onUrgencyExtremeSoft,
@@ -82,6 +93,13 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     required this.urgencyOff,
     required this.urgencyOffSoft,
     required this.onUrgencyOffSoft,
+    required this.alertOrange,
+    required this.accentCyan,
+    required this.accentRedDark,
+    required this.borderLight,
+    required this.onAccent,
+    required this.inkOnWhite,
+    required this.textLight,
   });
 
   static const MissionControlPalette dark = MissionControlPalette(
@@ -96,13 +114,15 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     textPrimary: AppThemeTokens.textMain,
     textSecondary: AppThemeTokens.textMuted,
     textDim: AppThemeTokens.textDim,
-    textSubtle: AppThemeTokens.urgencySubtle,
+    textSubtle: AppThemeTokens.textDim,
     primary: AppThemeTokens.accentBlue,
     primarySoft: AppThemeTokens.accentBlueSoft,
     onPrimarySoft: AppThemeTokens.accentBlueSoftFg,
     healthy: AppThemeTokens.accentHealthy,
     healthySoft: AppThemeTokens.accentHealthySoft,
     onHealthySoft: AppThemeTokens.accentHealthySoftFg,
+    safeGreen: AppThemeTokens.safeGreen,
+    alertAmber: AppThemeTokens.alertAmber,
     urgencyExtreme: AppThemeTokens.alertRed,
     urgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoftFg,
@@ -121,6 +141,13 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     urgencyOff: AppThemeTokens.urgencyOff,
     urgencyOffSoft: AppThemeTokens.urgencySubtleSoft,
     onUrgencyOffSoft: AppThemeTokens.textMuted,
+    alertOrange: AppThemeTokens.alertOrange,
+    accentCyan: AppThemeTokens.accentCyan,
+    accentRedDark: AppThemeTokens.accentRedDark,
+    borderLight: AppThemeTokens.borderLight,
+    onAccent: AppThemeTokens.textWhite,
+    inkOnWhite: AppThemeTokens.bgDark,
+    textLight: AppThemeTokens.textLight,
   );
 
   static const MissionControlPalette light = MissionControlPalette(
@@ -135,13 +162,15 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     textPrimary: AppThemeLightTokens.textMain,
     textSecondary: AppThemeLightTokens.textMuted,
     textDim: AppThemeLightTokens.textDim,
-    textSubtle: AppThemeLightTokens.urgencySubtle,
+    textSubtle: AppThemeLightTokens.textDim,
     primary: AppThemeLightTokens.accentBlue,
     primarySoft: AppThemeLightTokens.accentBlueSoft,
     onPrimarySoft: AppThemeLightTokens.accentBlueSoftFg,
     healthy: AppThemeLightTokens.accentHealthy,
     healthySoft: AppThemeLightTokens.accentHealthySoft,
     onHealthySoft: AppThemeLightTokens.accentHealthySoftFg,
+    safeGreen: AppThemeLightTokens.safeGreen,
+    alertAmber: AppThemeLightTokens.alertAmber,
     urgencyExtreme: AppThemeLightTokens.alertRed,
     urgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoftFg,
@@ -160,6 +189,13 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     urgencyOff: AppThemeLightTokens.urgencyOff,
     urgencyOffSoft: AppThemeLightTokens.urgencySubtleSoft,
     onUrgencyOffSoft: AppThemeLightTokens.textMuted,
+    alertOrange: AppThemeLightTokens.alertOrange,
+    accentCyan: AppThemeLightTokens.accentCyan,
+    accentRedDark: AppThemeLightTokens.accentRedDark,
+    borderLight: AppThemeLightTokens.borderLight,
+    onAccent: AppThemeLightTokens.textWhite,
+    inkOnWhite: AppThemeLightTokens.textMain,
+    textLight: AppThemeLightTokens.textLight,
   );
 
   @override
@@ -182,6 +218,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     Color? healthy,
     Color? healthySoft,
     Color? onHealthySoft,
+    Color? safeGreen,
+    Color? alertAmber,
     Color? urgencyExtreme,
     Color? urgencyExtremeSoft,
     Color? onUrgencyExtremeSoft,
@@ -200,6 +238,13 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     Color? urgencyOff,
     Color? urgencyOffSoft,
     Color? onUrgencyOffSoft,
+    Color? alertOrange,
+    Color? accentCyan,
+    Color? accentRedDark,
+    Color? borderLight,
+    Color? onAccent,
+    Color? inkOnWhite,
+    Color? textLight,
   }) {
     return MissionControlPalette(
       canvas: canvas ?? this.canvas,
@@ -220,6 +265,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       healthy: healthy ?? this.healthy,
       healthySoft: healthySoft ?? this.healthySoft,
       onHealthySoft: onHealthySoft ?? this.onHealthySoft,
+      safeGreen: safeGreen ?? this.safeGreen,
+      alertAmber: alertAmber ?? this.alertAmber,
       urgencyExtreme: urgencyExtreme ?? this.urgencyExtreme,
       urgencyExtremeSoft: urgencyExtremeSoft ?? this.urgencyExtremeSoft,
       onUrgencyExtremeSoft: onUrgencyExtremeSoft ?? this.onUrgencyExtremeSoft,
@@ -238,6 +285,13 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       urgencyOff: urgencyOff ?? this.urgencyOff,
       urgencyOffSoft: urgencyOffSoft ?? this.urgencyOffSoft,
       onUrgencyOffSoft: onUrgencyOffSoft ?? this.onUrgencyOffSoft,
+      alertOrange: alertOrange ?? this.alertOrange,
+      accentCyan: accentCyan ?? this.accentCyan,
+      accentRedDark: accentRedDark ?? this.accentRedDark,
+      borderLight: borderLight ?? this.borderLight,
+      onAccent: onAccent ?? this.onAccent,
+      inkOnWhite: inkOnWhite ?? this.inkOnWhite,
+      textLight: textLight ?? this.textLight,
     );
   }
 
@@ -264,6 +318,8 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       healthy: Color.lerp(healthy, other.healthy, t)!,
       healthySoft: Color.lerp(healthySoft, other.healthySoft, t)!,
       onHealthySoft: Color.lerp(onHealthySoft, other.onHealthySoft, t)!,
+      safeGreen: Color.lerp(safeGreen, other.safeGreen, t)!,
+      alertAmber: Color.lerp(alertAmber, other.alertAmber, t)!,
       urgencyExtreme: Color.lerp(urgencyExtreme, other.urgencyExtreme, t)!,
       urgencyExtremeSoft:
           Color.lerp(urgencyExtremeSoft, other.urgencyExtremeSoft, t)!,
@@ -291,8 +347,29 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       urgencyOffSoft: Color.lerp(urgencyOffSoft, other.urgencyOffSoft, t)!,
       onUrgencyOffSoft:
           Color.lerp(onUrgencyOffSoft, other.onUrgencyOffSoft, t)!,
+      alertOrange: Color.lerp(alertOrange, other.alertOrange, t)!,
+      accentCyan: Color.lerp(accentCyan, other.accentCyan, t)!,
+      accentRedDark: Color.lerp(accentRedDark, other.accentRedDark, t)!,
+      borderLight: Color.lerp(borderLight, other.borderLight, t)!,
+      onAccent: Color.lerp(onAccent, other.onAccent, t)!,
+      inkOnWhite: Color.lerp(inkOnWhite, other.inkOnWhite, t)!,
+      textLight: Color.lerp(textLight, other.textLight, t)!,
     );
   }
+
+  // Semantic convenience aliases matching MissionControlTheme static names
+  Color get surfaceDark => surface;
+  Color get surfaceCardStitch => surfaceCard;
+  Color get borderDark => borderStrong;
+  Color get textMain => textPrimary;
+  Color get textMuted => textSecondary;
+  Color get accentBlue => primary;
+  Color get alertRed => urgencyExtreme;
+  Color get alertYellow => urgencyMedium;
+}
+
+extension MissionControlPaletteContext on BuildContext {
+  MissionControlPalette get palette => MissionControlTheme.paletteOf(this);
 }
 
 class MissionControlTheme {
@@ -393,19 +470,32 @@ class MissionControlTheme {
     'monospace',
   ];
 
+  static MissionControlPalette _resolvePalette({
+    MissionControlPalette? palette,
+    BuildContext? context,
+  }) {
+    if (palette != null) return palette;
+    if (context != null) return paletteOf(context);
+    return MissionControlPalette.dark;
+  }
+
   /// Monospace style with tabular numerals for endpoints, poll intervals, timestamps, and counts.
   static TextStyle monoStyle({
     double fontSize = AppThemeTokens.fontSizeXs,
-    Color color = textSecondary,
+    Color? color,
+    MissionControlPalette? palette,
+    BuildContext? context,
     FontWeight fontWeight = FontWeight.w500,
     double? height,
   }) {
+    final resolvedColor = color ??
+        _resolvePalette(palette: palette, context: context).textSecondary;
     return TextStyle(
       fontFamily: 'JetBrains Mono',
       fontFamilyFallback: monoFontFallback,
       fontSize: fontSize,
       fontWeight: fontWeight,
-      color: color,
+      color: resolvedColor,
       height: height,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -469,111 +559,141 @@ class MissionControlTheme {
     ),
   );
 
-  static Color tierColor(AlertTierKey key) {
+  static Color tierColor(
+    AlertTierKey key, {
+    MissionControlPalette? palette,
+    BuildContext? context,
+  }) {
+    final p = _resolvePalette(palette: palette, context: context);
     switch (key) {
       case AlertTierKey.critical:
-        return alertRed;
+        return p.urgencyExtreme;
       case AlertTierKey.urgent:
-        return alertOrange;
-      case AlertTierKey.standard:
-        return alertYellow;
-      case AlertTierKey.subtle:
-        return textDim;
-      case AlertTierKey.off:
-        return AppThemeTokens.borderLight;
-    }
-  }
-
-  static Color tierSoftBg(AlertTierKey key) {
-    switch (key) {
-      case AlertTierKey.critical:
-        return urgencyExtremeSoft;
-      case AlertTierKey.urgent:
-        return urgencyHighSoft;
-      case AlertTierKey.standard:
-        return urgencyMediumSoft;
-      case AlertTierKey.subtle:
-        return urgencySubtleSoft;
-      case AlertTierKey.off:
-        return urgencyOffSoft;
-    }
-  }
-
-  static Color tierSoftFg(AlertTierKey key) {
-    switch (key) {
-      case AlertTierKey.critical:
-        return onUrgencyExtremeSoft;
-      case AlertTierKey.urgent:
-        return onUrgencyHighSoft;
-      case AlertTierKey.standard:
-        return onUrgencyMediumSoft;
-      case AlertTierKey.subtle:
-        return onUrgencySubtleSoft;
-      case AlertTierKey.off:
-        return onUrgencyOffSoft;
-    }
-  }
-
-  static Color severityUrgencyColor(String severity) {
-    switch (severity.trim().toLowerCase()) {
-      case 'extreme':
-      case 'critical':
-        return urgencyExtreme;
-      case 'severe':
-      case 'high':
-      case 'urgent':
         return urgencyHigh;
-      case 'moderate':
-      case 'medium':
-      case 'standard':
-        return urgencyMedium;
-      case 'minor':
-      case 'low':
-        return urgencyLow;
-      default:
+      case AlertTierKey.standard:
+        return p.urgencyMedium;
+      case AlertTierKey.subtle:
         return urgencySubtle;
+      case AlertTierKey.off:
+        return urgencyOff;
     }
   }
 
-  static Color severitySoftBg(String severity) {
-    switch (severity.trim().toLowerCase()) {
-      case 'extreme':
-      case 'critical':
-        return urgencyExtremeSoft;
-      case 'severe':
-      case 'high':
-      case 'urgent':
-        return urgencyHighSoft;
-      case 'moderate':
-      case 'medium':
-      case 'standard':
-        return urgencyMediumSoft;
-      case 'minor':
-      case 'low':
-        return urgencyLowSoft;
-      default:
-        return urgencySubtleSoft;
+  static Color tierSoftBg(
+    AlertTierKey key, {
+    MissionControlPalette? palette,
+    BuildContext? context,
+  }) {
+    final p = _resolvePalette(palette: palette, context: context);
+    switch (key) {
+      case AlertTierKey.critical:
+        return p.urgencyExtremeSoft;
+      case AlertTierKey.urgent:
+        return p.urgencyHighSoft;
+      case AlertTierKey.standard:
+        return p.urgencyMediumSoft;
+      case AlertTierKey.subtle:
+        return p.urgencySubtleSoft;
+      case AlertTierKey.off:
+        return p.urgencyOffSoft;
     }
   }
 
-  static Color severitySoftFg(String severity) {
+  static Color tierSoftFg(
+    AlertTierKey key, {
+    MissionControlPalette? palette,
+    BuildContext? context,
+  }) {
+    final p = _resolvePalette(palette: palette, context: context);
+    switch (key) {
+      case AlertTierKey.critical:
+        return p.onUrgencyExtremeSoft;
+      case AlertTierKey.urgent:
+        return p.onUrgencyHighSoft;
+      case AlertTierKey.standard:
+        return p.onUrgencyMediumSoft;
+      case AlertTierKey.subtle:
+        return p.onUrgencySubtleSoft;
+      case AlertTierKey.off:
+        return p.onUrgencyOffSoft;
+    }
+  }
+
+  static Color severityUrgencyColor(
+    String severity, {
+    MissionControlPalette? palette,
+    BuildContext? context,
+  }) {
+    final p = _resolvePalette(palette: palette, context: context);
     switch (severity.trim().toLowerCase()) {
       case 'extreme':
       case 'critical':
-        return onUrgencyExtremeSoft;
+        return p.urgencyExtreme;
       case 'severe':
       case 'high':
       case 'urgent':
-        return onUrgencyHighSoft;
+        return p.urgencyHigh;
       case 'moderate':
       case 'medium':
       case 'standard':
-        return onUrgencyMediumSoft;
+        return p.urgencyMedium;
       case 'minor':
       case 'low':
-        return onUrgencyLowSoft;
+        return p.urgencyLow;
       default:
-        return onUrgencySubtleSoft;
+        return p.urgencySubtle;
+    }
+  }
+
+  static Color severitySoftBg(
+    String severity, {
+    MissionControlPalette? palette,
+    BuildContext? context,
+  }) {
+    final p = _resolvePalette(palette: palette, context: context);
+    switch (severity.trim().toLowerCase()) {
+      case 'extreme':
+      case 'critical':
+        return p.urgencyExtremeSoft;
+      case 'severe':
+      case 'high':
+      case 'urgent':
+        return p.urgencyHighSoft;
+      case 'moderate':
+      case 'medium':
+      case 'standard':
+        return p.urgencyMediumSoft;
+      case 'minor':
+      case 'low':
+        return p.urgencyLowSoft;
+      default:
+        return p.urgencySubtleSoft;
+    }
+  }
+
+  static Color severitySoftFg(
+    String severity, {
+    MissionControlPalette? palette,
+    BuildContext? context,
+  }) {
+    final p = _resolvePalette(palette: palette, context: context);
+    switch (severity.trim().toLowerCase()) {
+      case 'extreme':
+      case 'critical':
+        return p.onUrgencyExtremeSoft;
+      case 'severe':
+      case 'high':
+      case 'urgent':
+        return p.onUrgencyHighSoft;
+      case 'moderate':
+      case 'medium':
+      case 'standard':
+        return p.onUrgencyMediumSoft;
+      case 'minor':
+      case 'low':
+        return p.onUrgencyLowSoft;
+      default:
+        return p.onUrgencySubtleSoft;
     }
   }
 
@@ -636,8 +756,7 @@ class MissionControlTheme {
   );
 
   static ThemeData get lightTheme {
-    final base = ThemeData.light();
-    return base.copyWith(
+    return ThemeData(
       brightness: Brightness.light,
       scaffoldBackgroundColor: AppThemeLightTokens.bgDark,
       primaryColor: AppThemeLightTokens.accentBlue,
@@ -695,6 +814,7 @@ class MissionControlTheme {
         ),
       ),
       dividerColor: AppThemeLightTokens.borderDark,
+      fontFamily: AppThemeTokens.fontFamily,
       extensions: const <ThemeExtension<dynamic>>[MissionControlPalette.light],
     );
   }

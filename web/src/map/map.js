@@ -2,15 +2,17 @@
 // Leaflet Map Initialization, Base Maps, Layer Dock, and Spotlight Mask
 
 import { state } from "../core/state.js";
+import { renderIcon } from "../core/icons.js";
 import { getEffectiveTheme, onThemeChange } from "../core/theme.js";
 import { bindDelegatedContainer } from "../core/delegation.js";
 import { ALERT_TYPE_DEFINITIONS, DROPDOWN_ALERT_CONFIG } from "../constants.js";
-import { escapeHtml, showToast, isFeedMasterDisabled } from "../core/utils.js";
+import { escapeHtml, showToast, isFeedMasterDisabled, getFacilityCoords } from "../core/utils.js";
 import { syncRadarControllers, formatRadarRetryCountdown } from "../radar/radar.js";
 import {
   createTileErrorTracker,
   reportMapLayerError,
   clearMapLayerError,
+  clearMapLayerStatus,
   renderMapEngineUnavailableBanner,
   clearMapEngineUnavailableBanner
 } from "./resilience.js";
@@ -20,122 +22,162 @@ import { getCssToken } from "../core/theme-tokens.js";
 
 const basemapTileTrackers = new Map();
 
+export const DEFAULT_US_VIEW = Object.freeze({
+  center: [39.8283, -98.5795],
+  zoom: 4
+});
+
+export const US_REGION_PRESETS = Object.freeze({
+  all: {
+    id: "all",
+    label: "Fit All",
+    description: "All active facilities"
+  },
+  conus: {
+    id: "conus",
+    label: "CONUS",
+    description: "Contiguous US",
+    bounds: [
+      [24.396308, -124.848974],
+      [49.384358, -66.885444]
+    ]
+  },
+  alaska: {
+    id: "alaska",
+    label: "Alaska",
+    description: "Alaska region",
+    bounds: [
+      [51.2, -172.5],
+      [71.5, -129.9]
+    ]
+  },
+  hawaii: {
+    id: "hawaii",
+    label: "Hawaii",
+    description: "Hawaiian Islands",
+    bounds: [
+      [18.85, -160.35],
+      [22.3, -154.75]
+    ]
+  }
+});
+
 export const MAP_LAYERS = {
   facilities: {
-    name: "📍 Registered Facilities",
-    icon: "📍",
+    name: "Registered Facilities",
+    icon: "mapPin",
     group: () => state.layerGroups.facility,
     category: "assets",
     default: true
   },
   spotlight: {
-    name: "🎯 Spotlight",
-    icon: "🎯",
+    name: "Spotlight",
+    icon: "target",
     group: () => state.layerGroups.facilitySpotlight,
     category: "assets",
     default: false
   },
   flights: {
-    name: "✈️ Live Flights (ADS-B)",
-    icon: "✈️",
+    name: "Live Flights (ADS-B)",
+    icon: "plane",
     group: () => state.layerGroups.flights,
     category: "aviation",
     default: false
   },
   radar: {
-    name: "📡 Animated Doppler Radar",
-    icon: "📡",
+    name: "Animated Doppler Radar",
+    icon: "radar",
     group: () => state.layerGroups.radar,
     category: "radar",
     default: true
   },
   tropical: {
-    name: "🌀 Tropical Storms & Tracks (NHC)",
-    icon: "🌀",
+    name: "Tropical Storms & Tracks (NHC)",
+    icon: "cyclone",
     group: () => state.layerGroups.tropicalStorms,
     category: "tropical",
     default: true
   },
   disturbances: {
-    name: "⚠️ 7-Day Disturbances (TWO)",
-    icon: "⚠️",
+    name: "7-Day Disturbances (TWO)",
+    icon: "alertTriangle",
     group: () => state.layerGroups.tropicalDisturbances,
     category: "tropical",
     default: true
   },
   spaghetti: {
-    name: "🍝 Spaghetti Models (IEM ATCF)",
-    icon: "🍝",
+    name: "Spaghetti Models (IEM ATCF)",
+    icon: "waypoints",
     group: () => state.layerGroups.spaghetti,
     category: "tropical",
     default: true
   },
   tides: {
-    name: "🌊 Coastal Tides (CO-OPS · Map Only)",
-    icon: "🌊",
+    name: "Coastal Tides (CO-OPS · Map Only)",
+    icon: "waves",
     group: () => state.layerGroups.tides,
     category: "tropical",
     default: false
   },
   buoys: {
-    name: "⚓ Ocean Buoys (NDBC)",
-    icon: "⚓",
+    name: "Ocean Buoys (NDBC)",
+    icon: "anchor",
     group: () => state.layerGroups.buoy,
     category: "tropical",
     default: false
   },
   severe: {
-    name: "🌪️ Severe Warnings (TOR / SVR / FFW)",
-    icon: "🌪️",
+    name: "Severe Warnings (TOR / SVR / FFW)",
+    icon: "tornado",
     group: () => state.layerGroups.severe,
     category: "inland",
     default: true
   },
   viewportAlerts: {
-    name: "🌐 All Alerts in Viewport (Zoom 8+)",
-    icon: "🌐",
+    name: "All Alerts in Viewport (Zoom 8+)",
+    icon: "globe",
     group: () => state.layerGroups.viewportAlerts,
     category: "assets",
     default: false
   },
   pastTornadoes: {
-    name: "🌪️ Tornados (Past)",
-    icon: "🌪️",
+    name: "Tornados (Past)",
+    icon: "tornado",
     group: () => state.layerGroups.pastTornadoes,
     category: "inland",
     default: false
   },
   earthquakes: {
-    name: "🌋 Earthquakes (USGS GMPE)",
-    icon: "🌋",
+    name: "Earthquakes (USGS GMPE)",
+    icon: "activity",
     group: () => state.layerGroups.earthquake,
     category: "inland",
     default: true
   },
   wildfires: {
-    name: "🔥 Wildfires & Red Flag (NIFC)",
-    icon: "🔥",
+    name: "Wildfires & Red Flag (NIFC)",
+    icon: "flame",
     group: () => state.layerGroups.wildfire,
     category: "inland",
     default: true
   },
   thermalHotspots: {
-    name: "🛰️ Thermal Hotspots (VIIRS)",
-    icon: "🛰️",
+    name: "Thermal Hotspots (VIIRS)",
+    icon: "satellite",
     group: () => state.layerGroups.thermalHotspots,
     category: "inland",
     default: false
   },
   rivers: {
-    name: "🌊 River Height Gauges (USGS)",
-    icon: "🌊",
+    name: "River Height Gauges (USGS)",
+    icon: "waves",
     group: () => state.layerGroups.river,
     category: "inland",
     default: false
   },
   wpc: {
-    name: "🌧️ Excessive Rainfall (WPC ERO)",
-    icon: "🌧️",
+    name: "Excessive Rainfall (WPC ERO)",
+    icon: "cloudRain",
     group: () => state.layerGroups.wpc,
     category: "inland",
     default: true
@@ -493,7 +535,7 @@ export function applyMapSettings(settings) {
       isBasemapManuallyPinned() && settings.preferredBasemap && state.baseMaps?.[settings.preferredBasemap]
         ? settings.preferredBasemap
         : getDefaultBasemapForTheme();
-    if (desiredBasemap && state.baseMaps && state.baseMaps[desiredBasemap]) {
+    if (desiredBasemap && state.baseMaps?.[desiredBasemap]) {
       selectBasemap(desiredBasemap, { manual: false });
     }
 
@@ -942,7 +984,7 @@ export function openAlertFiltersForProvider(provider, triggerEl = null) {
   }
 
   const searchInput = flyout.querySelector('input[type="text"]');
-  if (searchInput && searchInput.value) {
+  if (searchInput?.value) {
     searchInput.value = "";
     filterMapAlertTypeList("");
   }
@@ -1005,11 +1047,124 @@ export function toggleLayerDockMode() {
   }
 }
 
+export function getMapFitPadding(basePadding = 40) {
+  const pad = typeof basePadding === "number" && Number.isFinite(basePadding) ? basePadding : 40;
+  let leftInset = 0;
+  if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+    const mapEl = document.getElementById("map-container");
+    const dockEl = document.querySelector(".layer-dock-drawer") || document.querySelector(".layer-dock-rail");
+    if (
+      mapEl &&
+      dockEl &&
+      typeof mapEl.getBoundingClientRect === "function" &&
+      typeof dockEl.getBoundingClientRect === "function"
+    ) {
+      const mapRect = mapEl.getBoundingClientRect();
+      const dockRect = dockEl.getBoundingClientRect();
+      if (
+        dockRect.width > 0 &&
+        dockRect.height > 0 &&
+        dockRect.right > mapRect.left &&
+        dockRect.left <= mapRect.left + 20
+      ) {
+        leftInset = Math.min(Math.round(dockRect.right - mapRect.left), Math.floor(mapRect.width * 0.45));
+      }
+    }
+  }
+  if (leftInset > 0) {
+    return {
+      paddingTopLeft: [leftInset + pad, pad],
+      paddingBottomRight: [pad, pad]
+    };
+  }
+  return { padding: [pad, pad] };
+}
+
+function closeRegionFrameControlMenu() {
+  const pop = document.getElementById("region-frame-control-popover");
+  if (pop) pop.classList.remove("open");
+  const btn = document.querySelector(".leaflet-control-region-frame-btn");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
+export function frameActiveFacilitiesOrDefault(options = {}) {
+  if (!state.mapInstance) return false;
+  const animate = options.animate !== false;
+  const paddingOpts = Array.isArray(options.padding) ? { padding: options.padding } : getMapFitPadding(40);
+  const maxZoom = typeof options.maxZoom === "number" ? options.maxZoom : 12;
+
+  const facilities = Array.isArray(state.currentFacilities) ? state.currentFacilities : [];
+  const visibleFacs = facilities.filter((f) => !f.isSilenced);
+  const fitSource = visibleFacs.length > 0 ? visibleFacs : facilities;
+  const validPoints = fitSource
+    .map(getFacilityCoords)
+    .filter(Boolean)
+    .map((c) => [c.lat, c.lon]);
+
+  if (validPoints.length > 0 && typeof state.mapInstance.fitBounds === "function") {
+    state.mapInstance.fitBounds(validPoints, { ...paddingOpts, maxZoom, animate });
+    return true;
+  }
+
+  if (typeof state.mapInstance.setView === "function") {
+    state.mapInstance.setView(DEFAULT_US_VIEW.center, DEFAULT_US_VIEW.zoom, { animate });
+  }
+  return false;
+}
+
+export function frameMapRegion(regionKey, options = {}) {
+  if (!state.mapInstance) return false;
+  const key = String(regionKey || "all")
+    .trim()
+    .toLowerCase();
+  const animate = options.animate !== false;
+
+  let handled = false;
+  if (key === "all") {
+    frameActiveFacilitiesOrDefault({ animate });
+    handled = true;
+  } else {
+    const preset = US_REGION_PRESETS[key];
+    if (preset && Array.isArray(preset.bounds) && typeof state.mapInstance.fitBounds === "function") {
+      state.mapInstance.fitBounds(preset.bounds, { ...getMapFitPadding(32), animate });
+      handled = true;
+    }
+  }
+
+  if (handled) {
+    document.querySelectorAll(".region-frame-option").forEach((el) => {
+      if (el.getAttribute("data-region") === key) {
+        el.classList.add("selected");
+      } else {
+        el.classList.remove("selected");
+      }
+    });
+    closeRegionFrameControlMenu();
+    hideFlyouts();
+  }
+  return handled;
+}
+
+export function toggleRegionFrameControlMenu(e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  const basemapPopover = document.getElementById("basemap-control-popover");
+  if (basemapPopover) basemapPopover.classList.remove("open");
+  const pop = document.getElementById("region-frame-control-popover");
+  if (!pop) return;
+  const isOpen = pop.classList.toggle("open");
+  const btn = document.querySelector(".leaflet-control-region-frame-btn");
+  if (btn) btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+}
+
 export function toggleBasemapControlMenu(e) {
   if (e) {
     e.preventDefault();
     e.stopPropagation();
   }
+  closeRegionFrameControlMenu();
   const pop = document.getElementById("basemap-control-popover");
   if (!pop) return;
   pop.classList.toggle("open");
@@ -1024,7 +1179,7 @@ export function setTropicalPastDays(val) {
       : `${state.tropicalPastDays} ${state.tropicalPastDays === 1 ? "Day" : "Days"}`;
 
   const badge = document.getElementById("tropical-past-days-badge");
-  if (badge) badge.innerText = text;
+  if (badge) badge.textContent = text;
   const slider = document.getElementById("tropical-past-days-slider");
   if (slider) slider.value = String(state.tropicalPastDays);
 
@@ -1049,7 +1204,7 @@ export function setMapEarthquakeMinMag(val) {
   state.mapEarthquakeMinMag = Number.isNaN(m) ? 2.5 : Math.max(2.0, Math.min(7.0, m));
   localStorage.setItem("map_eq_min_mag", String(state.mapEarthquakeMinMag));
   const badge = document.getElementById("map-eq-mag-badge");
-  if (badge) badge.innerText = `M${state.mapEarthquakeMinMag.toFixed(1)}+`;
+  if (badge) badge.textContent = `M${state.mapEarthquakeMinMag.toFixed(1)}+`;
   const slider = document.getElementById("map-eq-mag-slider");
   if (slider) slider.value = String(state.mapEarthquakeMinMag);
 
@@ -1099,12 +1254,14 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
       }
     } else {
       state.showViewportAllAlerts = false;
-      if (grp && state.mapInstance && state.mapInstance.hasLayer(grp)) {
+      if (grp && state.mapInstance?.hasLayer(grp)) {
         state.mapInstance.removeLayer(grp);
       }
       if (typeof window.clearViewportAlerts === "function") {
         window.clearViewportAlerts();
       }
+      clearMapLayerError("viewportAlerts");
+      clearMapLayerStatus("viewportAlerts");
     }
   } else {
     // Zoom < 8: Disable toggle, grey it out, uncheck, and remove layer while preserving state.viewportAlertsUserEnabled
@@ -1121,12 +1278,14 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
       railBtn.classList.remove("active");
     }
     state.showViewportAllAlerts = false;
-    if (grp && state.mapInstance && state.mapInstance.hasLayer(grp)) {
+    if (grp && state.mapInstance?.hasLayer(grp)) {
       state.mapInstance.removeLayer(grp);
     }
     if (typeof window.clearViewportAlerts === "function") {
       window.clearViewportAlerts();
     }
+    clearMapLayerError("viewportAlerts");
+    clearMapLayerStatus("viewportAlerts");
   }
 }
 
@@ -1556,10 +1715,10 @@ export function renderLayerDock() {
     const drawerSectionsHtml = `
           <!-- 1. ASSETS & VIEWPORT OVERLAYS (TOP OPTION) -->
           <div class="dock-section">
-            <div class="dock-section-title assets">📍 ASSETS &amp; VIEWPORT OVERLAYS</div>
+            <div class="dock-section-title assets">${renderIcon("mapPin", { size: 13 })}<span>ASSETS &amp; VIEWPORT OVERLAYS</span></div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="facilities">
               <div class="dock-layer-info">
-                <span>📍</span>
+                ${renderIcon("mapPin", { size: 15 })}
                 <span>Registered Facilities</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1572,7 +1731,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "dock-row-disabled" : ""}" id="dock-row-viewportAlerts" data-click-action="toggleMapLayer" data-action-arg="viewportAlerts">
               <div class="dock-layer-info">
-                <span>🌐</span>
+                ${renderIcon("globe", { size: 15 })}
                 <span>All Alerts in Viewport</span>
                 <span id="viewport-alerts-zoom-hint" class="zoom-requirement-badge" style="${state.mapInstance && state.mapInstance.getZoom() >= 8 ? "display: none;" : ""}">Zoom 8+</span>
               </div>
@@ -1583,7 +1742,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="alert-filters">
               <div class="dock-layer-info">
-                <span>⚡</span>
+                ${renderIcon("zap", { size: 15 })}
                 <span>Filter Hazard Types</span>
               </div>
               <span class="panel-badge" id="map-alert-filter-count-badge" style="font-size: var(--font-size-xs); margin-right: 4px;">All Active</span>
@@ -1593,10 +1752,10 @@ export function renderLayerDock() {
 
           <!-- 2. INLAND HAZARDS -->
           <div class="dock-section">
-            <div class="dock-section-title inland">🏔️ INLAND HAZARDS</div>
+            <div class="dock-section-title inland">${renderIcon("mountain", { size: 13 })}<span>INLAND HAZARDS</span></div>
             <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nws">
               <div class="dock-layer-info">
-                <span>🌪️</span>
+                ${renderIcon("tornado", { size: 15 })}
                 <span>Severe Warnings (TOR/SVR)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1609,7 +1768,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="pastTornadoes">
               <div class="dock-layer-info">
-                <span>🌪️</span>
+                ${renderIcon("tornado", { size: 15 })}
                 <span>Tornados (Past)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1622,7 +1781,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="earthquakes">
               <div class="dock-layer-info">
-                <span>🌋</span>
+                ${renderIcon("activity", { size: 15 })}
                 <span>Earthquakes (USGS GMPE)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1635,7 +1794,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nifc">
               <div class="dock-layer-info">
-                <span>🔥</span>
+                ${renderIcon("flame", { size: 15 })}
                 <span>Wildfires &amp; Red Flag (NIFC)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1648,7 +1807,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="thermalHotspots">
               <div class="dock-layer-info">
-                <span>🛰️</span>
+                ${renderIcon("satellite", { size: 15 })}
                 <span>Thermal Hotspots (VIIRS)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1661,7 +1820,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="rivers">
               <div class="dock-layer-info">
-                <span>🌊</span>
+                ${renderIcon("waves", { size: 15 })}
                 <span>River Height Gauges (USGS)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1674,7 +1833,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="wpc">
               <div class="dock-layer-info">
-                <span>🌧️</span>
+                ${renderIcon("cloudRain", { size: 15 })}
                 <span>Excessive Rainfall (WPC)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1689,10 +1848,10 @@ export function renderLayerDock() {
 
           <!-- 3. AVIATION & AIRSPACE -->
           <div class="dock-section">
-            <div class="dock-section-title aviation">✈️ AVIATION &amp; AIRSPACE</div>
+            <div class="dock-section-title aviation">${renderIcon("plane", { size: 13 })}<span>AVIATION &amp; AIRSPACE</span></div>
             <div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="flights">
               <div class="dock-layer-info">
-                <span>✈️</span>
+                ${renderIcon("plane", { size: 15 })}
                 <span>Live Flights (ADS-B)</span>
               </div>
               <label class="switch-toggle" data-stop-propagation="true">
@@ -1704,10 +1863,10 @@ export function renderLayerDock() {
 
           <!-- 4. ANIMATED DOPPLER RADAR -->
           <div class="dock-section">
-            <div class="dock-section-title radar">📡 DOPPLER RADAR</div>
+            <div class="dock-section-title radar">${renderIcon("radar", { size: 13 })}<span>DOPPLER RADAR</span></div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="radar">
               <div class="dock-layer-info">
-                <span>📡</span>
+                ${renderIcon("radar", { size: 15 })}
                 <span>Animated Doppler Radar</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1722,10 +1881,10 @@ export function renderLayerDock() {
 
           <!-- 5. MARINE & TROPICAL THREATS (LAST SECTION) -->
           <div class="dock-section">
-            <div class="dock-section-title tropical">🌊 MARINE &amp; TROPICAL THREATS</div>
+            <div class="dock-section-title tropical">${renderIcon("waves", { size: 13 })}<span>MARINE &amp; TROPICAL THREATS</span></div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tropical">
               <div class="dock-layer-info">
-                <span>🌀</span>
+                ${renderIcon("cyclone", { size: 15 })}
                 <span>Tropical Storms &amp; Tracks (NHC)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1738,7 +1897,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="disturbances">
               <div class="dock-layer-info">
-                <span>⚠️</span>
+                ${renderIcon("alertTriangle", { size: 15 })}
                 <span>7-Day Disturbances (TWO)</span>
               </div>
               <label class="switch-toggle" data-stop-propagation="true">
@@ -1748,7 +1907,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides">
               <div class="dock-layer-info">
-                <span>🌊</span>
+                ${renderIcon("waves", { size: 15 })}
                 <span>Coastal Tides (CO-OPS · Map Only)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
@@ -1761,7 +1920,7 @@ export function renderLayerDock() {
             </div>
             <div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="buoys">
               <div class="dock-layer-info">
-                <span>⚓</span>
+                ${renderIcon("anchor", { size: 15 })}
                 <span>Ocean Buoys (NDBC)</span>
               </div>
               <label class="switch-toggle" data-stop-propagation="true">
@@ -1776,7 +1935,7 @@ export function renderLayerDock() {
       if (!state.mobileLayerSheetOpen) {
         container.innerHTML = `
         <button type="button" id="btn-mobile-layer-launcher" class="mobile-layer-sheet-launcher" data-click-action="toggleMobileLayerSheet" data-action-arg="true" data-stop-propagation="true" aria-expanded="false" aria-controls="mobile-layer-sheet">
-          <span class="mobile-launcher-icon">🗂️</span>
+          <span class="mobile-launcher-icon">${renderIcon("layers", { size: 15 })}</span>
           <span class="mobile-launcher-label">Map Layers</span>
           <span class="layer-dock-active-badge" id="layer-dock-badge">${activeCount} active</span>
           <span class="mobile-launcher-chevron">▲</span>
@@ -1790,7 +1949,7 @@ export function renderLayerDock() {
           </div>
           <div class="mobile-layer-sheet-header">
             <div class="layer-dock-title">
-              <span>🗂️ Map Layers</span>
+              <span class="layer-dock-title-label">${renderIcon("layers", { size: 15 })}<span>Map Layers</span></span>
               <span class="layer-dock-active-badge" id="layer-dock-badge">${activeCount} active</span>
             </div>
             <button type="button" id="btn-mobile-layer-sheet-close" class="btn-dock-mode" data-click-action="toggleMobileLayerSheet" data-action-arg="false" data-stop-propagation="true" aria-label="Collapse map layers">✕ Close</button>
@@ -1844,26 +2003,26 @@ export function renderLayerDock() {
 
       container.innerHTML = `
       <div class="layer-dock-rail">
-        ${renderSplitFlyoutItem("facilities", "📍", "Sites", "Toggle Registered Facilities", "Facility Markers &amp; Spotlight Controls")}
-        <button type="button" class="rail-btn ${isLayerActive("viewportAlerts") ? "active" : ""} ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "disabled" : ""}" id="rail-btn-viewportAlerts" data-click-action="toggleMapLayer" data-action-arg="viewportAlerts" title="All Alerts in Viewport (Zoom 8+)"><span class="rail-btn-icon">🌐</span><span class="rail-btn-label">Area</span></button>
-        <button type="button" class="rail-btn has-chevron" id="rail-btn-alert-filters" data-click-action="toggleDockFlyout" data-action-arg="alert-filters" title="Filter Alert &amp; Hazard Types ›"><span class="rail-btn-icon">⚡</span><span class="rail-btn-label">Filters</span></button>
+        ${renderSplitFlyoutItem("facilities", renderIcon("mapPin", { size: 16 }), "Sites", "Toggle Registered Facilities", "Facility Markers &amp; Spotlight Controls")}
+        <button type="button" class="rail-btn ${isLayerActive("viewportAlerts") ? "active" : ""} ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "disabled" : ""}" id="rail-btn-viewportAlerts" data-click-action="toggleMapLayer" data-action-arg="viewportAlerts" title="All Alerts in Viewport (Zoom 8+)"><span class="rail-btn-icon">${renderIcon("globe", { size: 16 })}</span><span class="rail-btn-label">Area</span></button>
+        <button type="button" class="rail-btn has-chevron" id="rail-btn-alert-filters" data-click-action="toggleDockFlyout" data-action-arg="alert-filters" title="Filter Alert &amp; Hazard Types ›"><span class="rail-btn-icon">${renderIcon("zap", { size: 16 })}</span><span class="rail-btn-label">Filters</span></button>
         <div class="rail-divider"></div>
-        ${renderSplitFilterItem("severe", "nws", "🌪️", "Severe", "Toggle Severe Warnings", "Filter NWS Severe Alert Types")}
-        ${renderSplitFlyoutItem("pastTornadoes", "🕒", "Past", "Toggle Historical Tornado Warnings", "Historical Tornado Warning Controls")}
-        ${renderSplitFlyoutItem("earthquakes", "🌋", "Quakes", "Toggle Earthquakes", "USGS Seismic Controls")}
-        ${renderSplitFilterItem("wildfires", "nifc", "🔥", "Fires", "Toggle Wildfires", "Filter NIFC Wildfire Alert Types")}
-        ${renderSplitFlyoutItem("thermalHotspots", "🛰️", "Thermal", "Toggle Thermal Hotspots (VIIRS)", "Thermal Hotspots Controls")}
-        ${renderSplitFlyoutItem("rivers", "🌊", "Rivers", "Toggle River Gauges", "USGS River Gauge Controls")}
-        ${renderSplitFilterItem("wpc", "wpc", "🌧️", "Rain", "Toggle Excessive Rainfall", "Filter WPC Excessive Rainfall Tiers")}
+        ${renderSplitFilterItem("severe", "nws", renderIcon("tornado", { size: 16 }), "Severe", "Toggle Severe Warnings", "Filter NWS Severe Alert Types")}
+        ${renderSplitFlyoutItem("pastTornadoes", renderIcon("clock", { size: 16 }), "Past", "Toggle Historical Tornado Warnings", "Historical Tornado Warning Controls")}
+        ${renderSplitFlyoutItem("earthquakes", renderIcon("activity", { size: 16 }), "Quakes", "Toggle Earthquakes", "USGS Seismic Controls")}
+        ${renderSplitFilterItem("wildfires", "nifc", renderIcon("flame", { size: 16 }), "Fires", "Toggle Wildfires", "Filter NIFC Wildfire Alert Types")}
+        ${renderSplitFlyoutItem("thermalHotspots", renderIcon("satellite", { size: 16 }), "Thermal", "Toggle Thermal Hotspots (VIIRS)", "Thermal Hotspots Controls")}
+        ${renderSplitFlyoutItem("rivers", renderIcon("waves", { size: 16 }), "Rivers", "Toggle River Gauges", "USGS River Gauge Controls")}
+        ${renderSplitFilterItem("wpc", "wpc", renderIcon("cloudRain", { size: 16 }), "Rain", "Toggle Excessive Rainfall", "Filter WPC Excessive Rainfall Tiers")}
         <div class="rail-divider"></div>
-        <button type="button" class="rail-btn ${isLayerActive("flights") ? "active" : ""}" id="rail-btn-flights" data-click-action="toggleMapLayer" data-action-arg="flights" title="Live Flights (ADS-B)"><span class="rail-btn-icon">✈️</span><span class="rail-btn-label">Flights</span></button>
+        <button type="button" class="rail-btn ${isLayerActive("flights") ? "active" : ""}" id="rail-btn-flights" data-click-action="toggleMapLayer" data-action-arg="flights" title="Live Flights (ADS-B)"><span class="rail-btn-icon">${renderIcon("plane", { size: 16 })}</span><span class="rail-btn-label">Flights</span></button>
         <div class="rail-divider"></div>
-        ${renderSplitFlyoutItem("radar", "📡", "Radar", "Toggle Doppler Radar", "Doppler Radar Controls")}
+        ${renderSplitFlyoutItem("radar", renderIcon("radar", { size: 16 }), "Radar", "Toggle Doppler Radar", "Doppler Radar Controls")}
         <div class="rail-divider"></div>
-        ${renderSplitFlyoutItem("tropical", "🌀", "Storms", "Toggle Tropical Threats", "Tropical Track Options")}
-        <button type="button" class="rail-btn ${isLayerActive("disturbances") ? "active" : ""}" id="rail-btn-disturbances" data-click-action="toggleMapLayer" data-action-arg="disturbances" title="7-Day Disturbances"><span class="rail-btn-icon">⚠️</span><span class="rail-btn-label">7-Day</span></button>
-        ${renderSplitFlyoutItem("tides", "🌊", "Tides", "Toggle Coastal Tides (CO-OPS · Map Only)", "Coastal Tides (CO-OPS · Map Only) Info")}
-        <button type="button" class="rail-btn ${isLayerActive("buoys") ? "active" : ""}" id="rail-btn-buoys" data-click-action="toggleMapLayer" data-action-arg="buoys" title="Toggle Ocean Buoys (NDBC)"><span class="rail-btn-icon">⚓</span><span class="rail-btn-label">Buoys</span></button>
+        ${renderSplitFlyoutItem("tropical", renderIcon("cyclone", { size: 16 }), "Storms", "Toggle Tropical Threats", "Tropical Track Options")}
+        <button type="button" class="rail-btn ${isLayerActive("disturbances") ? "active" : ""}" id="rail-btn-disturbances" data-click-action="toggleMapLayer" data-action-arg="disturbances" title="7-Day Disturbances"><span class="rail-btn-icon">${renderIcon("alertTriangle", { size: 16 })}</span><span class="rail-btn-label">7-Day</span></button>
+        ${renderSplitFlyoutItem("tides", renderIcon("waves", { size: 16 }), "Tides", "Toggle Coastal Tides (CO-OPS · Map Only)", "Coastal Tides (CO-OPS · Map Only) Info")}
+        <button type="button" class="rail-btn ${isLayerActive("buoys") ? "active" : ""}" id="rail-btn-buoys" data-click-action="toggleMapLayer" data-action-arg="buoys" title="Toggle Ocean Buoys (NDBC)"><span class="rail-btn-icon">${renderIcon("anchor", { size: 16 })}</span><span class="rail-btn-label">Buoys</span></button>
       </div>
       ${flyoutsHtml}
     `;
@@ -1885,7 +2044,7 @@ export function initLayerDock() {
   bindDelegatedContainer(container);
 
   document.addEventListener("click", (e) => {
-    if (!e.target || !e.target.isConnected) return;
+    if (!e.target?.isConnected) return;
     if (state.activeFlyout && !e.target.closest("#map-layer-dock")) {
       hideFlyouts();
     }
@@ -1905,7 +2064,7 @@ export function initLayerDock() {
       hideFlyouts();
       renderLayerDock();
       if (state.mapInstance) {
-        setTimeout(() => state.mapInstance && state.mapInstance.invalidateSize(), 100);
+        setTimeout(() => state.mapInstance?.invalidateSize(), 100);
       }
     }
   });
@@ -1999,7 +2158,7 @@ export const SpotlightCanvasLayer =
         },
         onRemove: function (map) {
           this._cancelScheduledRedraw();
-          if (this._canvas && this._canvas.parentNode) {
+          if (this._canvas?.parentNode) {
             this._canvas.parentNode.removeChild(this._canvas);
           }
           map.off("move", this._redraw, this);
@@ -2158,7 +2317,7 @@ export function setSpotlightOpacity(val) {
 
   const badges = document.querySelectorAll(".spotlight-opacity-badge");
   badges.forEach((b) => {
-    b.innerText = `${pct}%`;
+    b.textContent = `${pct}%`;
   });
   const sliders = document.querySelectorAll(".spotlight-opacity-slider");
   sliders.forEach((s) => {
@@ -2180,7 +2339,7 @@ export function setFacilityRadius(val) {
   localStorage.setItem("facility_radius_miles", String(miles));
 
   const badge = document.getElementById("radius-val-badge");
-  if (badge) badge.innerText = `${miles.toFixed(1)} mi`;
+  if (badge) badge.textContent = `${miles.toFixed(1)} mi`;
   const slider = document.getElementById("facility-radius-slider");
   if (slider) slider.value = String(miles);
 
@@ -2362,15 +2521,15 @@ export function updateMapAlertFilterCountBadge() {
     if (Array.isArray(arr)) disabledCount += arr.length;
   }
   if (disabledCount === 0) {
-    badge.innerText = "All Active";
-    badge.style.background = "rgba(34, 197, 94, 0.15)";
-    badge.style.color = "var(--accent-green-light)";
-    badge.style.borderColor = "rgba(34, 197, 94, 0.3)";
+    badge.textContent = "All Active";
+    badge.style.background = "var(--accent-healthy-soft)";
+    badge.style.color = "var(--accent-healthy-soft-fg)";
+    badge.style.borderColor = "var(--tint-green-border)";
   } else {
-    badge.innerText = `${disabledCount} Disabled`;
-    badge.style.background = "rgba(249, 115, 22, 0.18)";
-    badge.style.color = "var(--accent-orange-light)";
-    badge.style.borderColor = "rgba(249, 115, 22, 0.4)";
+    badge.textContent = `${disabledCount} Disabled`;
+    badge.style.background = "var(--urgency-high-soft)";
+    badge.style.color = "var(--urgency-high-soft-fg)";
+    badge.style.borderColor = "var(--tint-orange-border)";
   }
 }
 
@@ -2468,9 +2627,9 @@ export function initMap() {
   clearMapEngineUnavailableBanner();
 
   const map = L.map("map-container", {
-    center: [33.8361, -81.1637],
-    zoom: 8,
-    minZoom: 4,
+    center: DEFAULT_US_VIEW.center,
+    zoom: DEFAULT_US_VIEW.zoom,
+    minZoom: 2,
     maxZoom: 19,
     maxBounds: [
       [-85, -Infinity],
@@ -2486,7 +2645,7 @@ export function initMap() {
 
   const LocateControl = L.Control.extend({
     options: { position: "topright" },
-    onAdd: function () {
+    onAdd: () => {
       const container = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-locate");
       const btn = L.DomUtil.create("a", "leaflet-control-locate-btn", container);
       btn.href = "#";
@@ -2504,9 +2663,53 @@ export function initMap() {
   });
   new LocateControl().addTo(map);
 
+  const RegionFrameControl = L.Control.extend({
+    options: { position: "topright" },
+    onAdd: () => {
+      const container = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-region-frame");
+      const btn = L.DomUtil.create("a", "leaflet-control-region-frame-btn", container);
+      btn.href = "#";
+      btn.title = "Frame US Region";
+      btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/><circle cx="12" cy="12" r="3"/></svg>`;
+      btn.setAttribute("role", "button");
+      btn.setAttribute("aria-label", "Frame US Region");
+      btn.setAttribute("aria-haspopup", "menu");
+      btn.setAttribute("aria-expanded", "false");
+
+      const pop = L.DomUtil.create("div", "region-frame-control-popover", container);
+      pop.id = "region-frame-control-popover";
+      pop.setAttribute("role", "menu");
+      pop.setAttribute("aria-label", "US Region Framing Presets");
+      pop.innerHTML = `
+        <div class="region-frame-popover-header">US Region Framing</div>
+        <div class="region-frame-options-list">
+          ${Object.values(US_REGION_PRESETS)
+            .map(
+              (preset) => `
+            <button type="button" class="region-frame-option" role="menuitem" data-region="${escapeHtml(preset.id)}" data-click-action="frameMapRegion" data-action-arg="${escapeHtml(preset.id)}">
+              <span class="region-frame-option-label">${escapeHtml(preset.label)}</span>
+              <span class="region-frame-option-desc">${escapeHtml(preset.description)}</span>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+
+      L.DomEvent.disableClickPropagation(container);
+      bindDelegatedContainer(pop);
+      L.DomEvent.on(btn, "click", (e) => {
+        L.DomEvent.preventDefault(e);
+        toggleRegionFrameControlMenu(e);
+      });
+      return container;
+    }
+  });
+  new RegionFrameControl().addTo(map);
+
   const BasemapControl = L.Control.extend({
     options: { position: "topright" },
-    onAdd: function () {
+    onAdd: () => {
       const container = L.DomUtil.create("div", "leaflet-bar leaflet-control leaflet-control-basemap");
       const btn = L.DomUtil.create("a", "leaflet-control-basemap-btn", container);
       btn.href = "#";
@@ -2649,13 +2852,13 @@ export function initMap() {
     svgDefs.innerHTML = `
       <defs>
         <pattern id="noaa-hatch-yellow" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="12" stroke=getCssToken("--accent-yellow") stroke-width="1.8" />
+          <line x1="0" y1="0" x2="0" y2="12" stroke="var(--accent-yellow)" stroke-width="1.8" />
         </pattern>
         <pattern id="noaa-hatch-orange" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="12" stroke=getCssToken("--accent-orange") stroke-width="1.8" />
+          <line x1="0" y1="0" x2="0" y2="12" stroke="var(--accent-orange)" stroke-width="1.8" />
         </pattern>
         <pattern id="noaa-hatch-red" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="12" stroke=getCssToken("--accent-red") stroke-width="1.8" />
+          <line x1="0" y1="0" x2="0" y2="12" stroke="var(--accent-red)" stroke-width="1.8" />
         </pattern>
       </defs>
     `;
@@ -2679,6 +2882,14 @@ export function initMap() {
     const flightsPane = map.createPane("flightsPane");
     flightsPane.style.zIndex = "470";
     flightsPane.style.pointerEvents = "none";
+  }
+
+  // Dedicated pane for on-demand telemetry markers (buoys, rivers, tides, thermal hotspots)
+  // Positioned above hazard polygons (400), tornado panes (450/460), and flights (470),
+  // and below default markerPane (600) and facilityPane (650).
+  if (!map.getPane("telemetryMarkerPane")) {
+    const telemetryPane = map.createPane("telemetryMarkerPane");
+    telemetryPane.style.zIndex = "580";
   }
 
   // Dedicated top-level pane for Facility location dots so they remain strictly ABOVE all other dot/polygon layers
@@ -2726,6 +2937,7 @@ export function initMap() {
   map.on("click", (e) => {
     const basemapPopover = document.getElementById("basemap-control-popover");
     if (basemapPopover) basemapPopover.classList.remove("open");
+    closeRegionFrameControlMenu();
     if (state.activeFlyout) {
       hideFlyouts();
     }
@@ -2750,6 +2962,7 @@ export function initMap() {
     }
     const basemapPopover = document.getElementById("basemap-control-popover");
     if (basemapPopover) basemapPopover.classList.remove("open");
+    closeRegionFrameControlMenu();
     if (isMobileViewport() && state.mobileLayerSheetOpen) {
       toggleMobileLayerSheet(false);
     }
@@ -2786,34 +2999,6 @@ export function initMap() {
 }
 
 const boundMapContainers = new WeakSet();
-
-export function bindLayerDockDelegation(container) {
-  if (!container || boundMapContainers.has(container) || typeof container.addEventListener !== "function") return;
-  boundMapContainers.add(container);
-
-  container.addEventListener("change", (e) => {
-    const input = e.target?.closest?.('[data-action="toggle-map-alert-type"]');
-    if (!input || !container.contains(input)) return;
-    toggleMapAlertType(input.dataset.provider, input.dataset.alertType, input.checked);
-  });
-
-  container.addEventListener("click", (e) => {
-    const option = e.target?.closest?.('[data-action="select-basemap"]');
-    if (!option || !container.contains(option)) return;
-    selectBasemap(option.dataset.basemap);
-  });
-}
-
-export function bindBasemapPopoverDelegation(pop) {
-  if (!pop || boundMapContainers.has(pop) || typeof pop.addEventListener !== "function") return;
-  boundMapContainers.add(pop);
-
-  pop.addEventListener("click", (e) => {
-    const option = e.target?.closest?.('[data-action="select-basemap"]');
-    if (!option || !pop.contains(option)) return;
-    selectBasemap(option.dataset.basemap);
-  });
-}
 
 export function bindPopupDelegation(popupEl) {
   if (!popupEl || boundMapContainers.has(popupEl) || typeof popupEl.addEventListener !== "function") return;

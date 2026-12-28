@@ -44,7 +44,7 @@ export function pointInGeometry(latOrCoords, lonOrGeom, geometryOrBbox, maybeBbo
     bbox = maybeBbox;
   }
 
-  if (!geometry || !geometry.type) return false;
+  if (!geometry?.type) return false;
   if (bbox) {
     const minLat = bbox.minLat !== undefined ? bbox.minLat : bbox[1];
     const maxLat = bbox.maxLat !== undefined ? bbox.maxLat : bbox[3];
@@ -149,7 +149,7 @@ export function expandBoundingBox(bbox, bufferMiles = 0) {
  * Checks if a point (lat, lon) is inside or within bufferMiles of a GeoJSON geometry.
  */
 export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = null) {
-  if (!geometry || !geometry.type) return false;
+  if (!geometry?.type) return false;
 
   const type = geometry.type;
   const safeBuffer = bufferMiles > 0 ? Number(bufferMiles) : 0;
@@ -180,7 +180,7 @@ export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = nu
         if (bufferedMinLat > -90 && bufferedMaxLat < 90) {
           const absMin = bufferedMinLat < 0 ? -bufferedMinLat : bufferedMinLat;
           const absMax = bufferedMaxLat < 0 ? -bufferedMaxLat : bufferedMaxLat;
-          const maxAbsLat = absMin > absMax ? absMin : absMax;
+          const maxAbsLat = Math.max(absMin, absMax);
           const cosLat = Math.max(Math.cos((maxAbsLat * Math.PI) / 180), MIN_COS_LAT);
           const lonPad = latPad / cosLat;
           const rawMinLon = minLon - lonPad;
@@ -210,6 +210,17 @@ export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = nu
 
   const polygons = type === "Polygon" ? [coordinates] : type === "MultiPolygon" ? coordinates : [];
   const latBuffer = safeBuffer / MILES_PER_DEGREE_LAT;
+  const minQueryLat = lat - latBuffer;
+  const maxQueryLat = lat + latBuffer;
+  const clampedMinQueryLat = Math.max(-90, minQueryLat);
+  const clampedMaxQueryLat = Math.min(90, maxQueryLat);
+  const maxQueryAbsLat = Math.max(Math.abs(clampedMinQueryLat), Math.abs(clampedMaxQueryLat));
+  const rawQueryCosLat = Math.cos((maxQueryAbsLat * Math.PI) / 180);
+  const queryTouchesPole = clampedMinQueryLat <= -90 || clampedMaxQueryLat >= 90 || rawQueryCosLat <= MIN_COS_LAT;
+  const queryLonBuffer = queryTouchesPole ? 360 : latBuffer / rawQueryCosLat;
+  const minQueryLon = lon - queryLonBuffer;
+  const maxQueryLon = lon + queryLonBuffer;
+  const skipQueryLonFilter = queryTouchesPole || minQueryLon < -180 || maxQueryLon > 180;
 
   for (const poly of polygons) {
     for (const ring of poly) {
@@ -217,7 +228,12 @@ export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = nu
       for (let i = 0; i < ring.length; i++) {
         const ptLon = ring[i][0];
         const ptLat = ring[i][1];
-        if (haversineDistance(lat, lon, ptLat, ptLon) <= safeBuffer) {
+        if (
+          ptLat >= minQueryLat &&
+          ptLat <= maxQueryLat &&
+          (skipQueryLonFilter || (ptLon >= minQueryLon && ptLon <= maxQueryLon)) &&
+          haversineDistance(lat, lon, ptLat, ptLon) <= safeBuffer
+        ) {
           return true;
         }
         if (i > 0) {

@@ -6,7 +6,7 @@ import { apiRequest } from "../core/api.js";
 import { escapeHtml, getFacilityCoords, getDegradedFeedSummary } from "../core/utils.js";
 import { loadFacilitiesModule } from "../core/lazy.js";
 import { logDiagnostic } from "../core/diagnostics.js";
-import { isAlertDisabledOnMap, renderSpotlightMask } from "./map.js";
+import { isAlertDisabledOnMap, renderSpotlightMask, getMapFitPadding } from "./map.js";
 import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
 import { renderHazardPolygons, handleMapPointClick } from "./polygons.js";
 import { searchAddressCandidates, isAbortError } from "../core/geocoder.js";
@@ -21,7 +21,7 @@ export async function loadFacilitiesOnMap(shouldFit = false, options = {}) {
         ? apiRequest("/api/groups", { logErrors: false }).catch(() => null)
         : Promise.resolve(null)
     ]);
-    if (options && options.beforeRender) {
+    if (options?.beforeRender) {
       await Promise.resolve(options.beforeRender).catch(() => {});
     }
     if (Array.isArray(grps)) {
@@ -52,7 +52,7 @@ export async function loadFacilitiesOnMap(shouldFit = false, options = {}) {
         .filter(Boolean)
         .map((c) => [c.lat, c.lon]);
       if (validPoints.length > 0) {
-        state.mapInstance.fitBounds(validPoints, { padding: [40, 40], maxZoom: 12 });
+        state.mapInstance.fitBounds(validPoints, { ...getMapFitPadding(40), maxZoom: 12 });
         logDiagnostic("info", "MAP", `Zoomed map viewport to fit ${validPoints.length} facility pins`);
       }
     }
@@ -249,7 +249,7 @@ export function buildClusterPopupHtml(cluster, sortedClusterItems) {
             (threats.length > 3
               ? `<div style="font-size: var(--font-size-xs); color: var(--text-muted);">+${threats.length - 3} more alert(s)</div>`
               : "")
-          : `<div style="font-size: var(--font-size-xs); color: var(--text-muted);">${locStr ? escapeHtml(locStr) + " • " : ""}${clearLabel}</div>`;
+          : `<div style="font-size: var(--font-size-xs); color: var(--text-muted);">${locStr ? `${escapeHtml(locStr)} • ` : ""}${clearLabel}</div>`;
       return `
       <div style="padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
         <div style="display: flex; align-items: center; gap: 6px;">
@@ -440,7 +440,7 @@ export function renderFacilityMarkers() {
             }
             if (existing.pulseClass !== spec.pulseClass) {
               const el = typeof marker.getElement === "function" ? marker.getElement() : marker._path;
-              if (el && el.classList) {
+              if (el?.classList) {
                 if (existing.pulseClass) el.classList.remove(existing.pulseClass);
                 if (spec.pulseClass) el.classList.add(spec.pulseClass);
               }
@@ -582,7 +582,7 @@ export function setFacilityDotRadius(val) {
   localStorage.setItem("facility_dot_radius", String(r));
 
   const badge = document.getElementById("dot-size-val-badge");
-  if (badge) badge.innerText = `${r} px`;
+  if (badge) badge.textContent = `${r} px`;
   const slider = document.getElementById("facility-dot-slider");
   if (slider) slider.value = String(r);
 
@@ -679,11 +679,20 @@ export function formatAddressCandidateDisplay(cand) {
   if (!cand) return "";
   const street = String(cand.street || "").trim();
   const city = String(cand.city || "").trim();
+  const county = String(cand.county || "").trim();
   const st = String(cand.state || "").trim();
   const zip = String(cand.zip || "")
     .trim()
     .slice(0, 5);
   const stateZip = [st, zip].filter(Boolean).join(" ");
+  if (!street && !city) {
+    if (county) {
+      return [county, stateZip].filter(Boolean).join(", ");
+    }
+    if (!zip && cand.primaryDisplay) {
+      return String(cand.primaryDisplay).trim();
+    }
+  }
   const joined = [street, city, stateZip].filter(Boolean).join(", ");
   return joined || String(cand.primaryDisplay || "").trim();
 }
@@ -889,6 +898,8 @@ export function buildMergedTopSearchList(facilityItems, addressCandidates) {
       state: cand.state || "",
       zip: cand.zip || "",
       county: cand.county || "",
+      placeType: cand.placeType || "",
+      extent: cand.extent || null,
       lat: Number(cand.lat),
       lon: Number(cand.lon)
     });
@@ -916,7 +927,7 @@ export function expandMapTopSearch() {
   if (input) {
     setTimeout(() => {
       input.focus();
-      if (input.value && input.value.trim()) {
+      if (input.value?.trim()) {
         handleMapTopSearchFocus();
       }
     }, 60);
@@ -934,7 +945,7 @@ export function collapseMapTopSearch() {
   if (wrapper) wrapper.classList.remove("expanded");
   if (viewMap) viewMap.classList.remove("search-expanded");
   if (mapContainer) mapContainer.classList.remove("search-expanded");
-  if (clearBtn && (!input || !input.value) && !searchedAddressMarker) {
+  if (clearBtn && !input?.value && !searchedAddressMarker) {
     clearBtn.style.display = "none";
   }
   if (input) input.blur();
@@ -1004,7 +1015,7 @@ export function handleMapTopSearchInput(rawVal) {
 
   if (clearBtn) {
     const wrapper = document.getElementById("map-top-search-wrapper");
-    const isExpanded = Boolean(wrapper && wrapper.classList.contains("expanded"));
+    const isExpanded = Boolean(wrapper?.classList.contains("expanded"));
     clearBtn.style.display = isExpanded || val.length > 0 || searchedAddressMarker ? "inline-flex" : "none";
   }
 
@@ -1073,7 +1084,7 @@ export function handleMapTopSearchFocus() {
   }
   const input = document.getElementById("map-top-search-input");
   const resultsEl = document.getElementById("map-top-search-results");
-  if (input && input.value.trim() && mapTopSearchItems.length > 0 && resultsEl) {
+  if (input?.value.trim() && mapTopSearchItems.length > 0 && resultsEl) {
     resultsEl.style.display = "block";
   }
 }
@@ -1097,7 +1108,7 @@ export function handleMapTopSearchKeydown(event) {
     updateMapTopSearchActiveHighlight();
   } else if (event.key === "Enter") {
     event.preventDefault();
-    const targetIdx = mapTopSearchSelectedIndex >= 0 ? mapTopSearchSelectedIndex : 0;
+    const targetIdx = Math.max(mapTopSearchSelectedIndex, 0);
     selectMapTopSearchResult(targetIdx);
   } else if (event.key === "Escape") {
     event.preventDefault();
@@ -1127,8 +1138,8 @@ function createSearchedAddressPinIcon() {
     popupAnchor: [0, -36],
     html: `
       <svg class="searched-address-pin-svg" width="30" height="42" viewBox="0 0 30 42" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M15 1.5C7.54416 1.5 1.5 7.54416 1.5 15C1.5 24.75 15 39.75 15 39.75C15 39.75 28.5 24.75 28.5 15C28.5 7.54416 22.4558 1.5 15 1.5Z" fill=getCssToken("--accent-blue") stroke=getCssToken("--text-white") stroke-width="2.2"/>
-        <circle cx="15" cy="15" r="5.5" fill=getCssToken("--text-white")/>
+        <path d="M15 1.5C7.54416 1.5 1.5 7.54416 1.5 15C1.5 24.75 15 39.75 15 39.75C15 39.75 28.5 24.75 28.5 15C28.5 7.54416 22.4558 1.5 15 1.5Z" fill="var(--accent-blue)" stroke="var(--text-white)" stroke-width="2.2"/>
+        <circle cx="15" cy="15" r="5.5" fill="var(--text-white)"/>
       </svg>
     `
   });
@@ -1188,6 +1199,38 @@ export function placeContextMenuPin(latlng) {
   `;
   searchedAddressMarker.bindPopup(popupHtml, { closeButton: true, autoPan: true });
   searchedAddressMarker.openPopup();
+}
+
+export function resolveSearchFallbackZoom(item) {
+  if (!item || typeof item !== "object") return 15;
+  const placeType = String(item.placeType || "")
+    .trim()
+    .toLowerCase();
+  if (placeType === "street") return 15;
+  if (placeType === "city") return 11;
+  if (placeType === "island") return 10;
+  if (placeType === "county") return 9;
+  if (placeType === "state") return 6;
+
+  if (String(item.street || "").trim()) return 15;
+  if (String(item.city || "").trim()) return 11;
+  if (String(item.county || "").trim()) return 9;
+  if (String(item.state || "").trim()) return 6;
+  return 15;
+}
+
+function isUsableSearchExtent(extent) {
+  if (!extent || typeof extent !== "object") return false;
+  const { south, west, north, east } = extent;
+  if (!Number.isFinite(south) || !Number.isFinite(west) || !Number.isFinite(north) || !Number.isFinite(east)) {
+    return false;
+  }
+  if (south < -90 || north > 90 || west < -180 || east > 180 || south > north || west > east) {
+    return false;
+  }
+  if (south === north && west === east) return false;
+  if (east - west > 180) return false;
+  return true;
 }
 
 export function selectMapTopSearchResult(idx) {
@@ -1255,8 +1298,18 @@ export function selectMapTopSearchResult(idx) {
     `;
     searchedAddressMarker.bindPopup(popupHtml, { closeButton: true, autoPan: false });
 
-    // Zoom to level 15 centered on the searched address
-    state.mapInstance.setView([lat, lon], 15, { animate: true });
+    // Fit geographic extent when available; otherwise fall back to granularity-based zoom
+    if (isUsableSearchExtent(item.extent) && typeof state.mapInstance.fitBounds === "function") {
+      state.mapInstance.fitBounds(
+        [
+          [item.extent.south, item.extent.west],
+          [item.extent.north, item.extent.east]
+        ],
+        { ...getMapFitPadding(40), maxZoom: 15, animate: true }
+      );
+    } else {
+      state.mapInstance.setView([lat, lon], resolveSearchFallbackZoom(item), { animate: true });
+    }
     searchedAddressMarker.openPopup();
   }
 }
@@ -1275,7 +1328,7 @@ export function clearMapTopSearch() {
   const resultsEl = document.getElementById("map-top-search-results");
   const clearBtn = document.getElementById("map-top-search-clear");
   const spinner = document.getElementById("map-top-search-spinner");
-  const wasEmpty = !input || !input.value.trim();
+  const wasEmpty = !input?.value.trim();
   const hadPin = Boolean(searchedAddressMarker);
 
   if (input) input.value = "";
@@ -1292,6 +1345,6 @@ export function clearMapTopSearch() {
     collapseMapTopSearch();
   } else if (clearBtn) {
     const wrapper = document.getElementById("map-top-search-wrapper");
-    clearBtn.style.display = wrapper && wrapper.classList.contains("expanded") ? "inline-flex" : "none";
+    clearBtn.style.display = wrapper?.classList.contains("expanded") ? "inline-flex" : "none";
   }
 }

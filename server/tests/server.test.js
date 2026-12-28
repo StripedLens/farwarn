@@ -86,10 +86,8 @@ import {
   sanitizeHttpUrl,
   stripIpv6Brackets,
   validateAwsRegion,
-  validateOutboundHost,
   validateOutboundHostPinned,
   validateOutboundHostSyntax,
-  validateOutboundUrl,
   validateOutboundUrlPinned,
   validateOutboundUrlSyntax
 } from "../src/security/outbound.js";
@@ -183,9 +181,13 @@ import {
 import worker, {
   _resetPastTornadoesCache,
   COUNTY_NAME_CACHE_MAX_ENTRIES,
+  corsHeaders,
+  finalizeResponseHeaders,
   getBoundedCacheEntry,
+  isHttpsRequest,
   MAX_GEOCODE_BATCH_SIZE,
   MAX_ZONE_RESOLVE_BATCH_SIZE,
+  scopeAlertsPayloadForUser,
   setBoundedCacheEntry,
   ZONE_CACHE_MAX_ENTRIES,
   ZONE_CACHE_TTL_MS
@@ -194,13 +196,14 @@ import { probeFeedEndpoint, testDispatcherGateway } from "../src/settings-tests.
 import { createSingleFlightScheduler, DEFAULT_CRON_INTERVAL_MS, resolveCronIntervalMs } from "../src/standalone.js";
 import { KvStorageAdapter } from "../src/storage/kv.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
-import { SqliteStorageAdapter } from "../src/storage/sqlite.js";
+import { computePrefixUpperBound, getSqliteStorageAdapter, SqliteStorageAdapter } from "../src/storage/sqlite.js";
 import {
   computeToggledSilencedGroups,
   createDefaultUserPrefs,
   deleteUserRecord,
   ensureWorkspaceIntegrity,
   filterAlertsForUser,
+  filterTropicalStormsForVisibleFacilities,
   getUsersRegistry,
   getVisibleFacilitiesForUser,
   isGroupEffectivelySilenced,
@@ -740,6 +743,297 @@ test("Spatial: pointNearGeometry handles segments crossing +-180 antimeridian", 
   // Point on the opposite side of the globe must not match
   assert.equal(pointNearGeometry(53.03, 0.0, crossingPoly, 3.0), false);
   assert.equal(pointNearGeometry(53.03, 0.0, crossingPoly, 3.0, crossingBbox), false);
+});
+
+test("Spatial: pointNearGeometry vertex pre-filter maintains 0 mismatches vs unoptimized reference across random points, holes, poles, and antimeridian", () => {
+  // Unoptimized reference matching the pre-optimization pointNearGeometry vertex loop
+  const MILES_PER_DEG_LAT = 68.7;
+  const MIN_COS = 0.01;
+  function unoptimizedPointNearGeometry(lat, lon, geometry, bufferMiles = 0) {
+    if (!geometry || !geometry.type) return false;
+    const safeBuffer = bufferMiles > 0 ? Number(bufferMiles) : 0;
+    if (pointInGeometry(lat, lon, geometry)) return true;
+    if (safeBuffer <= 0) return false;
+    const { type, coordinates, geometries } = geometry;
+    if (type === "GeometryCollection") {
+      if (!Array.isArray(geometries)) return false;
+      return geometries.some((g) => unoptimizedPointNearGeometry(lat, lon, g, safeBuffer));
+    }
+    if (type === "Point" && Array.isArray(coordinates)) {
+      return haversineDistance(lat, lon, coordinates[1], coordinates[0]) <= safeBuffer;
+    }
+    const polygons = type === "Polygon" ? [coordinates] : type === "MultiPolygon" ? coordinates : [];
+    const latBuffer = safeBuffer / MILES_PER_DEG_LAT;
+    for (const poly of polygons) {
+      for (const ring of poly) {
+        if (!Array.isArray(ring)) continue;
+        for (let i = 0; i < ring.length; i++) {
+          const ptLon = ring[i][0];
+          const ptLat = ring[i][1];
+          if (haversineDistance(lat, lon, ptLat, ptLon) <= safeBuffer) return true;
+          if (i > 0) {
+            const prevLon = ring[i - 1][0];
+            const prevLat = ring[i - 1][1];
+            const minSegLat = Math.min(prevLat, ptLat) - latBuffer;
+            const maxSegLat = Math.max(prevLat, ptLat) + latBuffer;
+            if (lat < minSegLat || lat > maxSegLat) continue;
+            const clampedMinLat = Math.max(-90, minSegLat);
+            const clampedMaxLat = Math.min(90, maxSegLat);
+            const touchesPole = clampedMinLat <= -90 || clampedMaxLat >= 90;
+            const maxAbsLat = Math.max(Math.abs(clampedMinLat), Math.abs(clampedMaxLat));
+            const cosLat = Math.max(Math.cos((maxAbsLat * Math.PI) / 180), MIN_COS);
+            const lonBuffer = latBuffer / cosLat;
+            const segCrossesAntimeridian = Math.abs(ptLon - prevLon) > 180;
+            const minSegLon = Math.min(prevLon, ptLon) - lonBuffer;
+            const maxSegLon = Math.max(prevLon, ptLon) + lonBuffer;
+            const skipLonFilter = touchesPole || segCrossesAntimeridian || minSegLon < -180 || maxSegLon > 180;
+            if (skipLonFilter || (lon >= minSegLon && lon <= maxSegLon)) {
+              const midLatRad = (((prevLat + ptLat) / 2) * Math.PI) / 180;
+              const segCosLat = Math.max(Math.cos(midLatRad), MIN_COS);
+              let segDLon = ptLon - prevLon;
+              if (segDLon > 180) segDLon -= 360;
+              else if (segDLon < -180) segDLon += 360;
+              let pointDLon = lon - prevLon;
+              if (pointDLon > 180) pointDLon -= 360;
+              else if (pointDLon < -180) pointDLon += 360;
+              const segDLat = ptLat - prevLat;
+              const pointDLat = lat - prevLat;
+              const scaledSegDLon = segDLon * segCosLat;
+              const scaledPointDLon = pointDLon * segCosLat;
+              const l2 = scaledSegDLon * scaledSegDLon + segDLat * segDLat;
+              if (l2 > 0) {
+                let t = (scaledPointDLon * scaledSegDLon + pointDLat * segDLat) / l2;
+                t = Math.max(0, Math.min(1, t));
+                const projLon = prevLon + t * segDLon;
+                const projLat = prevLat + t * segDLat;
+                if (haversineDistance(lat, lon, projLat, projLon) <= safeBuffer) return true;
+              }
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  // Deterministic PRNG (Mulberry32)
+  let seed = 0x51a71a1;
+  const rand = () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // 1. Complex 500-vertex concave polygon around South Carolina
+  const complexRing = [];
+  for (let i = 0; i < 500; i++) {
+    const theta = (2 * Math.PI * i) / 500;
+    const r = 0.45 + 0.15 * Math.sin(7 * theta) + 0.08 * Math.cos(13 * theta);
+    complexRing.push([-81.0 + r * Math.cos(theta), 34.0 + r * Math.sin(theta)]);
+  }
+  complexRing.push(complexRing[0]);
+  const complexPoly = { type: "Polygon", coordinates: [complexRing] };
+
+  // 2. Polygon with an interior hole
+  const holedPoly = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-83.0, 33.0],
+        [-80.0, 33.0],
+        [-80.0, 36.0],
+        [-83.0, 36.0],
+        [-83.0, 33.0]
+      ],
+      [
+        [-82.0, 34.0],
+        [-81.0, 34.0],
+        [-81.0, 35.0],
+        [-82.0, 35.0],
+        [-82.0, 34.0]
+      ]
+    ]
+  };
+
+  // 3. Near-polar polygon (|lat| > 89.4 where cos(lat) <= MIN_COS_LAT)
+  const polarPoly = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-45.0, 89.2],
+        [45.0, 89.2],
+        [45.0, 89.7],
+        [-45.0, 89.7],
+        [-45.0, 89.2]
+      ]
+    ]
+  };
+
+  // 4. Antimeridian-crossing polygon
+  const antimeridianPoly = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [179.6, 51.5],
+        [-179.6, 51.5],
+        [-179.6, 52.5],
+        [179.6, 52.5],
+        [179.6, 51.5]
+      ]
+    ]
+  };
+
+  const cases = [
+    {
+      name: "500-vertex concave polygon",
+      geom: complexPoly,
+      buffers: [0, 2, 5, 15],
+      points: Array.from({ length: 120 }, () => [33.2 + rand() * 1.6, -81.9 + rand() * 1.8])
+    },
+    {
+      name: "polygon with hole",
+      geom: holedPoly,
+      buffers: [0, 5, 20],
+      points: [
+        [34.5, -81.5], // Deep inside hole
+        [34.03, -81.5], // Inside hole, ~2 mi from hole edge
+        [34.5, -82.5], // Inside outer ring, outside hole
+        [32.95, -81.5], // Outside outer ring, ~3.4 mi south
+        ...Array.from({ length: 80 }, () => [32.5 + rand() * 4.0, -83.5 + rand() * 4.0])
+      ]
+    },
+    {
+      name: "near-polar polygon",
+      geom: polarPoly,
+      buffers: [0, 5, 25],
+      points: [
+        [89.5, 53.0], // ~4.8 mi east of 45E at 89.5N (tests cos(lat) < MIN_COS_LAT fallback)
+        [89.5, -53.0], // ~4.8 mi west of -45W at 89.5N
+        [89.85, 120.0], // Across the pole
+        [88.8, 0.0], // Outside south
+        ...Array.from({ length: 60 }, () => [88.7 + rand() * 1.25, -180 + rand() * 360])
+      ]
+    },
+    {
+      name: "antimeridian polygon",
+      geom: antimeridianPoly,
+      buffers: [0, 5, 25],
+      points: [
+        [52.0, 179.55],
+        [52.0, -179.55],
+        [52.55, 179.99],
+        [52.55, -179.99],
+        [52.0, 0.0],
+        ...Array.from({ length: 60 }, () => [
+          51.0 + rand() * 2.0,
+          rand() < 0.5 ? 178.5 + rand() * 1.5 : -180.0 + rand() * 1.5
+        ])
+      ]
+    }
+  ];
+
+  let totalChecked = 0;
+  for (const c of cases) {
+    const bbox = getGeometryBoundingBox(c.geom);
+    for (const buf of c.buffers) {
+      for (const [lat, lon] of c.points) {
+        const expected = unoptimizedPointNearGeometry(lat, lon, c.geom, buf);
+        const actualNoBbox = pointNearGeometry(lat, lon, c.geom, buf);
+        const actualWithBbox = pointNearGeometry(lat, lon, c.geom, buf, bbox);
+        assert.equal(
+          actualNoBbox,
+          expected,
+          `Parity mismatch (${c.name}, no bbox) at (${lat}, ${lon}) buf=${buf}: expected ${expected}, got ${actualNoBbox}`
+        );
+        assert.equal(
+          actualWithBbox,
+          expected,
+          `Parity mismatch (${c.name}, with bbox) at (${lat}, ${lon}) buf=${buf}: expected ${expected}, got ${actualWithBbox}`
+        );
+        totalChecked++;
+      }
+    }
+  }
+  assert.ok(totalChecked >= 800, `Expected >=800 parity checks, ran ${totalChecked}`);
+});
+
+test("NWS: fetchNwsActiveAlerts executes pointInGeometry at most once per facility for buffered polygons", async () => {
+  // L-shaped concave polygon: AABB is lat [34.0, 35.0], lon [-82.0, -81.0]
+  // The upper-right notch (lat [34.5, 35.0], lon [-81.5, -81.0]) is inside the AABB but outside the polygon.
+  const lShapeCoords = [
+    [
+      [-82.0, 34.0],
+      [-81.0, 34.0],
+      [-81.0, 34.5],
+      [-81.5, 34.5],
+      [-81.5, 35.0],
+      [-82.0, 35.0],
+      [-82.0, 34.0]
+    ]
+  ];
+
+  let coordsAccessCount = 0;
+  const instrumentedPolygon = {
+    type: "Polygon",
+    get coordinates() {
+      coordsAccessCount++;
+      return lShapeCoords;
+    }
+  };
+
+  const facilities = [
+    { id: "F_INSIDE", name: "Inside", state: "SC", lat: 34.25, lon: -81.75 }, // Inside polygon (1 access)
+    { id: "F_BUFFER", name: "Buffered", state: "SC", lat: 34.53, lon: -81.25 }, // ~2.1 mi north of notch edge (in AABB, outside polygon, inside 5 mi buffer: 1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+    { id: "F_OUTSIDE_IN_AABB", name: "OutsideInAABB", state: "SC", lat: 34.95, lon: -81.05 } // Inside AABB, outside polygon and >5 mi from edges (1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+  ];
+
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        type: "FeatureCollection",
+        features: [
+          {
+            id: "urn:oid:test-nws-single-raycast",
+            type: "Feature",
+            geometry: instrumentedPolygon,
+            properties: {
+              id: "urn:oid:test-nws-single-raycast",
+              event: "Severe Thunderstorm Warning",
+              severity: "Severe",
+              status: "Actual",
+              messageType: "Alert",
+              headline: "Severe Thunderstorm Warning",
+              description: "Test buffered polygon matching",
+              sent: new Date().toISOString(),
+              expires: new Date(Date.now() + 3600_000).toISOString(),
+              geocode: { UGC: ["SCC079"] }
+            }
+          }
+        ]
+      })
+    });
+
+    const result = await fetchNwsActiveAlerts({}, { nws: { bufferMiles: 5.0 } }, facilities);
+    assert.equal(result.matchedAlerts.length, 1);
+    const matchedIds = [...result.matchedAlerts[0].affectedFacilityIds].sort();
+    assert.deepEqual(matchedIds, ["F_BUFFER", "F_INSIDE"]);
+
+    // Access budget:
+    // 2 (getGeometryBoundingBox: truthiness check + traverse) + 1 (F_INSIDE) + 2 (F_BUFFER) + 2 (F_OUTSIDE_IN_AABB) = 7
+    // Before removing duplicate pointInGeometry, F_BUFFER and F_OUTSIDE_IN_AABB each had 3 accesses (total = 9).
+    assert.equal(
+      coordsAccessCount,
+      7,
+      `Expected 7 coordinates accesses (2 bbox + 1 interior + 2 per outside-in-AABB facility), got ${coordsAccessCount}`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 // ==========================================
@@ -2376,7 +2670,7 @@ test("Email Dispatch: Pluggable REST transports (Resend, SendGrid, Postmark)", a
       text: "Hello from Resend"
     });
     assert.equal(dispatched[0].url, "https://api.resend.com/emails");
-    assert.equal(dispatched[0].options.headers["Authorization"], "Bearer re_test_key_123");
+    assert.equal(dispatched[0].options.headers.Authorization, "Bearer re_test_key_123");
 
     // 2. SendGrid
     await sendSendGridEmail({
@@ -2387,7 +2681,7 @@ test("Email Dispatch: Pluggable REST transports (Resend, SendGrid, Postmark)", a
       text: "Hello from SendGrid"
     });
     assert.equal(dispatched[1].url, "https://api.sendgrid.com/v3/mail/send");
-    assert.equal(dispatched[1].options.headers["Authorization"], "Bearer SG.test_key_456");
+    assert.equal(dispatched[1].options.headers.Authorization, "Bearer SG.test_key_456");
 
     // 3. Postmark
     await sendPostmarkEmail({
@@ -2430,7 +2724,7 @@ test("Email Dispatch: Amazon SES v2 includes sessionToken in SigV4 canonical hea
 
     assert.ok(sentHeaders);
     assert.equal(sentHeaders["X-Amz-Security-Token"], "IQoJb3JpZ2luX2VjEEXAMPLE_SESSION_TOKEN");
-    assert.ok(sentHeaders["Authorization"].includes("SignedHeaders=content-type;host;x-amz-date;x-amz-security-token"));
+    assert.ok(sentHeaders.Authorization.includes("SignedHeaders=content-type;host;x-amz-date;x-amz-security-token"));
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -3337,6 +3631,18 @@ test("Facility Updating: merging partial payload preserves coordinates and updat
 
 test("Facility Storage: POST /api/facilities preserves all 16 fields and strips contact info", async () => {
   const mem = new MemoryStorageAdapter();
+  await mem.put(
+    "GROUPS",
+    JSON.stringify([
+      {
+        id: "Region 02 - Central Operations",
+        name: "Region 02 - Central Operations",
+        ownerUid: "system_admin",
+        parentId: "root:system_admin",
+        isUserRoot: false
+      }
+    ])
+  );
   const env = {
     ADMIN_API_KEY: "admin-secret",
     HAZARD_STORAGE: mem
@@ -3344,19 +3650,19 @@ test("Facility Storage: POST /api/facilities preserves all 16 fields and strips 
 
   const incomingFacility = {
     id: "FAC-999",
-    name: "Cheraw Operations Hub",
-    groupId: "02.03.02 - Miller / Mabin",
-    address: "2965 West Market St Ext",
-    city: "Cheraw",
+    name: "Central Operations Hub",
+    groupId: "Region 02 - Central Operations",
+    address: "200 Example Commerce Blvd",
+    city: "Midtown",
     state: "SC",
-    zip: "29520",
-    county: "Chesterfield County",
-    lat: 34.6948,
-    lon: -79.9142,
+    zip: "29001",
+    county: "Central County",
+    lat: 34.0,
+    lon: -81.0,
     wfo: "CAE",
-    countyFips: "SCC025",
-    zoneUgc: "SCZ016",
-    fireZone: "SCZ016",
+    countyFips: "SCC079",
+    zoneUgc: "SCZ028",
+    fireZone: "SCZ028",
     radarStation: "KCAE",
     importedAt: "2026-10-08T16:00:00.000Z",
     contactName: "John Doe",
@@ -3381,11 +3687,19 @@ test("Facility Storage: POST /api/facilities preserves all 16 fields and strips 
   const fac = stored[0];
 
   assert.equal(fac.id, "FAC-999");
-  assert.equal(fac.name, "Cheraw Operations Hub");
+  assert.equal(fac.name, "Central Operations Hub");
+  assert.equal(fac.groupId, "Region 02 - Central Operations");
+  assert.equal(fac.address, "200 Example Commerce Blvd");
+  assert.equal(fac.city, "Midtown");
+  assert.equal(fac.state, "SC");
+  assert.equal(fac.zip, "29001");
+  assert.equal(fac.county, "Central");
+  assert.equal(fac.lat, 34.0);
+  assert.equal(fac.lon, -81.0);
   assert.equal(fac.wfo, "CAE");
-  assert.equal(fac.countyFips, "SCC025");
-  assert.equal(fac.zoneUgc, "SCZ016");
-  assert.equal(fac.fireZone, "SCZ016");
+  assert.equal(fac.countyFips, "SCC079");
+  assert.equal(fac.zoneUgc, "SCZ028");
+  assert.equal(fac.fireZone, "SCZ028");
   assert.equal(fac.radarStation, "KCAE");
   assert.equal(fac.importedAt, "2026-10-08T16:00:00.000Z");
   assert.equal(fac.contactName, undefined);
@@ -5920,6 +6234,203 @@ test("Time Helpers: getLocalClockParts extracts local clock parts and falls back
     minutes: 12 * 60 + 35,
     dateStr: "2026-10-10"
   });
+});
+
+test("Time Helpers: cached formatters preserve standard time, DST boundaries, and invalid timezone UTC fallbacks", () => {
+  const quietCfg = {
+    timeZone: "America/New_York",
+    quietHours: { enabled: true, startTime: "22:00", endTime: "07:00" }
+  };
+
+  const verifyAll = () => {
+    // Winter standard time (EST = UTC-5)
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-01-15T18:00:00Z", expires: "2026-01-15T20:00:00Z" },
+        "America/New_York"
+      ),
+      "1/15 1P-3P EST"
+    );
+    assert.deepEqual(getLocalClockParts(new Date("2026-01-15T18:00:00Z"), "America/New_York"), {
+      hour: 13,
+      minute: 0,
+      minutes: 13 * 60,
+      dateStr: "2026-01-15"
+    });
+    assert.equal(isInQuietHours(new Date("2026-01-15T18:00:00Z"), quietCfg), false);
+
+    // Spring-forward DST boundary (2026-03-08: 02:00 EST -> 03:00 EDT)
+    assert.deepEqual(getLocalClockParts(new Date("2026-03-08T06:30:00Z"), "America/New_York"), {
+      hour: 1,
+      minute: 30,
+      minutes: 90,
+      dateStr: "2026-03-08"
+    });
+    assert.deepEqual(getLocalClockParts(new Date("2026-03-08T07:30:00Z"), "America/New_York"), {
+      hour: 3,
+      minute: 30,
+      minutes: 210,
+      dateStr: "2026-03-08"
+    });
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-03-08T06:30:00Z", expires: "2026-03-08T07:30:00Z" },
+        "America/New_York"
+      ),
+      "3/8 1:30A-3:30A EDT"
+    );
+    assert.equal(isInQuietHours(new Date("2026-03-08T06:30:00Z"), quietCfg), true);
+    assert.equal(isInQuietHours(new Date("2026-03-08T11:30:00Z"), quietCfg), false);
+
+    // Fall-back DST boundary (2026-11-01: 02:00 EDT -> 01:00 EST)
+    assert.deepEqual(getLocalClockParts(new Date("2026-11-01T05:30:00Z"), "America/New_York"), {
+      hour: 1,
+      minute: 30,
+      minutes: 90,
+      dateStr: "2026-11-01"
+    });
+    assert.deepEqual(getLocalClockParts(new Date("2026-11-01T06:30:00Z"), "America/New_York"), {
+      hour: 1,
+      minute: 30,
+      minutes: 90,
+      dateStr: "2026-11-01"
+    });
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-11-01T04:00:00Z", expires: "2026-11-01T07:00:00Z" },
+        "America/New_York"
+      ),
+      "11/1 12A-2A EST"
+    );
+
+    // Invalid timezone UTC fallback
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-10-09T18:00:00Z", expires: "2026-10-09T20:30:00Z" },
+        "Invalid/Not_A_Timezone"
+      ),
+      "10/9 6P-8:30P UTC"
+    );
+    assert.equal(
+      isInQuietHours(new Date("2026-10-09T23:00:00Z"), {
+        timeZone: "Invalid/Not_A_Timezone",
+        quietHours: { enabled: true, startTime: "22:00", endTime: "07:00" }
+      }),
+      true
+    );
+  };
+
+  // Run twice to verify identical outputs on cold and warm cache hits
+  verifyAll();
+  verifyAll();
+});
+
+test("Time Helpers: Intl.DateTimeFormat caches reuse valid formatters, skip invalid zones, and enforce bounded eviction", () => {
+  const OriginalDateTimeFormat = Intl.DateTimeFormat;
+  const counts = { partInfo: 0, localClock: 0 };
+  const sampleAlert = { effective: "2026-10-09T18:00:00Z", expires: "2026-10-09T20:00:00Z" };
+  const sampleDate = new Date("2026-10-09T19:00:00Z");
+
+  function SpyDateTimeFormat(locales, options) {
+    if (options && options.timeZoneName === "short") {
+      counts.partInfo += 1;
+    } else if (options && options.hour12 === false) {
+      counts.localClock += 1;
+    }
+    return new OriginalDateTimeFormat(locales, options);
+  }
+  SpyDateTimeFormat.prototype = OriginalDateTimeFormat.prototype;
+  SpyDateTimeFormat.supportedLocalesOf = OriginalDateTimeFormat.supportedLocalesOf;
+
+  Intl.DateTimeFormat = SpyDateTimeFormat;
+  try {
+    // 1. Repeated calls for the same valid timezone construct only one formatter per cache
+    const validZone = "Pacific/Auckland";
+    for (let i = 0; i < 5; i++) {
+      formatAbbreviatedTimeWindow(sampleAlert, validZone);
+      getLocalClockParts(sampleDate, validZone);
+      isInQuietHours(sampleDate, {
+        timeZone: validZone,
+        quietHours: { enabled: true, startTime: "22:00", endTime: "07:00" }
+      });
+    }
+    assert.equal(counts.partInfo, 1, "Expected partInfo formatter to be constructed once and reused");
+    assert.equal(counts.localClock, 1, "Expected localClock formatter to be constructed once and reused");
+
+    // 2. Invalid timezones never cache and never evict valid cached entries
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    for (let i = 0; i < 80; i++) {
+      const badTz = `Invalid/Cache_Guard_${i}`;
+      assert.equal(formatAbbreviatedTimeWindow(sampleAlert, badTz), "10/9 6P-8P UTC");
+      assert.equal(getLocalClockParts(sampleDate, badTz).hour, 19);
+    }
+    assert.equal(counts.partInfo, 160, "Expected invalid timezones to never be cached in partInfo cache");
+    assert.equal(counts.localClock, 80, "Expected invalid timezones to never be cached in localClock cache");
+
+    // Repeated invalid timezone still attempts construction (not cached)
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    assert.equal(formatAbbreviatedTimeWindow(sampleAlert, "Invalid/Repeated_Zone"), "10/9 6P-8P UTC");
+    assert.equal(formatAbbreviatedTimeWindow(sampleAlert, "Invalid/Repeated_Zone"), "10/9 6P-8P UTC");
+    assert.equal(getLocalClockParts(sampleDate, "Invalid/Repeated_Zone").hour, 19);
+    assert.equal(getLocalClockParts(sampleDate, "Invalid/Repeated_Zone").hour, 19);
+    assert.equal(counts.partInfo, 4);
+    assert.equal(counts.localClock, 2);
+
+    // Previously cached valid timezone must remain cached after 80+ invalid timezone calls
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    formatAbbreviatedTimeWindow(sampleAlert, validZone);
+    getLocalClockParts(sampleDate, validZone);
+    assert.equal(counts.partInfo, 0, "Invalid timezones must not evict valid partInfo cache entries");
+    assert.equal(counts.localClock, 0, "Invalid timezones must not evict valid localClock cache entries");
+
+    // 3. Bounded cache capacity (64) evicts the oldest entry when full
+    const zones = Intl.supportedValuesOf("timeZone")
+      .filter((z) => z !== "America/New_York" && z !== validZone)
+      .slice(0, 65);
+    assert.equal(zones.length, 65);
+
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    for (let i = 0; i < 64; i++) {
+      formatAbbreviatedTimeWindow(sampleAlert, zones[i]);
+      getLocalClockParts(sampleDate, zones[i]);
+    }
+    assert.equal(counts.partInfo, 64);
+    assert.equal(counts.localClock, 64);
+
+    // Oldest (zones[0]) and newest (zones[63]) are both cached at capacity 64
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    formatAbbreviatedTimeWindow(sampleAlert, zones[0]);
+    formatAbbreviatedTimeWindow(sampleAlert, zones[63]);
+    getLocalClockParts(sampleDate, zones[0]);
+    getLocalClockParts(sampleDate, zones[63]);
+    assert.equal(counts.partInfo, 0);
+    assert.equal(counts.localClock, 0);
+
+    // Inserting 65th zone evicts oldest (zones[0]) while keeping zones[1]
+    formatAbbreviatedTimeWindow(sampleAlert, zones[64]);
+    getLocalClockParts(sampleDate, zones[64]);
+    assert.equal(counts.partInfo, 1);
+    assert.equal(counts.localClock, 1);
+
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    formatAbbreviatedTimeWindow(sampleAlert, zones[1]);
+    getLocalClockParts(sampleDate, zones[1]);
+    assert.equal(counts.partInfo, 0, "Expected zones[1] to remain cached after evicting oldest entry");
+    assert.equal(counts.localClock, 0, "Expected zones[1] to remain cached after evicting oldest entry");
+
+    formatAbbreviatedTimeWindow(sampleAlert, zones[0]);
+    getLocalClockParts(sampleDate, zones[0]);
+    assert.equal(counts.partInfo, 1, "Expected oldest entry zones[0] to have been evicted from partInfo cache");
+    assert.equal(counts.localClock, 1, "Expected oldest entry zones[0] to have been evicted from localClock cache");
+  } finally {
+    Intl.DateTimeFormat = OriginalDateTimeFormat;
+  }
 });
 
 test("Time Helpers: parseTimeToMinutes handles exact, wrapped, and malformed inputs", () => {
@@ -8839,7 +9350,7 @@ test("UI Routing: GET /pipeline and /pipeline_explorer.html serve interactive pi
   assert.equal(res1.headers.get("content-type"), "text/html; charset=utf-8");
   const text1 = await res1.text();
   assert.ok(text1.includes("Alert Pipeline & Ingestion Explorer"));
-  assert.ok(text1.includes("12 ALERT FEEDS + 4 MAP LAYERS"));
+  assert.ok(text1.includes("11 ALERT FEEDS + 5 MAP LAYERS"));
 
   const req2 = new Request("http://localhost/pipeline_explorer.html", { method: "GET" });
   const res2 = await worker.fetch(req2, {}, {});
@@ -10939,7 +11450,7 @@ test("Mobile Devices & Profile API: persists mobileAlertProfile and registers/un
   assert.equal(delRes.status, 200);
 });
 
-test("Mobile Auth Bridge: GET /auth/mobile serves Google OAuth page with strict security headers and no raw token handoff", async () => {
+test("Mobile Auth Bridge: GET /auth/mobile serves multi-provider OAuth page with strict security headers and no raw token handoff", async () => {
   const storage = new MemoryStorageAdapter();
   const env = {
     HAZARD_STORAGE: storage,
@@ -10956,10 +11467,31 @@ test("Mobile Auth Bridge: GET /auth/mobile serves Google OAuth page with strict 
   const csp = res.headers.get("content-security-policy") || "";
   assert.ok(csp.includes("frame-ancestors 'none'"), "CSP must include frame-ancestors 'none'");
   assert.ok(csp.includes("https://www.gstatic.com"), "CSP must allow Firebase module origin");
+  assert.ok(csp.includes("https://accounts.google.com"), "CSP must allow Google OAuth frame origin");
+  assert.ok(csp.includes("https://login.microsoftonline.com"), "CSP must allow Microsoft OAuth frame origin");
+  assert.ok(csp.includes("https://appleid.apple.com"), "CSP must allow Apple OAuth frame origin");
+  assert.ok(csp.includes("https://github.com"), "CSP must allow GitHub OAuth frame origin");
+  assert.ok(csp.includes("https://www.facebook.com"), "CSP must allow Facebook OAuth frame origin");
   assert.ok(!csp.includes("https://unpkg.com"), "Mobile auth CSP should not include unnecessary unpkg origin");
 
   const html = await res.text();
   assert.ok(html.includes("GoogleAuthProvider"));
+  assert.ok(html.includes("OAuthProvider"));
+  assert.ok(html.includes("GithubAuthProvider"));
+  assert.ok(html.includes("FacebookAuthProvider"));
+  assert.ok(html.includes('"microsoft.com"'));
+  assert.ok(html.includes('"apple.com"'));
+  for (const provider of ["google", "microsoft", "apple", "github", "facebook"]) {
+    assert.ok(html.includes(`data-provider="${provider}"`), `Expected button for ${provider}`);
+  }
+  assert.ok(html.includes("Continue with Google"));
+  assert.ok(html.includes("Continue with Microsoft"));
+  assert.ok(html.includes("Continue with Apple"));
+  assert.ok(html.includes("Continue with GitHub"));
+  assert.ok(html.includes("Continue with Facebook"));
+  assert.ok(html.includes("signInWithPopup"));
+  assert.ok(html.includes("signInWithRedirect"));
+  assert.ok(html.includes("getRedirectResult"));
   assert.ok(html.includes("test_web_key"));
   assert.ok(html.includes("/api/auth/mobile/code"));
   assert.ok(html.includes("/auth/mobile/callback"));
@@ -11708,6 +12240,176 @@ test("SqliteStorageAdapter: initializes cleanly on :memory: database without fai
   }
 });
 
+test("SqliteStorageAdapter: list() uses primary key index range scan, literal special chars, case sensitivity, empty prefix, and 0xFFFF fallback", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  let prepareCalls = 0;
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (...args) => {
+    prepareCalls += 1;
+    return originalPrepare(...args);
+  };
+
+  try {
+    const adapter = new SqliteStorageAdapter(db);
+    const prepareCallsAfterInit = prepareCalls;
+
+    await adapter.put("USER:alice", "1");
+    await adapter.put("USER:bob", "2");
+    await adapter.put("user:charlie", "3");
+    await adapter.put("USER:100%_\\exact", "4");
+    await adapter.put("USER:1000_\\other", "5");
+    await adapter.put("USER:100%X\\other", "6");
+    await adapter.put("USER:expired", "7", { expiration: Math.floor(Date.now() / 1000) - 10 });
+    await adapter.put("INVITE:ops@example.com", "8");
+    await adapter.put("A\uffff1", "9");
+    await adapter.put("B0", "10");
+    await adapter.put("\uffffstart", "11");
+    await adapter.put("\uffff\uffffdeep", "12");
+
+    // Verify EXPLAIN QUERY PLAN uses primary key index range scan rather than MULTI-INDEX OR
+    const upperBound = computePrefixUpperBound("USER:");
+    assert.equal(upperBound, "USER;");
+    const plan = originalPrepare(
+      "EXPLAIN QUERY PLAN SELECT key FROM kv_store WHERE key >= ? AND key < ? AND (expires_at IS NULL OR expires_at > ?)"
+    ).all("USER:", upperBound, Date.now());
+    const planText = plan.map((row) => row.detail).join(" | ");
+    assert.match(planText, /SEARCH kv_store USING INDEX sqlite_autoindex_kv_store_1/);
+    assert.doesNotMatch(planText, /MULTI-INDEX OR/);
+
+    // Case-sensitive matching excludes "user:charlie" and excludes expired keys
+    const userKeys = (await adapter.list({ prefix: "USER:" })).keys.map((k) => k.name);
+    assert.deepEqual(userKeys, [
+      "USER:100%X\\other",
+      "USER:100%_\\exact",
+      "USER:1000_\\other",
+      "USER:alice",
+      "USER:bob"
+    ]);
+
+    // Literal %, _, and \ characters require no escaping
+    const specialKeys = (await adapter.list({ prefix: "USER:100%_\\" })).keys.map((k) => k.name);
+    assert.deepEqual(specialKeys, ["USER:100%_\\exact"]);
+
+    // Empty prefix returns all unexpired keys
+    const allKeys = (await adapter.list()).keys.map((k) => k.name).sort();
+    assert.equal(allKeys.includes("USER:expired"), false);
+    assert.equal(allKeys.includes("user:charlie"), true);
+    assert.equal(allKeys.includes("INVITE:ops@example.com"), true);
+    assert.equal(allKeys.length, 11);
+
+    // 0xFFFF trailing code unit increments preceding code unit
+    assert.equal(computePrefixUpperBound("A\uffff"), "B");
+    const highUnitKeys = (await adapter.list({ prefix: "A\uffff" })).keys.map((k) => k.name);
+    assert.deepEqual(highUnitKeys, ["A\uffff1"]);
+
+    // All-0xFFFF prefix falls back to key >= ?
+    assert.equal(computePrefixUpperBound("\uffff"), null);
+    assert.equal(computePrefixUpperBound("\uffff\uffff"), null);
+    const maxUnitKeys = (await adapter.list({ prefix: "\uffff" })).keys.map((k) => k.name);
+    assert.deepEqual(maxUnitKeys, ["\uffffstart", "\uffff\uffffdeep"]);
+
+    // Steady-state operations must not call db.prepare() again
+    assert.equal(prepareCalls, prepareCallsAfterInit);
+  } finally {
+    db.close();
+  }
+});
+
+test("getSqliteStorageAdapter: caches one SqliteStorageAdapter per db handle across repeated getStorage calls", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  let prepareCalls = 0;
+  let execCalls = 0;
+  const originalPrepare = db.prepare.bind(db);
+  const originalExec = db.exec.bind(db);
+  db.prepare = (...args) => {
+    prepareCalls += 1;
+    return originalPrepare(...args);
+  };
+  db.exec = (...args) => {
+    execCalls += 1;
+    return originalExec(...args);
+  };
+
+  try {
+    const adminHeaders = { "X-Admin-Key": "admin-secret" };
+    const firstRes = await worker.fetch(
+      new Request("https://alerts.local/api/telemetry/stats", { method: "GET", headers: adminHeaders }),
+      { ADMIN_API_KEY: "admin-secret", DB: db }
+    );
+    assert.equal(firstRes.status, 200);
+    const firstData = await firstRes.json();
+    assert.equal(firstData.storageMode, "sqlite");
+
+    const prepareAfterFirst = prepareCalls;
+    const execAfterFirst = execCalls;
+    assert.ok(prepareAfterFirst > 0);
+    assert.equal(execAfterFirst, 1);
+
+    // Subsequent requests with DB or SQLITE_DB reuse the cached adapter without re-running init()
+    const secondRes = await worker.fetch(
+      new Request("https://alerts.local/api/telemetry/stats", { method: "GET", headers: adminHeaders }),
+      { ADMIN_API_KEY: "admin-secret", SQLITE_DB: db }
+    );
+    assert.equal(secondRes.status, 200);
+    const secondData = await secondRes.json();
+    assert.equal(secondData.storageMode, "sqlite");
+
+    const cachedA = getSqliteStorageAdapter(db);
+    const cachedB = getSqliteStorageAdapter(db);
+    assert.equal(cachedA, cachedB);
+    assert.equal(cachedA instanceof SqliteStorageAdapter, true);
+    assert.equal(prepareCalls, prepareAfterFirst);
+    assert.equal(execCalls, execAfterFirst);
+  } finally {
+    db.close();
+  }
+});
+
+test("SqliteStorageAdapter: throttled batch-limited pruneExpiredIfDue() prunes expired TTL rows on put() after interval elapses", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  const countRows = () => db.prepare("SELECT COUNT(*) AS cnt FROM kv_store").get().cnt;
+
+  try {
+    const adapter = new SqliteStorageAdapter(db, { pruneIntervalMs: 1000, pruneBatchSize: 2 });
+    const expiredTs = Math.floor(Date.now() / 1000) - 30;
+
+    await adapter.put("AUTH_FAIL:ip1", "1", { expiration: expiredTs });
+    await adapter.put("MOBILE_AUTH_CODE:c1", "1", { expiration: expiredTs });
+    await adapter.put("DISPATCH_SNAPSHOT:s1", "1", { expiration: expiredTs });
+    await adapter.put("ALERT_RECORD:a1", "1", { expiration: expiredTs });
+    await adapter.put("ALERT_RECORD:a2", "1", { expiration: expiredTs });
+    await adapter.put("USER:active", "keep");
+
+    // Within pruneIntervalMs, no automatic pruning has run yet
+    assert.equal(countRows(), 6);
+    assert.equal(adapter.pruneExpiredIfDue(adapter.lastPruneAt + 500), 0);
+    assert.equal(countRows(), 6);
+
+    // Once interval elapses, direct pruneExpiredIfDue deletes at most pruneBatchSize (2) rows
+    const deletedFirstBatch = adapter.pruneExpiredIfDue(adapter.lastPruneAt + 1000);
+    assert.equal(deletedFirstBatch, 2);
+    assert.equal(countRows(), 4);
+
+    // Subsequent put() after interval elapses triggers another bounded batch prune
+    adapter.lastPruneAt = Date.now() - 2000;
+    await adapter.put("USER:active2", "keep2");
+    assert.equal(countRows(), 3); // 2 expired deleted, 1 active added
+
+    // One more put() after interval elapses removes the final expired row
+    adapter.lastPruneAt = Date.now() - 2000;
+    await adapter.put("USER:active3", "keep3");
+    assert.equal(countRows(), 3); // 1 expired deleted, 1 active added
+    assert.equal(await adapter.get("USER:active"), "keep");
+    assert.equal(await adapter.get("USER:active2"), "keep2");
+    assert.equal(await adapter.get("USER:active3"), "keep3");
+  } finally {
+    db.close();
+  }
+});
+
 test("Admin Invites Performance: GET /api/admin/invites reads KV records concurrently and normalizes roles", async () => {
   const baseStorage = new MemoryStorageAdapter();
   await baseStorage.put(
@@ -11802,7 +12504,6 @@ test("Client Bootstrap Performance: checkAuthAndLoad runs 2 round-trips (6 reque
     id,
     style: {},
     value: "",
-    innerText: "",
     innerHTML: "",
     textContent: "",
     checked: false,
@@ -13514,7 +14215,7 @@ test("Shared API Client (web/src/core/api.js): attaches auth header, parses JSON
     };
     const okData = await apiRequest("/api/groups", { method: "POST", body: { name: "Ops" } });
     assert.equal(okData.ok, true);
-    assert.equal(capturedHeaders["Authorization"], "Bearer test-bearer-token-123");
+    assert.equal(capturedHeaders.Authorization, "Bearer test-bearer-token-123");
     assert.equal(capturedHeaders["Content-Type"], "application/json");
     assert.equal(capturedBody, JSON.stringify({ name: "Ops" }));
 
@@ -13931,7 +14632,7 @@ test("Outbound Security: blocks loopback, unspecified, private, link-local, CGNA
   // DNS resolution guard rejects hostnames resolving to private/loopback IPs (even mixed with public IPs)
   await assert.rejects(
     () =>
-      validateOutboundUrl("https://rebind.example.com/feed", {
+      validateOutboundUrlPinned("https://rebind.example.com/feed", {
         lookup: async () => [
           { address: "93.184.216.34", family: 4 },
           { address: "127.0.0.1", family: 4 }
@@ -13941,20 +14642,11 @@ test("Outbound Security: blocks loopback, unspecified, private, link-local, CGNA
   );
   await assert.rejects(
     () =>
-      validateOutboundHost("internal.example.com", {
+      validateOutboundHostPinned("internal.example.com", {
         lookup: async () => [{ address: "::ffff:10.0.0.1", family: 6 }]
       }),
     /blocked internal or private IP/
   );
-  // DNS resolution allows hostnames resolving strictly to public IPs
-  const okUrl = await validateOutboundUrl("https://alerts.example.com/cap.xml", {
-    lookup: async () => [{ address: "93.184.216.34", family: 4 }]
-  });
-  assert.equal(okUrl, "https://alerts.example.com/cap.xml");
-  const okHost = await validateOutboundHost("smtp.example.com", {
-    lookup: async () => [{ address: "93.184.216.34", family: 4 }]
-  });
-  assert.equal(okHost, "smtp.example.com");
 
   // AWS region validation
   assert.equal(validateAwsRegion("us-east-1"), "us-east-1");
@@ -16250,7 +16942,7 @@ test("ETag & CORS: GET /api/alerts returns ETag, private Cache-Control, 304 Not 
   );
   assert.equal(res1.status, 200);
   const etag1 = res1.headers.get("ETag");
-  assert.ok(etag1 && etag1.startsWith('"') && etag1.endsWith('"'), "200 OK must include quoted ETag");
+  assert.ok(etag1?.startsWith('"') && etag1.endsWith('"'), "200 OK must include quoted ETag");
   assert.equal(res1.headers.get("Cache-Control"), "private, no-cache");
   assert.ok(res1.headers.get("Access-Control-Expose-Headers")?.includes("ETag"));
   const body1 = await res1.json();
@@ -16683,6 +17375,117 @@ test("Feeds: fetchNhcTropical bounds active storm KMZ concurrency to 2 and overl
       results.map((r) => r.id),
       ["nhc:AL012026", "nhc:AL022026", "nhc:AL032026", "nhc:EP012026", "nhc:two:at:al99", "nhc:two:ep:ep91"]
     );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+function buildStoredKmz(filename, kmlContent) {
+  const nameBytes = new TextEncoder().encode(filename);
+  const dataBytes = new TextEncoder().encode(kmlContent);
+  const archive = new Uint8Array(30 + nameBytes.length + dataBytes.length);
+  const view = new DataView(archive.buffer);
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(4, 20, true);
+  view.setUint16(6, 0, true);
+  view.setUint16(8, 0, true);
+  view.setUint32(18, dataBytes.length, true);
+  view.setUint32(22, dataBytes.length, true);
+  view.setUint16(26, nameBytes.length, true);
+  view.setUint16(28, 0, true);
+  archive.set(nameBytes, 30);
+  archive.set(dataBytes, 30 + nameBytes.length);
+  return archive;
+}
+
+test("Feeds: fetchNhcTropical starts basin TWO KMZ fetches in parallel with CurrentStorms.json and skips RSS fallback on valid empty KMZ", async () => {
+  const origFetch = globalThis.fetch;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const emptyKmz = buildStoredKmz(
+    "gtwo.kml",
+    '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document></Document></kml>'
+  );
+
+  let currentStormsResolved = false;
+  let twoStartedBeforeCurrentStormsResolved = false;
+  const requestedUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    requestedUrls.push(u);
+    if (u.includes("CurrentStorms.json")) {
+      await sleep(30);
+      currentStormsResolved = true;
+      return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
+    }
+    if (u.includes("/xgtwo/")) {
+      if (!currentStormsResolved) {
+        twoStartedBeforeCurrentStormsResolved = true;
+      }
+      await sleep(30);
+      return new Response(emptyKmz, { status: 200 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const results = await fetchNhcTropical(
+      { nhc: { trackAtlantic: true, trackEasternPacific: true, trackCentralPacific: true } },
+      []
+    );
+
+    assert.equal(
+      twoStartedBeforeCurrentStormsResolved,
+      true,
+      "Basin /xgtwo/ KMZ fetches must start before CurrentStorms.json resolves"
+    );
+    assert.equal(
+      requestedUrls.filter((u) => u.includes("index-")).length,
+      0,
+      `Expected zero index-*.xml fallback requests on valid empty KMZ, got: ${requestedUrls.join(", ")}`
+    );
+    assert.equal(requestedUrls.length, 4, `Expected 4 total requests (1 storms + 3 KMZ), got ${requestedUrls.length}`);
+    assert.equal(results.length, 0);
+    assert.equal(results.status, "ok");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Feeds: fetchNhcTropical falls back to index-*.xml when HTTP 200 /xgtwo/ response contains non-ZIP bytes", async () => {
+  const origFetch = globalThis.fetch;
+  const rssFallbackUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) {
+      return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
+    }
+    if (u.includes("/xgtwo/")) {
+      return new Response("<html><body>Temporary NOAA error page</body></html>", { status: 200 });
+    }
+    if (u.includes("index-at.xml")) {
+      rssFallbackUrls.push(u);
+      return new Response(
+        `<rss><channel><item><title>Atlantic Tropical Weather Outlook</title><description>Disturbance AL94: Formation chance through 48 hours...medium...40 percent. Formation chance through 7 days...high...70 percent.</description></item></channel></rss>`,
+        { status: 200 }
+      );
+    }
+    return new Response("", { status: 404 });
+  };
+
+  try {
+    const results = await fetchNhcTropical(
+      { nhc: { trackAtlantic: true, trackEasternPacific: false, trackCentralPacific: false } },
+      []
+    );
+
+    assert.equal(rssFallbackUrls.length, 1, "Expected fallback to index-at.xml when KMZ bytes are not a valid ZIP");
+    assert.deepEqual(
+      results.map((r) => r.id),
+      ["nhc:two:at:al94"]
+    );
+    assert.equal(results.status, "ok");
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -19579,7 +20382,7 @@ test("Security: Web SPA renderers reject javascript:/data:/vbscript: links in si
       this.dataset = {};
       this.style = {};
       this._innerHTML = "";
-      this.innerText = "";
+      this.textContent = "";
       this.classList = {
         _s: new Set(),
         add(...c) {
@@ -21150,6 +21953,66 @@ test("Mobile release endpoints: /api/mobile/download is removed and /api/mobile/
   }
 });
 
+test("Mobile release endpoint: /api/mobile/version defaults to StripedLens/farwarn when GITHUB_REPO is unset", async () => {
+  const mem = new MemoryStorageAdapter();
+  const ctx = { waitUntil: () => {} };
+  const origFetch = globalThis.fetch;
+  const fetchCalls = [];
+
+  globalThis.fetch = async (url, init = {}) => {
+    fetchCalls.push({ url: String(url), headers: init?.headers || {} });
+    if (String(url) === "https://api.github.com/repos/StripedLens/farwarn/releases/latest") {
+      return new Response(
+        JSON.stringify({
+          tag_name: "v2.1.5",
+          name: "Release v2.1.5",
+          body: "Default repo release notes",
+          published_at: "2026-10-25T12:00:00Z",
+          assets: [
+            {
+              id: 123456,
+              name: "farwarn-v2.1.5.apk",
+              browser_download_url: "https://github.com/StripedLens/farwarn/releases/download/v2.1.5/farwarn-v2.1.5.apk"
+            }
+          ]
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        }
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  };
+
+  try {
+    const envWithoutGithubRepo = {
+      HAZARD_STORAGE: mem,
+      ADMIN_API_KEY: "test_admin_key_mobile_default"
+    };
+
+    const versionRes = await worker.fetch(
+      new Request("https://alerts.example.org/api/mobile/version"),
+      envWithoutGithubRepo,
+      ctx
+    );
+    assert.equal(versionRes.status, 200);
+    const versionBody = await versionRes.json();
+    assert.equal(versionBody.version, "2.1.5");
+    assert.equal(
+      versionBody.downloadUrl,
+      "https://github.com/StripedLens/farwarn/releases/download/v2.1.5/farwarn-v2.1.5.apk"
+    );
+    assert.equal(versionBody.releaseNotes, "Default repo release notes");
+    assert.equal(versionBody.publishedAt, "2026-10-25T12:00:00Z");
+
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(fetchCalls[0].url, "https://api.github.com/repos/StripedLens/farwarn/releases/latest");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("Hazard catalog plain-language guides cover all 11 feeds, 41 sub-events, thresholds, and soundCatalog", async () => {
   assert.equal(HAZARD_CATALOG.length, 11);
 
@@ -22283,8 +23146,8 @@ test("NHC Feeds: fetchNhcTropical populates canonical alert fields on named cycl
     assert.equal(erin.isDisturbance, false);
     assert.equal(erin.event, "Hurricane Erin");
     assert.equal(erin.severity, "Extreme");
-    assert.ok(erin.headline && erin.headline.includes("Hurricane Erin"), `Unexpected headline: ${erin.headline}`);
-    assert.ok(erin.description && erin.description.includes("105 mph"), `Unexpected description: ${erin.description}`);
+    assert.ok(erin.headline?.includes("Hurricane Erin"), `Unexpected headline: ${erin.headline}`);
+    assert.ok(erin.description?.includes("105 mph"), `Unexpected description: ${erin.description}`);
     assert.deepEqual(erin.affectedFacilityIds, ["fac_miami"]);
     assert.deepEqual(erin.threatenedFacilityIds, ["fac_miami"]);
     // Existing tropicalStorms map fields preserved
@@ -25112,7 +25975,7 @@ test("Isolate Alerts Cache: warm 304 and 200 hits skip HAZARD_TELEMETRY reads, J
   assert.equal(coldRes.status, 200);
   const coldEtag = coldRes.headers.get("ETag");
   const coldBodyText = await coldRes.text();
-  assert.ok(coldEtag && coldEtag.startsWith('"'));
+  assert.ok(coldEtag?.startsWith('"'));
   assert.equal(getCalls.filter((k) => k === "HAZARD_TELEMETRY").length, 1);
 
   // 2. Warm 304 & warm 200 must skip storage.get("HAZARD_TELEMETRY"), JSON.stringify, and crypto.subtle.digest
@@ -27491,4 +28354,1168 @@ test("OpenFEMA: an unknown county gets one separately labelled notice", async ()
     covered.alerts.map((a) => [a.id, a.affectedFacilityIds]),
     [["fema:dec:4898", ["known", "blank"]]]
   );
+});
+
+test("worker.scheduled (single-tenant): prunes stale (>24h) dispatchRecords from HAZARD_DISPATCH_STATE while retaining recent and unexpired records", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        gdelt: { enabled: false }
+      },
+      channels: {
+        telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
+      }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+  );
+  await storage.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      alerts: [],
+      tropicalStorms: [],
+      feedStatus: { feeds: {} },
+      recentResolutions: [],
+      lastUpdated: now - 60 * 1000
+    })
+  );
+  await storage.put(
+    "HAZARD_DISPATCH_STATE",
+    JSON.stringify({
+      feedState: {},
+      dispatchRecords: {
+        "stale-resolved": {
+          firstSentAt: now - 30 * 3600 * 1000,
+          lastSentAt: now - 25 * 3600 * 1000,
+          resolvedAt: now - 25 * 3600 * 1000,
+          status: "resolved",
+          resolutionType: "expired",
+          notifiedFacilityIds: ["FAC-1"]
+        },
+        "stale-expired": {
+          firstSentAt: now - 30 * 3600 * 1000,
+          lastSentAt: now - 25 * 3600 * 1000,
+          expiresAt: new Date(now - 2 * 3600 * 1000).toISOString(),
+          status: "active",
+          notifiedFacilityIds: ["FAC-1"]
+        },
+        "fresh-resolved": {
+          firstSentAt: now - 4 * 3600 * 1000,
+          lastSentAt: now - 2 * 3600 * 1000,
+          resolvedAt: now - 2 * 3600 * 1000,
+          status: "resolved",
+          resolutionType: "expired",
+          notifiedFacilityIds: ["FAC-1"]
+        },
+        "old-but-unexpired": {
+          firstSentAt: now - 30 * 3600 * 1000,
+          lastSentAt: now - 25 * 3600 * 1000,
+          expiresAt: new Date(now + 2 * 3600 * 1000).toISOString(),
+          status: "active",
+          notifiedFacilityIds: ["FAC-1"]
+        }
+      },
+      userDispatchRecords: {},
+      lastUpdated: now - 60 * 1000
+    })
+  );
+
+  globalThis.fetch = async () => new Response("{}", { status: 200 });
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    await worker.scheduled({}, env, {});
+
+    const updatedState = await storage.get("HAZARD_DISPATCH_STATE", "json");
+    const keys = Object.keys(updatedState?.dispatchRecords || {}).sort();
+    assert.deepEqual(
+      keys,
+      ["fresh-resolved", "old-but-unexpired"],
+      "Single-tenant worker.scheduled must prune >24h stale/expired records while retaining fresh and unexpired records"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("DELETE /api/facilities/:id decodes special-character IDs and returns 400 for malformed or empty IDs", async () => {
+  const mem = new MemoryStorageAdapter();
+  const env = {
+    ADMIN_API_KEY: "admin-secret",
+    HAZARD_STORAGE: mem
+  };
+
+  const initialFacilities = [
+    { id: "FAC/100 #1 & A", name: "Special Site", lat: 34.0, lon: -81.0 },
+    { id: "FAC-KEEP", name: "Keep Site", lat: 34.1, lon: -81.1 }
+  ];
+  await mem.put("FACILITY_REGISTRY", JSON.stringify(initialFacilities));
+
+  // 1. Encoded special-character ID (including slash, space, #, &) deletes the matching facility
+  const encodedId = encodeURIComponent("FAC/100 #1 & A");
+  const delRes = await worker.fetch(
+    new Request(`https://alerts.local/api/facilities/${encodedId}`, {
+      method: "DELETE",
+      headers: { "X-Admin-Key": "admin-secret" }
+    }),
+    env
+  );
+  assert.equal(delRes.status, 200);
+  const delJson = await delRes.json();
+  assert.equal(delJson.success, true);
+  assert.equal(delJson.deletedId, "FAC/100 #1 & A");
+
+  const remaining = JSON.parse(await mem.get("FACILITY_REGISTRY"));
+  assert.deepEqual(
+    remaining.map((f) => f.id),
+    ["FAC-KEEP"]
+  );
+
+  // 2. Malformed percent-encoding returns HTTP 400 instead of throwing
+  const badEncodingRes = await worker.fetch(
+    new Request("https://alerts.local/api/facilities/%E0%A4%A", {
+      method: "DELETE",
+      headers: { "X-Admin-Key": "admin-secret" }
+    }),
+    env
+  );
+  assert.equal(badEncodingRes.status, 400);
+  const badEncodingJson = await badEncodingRes.json();
+  assert.equal(badEncodingJson.error, "bad_request");
+
+  // 3. Empty ID segment returns HTTP 400
+  const emptyIdRes = await worker.fetch(
+    new Request("https://alerts.local/api/facilities/", {
+      method: "DELETE",
+      headers: { "X-Admin-Key": "admin-secret" }
+    }),
+    env
+  );
+  assert.equal(emptyIdRes.status, 400);
+});
+
+test("filterTropicalStormsForVisibleFacilities: filters arrays safely and handles null/non-array edge cases", () => {
+  const visible = new Set(["FAC-A-01"]);
+
+  assert.deepEqual(filterTropicalStormsForVisibleFacilities(null, visible), []);
+  assert.deepEqual(filterTropicalStormsForVisibleFacilities("not-an-array", visible), []);
+
+  const input = [
+    {
+      id: "nhc:AL012026",
+      name: "ALBERTO",
+      affectedFacilityIds: ["FAC-A-01", "FAC-B-01"],
+      threatenedFacilityIds: ["FAC-A-01", "FAC-B-01"]
+    },
+    {
+      id: "nhc:AL022026",
+      name: "BERYL",
+      affectedFacilityIds: ["FAC-B-01"],
+      threatenedFacilityIds: ["FAC-B-01"]
+    },
+    {
+      id: "nhc:AL032026",
+      name: "CHRIS",
+      affectedFacilityIds: null,
+      threatenedFacilityIds: "invalid"
+    },
+    null
+  ];
+
+  const result = filterTropicalStormsForVisibleFacilities(input, visible);
+  assert.equal(result.length, 4);
+  assert.deepEqual(result[0].affectedFacilityIds, ["FAC-A-01"]);
+  assert.deepEqual(result[0].threatenedFacilityIds, ["FAC-A-01"]);
+  // Original storm object must not be mutated
+  assert.deepEqual(input[0].affectedFacilityIds, ["FAC-A-01", "FAC-B-01"]);
+  // Basin-wide storm with no visible facilities is preserved with empty arrays
+  assert.equal(result[1].id, "nhc:AL022026");
+  assert.deepEqual(result[1].affectedFacilityIds, []);
+  assert.deepEqual(result[1].threatenedFacilityIds, []);
+  // Non-array fields and null entries do not throw
+  assert.equal(result[2].affectedFacilityIds, null);
+  assert.equal(result[2].threatenedFacilityIds, "invalid");
+  assert.equal(result[3], null);
+});
+
+test("Security: GET /api/alerts filters tropicalStorms facility IDs for non-admin users on both HAZARD_TELEMETRY and legacy ACTIVE_TROPICAL_STORMS paths", async () => {
+  const seedBaseWorkspace = async (kv) => {
+    await kv.put(
+      "USER:tenant-a",
+      JSON.stringify({
+        uid: "tenant-a",
+        email: "tenant-a@example.com",
+        role: "user",
+        status: "approved",
+        prefs: { silencedGroupIds: ["grp-a-silenced"] }
+      })
+    );
+    await kv.put(
+      "USER:tenant-b",
+      JSON.stringify({
+        uid: "tenant-b",
+        email: "tenant-b@example.com",
+        role: "user",
+        status: "approved"
+      })
+    );
+    await kv.put(
+      "USER:u-admin",
+      JSON.stringify({
+        uid: "u-admin",
+        email: "admin@example.com",
+        role: "admin",
+        status: "approved"
+      })
+    );
+    await kv.put(
+      "GROUPS",
+      JSON.stringify([
+        { id: "grp-a-active", name: "Tenant A Active", ownerUid: "tenant-a" },
+        { id: "grp-a-silenced", name: "Tenant A Silenced", ownerUid: "tenant-a" },
+        { id: "grp-b-active", name: "Tenant B Active", ownerUid: "tenant-b" }
+      ])
+    );
+    await kv.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-A-01",
+          name: "Tenant A HQ",
+          ownerUid: "tenant-a",
+          groupId: "grp-a-active",
+          lat: 25.76,
+          lon: -80.19
+        },
+        {
+          id: "FAC-A-SILENCED",
+          name: "Tenant A Silenced Site",
+          ownerUid: "tenant-a",
+          groupId: "grp-a-silenced",
+          lat: 25.77,
+          lon: -80.2
+        },
+        {
+          id: "FAC-B-01",
+          name: "Tenant B HQ",
+          ownerUid: "tenant-b",
+          groupId: "grp-b-active",
+          lat: 27.95,
+          lon: -82.46
+        }
+      ])
+    );
+  };
+
+  const seededStorms = [
+    {
+      id: "nhc:AL012026",
+      name: "ALBERTO",
+      classification: "Hurricane",
+      affectedFacilityIds: ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"],
+      threatenedFacilityIds: ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]
+    },
+    {
+      id: "nhc:AL022026",
+      name: "BERYL",
+      classification: "Tropical Storm",
+      affectedFacilityIds: ["FAC-B-01"],
+      threatenedFacilityIds: ["FAC-B-01"]
+    }
+  ];
+
+  // 1. Primary HAZARD_TELEMETRY path
+  const primaryKv = new MemoryStorageAdapter();
+  await seedBaseWorkspace(primaryKv);
+  await primaryKv.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      alerts: [],
+      tropicalStorms: seededStorms,
+      recentResolutions: [],
+      feedStatus: { feeds: { nhc: { ok: true, status: "active", count: 2 } } }
+    })
+  );
+  const primaryEnv = {
+    HAZARD_KV: primaryKv,
+    ALLOW_TEST_TOKENS: "true",
+    ADMIN_API_KEY: "test_admin_key",
+    ALLOWED_ORIGIN: "*"
+  };
+  resetAlertsResponseCache(primaryEnv);
+
+  const tenantARes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:tenant-a:tenant-a@example.com" }
+    }),
+    primaryEnv,
+    {}
+  );
+  assert.equal(tenantARes.status, 200);
+  const tenantAData = await tenantARes.json();
+  assert.equal(tenantAData.tropicalStorms.length, 2, "Basin-wide storms must remain visible");
+  assert.deepEqual(
+    tenantAData.tropicalStorms[0].affectedFacilityIds,
+    ["FAC-A-01"],
+    "Primary path must strip foreign and silenced affectedFacilityIds"
+  );
+  assert.deepEqual(
+    tenantAData.tropicalStorms[0].threatenedFacilityIds,
+    ["FAC-A-01"],
+    "Primary path must strip foreign and silenced threatenedFacilityIds"
+  );
+  assert.deepEqual(
+    tenantAData.tropicalStorms[1].affectedFacilityIds,
+    [],
+    "Storm affecting only foreign facilities must be preserved with empty affectedFacilityIds"
+  );
+  assert.deepEqual(
+    tenantAData.tropicalStorms[1].threatenedFacilityIds,
+    [],
+    "Storm threatening only foreign facilities must be preserved with empty threatenedFacilityIds"
+  );
+
+  // Admin and system_admin still see all facility IDs on primary path
+  const adminRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:u-admin:admin@example.com" }
+    }),
+    primaryEnv,
+    {}
+  );
+  assert.equal(adminRes.status, 200);
+  const adminData = await adminRes.json();
+  assert.deepEqual(adminData.tropicalStorms[0].affectedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+  assert.deepEqual(adminData.tropicalStorms[0].threatenedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+
+  const sysAdminRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { "X-Admin-Key": "test_admin_key" }
+    }),
+    primaryEnv,
+    {}
+  );
+  assert.equal(sysAdminRes.status, 200);
+  const sysAdminData = await sysAdminRes.json();
+  assert.deepEqual(sysAdminData.tropicalStorms[0].affectedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+  assert.deepEqual(sysAdminData.tropicalStorms[0].threatenedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+
+  // 2. Legacy ACTIVE_TROPICAL_STORMS fallback path (no HAZARD_TELEMETRY key)
+  const legacyKv = new MemoryStorageAdapter();
+  await seedBaseWorkspace(legacyKv);
+  await legacyKv.put("ACTIVE_ALERTS", JSON.stringify([]));
+  await legacyKv.put("ACTIVE_TROPICAL_STORMS", JSON.stringify(seededStorms));
+  const legacyEnv = {
+    HAZARD_KV: legacyKv,
+    ALLOW_TEST_TOKENS: "true",
+    ADMIN_API_KEY: "test_admin_key",
+    ALLOWED_ORIGIN: "*"
+  };
+  resetAlertsResponseCache(legacyEnv);
+
+  const legacyTenantARes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:tenant-a:tenant-a@example.com" }
+    }),
+    legacyEnv,
+    {}
+  );
+  assert.equal(legacyTenantARes.status, 200);
+  const legacyTenantAData = await legacyTenantARes.json();
+  assert.equal(legacyTenantAData.tropicalStorms.length, 2, "Legacy path must preserve basin-wide storms");
+  assert.deepEqual(
+    legacyTenantAData.tropicalStorms[0].affectedFacilityIds,
+    ["FAC-A-01"],
+    "Legacy path must strip foreign and silenced affectedFacilityIds"
+  );
+  assert.deepEqual(
+    legacyTenantAData.tropicalStorms[0].threatenedFacilityIds,
+    ["FAC-A-01"],
+    "Legacy path must strip foreign and silenced threatenedFacilityIds"
+  );
+  assert.deepEqual(legacyTenantAData.tropicalStorms[1].affectedFacilityIds, []);
+  assert.deepEqual(legacyTenantAData.tropicalStorms[1].threatenedFacilityIds, []);
+
+  // Admin still sees all facility IDs on legacy path
+  const legacyAdminRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", {
+      headers: { Authorization: "Bearer test:u-admin:admin@example.com" }
+    }),
+    legacyEnv,
+    {}
+  );
+  assert.equal(legacyAdminRes.status, 200);
+  const legacyAdminData = await legacyAdminRes.json();
+  assert.deepEqual(legacyAdminData.tropicalStorms[0].affectedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+  assert.deepEqual(legacyAdminData.tropicalStorms[0].threatenedFacilityIds, ["FAC-A-01", "FAC-A-SILENCED", "FAC-B-01"]);
+});
+
+function createDisabledFeedsConfigForCronKvTest(overrides = {}) {
+  return {
+    feeds: {
+      nws: { enabled: false },
+      usgs: { enabled: false },
+      nhc: { enabled: false },
+      nifc: { enabled: false },
+      spc: { enabled: false },
+      airnow: { enabled: false },
+      space: { enabled: false },
+      ipaws: { enabled: false },
+      wpc: { enabled: false },
+      tsunami: { enabled: false },
+      gdelt: { enabled: false },
+      ...overrides
+    }
+  };
+}
+
+function createMockNwsAlertResponseForCronKvTest(id = "urn:oid:2.49.0.1.840.0.CONC_TEST") {
+  return new Response(
+    JSON.stringify({
+      features: [
+        {
+          id: `https://api.weather.gov/alerts/${id}`,
+          properties: {
+            id,
+            event: "Tornado Warning",
+            severity: "Extreme",
+            headline: "Tornado Warning for Spartanburg County",
+            expires: new Date(Date.now() + 2 * 3600000).toISOString(),
+            geocode: { UGC: ["SCZ007"] },
+            parameters: { VTEC: ["/O.NEW.KGSP.TO.W.0201.261119T1200Z-261119T1400Z/"] }
+          }
+        }
+      ]
+    }),
+    { status: 200 }
+  );
+}
+
+test("Cron KV Concurrency: scheduled() caps concurrent USER:* and USER_ALERTS:* reads for 10, 50, and 100 approved users", async () => {
+  const scenarios = [
+    { userCount: 10, envConcurrency: undefined, expectedCap: 8 },
+    { userCount: 50, envConcurrency: undefined, expectedCap: 8 },
+    { userCount: 100, envConcurrency: undefined, expectedCap: 8 },
+    { userCount: 20, envConcurrency: "4", expectedCap: 4 }
+  ];
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("{}", { status: 200 });
+
+  try {
+    for (const { userCount, envConcurrency, expectedCap } of scenarios) {
+      const baseStorage = new MemoryStorageAdapter();
+      const usersRegistry = {};
+
+      for (let i = 0; i < userCount; i++) {
+        const uid = `u_scale_${String(i).padStart(3, "0")}`;
+        const email = `${uid}@test.com`;
+        usersRegistry[uid] = { uid, email, role: "user", status: "approved" };
+        await baseStorage.put(
+          `USER:${uid}`,
+          JSON.stringify({
+            uid,
+            email,
+            role: "user",
+            status: "approved",
+            prefs: createDisabledFeedsConfigForCronKvTest()
+          })
+        );
+        await baseStorage.put(`USER_ALERTS:${uid}`, JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+      }
+
+      await baseStorage.put("USERS_REGISTRY", JSON.stringify(usersRegistry));
+      await baseStorage.put("CONFIG", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+      await baseStorage.put("SYSTEM_FEEDS", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+      await baseStorage.put("FACILITY_REGISTRY", JSON.stringify([]));
+      await baseStorage.put("GROUPS", JSON.stringify([]));
+
+      let inFlightUserPhaseGets = 0;
+      let peakUserPhaseGets = 0;
+      let inFlightUserAlertsGets = 0;
+      let peakUserAlertsGets = 0;
+      let userGetCount = 0;
+      let userAlertsGetCount = 0;
+
+      const instrumentedStorage = {
+        async get(key, type) {
+          const isUserKey = key.startsWith("USER:");
+          const isUserAlertsKey = key.startsWith("USER_ALERTS:");
+          if (isUserKey || isUserAlertsKey) {
+            if (isUserKey) userGetCount++;
+            if (isUserAlertsKey) {
+              userAlertsGetCount++;
+              inFlightUserAlertsGets++;
+              if (inFlightUserAlertsGets > peakUserAlertsGets) peakUserAlertsGets = inFlightUserAlertsGets;
+            }
+            inFlightUserPhaseGets++;
+            if (inFlightUserPhaseGets > peakUserPhaseGets) peakUserPhaseGets = inFlightUserPhaseGets;
+            try {
+              await new Promise((r) => setTimeout(r, 2));
+              return await baseStorage.get(key, type);
+            } finally {
+              inFlightUserPhaseGets--;
+              if (isUserAlertsKey) inFlightUserAlertsGets--;
+            }
+          }
+          return baseStorage.get(key, type);
+        },
+        put: (key, value, options) => baseStorage.put(key, value, options),
+        delete: (key) => baseStorage.delete(key),
+        list: (options) => baseStorage.list(options)
+      };
+
+      const enqueuedBatches = [];
+      const env = {
+        HAZARD_STORAGE: instrumentedStorage,
+        DISPATCH_QUEUE: {
+          async sendBatch(batch) {
+            enqueuedBatches.push(batch);
+          }
+        },
+        ...(envConcurrency ? { DISPATCH_USER_CONCURRENCY: envConcurrency } : {})
+      };
+
+      await worker.scheduled({}, env, {});
+
+      assert.equal(userGetCount, userCount, `Expected ${userCount} USER:* reads`);
+      assert.equal(userAlertsGetCount, userCount, `Expected ${userCount} USER_ALERTS:* reads`);
+      assert.ok(
+        peakUserPhaseGets > 1 && peakUserPhaseGets <= expectedCap,
+        `For ${userCount} users (cap=${expectedCap}), expected 1 < peakUserPhaseGets <= ${expectedCap}, got ${peakUserPhaseGets}`
+      );
+      assert.ok(
+        peakUserAlertsGets <= expectedCap,
+        `For ${userCount} users (cap=${expectedCap}), expected peakUserAlertsGets <= ${expectedCap}, got ${peakUserAlertsGets}`
+      );
+      const totalEnqueued = enqueuedBatches.reduce((sum, b) => sum + b.length, 0);
+      assert.equal(totalEnqueued, userCount, `All ${userCount} approved users should be enqueued`);
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Cron Fallback & Isolation: scheduled() preserves legacy user.prefs fallback and isolates per-user KV read failures", async () => {
+  const baseStorage = new MemoryStorageAdapter();
+  const usersRegistry = {
+    u_legacy: { uid: "u_legacy", email: "legacy@test.com", role: "user", status: "approved" },
+    u_fail_user: {
+      uid: "u_fail_user",
+      email: "fail-user@test.com",
+      role: "user",
+      status: "approved",
+      prefs: createDisabledFeedsConfigForCronKvTest()
+    },
+    u_fail_alerts: { uid: "u_fail_alerts", email: "fail-alerts@test.com", role: "user", status: "approved" }
+  };
+
+  // u_legacy has NWS enabled only via hydrated USER:u_legacy.prefs (no USER_ALERTS:u_legacy key)
+  await baseStorage.put(
+    "USER:u_legacy",
+    JSON.stringify({
+      uid: "u_legacy",
+      email: "legacy@test.com",
+      role: "user",
+      status: "approved",
+      prefs: createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } })
+    })
+  );
+  await baseStorage.put(
+    "USER:u_fail_alerts",
+    JSON.stringify({
+      uid: "u_fail_alerts",
+      email: "fail-alerts@test.com",
+      role: "user",
+      status: "approved",
+      prefs: createDisabledFeedsConfigForCronKvTest()
+    })
+  );
+  await baseStorage.put("USER_ALERTS:u_fail_user", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+
+  await baseStorage.put("USERS_REGISTRY", JSON.stringify(usersRegistry));
+  await baseStorage.put("CONFIG", JSON.stringify(createDisabledFeedsConfigForCronKvTest()));
+  await baseStorage.put(
+    "SYSTEM_FEEDS",
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_legacy",
+        name: "Legacy Facility",
+        state: "SC",
+        zone: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: "u_legacy"
+      }
+    ])
+  );
+  await baseStorage.put("GROUPS", JSON.stringify([]));
+
+  const failingStorage = {
+    async get(key, type) {
+      if (key === "USER:u_fail_user") {
+        throw new Error("Simulated KV read failure on USER:u_fail_user");
+      }
+      if (key === "USER_ALERTS:u_fail_alerts") {
+        throw new Error("Simulated KV read failure on USER_ALERTS:u_fail_alerts");
+      }
+      return baseStorage.get(key, type);
+    },
+    put: (key, value, options) => baseStorage.put(key, value, options),
+    delete: (key) => baseStorage.delete(key),
+    list: (options) => baseStorage.list(options)
+  };
+
+  let nwsFetched = false;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.weather.gov")) {
+      nwsFetched = true;
+      return createMockNwsAlertResponseForCronKvTest("urn:oid:2.49.0.1.840.0.LEGACY_FALLBACK");
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const enqueuedUids = [];
+  const env = {
+    HAZARD_STORAGE: failingStorage,
+    DISPATCH_QUEUE: {
+      async sendBatch(batch) {
+        for (const msg of batch) enqueuedUids.push(msg.body.uid);
+      }
+    }
+  };
+
+  try {
+    await worker.scheduled({}, env, {});
+
+    assert.equal(nwsFetched, true, "Hydrated user.prefs fallback must enable NWS ingestion when USER_ALERTS is absent");
+    assert.deepEqual(
+      enqueuedUids.sort(),
+      ["u_fail_alerts", "u_fail_user", "u_legacy"],
+      "Per-user KV read failures must be isolated without aborting the cron cycle"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Dispatch State Parallelism: queue() loads USER_DISPATCH_STATE concurrently with USER_ALERTS and USER_CONTACTS", async () => {
+  const baseStorage = new MemoryStorageAdapter();
+  const uid = "u_queue_par";
+  const email = "queue-par@test.com";
+
+  await baseStorage.put("USERS_REGISTRY", JSON.stringify({ [uid]: { uid, email, role: "user", status: "approved" } }));
+  await baseStorage.put(`USER:${uid}`, JSON.stringify({ uid, email, role: "user", status: "approved" }));
+  await baseStorage.put(
+    `USER_ALERTS:${uid}`,
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    `USER_CONTACTS:${uid}`,
+    JSON.stringify({
+      email: { enabled: true, to: email }
+    })
+  );
+  await baseStorage.put(
+    "CONFIG",
+    JSON.stringify({
+      ...createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }),
+      channels: { email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" } }
+    })
+  );
+  await baseStorage.put(
+    "SYSTEM_FEEDS",
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    "SYSTEM_DISPATCHERS",
+    JSON.stringify({
+      email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" }
+    })
+  );
+  await baseStorage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_q0",
+        name: "Queue Facility",
+        state: "SC",
+        zone: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: uid
+      }
+    ])
+  );
+  await baseStorage.put("GROUPS", JSON.stringify([]));
+  const snapshotKey = "DISPATCH_SNAPSHOT:test_par";
+  await baseStorage.put(
+    snapshotKey,
+    JSON.stringify({
+      now: Date.now(),
+      activeAlerts: [
+        {
+          id: "nws:par_01",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning",
+          sourceFeed: "nws",
+          affectedFacilityIds: ["fac_q0"],
+          expires: new Date(Date.now() + 3600000).toISOString()
+        }
+      ],
+      prevAlerts: []
+    })
+  );
+
+  const trackedKeys = new Set([`USER_ALERTS:${uid}`, `USER_CONTACTS:${uid}`, `USER_DISPATCH_STATE:${uid}`]);
+  const timings = new Map();
+
+  const instrumentedStorage = {
+    async get(key, type) {
+      if (trackedKeys.has(key)) {
+        const start = performance.now();
+        await new Promise((r) => setTimeout(r, 20));
+        const val = await baseStorage.get(key, type);
+        const end = performance.now();
+        timings.set(key, { start, end });
+        return val;
+      }
+      return baseStorage.get(key, type);
+    },
+    put: (key, value, options) => baseStorage.put(key, value, options),
+    delete: (key) => baseStorage.delete(key),
+    list: (options) => baseStorage.list(options)
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.resend.com")) {
+      return new Response(JSON.stringify({ id: "email_par_ok" }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const acked = [];
+  const retried = [];
+  try {
+    await worker.queue(
+      {
+        queue: "region-alerts-dispatch",
+        messages: [
+          {
+            id: "msg_par_1",
+            body: { uid, snapshotKey, enqueuedAt: Date.now() },
+            ack: () => acked.push(uid),
+            retry: () => retried.push(uid)
+          }
+        ]
+      },
+      { HAZARD_STORAGE: instrumentedStorage, APP_URL: "https://alerts.local" },
+      {}
+    );
+
+    assert.deepEqual(acked, [uid], "Queue message should be acked");
+    assert.equal(retried.length, 0, "Queue message should not be retried");
+
+    const alertsTiming = timings.get(`USER_ALERTS:${uid}`);
+    const contactsTiming = timings.get(`USER_CONTACTS:${uid}`);
+    const stateTiming = timings.get(`USER_DISPATCH_STATE:${uid}`);
+    assert.ok(alertsTiming, "USER_ALERTS should have been read");
+    assert.ok(contactsTiming, "USER_CONTACTS should have been read");
+    assert.ok(stateTiming, "USER_DISPATCH_STATE should have been read");
+
+    assert.ok(
+      stateTiming.start < alertsTiming.end,
+      `USER_DISPATCH_STATE (start=${stateTiming.start.toFixed(2)}ms) must start before USER_ALERTS resolves (end=${alertsTiming.end.toFixed(2)}ms)`
+    );
+    assert.ok(
+      stateTiming.start < contactsTiming.end,
+      `USER_DISPATCH_STATE (start=${stateTiming.start.toFixed(2)}ms) must start before USER_CONTACTS resolves (end=${contactsTiming.end.toFixed(2)}ms)`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Dispatch State Parallelism: inline scheduled() loads USER_DISPATCH_STATE concurrently with USER_CONTACTS", async () => {
+  const baseStorage = new MemoryStorageAdapter();
+  const uid = "u_inline_par";
+  const email = "inline-par@test.com";
+
+  await baseStorage.put("USERS_REGISTRY", JSON.stringify({ [uid]: { uid, email, role: "user", status: "approved" } }));
+  await baseStorage.put(`USER:${uid}`, JSON.stringify({ uid, email, role: "user", status: "approved" }));
+  await baseStorage.put(
+    `USER_ALERTS:${uid}`,
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    `USER_CONTACTS:${uid}`,
+    JSON.stringify({
+      email: { enabled: true, to: email }
+    })
+  );
+  await baseStorage.put(
+    "CONFIG",
+    JSON.stringify({
+      ...createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }),
+      channels: { email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" } }
+    })
+  );
+  await baseStorage.put(
+    "SYSTEM_FEEDS",
+    JSON.stringify(createDisabledFeedsConfigForCronKvTest({ nws: { enabled: true } }))
+  );
+  await baseStorage.put(
+    "SYSTEM_DISPATCHERS",
+    JSON.stringify({
+      email: { enabled: true, resendApiKey: "re_test_key", from: "alerts@test.com" }
+    })
+  );
+  await baseStorage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([
+      {
+        id: "fac_in0",
+        name: "Inline Facility",
+        state: "SC",
+        zone: "SCZ007",
+        lat: 34.95,
+        lon: -81.93,
+        ownerUid: uid
+      }
+    ])
+  );
+  await baseStorage.put("GROUPS", JSON.stringify([]));
+
+  const trackedKeys = new Set([`USER_CONTACTS:${uid}`, `USER_DISPATCH_STATE:${uid}`]);
+  const timings = new Map();
+
+  const instrumentedStorage = {
+    async get(key, type) {
+      if (trackedKeys.has(key)) {
+        const start = performance.now();
+        await new Promise((r) => setTimeout(r, 20));
+        const val = await baseStorage.get(key, type);
+        const end = performance.now();
+        timings.set(key, { start, end });
+        return val;
+      }
+      return baseStorage.get(key, type);
+    },
+    put: (key, value, options) => baseStorage.put(key, value, options),
+    delete: (key) => baseStorage.delete(key),
+    list: (options) => baseStorage.list(options)
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("api.weather.gov")) {
+      return createMockNwsAlertResponseForCronKvTest("urn:oid:2.49.0.1.840.0.INLINE_PAR");
+    }
+    if (u.includes("api.resend.com")) {
+      return new Response(JSON.stringify({ id: "email_inline_par_ok" }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  try {
+    await worker.scheduled({}, { HAZARD_STORAGE: instrumentedStorage, APP_URL: "https://alerts.local" }, {});
+
+    const contactsTiming = timings.get(`USER_CONTACTS:${uid}`);
+    const stateTiming = timings.get(`USER_DISPATCH_STATE:${uid}`);
+    assert.ok(contactsTiming, "USER_CONTACTS should have been read");
+    assert.ok(stateTiming, "USER_DISPATCH_STATE should have been read");
+    assert.ok(
+      stateTiming.start < contactsTiming.end,
+      `USER_DISPATCH_STATE (start=${stateTiming.start.toFixed(2)}ms) must start before USER_CONTACTS resolves (end=${contactsTiming.end.toFixed(2)}ms)`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+// ==========================================
+// UTF-8 BYTE CACHING, KV ISOLATION, VISIBLE-FACILITY DEDUP & HEADER FINALIZATION TESTS
+// ==========================================
+
+test("Isolate Alerts Cache: GET /api/alerts caches Uint8Array UTF-8 bytes on primary and legacy paths without re-encoding on hits", async () => {
+  const storage = new MemoryStorageAdapter();
+  const env = { HAZARD_STORAGE: storage, ADMIN_API_KEY: "admin_secret" };
+  resetAlertsResponseCache(env);
+
+  const futureExpiry = new Date(Date.now() + 3600_000).toISOString();
+  await storage.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      alerts: [
+        {
+          id: "utf8-alert-1",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          headline: "Tornado Warning — OKC Metro",
+          expires: futureExpiry,
+          affectedFacilityIds: ["fac-1"]
+        }
+      ],
+      tropicalStorms: [],
+      feedStatus: { feeds: { nws: { ok: true, status: "active", lastCheck: Date.now() } } },
+      recentResolutions: [],
+      lastUpdated: Date.now()
+    })
+  );
+
+  // 1. Primary path cache miss populates Uint8Array bytes
+  const missRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+    env
+  );
+  assert.equal(missRes.status, 200);
+  const missJson = await missRes.json();
+  const etag = missRes.headers.get("ETag");
+  assert.ok(etag);
+  assert.equal(missJson.alerts.length, 1);
+
+  const cachedEntry = getCachedAlertsEntry(env, "sysadmin");
+  assert.ok(cachedEntry, "Cache entry must exist after GET /api/alerts miss");
+  assert.ok(cachedEntry.body instanceof Uint8Array, "Cached body must be stored as UTF-8 Uint8Array bytes");
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(cachedEntry.body)), missJson);
+
+  // 2. Repeated cache hits must NOT call TextEncoder.prototype.encode again
+  let encodeCalls = 0;
+  const origEncode = TextEncoder.prototype.encode;
+  TextEncoder.prototype.encode = function (...args) {
+    encodeCalls += 1;
+    return origEncode.apply(this, args);
+  };
+  try {
+    const hit1 = await worker.fetch(
+      new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+      env
+    );
+    const hit2 = await worker.fetch(
+      new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+      env
+    );
+    assert.equal(hit1.status, 200);
+    assert.equal(hit2.status, 200);
+    assert.deepEqual(await hit1.json(), missJson);
+    assert.deepEqual(await hit2.json(), missJson);
+    assert.equal(encodeCalls, 0, "Cache hits must serve cached Uint8Array without invoking TextEncoder.encode");
+
+    // 3. Matching weak ETag (RFC 9110 compressed representation) returns 304 without body
+    const res304 = await worker.fetch(
+      new Request("https://alerts.local/api/alerts", {
+        headers: { "X-Admin-Key": "admin_secret", "If-None-Match": `W/${etag}` }
+      }),
+      env
+    );
+    assert.equal(res304.status, 304);
+    assert.equal(await res304.text(), "");
+  } finally {
+    TextEncoder.prototype.encode = origEncode;
+  }
+
+  // 4. Legacy fallback path also caches Uint8Array bytes
+  const legacyStorage = new MemoryStorageAdapter();
+  const legacyEnv = { HAZARD_STORAGE: legacyStorage, ADMIN_API_KEY: "admin_secret" };
+  resetAlertsResponseCache(legacyEnv);
+  await legacyStorage.put(
+    "ACTIVE_ALERTS",
+    JSON.stringify([{ id: "legacy-utf8-1", event: "Flood Warning", expires: futureExpiry }])
+  );
+  const legacyRes = await worker.fetch(
+    new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin_secret" } }),
+    legacyEnv
+  );
+  assert.equal(legacyRes.status, 200);
+  const legacyCached = getCachedAlertsEntry(legacyEnv, "sysadmin");
+  assert.ok(legacyCached?.body instanceof Uint8Array, "Legacy fallback cache entry must store Uint8Array bytes");
+  assert.equal((await legacyRes.json()).alerts[0].id, "legacy-utf8-1");
+});
+
+test("Isolate Alerts Cache: getAlertsCacheStore isolates distinct env.HAZARD_KV bindings from each other and fallback store", () => {
+  const kvA = { get: async () => null, put: async () => {} };
+  const kvB = { get: async () => null, put: async () => {} };
+
+  const storeDefault = getAlertsCacheStore({});
+  const storeA = getAlertsCacheStore({ HAZARD_KV: kvA });
+  const storeB = getAlertsCacheStore({ HAZARD_KV: kvB });
+
+  assert.notEqual(storeA, storeDefault, "HAZARD_KV store must not share the module-global fallback store");
+  assert.notEqual(storeB, storeDefault, "HAZARD_KV store B must not share the module-global fallback store");
+  assert.notEqual(storeA, storeB, "Distinct HAZARD_KV bindings must receive distinct cache stores");
+  assert.equal(getAlertsCacheStore({ HAZARD_KV: kvA }), storeA, "Same HAZARD_KV binding must return the same store");
+
+  const now = Date.now();
+  const versions = getAlertsCacheVersions();
+  setCachedAlertsEntry(
+    { HAZARD_KV: kvA },
+    "sysadmin",
+    {
+      body: new TextEncoder().encode('{"alerts":["a"]}'),
+      etag: '"kv-a"',
+      telemetryVersion: "v1",
+      telemetryRevision: versions.telemetryRevision,
+      workspaceRevision: versions.workspaceRevision,
+      nextExpiryMs: Number.POSITIVE_INFINITY,
+      cachedAt: now
+    },
+    { now }
+  );
+  assert.equal(getCachedAlertsEntry({ HAZARD_KV: kvA }, "sysadmin", now)?.etag, '"kv-a"');
+  assert.equal(getCachedAlertsEntry({ HAZARD_KV: kvB }, "sysadmin", now), null);
+  assert.equal(getCachedAlertsEntry({}, "sysadmin", now), null);
+});
+
+test("Alerts Scoping: non-admin cache miss invokes getVisibleFacilitiesForUser once and returns identical alerts and recentResolutions", () => {
+  const user = {
+    uid: "operator-1",
+    role: "user",
+    prefs: { silencedGroupIds: ["grp-silenced"] }
+  };
+  const groups = [
+    { id: "grp-active", name: "Active Group", ownerUid: "operator-1" },
+    { id: "grp-silenced", name: "Silenced Group", ownerUid: "operator-1" },
+    { id: "grp-other", name: "Other User Group", ownerUid: "operator-2" }
+  ];
+  const facilities = [
+    { id: "fac-vis", name: "Visible Site", ownerUid: "operator-1", groupId: "grp-active" },
+    { id: "fac-sil", name: "Silenced Site", ownerUid: "operator-1", groupId: "grp-silenced" },
+    { id: "fac-other", name: "Other Site", ownerUid: "operator-2", groupId: "grp-other" }
+  ];
+  const alerts = [
+    {
+      id: "a-vis",
+      event: "Tornado Warning",
+      affectedFacilityIds: ["fac-vis", "fac-other"],
+      affectedFacilities: [
+        { facilityId: "fac-vis", name: "Visible Site" },
+        { facilityId: "fac-other", name: "Other Site" }
+      ]
+    },
+    {
+      id: "a-sil",
+      event: "Flood Warning",
+      affectedFacilityIds: ["fac-sil"]
+    },
+    {
+      id: "a-global",
+      event: "Geomagnetic Storm",
+      isGlobal: true,
+      affectedFacilityIds: ["fac-vis", "fac-sil"]
+    }
+  ];
+  const recentResolutions = [
+    { id: "res-1", affectedFacilityIds: ["fac-vis", "fac-other"], resolutionType: "expired" },
+    { id: "res-2", affectedFacilityIds: ["fac-sil"], resolutionType: "expired" },
+    { id: "res-basin", isBasinWide: true, resolutionType: "cleared" }
+  ];
+
+  // Baseline computation (two independent passes)
+  const expectedAlerts = filterAlertsForUser(alerts, user, facilities, groups, null, null);
+  const baselineVisibleSet = new Set(
+    getVisibleFacilitiesForUser(user, facilities, groups, { excludeSilenced: true }).map((f) => f.id)
+  );
+  const expectedResolutions = [
+    { id: "res-1", affectedFacilityIds: ["fac-vis"], resolutionType: "expired" },
+    { id: "res-basin", isBasinWide: true, resolutionType: "cleared" }
+  ];
+  assert.deepEqual([...baselineVisibleSet], ["fac-vis"]);
+
+  // Single-pass helper with spy on getVisibleFacilities
+  let visibleCalls = 0;
+  const spyGetVisible = (...args) => {
+    visibleCalls += 1;
+    return getVisibleFacilitiesForUser(...args);
+  };
+
+  const scoped = scopeAlertsPayloadForUser({
+    alerts,
+    recentResolutions,
+    user,
+    facilities,
+    groups,
+    userAlerts: null,
+    isDisabledFn: null,
+    getVisibleFacilities: spyGetVisible
+  });
+
+  assert.equal(visibleCalls, 1, "Non-admin alerts scoping must invoke getVisibleFacilitiesForUser exactly once");
+  assert.deepEqual(scoped.alerts, expectedAlerts);
+  assert.deepEqual(scoped.recentResolutions, expectedResolutions);
+
+  // Also verify filterAlertsForUser directly with precomputed Set matches baseline
+  const directWithSet = filterAlertsForUser(alerts, user, facilities, groups, null, null, null, baselineVisibleSet);
+  assert.deepEqual(directWithSet, expectedAlerts);
+});
+
+test("Response Header Finalization: reuses parsed URL without reparsing req.url and preserves CORS, Vary, and HSTS headers", () => {
+  const env = { ALLOWED_ORIGIN: "https://dashboard.example.com" };
+  const parsedHttpsUrl = new URL("https://alerts.local/api/alerts");
+  const parsedHttpUrl = new URL("http://alerts.local/api/alerts");
+
+  // Mock request whose url getter throws if accessed
+  const reqWithThrowingUrl = {
+    get url() {
+      throw new Error("req.url must not be reparsed when parsedUrl is supplied");
+    },
+    headers: new Headers({ Origin: "https://dashboard.example.com" })
+  };
+
+  assert.equal(isHttpsRequest(reqWithThrowingUrl, env, parsedHttpsUrl), true);
+  assert.equal(isHttpsRequest(reqWithThrowingUrl, env, parsedHttpUrl), false);
+
+  // Response built without req (like jsonResponse) still resolves CORS origin + Vary + HSTS
+  const resFromJson = new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: corsHeaders(env)
+  });
+  const finalizedHttps = finalizeResponseHeaders(resFromJson, reqWithThrowingUrl, env, parsedHttpsUrl);
+  assert.equal(finalizedHttps.headers.get("Access-Control-Allow-Origin"), "https://dashboard.example.com");
+  assert.equal(finalizedHttps.headers.get("Vary"), "Origin");
+  assert.ok(finalizedHttps.headers.get("Strict-Transport-Security")?.includes("max-age="));
+
+  // Re-finalizing an already-finalized response skips recomputing CORS headers even if Origin header getter throws
+  const reqWithThrowingOrigin = {
+    get url() {
+      throw new Error("req.url must not be reparsed");
+    },
+    headers: {
+      get(name) {
+        if (String(name).toLowerCase() === "origin") {
+          throw new Error("Origin header must not be re-read when CORS is already finalized");
+        }
+        return null;
+      }
+    }
+  };
+  const finalizedAgain = finalizeResponseHeaders(finalizedHttps, reqWithThrowingOrigin, env, parsedHttpUrl);
+  assert.equal(finalizedAgain.headers.get("Access-Control-Allow-Origin"), "https://dashboard.example.com");
+  assert.equal(finalizedAgain.headers.get("Vary"), "Origin");
+  assert.equal(finalizedAgain.headers.get("Strict-Transport-Security"), null);
 });

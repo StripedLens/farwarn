@@ -2,6 +2,7 @@
 // Active hazard alerts polling, sidebar cards, feed diagnostics, SitRep emails & modals
 
 import { state } from "../core/state.js";
+import { renderIcon } from "../core/icons.js";
 import {
   escapeHtml,
   sanitizeHttpUrl,
@@ -255,7 +256,7 @@ export function computeTropicalFingerprint(storms) {
 }
 
 function computeFeedStatusSignature(feedStatus) {
-  if (!feedStatus || !feedStatus.feeds) return "standby";
+  if (!feedStatus?.feeds) return "standby";
   const feedEntries = Object.entries(feedStatus.feeds);
   const total = feedEntries.length;
   const healthy = feedEntries.filter(([, s]) => s.ok).length;
@@ -312,7 +313,7 @@ export async function loadActiveAlerts(options = {}) {
       lastAlertsEtag = etag || null;
 
       const alertData = await res.json();
-      if (options && options.beforeRender) {
+      if (options?.beforeRender) {
         await Promise.resolve(options.beforeRender).catch(() => {});
       }
       const { alerts, tropicalStorms, feedStatus, recentResolutions, lastLoopCpuMs, lastLoopTotalMs } = alertData || {};
@@ -446,25 +447,25 @@ export function renderStaleFeedStatus(kind, detail = "") {
 
   if (kind === "auth_expired") {
     if (el.dataset) el.dataset.feedState = "auth-expired";
-    el.innerHTML = `<span style="color: var(--accent-red-light); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Session expired — live updates paused</span> • <span style="text-decoration: underline; cursor: pointer;" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates." data-stop-propagation="true">Sign in to resume</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Session expired — live updates paused</span> • <span style="text-decoration: underline; cursor: pointer;" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates." data-stop-propagation="true">Sign in to resume</span>`;
     return;
   }
 
   if (kind === "forbidden") {
     if (el.dataset) el.dataset.feedState = "forbidden";
-    el.innerHTML = `<span style="color: var(--accent-red-light); font-weight: bold;">⛔</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("ban", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     return;
   }
 
   if (kind === "network_error") {
     if (el.dataset) el.dataset.feedState = "stale";
-    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     return;
   }
 
   if (el.dataset) el.dataset.feedState = "stale";
   const reasonLabel = detail ? escapeHtml(detail) : "Server error";
-  el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+  el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
 }
 
 export function renderFeedStatusBar(feedStatus) {
@@ -472,10 +473,10 @@ export function renderFeedStatusBar(feedStatus) {
   if (!el) return;
   const sig = computeFeedStatusSignature(feedStatus);
 
-  if (!feedStatus || !feedStatus.feeds) {
+  if (!feedStatus?.feeds) {
     if (el.dataset) el.dataset.feedState = "ok";
     if (lastFeedStatusSignature !== sig || !el.textContent) {
-      el.innerHTML = "✓ Feeds standby • Polling every 5m";
+      el.innerHTML = `<span class="feed-status-icon">${renderIcon("check", { size: 12 })}</span> Feeds standby • Polling every 5m`;
       lastFeedStatusSignature = sig;
     }
     return;
@@ -494,7 +495,7 @@ export function renderFeedStatusBar(feedStatus) {
     if (lastFeedStatusSignature !== sig) {
       const staleNames = staleEntries.map(([k]) => k.toUpperCase()).join(", ");
       const maxMins = Math.max(...staleEntries.map(([, s]) => s.unreachableMins || 20));
-      el.innerHTML = `<span style="color: var(--accent-red-light); font-weight: bold;">⚠️</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+      el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
       lastFeedStatusSignature = sig;
     }
     return;
@@ -516,7 +517,7 @@ export function renderFeedStatusBar(feedStatus) {
     const degradedNames = degradedEntries.map(([k]) => k.toUpperCase()).join(", ");
     const maxMins = Math.max(...degradedEntries.map(([, s]) => s.unreachableMins || 0));
     const durationSuffix = maxMins > 0 ? ` (${maxMins}m)` : "";
-    el.innerHTML = `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: bold;">⚠️</span> <span style="color: var(--accent-amber-light); font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
     lastFeedStatusSignature = sig;
     return;
   }
@@ -552,7 +553,7 @@ export function showFeedDiagnosticsModal() {
     gdelt: "GDELT Project (Localized Incident Intelligence)"
   };
 
-  if (!state.currentFeedStatus || !state.currentFeedStatus.feeds) {
+  if (!state.currentFeedStatus?.feeds) {
     content.innerHTML = `<p style="color: var(--text-dim);">No feed telemetry available yet. Feeds update every 5 minutes.</p>`;
     openModal(modal);
     return;
@@ -976,7 +977,12 @@ function reconcileSidebarNodes(container, descriptors) {
     const prevSig = getNodeAttr(node, "data-card-sig", "cardSig");
     if (prevSig !== desc.signature) {
       if (desc.isHeader && node.firstElementChild) {
-        node.firstElementChild.textContent = desc.headerText;
+        const labelEl = node.firstElementChild.lastElementChild;
+        if (labelEl) {
+          labelEl.textContent = desc.headerText;
+        } else {
+          node.firstElementChild.textContent = desc.headerText;
+        }
         setNodeAttr(node, "data-card-sig", "cardSig", desc.signature);
       } else {
         const replacement = createSidebarNode(desc.html, desc.key, desc.signature);
@@ -1183,10 +1189,13 @@ export function renderAlertSidebar(alerts) {
   const countInlandEl = document.getElementById("count-inland-threats");
   const countMarineEl = document.getElementById("count-marine-threats");
   const countMobileEl = document.getElementById("mobile-alert-count");
-  if (countAllEl && String(countAllEl.innerText) !== String(totalThreats)) countAllEl.innerText = totalThreats;
-  if (countInlandEl && String(countInlandEl.innerText) !== String(totalInland)) countInlandEl.innerText = totalInland;
-  if (countMarineEl && String(countMarineEl.innerText) !== String(totalMarine)) countMarineEl.innerText = totalMarine;
-  if (countMobileEl && String(countMobileEl.innerText) !== String(totalThreats)) countMobileEl.innerText = totalThreats;
+  if (countAllEl && String(countAllEl.textContent) !== String(totalThreats)) countAllEl.textContent = totalThreats;
+  if (countInlandEl && String(countInlandEl.textContent) !== String(totalInland))
+    countInlandEl.textContent = totalInland;
+  if (countMarineEl && String(countMarineEl.textContent) !== String(totalMarine))
+    countMarineEl.textContent = totalMarine;
+  if (countMobileEl && String(countMobileEl.textContent) !== String(totalThreats))
+    countMobileEl.textContent = totalThreats;
 
   syncSitRepControlsUI();
   const facilitiesById = buildFacilitiesByIdMap();
@@ -1227,7 +1236,7 @@ export function renderAlertSidebar(alerts) {
           signature: `empty_degraded:${feedSummary.signature}`,
           html: `
             <div style="margin: 12px 8px; padding: 14px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.55); text-align: center;">
-              <div style="color: var(--accent-amber-light); font-weight: 700; font-size: 13px; margin-bottom: 4px;">⚠️ Status Unverified — Coverage Degraded</div>
+              <div style="color: var(--accent-amber-light); font-weight: 700; font-size: 13px; margin-bottom: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">${renderIcon("alertTriangle", { size: 14 })}<span>Status Unverified — Coverage Degraded</span></div>
               <div style="color: var(--text-muted); font-size: 12px; line-height: 1.4;">
                 No active alerts from healthy feeds. Coverage for <strong>${escapeHtml(feedSummary.namesText)}</strong> is currently degraded.
               </div>
@@ -1272,13 +1281,13 @@ export function renderAlertSidebar(alerts) {
   if (state.activeAlertScope === "all" || state.activeAlertScope === "inland") {
     if (inlandAlerts.length > 0) {
       if (state.activeAlertScope === "all") {
-        const headerText = `🏔️ INLAND HAZARDS (${filteredInland})`;
+        const headerText = `INLAND HAZARDS (${filteredInland})`;
         descriptors.push({
           key: "__header_inland__",
           signature: String(filteredInland),
           isHeader: true,
           headerText,
-          html: `<div class="sidebar-category-header inland"><span>${headerText}</span></div>`
+          html: `<div class="sidebar-category-header inland"><span>${renderIcon("mountain", { size: 13 })}<span>${headerText}</span></span></div>`
         });
       }
       for (const a of inlandAlerts) {
@@ -1363,13 +1372,13 @@ export function renderAlertSidebar(alerts) {
   if (state.activeAlertScope === "all" || state.activeAlertScope === "marine") {
     if (filteredMarine > 0) {
       if (state.activeAlertScope === "all") {
-        const headerText = `🌊 MARINE & TROPICAL THREATS (${filteredMarine})`;
+        const headerText = `MARINE & TROPICAL THREATS (${filteredMarine})`;
         descriptors.push({
           key: "__header_marine__",
           signature: String(filteredMarine),
           isHeader: true,
           headerText,
-          html: `<div class="sidebar-category-header marine"><span>${headerText}</span></div>`
+          html: `<div class="sidebar-category-header marine"><span>${renderIcon("waves", { size: 13 })}<span>${headerText}</span></span></div>`
         });
       }
 
@@ -1407,7 +1416,7 @@ export function renderAlertSidebar(alerts) {
             html: `
               <div class="alert-card ${badgeClass}" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
                 <div class="alert-card-title">
-                  <span>🟡 ${escapeHtml(s.name)}</span>
+                  <span class="btn-icon-inline">${renderIcon("cyclone", { size: 14 })}<span>${escapeHtml(s.name)}</span></span>
                   <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${badgeText}</span>
                 </div>
                 <p style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.35; margin: 4px 0;">
@@ -1426,7 +1435,7 @@ export function renderAlertSidebar(alerts) {
                   safeAdvisoryUrl
                     ? `
                   <div style="margin-top: 6px; display: flex; justify-content: flex-end;">
-                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center website in a new tab">View on NOAA NHC &#8599;</a>
+                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="s4-btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center website in a new tab">View on NOAA NHC &#8599;</a>
                   </div>
                 `
                     : ""
@@ -1461,7 +1470,7 @@ export function renderAlertSidebar(alerts) {
             html: `
               <div class="alert-card ${sevClass}" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
                 <div class="alert-card-title">
-                  <span>${isHu ? "🌀" : "🌪️"} ${escapeHtml(s.name)}</span>
+                  <span class="btn-icon-inline">${renderIcon(isHu ? "cyclone" : "tornado", { size: 14 })}<span>${escapeHtml(s.name)}</span></span>
                   <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${isHu ? "HURRICANE" : "TROPICAL STORM"}</span>
                 </div>
                 <div class="alert-card-meta" style="margin: 4px 0;">
@@ -1472,7 +1481,7 @@ export function renderAlertSidebar(alerts) {
                   safeAdvisoryUrl
                     ? `
                   <div style="margin-top: 6px; display: flex; justify-content: flex-end;">
-                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center advisory in a new tab">View on NOAA NHC &#8599;</a>
+                    <a href="${escapeHtml(safeAdvisoryUrl)}" target="_blank" rel="noopener noreferrer" class="s4-btn-secondary" style="font-size: var(--font-size-xs); padding: 2px 6px; text-decoration: none;" data-stop-card-click="1" title="Opens official NOAA National Hurricane Center advisory in a new tab">View on NOAA NHC &#8599;</a>
                   </div>
                 `
                     : ""
@@ -1588,7 +1597,7 @@ export function showAlertDetailModal(alertId) {
   const updatedTime = formatShortAlertTime(alert);
 
   if (titleEl) {
-    titleEl.innerText = `${alert.event}`;
+    titleEl.textContent = `${alert.event}`;
   }
 
   const seenFacIds = new Set();
@@ -2126,7 +2135,7 @@ export async function submitSitRepEmail() {
         text
       }
     });
-    if (data && data.success) {
+    if (data?.success) {
       showToast("Situation Report dispatched successfully via email!", "success");
       const notesEl = document.getElementById("sitrep-notes-input");
       if (notesEl) notesEl.value = "";

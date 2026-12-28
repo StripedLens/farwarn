@@ -130,8 +130,8 @@ export async function apiRequest(path, options = {}) {
   const upperMethod = String(method || "GET").toUpperCase();
   const headers = { ...customHeaders };
 
-  if (auth && state.authToken && !headers["Authorization"] && !headers["authorization"]) {
-    headers["Authorization"] = `Bearer ${state.authToken}`;
+  if (auth && state.authToken && !headers.Authorization && !headers.authorization) {
+    headers.Authorization = `Bearer ${state.authToken}`;
   }
 
   let finalBody = body;
@@ -204,7 +204,7 @@ export async function apiRequest(path, options = {}) {
   }
 
   const text = await res.text();
-  if (!text || !text.trim()) {
+  if (!text?.trim()) {
     return null;
   }
   try {

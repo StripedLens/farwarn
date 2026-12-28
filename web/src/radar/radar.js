@@ -195,10 +195,10 @@ export function syncRadarControlsUI() {
   if (playBtn) {
     playBtn.disabled = !isAnimated;
     if (!isAnimated) {
-      playBtn.innerText = "▶";
+      playBtn.textContent = "▶";
       playBtn.title = "Playback unavailable in static fallback mode";
     } else {
-      playBtn.innerText = state.radarIsPlaying ? "⏸" : "▶";
+      playBtn.textContent = state.radarIsPlaying ? "⏸" : "▶";
       playBtn.title = "Play/Pause";
     }
   }
@@ -217,7 +217,7 @@ export function syncRadarControlsUI() {
 
   const tsEl = document.getElementById("radar-timestamp");
   if (tsEl && !isAnimated) {
-    tsEl.innerText = isUnavailable ? "UNAVAILABLE" : "PAUSED (STATIC)";
+    tsEl.textContent = isUnavailable ? "UNAVAILABLE" : "PAUSED (STATIC)";
   }
 
   const retryBtn = document.getElementById("radar-retry-btn");
@@ -351,7 +351,7 @@ function activateRadarFrame(layer, frame) {
     if (tsEl) {
       const scanDate = new Date(frame.time * 1000);
       const isLatest = index === state.radarFrames.length - 1;
-      tsEl.innerText = `${isLatest ? "Live: " : "Loop: "}${scanDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+      tsEl.textContent = `${isLatest ? "Live: " : "Loop: "}${scanDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
     }
   }
   preloadNextRadarFrame();
@@ -468,10 +468,10 @@ export function toggleRadarAnimation() {
       clearInterval(state.radarAnimationTimer);
       state.radarAnimationTimer = null;
     }
-    if (btn) btn.innerText = "▶";
+    if (btn) btn.textContent = "▶";
   } else {
     state.radarIsPlaying = true;
-    if (btn) btn.innerText = "⏸";
+    if (btn) btn.textContent = "⏸";
 
     if (radarAnimationController) radarAnimationController.stop();
     radarAnimationController = createManagedInterval(advanceRadarPlayback, 700, {
@@ -528,7 +528,7 @@ export function setRadarOpacity(val) {
   }
   if (typeof document !== "undefined") {
     const label = document.getElementById("radar-opacity-val");
-    if (label) label.innerText = `${num}%`;
+    if (label) label.textContent = `${num}%`;
     const slider = document.getElementById("radar-opacity-slider");
     if (slider) slider.value = String(num);
   }
@@ -558,6 +558,6 @@ export function stopRadarTimers() {
   state.radarIsPlaying = false;
   if (typeof document !== "undefined") {
     const btn = document.getElementById("radar-play-btn");
-    if (btn) btn.innerText = "▶";
+    if (btn) btn.textContent = "▶";
   }
 }

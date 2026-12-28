@@ -112,10 +112,16 @@ class StitchHazardIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = MissionControlTheme.severityUrgencyColor(alert.severity);
-    final isMedium = bg == MissionControlTheme.urgencyMedium;
-    final fg =
-        isMedium ? MissionControlTheme.canvas : MissionControlTheme.textPrimary;
+    final palette = MissionControlTheme.paletteOf(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final bg = MissionControlTheme.severityUrgencyColor(
+      alert.severity,
+      palette: palette,
+    );
+    final isMedium = bg == palette.urgencyMedium;
+    final fg = isLight
+        ? palette.onAccent
+        : (isMedium ? palette.canvas : palette.textPrimary);
 
     return Container(
       width: size,
@@ -187,12 +193,16 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
     final headline =
         normalizeHeadlineCase(alert.headline ?? alert.areaDesc ?? '');
     final palette = MissionControlTheme.paletteOf(context);
-    final accent = MissionControlTheme.severityUrgencyColor(alert.severity);
+    final accent = MissionControlTheme.severityUrgencyColor(
+      alert.severity,
+      palette: palette,
+    );
     final countdownStyle = MissionControlTheme.monoStyle(
       fontSize: AppThemeTokens.fontSizeXs,
       color: alert.isExtreme
           ? palette.onUrgencyExtremeSoft
           : palette.textSecondary,
+      palette: palette,
       fontWeight: FontWeight.w600,
     );
 
@@ -230,6 +240,7 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                             style: MissionControlTheme.monoStyle(
                               fontSize: AppThemeTokens.fontSizeXs,
                               color: accent,
+                              palette: palette,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -262,10 +273,10 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                           ),
                           if (onTap != null) ...[
                             const SizedBox(width: 2),
-                            const Icon(
+                            Icon(
                               Icons.chevron_right,
                               size: 16,
-                              color: MissionControlTheme.textSubtle,
+                              color: palette.textSubtle,
                             ),
                           ],
                         ],
@@ -276,10 +287,10 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                         alert.event,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: MissionControlTheme.textPrimary,
+                          color: palette.textPrimary,
                           height: 1.25,
                         ),
                       ),
@@ -291,7 +302,8 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                             facCountText,
                             style: MissionControlTheme.monoStyle(
                               fontSize: AppThemeTokens.fontSizeXs,
-                              color: MissionControlTheme.textSecondary,
+                              color: palette.textSecondary,
+                              palette: palette,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -306,7 +318,8 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: MissionControlTheme.monoStyle(
                                 fontSize: AppThemeTokens.fontSizeXs,
-                                color: MissionControlTheme.textSubtle,
+                                color: palette.textSubtle,
+                                palette: palette,
                                 fontWeight: FontWeight.w400,
                               ),
                             ),
@@ -319,9 +332,9 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                           headline,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: MissionControlTheme.textSecondary,
+                            color: palette.textSecondary,
                             height: 1.3,
                           ),
                         ),
@@ -342,11 +355,11 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: MissionControlTheme.urgencyMediumSoft,
+                                  color: palette.urgencyMediumSoft,
                                   borderRadius: BorderRadius.circular(
                                       AppThemeTokens.radiusSm),
                                   border: Border.all(
-                                    color: MissionControlTheme.urgencyMedium
+                                    color: palette.urgencyMedium
                                         .withValues(alpha: 0.6),
                                   ),
                                 ),
@@ -356,8 +369,8 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                                       : 'Cached (offline)',
                                   style: MissionControlTheme.monoStyle(
                                     fontSize: AppThemeTokens.fontSizeXs,
-                                    color:
-                                        MissionControlTheme.onUrgencyMediumSoft,
+                                    color: palette.onUrgencyMediumSoft,
+                                    palette: palette,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -367,14 +380,14 @@ class StitchConsolidatedAlertCard extends StatelessWidget {
                                 icon: Icons.ac_unit,
                                 label:
                                     'Hail: ${alert.maxHailSize}${alert.hailLabel != null ? ' (${alert.hailLabel})' : ''}',
-                                accentColor: AppThemeTokens.accentCyan,
+                                accentColor: palette.accentCyan,
                                 compact: true,
                               ),
                             if (alert.maxWindGust != null)
                               AlertTelemetryChip(
                                 icon: Icons.air,
                                 label: 'Max Wind: ${alert.maxWindGust}',
-                                accentColor: MissionControlTheme.alertAmber,
+                                accentColor: palette.alertAmber,
                                 compact: true,
                               ),
                           ],
@@ -424,6 +437,7 @@ class StitchExpandedAlertCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     final urgency = stitchUrgencyMetaLabel(alert.severity);
     final source = alert.sourceFeed.trim().isEmpty
         ? 'NWS'
@@ -438,9 +452,9 @@ class StitchExpandedAlertCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: MissionControlTheme.shadeCard,
+        color: palette.shadeCard,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXxl),
-        border: Border.all(color: MissionControlTheme.borderHairline, width: 1),
+        border: Border.all(color: palette.borderHairline, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -457,7 +471,8 @@ class StitchExpandedAlertCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: MissionControlTheme.monoStyle(
                     fontSize: 12,
-                    color: MissionControlTheme.textSecondary,
+                    color: palette.textSecondary,
+                    palette: palette,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -469,22 +484,20 @@ class StitchExpandedAlertCard extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color:
-                        MissionControlTheme.alertAmber.withValues(alpha: 0.18),
+                    color: palette.alertAmber.withValues(alpha: 0.18),
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusSm),
                     border: Border.all(
-                      color: MissionControlTheme.alertAmber
-                          .withValues(alpha: 0.55),
+                      color: palette.alertAmber.withValues(alpha: 0.55),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'EXPIRED',
                     style: TextStyle(
                       fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
-                      color: MissionControlTheme.alertAmber,
+                      color: palette.alertAmber,
                     ),
                   ),
                 ),
@@ -496,10 +509,10 @@ class StitchExpandedAlertCard extends StatelessWidget {
           // Bold Title
           Text(
             alert.event,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
-              color: MissionControlTheme.textPrimary,
+              color: palette.textPrimary,
               letterSpacing: -0.1,
             ),
           ),
@@ -507,9 +520,9 @@ class StitchExpandedAlertCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               normalizeHeadlineCase(alert.headline!),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
-                color: MissionControlTheme.textSecondary,
+                color: palette.textSecondary,
                 height: 1.4,
               ),
             ),
@@ -523,18 +536,17 @@ class StitchExpandedAlertCard extends StatelessWidget {
           // Structured Affected Facilities (N) bullet list
           Text(
             'Affected Facilities (${affectedIds.length}):',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: MissionControlTheme.textPrimary,
+              color: palette.textPrimary,
             ),
           ),
           const SizedBox(height: 6),
           if (affectedIds.isEmpty)
-            const Text(
+            Text(
               '• Regional broad-area advisory',
-              style: TextStyle(
-                  fontSize: 12, color: MissionControlTheme.textSecondary),
+              style: TextStyle(fontSize: 12, color: palette.textSecondary),
             )
           else
             ...affectedIds.map((id) {
@@ -565,17 +577,17 @@ class StitchExpandedAlertCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             '• $label',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
-                              color: MissionControlTheme.textSecondary,
+                              color: palette.textSecondary,
                             ),
                           ),
                         ),
                         if (fac != null && onFacilityTap != null)
-                          const Icon(
+                          Icon(
                             Icons.map_outlined,
                             size: 15,
-                            color: MissionControlTheme.onPrimarySoft,
+                            color: palette.onPrimarySoft,
                           ),
                       ],
                     ),
@@ -585,10 +597,9 @@ class StitchExpandedAlertCard extends StatelessWidget {
             }),
 
           // Subtle hairline divider + Window / Area / Action metadata rows
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child:
-                Divider(color: MissionControlTheme.borderHairline, height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Divider(color: palette.borderHairline, height: 1),
           ),
           _MetadataRow(
             label: 'Window:',
@@ -616,10 +627,9 @@ class StitchExpandedAlertCard extends StatelessWidget {
 
           // Clean bottom action row (NO Acknowledge button)
           if (onViewOnMap != null || onCopySummary != null) ...[
-            const Padding(
-              padding: EdgeInsets.only(top: 12, bottom: 8),
-              child:
-                  Divider(color: MissionControlTheme.borderHairline, height: 1),
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 8),
+              child: Divider(color: palette.borderHairline, height: 1),
             ),
             Wrap(
               spacing: 12,
@@ -630,7 +640,7 @@ class StitchExpandedAlertCard extends StatelessWidget {
                     key: const Key('alert_detail_view_on_map'),
                     onPressed: onViewOnMap,
                     style: TextButton.styleFrom(
-                      foregroundColor: MissionControlTheme.onPrimarySoft,
+                      foregroundColor: palette.onPrimarySoft,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 6),
                       minimumSize: Size.zero,
@@ -647,7 +657,7 @@ class StitchExpandedAlertCard extends StatelessWidget {
                   TextButton.icon(
                     onPressed: onCopySummary,
                     style: TextButton.styleFrom(
-                      foregroundColor: MissionControlTheme.textPrimary,
+                      foregroundColor: palette.textPrimary,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 6),
                       minimumSize: Size.zero,
@@ -682,15 +692,16 @@ class _MetadataRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(
             text: '$label ',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: MissionControlTheme.textPrimary,
+              color: palette.textPrimary,
             ),
           ),
           TextSpan(
@@ -698,11 +709,12 @@ class _MetadataRow extends StatelessWidget {
             style: monospaceValue
                 ? MissionControlTheme.monoStyle(
                     fontSize: 12,
-                    color: MissionControlTheme.textSecondary,
+                    color: palette.textSecondary,
+                    palette: palette,
                   )
-                : const TextStyle(
+                : TextStyle(
                     fontSize: 12,
-                    color: MissionControlTheme.textSecondary,
+                    color: palette.textSecondary,
                     height: 1.4,
                   ),
           ),
@@ -731,6 +743,8 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final palette = MissionControlTheme.paletteOf(context);
+    final isLight = Theme.of(context).brightness == Brightness.light;
     final bool isEmergency = alert.isTornadoEmergency;
     final bool isVerified = alert.isTornadoVerified;
     final String label = isEmergency
@@ -739,18 +753,16 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
             ? 'VERIFIED: SPOTTED ON GROUND'
             : 'RADAR: ROTATION INDICATED');
 
+    final Color verifiedFg =
+        isLight ? palette.onAccent : palette.onUrgencyExtremeSoft;
     final Color bg = isVerified
-        ? AppThemeTokens.accentRedDark
-        : MissionControlTheme.urgencyHigh.withValues(alpha: 0.22);
+        ? palette.accentRedDark
+        : palette.urgencyHigh.withValues(alpha: 0.22);
     final Color border = isVerified
-        ? AppThemeTokens.urgencyExtremeSoftFg.withValues(alpha: 0.65)
-        : MissionControlTheme.urgencyHigh.withValues(alpha: 0.65);
-    final Color fg = isVerified
-        ? AppThemeTokens.urgencyExtremeSoftFg
-        : MissionControlTheme.onUrgencyHighSoft;
-    final Color dotColor = isVerified
-        ? AppThemeTokens.urgencyExtremeSoftFg
-        : MissionControlTheme.urgencyHigh;
+        ? verifiedFg.withValues(alpha: 0.65)
+        : palette.urgencyHigh.withValues(alpha: 0.65);
+    final Color fg = isVerified ? verifiedFg : palette.onUrgencyHighSoft;
+    final Color dotColor = isVerified ? verifiedFg : palette.urgencyHigh;
 
     return Container(
       padding: EdgeInsets.symmetric(
@@ -826,6 +838,7 @@ class AlertTelemetryChip extends StatelessWidget {
               style: MissionControlTheme.monoStyle(
                 fontSize: compact ? 11 : 12,
                 color: accentColor,
+                context: context,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -850,6 +863,7 @@ class AlertTelemetryWrap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!alert.hasStormTelemetry) return const SizedBox.shrink();
+    final palette = MissionControlTheme.paletteOf(context);
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -863,14 +877,14 @@ class AlertTelemetryWrap extends StatelessWidget {
             icon: Icons.ac_unit,
             label:
                 'Max Hail: ${alert.maxHailSize}${alert.hailLabel != null ? ' (${alert.hailLabel})' : ''}',
-            accentColor: AppThemeTokens.accentCyan,
+            accentColor: palette.accentCyan,
             compact: compact,
           ),
         if (alert.maxWindGust != null)
           AlertTelemetryChip(
             icon: Icons.air,
             label: 'Max Wind: ${alert.maxWindGust}',
-            accentColor: MissionControlTheme.alertAmber,
+            accentColor: palette.alertAmber,
             compact: compact,
           ),
       ],
@@ -887,32 +901,33 @@ class AlertStaleCaveatBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!alert.feedStale) return const SizedBox.shrink();
+    final palette = MissionControlTheme.paletteOf(context);
     final mins = alert.feedUnreachableMins;
     final offlineText = mins != null ? '${mins}m offline' : 'feed offline';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: MissionControlTheme.alertAmber.withValues(alpha: 0.14),
+        color: palette.alertAmber.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
         border: Border.all(
-          color: MissionControlTheme.alertAmber.withValues(alpha: 0.7),
+          color: palette.alertAmber.withValues(alpha: 0.7),
         ),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.wifi_off_rounded,
-            color: MissionControlTheme.alertAmber,
+            color: palette.alertAmber,
             size: 18,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Cached Feed · $offlineText (${alert.sourceFeed.toUpperCase()}). Verify live status before standing down.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: MissionControlTheme.alertAmber,
+                color: palette.alertAmber,
                 fontWeight: FontWeight.w500,
               ),
             ),

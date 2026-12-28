@@ -50,6 +50,8 @@ class MonitoringSetupSheet extends StatelessWidget {
     Color surfaceColor,
     Color borderColor,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final shadowColor = Colors.black.withValues(alpha: isDark ? 0.35 : 0.14);
     return Material(
       key: const Key('monitoring_setup_sheet_collapsed'),
       color: Colors.transparent,
@@ -59,11 +61,11 @@ class MonitoringSetupSheet extends StatelessWidget {
           color: surfaceColor,
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
           border: Border.all(
-            color: MissionControlTheme.alertAmber.withValues(alpha: 0.55),
+            color: palette.alertAmber.withValues(alpha: 0.55),
           ),
           boxShadow: [
             BoxShadow(
-              color: AppThemeTokens.bgDark.withValues(alpha: 0.35),
+              color: shadowColor,
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -75,16 +77,16 @@ class MonitoringSetupSheet extends StatelessWidget {
               width: 28,
               height: 28,
               decoration: BoxDecoration(
-                color: MissionControlTheme.alertAmber.withValues(alpha: 0.15),
+                color: palette.alertAmber.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                 border: Border.all(
-                  color: MissionControlTheme.alertAmber.withValues(alpha: 0.45),
+                  color: palette.alertAmber.withValues(alpha: 0.45),
                 ),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.pause_circle_outline,
                 size: 16,
-                color: MissionControlTheme.alertAmber,
+                color: palette.alertAmber,
               ),
             ),
             const SizedBox(width: 10),
@@ -127,12 +129,10 @@ class MonitoringSetupSheet extends StatelessWidget {
                   ? 'setup_sheet_sign_in_button'
                   : 'setup_sheet_add_location_button'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: _isUnauthenticated
-                    ? AppThemeTokens.textWhite
-                    : palette.primary,
-                foregroundColor: _isUnauthenticated
-                    ? AppThemeTokens.bgDark
-                    : AppThemeTokens.textWhite,
+                backgroundColor:
+                    _isUnauthenticated ? palette.onAccent : palette.primary,
+                foregroundColor:
+                    _isUnauthenticated ? palette.inkOnWhite : palette.onAccent,
                 visualDensity: VisualDensity.compact,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -176,6 +176,8 @@ class MonitoringSetupSheet extends StatelessWidget {
     Color surfaceColor,
     Color borderColor,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final shadowColor = Colors.black.withValues(alpha: isDark ? 0.4 : 0.16);
     return Material(
       key: const Key('monitoring_setup_sheet_expanded'),
       color: Colors.transparent,
@@ -188,7 +190,7 @@ class MonitoringSetupSheet extends StatelessWidget {
           border: Border.all(color: borderColor),
           boxShadow: [
             BoxShadow(
-              color: AppThemeTokens.bgDark.withValues(alpha: 0.4),
+              color: shadowColor,
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -226,19 +228,17 @@ class MonitoringSetupSheet extends StatelessWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color:
-                        MissionControlTheme.alertAmber.withValues(alpha: 0.15),
+                    color: palette.alertAmber.withValues(alpha: 0.15),
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusMd),
                     border: Border.all(
-                      color: MissionControlTheme.alertAmber
-                          .withValues(alpha: 0.45),
+                      color: palette.alertAmber.withValues(alpha: 0.45),
                     ),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.pause_circle_outline,
                     size: 18,
-                    color: MissionControlTheme.alertAmber,
+                    color: palette.alertAmber,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -290,8 +290,8 @@ class MonitoringSetupSheet extends StatelessWidget {
                 child: ElevatedButton.icon(
                   key: const Key('setup_sheet_sign_in_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppThemeTokens.textWhite,
-                    foregroundColor: AppThemeTokens.bgDark,
+                    backgroundColor: palette.onAccent,
+                    foregroundColor: palette.inkOnWhite,
                     minimumSize: const Size.fromHeight(44),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 10),
@@ -318,7 +318,7 @@ class MonitoringSetupSheet extends StatelessWidget {
                   key: const Key('setup_sheet_add_location_button'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: palette.primary,
-                    foregroundColor: AppThemeTokens.textWhite,
+                    foregroundColor: palette.onAccent,
                     minimumSize: const Size.fromHeight(44),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16, vertical: 10),

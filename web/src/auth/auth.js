@@ -2,6 +2,7 @@
 // Authentication, session management, and approval gate.
 
 import { state } from "../core/state.js";
+import { renderIcon } from "../core/icons.js";
 import { apiRequest } from "../core/api.js";
 import { escapeHtml } from "../core/utils.js";
 import { logDiagnostic } from "../core/diagnostics.js";
@@ -141,9 +142,9 @@ export function clearLoginRecoveryBanner() {
     banner.style.display = "none";
   }
   const titleEl = document.getElementById("login-recovery-title");
-  if (titleEl) titleEl.innerText = "";
+  if (titleEl) titleEl.textContent = "";
   const msgEl = document.getElementById("login-recovery-message");
-  if (msgEl) msgEl.innerText = "";
+  if (msgEl) msgEl.textContent = "";
 }
 
 export function showLoginRecoveryBanner(title, message) {
@@ -153,16 +154,16 @@ export function showLoginRecoveryBanner(title, message) {
     banner.style.display = "block";
   }
   const titleEl = document.getElementById("login-recovery-title");
-  if (titleEl) titleEl.innerText = title;
+  if (titleEl) titleEl.textContent = title;
   const msgEl = document.getElementById("login-recovery-message");
-  if (msgEl) msgEl.innerText = message;
+  if (msgEl) msgEl.textContent = message;
 }
 
 export function clearLoginError() {
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
     errEl.style.display = "none";
-    errEl.innerText = "";
+    errEl.textContent = "";
   }
 }
 
@@ -171,7 +172,7 @@ export function showLoginError(msg) {
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
     errEl.style.display = "block";
-    errEl.innerText = msg;
+    errEl.textContent = msg;
   }
 }
 
@@ -418,11 +419,11 @@ export function showLockoutScreen(icon, title, message) {
   const modal = document.getElementById("lockout-screen");
   if (modal) modal.style.display = "flex";
   const iconEl = document.getElementById("lockout-icon");
-  if (iconEl) iconEl.innerText = icon || "🛡️";
+  if (iconEl) iconEl.textContent = icon || "🛡️";
   const titleEl = document.getElementById("lockout-title");
-  if (titleEl) titleEl.innerText = title;
+  if (titleEl) titleEl.textContent = title;
   const msgEl = document.getElementById("lockout-message");
-  if (msgEl) msgEl.innerText = message;
+  if (msgEl) msgEl.textContent = message;
 }
 
 export function toggleUserDropdown(e) {
@@ -465,7 +466,7 @@ export function renderUserBadge(user) {
   const roleUpper = String(user.role || "user").toUpperCase();
   const avatarHtml = user.picture
     ? `<img src="${escapeHtml(user.picture)}" alt="${escapeHtml(user.name || "Profile")}" referrerpolicy="no-referrer" style="width: 24px; height: 24px; border-radius: 50%; object-fit: cover; display: block;" data-avatar-fallback="true">`
-    : `<span class="user-avatar-icon" style="display:inline-flex;align-items:center;"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>`;
+    : `<span class="user-avatar-icon" style="display:inline-flex;align-items:center;">${renderIcon("user", { size: 16 })}</span>`;
 
   container.innerHTML = `
     <div class="user-dropdown-wrap">
@@ -484,7 +485,7 @@ export function renderUserBadge(user) {
         <div class="user-dropdown-divider"></div>
         <div class="user-dropdown-actions">
           <button type="button" class="btn-user-logout" data-click-action="signOut">
-            <span>🚪</span> Sign Out
+            ${renderIcon("logOut", { size: 14 })}<span>Sign Out</span>
           </button>
         </div>
       </div>
@@ -607,7 +608,7 @@ async function completeAuthenticatedBootstrap(user) {
   const slider = document.getElementById("facility-radius-slider");
   if (slider) slider.value = String(state.facilityRadiusMiles);
   const badge = document.getElementById("radius-val-badge");
-  if (badge) badge.innerText = `${state.facilityRadiusMiles.toFixed(1)} mi`;
+  if (badge) badge.textContent = `${state.facilityRadiusMiles.toFixed(1)} mi`;
   renderSpotlightMask();
 
   // Automated 60-second background polling (visibility-aware & single-flight)
@@ -742,7 +743,7 @@ export async function checkAuthAndLoad() {
       await firebaseStartupPromise;
     } catch (err) {
       console.error("Auth check failed:", err);
-      const isHttpError = Boolean(err && err.status && !err.isNetworkError);
+      const isHttpError = Boolean(err?.status && !err.isNetworkError);
       const recoveryTitle = isHttpError
         ? `Unable to reach Mission Control (HTTP ${err.status})`
         : "Unable to reach Mission Control";

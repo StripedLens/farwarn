@@ -82,6 +82,7 @@ import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSyntax } from "./security/outbound.js";
 import {
+  defaultUserAlerts,
   getSystemDispatchers,
   getSystemFeeds,
   getUserAlerts,
@@ -97,7 +98,7 @@ import {
 import { probeFeedEndpoint, testDispatcherGateway, testUserContactMethod } from "./settings-tests.js";
 import { KvStorageAdapter } from "./storage/kv.js";
 import { MemoryStorageAdapter } from "./storage/memory.js";
-import { SqliteStorageAdapter } from "./storage/sqlite.js";
+import { getSqliteStorageAdapter, SqliteStorageAdapter } from "./storage/sqlite.js";
 import { cloudflareMetrics, fetchLiveCloudflareUsage, getTelemetrySnapshot } from "./telemetry.js";
 import {
   CSS_PAGE,
@@ -118,6 +119,7 @@ import {
   deleteUserRecord,
   ensureWorkspaceIntegrity,
   filterAlertsForUser,
+  filterTropicalStormsForVisibleFacilities,
   getDefaultGroupIdForUser,
   getRootGroupIdForUser,
   getUsersRegistry,
@@ -235,7 +237,7 @@ function getStorage(env) {
     return env.HAZARD_STORAGE;
   }
   if (env.DB || env.SQLITE_DB) {
-    return new SqliteStorageAdapter(env.DB || env.SQLITE_DB);
+    return getSqliteStorageAdapter(env.DB || env.SQLITE_DB);
   }
   if (env.HAZARD_KV) {
     return new KvStorageAdapter(env.HAZARD_KV);
@@ -253,7 +255,7 @@ function stripEphemeralAuthFlags(user) {
 }
 
 async function hydrateUserFromStorage(storage, registryEntry) {
-  if (!registryEntry || !registryEntry.uid) return registryEntry;
+  if (!registryEntry?.uid) return registryEntry;
   const fullRecord = await storage.get(`${KV_KEYS.USER_PREFIX}${registryEntry.uid}`, "json");
   if (fullRecord && typeof fullRecord === "object") {
     return {
@@ -278,18 +280,17 @@ export const SECURITY_HEADERS = {
     "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://api.rainviewer.com https://tilecache.rainviewer.com https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.adsb.lol https://opendata.adsb.fi https://api.weather.gov https://photon.komoot.io https://api.telegram.org; img-src 'self' data: blob: https://*.googleusercontent.com https://*.tile.openstreetmap.org https://*.tile.osm.org https://tile.openstreetmap.org https://basemap.nationalmap.gov https://server.arcgisonline.com https://*.fastly.net https://unpkg.com https://mesonet.agron.iastate.edu https://tilecache.rainviewer.com https://api.rainviewer.com; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
 };
 
-export const MOBILE_AUTH_CSP =
-  [
-    "default-src 'self'",
-    "script-src 'self' https://www.gstatic.com https://apis.google.com",
-    "style-src 'self' 'unsafe-inline'",
-    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
-    "connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com",
-    "img-src 'self' data: https://*.googleusercontent.com",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'"
-  ].join("; ") + ";";
+export const MOBILE_AUTH_CSP = `${[
+  "default-src 'self'",
+  "script-src 'self' https://www.gstatic.com https://apis.google.com",
+  "style-src 'self' 'unsafe-inline'",
+  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com",
+  "connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com",
+  "img-src 'self' data: https://*.googleusercontent.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+].join("; ")};`;
 
 function generateCspNonce() {
   const bytes = new Uint8Array(16);
@@ -324,8 +325,10 @@ function generateMobileAuthCode() {
   return bytesToBase64Url(bytes);
 }
 
+const utf8Encoder = new TextEncoder();
+
 async function computePkceS256Challenge(verifier) {
-  const encoded = new TextEncoder().encode(verifier);
+  const encoded = utf8Encoder.encode(verifier);
   const digest = await crypto.subtle.digest("SHA-256", encoded);
   return bytesToBase64Url(new Uint8Array(digest));
 }
@@ -369,14 +372,20 @@ function resolveCorsOriginHeaders(env = {}, req = null) {
   return headers;
 }
 
-export function isHttpsRequest(req, env = {}) {
+export function isHttpsRequest(req, env = {}, parsedUrl = null) {
   if (!req) return false;
-  try {
-    if (new URL(req.url).protocol === "https:") {
+  if (parsedUrl && typeof parsedUrl.protocol === "string") {
+    if (parsedUrl.protocol === "https:") {
       return true;
     }
-  } catch {
-    // Ignore malformed URLs
+  } else {
+    try {
+      if (new URL(req.url).protocol === "https:") {
+        return true;
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
   }
   const trustProxy = String(env?.TRUST_PROXY || "").toLowerCase() === "true";
   if (trustProxy) {
@@ -403,20 +412,28 @@ function appendVaryHeader(headers, value) {
   }
 }
 
-function finalizeResponseHeaders(res, req, env = {}) {
+const finalizedCorsResponses = new WeakSet();
+
+function markCorsFinalized(res) {
+  if (res) finalizedCorsResponses.add(res);
+  return res;
+}
+
+export function finalizeResponseHeaders(res, req, env = {}, parsedUrl = null) {
   if (!res) return res;
+  const corsAlreadyFinalized = finalizedCorsResponses.has(res);
   const apply = (headers) => {
-    if (headers.has("Access-Control-Allow-Methods")) {
+    if (!corsAlreadyFinalized && headers.has("Access-Control-Allow-Methods")) {
       headers.delete("Access-Control-Allow-Origin");
       const corsOriginHeaders = resolveCorsOriginHeaders(env, req);
       if (corsOriginHeaders["Access-Control-Allow-Origin"]) {
         headers.set("Access-Control-Allow-Origin", corsOriginHeaders["Access-Control-Allow-Origin"]);
       }
-      if (corsOriginHeaders["Vary"]) {
-        appendVaryHeader(headers, corsOriginHeaders["Vary"]);
+      if (corsOriginHeaders.Vary) {
+        appendVaryHeader(headers, corsOriginHeaders.Vary);
       }
     }
-    if (isHttpsRequest(req, env)) {
+    if (isHttpsRequest(req, env, parsedUrl)) {
       headers.set("Strict-Transport-Security", HSTS_HEADER_VALUE);
     } else {
       headers.delete("Strict-Transport-Security");
@@ -425,15 +442,17 @@ function finalizeResponseHeaders(res, req, env = {}) {
 
   try {
     apply(res.headers);
-    return res;
+    return markCorsFinalized(res);
   } catch {
     const clonedHeaders = new Headers(res.headers);
     apply(clonedHeaders);
-    return new Response(res.body, {
-      status: res.status,
-      statusText: res.statusText,
-      headers: clonedHeaders
-    });
+    return markCorsFinalized(
+      new Response(res.body, {
+        status: res.status,
+        statusText: res.statusText,
+        headers: clonedHeaders
+      })
+    );
   }
 }
 
@@ -513,14 +532,15 @@ function checkAndRecordFlightRateLimit(userKey, now = Date.now()) {
   return { allowed: true, remaining: FLIGHT_RATE_LIMIT_MAX - recent.length };
 }
 
-async function computePayloadEtag(bodyStr) {
-  const hashBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bodyStr));
+async function encodePayloadWithEtag(bodyStr) {
+  const bodyBytes = utf8Encoder.encode(bodyStr);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", bodyBytes);
   const bytes = new Uint8Array(hashBuffer);
   let hex = "";
   for (let i = 0; i < 16; i++) {
     hex += bytes[i].toString(16).padStart(2, "0");
   }
-  return `"${hex}"`;
+  return { bodyBytes, etag: `"${hex}"` };
 }
 
 function isEtagMatch(ifNoneMatchHeader, currentEtag) {
@@ -572,9 +592,61 @@ function conditionalCachedResponse(req, body, etag, env = {}) {
     "X-KV-Reads": String(telemetry.reads)
   };
   if (isEtagMatch(req.headers.get("If-None-Match"), etag)) {
-    return new Response(null, { status: 304, headers });
+    return markCorsFinalized(new Response(null, { status: 304, headers }));
   }
-  return new Response(body, { status: 200, headers });
+  return markCorsFinalized(new Response(body, { status: 200, headers }));
+}
+
+export function scopeAlertsPayloadForUser({
+  alerts = [],
+  recentResolutions = [],
+  tropicalStorms = [],
+  user,
+  facilities = [],
+  groups = [],
+  userAlerts = null,
+  isDisabledFn = isAlertDisabledByConfig,
+  getVisibleFacilities = getVisibleFacilitiesForUser
+}) {
+  const userWithAlerts = userAlerts ? { ...user, prefs: { ...(user.prefs || {}), ...userAlerts } } : user;
+  const visibleFacs = getVisibleFacilities(userWithAlerts, facilities, groups, {
+    excludeSilenced: true
+  });
+  const visibleFacilityIds = new Set(visibleFacs.map((f) => f.id));
+  const scopedAlerts = filterAlertsForUser(
+    alerts,
+    userWithAlerts,
+    facilities,
+    groups,
+    userAlerts || null,
+    isDisabledFn,
+    null,
+    visibleFacilityIds
+  );
+
+  let scopedResolutions = recentResolutions;
+  let scopedStorms = tropicalStorms;
+  if (user?.role !== "admin") {
+    scopedStorms = filterTropicalStormsForVisibleFacilities(tropicalStorms, visibleFacilityIds);
+    scopedResolutions = (recentResolutions || [])
+      .filter((r) => {
+        if (!r) return false;
+        if (r.isBasinWide) return true;
+        return Array.isArray(r.affectedFacilityIds) && r.affectedFacilityIds.some((fid) => visibleFacilityIds.has(fid));
+      })
+      .map((r) => {
+        const { affectedFacilityIds, ...rest } = r;
+        if (Array.isArray(affectedFacilityIds)) {
+          return {
+            ...rest,
+            affectedFacilityIds: affectedFacilityIds.filter((fid) => visibleFacilityIds.has(fid))
+          };
+        }
+        return rest;
+      });
+  }
+
+  return { alerts: scopedAlerts, recentResolutions: scopedResolutions, tropicalStorms: scopedStorms };
 }
 
 function jsonResponse(data, status = 200, env = {}, extraHeaders = {}) {
@@ -727,6 +799,20 @@ async function enqueueUserDispatchJobs(dispatchQueue, approvedUsers, { snapshotK
   return messages.length;
 }
 
+function pruneDispatchRecords(records, now) {
+  const pruned = {};
+  for (const [k, rec] of Object.entries(records || {})) {
+    if (!rec || typeof rec !== "object") continue;
+    const parsedExp = rec.expiresAt ? new Date(rec.expiresAt).getTime() : 0;
+    const expTs = Number.isFinite(parsedExp) ? parsedExp : 0;
+    const staleAge = now - (rec.lastSentAt || rec.firstSentAt || now);
+    if (staleAge < 24 * 3600 * 1000 || expTs > now - 3600 * 1000) {
+      pruned[k] = rec;
+    }
+  }
+  return pruned;
+}
+
 async function runScopeLifecycleAndDispatch({
   env,
   storage,
@@ -765,8 +851,8 @@ async function runScopeLifecycleAndDispatch({
         ...(Array.isArray(alert.referencedIds) ? alert.referencedIds : [])
       ].filter(Boolean);
       for (const k of potentialKeys) {
-        if (recordsMap[k]) break;
-        missingKeysToPrefetch.add(k);
+        if (recordsMap[k] && recordsMap[k].status !== "resolved") break;
+        if (!recordsMap[k]) missingKeysToPrefetch.add(k);
       }
     }
 
@@ -806,7 +892,7 @@ async function runScopeLifecycleAndDispatch({
       ].filter(Boolean);
       for (const k of potentialKeys) {
         const rec = recordsMap[k] || (persistRecordsToKv ? (prefetchedRecords.get(k) ?? null) : null);
-        if (rec) {
+        if (rec && rec.status !== "resolved") {
           record = rec;
           break;
         }
@@ -920,6 +1006,9 @@ async function runScopeLifecycleAndDispatch({
       firstSentAt: record?.firstSentAt || now,
       lastSentAt: now,
       expiresAt: alert.expires || record?.expiresAt || null,
+      status: "active",
+      resolvedAt: null,
+      resolutionType: null,
       notifiedFacilityIds: allNotified,
       tornadoClassification: currentTorClass,
       prob48h: alert.prob48h !== undefined ? alert.prob48h : (record?.prob48h ?? null),
@@ -1071,8 +1160,7 @@ async function runScopeLifecycleAndDispatch({
         summaryLines = formatGroupedDispatchSummary(safeSubsidedFacilityIds, scopeHierarchyIndex, scopeFacilityMap);
         const lines = summaryLines.split("\n");
         if (lines.length > 35) {
-          summaryLines =
-            lines.slice(0, 30).join("\n") + `\n  • ... and ${lines.length - 30} additional facilities. Threat cleared.`;
+          summaryLines = `${lines.slice(0, 30).join("\n")}\n  • ... and ${lines.length - 30} additional facilities. Threat cleared.`;
         }
       }
 
@@ -1175,9 +1263,13 @@ async function processUserDispatch({
   legacyDispatchState = null,
   pendingHistoryEntries = []
 }) {
-  const [resolvedUserAlerts, resolvedUserContacts] = await Promise.all([
+  // Load isolated per-user dispatch state key concurrently with alerts/contacts,
+  // lazily migrating legacy HAZARD_DISPATCH_STATE on first read
+  const userStateKey = getUserDispatchStateKey(user.uid);
+  const [resolvedUserAlerts, resolvedUserContacts, storedUserState] = await Promise.all([
     userAlerts ? Promise.resolve(userAlerts) : getUserAlerts(storage, user.uid, user.prefs || systemConfig),
-    userContacts ? Promise.resolve(userContacts) : getUserContacts(storage, user.uid, user, env, systemConfig)
+    userContacts ? Promise.resolve(userContacts) : getUserContacts(storage, user.uid, user, env, systemConfig),
+    storage.get(userStateKey, "json")
   ]);
   const userCfg = buildFourSliceScopeConfig({
     systemConfig,
@@ -1205,9 +1297,6 @@ async function processUserDispatch({
           .map((g) => ({ ...g, parentId: g.parentId === rootId ? null : g.parentId }));
   const userHierarchyIndex = buildHierarchyIndex(userGroups, userFacs);
 
-  // Load isolated per-user dispatch state key, lazily migrating legacy HAZARD_DISPATCH_STATE on first read
-  const userStateKey = getUserDispatchStateKey(user.uid);
-  const storedUserState = await storage.get(userStateKey, "json");
   let initialUserRecords;
   let migratedFromLegacy = false;
 
@@ -1241,7 +1330,7 @@ async function processUserDispatch({
     const out = [];
     for (const a of list || []) {
       if (a.isDisturbance || a.isGlobal || a.isBasinWide) {
-        if (filterByPreviousRecords && !userRecords[a.id]) continue;
+        if (filterByPreviousRecords && (!userRecords[a.id] || userRecords[a.id].status === "resolved")) continue;
         const matched = (a.affectedFacilityIds || []).filter((fid) => userFacSet.has(fid));
         const scoped = { ...a, affectedFacilityIds: matched };
         if (Array.isArray(a.affectedFacilities)) {
@@ -1295,14 +1384,7 @@ async function processUserDispatch({
   }
 
   // Prune records expired >24h to keep per-user dispatch state compact
-  const pruned = {};
-  for (const [k, rec] of Object.entries(userRecords)) {
-    const expTs = rec.expiresAt ? new Date(rec.expiresAt).getTime() : 0;
-    const staleAge = now - (rec.lastSentAt || rec.firstSentAt || now);
-    if (staleAge < 24 * 3600 * 1000 || expTs > now - 3600 * 1000) {
-      pruned[k] = rec;
-    }
-  }
+  const pruned = pruneDispatchRecords(userRecords, now);
 
   const recordsChanged = JSON.stringify(pruned) !== initialRecordsSnapshot;
   const wroteState = migratedFromLegacy || userRes.didDispatch || recordsChanged;
@@ -1326,14 +1408,16 @@ async function processUserDispatch({
 export default {
   async fetch(req, rawEnv, ctx) {
     const env = rawEnv || {};
+    let parsedUrl = null;
     const res = await (async () => {
       try {
         const startReqTime = Date.now();
         if (req.method === "OPTIONS") {
-          return new Response(null, { status: 204, headers: corsHeaders(env, req) });
+          return markCorsFinalized(new Response(null, { status: 204, headers: corsHeaders(env, req) }));
         }
 
         const url = new URL(req.url);
+        parsedUrl = url;
         const storage = getStorage(env);
         const path = url.pathname;
 
@@ -1396,7 +1480,7 @@ export default {
             path === "/docs/pipeline_explorer.html")
         ) {
           const nonce = generateCspNonce();
-          const pipelineHtmlWithNonce = PIPELINE_EXPLORER_PAGE.replace(/<script>/i, `<script nonce="${nonce}">`);
+          const pipelineHtmlWithNonce = PIPELINE_EXPLORER_PAGE.replace(/<script>/gi, `<script nonce="${nonce}">`);
           return staticAssetResponse(
             req,
             pipelineHtmlWithNonce,
@@ -1539,7 +1623,7 @@ export default {
           });
         }
 
-        // --- MOBILE GOOGLE OAUTH BRIDGE (/auth/mobile) ---
+        // --- MOBILE MULTI-PROVIDER OAUTH BRIDGE (/auth/mobile) ---
         if (path === "/auth/mobile" && req.method === "GET") {
           const apiKey = env.FIREBASE_WEB_API_KEY || "";
           const projectId = env.FIREBASE_PROJECT_ID || "";
@@ -1551,37 +1635,110 @@ export default {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>FarWarn Mission Control — Mobile Google Sign-In</title>
+  <title>FarWarn Mobile Sign-In</title>
   <style>
-    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0a0d14;color:#f1f5f9;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;box-sizing:border-box}
-    .card{max-width:400px;width:100%;background:#121826;border:1px solid #1f293d;border-radius:14px;padding:24px;text-align:center}
-    h1{font-size:18px;margin:0 0 8px}
-    p{font-size:13px;color:#94a3b8;line-height:1.5;margin:0 0 18px}
-    .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px 16px;border-radius:10px;border:none;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;box-sizing:border-box}
-    .btn-google{background:#fff;color:#111827}
-    .btn-return{background:#2563eb;color:#fff;margin-top:12px;display:none}
-    .err{color:#f87171;font-size:13px;margin-top:14px;display:none;text-align:left;background:#2b1115;padding:10px;border-radius:8px}
-    .ok{color:#34d399;font-size:13px;margin-top:14px;display:none}
+    *,*::before,*::after{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#080e1d;color:#dde2f8;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:space-between;-webkit-font-smoothing:antialiased}
+    main{flex:1;display:flex;align-items:center;justify-content:center;padding:32px 24px}
+    .card{max-width:400px;width:100%;background:#151b2b;border:1px solid rgba(68,71,72,0.35);border-radius:12px;padding:24px;text-align:left}
+    header{margin-bottom:24px}
+    h1{font-size:20px;line-height:28px;letter-spacing:-0.01em;font-weight:600;color:#dde2f8;margin:0 0 8px}
+    #status{font-size:14px;line-height:20px;color:#c4c7c8;margin:0}
+    .providers{display:flex;flex-direction:column;gap:12px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:52px;padding:12px 16px;border-radius:8px;font-size:14px;line-height:20px;letter-spacing:0.01em;font-weight:600;cursor:pointer;text-decoration:none;transition:background-color 150ms ease,transform 100ms ease,opacity 150ms ease}
+    .btn:active:not(:disabled){transform:scale(0.99)}
+    .btn:focus-visible{outline:2px solid rgba(255,255,255,0.45);outline-offset:2px}
+    .btn:disabled{opacity:0.55;cursor:not-allowed}
+    .btn svg{width:20px;height:20px;flex-shrink:0}
+    .btn-google{background:#ffffff;color:#2f3131;border:none}
+    .btn-google:hover:not(:disabled){background:#e2e2e2}
+    .btn-provider{background:#242a3a;color:#dde2f8;border:1px solid rgba(68,71,72,0.35)}
+    .btn-provider:hover:not(:disabled){background:#2f3445}
+    .btn-return{background:#2563eb;color:#ffffff;border:none;margin-top:16px;display:none}
+    .btn-return:hover{background:#1d4ed8}
+    .err{color:#ffb4ab;font-size:13px;line-height:18px;margin-top:16px;display:none;text-align:left;background:#2b1115;border:1px solid rgba(255,180,171,0.25);padding:10px 12px;border-radius:8px}
+    .ok{color:#34d399;font-size:13px;line-height:18px;margin-top:16px;display:none;text-align:center}
+    .pkce-note{border-top:1px solid rgba(68,71,72,0.25);margin-top:24px;padding-top:16px;text-align:center}
+    .pkce-note p{font-size:12px;line-height:16px;color:#c4c7c8;margin:0}
+    footer{width:100%;display:flex;justify-content:center;align-items:center;padding:16px 24px}
+    footer p{font-size:12px;line-height:16px;color:#c4c7c8;margin:0}
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>FarWarn Mission Control</h1>
-    <p id="status">Sign in with your authorized Google / Gmail account to connect the mobile app.</p>
-    <button id="signInBtn" class="btn btn-google">Continue with Google</button>
-    <a id="returnBtn" class="btn btn-return" href="#">Return to FarWarn App</a>
-    <div id="okBox" class="ok"></div>
-    <div id="errBox" class="err"></div>
-  </div>
+  <main>
+    <section class="card">
+      <header>
+        <h1>FarWarn Mobile Sign-In</h1>
+        <p id="status">Choose your authorized team sign-in provider to connect the mobile app.</p>
+      </header>
+      <div id="providerList" class="providers" role="group" aria-label="Sign-in providers">
+        <button id="signInBtn" class="btn btn-google" data-provider="google" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+            <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+            <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+            <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+        <button class="btn btn-provider" data-provider="microsoft" type="button">
+          <svg aria-hidden="true" viewBox="0 0 21 21">
+            <rect fill="#F25022" height="9" width="9" x="1" y="1"/>
+            <rect fill="#7FBA00" height="9" width="9" x="11" y="1"/>
+            <rect fill="#00A4EF" height="9" width="9" x="1" y="11"/>
+            <rect fill="#FFB900" height="9" width="9" x="11" y="11"/>
+          </svg>
+          <span>Continue with Microsoft</span>
+        </button>
+        <button class="btn btn-provider" data-provider="apple" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/>
+          </svg>
+          <span>Continue with Apple</span>
+        </button>
+        <button class="btn btn-provider" data-provider="github" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+            <path clip-rule="evenodd" fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+          </svg>
+          <span>Continue with GitHub</span>
+        </button>
+        <button class="btn btn-provider" data-provider="facebook" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" fill="#1877F2"/>
+          </svg>
+          <span>Continue with Facebook</span>
+        </button>
+      </div>
+      <a id="returnBtn" class="btn btn-return" href="#">Return to FarWarn App</a>
+      <div id="okBox" class="ok"></div>
+      <div id="errBox" class="err"></div>
+      <div class="pkce-note">
+        <p>Secured with PKCE &middot; Returns automatically to FarWarn</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <p>FarWarn Mission Control</p>
+  </footer>
   <script type="module" nonce="${nonce}">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      OAuthProvider,
+      GithubAuthProvider,
+      FacebookAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
     const fbConfig = ${fbConfigJson};
     const statusEl = document.getElementById("status");
     const errBox = document.getElementById("errBox");
     const okBox = document.getElementById("okBox");
-    const signInBtn = document.getElementById("signInBtn");
+    const providerList = document.getElementById("providerList");
+    const providerButtons = Array.from(document.querySelectorAll("[data-provider]"));
     const returnBtn = document.getElementById("returnBtn");
 
     const PKCE_STORAGE_KEY = "ra_mobile_pkce";
@@ -1611,9 +1768,46 @@ export default {
       pkceParams.state
     );
 
+    function setButtonsDisabled(disabled) {
+      for (const btn of providerButtons) {
+        btn.disabled = disabled;
+      }
+    }
+
     function showErr(msg) {
       errBox.textContent = msg;
       errBox.style.display = "block";
+    }
+
+    function buildOAuthProvider(providerKey) {
+      const key = String(providerKey || "google").toLowerCase();
+      if (key === "google") {
+        const p = new GoogleAuthProvider();
+        p.setCustomParameters({ prompt: "select_account" });
+        return p;
+      }
+      if (key === "microsoft") {
+        const p = new OAuthProvider("microsoft.com");
+        p.setCustomParameters({ prompt: "select_account" });
+        return p;
+      }
+      if (key === "apple") {
+        const p = new OAuthProvider("apple.com");
+        p.addScope("email");
+        p.addScope("name");
+        return p;
+      }
+      if (key === "github") {
+        const p = new GithubAuthProvider();
+        p.addScope("user:email");
+        return p;
+      }
+      if (key === "facebook") {
+        const p = new FacebookAuthProvider();
+        p.addScope("email");
+        return p;
+      }
+      throw new Error("Unsupported OAuth provider: " + providerKey);
     }
 
     async function completeWithUser(user) {
@@ -1621,6 +1815,7 @@ export default {
         if (!hasValidPkce) {
           showErr(${JSON.stringify(AUTH_ERROR_MESSAGES.mobileSessionInvalid)});
           statusEl.textContent = "Sign-in session invalid.";
+          setButtonsDisabled(false);
           return;
         }
         statusEl.textContent = "Verifying authorization with Mission Control...";
@@ -1630,6 +1825,7 @@ export default {
         if (!meRes.ok) {
           showErr(meData.message || ("Access denied (" + meRes.status + ")"));
           statusEl.textContent = "Authorization failed.";
+          setButtonsDisabled(false);
           return;
         }
 
@@ -1651,6 +1847,7 @@ export default {
         if (!codeRes.ok || !codeData.code) {
           showErr(codeData.message || ("Could not issue sign-in code (" + codeRes.status + ")"));
           statusEl.textContent = "Authorization failed.";
+          setButtonsDisabled(false);
           return;
         }
 
@@ -1666,44 +1863,65 @@ export default {
 
         okBox.textContent = "Signed in as " + (u.email || user.email) + ". Returning to app...";
         okBox.style.display = "block";
-        signInBtn.style.display = "none";
+        providerList.style.display = "none";
         returnBtn.href = appLink;
         returnBtn.style.display = "inline-flex";
         window.location.href = appLink;
       } catch (e) {
         showErr(e?.message || String(e));
+        setButtonsDisabled(false);
       }
     }
 
     if (!fbConfig.apiKey || !fbConfig.projectId) {
       showErr(${JSON.stringify(AUTH_ERROR_MESSAGES.mobileGoogleNotConfigured)});
-      signInBtn.disabled = true;
+      setButtonsDisabled(true);
     } else if (!hasValidPkce) {
       showErr(${JSON.stringify(AUTH_ERROR_MESSAGES.mobileSessionInvalid)});
-      signInBtn.disabled = true;
+      setButtonsDisabled(true);
     } else {
       const app = initializeApp(fbConfig);
       const auth = getAuth(app);
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
 
       getRedirectResult(auth).then((res) => {
-        if (res && res.user) completeWithUser(res.user);
-      }).catch((e) => showErr(e?.message || String(e)));
-
-      signInBtn.addEventListener("click", async () => {
-        errBox.style.display = "none";
-        try {
-          const res = await signInWithPopup(auth, provider);
-          if (res && res.user) await completeWithUser(res.user);
-        } catch (e) {
-          if (e?.code === "auth/popup-blocked" || e?.code === "auth/operation-not-supported-in-this-environment") {
-            await signInWithRedirect(auth, provider);
-          } else {
-            showErr(e?.message || String(e));
-          }
+        if (res && res.user) {
+          setButtonsDisabled(true);
+          completeWithUser(res.user);
         }
+      }).catch((e) => {
+        showErr(e?.message || String(e));
+        setButtonsDisabled(false);
       });
+
+      for (const btn of providerButtons) {
+        btn.addEventListener("click", async () => {
+          errBox.style.display = "none";
+          setButtonsDisabled(true);
+          let provider;
+          try {
+            provider = buildOAuthProvider(btn.dataset.provider);
+          } catch (e) {
+            showErr(e?.message || String(e));
+            setButtonsDisabled(false);
+            return;
+          }
+          try {
+            const res = await signInWithPopup(auth, provider);
+            if (res && res.user) {
+              await completeWithUser(res.user);
+            } else {
+              setButtonsDisabled(false);
+            }
+          } catch (e) {
+            if (e?.code === "auth/popup-blocked" || e?.code === "auth/operation-not-supported-in-this-environment") {
+              await signInWithRedirect(auth, provider);
+            } else {
+              showErr(e?.message || String(e));
+              setButtonsDisabled(false);
+            }
+          }
+        });
+      }
     }
   </script>
 </body>
@@ -3158,7 +3376,7 @@ export default {
             let unexpiredAlerts = (telemetry.alerts || []).filter(
               (a) => !a.expires || new Date(a.expires).getTime() > now
             );
-            const storms = telemetry.tropicalStorms || [];
+            let storms = telemetry.tropicalStorms || [];
             let recentResolutions = telemetry.recentResolutions || [];
 
             if (!currentUser.isSysAdmin && currentUser.uid !== "system_admin") {
@@ -3166,41 +3384,19 @@ export default {
                 loadWorkspace({ repair: false, includeRegistry: false }),
                 getUserAlerts(storage, currentUser.uid, currentUser.prefs || null)
               ]);
-              const userWithAlerts = userAlerts
-                ? { ...currentUser, prefs: { ...(currentUser.prefs || {}), ...userAlerts } }
-                : currentUser;
-              unexpiredAlerts = filterAlertsForUser(
-                unexpiredAlerts,
-                userWithAlerts,
+              const scoped = scopeAlertsPayloadForUser({
+                alerts: unexpiredAlerts,
+                recentResolutions,
+                tropicalStorms: storms,
+                user: currentUser,
                 facilities,
                 groups,
-                userAlerts || null,
-                isAlertDisabledByConfig
-              );
-              if (currentUser.role !== "admin") {
-                const visibleFacs = getVisibleFacilitiesForUser(currentUser, facilities, groups, {
-                  excludeSilenced: true
-                });
-                const visibleSet = new Set(visibleFacs.map((f) => f.id));
-                recentResolutions = recentResolutions
-                  .filter((r) => {
-                    if (!r) return false;
-                    if (r.isBasinWide) return true;
-                    return (
-                      Array.isArray(r.affectedFacilityIds) && r.affectedFacilityIds.some((fid) => visibleSet.has(fid))
-                    );
-                  })
-                  .map((r) => {
-                    const { affectedFacilityIds, ...rest } = r;
-                    if (Array.isArray(affectedFacilityIds)) {
-                      return {
-                        ...rest,
-                        affectedFacilityIds: affectedFacilityIds.filter((fid) => visibleSet.has(fid))
-                      };
-                    }
-                    return rest;
-                  });
-              }
+                userAlerts,
+                isDisabledFn: isAlertDisabledByConfig
+              });
+              unexpiredAlerts = scoped.alerts;
+              recentResolutions = scoped.recentResolutions;
+              storms = scoped.tropicalStorms;
             } else {
               const storedUserAlerts = await storage.get(
                 `${KV_KEYS.USER_ALERTS_PREFIX}${currentUser.uid || "system_admin"}`,
@@ -3220,11 +3416,11 @@ export default {
               lastLoopTotalMs: telemetry.lastLoopTotalMs || cloudflareMetrics.lastLoopTotalMs || 0
             };
             const body = JSON.stringify(payload);
-            const etag = await computePayloadEtag(body);
+            const { bodyBytes, etag } = await encodePayloadWithEtag(body);
             const versions = getAlertsCacheVersions();
             if (versions.telemetryRevision === startTelemetryRevision) {
               setCachedAlertsEntry(env, scope, {
-                body,
+                body: bodyBytes,
                 etag,
                 telemetryVersion: telemetry.version ?? String(telemetry.lastUpdated ?? "telemetry"),
                 telemetryRevision: startTelemetryRevision,
@@ -3233,23 +3429,30 @@ export default {
                 cachedAt: now
               });
             }
-            return conditionalCachedResponse(req, body, etag, env);
+            return conditionalCachedResponse(req, bodyBytes, etag, env);
           }
           // Backward compatibility fallback for legacy keys
           const rawActiveAlerts = (await storage.get("ACTIVE_ALERTS", "json")) || [];
-          const storms = (await storage.get("ACTIVE_TROPICAL_STORMS", "json")) || [];
+          let storms = (await storage.get("ACTIVE_TROPICAL_STORMS", "json")) || [];
           const feedStatus = normalizeFeedStatus((await storage.get("FEED_STATUS", "json")) || null);
           let activeAlerts = rawActiveAlerts.filter((a) => !a.expires || new Date(a.expires).getTime() > now);
           if (!currentUser.isSysAdmin && currentUser.uid !== "system_admin") {
             const { facilities, groups } = await loadWorkspace({ repair: false, includeRegistry: false });
             activeAlerts = filterAlertsForUser(activeAlerts, currentUser, facilities, groups, null, null);
+            if (currentUser.role !== "admin") {
+              const visibleFacs = getVisibleFacilitiesForUser(currentUser, facilities, groups, {
+                excludeSilenced: true
+              });
+              const visibleSet = new Set(visibleFacs.map((f) => f.id));
+              storms = filterTropicalStormsForVisibleFacilities(storms, visibleSet);
+            }
           }
           const legacyBody = JSON.stringify({ alerts: activeAlerts, tropicalStorms: storms, feedStatus });
-          const legacyEtag = await computePayloadEtag(legacyBody);
+          const { bodyBytes: legacyBodyBytes, etag: legacyEtag } = await encodePayloadWithEtag(legacyBody);
           const versions = getAlertsCacheVersions();
           if (versions.telemetryRevision === startTelemetryRevision) {
             setCachedAlertsEntry(env, scope, {
-              body: legacyBody,
+              body: legacyBodyBytes,
               etag: legacyEtag,
               telemetryVersion: "legacy",
               telemetryRevision: startTelemetryRevision,
@@ -3258,7 +3461,7 @@ export default {
               cachedAt: now
             });
           }
-          return conditionalCachedResponse(req, legacyBody, legacyEtag, env);
+          return conditionalCachedResponse(req, legacyBodyBytes, legacyEtag, env);
         }
 
         // --- PERSISTENT NOTIFICATION DELIVERY HISTORY (/api/notifications/history) ---
@@ -3421,18 +3624,7 @@ export default {
                   excludeSilenced: true
                 });
                 const visibleSet = new Set(visibleFacs.map((f) => f.id));
-                records = rawStorms.map((storm) => {
-                  const sanitized = { ...storm };
-                  if (Array.isArray(sanitized.affectedFacilityIds)) {
-                    sanitized.affectedFacilityIds = sanitized.affectedFacilityIds.filter((fid) => visibleSet.has(fid));
-                  }
-                  if (Array.isArray(sanitized.threatenedFacilityIds)) {
-                    sanitized.threatenedFacilityIds = sanitized.threatenedFacilityIds.filter((fid) =>
-                      visibleSet.has(fid)
-                    );
-                  }
-                  return sanitized;
-                });
+                records = filterTropicalStormsForVisibleFacilities(rawStorms, visibleSet);
               }
             } else {
               let alerts = (telemetry.alerts || []).filter((a) => {
@@ -3687,7 +3879,7 @@ export default {
                 const stepLon = Number(wp.lon);
                 if (Number.isNaN(stepLat) || Number.isNaN(stepLon)) continue;
 
-                const spreadFactor = i === 0 ? 0 : Math.pow(i, 1.25) * 0.22;
+                const spreadFactor = i === 0 ? 0 : i ** 1.25 * 0.22;
                 const ptLat = Math.round((stepLat + seed.latDrift * spreadFactor) * 1000) / 1000;
                 const ptLon = Math.round((stepLon + seed.lonDrift * spreadFactor) * 1000) / 1000;
                 coords.push([ptLon, ptLat]);
@@ -4227,7 +4419,19 @@ export default {
 
         // DELETE SINGLE FACILITY (/api/facilities/:id)
         if (path.startsWith("/api/facilities/") && req.method === "DELETE") {
-          const targetId = path.split("/").pop();
+          const rawId = path.slice("/api/facilities/".length);
+          if (!rawId) {
+            return jsonResponse({ error: "bad_request", message: "Facility ID is required." }, 400, env);
+          }
+          let targetId;
+          try {
+            targetId = decodeURIComponent(rawId);
+          } catch {
+            return jsonResponse({ error: "bad_request", message: "Malformed facility ID encoding." }, 400, env);
+          }
+          if (!targetId.trim()) {
+            return jsonResponse({ error: "bad_request", message: "Facility ID is required." }, 400, env);
+          }
           const { facilities: currentFacilities } = await loadWorkspace();
           const target = currentFacilities.find((f) => f.id === targetId);
           if (target && !currentUser.isSysAdmin && target.ownerUid !== currentUser.uid) {
@@ -5005,7 +5209,7 @@ export default {
         );
       }
     })();
-    return finalizeResponseHeaders(res, req, env);
+    return finalizeResponseHeaders(res, req, env, parsedUrl);
   },
 
   // --- CRON ORCHESTRATOR (Every 5 minutes) ---
@@ -5025,12 +5229,39 @@ export default {
       const { systemConfig, systemFeeds, systemDispatchers, adaptedChannels } = runtime;
       const approvedRegistryUsers = Object.values(usersRegistry).filter((u) => u && u.status === "approved");
       const userHydrateConcurrency = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 8);
-      const hydratedUserResults = await runWithConcurrency(approvedRegistryUsers, userHydrateConcurrency, (u) =>
-        hydrateUserFromStorage(storage, u)
+      const hydratedUserResults = await runWithConcurrency(
+        approvedRegistryUsers,
+        userHydrateConcurrency,
+        async (registryUser) => {
+          let user = registryUser;
+          try {
+            const hydrated = await hydrateUserFromStorage(storage, registryUser);
+            if (hydrated) user = hydrated;
+          } catch (err) {
+            console.warn(`[Worker Scheduled User Hydration Error] uid=${registryUser?.uid}:`, err);
+          }
+          let userAlerts = null;
+          try {
+            userAlerts = await getUserAlerts(storage, user.uid, user.prefs || systemConfig);
+          } catch (err) {
+            console.warn(`[Worker Scheduled User Alerts Error] uid=${user?.uid}:`, err);
+            userAlerts = defaultUserAlerts(user.prefs || systemConfig);
+          }
+          return { user, userAlerts };
+        }
       );
-      const approvedUsers = hydratedUserResults.map((res, idx) =>
-        res.status === "fulfilled" && res.value ? res.value : approvedRegistryUsers[idx]
-      );
+      const approvedUsers = [];
+      const userAlertsByUid = {};
+      for (let i = 0; i < approvedRegistryUsers.length; i++) {
+        const res = hydratedUserResults[i];
+        const fallbackUser = approvedRegistryUsers[i];
+        const user = res?.status === "fulfilled" && res.value?.user ? res.value.user : fallbackUser;
+        approvedUsers.push(user);
+        userAlertsByUid[user.uid] =
+          res?.status === "fulfilled" && res.value?.userAlerts
+            ? res.value.userAlerts
+            : defaultUserAlerts(user.prefs || systemConfig);
+      }
 
       let facilities = rawFacilities;
       let groups = rawGroups;
@@ -5048,15 +5279,8 @@ export default {
         }
       }
 
-      const userAlertsByUid = {};
       let singleTenantScopeConfig = null;
-      if (approvedUsers.length > 0) {
-        await Promise.all(
-          approvedUsers.map(async (u) => {
-            userAlertsByUid[u.uid] = await getUserAlerts(storage, u.uid, u.prefs || systemConfig);
-          })
-        );
-      } else {
+      if (approvedUsers.length === 0) {
         const [singleUserAlerts, singleUserContacts] = await Promise.all([
           getUserAlerts(storage, "system_admin", systemConfig),
           getUserContacts(storage, "system_admin", null, env, systemConfig)
@@ -5822,6 +6046,12 @@ export default {
           }
         }
 
+        const beforePruneCount = Object.keys(dispatchStatePayload.dispatchRecords).length;
+        dispatchStatePayload.dispatchRecords = pruneDispatchRecords(dispatchStatePayload.dispatchRecords, now);
+        if (Object.keys(dispatchStatePayload.dispatchRecords).length !== beforePruneCount) {
+          dispatchRecordsChanged = true;
+        }
+
         if (!currentDispatchState || hasLegacyDispatchFields || feedStateChanged || dispatchRecordsChanged) {
           await storage.put(KV_KEYS.HAZARD_DISPATCH_STATE, JSON.stringify(dispatchStatePayload));
         }
@@ -5978,7 +6208,7 @@ export default {
     try {
       await runWithConcurrency(Array.from(messagesByUid.entries()), userConcurrency, async ([uid, userMessages]) => {
         const registryUser = usersRegistry[uid];
-        if (!registryUser || registryUser.status !== "approved") {
+        if (registryUser?.status !== "approved") {
           for (const message of userMessages) {
             message?.ack?.();
           }

@@ -36,7 +36,7 @@ regexes = [
   '''^re_123456789\.\.\.$''',
   '''SG\.test_key_456''',
   '''tok_existing_123456''',
-  '''compress_test_key_123456''',
+  '''^compress_test_key_123456$''',
 ]
 stopwords = [
   "HAZARD_KV_ID_PLACEHOLDER",

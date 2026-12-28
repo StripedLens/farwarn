@@ -96,6 +96,7 @@ class StitchStatusPill extends StatelessWidget {
                 ? MissionControlTheme.monoStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
                     color: fg,
+                    palette: palette,
                     fontWeight: FontWeight.w600,
                   )
                 : TextStyle(
@@ -144,9 +145,10 @@ class StitchSeverityPickerPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dotColor = MissionControlTheme.tierColor(tier);
-    final bgColor = MissionControlTheme.tierSoftBg(tier);
-    final fgColor = MissionControlTheme.tierSoftFg(tier);
+    final palette = MissionControlTheme.paletteOf(context);
+    final dotColor = MissionControlTheme.tierColor(tier, palette: palette);
+    final bgColor = MissionControlTheme.tierSoftBg(tier, palette: palette);
+    final fgColor = MissionControlTheme.tierSoftFg(tier, palette: palette);
 
     return Material(
       color: Colors.transparent,
@@ -216,133 +218,141 @@ Future<void> showStitchTierPickerSheet({
     AlertTierKey.off: 'Muted · no notifications dispatched',
   };
 
+  final palette = MissionControlTheme.paletteOf(context);
   await showModalBottomSheet<void>(
     context: context,
-    backgroundColor: MissionControlTheme.surfaceElevated,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      side: BorderSide(color: MissionControlTheme.borderStrong),
+    backgroundColor: palette.surfaceElevated,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      side: BorderSide(color: palette.borderStrong),
     ),
-    builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: MissionControlTheme.borderStrong,
-                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusXs),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: MissionControlTheme.textPrimary,
-                ),
-              ),
-            ),
-            const Divider(
-                color: MissionControlTheme.borderHairline, height: 16),
-            if (allowInherit)
-              ListTile(
-                dense: true,
-                shape: RoundedRectangleBorder(
+    builder: (ctx) {
+      final sheetPalette = MissionControlTheme.paletteOf(ctx);
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: sheetPalette.borderStrong,
                     borderRadius:
-                        BorderRadius.circular(AppThemeTokens.radiusLg)),
-                leading: const Icon(
-                  Icons.subdirectory_arrow_right,
-                  color: MissionControlTheme.textSecondary,
-                  size: 18,
+                        BorderRadius.circular(AppThemeTokens.radiusXs),
+                  ),
                 ),
-                title: const Text(
-                  'Inherit Category Default',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                trailing: current == null
-                    ? const Icon(Icons.check,
-                        color: MissionControlTheme.primary, size: 18)
-                    : null,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  onSelect(null);
-                },
               ),
-            for (final key in const [
-              AlertTierKey.critical,
-              AlertTierKey.urgent,
-              AlertTierKey.standard,
-              AlertTierKey.subtle,
-              AlertTierKey.off,
-            ])
               Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: ListTile(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: sheetPalette.textPrimary,
+                  ),
+                ),
+              ),
+              Divider(color: sheetPalette.borderHairline, height: 16),
+              if (allowInherit)
+                ListTile(
                   dense: true,
-                  tileColor: current == key
-                      ? MissionControlTheme.tierSoftBg(key)
-                      : MissionControlTheme.canvas,
                   shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(AppThemeTokens.radiusLg),
-                    side: BorderSide(
-                      color: current == key
-                          ? MissionControlTheme.tierColor(key)
-                          : MissionControlTheme.borderHairline,
-                    ),
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusLg)),
+                  leading: Icon(
+                    Icons.subdirectory_arrow_right,
+                    color: sheetPalette.textSecondary,
+                    size: 18,
                   ),
-                  leading: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: MissionControlTheme.tierColor(key),
-                      shape: BoxShape.circle,
-                    ),
+                  title: const Text(
+                    'Inherit Category Default',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
-                  title: Text(
-                    key.displayName,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: current == key
-                          ? MissionControlTheme.tierSoftFg(key)
-                          : MissionControlTheme.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    descriptions[key] ?? '',
-                    style: const TextStyle(
-                      fontSize: AppThemeTokens.fontSizeXs,
-                      color: MissionControlTheme.textSecondary,
-                    ),
-                  ),
-                  trailing: current == key
-                      ? Icon(
-                          Icons.check,
-                          size: 18,
-                          color: MissionControlTheme.tierSoftFg(key),
-                        )
+                  trailing: current == null
+                      ? Icon(Icons.check, color: sheetPalette.primary, size: 18)
                       : null,
                   onTap: () {
                     Navigator.pop(ctx);
-                    onSelect(key);
+                    onSelect(null);
                   },
                 ),
-              ),
-          ],
+              for (final key in const [
+                AlertTierKey.critical,
+                AlertTierKey.urgent,
+                AlertTierKey.standard,
+                AlertTierKey.subtle,
+                AlertTierKey.off,
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: ListTile(
+                    dense: true,
+                    tileColor: current == key
+                        ? MissionControlTheme.tierSoftBg(key,
+                            palette: sheetPalette)
+                        : sheetPalette.canvas,
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusLg),
+                      side: BorderSide(
+                        color: current == key
+                            ? MissionControlTheme.tierColor(key,
+                                palette: sheetPalette)
+                            : sheetPalette.borderHairline,
+                      ),
+                    ),
+                    leading: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: MissionControlTheme.tierColor(key,
+                            palette: sheetPalette),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    title: Text(
+                      key.displayName,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: current == key
+                            ? MissionControlTheme.tierSoftFg(key,
+                                palette: sheetPalette)
+                            : sheetPalette.textPrimary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      descriptions[key] ?? '',
+                      style: TextStyle(
+                        fontSize: AppThemeTokens.fontSizeXs,
+                        color: sheetPalette.textSecondary,
+                      ),
+                    ),
+                    trailing: current == key
+                        ? Icon(
+                            Icons.check,
+                            size: 18,
+                            color: MissionControlTheme.tierSoftFg(key,
+                                palette: sheetPalette),
+                          )
+                        : null,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onSelect(key);
+                    },
+                  ),
+                ),
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -359,12 +369,13 @@ class StitchParamTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: MissionControlTheme.canvas,
+        color: palette.canvas,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-        border: Border.all(color: MissionControlTheme.borderHairline),
+        border: Border.all(color: palette.borderHairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -374,10 +385,10 @@ class StitchParamTile extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: AppThemeTokens.fontSizeXs,
               fontWeight: FontWeight.w600,
-              color: MissionControlTheme.textSecondary,
+              color: palette.textSecondary,
             ),
           ),
           const SizedBox(height: 2),
@@ -387,7 +398,8 @@ class StitchParamTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: MissionControlTheme.monoStyle(
               fontSize: 12,
-              color: MissionControlTheme.textPrimary,
+              color: palette.textPrimary,
+              palette: palette,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -439,111 +451,115 @@ class StitchHelpButton extends StatelessWidget {
     String? helpText,
     String? badgeLabel,
   }) async {
+    final palette = MissionControlTheme.paletteOf(context);
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: MissionControlTheme.surfaceElevated,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        side: BorderSide(color: MissionControlTheme.borderStrong),
+      backgroundColor: palette.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        side: BorderSide(color: palette.borderStrong),
       ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: MissionControlTheme.borderStrong,
-                    borderRadius:
-                        BorderRadius.circular(AppThemeTokens.radiusXs),
+      builder: (ctx) {
+        final sheetPalette = MissionControlTheme.paletteOf(ctx);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: sheetPalette.borderStrong,
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusXs),
+                    ),
                   ),
                 ),
-              ),
-              Row(
-                children: [
-                  StitchStatusPill(
-                    label: badgeLabel ?? 'Catalog Plain-Language Guide',
-                    tone: StitchPillTone.primary,
+                Row(
+                  children: [
+                    StitchStatusPill(
+                      label: badgeLabel ?? 'Catalog Plain-Language Guide',
+                      tone: StitchPillTone.primary,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: Icon(Icons.close,
+                          size: 18, color: sheetPalette.textSecondary),
+                      tooltip: 'Close guide',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: sheetPalette.textPrimary,
                   ),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.close,
-                        size: 18, color: MissionControlTheme.textSecondary),
-                    tooltip: 'Close guide',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => Navigator.pop(ctx),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: sheetPalette.textSecondary,
+                  ),
+                ),
+                if (helpText != null && helpText.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: sheetPalette.canvas,
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusMd),
+                      border: Border.all(color: sheetPalette.borderHairline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Threshold & Details',
+                          style: TextStyle(
+                            fontSize: AppThemeTokens.fontSizeXs,
+                            fontWeight: FontWeight.w700,
+                            color: sheetPalette.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          helpText.trim(),
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color: sheetPalette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: MissionControlTheme.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                description,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: MissionControlTheme.textSecondary,
-                ),
-              ),
-              if (helpText != null && helpText.trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: MissionControlTheme.canvas,
-                    borderRadius:
-                        BorderRadius.circular(AppThemeTokens.radiusMd),
-                    border:
-                        Border.all(color: MissionControlTheme.borderHairline),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Threshold & Details',
-                        style: TextStyle(
-                          fontSize: AppThemeTokens.fontSizeXs,
-                          fontWeight: FontWeight.w700,
-                          color: MissionControlTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        helpText.trim(),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          height: 1.4,
-                          color: MissionControlTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     final tooltipText =
         description.isNotEmpty ? '$title: $description' : 'Learn about $title';
     return Semantics(
@@ -552,7 +568,7 @@ class StitchHelpButton extends StatelessWidget {
       child: Tooltip(
         message: tooltipText,
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusPill),
           onTap: () => showGuideSheet(
             context: context,
             title: title,
@@ -560,12 +576,15 @@ class StitchHelpButton extends StatelessWidget {
             helpText: helpText,
             badgeLabel: badgeLabel,
           ),
-          child: const Padding(
-            padding: EdgeInsets.all(2),
-            child: Icon(
-              Icons.info_outline,
-              size: 16,
-              color: MissionControlTheme.textSecondary,
+          child: SizedBox(
+            width: AppThemeTokens.minTouchTarget,
+            height: AppThemeTokens.minTouchTarget,
+            child: Center(
+              child: Icon(
+                Icons.info_outline,
+                size: 16,
+                color: palette.textSecondary,
+              ),
             ),
           ),
         ),
@@ -610,33 +629,33 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     if (isTesting) {
       return Container(
         margin: const EdgeInsets.only(top: 8),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: MissionControlTheme.primarySoft,
+          color: palette.primarySoft,
           borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-          border: Border.all(
-              color: MissionControlTheme.primary.withValues(alpha: 0.45)),
+          border: Border.all(color: palette.primary.withValues(alpha: 0.45)),
         ),
-        child: const Row(
+        child: Row(
           children: [
             SizedBox(
               width: 14,
               height: 14,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: MissionControlTheme.onPrimarySoft,
+                color: palette.onPrimarySoft,
               ),
             ),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 'Testing… · Verifying live connectivity',
                 style: TextStyle(
                   fontSize: 12,
-                  color: MissionControlTheme.onPrimarySoft,
+                  color: palette.onPrimarySoft,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -658,15 +677,9 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
             : (passed ? 'Connection verified.' : 'Test failed.'));
     final checkedAgo = formatCheckedAgo(result!['checkedAt']);
 
-    final bg = passed
-        ? MissionControlTheme.healthySoft
-        : MissionControlTheme.urgencyExtremeSoft;
-    final border = passed
-        ? MissionControlTheme.healthy
-        : MissionControlTheme.urgencyExtreme;
-    final fg = passed
-        ? MissionControlTheme.onHealthySoft
-        : MissionControlTheme.onUrgencyExtremeSoft;
+    final bg = passed ? palette.healthySoft : palette.urgencyExtremeSoft;
+    final border = passed ? palette.healthy : palette.urgencyExtreme;
+    final fg = passed ? palette.onHealthySoft : palette.onUrgencyExtremeSoft;
 
     final parts = <String>[
       if (latencyText.isNotEmpty) latencyText,
@@ -710,9 +723,13 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
             TextButton(
               style: TextButton.styleFrom(
                 foregroundColor: fg,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: const Size(
+                  AppThemeTokens.minTouchTarget,
+                  AppThemeTokens.minTouchTarget,
+                ),
+                tapTargetSize: MaterialTapTargetSize.padded,
               ),
               onPressed: onConfigure,
               child: Text(

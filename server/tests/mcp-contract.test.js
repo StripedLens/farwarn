@@ -297,7 +297,7 @@ async function sendMcpRequests(messages, envOverrides = {}) {
   });
 
   for (const msg of messages) {
-    child.stdin.write(JSON.stringify(msg) + "\n");
+    child.stdin.write(`${JSON.stringify(msg)}\n`);
   }
 
   const result = await done;

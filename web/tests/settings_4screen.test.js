@@ -26,11 +26,13 @@ import {
   s4SaveSecretBatch,
   s4SaveSesSecrets,
   s4SwitchTab,
-  s4ToggleUserFeed
+  s4ToggleDispatcherConfig,
+  s4ToggleUserFeed,
+  s4UpdateDispatcherField
 } from "../src/admin/settings_unified.js";
 import { categoryIconName, feedIconName, groupCategoryEvents, groupFeedsBySection } from "../src/core/hazard_icons.js";
 import { loadSettingsUnifiedModule } from "../src/core/lazy.js";
-import { isModalOpen } from "../src/core/modal.js";
+import { closeModal, isModalOpen } from "../src/core/modal.js";
 import { activateTab, initNav } from "../src/core/nav.js";
 import { state } from "../src/core/state.js";
 
@@ -1693,7 +1695,21 @@ test("in-flight mutation busy states disable buttons with Saving/Clearing labels
       pendingMutations: new Set(["save:dispatcher:email.ses", "clear:dispatcher:push.serviceAccount"])
     });
     assert.match(dispSesSavingHtml, /data-click-action="s4SaveSesSecrets"[^>]*disabled>Saving…<\/button>/);
-    assert.match(dispSesSavingHtml, /data-click-action="s4ClearSecret"[^>]*disabled>Clearing…<\/button>/);
+    assert.doesNotMatch(
+      dispSesSavingHtml,
+      /data-click-action="s4ClearSecret"/,
+      "Collapsed Mobile Push card must not expose Clear on its inline bar"
+    );
+
+    const dispPushClearingHtml = renderDispatchersScreen({
+      systemDispatchers: {
+        push: { configured: true, serviceAccount: { configured: true, source: "saved" } },
+        email: { enabled: true, provider: "ses", configured: false }
+      },
+      expandedDispatcherId: "push",
+      pendingMutations: new Set(["clear:dispatcher:push.serviceAccount"])
+    });
+    assert.match(dispPushClearingHtml, /data-click-action="s4ClearSecret"[^>]*disabled>Clearing…<\/button>/);
 
     await load4ScreenSettings({ force: true });
     s4SwitchTab("alerts");
@@ -1742,14 +1758,317 @@ test("in-flight mutation busy states disable buttons with Saving/Clearing labels
 
     activePutDeferred = createDeferredPromise();
     const clear1 = s4ClearSecret("dispatcher", "push.serviceAccount");
+    assert.equal(isModalOpen("modal-shared-dialog"), true);
+    env.formEl.dispatchEvent({ type: "submit" });
+    await Promise.resolve();
     const clear2 = s4ClearSecret("dispatcher", "push.serviceAccount");
-    await clear2;
+    assert.equal(await clear2, false);
     assert.equal(putCalls, 5);
     activePutDeferred.resolve(
       makeJsonRes({ dispatchers: { push: { configured: false, serviceAccount: { configured: false, source: null } } } })
     );
-    await clear1;
+    assert.equal(await clear1, true);
   } finally {
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
+});
+
+test("Mobile Push card hides Clear when collapsed and shows Clear inside expanded drawer only when configured", () => {
+  const collapsedConfiguredHtml = renderDispatchersScreen({
+    systemDispatchers: {
+      push: { configured: true, serviceAccount: { configured: true, source: "saved" } }
+    },
+    expandedDispatcherId: null,
+    subPage: "push"
+  });
+  assert.ok(collapsedConfiguredHtml.includes("Replace"));
+  assert.doesNotMatch(
+    collapsedConfiguredHtml,
+    /data-click-action="s4ClearSecret"/,
+    "Collapsed Mobile Push card must not render a Clear button"
+  );
+
+  const collapsedUnconfiguredHtml = renderDispatchersScreen({
+    systemDispatchers: {
+      push: { configured: false, serviceAccount: { configured: false, source: null } }
+    },
+    expandedDispatcherId: null,
+    subPage: "push"
+  });
+  assert.ok(collapsedUnconfiguredHtml.includes("Add Key"));
+  assert.doesNotMatch(collapsedUnconfiguredHtml, /data-click-action="s4ClearSecret"/);
+
+  const expandedConfiguredHtml = renderDispatchersScreen({
+    systemDispatchers: {
+      push: { configured: true, serviceAccount: { configured: true, source: "saved" } }
+    },
+    expandedDispatcherId: "push",
+    subPage: "push"
+  });
+  assert.match(
+    expandedConfiguredHtml,
+    /s4-endpoint-drawer[\s\S]*data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push\.serviceAccount"/
+  );
+
+  const expandedUnconfiguredHtml = renderDispatchersScreen({
+    systemDispatchers: {
+      push: { configured: false, serviceAccount: { configured: false, source: null } }
+    },
+    expandedDispatcherId: "push",
+    subPage: "push"
+  });
+  assert.doesNotMatch(
+    expandedUnconfiguredHtml,
+    /data-click-action="s4ClearSecret"/,
+    "Expanded Mobile Push drawer must omit Clear when no credential is configured"
+  );
+});
+
+test("s4ClearSecret requires danger confirmation with Cancel focused, aborts on cancel/Escape, and preserves unsaved edits on confirm", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+
+  const env = setupNavGuardDom();
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "admin-token";
+  state.currentUser = { uid: "admin-1", role: "admin" };
+
+  const putCalls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (opts.method === "PUT") {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      putCalls.push({ url: u, body });
+      if (u.includes("/api/admin/feeds")) {
+        return makeJsonRes({
+          feeds: {
+            feeds: { nws: { enabled: true }, airnow: { enabled: true } },
+            airnow: { apiKey: { configured: false, source: null } }
+          }
+        });
+      }
+      return makeJsonRes({
+        dispatchers: {
+          push: { configured: false, serviceAccount: { configured: false, source: null } },
+          email: {
+            enabled: false,
+            provider: "ses",
+            from: "server-old@example.com",
+            sesRegion: "us-east-1",
+            configured: false
+          }
+        }
+      });
+    }
+    if (u.includes("/api/me/alerts")) {
+      return makeJsonRes({
+        alerts: { feeds: { nws: { enabled: true } } },
+        feedCatalog: [{ id: "airnow", label: "EPA AirNow", cadenceMinutes: 60, requiresAdminConfig: true }],
+        soundCatalog: []
+      });
+    }
+    if (u.includes("/api/me/contacts")) {
+      return makeJsonRes({ contacts: { devices: [] }, dispatcherAvailability: {} });
+    }
+    if (u.includes("/api/admin/feeds")) {
+      return makeJsonRes({
+        feeds: {
+          feeds: { airnow: { enabled: true } },
+          airnow: { apiKey: { configured: true, source: "saved" } }
+        }
+      });
+    }
+    return makeJsonRes({
+      dispatchers: {
+        push: { configured: true, serviceAccount: { configured: true, source: "saved" } },
+        email: {
+          enabled: false,
+          provider: "ses",
+          from: "server-old@example.com",
+          sesRegion: "us-east-1",
+          configured: false
+        }
+      }
+    });
+  };
+
+  try {
+    await load4ScreenSettings({ force: true });
+    s4SwitchTab("dispatchers", "push");
+    assert.ok(env.settingsRoot.innerHTML.includes("Saved (••••••••)"));
+
+    // Dirty an unrelated dispatcher edit to ensure clear preserves unsaved edits
+    s4UpdateDispatcherField("email.from", "unsaved-ops@example.com");
+    assert.equal(hasUnsavedSettingsChanges(), true);
+
+    // 1. Cancel dialog -> zero network requests, badge intact
+    const cancelPromise = s4ClearSecret("dispatcher", "push.serviceAccount");
+    assert.equal(isModalOpen("modal-shared-dialog"), true);
+    assert.equal(env.confirmBtn.classList.contains("btn-danger"), true);
+    assert.equal(env.doc.activeElement, env.cancelBtn, "Cancel button must be focused by default");
+    assert.ok(env.titleEl.textContent.includes("Mobile Push Service Account JSON"));
+    assert.match(env.msgEl.textContent, /write-only credentials cannot be recovered/i);
+    env.cancelBtn.click();
+    assert.equal(await cancelPromise, false);
+    assert.equal(putCalls.length, 0);
+    assert.ok(env.settingsRoot.innerHTML.includes("Saved (••••••••)"));
+
+    // 2. Modal dismiss (Escape/backdrop/close) -> zero network requests, badge intact
+    const dismissPromise = s4ClearSecret("dispatcher", "push.serviceAccount");
+    assert.equal(isModalOpen("modal-shared-dialog"), true);
+    closeModal("modal-shared-dialog");
+    assert.equal(await dismissPromise, false);
+    assert.equal(putCalls.length, 0);
+    assert.ok(env.settingsRoot.innerHTML.includes("Saved (••••••••)"));
+
+    // 3. Confirm -> sends { clear: true }, updates badge, preserves unsaved edits
+    const confirmPromise = s4ClearSecret("dispatcher", "push.serviceAccount");
+    assert.equal(isModalOpen("modal-shared-dialog"), true);
+    env.formEl.dispatchEvent({ type: "submit" });
+    assert.equal(await confirmPromise, true);
+    assert.equal(putCalls.length, 1);
+    assert.ok(putCalls[0].url.endsWith("/api/admin/dispatchers"));
+    assert.deepEqual(putCalls[0].body, { push: { serviceAccount: { clear: true } } });
+    assert.ok(env.settingsRoot.innerHTML.includes("Not configured"));
+    assert.equal(hasUnsavedSettingsChanges(), true);
+    s4SwitchTab("dispatchers", "gateways");
+    assert.ok(env.settingsRoot.innerHTML.includes("unsaved-ops@example.com"));
+
+    // 4. Feed scope (AirNow) also gates behind danger confirmation
+    const feedConfirmPromise = s4ClearSecret("feed", "airnow.apiKey");
+    assert.equal(isModalOpen("modal-shared-dialog"), true);
+    assert.equal(env.confirmBtn.classList.contains("btn-danger"), true);
+    assert.equal(env.doc.activeElement, env.cancelBtn);
+    assert.ok(env.titleEl.textContent.includes("AirNow API Key"));
+    env.formEl.dispatchEvent({ type: "submit" });
+    assert.equal(await feedConfirmPromise, true);
+    assert.equal(putCalls.length, 2);
+    assert.ok(putCalls[1].url.endsWith("/api/admin/feeds"));
+    assert.deepEqual(putCalls[1].body, { airnow: { apiKey: { clear: true } } });
+  } finally {
+    s4DiscardAll();
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
+});
+
+test("s4SaveSesSecrets merges SES credential metadata without overwriting unsaved Dispatchers edits", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+
+  const env = setupNavGuardDom();
+  const sesKeyInput = new NavGuardElement("input", "s4-secret-ses-key");
+  sesKeyInput.value = "AKIA_NEW_KEY";
+  const sesSecInput = new NavGuardElement("input", "s4-secret-ses-sec");
+  sesSecInput.value = "SECRET_NEW_VAL";
+  env.byId.set("s4-secret-ses-key", sesKeyInput);
+  env.byId.set("s4-secret-ses-sec", sesSecInput);
+
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "admin-token";
+  state.currentUser = { uid: "admin-1", role: "admin" };
+
+  const putCalls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (opts.method === "PUT" && u.includes("/api/admin/dispatchers")) {
+      putCalls.push(JSON.parse(opts.body));
+      return makeJsonRes({
+        dispatchers: {
+          email: {
+            enabled: false,
+            provider: "ses",
+            from: "stale-server@example.com",
+            sesRegion: "us-east-1",
+            configured: true,
+            sesKeyId: { configured: true, source: "saved" },
+            sesSecret: { configured: true, source: "saved" }
+          }
+        }
+      });
+    }
+    if (u.includes("/api/me/alerts")) {
+      return makeJsonRes({ alerts: { feeds: {} }, feedCatalog: [], soundCatalog: [] });
+    }
+    if (u.includes("/api/me/contacts")) {
+      return makeJsonRes({ contacts: { devices: [] }, dispatcherAvailability: {} });
+    }
+    if (u.includes("/api/admin/feeds")) {
+      return makeJsonRes({ feeds: { feeds: {} } });
+    }
+    return makeJsonRes({
+      dispatchers: {
+        push: { configured: true, serviceAccount: { configured: true, source: "saved" } },
+        email: {
+          enabled: false,
+          provider: "ses",
+          from: "stale-server@example.com",
+          sesRegion: "us-east-1",
+          configured: false,
+          sesKeyId: { configured: false, source: null },
+          sesSecret: { configured: false, source: null }
+        }
+      }
+    });
+  };
+
+  try {
+    await load4ScreenSettings({ force: true });
+    s4SwitchTab("dispatchers", "gateways");
+    s4ToggleDispatcherConfig("email");
+    s4UpdateDispatcherField("email.enabled", true);
+    s4UpdateDispatcherField("email.from", "alerts-ops@farwarn.org");
+    s4UpdateDispatcherField("email.sesRegion", "us-west-2");
+
+    await s4SaveSesSecrets();
+
+    assert.equal(putCalls.length, 1);
+    assert.deepEqual(putCalls[0], {
+      email: {
+        sesKeyId: { value: "AKIA_NEW_KEY" },
+        sesSecret: { value: "SECRET_NEW_VAL" }
+      }
+    });
+    assert.equal(sesKeyInput.value, "", "AWS Access Key ID input must clear after save");
+    assert.equal(sesSecInput.value, "", "AWS Secret Access Key input must clear after save");
+    assert.equal(hasUnsavedSettingsChanges(), true, "Dirty state must remain intact after SES save");
+    assert.deepEqual(getDirtySettingsSlices(), ["dispatchers"]);
+    assert.ok(
+      env.settingsRoot.innerHTML.includes("alerts-ops@farwarn.org"),
+      "Unsaved email.from must survive SES save"
+    );
+    assert.match(
+      env.settingsRoot.innerHTML,
+      /<option value="us-west-2" selected>/,
+      "Unsaved email.sesRegion must survive SES save"
+    );
+    assert.ok(env.settingsRoot.innerHTML.includes("Saved (••••••••)"), "SES credential badge must update to Saved");
+    assert.ok(
+      !env.settingsRoot.innerHTML.includes("stale-server@example.com"),
+      "Server slice must not overwrite unsaved from"
+    );
+    assert.match(
+      env.settingsRoot.innerHTML,
+      /<input type="checkbox" aria-label="Enable Email Gateway" checked/,
+      "Unsaved email.enabled toggle must survive SES save"
+    );
+  } finally {
+    s4DiscardAll();
     globalThis.document = origDoc;
     globalThis.window = origWin;
     globalThis.fetch = origFetch;
@@ -2011,4 +2330,104 @@ test("search and filters open the right groups and show only the matching alerts
   // A match can still be closed by hand
   const closed = renderList({ search: "tornado", narrowToggledIds: new Set(["cat:nws_severe"]) });
   assert.deepEqual(shownEvents(closed.html), []);
+});
+
+test("renderFeedsScreen emits .s4-status-pill.error on runtime failures and design tokens are enforced in CSS/HTML", () => {
+  const feedsHtml = renderFeedsScreen({
+    systemFeeds: {
+      feeds: { nws: { enabled: true }, airnow: { enabled: true } }
+    },
+    catalog: SAMPLE_CATALOG,
+    liveFeedStatus: {
+      nws: { ok: false, error: "503 Upstream", unreachableMins: 6 }
+    }
+  });
+
+  assert.ok(feedsHtml.includes('class="s4-status-pill error"'));
+  assert.equal(feedsHtml.includes('class="s4-status-pill err"'), false);
+
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const css = fs.readFileSync(path.resolve(testDir, "..", "style.css"), "utf-8");
+  const indexHtml = fs.readFileSync(path.resolve(testDir, "..", "index.html"), "utf-8");
+
+  // .s4-mobile-switcher uses dynamic columns rather than hardcoded 4 columns
+  const mobileSwitcherBlock = css.match(/\.s4-mobile-switcher\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(mobileSwitcherBlock.includes("grid-auto-flow: column"));
+  assert.equal(mobileSwitcherBlock.includes("repeat(4, 1fr)"), false);
+
+  // .s4-help-trigger and .s4-test-strip-action use --control-min-touch-target
+  const helpTriggerBlock = css.match(/\.s4-help-trigger\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(helpTriggerBlock.includes("var(--control-min-touch-target)"));
+  const stripActionBlock = css.match(/\.s4-test-strip-action\s*\{[^}]*\}/)?.[0] || "";
+  assert.ok(stripActionBlock.includes("var(--control-min-touch-target)"));
+
+  // #modal-export-settings uses CSS classes without raw inline hex/rgba colors or sub-12px fonts
+  const exportModalMatch = indexHtml.match(/<div id="modal-export-settings"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/);
+  assert.ok(exportModalMatch, "Expected #modal-export-settings markup");
+  const exportModalHtml = exportModalMatch[0];
+  assert.equal(exportModalHtml.includes("rgba("), false);
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(exportModalHtml), false);
+  assert.ok(exportModalHtml.includes('class="export-settings-action-box"'));
+});
+
+test("non-admin 4-screen settings renders 2-tab .s4-mobile-switcher with data-tab-count=2", async () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevFetch = globalThis.fetch;
+  const prevLocalStorage = globalThis.localStorage;
+  const prevUser = state.currentUser;
+
+  try {
+    const rootEl = {
+      innerHTML: "",
+      dataset: {},
+      addEventListener() {},
+      contains: () => true,
+      querySelector: () => null
+    };
+    state.currentUser = { uid: "viewer-1", email: "viewer@example.com", role: "viewer" };
+    globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+    globalThis.window = {
+      location: { search: "", pathname: "/", origin: "http://localhost" },
+      history: { replaceState() {} },
+      addEventListener() {}
+    };
+    globalThis.document = {
+      getElementById: (id) => (id === "settings-4screen-root" ? rootEl : null),
+      addEventListener() {}
+    };
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith("/api/me/alerts")) {
+        return new Response(
+          JSON.stringify({
+            alerts: { quietHours: {}, allClear: {}, mobileAlertProfile: {} },
+            catalog: SAMPLE_CATALOG,
+            soundCatalog: []
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (u.endsWith("/api/me/contacts")) {
+        return new Response(JSON.stringify({ contacts: {}, dispatcherAvailability: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+
+    await load4ScreenSettings();
+
+    assert.ok(rootEl.innerHTML.includes('class="s4-mobile-switcher"'));
+    assert.ok(rootEl.innerHTML.includes('data-tab-count="2"'));
+    const tabMatches = rootEl.innerHTML.match(/class="s4-mobile-seg\b/g) || [];
+    assert.equal(tabMatches.length, 2);
+  } finally {
+    state.currentUser = prevUser;
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    globalThis.fetch = prevFetch;
+    globalThis.localStorage = prevLocalStorage;
+  }
 });

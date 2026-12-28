@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:region_alerts_client/design_tokens.g.dart';
 import 'package:region_alerts_client/models/alert.dart';
 import 'package:region_alerts_client/models/alert_tier.dart';
 import 'package:region_alerts_client/models/facility.dart';
@@ -37,7 +38,6 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
-    ApiService.saveMobileAlertProfileOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
   });
 
@@ -49,7 +49,6 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
-    ApiService.saveMobileAlertProfileOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
   });
 
@@ -776,8 +775,54 @@ void main() {
       expect(
           find.text('Testing… · Verifying live connectivity'), findsOneWidget);
 
+      final configureBtnFinder = find.widgetWithText(TextButton, 'Configure');
+      expect(configureBtnFinder, findsOneWidget);
+      final configureBtnSize = tester.getSize(configureBtnFinder);
+      expect(configureBtnSize.width,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget));
+      expect(configureBtnSize.height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget));
+
       await tester.tap(find.text('Configure'));
       expect(configureTapped, isTrue);
+    });
+
+    testWidgets(
+        'StitchHelpButton enforces 44x44 minimum touch target and >= 12px guide text',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const Scaffold(
+            body: Center(
+              child: StitchHelpButton(
+                title: 'USGS Earthquakes',
+                description: 'Real-time seismic feed.',
+                helpText: 'Polled every 5 minutes.',
+                badgeLabel: 'usgs',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final helpFinder = find.byType(StitchHelpButton);
+      expect(helpFinder, findsOneWidget);
+      final helpSize = tester.getSize(helpFinder);
+      expect(
+          helpSize.width, greaterThanOrEqualTo(AppThemeTokens.minTouchTarget));
+      expect(
+          helpSize.height, greaterThanOrEqualTo(AppThemeTokens.minTouchTarget));
+
+      await tester.tap(helpFinder);
+      await tester.pumpAndSettle();
+
+      for (final widget in tester.widgetList<Text>(find.byType(Text))) {
+        final fontSize = widget.style?.fontSize;
+        if (fontSize != null) {
+          expect(fontSize, greaterThanOrEqualTo(AppThemeTokens.minFontSize));
+        }
+      }
     });
   });
 }

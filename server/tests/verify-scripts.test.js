@@ -10,6 +10,7 @@ import { parseEnvContent, loadEnvFile } from "../../scripts/env-utils.mjs";
 import { parseArgs, buildNodeTestArgs } from "../../scripts/run-tests.mjs";
 import {
   evaluateRulesetDrift,
+  fetchLiveRulesets,
   formatRulesetDriftSummary,
   runBiomeChecks,
   validateRulesetTemplates
@@ -212,7 +213,7 @@ test("audit-css.mjs: allows same selector across different at-rule contexts", ()
     writeFile(
       tmpDir,
       "web/style.css",
-      [
+      `${[
         "/* Top-level rule with comment { .fake {} } */",
         ".badge { color: white; }",
         "@media (max-width: 768px) {",
@@ -235,7 +236,7 @@ test("audit-css.mjs: allows same selector across different at-rule contexts", ()
         "  from { transform: translateX(0); }",
         "  to { transform: translateX(10px); }",
         "}"
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const result = runNodeScript(AUDIT_CSS_SCRIPT, tmpDir);
@@ -252,7 +253,7 @@ test("audit-css.mjs: exits 1 with file and line numbers on duplicate top-level o
     writeFile(
       tmpDir,
       "web/style.css",
-      [
+      `${[
         ".badge { color: red; }",
         ".other { color: blue; }",
         ".badge { color: green; }",
@@ -260,7 +261,7 @@ test("audit-css.mjs: exits 1 with file and line numbers on duplicate top-level o
         "  .panel { display: block; }",
         "  .panel { display: flex; }",
         "}"
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const result = runNodeScript(AUDIT_CSS_SCRIPT, tmpDir);
@@ -899,7 +900,7 @@ test("sync-ui.mjs: exits 1 with remediation guidance and leaves outputs untouche
 test("bump-version.mjs: exits 1 when scripts/sync-ui.mjs fails", () => {
   const tmpDir = createTempDir("nws-bump-version-fail-");
   try {
-    writeFile(tmpDir, "version.json", JSON.stringify({ version: "1.1", initial: false }, null, 2) + "\n");
+    writeFile(tmpDir, "version.json", `${JSON.stringify({ version: "1.1", initial: false }, null, 2)}\n`);
     writeFile(tmpDir, "scripts/sync-ui.mjs", "console.error('simulated sync failure'); process.exit(1);\n");
 
     const result = runNodeScript(BUMP_VERSION_SCRIPT, tmpDir);
@@ -916,7 +917,7 @@ test("deploy.mjs: exits 1 and never invokes npx wrangler deploy when scripts/syn
   const fakeBin = path.join(tmpDir, "fake-bin");
   try {
     createFakeNpx(fakeBin);
-    writeFile(tmpDir, "version.json", JSON.stringify({ version: "1.1", initial: false }, null, 2) + "\n");
+    writeFile(tmpDir, "version.json", `${JSON.stringify({ version: "1.1", initial: false }, null, 2)}\n`);
     writeFile(tmpDir, "scripts/sync-ui.mjs", "console.error('sync failed before deploy'); process.exit(1);\n");
     writeFile(tmpDir, "server/wrangler.toml", 'name = "test"\n');
     writeFile(tmpDir, ".env", "CLOUDFLARE_API_TOKEN=test_token_should_never_deploy\n");
@@ -952,6 +953,18 @@ test("verify.mjs hygiene gate: blocks forbidden paths, flags high-confidence sec
     "client/ios/Runner/GoogleService-Info.plist",
     "client/lib/firebase_options.dart",
     "server/wrangler.toml",
+    "wrangler.toml",
+    "nested/wrangler.toml",
+    ".wrangler/state/v3/kv.sqlite",
+    "server/.wrangler/tmp/dev.vars",
+    "key.properties",
+    "client/android/key.properties",
+    "my-app-firebase-adminsdk-abc123.json",
+    "secrets/project-firebase-adminsdk.json",
+    "client_secret.json",
+    "config/client_secret_12345.apps.googleusercontent.com.json",
+    "facilities_import.csv",
+    "exports/facilities_import_2026.csv",
     ".env",
     ".env.production",
     "server/.dev.vars",
@@ -964,7 +977,14 @@ test("verify.mjs hygiene gate: blocks forbidden paths, flags high-confidence sec
     assert.ok(checkForbiddenFilePath(relPath), `Expected ${relPath} to be flagged as forbidden`);
   }
 
-  for (const allowed of [".env.example", "server/wrangler.example.toml", "web/app.js", "scripts/verify.mjs"]) {
+  for (const allowed of [
+    ".env.example",
+    "server/wrangler.example.toml",
+    "wrangler.example.toml",
+    "web/facility_import_template.csv",
+    "web/app.js",
+    "scripts/verify.mjs"
+  ]) {
     assert.equal(checkForbiddenFilePath(allowed), null, `Expected ${allowed} to be allowed`);
   }
 
@@ -1046,7 +1066,13 @@ test("Ignore rules & untracked Wrangler config: .gitignore, .dockerignore, and g
     "release.jks",
     "playwright-report/index.html",
     "capture.har",
-    "server/wrangler.toml"
+    "server/wrangler.toml",
+    ".wrangler/state/v3/kv.sqlite",
+    "my-app-firebase-adminsdk-abc123.json",
+    "client_secret_12345.apps.googleusercontent.com.json",
+    "key.properties",
+    "wrangler.toml",
+    "facilities_import_2026.csv"
   ];
   for (const target of ignoredPaths) {
     const check = spawnSync("git", ["check-ignore", target], {
@@ -1212,7 +1238,19 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
     "client/build/app.apk",
     "client/build/app-release.aab",
     "client/build/Runner.ipa",
-    "archive/export-2026.tar.gz"
+    "archive/export-2026.tar.gz",
+    ".wrangler/state/v3/kv.sqlite",
+    "SERVER\\.WRANGLER\\cache.json",
+    "my-app-firebase-adminsdk-abc123.json",
+    "SECRETS\\MY-APP-FIREBASE-ADMINSDK-XYZ.JSON",
+    "client_secret.json",
+    "config\\CLIENT_SECRET_oauth.JSON",
+    "key.properties",
+    "client\\android\\KEY.PROPERTIES",
+    "wrangler.toml",
+    "nested/WRANGLER.TOML",
+    "facilities_import.csv",
+    "EXPORTS\\FACILITIES_IMPORT_PROD.CSV"
   ];
   for (const relPath of newlyBlockedPaths) {
     assert.ok(checkForbiddenFilePath(relPath), `Expected ${relPath} to be flagged as forbidden`);
@@ -1225,7 +1263,10 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
     "server/tests/backup-scripts.test.js",
     "client/android/app/src/main/res/xml/backup_rules.xml",
     "server/src/data.js",
-    "server/src/metadata/info.json"
+    "server/src/metadata/info.json",
+    "server/wrangler.example.toml",
+    "wrangler.example.toml",
+    "web/facility_import_template.csv"
   ];
   for (const relPath of allowedSourcePaths) {
     assert.equal(checkForbiddenFilePath(relPath), null, `Expected ${relPath} to be allowed`);
@@ -1236,6 +1277,8 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
   const sendgridKey = ["SG.", "abcdefghijklmnop123456", ".", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefg"].join("");
   const resendKey = ["re_", "12345678", "_", "AbCdEfGhIjKlMnOpQrStUvWx"].join("");
   const whatsappToken = ["EAA", "Gm0PX4ZCpsBA0123456789abcdefghijklmnopqrstuvwxyz"].join("");
+  const awsStsKey = ["ASIA", "1234567890ABCDEF"].join("");
+  const googleOAuthSecret = ["GOCSPX", "-", "AbCdEfGhIjKlMnOpQrStUvWxYz12"].join("");
 
   const tokenCases = [
     {
@@ -1261,6 +1304,18 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
       token: whatsappToken,
       file: "server/src/whatsapp.js",
       snippet: `const token = "${whatsappToken}";\n`
+    },
+    {
+      ruleId: "aws-sts-access-key-id",
+      token: awsStsKey,
+      file: "server/src/email.js",
+      snippet: `const accessKeyId = "${awsStsKey}";\n`
+    },
+    {
+      ruleId: "google-oauth-client-secret",
+      token: googleOAuthSecret,
+      file: "server/src/oauth.js",
+      snippet: `const clientSecret = "${googleOAuthSecret}";\n`
     }
   ];
 
@@ -1310,7 +1365,13 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
       "local/store.sqlite3",
       "client/build/app.aab",
       "client/build/app.ipa",
-      "exports/archive.tar.gz"
+      "exports/archive.tar.gz",
+      ".wrangler/state/v3/kv.sqlite",
+      "my-app-firebase-adminsdk-abc123.json",
+      "client_secret_12345.apps.googleusercontent.com.json",
+      "client/android/key.properties",
+      "wrangler.toml",
+      "facilities_import_2026.csv"
     ];
 
     for (const relPath of stagedForbiddenPaths) {
@@ -1334,6 +1395,41 @@ test("verify.mjs & scan-secrets.mjs --staged: blocks databases, backups, artifac
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("gitignore parity: critical credential, Wrangler, and PII patterns fail checkForbiddenFilePath()", async () => {
+  const { checkForbiddenFilePath } = await import("../../scripts/verify.mjs");
+  const gitignoreLines = new Set(
+    fs
+      .readFileSync(path.join(REPO_ROOT, ".gitignore"), "utf-8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"))
+  );
+
+  const criticalParityCases = [
+    { pattern: ".wrangler/", samplePath: ".wrangler/state/v3/kv.sqlite" },
+    { pattern: ".wrangler/", samplePath: "server/.wrangler/tmp/dev.vars" },
+    { pattern: "*firebase-adminsdk*.json", samplePath: "farwarn-firebase-adminsdk-abcd1-0123456789.json" },
+    { pattern: "client_secret*.json", samplePath: "client_secret_123456.apps.googleusercontent.com.json" },
+    { pattern: "key.properties", samplePath: "client/android/key.properties" },
+    { pattern: "wrangler.toml", samplePath: "wrangler.toml" },
+    { pattern: "wrangler.toml", samplePath: "server/wrangler.toml" },
+    { pattern: "facilities_import*.csv", samplePath: "facilities_import_prod.csv" }
+  ];
+
+  for (const { pattern, samplePath } of criticalParityCases) {
+    assert.ok(gitignoreLines.has(pattern), `Expected .gitignore to contain pattern "${pattern}"`);
+    const checkIgnore = spawnSync("git", ["check-ignore", "--no-index", samplePath], {
+      cwd: REPO_ROOT,
+      encoding: "utf-8"
+    });
+    assert.equal(checkIgnore.status, 0, `Expected git check-ignore to ignore ${samplePath}`);
+    assert.ok(
+      checkForbiddenFilePath(samplePath),
+      `Expected checkForbiddenFilePath("${samplePath}") to reject gitignored pattern "${pattern}"`
+    );
   }
 });
 
@@ -1409,7 +1505,7 @@ test("verify.mjs: runBiomeChecks rejects CRLF in a Biome-managed fixture file an
     fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(tmpDir, "node_modules"), "junction");
     const repoBiomeConfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "biome.json"), "utf8"));
     repoBiomeConfig.vcs = { enabled: false };
-    writeFile(tmpDir, "biome.json", JSON.stringify(repoBiomeConfig, null, 2) + "\n");
+    writeFile(tmpDir, "biome.json", `${JSON.stringify(repoBiomeConfig, null, 2)}\n`);
 
     writeFile(tmpDir, "server/src/line-ending-fixture.js", 'export const status = "ok";\r\n');
     assert.throws(
@@ -1776,8 +1872,13 @@ test("ruleset-drift-check.yml: enforces read-only permissions, SHA-pinned action
     assert.match(actionRef, /@[0-9a-f]{40}$/, `Action "${actionRef}" must be pinned to a full 40-char commit SHA`);
   }
 
+  assert.match(workflow, /timeout-minutes:\s*5/);
   assert.match(workflow, /node scripts\/verify\.mjs --validate-rulesets/);
-  assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift --warn-only/);
+  assert.doesNotMatch(
+    workflow,
+    /--warn-only/,
+    "ruleset-drift-check.yml must not mask pull_request drift with --warn-only"
+  );
   assert.match(workflow, /node scripts\/verify\.mjs --check-ruleset-drift\s*$/m);
 });
 
@@ -1848,17 +1949,135 @@ test("validateRulesetTemplates: rejects malformed JSON, missing required fields,
   }
 });
 
-test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and report remediation when drifted", () => {
+test("fetchLiveRulesets: fetches per-ruleset details for matched templates and surfaces HTTP 403 errors", async () => {
+  const { templates } = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
+  const requestedUrls = [];
+  const authHeaders = [];
+
+  const mockFetch = async (url, init) => {
+    requestedUrls.push(url);
+    authHeaders.push(init?.headers?.Authorization || "");
+    if (url.endsWith("/repos/StripedLens/farwarn/rulesets?per_page=100")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => [
+          { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
+          { id: 99999999, name: "Unrelated Custom Ruleset", enforcement: "active" }
+        ]
+      };
+    }
+    if (url.endsWith("/repos/StripedLens/farwarn/rulesets/30581897")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          id: 30581897,
+          node_id: "RRS_lACg123",
+          name: "Block stitch/pr-assets branch creation and pushes",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
+          rules: [{ type: "update" }, { type: "creation" }]
+        })
+      };
+    }
+    return {
+      ok: false,
+      status: 404,
+      headers: new Headers(),
+      json: async () => ({ message: "Not Found" })
+    };
+  };
+
+  const results = await fetchLiveRulesets({
+    repo: "StripedLens/farwarn",
+    apiUrl: "https://api.github.test",
+    token: "readonly-token",
+    fetchImpl: mockFetch,
+    templates
+  });
+
+  assert.deepEqual(requestedUrls, [
+    "https://api.github.test/repos/StripedLens/farwarn/rulesets?per_page=100",
+    "https://api.github.test/repos/StripedLens/farwarn/rulesets/30581897"
+  ]);
+  assert.deepEqual(authHeaders, ["Bearer readonly-token", "Bearer readonly-token"]);
+  assert.equal(results.length, 2);
+  assert.equal(results[0].target, "branch");
+  assert.ok(Array.isArray(results[0].rules));
+  assert.equal(results[1].name, "Unrelated Custom Ruleset");
+
+  await assert.rejects(
+    () =>
+      fetchLiveRulesets({
+        repo: "StripedLens/farwarn",
+        apiUrl: "https://api.github.test",
+        token: "readonly-token",
+        fetchImpl: async () => ({
+          ok: false,
+          status: 403,
+          headers: new Headers(),
+          json: async () => ({
+            message: "Upgrade to GitHub Pro or make this repository public to enable this feature."
+          })
+        }),
+        templates
+      }),
+    /HTTP 403: Upgrade to GitHub Pro/
+  );
+});
+
+test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and matching, and report configuration drift", () => {
   const { templates } = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
 
   const allActive = evaluateRulesetDrift(templates, [
-    { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
-    { id: 30581999, name: "Block commits adding files under pr-assets/", enforcement: "active" }
+    {
+      id: 30581897,
+      node_id: "RRS_1",
+      created_at: "2026-01-01T00:00:00Z",
+      _links: { self: { href: "https://api.github.com/repos/StripedLens/farwarn/rulesets/30581897" } },
+      name: "Block stitch/pr-assets branch creation and pushes",
+      target: "branch",
+      enforcement: "active",
+      conditions: {
+        ref_name: {
+          include: ["refs/heads/stitch/pr-assets"],
+          exclude: []
+        }
+      },
+      rules: [{ type: "update" }, { type: "creation" }]
+    },
+    {
+      id: 30581999,
+      node_id: "RRS_2",
+      name: "Block commits adding files under pr-assets/",
+      target: "branch",
+      enforcement: "active",
+      conditions: {
+        ref_name: {
+          include: ["~ALL"],
+          exclude: []
+        }
+      },
+      rules: [
+        {
+          type: "file_path_restriction",
+          parameters: {
+            restricted_file_paths: ["pr-assets"],
+            extra_server_managed_flag: true
+          }
+        }
+      ]
+    }
   ]);
   assert.equal(allActive.ok, true);
   assert.equal(allActive.activeCount, 2);
   assert.equal(allActive.missingCount, 0);
   assert.equal(allActive.inactiveCount, 0);
+  assert.equal(allActive.driftedCount, 0);
   const passingSummary = formatRulesetDriftSummary({
     repo: "StripedLens/farwarn",
     templates,
@@ -1867,41 +2086,156 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
   assert.match(passingSummary, /Passed \(2\/2 checked-in rulesets active\)/);
   assert.doesNotMatch(passingSummary, /Maintainer Remediation/);
 
-  const drifted = evaluateRulesetDrift(templates, [
-    { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "disabled" }
+  const missingAndInactive = evaluateRulesetDrift(templates, [
+    {
+      id: 30581897,
+      name: "Block stitch/pr-assets branch creation and pushes",
+      target: "branch",
+      enforcement: "disabled",
+      conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
+      rules: [{ type: "creation" }, { type: "update" }]
+    }
   ]);
-  assert.equal(drifted.ok, false);
-  assert.equal(drifted.activeCount, 0);
-  assert.equal(drifted.missingCount, 1);
-  assert.equal(drifted.inactiveCount, 1);
+  assert.equal(missingAndInactive.ok, false);
+  assert.equal(missingAndInactive.activeCount, 0);
+  assert.equal(missingAndInactive.missingCount, 1);
+  assert.equal(missingAndInactive.inactiveCount, 1);
+  assert.equal(missingAndInactive.driftedCount, 0);
 
-  const driftedSummary = formatRulesetDriftSummary({
+  const missingAndInactiveSummary = formatRulesetDriftSummary({
     repo: "StripedLens/farwarn",
     templates,
-    evaluation: drifted
+    evaluation: missingAndInactive
   });
-  assert.match(driftedSummary, /Drift detected \(1 missing, 1 inactive\)/);
+  assert.match(missingAndInactiveSummary, /Drift detected \(1 missing, 1 inactive, 0 drifted\)/);
   assert.match(
-    driftedSummary,
+    missingAndInactiveSummary,
     /gh api --method POST repos\/StripedLens\/farwarn\/rulesets --input \.github\/rulesets\/block-pr-assets-paths\.json/
   );
   assert.match(
-    driftedSummary,
+    missingAndInactiveSummary,
     /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581897 --input \.github\/rulesets\/block-pr-assets\.json/
+  );
+
+  const configDrifted = evaluateRulesetDrift(templates, [
+    {
+      id: 30581897,
+      name: "Block stitch/pr-assets branch creation and pushes",
+      target: "tag",
+      enforcement: "active",
+      conditions: { ref_name: { include: ["refs/heads/other"], exclude: ["refs/heads/main"] } },
+      rules: [{ type: "creation" }]
+    },
+    {
+      id: 30581999,
+      name: "Block commits adding files under pr-assets/",
+      target: "branch",
+      enforcement: "active",
+      conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
+      rules: [
+        {
+          type: "file_path_restriction",
+          parameters: { restricted_file_paths: ["different-dir"] }
+        }
+      ]
+    }
+  ]);
+  assert.equal(configDrifted.ok, false);
+  assert.equal(configDrifted.activeCount, 0);
+  assert.equal(configDrifted.missingCount, 0);
+  assert.equal(configDrifted.inactiveCount, 0);
+  assert.equal(configDrifted.driftedCount, 2);
+  const branchRow = configDrifted.results.find((r) => r.file === ".github/rulesets/block-pr-assets.json");
+  const pathRow = configDrifted.results.find((r) => r.file === ".github/rulesets/block-pr-assets-paths.json");
+  assert.equal(branchRow.status, "drifted");
+  assert.deepEqual(branchRow.driftedFields, ["target", "conditions.ref_name", "rules"]);
+  assert.equal(pathRow.status, "drifted");
+  assert.deepEqual(pathRow.driftedFields, ["rules"]);
+
+  const configDriftedSummary = formatRulesetDriftSummary({
+    repo: "StripedLens/farwarn",
+    templates,
+    evaluation: configDrifted
+  });
+  assert.match(configDriftedSummary, /Drift detected \(0 missing, 0 inactive, 2 drifted\)/);
+  assert.match(configDriftedSummary, /DRIFTED \(target, conditions\.ref_name, rules\)/);
+  assert.match(configDriftedSummary, /DRIFTED \(rules\)/);
+  assert.match(
+    configDriftedSummary,
+    /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581897 --input \.github\/rulesets\/block-pr-assets\.json/
+  );
+  assert.match(
+    configDriftedSummary,
+    /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581999 --input \.github\/rulesets\/block-pr-assets-paths\.json/
   );
 });
 
-test("verify.mjs --check-ruleset-drift: fails strictly by default and warns without failing under --warn-only", async () => {
+test("verify.mjs --check-ruleset-drift: verifies detail fetches, strict exit codes, --warn-only, and API errors", async () => {
+  let scenario = "missing";
+
   const server = http.createServer((req, res) => {
-    if (req.url?.startsWith("/repos/StripedLens/farwarn/rulesets")) {
+    if (scenario === "forbidden") {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ message: "Upgrade to GitHub Pro or make this repository public" }));
+      return;
+    }
+
+    if (req.url === "/repos/StripedLens/farwarn/rulesets?per_page=100") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (scenario === "missing") {
+        res.end(
+          JSON.stringify([
+            { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" }
+          ])
+        );
+      } else {
+        res.end(
+          JSON.stringify([
+            { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
+            { id: 30581999, name: "Block commits adding files under pr-assets/", enforcement: "active" }
+          ])
+        );
+      }
+      return;
+    }
+
+    if (req.url === "/repos/StripedLens/farwarn/rulesets/30581897") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
-        JSON.stringify([
-          { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" }
-        ])
+        JSON.stringify({
+          id: 30581897,
+          name: "Block stitch/pr-assets branch creation and pushes",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
+          rules: [{ type: "update" }, { type: "creation" }]
+        })
       );
       return;
     }
+
+    if (req.url === "/repos/StripedLens/farwarn/rulesets/30581999") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          id: 30581999,
+          name: "Block commits adding files under pr-assets/",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
+          rules: [
+            {
+              type: "file_path_restriction",
+              parameters: {
+                restricted_file_paths: scenario === "drifted" ? ["other-path"] : ["pr-assets"]
+              }
+            }
+          ]
+        })
+      );
+      return;
+    }
+
     res.writeHead(404);
     res.end();
   });
@@ -1936,14 +2270,37 @@ test("verify.mjs --check-ruleset-drift: fails strictly by default and warns with
     });
 
   try {
-    const strictResult = await runAsync(["--check-ruleset-drift"]);
-    assert.equal(strictResult.status, 1);
-    assert.match(strictResult.stderr, /::error::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
+    scenario = "missing";
+    const strictMissing = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(strictMissing.status, 1);
+    assert.match(strictMissing.stderr, /::error::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
 
-    const warnOnlyResult = await runAsync(["--check-ruleset-drift", "--warn-only"]);
-    assert.equal(warnOnlyResult.status, 0);
-    assert.match(warnOnlyResult.stderr, /::warning::Checked-in ruleset "Block commits adding files under pr-assets\/"/);
-    assert.match(warnOnlyResult.stdout, /Drift detected \(1 missing, 0 inactive\)/);
+    const warnOnlyMissing = await runAsync(["--check-ruleset-drift", "--warn-only"]);
+    assert.equal(warnOnlyMissing.status, 0);
+    assert.match(
+      warnOnlyMissing.stderr,
+      /::warning::Checked-in ruleset "Block commits adding files under pr-assets\/"/
+    );
+    assert.match(warnOnlyMissing.stdout, /Drift detected \(1 missing, 0 inactive, 0 drifted\)/);
+
+    scenario = "drifted";
+    const strictDrifted = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(strictDrifted.status, 1);
+    assert.match(strictDrifted.stdout, /Drift detected \(0 missing, 0 inactive, 1 drifted\)/);
+    assert.match(
+      strictDrifted.stderr,
+      /::error::Checked-in ruleset "Block commits adding files under pr-assets\/".*drifted live configuration \(rules\).*gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581999 --input \.github\/rulesets\/block-pr-assets-paths\.json/
+    );
+
+    scenario = "active";
+    const activeResult = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(activeResult.status, 0, `${activeResult.stdout}\n${activeResult.stderr}`);
+    assert.match(activeResult.stdout, /Passed \(2\/2 checked-in rulesets active\)/);
+
+    scenario = "forbidden";
+    const forbiddenResult = await runAsync(["--check-ruleset-drift"]);
+    assert.equal(forbiddenResult.status, 1);
+    assert.match(forbiddenResult.stderr, /HTTP 403/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -2070,4 +2427,76 @@ test("CI/Workflow guardrails: release-android-apk.yml is tag-gated, reads pubspe
   assert.match(workflow, /^\s*run:\s*flutter analyze\s*$/m, "must preserve strict flutter analyze");
   assert.match(workflow, /^\s*run:\s*flutter test\s*$/m, "must preserve flutter test");
   assert.match(workflow, /actions\/attest-build-provenance@/, "must preserve build provenance attestation");
+});
+
+test("CI/Workflow guardrails: release-android-apk.yml verify job enforces Dart formatting and client version parity", () => {
+  const workflowPath = path.join(REPO_ROOT, ".github", "workflows", "release-android-apk.yml");
+  const workflow = fs.readFileSync(workflowPath, "utf8");
+  const verifySectionMatch = workflow.match(/^\s{2}verify:\r?\n([\s\S]*?)^\s{2}build-and-sign:/m);
+  assert.ok(verifySectionMatch, "release-android-apk.yml must define a verify job before build-and-sign");
+  const verifyJob = verifySectionMatch[1];
+
+  assert.match(
+    verifyJob,
+    /uses:\s*actions\/setup-node@[0-9a-f]{40}\b[\s\S]*?node-version-file:\s*["']\.node-version["']/,
+    "verify job must use .node-version with a SHA-pinned actions/setup-node"
+  );
+  assert.doesNotMatch(
+    verifyJob,
+    /cache:\s*["']?npm["']?/,
+    "verify job should not enable npm caching for zero-dependency check-client-version.mjs"
+  );
+  assert.match(
+    verifyJob,
+    /working-directory:\s*\.\s*\r?\n\s*run:\s*node scripts\/check-client-version\.mjs\s*$/m,
+    "verify job must run node scripts/check-client-version.mjs from repository root (working-directory: .)"
+  );
+  assert.match(
+    verifyJob,
+    /^\s*run:\s*dart format --output=none --set-exit-if-changed lib test\s*$/m,
+    "verify job must run dart format --output=none --set-exit-if-changed lib test"
+  );
+});
+
+test("CI/Workflow guardrails: ci.yml docker-build uses SHA-pinned Buildx actions with GHA layer caching", () => {
+  const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml");
+  const ci = fs.readFileSync(ciPath, "utf8");
+
+  const dockerJobMatch = ci.match(/(?:^|\r?\n) {2}docker-build:\r?\n([\s\S]*?)(?=\r?\n {2}[a-zA-Z0-9_-]+:\r?\n|$)/);
+  assert.ok(dockerJobMatch, "ci.yml must define a docker-build job");
+  const dockerJob = dockerJobMatch[0];
+
+  assert.match(dockerJob, /^\s+timeout-minutes:\s*10\s*$/m, "docker-build must preserve timeout-minutes: 10");
+
+  const usesMatches = [...dockerJob.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
+  assert.ok(usesMatches.length >= 3, "docker-build must use checkout, setup-buildx-action, and build-push-action");
+  for (const actionRef of usesMatches) {
+    assert.match(actionRef, /@[0-9a-f]{40}$/, `Action "${actionRef}" must be pinned to a full 40-char commit SHA`);
+  }
+
+  const setupBuildxIndex = usesMatches.findIndex((ref) => ref.startsWith("docker/setup-buildx-action@"));
+  const buildPushIndex = usesMatches.findIndex((ref) => ref.startsWith("docker/build-push-action@"));
+  assert.ok(setupBuildxIndex !== -1, "docker-build must use docker/setup-buildx-action");
+  assert.ok(buildPushIndex !== -1, "docker-build must use docker/build-push-action");
+  assert.ok(setupBuildxIndex < buildPushIndex, "docker/setup-buildx-action must run before docker/build-push-action");
+
+  assert.match(dockerJob, /^\s+context:\s*\.\s*$/m, "build-push-action must set context: .");
+  assert.match(dockerJob, /^\s+load:\s*true\s*$/m, "build-push-action must set load: true for local smoke test");
+  assert.match(
+    dockerJob,
+    /^\s+tags:\s*nws-mission-control-alerts:ci\s*$/m,
+    "build-push-action must tag nws-mission-control-alerts:ci"
+  );
+  assert.match(dockerJob, /^\s+cache-from:\s*type=gha\s*$/m, "build-push-action must set cache-from: type=gha");
+  assert.match(
+    dockerJob,
+    /^\s+cache-to:\s*\$\{\{\s*github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && 'type=gha,mode=max' \|\| ''\s*\}\}\s*$/m,
+    "build-push-action must gate cache-to: type=gha,mode=max to pushes on main"
+  );
+  assert.match(
+    dockerJob,
+    /docker run -d --name farwarn-smoke -p 8787:8787 nws-mission-control-alerts:ci/,
+    "docker-build must preserve the container smoke test"
+  );
+  assert.match(dockerJob, /http:\/\/127\.0\.0\.1:8787\/api\/health/, "docker-build must preserve /api/health check");
 });

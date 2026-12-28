@@ -5,7 +5,7 @@ import { state } from "../core/state.js";
 import { apiRequest } from "../core/api.js";
 import { escapeHtml, smoothGeoJsonGeometry, cloneGeometryWithLonOffset, formatWaypointTimeTag } from "../core/utils.js";
 import { registerTropicalModule } from "../core/lazy.js";
-import { parseTropicalDisturbanceProbabilities, getTropicalPctColor } from "../core/tropical_format.js";
+import { parseTropicalDisturbanceProbabilities, getTropicalPctTier } from "../core/tropical_format.js";
 import { isTropicalDisabledOnMap, isLayerActive } from "../map/map.js";
 import { handleMapPointClick, unregisterHazardLayer } from "../map/polygons.js";
 
@@ -322,17 +322,17 @@ export function renderTropicalOnMap(storms) {
             hasDual
               ? `
             <div class="genesis-stack-row">
-              <span class="genesis-pct" style="color: ${getTropicalPctColor(p48)};">${p48}%</span>
+              <span class="genesis-pct genesis-tier-${getTropicalPctTier(p48)}">${p48}%</span>
               <span class="genesis-period">48H</span>
             </div>
             <div class="genesis-stack-row">
-              <span class="genesis-pct" style="color: ${getTropicalPctColor(p7d)};">${p7d}%</span>
+              <span class="genesis-pct genesis-tier-${getTropicalPctTier(p7d)}">${p7d}%</span>
               <span class="genesis-period">7D</span>
             </div>
           `
               : `
             <div class="genesis-stack-row">
-              <span class="genesis-pct">${p7d}%</span>
+              <span class="genesis-pct genesis-tier-${severityTier}">${p7d}%</span>
               <span class="genesis-period">7-DAY</span>
             </div>
           `
@@ -613,8 +613,8 @@ export function renderTropicalOnMap(storms) {
                       <g class="hurricane-spinning-arms" style="transform-origin: 8px 7.5px; transform-box: view-box;">
                         <path d="M6.999 2.6A5.5 5.5 0 0 1 15 7.5a.5.5 0 0 0 1 0 6.5 6.5 0 1 0-13 0 5 5 0 0 0 6.001 4.9A5.5 5.5 0 0 1 1 7.5a.5.5 0 0 0-1 0 6.5 6.5 0 1 0 13 0 5 5 0 0 0-6.001-4.9" fill="${stageColor}"/>
                       </g>
-                      <circle cx="8" cy="7.5" r="4.3" fill=getCssToken("--bg-slate-deep") stroke="${stageColor}" stroke-width="0.9"/>
-                      <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill=getCssToken("--text-white") stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(catNum)}</text>
+                      <circle cx="8" cy="7.5" r="4.3" fill="var(--bg-slate-deep)" stroke="${stageColor}" stroke-width="0.9"/>
+                      <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill="var(--text-white)" stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(catNum)}</text>
                     </svg>
                     ${timeShort ? `<span class="wp-time-tag">${escapeHtml(timeShort)}</span>` : ""}
                   </div>
@@ -731,8 +731,8 @@ export function renderTropicalOnMap(storms) {
               <g class="hurricane-spinning-arms" style="transform-origin: 8px 7.5px; transform-box: view-box;">
                 <path d="M6.999 2.6A5.5 5.5 0 0 1 15 7.5a.5.5 0 0 0 1 0 6.5 6.5 0 1 0-13 0 5 5 0 0 0 6.001 4.9A5.5 5.5 0 0 1 1 7.5a.5.5 0 0 0-1 0 6.5 6.5 0 1 0 13 0 5 5 0 0 0-6.001-4.9" fill="${currentCatStyles.color}"/>
               </g>
-              <circle cx="8" cy="7.5" r="4.3" fill=getCssToken("--bg-slate-deep") stroke="${currentCatStyles.color}" stroke-width="0.9"/>
-              <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill=getCssToken("--text-white") stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(currentCatNum)}</text>
+              <circle cx="8" cy="7.5" r="4.3" fill="var(--bg-slate-deep)" stroke="${currentCatStyles.color}" stroke-width="0.9"/>
+              <text x="8" y="7.5" text-anchor="middle" dominant-baseline="central" font-size="5.2" font-weight="900" fill="var(--text-white)" stroke="rgba(0,0,0,0.5)" stroke-width="0.3" paint-order="stroke fill" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(currentCatNum)}</text>
             </svg>
           </div>
         `
@@ -790,7 +790,7 @@ export async function fetchAndRenderSpaghettiModels() {
     if (Array.isArray(features)) {
       for (let i = 0; i < features.length; i++) {
         const feat = features[i];
-        if (!feat?.geometry || feat.geometry.type !== "LineString") continue;
+        if (feat?.geometry?.type !== "LineString") continue;
         const props = feat.properties || {};
         const color = props.color || getCssToken("--accent-cyan");
         const model = props.model || "MODEL";

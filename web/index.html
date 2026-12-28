@@ -59,15 +59,15 @@
         </button>
         <div id="theme-selector-menu" class="theme-selector-menu" role="menu" aria-label="Theme appearance" hidden>
           <button type="button" class="theme-selector-option" role="menuitemradio" aria-checked="true" data-theme-option="system" data-click-action="setThemeMode" data-action-arg="system">
-            <span class="theme-option-icon" aria-hidden="true">🖥️</span>
+            <span class="theme-option-icon" aria-hidden="true"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>
             <span class="theme-option-label">System</span>
           </button>
           <button type="button" class="theme-selector-option" role="menuitemradio" aria-checked="false" data-theme-option="dark" data-click-action="setThemeMode" data-action-arg="dark">
-            <span class="theme-option-icon" aria-hidden="true">🌙</span>
+            <span class="theme-option-icon" aria-hidden="true"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
             <span class="theme-option-label">Dark</span>
           </button>
           <button type="button" class="theme-selector-option" role="menuitemradio" aria-checked="false" data-theme-option="light" data-click-action="setThemeMode" data-action-arg="light">
-            <span class="theme-option-icon" aria-hidden="true">☀️</span>
+            <span class="theme-option-icon" aria-hidden="true"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></span>
             <span class="theme-option-label">Light</span>
           </button>
         </div>
@@ -170,6 +170,9 @@
         <div id="map-overlay-top-bar" class="map-overlay-top-bar">
           <div class="map-search-slot-spacer" aria-hidden="true"></div>
 
+          <!-- Neutral Map Layer Status Strip (Loading, zoom hints, truncation; hidden when idle) -->
+          <div id="map-status-strip" class="map-status-strip" style="display: none;" role="status" aria-live="polite" aria-label="Map layer activity"></div>
+
           <!-- Map Resilience Status Bar (Hidden when all layers are healthy) -->
           <div id="map-resilience-bar" class="map-resilience-bar" style="display: none;" role="region" aria-label="Map layer status"></div>
 
@@ -221,7 +224,7 @@
                 role="menuitem"
                 data-click-action="emailSitRep"
               >
-                <span class="sitrep-menu-item-icon" aria-hidden="true">✉️</span>
+                <span class="sitrep-menu-item-icon" aria-hidden="true"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
                 <span class="sitrep-menu-item-label">Email SitRep</span>
                 <span class="sitrep-menu-item-badge" id="sitrep-email-admin-badge">Admin</span>
               </button>
@@ -235,8 +238,8 @@
         <!-- Divided Hazard Threat Categories: Inland vs Marine/Tropical -->
         <div class="alert-scope-filter-bar">
           <button class="scope-filter-pill active" id="pill-scope-all" data-click-action="filterAlertScope" data-action-arg="all">All Threats (<span id="count-all-threats">0</span>)</button>
-          <button class="scope-filter-pill" id="pill-scope-inland" data-click-action="filterAlertScope" data-action-arg="inland">🏔️ Inland (<span id="count-inland-threats">0</span>)</button>
-          <button class="scope-filter-pill" id="pill-scope-marine" data-click-action="filterAlertScope" data-action-arg="marine">🌊 Marine & Tropical (<span id="count-marine-threats">0</span>)</button>
+          <button class="scope-filter-pill" id="pill-scope-inland" data-click-action="filterAlertScope" data-action-arg="inland"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg><span>Inland (<span id="count-inland-threats">0</span>)</span></button>
+          <button class="scope-filter-pill" id="pill-scope-marine" data-click-action="filterAlertScope" data-action-arg="marine"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 16c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg><span>Marine &amp; Tropical (<span id="count-marine-threats">0</span>)</span></button>
         </div>
 
         <!-- Sidebar Triage Controls: Search, Severity Chips & Tracked Facility Filter -->
@@ -1064,27 +1067,27 @@
 
   <!-- Export Settings & System Replication Modal -->
   <div id="modal-export-settings" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="export-settings-modal-title">
-    <div class="modal-box" style="max-width: 640px; width: 92vw;">
-      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
-        <h3 id="export-settings-modal-title" style="margin: 0; font-size: 16px; color: var(--accent-blue-light); display: flex; align-items: center; gap: 8px;">
+    <div class="modal-box export-settings-modal-box">
+      <div class="modal-header export-settings-modal-header">
+        <h3 id="export-settings-modal-title" class="export-settings-modal-title">
           <span>📦 System Backup, Export &amp; Replication</span>
         </h3>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeExportSettingsModal">&times;</button>
       </div>
-      <div class="modal-body" style="padding: 16px 20px;">
-        <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 14px; line-height: 1.5;">
+      <div class="modal-body export-settings-modal-body">
+        <p class="export-settings-modal-desc">
           Export all system configuration, monitored groups, registered facilities, dispatch credentials, and alert thresholds to easily replicate or migrate this instance. No cached alerts or real-time event feeds are included.
         </p>
-        
-        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 0; background: rgba(59, 130, 246, 0.05); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 6px; padding: 12px;">
-          <button type="button" class="btn-primary" data-click-action="exportAllSystemData" style="padding: 8px 18px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+
+        <div class="export-settings-action-box">
+          <button type="button" class="btn-primary export-settings-btn" data-click-action="exportAllSystemData">
             📥 Export All Settings &amp; Data (.json)
           </button>
-          <span id="export-status-label" style="font-size: var(--font-size-xs); color: var(--text-dim); flex: 1;">Instant JSON download containing all environment variables, group hierarchies, and facility registries.</span>
+          <span id="export-status-label" class="export-settings-status-label">Instant JSON download containing all environment variables, group hierarchies, and facility registries.</span>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary" data-click-action="closeExportSettingsModal" style="padding: 6px 16px;">Close</button>
+        <button type="button" class="btn-secondary export-settings-close-btn" data-click-action="closeExportSettingsModal">Close</button>
       </div>
     </div>
   </div>

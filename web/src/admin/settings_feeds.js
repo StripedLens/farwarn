@@ -44,7 +44,7 @@ export function renderFeedsScreen({
     } else if (hasRuntimeErr) {
       const mins = typeof runtime.unreachableMins === "number" ? ` (${runtime.unreachableMins}m ago)` : "";
       status = `Error · ${runtime.error ? String(runtime.error).slice(0, 28) : "Upstream"}${mins}`;
-      statusCls = "err";
+      statusCls = "error";
     } else if (enabled && runtime?.lastCheck) {
       const diffMin = Math.max(1, Math.round((Date.now() - Number(runtime.lastCheck)) / 60000));
       status = `Active · ${diffMin}m ago`;

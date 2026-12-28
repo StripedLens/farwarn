@@ -114,6 +114,7 @@ class _AdminDispatchersTabContentState
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return ValueListenableBuilder<Map<String, dynamic>>(
       valueListenable: SettingsStore.instance.adminDispatchersNotifier,
       builder: (context, disp, _) {
@@ -139,35 +140,34 @@ class _AdminDispatchersTabContentState
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: MissionControlTheme.urgencyMediumSoft,
+                  color: palette.urgencyMediumSoft,
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  border: Border.all(color: MissionControlTheme.urgencyMedium),
+                  border: Border.all(color: palette.urgencyMedium),
                 ),
-                child: const Text(
+                child: Text(
                   'Mobile Push credentials are not configured. Background mobile push alerts require a service account key.',
                   style: TextStyle(
                     fontSize: 12,
-                    color: MissionControlTheme.onUrgencyMediumSoft,
+                    color: palette.onUrgencyMediumSoft,
                   ),
                 ),
               ),
             // Pinned Always On FCM v1 Core Card
             Container(
               decoration: BoxDecoration(
-                color: MissionControlTheme.surfaceCardStitch,
+                color: palette.surfaceCardStitch,
                 borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-                border: Border.all(color: MissionControlTheme.borderStrong),
+                border: Border.all(color: palette.borderStrong),
               ),
               clipBehavior: Clip.antiAlias,
               child: Theme(
                 data: Theme.of(context)
                     .copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
-                  collapsedBackgroundColor: MissionControlTheme.surfaceElevated,
-                  backgroundColor: MissionControlTheme.surfaceCardStitch,
-                  leading: const Icon(Icons.cloud_done,
-                      color: MissionControlTheme.healthy),
-                  title: const Row(
+                  collapsedBackgroundColor: palette.surfaceElevated,
+                  backgroundColor: palette.surfaceCardStitch,
+                  leading: Icon(Icons.cloud_done, color: palette.healthy),
+                  title: Row(
                     children: [
                       Expanded(
                         child: Row(
@@ -177,11 +177,11 @@ class _AdminDispatchersTabContentState
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
-                                color: MissionControlTheme.textPrimary,
+                                color: palette.textPrimary,
                               ),
                             ),
-                            SizedBox(width: 4),
-                            StitchHelpButton(
+                            const SizedBox(width: 4),
+                            const StitchHelpButton(
                               title: 'Mobile Push',
                               description:
                                   'Delivers real-time notifications directly to signed-in mobile devices for tracked-location alerts.',
@@ -191,7 +191,7 @@ class _AdminDispatchersTabContentState
                           ],
                         ),
                       ),
-                      StitchStatusPill(
+                      const StitchStatusPill(
                         label: 'Always On',
                         tone: StitchPillTone.healthy,
                         showDot: true,
@@ -207,20 +207,20 @@ class _AdminDispatchersTabContentState
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                   children: [
-                    const Divider(
-                        color: MissionControlTheme.borderHairline, height: 12),
+                    Divider(color: palette.borderHairline, height: 12),
                     TextField(
                       controller: _secretCtrls['fcm'],
                       maxLines: 3,
                       style: MissionControlTheme.monoStyle(
                         fontSize: 12,
-                        color: MissionControlTheme.textPrimary,
+                        color: palette.textPrimary,
+                        palette: palette,
                       ),
                       decoration: InputDecoration(
                         labelText:
                             'Paste Firebase serviceAccount.json (write-only)',
                         filled: true,
-                        fillColor: MissionControlTheme.canvas,
+                        fillColor: palette.canvas,
                         border: OutlineInputBorder(
                           borderRadius:
                               BorderRadius.circular(AppThemeTokens.radiusLg),
@@ -276,28 +276,28 @@ class _AdminDispatchersTabContentState
             Container(
               margin: const EdgeInsets.only(bottom: 10),
               decoration: BoxDecoration(
-                color: MissionControlTheme.surfaceCardStitch,
+                color: palette.surfaceCardStitch,
                 borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-                border: Border.all(color: MissionControlTheme.borderHairline),
+                border: Border.all(color: palette.borderHairline),
               ),
               clipBehavior: Clip.antiAlias,
               child: Theme(
                 data: Theme.of(context)
                     .copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
-                  collapsedBackgroundColor: MissionControlTheme.surfaceElevated,
-                  backgroundColor: MissionControlTheme.surfaceCardStitch,
+                  collapsedBackgroundColor: palette.surfaceElevated,
+                  backgroundColor: palette.surfaceCardStitch,
                   leading: Switch(
                     value: email['enabled'] == true,
-                    activeThumbColor: MissionControlTheme.textPrimary,
-                    activeTrackColor: MissionControlTheme.primary,
+                    activeThumbColor: palette.onAccent,
+                    activeTrackColor: palette.primary,
                     onChanged: (v) => _save({
                       'email': {'enabled': v}
                     }),
                   ),
                   title: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Row(
                           children: [
                             Text(
@@ -305,11 +305,11 @@ class _AdminDispatchersTabContentState
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13.5,
-                                color: MissionControlTheme.textPrimary,
+                                color: palette.textPrimary,
                               ),
                             ),
-                            SizedBox(width: 4),
-                            StitchHelpButton(
+                            const SizedBox(width: 4),
+                            const StitchHelpButton(
                               title: 'Email Dispatcher',
                               description:
                                   'Sends alert emails to users who enable Email in their Contact Methods.',
@@ -337,13 +337,13 @@ class _AdminDispatchersTabContentState
                     'provider: ${emailProvider.toUpperCase()} · ${emailSecret.displayLabel}',
                     style: MissionControlTheme.monoStyle(
                       fontSize: AppThemeTokens.fontSizeXs,
-                      color: MissionControlTheme.textSecondary,
+                      color: palette.textSecondary,
+                      palette: palette,
                     ),
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                   children: [
-                    const Divider(
-                        color: MissionControlTheme.borderHairline, height: 12),
+                    Divider(color: palette.borderHairline, height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: [
                         'ses',
@@ -357,7 +357,7 @@ class _AdminDispatchersTabContentState
                       decoration: InputDecoration(
                         labelText: 'Provider',
                         filled: true,
-                        fillColor: MissionControlTheme.canvas,
+                        fillColor: palette.canvas,
                         border: OutlineInputBorder(
                           borderRadius:
                               BorderRadius.circular(AppThemeTokens.radiusLg),
@@ -388,12 +388,13 @@ class _AdminDispatchersTabContentState
                       obscureText: true,
                       style: MissionControlTheme.monoStyle(
                         fontSize: 12.5,
-                        color: MissionControlTheme.textPrimary,
+                        color: palette.textPrimary,
+                        palette: palette,
                       ),
                       decoration: InputDecoration(
                         labelText: 'API Key / Secret (write-only)',
                         filled: true,
-                        fillColor: MissionControlTheme.canvas,
+                        fillColor: palette.canvas,
                         border: OutlineInputBorder(
                           borderRadius:
                               BorderRadius.circular(AppThemeTokens.radiusLg),
@@ -450,29 +451,29 @@ class _AdminDispatchersTabContentState
               ('whatsapp', 'WhatsApp Cloud API', 'accessToken'),
               ('signal', 'Signal REST Gateway', 'apiToken'),
             ])
-              _buildGatewayCard(disp, gw.$1, gw.$2, gw.$3),
+              _buildGatewayCard(disp, gw.$1, gw.$2, gw.$3, palette),
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
-                color: MissionControlTheme.surfaceCardStitch,
+                color: palette.surfaceCardStitch,
                 borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-                border: Border.all(color: MissionControlTheme.borderHairline),
+                border: Border.all(color: palette.borderHairline),
               ),
               child: ListTile(
-                leading: const Icon(Icons.campaign_outlined,
-                    color: MissionControlTheme.urgencyHigh),
-                title: const Row(
+                leading:
+                    Icon(Icons.campaign_outlined, color: palette.urgencyHigh),
+                title: Row(
                   children: [
                     Text(
                       'Simulated Alert Drill',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 13.5,
-                        color: MissionControlTheme.textPrimary,
+                        color: palette.textPrimary,
                       ),
                     ),
-                    SizedBox(width: 4),
-                    StitchHelpButton(
+                    const SizedBox(width: 4),
+                    const StitchHelpButton(
                       title: 'Simulated Alert Drill',
                       description:
                           'Dispatches a clearly labeled simulated test alert across active notification gateways so you can verify end-to-end delivery.',
@@ -481,10 +482,9 @@ class _AdminDispatchersTabContentState
                     ),
                   ],
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Dispatch a simulated test alert across active notification gateways.',
-                  style: TextStyle(
-                      fontSize: 12, color: MissionControlTheme.textSecondary),
+                  style: TextStyle(fontSize: 12, color: palette.textSecondary),
                 ),
                 trailing: OutlinedButton(
                   onPressed: _launchDrill,
@@ -504,6 +504,7 @@ class _AdminDispatchersTabContentState
     String id,
     String label,
     String secretKey,
+    MissionControlPalette palette,
   ) {
     final obj = disp[id] is Map
         ? Map<String, dynamic>.from(disp[id] as Map)
@@ -531,20 +532,20 @@ class _AdminDispatchersTabContentState
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: MissionControlTheme.surfaceCardStitch,
+        color: palette.surfaceCardStitch,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-        border: Border.all(color: MissionControlTheme.borderHairline),
+        border: Border.all(color: palette.borderHairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          collapsedBackgroundColor: MissionControlTheme.surfaceElevated,
-          backgroundColor: MissionControlTheme.surfaceCardStitch,
+          collapsedBackgroundColor: palette.surfaceElevated,
+          backgroundColor: palette.surfaceCardStitch,
           leading: Switch(
             value: isEnabled,
-            activeThumbColor: MissionControlTheme.textPrimary,
-            activeTrackColor: MissionControlTheme.primary,
+            activeThumbColor: palette.onAccent,
+            activeTrackColor: palette.primary,
             onChanged: (v) => _save({
               id: {'enabled': v}
             }),
@@ -557,10 +558,10 @@ class _AdminDispatchersTabContentState
                     Flexible(
                       child: Text(
                         label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13.5,
-                          color: MissionControlTheme.textPrimary,
+                          color: palette.textPrimary,
                         ),
                       ),
                     ),
@@ -587,19 +588,19 @@ class _AdminDispatchersTabContentState
           ),
           childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
           children: [
-            const Divider(
-                color: MissionControlTheme.borderHairline, height: 12),
+            Divider(color: palette.borderHairline, height: 12),
             TextField(
               controller: _secretCtrls[id],
               obscureText: true,
               style: MissionControlTheme.monoStyle(
                 fontSize: 12.5,
-                color: MissionControlTheme.textPrimary,
+                color: palette.textPrimary,
+                palette: palette,
               ),
               decoration: InputDecoration(
                 labelText: 'Credential Token (write-only)',
                 filled: true,
-                fillColor: MissionControlTheme.canvas,
+                fillColor: palette.canvas,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                 ),
