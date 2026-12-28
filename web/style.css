@@ -9076,6 +9076,93 @@ input[type="range"].mini-slider {
 }
 
 /* ==========================================================================
+   Neutral Map Status Strip (Loading, zoom hints, truncation; hidden when idle)
+   ========================================================================== */
+.map-status-strip {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  z-index: var(--z-sidebar);
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  background: var(--surface-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--bg-border);
+  border-radius: var(--radius-lg);
+  padding: 4px 8px;
+  box-shadow: var(--shadow-sm);
+  pointer-events: auto;
+  font-family: var(--font-sans);
+  flex: 0 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.map-status-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.map-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--bg-border);
+  color: var(--text-muted);
+}
+
+.map-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+  background: var(--text-muted);
+}
+
+.map-status-chip.loading .map-status-dot {
+  background: var(--accent-cyan);
+  animation: map-status-pulse 1.2s ease-in-out infinite;
+}
+
+.map-status-text {
+  color: inherit;
+}
+
+@keyframes map-status-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .map-status-strip,
+  #map-container.dock-mode-rail .map-status-strip,
+  #view-map.dock-mode-rail .map-status-strip {
+    width: 100%;
+    max-width: 100%;
+    padding: 4px 8px;
+  }
+}
+
+/* ==========================================================================
    Doppler Radar Fallback Controls (#flyout-radar)
    ========================================================================== */
 .radar-flyout-header {

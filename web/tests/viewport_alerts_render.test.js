@@ -181,6 +181,7 @@ const {
   getGeometryBBox,
   getViewportLonOffsets,
   geometryIntersectsBounds,
+  fetchViewportAllAlerts,
   renderViewportAlerts,
   scheduleViewportAlertsRender,
   cancelScheduledViewportAlertsRender,
@@ -189,6 +190,9 @@ const {
   hazardLayersById,
   renderedFacilityAlertIds
 } = await import("../src/map/polygons.js");
+const { clearAllMapLayerErrors, getMapLayerErrors, clearAllMapLayerStatuses, getMapLayerStatuses } = await import(
+  "../src/map/resilience.js"
+);
 const { updateViewportAlertsZoomState } = await import("../src/map/map.js");
 
 function makeSquarePolygon(centerLat, centerLon, halfDeg = 0.25) {
@@ -249,6 +253,8 @@ function resetTestEnv(features = []) {
   };
   renderedFacilityAlertIds.clear();
   clearViewportAlerts();
+  clearAllMapLayerErrors();
+  clearAllMapLayerStatuses();
   vpGroup.resetStats();
   geoJsonCreateCount = 0;
   return vpGroup;
@@ -537,4 +543,123 @@ test("getViewportLonOffsets and renderViewportAlerts limit world copies to [0] i
   assert.equal(viewportAlertRegistry.has("aleutian-west-1"), true, "alert at -178 should intersect via +360 offset");
   assert.equal(viewportAlertRegistry.get("aleutian-west-1").lonOffsetsKey, "0,360");
   assert.equal(geoJsonCreateCount, 2, "eastern antimeridian viewport should create 2 world copies (0 and 360)");
+});
+
+// ---------------------------------------------------------------------------
+// 5. Viewport alerts loading chip, NWS error + Retry, and >20 zone truncation
+// ---------------------------------------------------------------------------
+test("fetchViewportAllAlerts surfaces NWS nationwide + fallback failures to #map-resilience-bar with working Retry and clears on recovery or disable", async () => {
+  resetTestEnv([]);
+  state.viewportAlertsCache = { timestamp: 0, features: [], inFlight: null };
+
+  const origFetch = globalThis.fetch;
+  let mode = "fail";
+  try {
+    let sawLoadingStatus = false;
+    globalThis.fetch = async (url) => {
+      if (String(url) === "https://api.weather.gov/alerts/active") {
+        const loading = getMapLayerStatuses().find((s) => s.key === "viewportAlerts");
+        if (loading && loading.kind === "loading" && loading.statusText === "Loading...") {
+          sawLoadingStatus = true;
+        }
+      }
+      if (mode === "fail") {
+        return {
+          ok: false,
+          status: 500,
+          async json() {
+            return {};
+          }
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            features: [makeAlertFeature("recovered-vp-1", 34.0, -84.0)]
+          };
+        }
+      };
+    };
+
+    await renderViewportAlerts();
+    assert.equal(sawLoadingStatus, true, "Expected neutral loading status during NWS fetch");
+    assert.equal(getMapLayerStatuses().length, 0, "Loading status must clear after failure");
+
+    const errChip = getMapLayerErrors().find((e) => e.key === "viewportAlerts");
+    assert.ok(errChip, "Expected viewportAlerts error chip when nationwide and state fallback fail");
+    assert.equal(errChip.severity, "error");
+    assert.equal(errChip.statusText, "HTTP 500");
+    assert.equal(typeof errChip.onRetry, "function");
+
+    // Trigger Retry after NWS recovers
+    mode = "ok";
+    await errChip.onRetry();
+    assert.equal(getMapLayerErrors().length, 0, "Error chip must clear on recovery");
+    assert.equal(viewportAlertRegistry.has("recovered-vp-1"), true, "Recovered alert should render");
+
+    // Simulate another failure and verify disabling clears the error immediately
+    mode = "fail";
+    state.viewportAlertsCache = { timestamp: 0, features: [], inFlight: null };
+    await fetchViewportAllAlerts();
+    assert.equal(getMapLayerErrors().length, 1);
+
+    state.viewportAlertsUserEnabled = false;
+    updateViewportAlertsZoomState(true);
+    assert.equal(getMapLayerErrors().length, 0, "Disabling viewportAlerts must clear error chip");
+    assert.equal(getMapLayerStatuses().length, 0, "Disabling viewportAlerts must clear status chip");
+  } finally {
+    globalThis.fetch = origFetch;
+    resetTestEnv([]);
+  }
+});
+
+test("renderViewportAlerts displays neutral truncation chip when pendingZoneFeatures exceeds 20 and clears on zoom-out or disable", async () => {
+  const zoneAlerts = Array.from({ length: 24 }, (_, idx) => ({
+    id: `zone-trunc-${idx + 1}`,
+    type: "Feature",
+    geometry: null,
+    properties: {
+      id: `zone-trunc-${idx + 1}`,
+      event: "Flood Watch",
+      severity: "Moderate",
+      ends: new Date(Date.now() + 3600_000).toISOString(),
+      geocode: { UGC: ["GAZ033"] },
+      affectedZones: [`https://api.weather.gov/zones/forecast/GAZ${String(idx + 1).padStart(3, "0")}`]
+    }
+  }));
+
+  resetTestEnv(zoneAlerts);
+
+  const origFetch = globalThis.fetch;
+  let zoneFetchCount = 0;
+  globalThis.fetch = async () => {
+    zoneFetchCount += 1;
+    return {
+      ok: true,
+      async json() {
+        return { geometry: makeSquarePolygon(34.0, -84.0) };
+      }
+    };
+  };
+
+  try {
+    await renderViewportAlerts();
+    assert.equal(zoneFetchCount, 20, "Lazy zone geometry cap must remain 20");
+    assert.equal(getMapLayerErrors().length, 0, "Zone truncation must not create a Map Issue error");
+
+    const truncChip = getMapLayerStatuses().find((s) => s.key === "viewportAlerts");
+    assert.ok(truncChip, "Expected neutral truncation chip when >20 zone alerts match");
+    assert.equal(truncChip.kind, "info");
+    assert.equal(truncChip.statusText, "Showing 20 of 24 zone alerts");
+
+    // Zooming out below 8 clears the truncation chip
+    mockZoom = 6;
+    updateViewportAlertsZoomState(true);
+    assert.equal(getMapLayerStatuses().length, 0, "Zooming out must clear neutral truncation chip");
+  } finally {
+    globalThis.fetch = origFetch;
+    resetTestEnv([]);
+  }
 });

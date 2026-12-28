@@ -402,8 +402,14 @@ const {
   clearMapLayerError,
   clearAllMapLayerErrors,
   getMapLayerErrors,
+  reportMapLayerStatus,
+  clearMapLayerStatus,
+  clearAllMapLayerStatuses,
+  getMapLayerStatuses,
+  renderMapStatusStrip,
   toggleMapResilienceBarCollapse,
   renderMapResilienceBar,
+  renderMapEngineUnavailableBanner,
   clearMapEngineUnavailableBanner
 } = await import("../src/map/resilience.js");
 const {
@@ -431,6 +437,7 @@ function resetTestEnv() {
   mockDomById.get("map-container").appendChild(bar);
 
   clearAllMapLayerErrors();
+  clearAllMapLayerStatuses();
   clearMapEngineUnavailableBanner();
 
   stopRadarTimers();
@@ -1166,6 +1173,81 @@ test("initMap configures usgsTopo with maxNativeZoom 16 and maxZoom 19, and all 
         `basemap "${name}" must support maxZoom >= 19 to avoid high-zoom dead zones (got ${layer.options.maxZoom})`
       );
     }
+  } finally {
+    resetTestEnv();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 14. Neutral Map Status Strip separation & telemetryMarkerPane z-index
+// ---------------------------------------------------------------------------
+test("neutral #map-status-strip renders with aria-live=polite outside #map-resilience-bar collapse counter", () => {
+  resetTestEnv();
+  const bar = document.getElementById("map-resilience-bar");
+
+  renderMapStatusStrip();
+  const strip = document.getElementById("map-status-strip");
+  assert.ok(strip, "Expected #map-status-strip to be created");
+  assert.equal(strip.getAttribute("aria-live"), "polite");
+  assert.equal(strip.style.display, "none");
+
+  reportMapLayerStatus("buoys", {
+    label: "Ocean Buoys (NDBC)",
+    statusText: "Loading...",
+    kind: "loading"
+  });
+  assert.equal(strip.style.display, "flex");
+  assert.equal(bar.style.display, "none", "Neutral status must not show #map-resilience-bar");
+  assert.equal(getMapLayerErrors().length, 0);
+  assert.equal(getMapLayerStatuses().length, 1);
+
+  // Add a genuine error and collapse #map-resilience-bar -> Map Issue count must exclude neutral status chips
+  reportMapLayerError("radar", {
+    label: "Doppler Radar",
+    statusText: "HTTP 503",
+    severity: "error"
+  });
+  toggleMapResilienceBarCollapse();
+  assert.match(bar.textContent, /1 Map Issue/);
+  assert.equal(strip.style.display, "flex");
+
+  // Engine unavailable banner hides both #map-resilience-bar and #map-status-strip
+  renderMapEngineUnavailableBanner("Offline");
+  assert.equal(bar.style.display, "none");
+  assert.equal(strip.style.display, "none");
+  clearMapEngineUnavailableBanner();
+  assert.equal(bar.style.display, "flex");
+  assert.equal(strip.style.display, "flex");
+
+  // Clearing neutral status hides strip again without disturbing errors
+  clearMapLayerStatus("buoys");
+  assert.equal(strip.style.display, "none");
+  assert.equal(getMapLayerStatuses().length, 0);
+  assert.equal(getMapLayerErrors().length, 1);
+});
+
+test("initMap creates telemetryMarkerPane at z-index 580 above tornado/flights panes and below facilityPane (650)", () => {
+  resetTestEnv();
+  installMockLeaflet();
+  localStorage.setItem(
+    getMapSettingsStorageKey(),
+    JSON.stringify({ version: 1, activeLayers: { facilities: true, radar: false } })
+  );
+
+  try {
+    initMap();
+    const map = state.mapInstance;
+    const telemetryPane = map.getPane("telemetryMarkerPane");
+    const verifiedPane = map.getPane("pastTornadoesVerifiedPane");
+    const flightsPane = map.getPane("flightsPane");
+    const facilityPane = map.getPane("facilityPane");
+
+    assert.ok(telemetryPane, "telemetryMarkerPane must be created during initMap");
+    assert.equal(telemetryPane.style.zIndex, "580");
+    assert.ok(Number(telemetryPane.style.zIndex) > Number(verifiedPane.style.zIndex));
+    assert.ok(Number(telemetryPane.style.zIndex) > Number(flightsPane.style.zIndex));
+    assert.ok(Number(telemetryPane.style.zIndex) < 600, "telemetryMarkerPane must stay below default markerPane (600)");
+    assert.ok(Number(telemetryPane.style.zIndex) < Number(facilityPane.style.zIndex));
   } finally {
     resetTestEnv();
   }

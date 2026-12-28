@@ -21,7 +21,7 @@ import {
   sanitizeTropicalDomKey
 } from "../core/tropical_format.js";
 import { isAlertDisabledOnMap, isTropicalDisabledOnMap, isLayerActive } from "./map.js";
-import { reportMapLayerError, clearMapLayerError } from "./resilience.js";
+import { reportMapLayerError, clearMapLayerError, reportMapLayerStatus, clearMapLayerStatus } from "./resilience.js";
 import { formatFacilityFullAddress } from "./facilities.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
@@ -1550,6 +1550,32 @@ async function resolveAlertZoneGeometry(feat) {
   return combined;
 }
 
+const VIEWPORT_ALERTS_LAYER_KEY = "viewportAlerts";
+const VIEWPORT_ALERTS_LABEL = "All Alerts in Viewport";
+const MAX_VIEWPORT_ZONE_ALERTS = 20;
+
+function isViewportAlertsEnabledAtZoom() {
+  if (!state.mapInstance) return false;
+  const zoom = state.mapInstance.getZoom ? state.mapInstance.getZoom() : 8;
+  return zoom >= 8 && Boolean(state.showViewportAllAlerts || state.viewportAlertsUserEnabled);
+}
+
+function formatViewportAlertsError(err) {
+  const raw = String(err?.message || "").trim();
+  const httpMatch = raw.match(/HTTP\s+(\d{3})/i);
+  if (httpMatch) return `HTTP ${httpMatch[1]}`;
+  return "NWS unavailable";
+}
+
+function clearViewportAlertLayersOnly() {
+  const grp = state.layerGroups.viewportAlerts;
+  for (const [key, entry] of Array.from(viewportAlertRegistry.entries())) {
+    removeViewportAlertEntry(key, entry);
+  }
+  viewportAlertRegistry.clear();
+  if (grp) grp.clearLayers();
+}
+
 export async function fetchViewportAllAlerts() {
   if (typeof L === "undefined" || !state.mapInstance) return [];
   const zoom = state.mapInstance.getZoom ? state.mapInstance.getZoom() : 8;
@@ -1567,6 +1593,14 @@ export async function fetchViewportAllAlerts() {
 
   if (state.viewportAlertsCache?.inFlight) {
     return state.viewportAlertsCache.inFlight;
+  }
+
+  if (isViewportAlertsEnabledAtZoom()) {
+    reportMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY, {
+      label: VIEWPORT_ALERTS_LABEL,
+      statusText: "Loading...",
+      kind: "loading"
+    });
   }
 
   state.viewportAlertsCache.inFlight = (async () => {
@@ -1589,9 +1623,12 @@ export async function fetchViewportAllAlerts() {
         features,
         inFlight: null
       };
+      clearMapLayerError(VIEWPORT_ALERTS_LAYER_KEY);
+      clearMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY);
       return features;
     } catch (err) {
       console.warn("Nationwide viewport alerts fetch failed, trying state fallback:", err);
+      let fallbackError = err;
       try {
         const states = state.mapInstance ? getStatesIntersectingBounds(state.mapInstance.getBounds()) : [];
         if (states.length > 0) {
@@ -1605,28 +1642,51 @@ export async function fetchViewportAllAlerts() {
             })
           );
           const mergedMap = new Map();
+          let fulfilledCount = 0;
           for (const item of settled) {
-            if (item.status === "fulfilled" && Array.isArray(item.value?.features)) {
-              for (const f of item.value.features) {
-                const fid = f?.properties?.id || f?.id;
-                if (fid && !mergedMap.has(fid)) mergedMap.set(fid, f);
+            if (item.status === "fulfilled") {
+              fulfilledCount += 1;
+              if (Array.isArray(item.value?.features)) {
+                for (const f of item.value.features) {
+                  const fid = f?.properties?.id || f?.id;
+                  if (fid && !mergedMap.has(fid)) mergedMap.set(fid, f);
+                }
               }
+            } else if (item.reason) {
+              fallbackError = item.reason;
             }
           }
           const fallbackFeatures = Array.from(mergedMap.values());
-          if (fallbackFeatures.length > 0) {
+          if (fallbackFeatures.length > 0 || fulfilledCount === settled.length) {
             state.viewportAlertsCache = {
-              timestamp: Date.now(),
+              timestamp: fallbackFeatures.length > 0 ? Date.now() : 0,
               features: fallbackFeatures,
               inFlight: null
             };
+            clearMapLayerError(VIEWPORT_ALERTS_LAYER_KEY);
+            clearMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY);
             return fallbackFeatures;
           }
         }
       } catch (fallbackErr) {
         console.warn("Viewport alerts state fallback error:", fallbackErr);
+        fallbackError = fallbackErr;
       }
       state.viewportAlertsCache.inFlight = null;
+      clearMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY);
+      if (isViewportAlertsEnabledAtZoom()) {
+        reportMapLayerError(VIEWPORT_ALERTS_LAYER_KEY, {
+          label: VIEWPORT_ALERTS_LABEL,
+          statusText: formatViewportAlertsError(fallbackError),
+          severity: "error",
+          onRetry: () => {
+            if (state.viewportAlertsCache) {
+              state.viewportAlertsCache.timestamp = 0;
+            }
+            return renderViewportAlerts();
+          }
+        });
+      }
       return state.viewportAlertsCache.features || [];
     }
   })();
@@ -1789,8 +1849,13 @@ export async function renderViewportAlerts() {
     const seq = ++viewportRenderSeq;
     const features = await fetchViewportAllAlerts();
     if (seq !== viewportRenderSeq) return;
-    if ((!state.showViewportAllAlerts && !state.viewportAlertsUserEnabled) || !features || features.length === 0) {
+    if (!state.showViewportAllAlerts && !state.viewportAlertsUserEnabled) {
       clearViewportAlerts();
+      return;
+    }
+    if (!features || features.length === 0) {
+      clearViewportAlertLayersOnly();
+      clearMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY);
       return;
     }
 
@@ -1880,10 +1945,21 @@ export async function renderViewportAlerts() {
       }
     }
 
+    // Surface explicit neutral truncation notice when zone-based alerts exceed the lazy cap
+    if (pendingZoneFeatures.length > MAX_VIEWPORT_ZONE_ALERTS) {
+      reportMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY, {
+        label: VIEWPORT_ALERTS_LABEL,
+        statusText: `Showing ${MAX_VIEWPORT_ZONE_ALERTS} of ${pendingZoneFeatures.length} zone alerts`,
+        kind: "info"
+      });
+    } else {
+      clearMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY);
+    }
+
     // Lazily resolve zone geometries for zone-based alerts in the current viewport
     if (pendingZoneFeatures.length > 0) {
       await Promise.all(
-        pendingZoneFeatures.slice(0, 20).map(async ({ dedupKey, feat, featId, adaptedAlert }) => {
+        pendingZoneFeatures.slice(0, MAX_VIEWPORT_ZONE_ALERTS).map(async ({ dedupKey, feat, featId, adaptedAlert }) => {
           try {
             const geom = await resolveAlertZoneGeometry(feat);
             if (seq !== viewportRenderSeq) return;
@@ -1907,12 +1983,9 @@ export async function renderViewportAlerts() {
 export function clearViewportAlerts() {
   cancelScheduledViewportAlertsRender();
   viewportRenderSeq++;
-  const grp = state.layerGroups.viewportAlerts;
-  for (const [key, entry] of Array.from(viewportAlertRegistry.entries())) {
-    removeViewportAlertEntry(key, entry);
-  }
-  viewportAlertRegistry.clear();
-  if (grp) grp.clearLayers();
+  clearViewportAlertLayersOnly();
+  clearMapLayerError(VIEWPORT_ALERTS_LAYER_KEY);
+  clearMapLayerStatus(VIEWPORT_ALERTS_LAYER_KEY);
 }
 
 export function focusAlert(alertId) {
