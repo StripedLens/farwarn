@@ -6211,6 +6211,203 @@ test("Time Helpers: getLocalClockParts extracts local clock parts and falls back
   });
 });
 
+test("Time Helpers: cached formatters preserve standard time, DST boundaries, and invalid timezone UTC fallbacks", () => {
+  const quietCfg = {
+    timeZone: "America/New_York",
+    quietHours: { enabled: true, startTime: "22:00", endTime: "07:00" }
+  };
+
+  const verifyAll = () => {
+    // Winter standard time (EST = UTC-5)
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-01-15T18:00:00Z", expires: "2026-01-15T20:00:00Z" },
+        "America/New_York"
+      ),
+      "1/15 1P-3P EST"
+    );
+    assert.deepEqual(getLocalClockParts(new Date("2026-01-15T18:00:00Z"), "America/New_York"), {
+      hour: 13,
+      minute: 0,
+      minutes: 13 * 60,
+      dateStr: "2026-01-15"
+    });
+    assert.equal(isInQuietHours(new Date("2026-01-15T18:00:00Z"), quietCfg), false);
+
+    // Spring-forward DST boundary (2026-03-08: 02:00 EST -> 03:00 EDT)
+    assert.deepEqual(getLocalClockParts(new Date("2026-03-08T06:30:00Z"), "America/New_York"), {
+      hour: 1,
+      minute: 30,
+      minutes: 90,
+      dateStr: "2026-03-08"
+    });
+    assert.deepEqual(getLocalClockParts(new Date("2026-03-08T07:30:00Z"), "America/New_York"), {
+      hour: 3,
+      minute: 30,
+      minutes: 210,
+      dateStr: "2026-03-08"
+    });
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-03-08T06:30:00Z", expires: "2026-03-08T07:30:00Z" },
+        "America/New_York"
+      ),
+      "3/8 1:30A-3:30A EDT"
+    );
+    assert.equal(isInQuietHours(new Date("2026-03-08T06:30:00Z"), quietCfg), true);
+    assert.equal(isInQuietHours(new Date("2026-03-08T11:30:00Z"), quietCfg), false);
+
+    // Fall-back DST boundary (2026-11-01: 02:00 EDT -> 01:00 EST)
+    assert.deepEqual(getLocalClockParts(new Date("2026-11-01T05:30:00Z"), "America/New_York"), {
+      hour: 1,
+      minute: 30,
+      minutes: 90,
+      dateStr: "2026-11-01"
+    });
+    assert.deepEqual(getLocalClockParts(new Date("2026-11-01T06:30:00Z"), "America/New_York"), {
+      hour: 1,
+      minute: 30,
+      minutes: 90,
+      dateStr: "2026-11-01"
+    });
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-11-01T04:00:00Z", expires: "2026-11-01T07:00:00Z" },
+        "America/New_York"
+      ),
+      "11/1 12A-2A EST"
+    );
+
+    // Invalid timezone UTC fallback
+    assert.equal(
+      formatAbbreviatedTimeWindow(
+        { effective: "2026-10-09T18:00:00Z", expires: "2026-10-09T20:30:00Z" },
+        "Invalid/Not_A_Timezone"
+      ),
+      "10/9 6P-8:30P UTC"
+    );
+    assert.equal(
+      isInQuietHours(new Date("2026-10-09T23:00:00Z"), {
+        timeZone: "Invalid/Not_A_Timezone",
+        quietHours: { enabled: true, startTime: "22:00", endTime: "07:00" }
+      }),
+      true
+    );
+  };
+
+  // Run twice to verify identical outputs on cold and warm cache hits
+  verifyAll();
+  verifyAll();
+});
+
+test("Time Helpers: Intl.DateTimeFormat caches reuse valid formatters, skip invalid zones, and enforce bounded eviction", () => {
+  const OriginalDateTimeFormat = Intl.DateTimeFormat;
+  const counts = { partInfo: 0, localClock: 0 };
+  const sampleAlert = { effective: "2026-10-09T18:00:00Z", expires: "2026-10-09T20:00:00Z" };
+  const sampleDate = new Date("2026-10-09T19:00:00Z");
+
+  function SpyDateTimeFormat(locales, options) {
+    if (options && options.timeZoneName === "short") {
+      counts.partInfo += 1;
+    } else if (options && options.hour12 === false) {
+      counts.localClock += 1;
+    }
+    return new OriginalDateTimeFormat(locales, options);
+  }
+  SpyDateTimeFormat.prototype = OriginalDateTimeFormat.prototype;
+  SpyDateTimeFormat.supportedLocalesOf = OriginalDateTimeFormat.supportedLocalesOf;
+
+  Intl.DateTimeFormat = SpyDateTimeFormat;
+  try {
+    // 1. Repeated calls for the same valid timezone construct only one formatter per cache
+    const validZone = "Pacific/Auckland";
+    for (let i = 0; i < 5; i++) {
+      formatAbbreviatedTimeWindow(sampleAlert, validZone);
+      getLocalClockParts(sampleDate, validZone);
+      isInQuietHours(sampleDate, {
+        timeZone: validZone,
+        quietHours: { enabled: true, startTime: "22:00", endTime: "07:00" }
+      });
+    }
+    assert.equal(counts.partInfo, 1, "Expected partInfo formatter to be constructed once and reused");
+    assert.equal(counts.localClock, 1, "Expected localClock formatter to be constructed once and reused");
+
+    // 2. Invalid timezones never cache and never evict valid cached entries
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    for (let i = 0; i < 80; i++) {
+      const badTz = `Invalid/Cache_Guard_${i}`;
+      assert.equal(formatAbbreviatedTimeWindow(sampleAlert, badTz), "10/9 6P-8P UTC");
+      assert.equal(getLocalClockParts(sampleDate, badTz).hour, 19);
+    }
+    assert.equal(counts.partInfo, 160, "Expected invalid timezones to never be cached in partInfo cache");
+    assert.equal(counts.localClock, 80, "Expected invalid timezones to never be cached in localClock cache");
+
+    // Repeated invalid timezone still attempts construction (not cached)
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    assert.equal(formatAbbreviatedTimeWindow(sampleAlert, "Invalid/Repeated_Zone"), "10/9 6P-8P UTC");
+    assert.equal(formatAbbreviatedTimeWindow(sampleAlert, "Invalid/Repeated_Zone"), "10/9 6P-8P UTC");
+    assert.equal(getLocalClockParts(sampleDate, "Invalid/Repeated_Zone").hour, 19);
+    assert.equal(getLocalClockParts(sampleDate, "Invalid/Repeated_Zone").hour, 19);
+    assert.equal(counts.partInfo, 4);
+    assert.equal(counts.localClock, 2);
+
+    // Previously cached valid timezone must remain cached after 80+ invalid timezone calls
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    formatAbbreviatedTimeWindow(sampleAlert, validZone);
+    getLocalClockParts(sampleDate, validZone);
+    assert.equal(counts.partInfo, 0, "Invalid timezones must not evict valid partInfo cache entries");
+    assert.equal(counts.localClock, 0, "Invalid timezones must not evict valid localClock cache entries");
+
+    // 3. Bounded cache capacity (64) evicts the oldest entry when full
+    const zones = Intl.supportedValuesOf("timeZone")
+      .filter((z) => z !== "America/New_York" && z !== validZone)
+      .slice(0, 65);
+    assert.equal(zones.length, 65);
+
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    for (let i = 0; i < 64; i++) {
+      formatAbbreviatedTimeWindow(sampleAlert, zones[i]);
+      getLocalClockParts(sampleDate, zones[i]);
+    }
+    assert.equal(counts.partInfo, 64);
+    assert.equal(counts.localClock, 64);
+
+    // Oldest (zones[0]) and newest (zones[63]) are both cached at capacity 64
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    formatAbbreviatedTimeWindow(sampleAlert, zones[0]);
+    formatAbbreviatedTimeWindow(sampleAlert, zones[63]);
+    getLocalClockParts(sampleDate, zones[0]);
+    getLocalClockParts(sampleDate, zones[63]);
+    assert.equal(counts.partInfo, 0);
+    assert.equal(counts.localClock, 0);
+
+    // Inserting 65th zone evicts oldest (zones[0]) while keeping zones[1]
+    formatAbbreviatedTimeWindow(sampleAlert, zones[64]);
+    getLocalClockParts(sampleDate, zones[64]);
+    assert.equal(counts.partInfo, 1);
+    assert.equal(counts.localClock, 1);
+
+    counts.partInfo = 0;
+    counts.localClock = 0;
+    formatAbbreviatedTimeWindow(sampleAlert, zones[1]);
+    getLocalClockParts(sampleDate, zones[1]);
+    assert.equal(counts.partInfo, 0, "Expected zones[1] to remain cached after evicting oldest entry");
+    assert.equal(counts.localClock, 0, "Expected zones[1] to remain cached after evicting oldest entry");
+
+    formatAbbreviatedTimeWindow(sampleAlert, zones[0]);
+    getLocalClockParts(sampleDate, zones[0]);
+    assert.equal(counts.partInfo, 1, "Expected oldest entry zones[0] to have been evicted from partInfo cache");
+    assert.equal(counts.localClock, 1, "Expected oldest entry zones[0] to have been evicted from localClock cache");
+  } finally {
+    Intl.DateTimeFormat = OriginalDateTimeFormat;
+  }
+});
+
 test("Time Helpers: parseTimeToMinutes handles exact, wrapped, and malformed inputs", () => {
   // Exact parsing (default, used by isInQuietHours and daily disturbance reminders)
   assert.equal(parseTimeToMinutes("08:00", 540), 480);
