@@ -24,8 +24,10 @@ import 'services/update_service.dart';
 import 'services/api_service.dart';
 import 'models/alert.dart';
 import 'models/facility.dart';
+import 'models/monitoring_readiness.dart';
 import 'utils/alert_navigation.dart';
 import 'utils/triage_helpers.dart';
+import 'widgets/location_form_sheet.dart';
 import 'widgets/stitch_alert_card.dart';
 import 'widgets/sync_status_banner.dart';
 import 'design_tokens.g.dart';
@@ -778,13 +780,22 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
   String _historyStatusFilter = 'all';
   String _historyChannelFilter = 'all';
   final Set<String> _expandedHistoryIds = {};
+  bool _hasToken = false;
+  bool _isSyncingCatalog = false;
 
   AlertFetchResult? get _fetchResult => _alertStore.fetchResult;
   List<HazardAlert> get _alerts => _alertStore.activeAlerts;
   List<AlertResolution> get _recentResolutions => _alertStore.recentResolutions;
   List<HazardAlert> get _recentlyExpired => _alertStore.recentlyExpiredAlerts;
   List<Facility> get _facilities => _facilityStore.facilities;
-  bool get _isLoading => _alertStore.isLoading;
+  bool get _isAuthenticated =>
+      AuthService.instance.currentUser != null || _hasToken;
+  MonitoringReadiness get _readiness =>
+      MonitoringReadinessResolver.resolveFromStores(
+        facilityStore: _facilityStore,
+        alertStore: _alertStore,
+        isAuthenticated: _isAuthenticated,
+      );
   bool get _isRefreshing => _alertStore.isRefreshing;
   bool get _isTabActive => widget.isActiveTab?.value ?? true;
   bool get _shouldRunClockTicker => mounted && _isTabActive && _isAppResumed;
@@ -807,6 +818,8 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
     _syncFacilityMemoization(force: true);
     _facilityStore.addListener(_onFacilityStoreChanged);
     ApiService.catalogRevision.addListener(_onCatalogUpdated);
+    AuthService.instance.userNotifier.addListener(_onAuthChanged);
+    unawaited(_loadAuthToken());
     if (_ownsFacilityStore) {
       _facilityStore.refresh();
     }
@@ -952,6 +965,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
       _facilityStore.dispose();
     }
     ApiService.catalogRevision.removeListener(_onCatalogUpdated);
+    AuthService.instance.userNotifier.removeListener(_onAuthChanged);
     super.dispose();
   }
 
@@ -969,8 +983,72 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
 
   void _onCatalogUpdated() {
     if (!mounted) return;
+    unawaited(_loadAuthToken());
     if (_ownsAlertStore) {
       _alertStore.refresh();
+    }
+  }
+
+  void _onAuthChanged() {
+    if (mounted) {
+      unawaited(_loadAuthToken());
+    }
+  }
+
+  Future<void> _loadAuthToken() async {
+    String token = '';
+    try {
+      token = await ApiService.getAuthToken();
+    } catch (_) {}
+    if (mounted && _hasToken != token.isNotEmpty) {
+      setState(() => _hasToken = token.isNotEmpty);
+    }
+  }
+
+  Future<void> _openLocationForm() async {
+    final palette = context.palette;
+    final saved = await showLocationFormSheet(context: context);
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: palette.safeGreen,
+          content: Text(
+            'Location added successfully.',
+            style: TextStyle(color: palette.onAccent),
+          ),
+        ),
+      );
+      await _loadData();
+    }
+  }
+
+  Future<void> _syncCatalogNow() async {
+    final palette = context.palette;
+    if (_isSyncingCatalog) return;
+    setState(() => _isSyncingCatalog = true);
+
+    final synced = await ApiService.syncCatalog();
+    if (synced) {
+      try {
+        await AlertProfileService.instance.syncFromServer();
+        await PushService.instance.registerCurrentToken();
+      } catch (_) {}
+      await _loadData();
+    }
+
+    if (mounted) {
+      setState(() => _isSyncingCatalog = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: synced ? palette.safeGreen : palette.alertRed,
+          content: Text(
+            synced
+                ? 'Facility catalog synced successfully.'
+                : 'Catalog sync failed. Check your server connection or sign in again.',
+            style: TextStyle(color: palette.onAccent),
+          ),
+        ),
+      );
     }
   }
 
@@ -990,6 +1068,7 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
       await _loadNotificationHistory(reset: true);
       return;
     }
+    unawaited(_loadAuthToken());
     await Future.wait([
       _facilityStore.refresh(),
       _alertStore.refresh(),
@@ -2288,151 +2367,311 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
     );
   }
 
+  Widget _buildSetupRequiredEmptyState(MonitoringReadiness readiness) {
+    final palette = context.palette;
+    final bool isUnauthenticated =
+        readiness == MonitoringReadiness.unauthenticatedEmpty;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              color: palette.alertAmber.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+              border: Border.all(
+                color: palette.alertAmber.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Icon(
+              Icons.pause_circle_outline,
+              size: 32,
+              color: palette.alertAmber,
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Monitoring Paused',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isUnauthenticated
+                ? 'Sign in with Google or sync your catalog to activate live weather, seismic, and fire alerts.'
+                : 'Add a facility or sync your catalog to activate live weather, seismic, and fire alerts.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: palette.textMuted,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 20),
+          if (isUnauthenticated) ...[
+            ElevatedButton.icon(
+              key: const Key('alerts_setup_sign_in_button'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: palette.onAccent,
+                foregroundColor: AppThemeTokens.bgDark,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              ),
+              icon: const Icon(Icons.login, size: 18),
+              label: const Text('Sign In with Google'),
+              onPressed: () => AuthService.instance.signInWithGoogle(),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('alerts_setup_sync_catalog_button'),
+              icon: _isSyncingCatalog
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync, size: 18),
+              label: Text(
+                _isSyncingCatalog ? 'Syncing Catalog...' : 'Sync Catalog Now',
+              ),
+              onPressed: _isSyncingCatalog ? null : _syncCatalogNow,
+            ),
+          ] else
+            Wrap(
+              spacing: 12,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
+              children: [
+                ElevatedButton.icon(
+                  key: const Key('alerts_setup_add_location_button'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: palette.accentBlue,
+                    foregroundColor: palette.onAccent,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 12),
+                  ),
+                  icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                  label: const Text('Add Location'),
+                  onPressed: _openLocationForm,
+                ),
+                OutlinedButton.icon(
+                  key: const Key('alerts_setup_sync_catalog_button'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: palette.textMain,
+                    side: BorderSide(color: palette.borderDark),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 12),
+                  ),
+                  icon: _isSyncingCatalog
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync, size: 18),
+                  label: Text(
+                    _isSyncingCatalog
+                        ? 'Syncing Catalog...'
+                        : 'Sync Catalog Now',
+                  ),
+                  onPressed: _isSyncingCatalog ? null : _syncCatalogNow,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+
+    if (_recentlyExpired.isEmpty && _recentResolutions.isEmpty) {
+      return _wrapRefreshableCentered(Center(child: content));
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadData,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          const SizedBox(height: 16),
+          content,
+          if (_recentResolutions.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            _buildRecentResolutionsSection(),
+          ],
+          if (_recentlyExpired.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            _buildRecentlyExpiredSection(),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildBody() {
     final palette = context.palette;
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
+    final readiness = _readiness;
     final result = _fetchResult;
-    if (result == null || result.isUnavailable) {
-      return _wrapRefreshableCentered(
-        _buildSyncFailedView(
-          result ??
-              const AlertFetchResult(
-                alerts: [],
-                source: AlertDataSource.unavailable,
-                failureCategory: AlertFetchFailureKind.network,
-                errorMessage: 'Unable to sync alerts from the server.',
+
+    switch (readiness) {
+      case MonitoringReadiness.loading:
+        return const Center(child: CircularProgressIndicator());
+
+      case MonitoringReadiness.authRequired:
+      case MonitoringReadiness.degraded:
+        if (result == null || result.isUnavailable) {
+          return _wrapRefreshableCentered(
+            _buildSyncFailedView(
+              result ??
+                  const AlertFetchResult(
+                    alerts: [],
+                    source: AlertDataSource.unavailable,
+                    failureCategory: AlertFetchFailureKind.network,
+                    errorMessage: 'Unable to sync alerts from the server.',
+                  ),
+            ),
+          );
+        }
+
+        if (result.isCachedFallback) {
+          return Column(
+            children: [
+              AlertSyncStatusBanner(
+                result: result,
+                onRetry: _loadData,
+                onOpenSettings: _openSettings,
               ),
-        ),
-      );
-    }
-
-    if (result.isCachedFallback) {
-      return Column(
-        children: [
-          AlertSyncStatusBanner(
-            result: result,
-            onRetry: _loadData,
-            onOpenSettings: _openSettings,
-          ),
-          Expanded(
-            child: _alerts.isEmpty
-                ? RefreshIndicator(
-                    onRefresh: _loadData,
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(24),
-                      children: [
-                        const SizedBox(height: 48),
-                        Icon(Icons.history,
-                            size: 44, color: palette.alertAmber),
-                        const SizedBox(height: 12),
-                        const Text(
-                          "No Cached Active Alerts",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          result.formattedLastSyncedAt != null
-                              ? "Last verified: ${result.formattedLastSyncedAt}. Live status is currently unverified."
-                              : "Live status is currently unverified.",
-                          textAlign: TextAlign.center,
-                          style:
-                              TextStyle(color: palette.textDim, fontSize: 13),
-                        ),
-                        if (_recentResolutions.isNotEmpty) ...[
-                          const SizedBox(height: 24),
-                          _buildRecentResolutionsSection(),
-                        ],
-                        if (_recentlyExpired.isNotEmpty) ...[
-                          const SizedBox(height: 24),
-                          _buildRecentlyExpiredSection(),
-                        ],
-                      ],
-                    ),
-                  )
-                : _buildAlertsList(),
-          ),
-        ],
-      );
-    }
-
-    // Live sync succeeded, but one or more upstream feeds are degraded
-    if (result.isFeedDegraded) {
-      final affectedSummary =
-          result.feedStatus?.affectedSummary ?? 'monitored feeds';
-      final lastVerified = result.formattedLastSyncedAt;
-      return Column(
-        children: [
-          AlertSyncStatusBanner(
-            result: result,
-            onRetry: _loadData,
-            onOpenSettings: _openSettings,
-          ),
-          _buildFreshnessStrip(),
-          Expanded(
-            child: _alerts.isEmpty
-                ? _wrapRefreshableCentered(
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+              Expanded(
+                child: _alerts.isEmpty
+                    ? RefreshIndicator(
+                        onRefresh: _loadData,
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(24),
                           children: [
-                            Container(
-                              width: 60,
-                              height: 60,
-                              decoration: BoxDecoration(
-                                color:
-                                    palette.alertAmber.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(
-                                    AppThemeTokens.radiusXl),
-                                border: Border.all(
-                                  color: palette.alertAmber
-                                      .withValues(alpha: 0.45),
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.gpp_maybe_outlined,
-                                size: 32,
-                                color: palette.alertAmber,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 48),
+                            Icon(Icons.history,
+                                size: 44, color: palette.alertAmber),
+                            const SizedBox(height: 12),
                             const Text(
-                              "Status Unverified",
-                              style: TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              "No active alerts reported by healthy feeds. Coverage for $affectedSummary is currently degraded.${lastVerified != null ? ' Last verified: $lastVerified.' : ''}",
+                              "No Cached Active Alerts",
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                  color: palette.textMuted, fontSize: 13),
+                                  fontSize: 16, fontWeight: FontWeight.bold),
                             ),
+                            const SizedBox(height: 4),
+                            Text(
+                              result.formattedLastSyncedAt != null
+                                  ? "Last verified: ${result.formattedLastSyncedAt}. Live status is currently unverified."
+                                  : "Live status is currently unverified.",
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: palette.textDim, fontSize: 13),
+                            ),
+                            if (_recentResolutions.isNotEmpty) ...[
+                              const SizedBox(height: 24),
+                              _buildRecentResolutionsSection(),
+                            ],
+                            if (_recentlyExpired.isNotEmpty) ...[
+                              const SizedBox(height: 24),
+                              _buildRecentlyExpiredSection(),
+                            ],
                           ],
                         ),
-                      ),
-                    ),
-                  )
-                : _buildAlertsList(),
-          ),
-        ],
-      );
-    }
+                      )
+                    : _buildAlertsList(),
+              ),
+            ],
+          );
+        }
 
-    // Live sync succeeded and all upstream feeds are healthy
-    return Column(
-      children: [
-        _buildFreshnessStrip(),
-        Expanded(
-          child: _alerts.isEmpty
-              ? ((_recentlyExpired.isEmpty && _recentResolutions.isEmpty)
+        // Live sync succeeded, but one or more upstream feeds are degraded
+        final affectedSummary =
+            result.feedStatus?.affectedSummary ?? 'monitored feeds';
+        final lastVerified = result.formattedLastSyncedAt;
+        return Column(
+          children: [
+            AlertSyncStatusBanner(
+              result: result,
+              onRetry: _loadData,
+              onOpenSettings: _openSettings,
+            ),
+            _buildFreshnessStrip(),
+            Expanded(
+              child: _alerts.isEmpty
+                  ? _wrapRefreshableCentered(
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 60,
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  color: palette.alertAmber
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(
+                                      AppThemeTokens.radiusXl),
+                                  border: Border.all(
+                                    color: palette.alertAmber
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.gpp_maybe_outlined,
+                                  size: 32,
+                                  color: palette.alertAmber,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              const Text(
+                                "Status Unverified",
+                                style: TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                "No active alerts reported by healthy feeds. Coverage for $affectedSummary is currently degraded.${lastVerified != null ? ' Last verified: $lastVerified.' : ''}",
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    color: palette.textMuted, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  : _buildAlertsList(),
+            ),
+          ],
+        );
+
+      case MonitoringReadiness.noFacilities:
+      case MonitoringReadiness.unauthenticatedEmpty:
+        return Column(
+          children: [
+            _buildFreshnessStrip(),
+            Expanded(child: _buildSetupRequiredEmptyState(readiness)),
+          ],
+        );
+
+      case MonitoringReadiness.activeHazards:
+        return Column(
+          children: [
+            _buildFreshnessStrip(),
+            Expanded(child: _buildAlertsList()),
+          ],
+        );
+
+      case MonitoringReadiness.allClear:
+        return Column(
+          children: [
+            _buildFreshnessStrip(),
+            Expanded(
+              child: (_recentlyExpired.isEmpty && _recentResolutions.isEmpty)
                   ? _wrapRefreshableCentered(
                       Center(
                         child: Column(
@@ -2487,11 +2726,11 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
                           ],
                         ],
                       ),
-                    ))
-              : _buildAlertsList(),
-        ),
-      ],
-    );
+                    ),
+            ),
+          ],
+        );
+    }
   }
 
   @override

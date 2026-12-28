@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../services/alert_profile_service.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../services/facility_store.dart';
 import '../services/push_service.dart';
 import '../theme.dart';
 
@@ -266,6 +267,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (synced) {
       AlertProfileService.instance.syncFromServer().catchError((_) => false);
       PushService.instance.registerCurrentToken().catchError((_) => false);
+      await FacilityStore.activeInstance?.refresh();
       if (mounted) {
         _completeOnboarding();
       }
