@@ -1653,7 +1653,9 @@ export default {
     .btn-google{background:#ffffff;color:#2f3131;border:none}
     .btn-google:hover:not(:disabled){background:#e2e2e2}
     .btn-provider{background:#242a3a;color:#dde2f8;border:1px solid rgba(68,71,72,0.35)}
-    .btn-provider:hover:not(:disabled){background:#2f3445}
+    .coming-soon{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+    .coming-soon h2{font-size:12px;line-height:16px;font-weight:600;color:#c4c7c8;margin:0}
+    .coming-soon .btn svg{filter:grayscale(1)}
     .btn-return{background:#2563eb;color:#ffffff;border:none;margin-top:16px;display:none}
     .btn-return:hover{background:#1d4ed8}
     .err{color:#ffb4ab;font-size:13px;line-height:18px;margin-top:16px;display:none;text-align:left;background:#2b1115;border:1px solid rgba(255,180,171,0.25);padding:10px 12px;border-radius:8px}
@@ -1669,7 +1671,7 @@ export default {
     <section class="card">
       <header>
         <h1>FarWarn Mobile Sign-In</h1>
-        <p id="status">Choose your authorized team sign-in provider to connect the mobile app.</p>
+        <p id="status">Sign in with your authorized Google account to connect the mobile app.</p>
       </header>
       <div id="providerList" class="providers" role="group" aria-label="Sign-in providers">
         <button id="signInBtn" class="btn btn-google" data-provider="google" type="button">
@@ -1681,33 +1683,36 @@ export default {
           </svg>
           <span>Continue with Google</span>
         </button>
-        <button class="btn btn-provider" data-provider="microsoft" type="button">
-          <svg aria-hidden="true" viewBox="0 0 21 21">
-            <rect fill="#F25022" height="9" width="9" x="1" y="1"/>
-            <rect fill="#7FBA00" height="9" width="9" x="11" y="1"/>
-            <rect fill="#00A4EF" height="9" width="9" x="1" y="11"/>
-            <rect fill="#FFB900" height="9" width="9" x="11" y="11"/>
-          </svg>
-          <span>Continue with Microsoft</span>
-        </button>
-        <button class="btn btn-provider" data-provider="apple" type="button">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/>
-          </svg>
-          <span>Continue with Apple</span>
-        </button>
-        <button class="btn btn-provider" data-provider="github" type="button">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-            <path clip-rule="evenodd" fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
-          </svg>
-          <span>Continue with GitHub</span>
-        </button>
-        <button class="btn btn-provider" data-provider="facebook" type="button">
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" fill="#1877F2"/>
-          </svg>
-          <span>Continue with Facebook</span>
-        </button>
+        <div class="coming-soon" role="group" aria-labelledby="comingSoonHeading">
+          <h2 id="comingSoonHeading">Coming Soon</h2>
+          <button class="btn btn-provider" data-coming-soon="microsoft" type="button" disabled>
+            <svg aria-hidden="true" viewBox="0 0 21 21">
+              <rect fill="#F25022" height="9" width="9" x="1" y="1"/>
+              <rect fill="#7FBA00" height="9" width="9" x="11" y="1"/>
+              <rect fill="#00A4EF" height="9" width="9" x="1" y="11"/>
+              <rect fill="#FFB900" height="9" width="9" x="11" y="11"/>
+            </svg>
+            <span>Continue with Microsoft</span>
+          </button>
+          <button class="btn btn-provider" data-coming-soon="apple" type="button" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/>
+            </svg>
+            <span>Continue with Apple</span>
+          </button>
+          <button class="btn btn-provider" data-coming-soon="github" type="button" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+              <path clip-rule="evenodd" fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
+            </svg>
+            <span>Continue with GitHub</span>
+          </button>
+          <button class="btn btn-provider" data-coming-soon="facebook" type="button" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" fill="#1877F2"/>
+            </svg>
+            <span>Continue with Facebook</span>
+          </button>
+        </div>
       </div>
       <a id="returnBtn" class="btn btn-return" href="#">Return to FarWarn App</a>
       <div id="okBox" class="ok"></div>

@@ -11481,8 +11481,18 @@ test("Mobile Auth Bridge: GET /auth/mobile serves multi-provider OAuth page with
   assert.ok(html.includes("FacebookAuthProvider"));
   assert.ok(html.includes('"microsoft.com"'));
   assert.ok(html.includes('"apple.com"'));
-  for (const provider of ["google", "microsoft", "apple", "github", "facebook"]) {
-    assert.ok(html.includes(`data-provider="${provider}"`), `Expected button for ${provider}`);
+  // Google is the only usable option; the page script re-enables every [data-provider] button,
+  // so the unavailable ones must not carry that attribute.
+  assert.deepEqual(
+    [...html.matchAll(/data-provider="(\w+)"/g)].map((m) => m[1]),
+    ["google"]
+  );
+  const comingSoon = html.slice(html.indexOf(">Coming Soon</h2>"), html.indexOf('id="returnBtn"'));
+  for (const provider of ["microsoft", "apple", "github", "facebook"]) {
+    assert.ok(
+      comingSoon.includes(`data-coming-soon="${provider}" type="button" disabled>`),
+      `${provider} must be disabled under Coming Soon`
+    );
   }
   assert.ok(html.includes("Continue with Google"));
   assert.ok(html.includes("Continue with Microsoft"));

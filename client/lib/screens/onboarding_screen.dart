@@ -675,7 +675,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   const SizedBox(height: 8),
                                   Text(
                                     _googleAuthEnabled
-                                        ? 'Uses your authorized team account (Google, Microsoft, Apple, GitHub, or Facebook) and automatically syncs your facility catalog.'
+                                        ? 'Uses your authorized Google account and automatically syncs your facility catalog.'
                                         : 'Team Sign-In is not configured on this server. Use an administrator key or sign-in token below.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(

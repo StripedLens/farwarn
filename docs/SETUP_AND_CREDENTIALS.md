@@ -95,7 +95,7 @@ Live Cloudflare GraphQL telemetry (`/api/telemetry/stats`) reads `CLOUDFLARE_API
   If these secrets are omitted, `/api/telemetry/stats` safely falls back to local in-memory counters without throwing.
 
 #### Firebase Authentication (Multi-Provider OAuth) & Push Relay (FCM v1)
-Required for **Team Sign-In** (**Google, Microsoft, Apple, GitHub, Facebook** OAuth) and instant **Google FCM Push Notifications**. Optional if signing in exclusively with the standalone Master Admin API Key.
+Required for **Team Sign-In** (**Google** OAuth; Microsoft, Apple, GitHub and Facebook are coming soon) and instant **Google FCM Push Notifications**. Optional if signing in exclusively with the standalone Master Admin API Key.
 
 **Step 1 — Automated Config via One-Click Installer (`npm run setup`):**
 1. Run `npm run setup`. When prompted for **Firebase OAuth Authentication & Push Relay**, select **`y`** to auto-configure via Firebase CLI.
