@@ -740,6 +740,297 @@ test("Spatial: pointNearGeometry handles segments crossing +-180 antimeridian", 
   assert.equal(pointNearGeometry(53.03, 0.0, crossingPoly, 3.0, crossingBbox), false);
 });
 
+test("Spatial: pointNearGeometry vertex pre-filter maintains 0 mismatches vs unoptimized reference across random points, holes, poles, and antimeridian", () => {
+  // Unoptimized reference matching the pre-optimization pointNearGeometry vertex loop
+  const MILES_PER_DEG_LAT = 68.7;
+  const MIN_COS = 0.01;
+  function unoptimizedPointNearGeometry(lat, lon, geometry, bufferMiles = 0) {
+    if (!geometry || !geometry.type) return false;
+    const safeBuffer = bufferMiles > 0 ? Number(bufferMiles) : 0;
+    if (pointInGeometry(lat, lon, geometry)) return true;
+    if (safeBuffer <= 0) return false;
+    const { type, coordinates, geometries } = geometry;
+    if (type === "GeometryCollection") {
+      if (!Array.isArray(geometries)) return false;
+      return geometries.some((g) => unoptimizedPointNearGeometry(lat, lon, g, safeBuffer));
+    }
+    if (type === "Point" && Array.isArray(coordinates)) {
+      return haversineDistance(lat, lon, coordinates[1], coordinates[0]) <= safeBuffer;
+    }
+    const polygons = type === "Polygon" ? [coordinates] : type === "MultiPolygon" ? coordinates : [];
+    const latBuffer = safeBuffer / MILES_PER_DEG_LAT;
+    for (const poly of polygons) {
+      for (const ring of poly) {
+        if (!Array.isArray(ring)) continue;
+        for (let i = 0; i < ring.length; i++) {
+          const ptLon = ring[i][0];
+          const ptLat = ring[i][1];
+          if (haversineDistance(lat, lon, ptLat, ptLon) <= safeBuffer) return true;
+          if (i > 0) {
+            const prevLon = ring[i - 1][0];
+            const prevLat = ring[i - 1][1];
+            const minSegLat = Math.min(prevLat, ptLat) - latBuffer;
+            const maxSegLat = Math.max(prevLat, ptLat) + latBuffer;
+            if (lat < minSegLat || lat > maxSegLat) continue;
+            const clampedMinLat = Math.max(-90, minSegLat);
+            const clampedMaxLat = Math.min(90, maxSegLat);
+            const touchesPole = clampedMinLat <= -90 || clampedMaxLat >= 90;
+            const maxAbsLat = Math.max(Math.abs(clampedMinLat), Math.abs(clampedMaxLat));
+            const cosLat = Math.max(Math.cos((maxAbsLat * Math.PI) / 180), MIN_COS);
+            const lonBuffer = latBuffer / cosLat;
+            const segCrossesAntimeridian = Math.abs(ptLon - prevLon) > 180;
+            const minSegLon = Math.min(prevLon, ptLon) - lonBuffer;
+            const maxSegLon = Math.max(prevLon, ptLon) + lonBuffer;
+            const skipLonFilter = touchesPole || segCrossesAntimeridian || minSegLon < -180 || maxSegLon > 180;
+            if (skipLonFilter || (lon >= minSegLon && lon <= maxSegLon)) {
+              const midLatRad = (((prevLat + ptLat) / 2) * Math.PI) / 180;
+              const segCosLat = Math.max(Math.cos(midLatRad), MIN_COS);
+              let segDLon = ptLon - prevLon;
+              if (segDLon > 180) segDLon -= 360;
+              else if (segDLon < -180) segDLon += 360;
+              let pointDLon = lon - prevLon;
+              if (pointDLon > 180) pointDLon -= 360;
+              else if (pointDLon < -180) pointDLon += 360;
+              const segDLat = ptLat - prevLat;
+              const pointDLat = lat - prevLat;
+              const scaledSegDLon = segDLon * segCosLat;
+              const scaledPointDLon = pointDLon * segCosLat;
+              const l2 = scaledSegDLon * scaledSegDLon + segDLat * segDLat;
+              if (l2 > 0) {
+                let t = (scaledPointDLon * scaledSegDLon + pointDLat * segDLat) / l2;
+                t = Math.max(0, Math.min(1, t));
+                const projLon = prevLon + t * segDLon;
+                const projLat = prevLat + t * segDLat;
+                if (haversineDistance(lat, lon, projLat, projLon) <= safeBuffer) return true;
+              }
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  // Deterministic PRNG (Mulberry32)
+  let seed = 0x51a71a1;
+  const rand = () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // 1. Complex 500-vertex concave polygon around South Carolina
+  const complexRing = [];
+  for (let i = 0; i < 500; i++) {
+    const theta = (2 * Math.PI * i) / 500;
+    const r = 0.45 + 0.15 * Math.sin(7 * theta) + 0.08 * Math.cos(13 * theta);
+    complexRing.push([-81.0 + r * Math.cos(theta), 34.0 + r * Math.sin(theta)]);
+  }
+  complexRing.push(complexRing[0]);
+  const complexPoly = { type: "Polygon", coordinates: [complexRing] };
+
+  // 2. Polygon with an interior hole
+  const holedPoly = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-83.0, 33.0],
+        [-80.0, 33.0],
+        [-80.0, 36.0],
+        [-83.0, 36.0],
+        [-83.0, 33.0]
+      ],
+      [
+        [-82.0, 34.0],
+        [-81.0, 34.0],
+        [-81.0, 35.0],
+        [-82.0, 35.0],
+        [-82.0, 34.0]
+      ]
+    ]
+  };
+
+  // 3. Near-polar polygon (|lat| > 89.4 where cos(lat) <= MIN_COS_LAT)
+  const polarPoly = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-45.0, 89.2],
+        [45.0, 89.2],
+        [45.0, 89.7],
+        [-45.0, 89.7],
+        [-45.0, 89.2]
+      ]
+    ]
+  };
+
+  // 4. Antimeridian-crossing polygon
+  const antimeridianPoly = {
+    type: "Polygon",
+    coordinates: [
+      [
+        [179.6, 51.5],
+        [-179.6, 51.5],
+        [-179.6, 52.5],
+        [179.6, 52.5],
+        [179.6, 51.5]
+      ]
+    ]
+  };
+
+  const cases = [
+    {
+      name: "500-vertex concave polygon",
+      geom: complexPoly,
+      buffers: [0, 2, 5, 15],
+      points: Array.from({ length: 120 }, () => [33.2 + rand() * 1.6, -81.9 + rand() * 1.8])
+    },
+    {
+      name: "polygon with hole",
+      geom: holedPoly,
+      buffers: [0, 5, 20],
+      points: [
+        [34.5, -81.5], // Deep inside hole
+        [34.03, -81.5], // Inside hole, ~2 mi from hole edge
+        [34.5, -82.5], // Inside outer ring, outside hole
+        [32.95, -81.5], // Outside outer ring, ~3.4 mi south
+        ...Array.from({ length: 80 }, () => [32.5 + rand() * 4.0, -83.5 + rand() * 4.0])
+      ]
+    },
+    {
+      name: "near-polar polygon",
+      geom: polarPoly,
+      buffers: [0, 5, 25],
+      points: [
+        [89.5, 53.0], // ~4.8 mi east of 45E at 89.5N (tests cos(lat) < MIN_COS_LAT fallback)
+        [89.5, -53.0], // ~4.8 mi west of -45W at 89.5N
+        [89.85, 120.0], // Across the pole
+        [88.8, 0.0], // Outside south
+        ...Array.from({ length: 60 }, () => [88.7 + rand() * 1.25, -180 + rand() * 360])
+      ]
+    },
+    {
+      name: "antimeridian polygon",
+      geom: antimeridianPoly,
+      buffers: [0, 5, 25],
+      points: [
+        [52.0, 179.55],
+        [52.0, -179.55],
+        [52.55, 179.99],
+        [52.55, -179.99],
+        [52.0, 0.0],
+        ...Array.from({ length: 60 }, () => [
+          51.0 + rand() * 2.0,
+          rand() < 0.5 ? 178.5 + rand() * 1.5 : -180.0 + rand() * 1.5
+        ])
+      ]
+    }
+  ];
+
+  let totalChecked = 0;
+  for (const c of cases) {
+    const bbox = getGeometryBoundingBox(c.geom);
+    for (const buf of c.buffers) {
+      for (const [lat, lon] of c.points) {
+        const expected = unoptimizedPointNearGeometry(lat, lon, c.geom, buf);
+        const actualNoBbox = pointNearGeometry(lat, lon, c.geom, buf);
+        const actualWithBbox = pointNearGeometry(lat, lon, c.geom, buf, bbox);
+        assert.equal(
+          actualNoBbox,
+          expected,
+          `Parity mismatch (${c.name}, no bbox) at (${lat}, ${lon}) buf=${buf}: expected ${expected}, got ${actualNoBbox}`
+        );
+        assert.equal(
+          actualWithBbox,
+          expected,
+          `Parity mismatch (${c.name}, with bbox) at (${lat}, ${lon}) buf=${buf}: expected ${expected}, got ${actualWithBbox}`
+        );
+        totalChecked++;
+      }
+    }
+  }
+  assert.ok(totalChecked >= 800, `Expected >=800 parity checks, ran ${totalChecked}`);
+});
+
+test("NWS: fetchNwsActiveAlerts executes pointInGeometry at most once per facility for buffered polygons", async () => {
+  // L-shaped concave polygon: AABB is lat [34.0, 35.0], lon [-82.0, -81.0]
+  // The upper-right notch (lat [34.5, 35.0], lon [-81.5, -81.0]) is inside the AABB but outside the polygon.
+  const lShapeCoords = [
+    [
+      [-82.0, 34.0],
+      [-81.0, 34.0],
+      [-81.0, 34.5],
+      [-81.5, 34.5],
+      [-81.5, 35.0],
+      [-82.0, 35.0],
+      [-82.0, 34.0]
+    ]
+  ];
+
+  let coordsAccessCount = 0;
+  const instrumentedPolygon = {
+    type: "Polygon",
+    get coordinates() {
+      coordsAccessCount++;
+      return lShapeCoords;
+    }
+  };
+
+  const facilities = [
+    { id: "F_INSIDE", name: "Inside", state: "SC", lat: 34.25, lon: -81.75 }, // Inside polygon (1 access)
+    { id: "F_BUFFER", name: "Buffered", state: "SC", lat: 34.53, lon: -81.25 }, // ~2.1 mi north of notch edge (in AABB, outside polygon, inside 5 mi buffer: 1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+    { id: "F_OUTSIDE_IN_AABB", name: "OutsideInAABB", state: "SC", lat: 34.95, lon: -81.05 } // Inside AABB, outside polygon and >5 mi from edges (1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+  ];
+
+  const origFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        type: "FeatureCollection",
+        features: [
+          {
+            id: "urn:oid:test-nws-single-raycast",
+            type: "Feature",
+            geometry: instrumentedPolygon,
+            properties: {
+              id: "urn:oid:test-nws-single-raycast",
+              event: "Severe Thunderstorm Warning",
+              severity: "Severe",
+              status: "Actual",
+              messageType: "Alert",
+              headline: "Severe Thunderstorm Warning",
+              description: "Test buffered polygon matching",
+              sent: new Date().toISOString(),
+              expires: new Date(Date.now() + 3600_000).toISOString(),
+              geocode: { UGC: ["SCC079"] }
+            }
+          }
+        ]
+      })
+    });
+
+    const result = await fetchNwsActiveAlerts({}, { nws: { bufferMiles: 5.0 } }, facilities);
+    assert.equal(result.matchedAlerts.length, 1);
+    const matchedIds = [...result.matchedAlerts[0].affectedFacilityIds].sort();
+    assert.deepEqual(matchedIds, ["F_BUFFER", "F_INSIDE"]);
+
+    // Access budget:
+    // 2 (getGeometryBoundingBox: truthiness check + traverse) + 1 (F_INSIDE) + 2 (F_BUFFER) + 2 (F_OUTSIDE_IN_AABB) = 7
+    // Before removing duplicate pointInGeometry, F_BUFFER and F_OUTSIDE_IN_AABB each had 3 accesses (total = 9).
+    assert.equal(
+      coordsAccessCount,
+      7,
+      `Expected 7 coordinates accesses (2 bbox + 1 interior + 2 per outside-in-AABB facility), got ${coordsAccessCount}`
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 // ==========================================
 // 2. PHYSICS ENGINE TESTS
 // ==========================================
