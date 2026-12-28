@@ -12,10 +12,11 @@ class DryRunCheckSheet extends StatefulWidget {
   const DryRunCheckSheet({super.key});
 
   static Future<void> show(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: MissionControlTheme.surfaceDark,
+      backgroundColor: palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -71,6 +72,7 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -81,8 +83,7 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.fact_check_outlined,
-                    color: MissionControlTheme.accentBlue),
+                Icon(Icons.fact_check_outlined, color: palette.primary),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
@@ -156,11 +157,11 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
             const SizedBox(height: 14),
             ElevatedButton.icon(
               icon: _running
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: AppThemeTokens.textWhite))
+                          strokeWidth: 2, color: palette.onAccent))
                   : const Icon(Icons.play_arrow),
               label: Text(_running ? 'Checking...' : 'Run Check'),
               onPressed: _running ? null : _runCheck,
@@ -168,8 +169,8 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
             if (_error != null) ...[
               const SizedBox(height: 12),
               Text(_error!,
-                  style: const TextStyle(
-                      color: MissionControlTheme.alertRed, fontSize: 12)),
+                  style:
+                      TextStyle(color: palette.urgencyExtreme, fontSize: 12)),
             ],
             if (_result != null) ...[
               const SizedBox(height: 14),
@@ -177,14 +178,14 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: (_result!.willNotify
-                          ? MissionControlTheme.safeGreen
-                          : MissionControlTheme.textDim)
+                          ? palette.safeGreen
+                          : palette.textDim)
                       .withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
                   border: Border.all(
                     color: _result!.willNotify
-                        ? MissionControlTheme.safeGreen
-                        : MissionControlTheme.borderDark,
+                        ? palette.safeGreen
+                        : palette.borderStrong,
                   ),
                 ),
                 child: Column(
@@ -198,8 +199,8 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                               : Icons.notifications_off,
                           size: 18,
                           color: _result!.willNotify
-                              ? MissionControlTheme.safeGreen
-                              : MissionControlTheme.textMuted,
+                              ? palette.safeGreen
+                              : palette.textSecondary,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -215,11 +216,10 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                     ),
                     if (_result!.steppedDownByQuietHours) ...[
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Stepped down by Quiet Hours policy.',
                         style: TextStyle(
-                            fontSize: 12,
-                            color: MissionControlTheme.alertYellow),
+                            fontSize: 12, color: palette.urgencyMedium),
                       ),
                     ],
                     const SizedBox(height: 6),
@@ -228,8 +228,8 @@ class _DryRunCheckSheetState extends State<DryRunCheckSheet> {
                           ? 'Channels: ${_result!.channels.join(', ')}'
                           : (_result!.blockingReason ??
                               'Suppressed by current alert rules.'),
-                      style: const TextStyle(
-                          fontSize: 12, color: MissionControlTheme.textMuted),
+                      style:
+                          TextStyle(fontSize: 12, color: palette.textSecondary),
                     ),
                   ],
                 ),

@@ -225,17 +225,16 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
     }
 
     if (mounted) {
+      final palette = context.palette;
       setState(() => _isSyncing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: synced
-              ? MissionControlTheme.safeGreen
-              : MissionControlTheme.alertRed,
+          backgroundColor: synced ? palette.safeGreen : palette.alertRed,
           content: Text(
             synced
                 ? 'Facility catalog synced successfully.'
                 : 'Catalog sync failed. Check your server connection or sign in again.',
-            style: const TextStyle(color: AppThemeTokens.textWhite),
+            style: TextStyle(color: palette.onAccent),
           ),
         ),
       );
@@ -251,14 +250,15 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
       existingFacility: existingFacility,
     );
     if (saved && mounted) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: MissionControlTheme.safeGreen,
+          backgroundColor: palette.safeGreen,
           content: Text(
             existingFacility != null
                 ? 'Location updated successfully.'
                 : 'Location added successfully.',
-            style: const TextStyle(color: AppThemeTokens.textWhite),
+            style: TextStyle(color: palette.onAccent),
           ),
         ),
       );
@@ -273,7 +273,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
     }
   }
 
-  Widget _buildEmptyFacilitiesState() {
+  Widget _buildEmptyFacilitiesState(MissionControlPalette palette) {
     final isAuthenticated = _isAuthenticated;
     return Center(
       child: Padding(
@@ -281,18 +281,18 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.business_outlined,
               size: 48,
-              color: MissionControlTheme.textDim,
+              color: palette.textDim,
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'No Facilities Cached',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
-                color: MissionControlTheme.textMain,
+                color: palette.textMain,
               ),
             ),
             const SizedBox(height: 6),
@@ -301,8 +301,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                   ? 'Add your first monitored location or sync your facility catalog to track active hazard alerts.'
                   : 'Sign in with Google or sync your catalog to load monitored facilities.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                  fontSize: 13, color: MissionControlTheme.textMuted),
+              style: TextStyle(fontSize: 13, color: palette.textMuted),
             ),
             const SizedBox(height: 20),
             if (isAuthenticated)
@@ -314,8 +313,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                   ElevatedButton.icon(
                     key: const Key('empty_state_add_location_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: MissionControlTheme.accentBlue,
-                      foregroundColor: AppThemeTokens.textWhite,
+                      backgroundColor: palette.accentBlue,
+                      foregroundColor: palette.onAccent,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 20, vertical: 12),
                     ),
@@ -326,19 +325,18 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                   OutlinedButton.icon(
                     key: const Key('empty_state_sync_catalog_button'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: MissionControlTheme.safeGreen,
-                      side: const BorderSide(
-                          color: MissionControlTheme.safeGreen),
+                      foregroundColor: palette.safeGreen,
+                      side: BorderSide(color: palette.safeGreen),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 18, vertical: 12),
                     ),
                     icon: _isSyncing
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: MissionControlTheme.safeGreen,
+                              color: palette.safeGreen,
                             ),
                           )
                         : const Icon(Icons.sync, size: 18),
@@ -351,8 +349,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             else ...[
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppThemeTokens.textWhite,
-                  foregroundColor: AppThemeTokens.bgDark,
+                  backgroundColor: palette.onAccent,
+                  foregroundColor: palette.inkOnWhite,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 ),
@@ -381,6 +379,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     _ensureDerivedIndex();
     final alertsByFacility = _cachedAlertsByFacility;
     final threatenedCount = _threatenedCount;
@@ -423,30 +422,27 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
               decoration: InputDecoration(
                 hintText:
                     "Search facilities by name, state, county, or code...",
-                prefixIcon: const Icon(Icons.search,
-                    color: MissionControlTheme.textDim),
+                prefixIcon: Icon(Icons.search, color: palette.textDim),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         key: const Key('facility_search_clear_button'),
-                        icon: const Icon(Icons.close,
-                            size: 18, color: MissionControlTheme.textMuted),
+                        icon: Icon(Icons.close,
+                            size: 18, color: palette.textMuted),
                         tooltip: 'Clear search',
                         onPressed: _clearSearch,
                       )
                     : null,
                 filled: true,
-                fillColor: MissionControlTheme.surfaceDark,
+                fillColor: palette.surfaceDark,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  borderSide:
-                      const BorderSide(color: MissionControlTheme.borderDark),
+                  borderSide: BorderSide(color: palette.borderDark),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-                  borderSide:
-                      const BorderSide(color: MissionControlTheme.borderDark),
+                  borderSide: BorderSide(color: palette.borderDark),
                 ),
               ),
             ),
@@ -466,19 +462,19 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                       selected: !_threatenedOnly,
                       onSelected: (_) =>
                           setState(() => _threatenedOnly = false),
-                      selectedColor: MissionControlTheme.accentBlue,
-                      backgroundColor: MissionControlTheme.surfaceDark,
+                      selectedColor: palette.accentBlue,
+                      backgroundColor: palette.surfaceDark,
                       side: BorderSide(
                         color: !_threatenedOnly
-                            ? MissionControlTheme.accentBlue
-                            : MissionControlTheme.borderDark,
+                            ? palette.accentBlue
+                            : palette.borderDark,
                       ),
                       labelStyle: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: !_threatenedOnly
-                            ? AppThemeTokens.textWhite
-                            : MissionControlTheme.textMuted,
+                            ? palette.onAccent
+                            : palette.textMuted,
                       ),
                       showCheckmark: false,
                     ),
@@ -489,20 +485,19 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                     selected: _threatenedOnly,
                     onSelected: (selected) =>
                         setState(() => _threatenedOnly = selected),
-                    selectedColor:
-                        MissionControlTheme.alertRed.withValues(alpha: 0.25),
-                    backgroundColor: MissionControlTheme.surfaceDark,
+                    selectedColor: palette.alertRed.withValues(alpha: 0.25),
+                    backgroundColor: palette.surfaceDark,
                     side: BorderSide(
                       color: _threatenedOnly || threatenedCount > 0
-                          ? MissionControlTheme.alertRed
-                          : MissionControlTheme.borderDark,
+                          ? palette.alertRed
+                          : palette.borderDark,
                     ),
                     labelStyle: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: _threatenedOnly || threatenedCount > 0
-                          ? MissionControlTheme.alertRed
-                          : MissionControlTheme.textMuted,
+                          ? palette.alertRed
+                          : palette.textMuted,
                     ),
                     showCheckmark: false,
                   ),
@@ -533,7 +528,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                 constraints: BoxConstraints(
                                     minHeight: constraints.maxHeight),
                                 child: _facilities.isEmpty
-                                    ? _buildEmptyFacilitiesState()
+                                    ? _buildEmptyFacilitiesState(palette)
                                     : Center(
                                         child: Padding(
                                           padding: const EdgeInsets.all(24),
@@ -546,9 +541,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                                     ? "No threatened facilities match your filter."
                                                     : "No matching facilities found.",
                                                 textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                    color: MissionControlTheme
-                                                        .textDim),
+                                                style: TextStyle(
+                                                    color: palette.textDim),
                                               ),
                                               if (_searchQuery
                                                       .trim()
@@ -599,10 +593,12 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                   const <HazardAlert>[];
                               final hasThreat = activeAlerts.isNotEmpty;
                               final Color dotColor = hasThreat
-                                  ? severityColor(activeAlerts.first.severity)
+                                  ? MissionControlTheme.severityUrgencyColor(
+                                      activeAlerts.first.severity,
+                                      palette: palette)
                                   : (_isFullyHealthy
-                                      ? MissionControlTheme.safeGreen
-                                      : MissionControlTheme.alertAmber);
+                                      ? palette.safeGreen
+                                      : palette.alertAmber);
 
                               return Card(
                                 margin: const EdgeInsets.symmetric(
@@ -615,8 +611,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                       color: hasThreat
                                           ? dotColor
                                           : (_isFullyHealthy
-                                              ? MissionControlTheme.safeGreen
-                                              : MissionControlTheme.alertAmber),
+                                              ? palette.safeGreen
+                                              : palette.alertAmber),
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -632,18 +628,16 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                     children: [
                                       Text(
                                         "${f.state} ${f.county != null ? '• ${f.county}' : ''} (${f.lat.toStringAsFixed(2)}, ${f.lon.toStringAsFixed(2)})",
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 12,
-                                            color:
-                                                MissionControlTheme.textMuted),
+                                            color: palette.textMuted),
                                       ),
                                       if (f.zoneCodesWarning != null)
                                         Text(
                                           '⚠ ${f.zoneCodesWarning}',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                               fontSize: 12,
-                                              color: MissionControlTheme
-                                                  .alertAmber),
+                                              color: palette.alertAmber),
                                         ),
                                     ],
                                   ),
@@ -673,8 +667,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                               ? Icons.check_circle_outline
                                               : Icons.help_outline,
                                           color: _isFullyHealthy
-                                              ? MissionControlTheme.safeGreen
-                                              : MissionControlTheme.alertAmber,
+                                              ? palette.safeGreen
+                                              : palette.alertAmber,
                                           size: 20,
                                         ),
                                   onTap: () {

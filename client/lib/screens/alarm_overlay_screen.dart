@@ -47,18 +47,6 @@ class AlarmOverlayScreen extends StatefulWidget {
 class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
   static const int _maxVisibleFacilities = 3;
 
-  static const Color _bgLowest = MissionControlTheme.shadeBg;
-  static const Color _surfaceLow = MissionControlTheme.shadeCard;
-  static const Color _outlineVariant = MissionControlTheme.borderStrong;
-  static const Color _primaryContainer = MissionControlTheme.urgencyExtreme;
-  static const Color _onPrimaryFixed = MissionControlTheme.textPrimary;
-  static const Color _primaryFixed = MissionControlTheme.onUrgencyExtremeSoft;
-  static const Color _errorContainer = MissionControlTheme.urgencyExtremeSoft;
-  static const Color _onSurface = MissionControlTheme.textPrimary;
-  static const Color _onSurfaceVariant = MissionControlTheme.textSecondary;
-  static const Color _secondary = MissionControlTheme.urgencyMedium;
-  static const Color _secondaryContainer = MissionControlTheme.urgencyHigh;
-
   late ActiveAlarmEvent _lastAlarmEvent;
   bool _sawActiveAlarm = false;
   bool _isClosing = false;
@@ -222,7 +210,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
     return '${facility.name} · $state';
   }
 
-  Widget _buildHeaderStrip(HazardAlert alert, String tierLabel) {
+  Widget _buildHeaderStrip(
+      HazardAlert alert, String tierLabel, MissionControlPalette palette) {
     final sourceLabel = alert.sourceFeed.trim().isEmpty
         ? 'NWS'
         : alert.sourceFeed.trim().toUpperCase();
@@ -230,9 +219,10 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: _primaryContainer.withValues(alpha: 0.20),
+        color: palette.urgencyExtreme.withValues(alpha: 0.20),
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-        border: Border.all(color: _primaryContainer.withValues(alpha: 0.50)),
+        border:
+            Border.all(color: palette.urgencyExtreme.withValues(alpha: 0.50)),
       ),
       child: SizedBox(
         width: double.infinity,
@@ -245,20 +235,20 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
                   size: 20,
-                  color: _primaryContainer,
+                  color: palette.urgencyExtreme,
                 ),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     '${tierLabel.toUpperCase()} ALARM',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.7,
-                      color: _onSurface,
+                      color: palette.textPrimary,
                     ),
                   ),
                 ),
@@ -273,27 +263,27 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: _primaryContainer,
+                    color: palette.urgencyExtreme,
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusMd),
                   ),
                   child: Text(
                     sourceLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
-                      color: _onPrimaryFixed,
+                      color: palette.onAccent,
                     ),
                   ),
                 ),
                 Text(
                   _formatExpiresTime(alert.expires),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.3,
-                    color: _onSurfaceVariant,
+                    color: palette.textSecondary,
                   ),
                 ),
               ],
@@ -304,7 +294,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
     );
   }
 
-  Widget _buildEventBlock(HazardAlert alert) {
+  Widget _buildEventBlock(HazardAlert alert, MissionControlPalette palette) {
     final severityText =
         alert.severity.trim().isEmpty ? 'Unknown' : alert.severity.trim();
     final summaryText = alert.headline ??
@@ -317,10 +307,10 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
-            color: _errorContainer.withValues(alpha: 0.60),
+            color: palette.urgencyExtremeSoft.withValues(alpha: 0.60),
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-            border:
-                Border.all(color: _primaryContainer.withValues(alpha: 0.40)),
+            border: Border.all(
+                color: palette.urgencyExtreme.withValues(alpha: 0.40)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -328,8 +318,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
               Container(
                 width: 6,
                 height: 6,
-                decoration: const BoxDecoration(
-                  color: _primaryContainer,
+                decoration: BoxDecoration(
+                  color: palette.urgencyExtreme,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -337,11 +327,11 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
               Flexible(
                 child: Text(
                   severityText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: AppThemeTokens.fontSizeXs,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.6,
-                    color: _primaryFixed,
+                    color: palette.onUrgencyExtremeSoft,
                   ),
                 ),
               ),
@@ -356,28 +346,29 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
         if (alert.feedStale) AlertStaleCaveatBanner(alert: alert),
         Text(
           alert.event,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 28,
             height: 1.2,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.5,
-            color: _onSurface,
+            color: palette.textPrimary,
           ),
         ),
         const SizedBox(height: 8),
         Text(
           summaryText,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             height: 1.45,
-            color: _onSurfaceVariant,
+            color: palette.textSecondary,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildImpactedFacilitiesCard(HazardAlert alert) {
+  Widget _buildImpactedFacilitiesCard(
+      HazardAlert alert, MissionControlPalette palette) {
     final facilityMap = {for (final f in _facilities) f.id: f};
     final totalCount = alert.affectedFacilityIds.length;
     final visibleIds =
@@ -387,9 +378,9 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _surfaceLow,
+        color: palette.shadeCard,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-        border: Border.all(color: _outlineVariant.withValues(alpha: 0.60)),
+        border: Border.all(color: palette.borderStrong.withValues(alpha: 0.60)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -399,10 +390,10 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
               Expanded(
                 child: Text(
                   'Impacted Facilities ($totalCount)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: _secondary,
+                    color: palette.urgencyMedium,
                   ),
                 ),
               ),
@@ -410,8 +401,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
               Container(
                 width: 8,
                 height: 8,
-                decoration: const BoxDecoration(
-                  color: _secondary,
+                decoration: BoxDecoration(
+                  color: palette.urgencyMedium,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -423,16 +414,16 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
               Divider(
                 height: 1,
                 thickness: 1,
-                color: _outlineVariant.withValues(alpha: 0.40),
+                color: palette.borderStrong.withValues(alpha: 0.40),
               ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.apartment,
                     size: 20,
-                    color: _secondary,
+                    color: palette.urgencyMedium,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -440,10 +431,10 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                       _formatFacilityLabel(visibleIds[i], facilityMap),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
-                        color: _onSurface,
+                        color: palette.textPrimary,
                       ),
                     ),
                   ),
@@ -452,17 +443,17 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: _secondaryContainer.withValues(alpha: 0.20),
+                      color: palette.urgencyHigh.withValues(alpha: 0.20),
                       borderRadius:
                           BorderRadius.circular(AppThemeTokens.radiusMd),
                     ),
-                    child: const Text(
+                    child: Text(
                       'IMPACT',
                       style: TextStyle(
                         fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.6,
-                        color: _secondary,
+                        color: palette.urgencyMedium,
                       ),
                     ),
                   ),
@@ -474,7 +465,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
             Divider(
               height: 1,
               thickness: 1,
-              color: _outlineVariant.withValues(alpha: 0.40),
+              color: palette.borderStrong.withValues(alpha: 0.40),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -482,11 +473,11 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                 remainingCount == 1
                     ? '+1 additional monitored facility'
                     : '+$remainingCount additional monitored facilities',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.3,
-                  color: _onSurfaceVariant,
+                  color: palette.textSecondary,
                 ),
               ),
             ),
@@ -496,12 +487,13 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
     );
   }
 
-  Widget _buildPinnedBottomDock(HazardAlert alert) {
+  Widget _buildPinnedBottomDock(
+      HazardAlert alert, MissionControlPalette palette) {
     return Container(
       decoration: BoxDecoration(
-        color: _bgLowest,
+        color: palette.shadeBg,
         border: Border(
-          top: BorderSide(color: _outlineVariant.withValues(alpha: 0.40)),
+          top: BorderSide(color: palette.borderStrong.withValues(alpha: 0.40)),
         ),
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -529,8 +521,8 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                     horizontal: 16,
                     vertical: 12,
                   ),
-                  backgroundColor: _primaryContainer,
-                  foregroundColor: _onPrimaryFixed,
+                  backgroundColor: palette.urgencyExtreme,
+                  foregroundColor: palette.onAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusXl),
@@ -541,10 +533,10 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                icon: const Icon(
+                icon: Icon(
                   Icons.info_outline,
                   size: 20,
-                  color: _onSurfaceVariant,
+                  color: palette.textSecondary,
                 ),
                 label: const Text(
                   'Silence & View Full Alert Details',
@@ -560,9 +552,9 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                     horizontal: 16,
                     vertical: 12,
                   ),
-                  backgroundColor: _surfaceLow,
-                  foregroundColor: _onSurface,
-                  side: const BorderSide(color: _outlineVariant),
+                  backgroundColor: palette.shadeCard,
+                  foregroundColor: palette.textPrimary,
+                  side: BorderSide(color: palette.borderStrong),
                   shape: RoundedRectangleBorder(
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusXl),
@@ -579,6 +571,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -596,7 +589,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
           final tier = currentEvent.tierConfig;
 
           return Scaffold(
-            backgroundColor: _bgLowest,
+            backgroundColor: palette.shadeBg,
             body: SafeArea(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -610,12 +603,12 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _buildHeaderStrip(alert, tier.label),
+                              _buildHeaderStrip(alert, tier.label, palette),
                               const SizedBox(height: 18),
-                              _buildEventBlock(alert),
+                              _buildEventBlock(alert, palette),
                               if (alert.affectedFacilityIds.isNotEmpty) ...[
                                 const SizedBox(height: 20),
-                                _buildImpactedFacilitiesCard(alert),
+                                _buildImpactedFacilitiesCard(alert, palette),
                               ],
                             ],
                           ),
@@ -623,7 +616,7 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                       ),
                     ),
                   ),
-                  _buildPinnedBottomDock(alert),
+                  _buildPinnedBottomDock(alert, palette),
                 ],
               ),
             ),

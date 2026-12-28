@@ -84,6 +84,7 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return ValueListenableBuilder<Map<String, dynamic>>(
       valueListenable: SettingsStore.instance.adminFeedsNotifier,
       builder: (context, systemFeeds, _) {
@@ -119,26 +120,25 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
         return ListView(
           padding: widget.padding,
           children: [
-            const Text(
+            Text(
               '12 inbound alerting sources. Disabling a feed preserves user alert rules underneath.',
-              style: TextStyle(
-                  fontSize: 12, color: MissionControlTheme.textSecondary),
+              style: TextStyle(fontSize: 12, color: palette.textSecondary),
             ),
             const SizedBox(height: 10),
             for (final feed in AlertingFeedSpec.all)
-              _buildFeedCard(feed, feedsState, airnowSecret),
+              _buildFeedCard(feed, feedsState, airnowSecret, palette),
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
-                color: MissionControlTheme.surfaceCardStitch,
+                color: palette.surfaceCardStitch,
                 borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-                border: Border.all(color: MissionControlTheme.borderHairline),
+                border: Border.all(color: palette.borderHairline),
               ),
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Expanded(
                         child: Text(
@@ -146,11 +146,11 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
-                            color: MissionControlTheme.textPrimary,
+                            color: palette.textPrimary,
                           ),
                         ),
                       ),
-                      StitchHelpButton(
+                      const StitchHelpButton(
                         title: 'System Policy & Outage Threshold',
                         description:
                             'Controls how long an active alert feed can go without fresh data before an outage notice is raised, plus who can register new accounts.',
@@ -168,12 +168,11 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                     decoration: InputDecoration(
                       labelText: 'Feed Outage / Stale Alert Threshold',
                       filled: true,
-                      fillColor: MissionControlTheme.canvas,
+                      fillColor: palette.canvas,
                       border: OutlineInputBorder(
                         borderRadius:
                             BorderRadius.circular(AppThemeTokens.radiusLg),
-                        borderSide: const BorderSide(
-                            color: MissionControlTheme.borderHairline),
+                        borderSide: BorderSide(color: palette.borderHairline),
                       ),
                       isDense: true,
                     ),
@@ -185,7 +184,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                               '$m minutes',
                               style: MissionControlTheme.monoStyle(
                                 fontSize: 12.5,
-                                color: MissionControlTheme.textPrimary,
+                                color: palette.textPrimary,
+                                palette: palette,
                               ),
                             ),
                           ),
@@ -206,12 +206,11 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                     decoration: InputDecoration(
                       labelText: 'Registration Policy',
                       filled: true,
-                      fillColor: MissionControlTheme.canvas,
+                      fillColor: palette.canvas,
                       border: OutlineInputBorder(
                         borderRadius:
                             BorderRadius.circular(AppThemeTokens.radiusLg),
-                        borderSide: const BorderSide(
-                            color: MissionControlTheme.borderHairline),
+                        borderSide: BorderSide(color: palette.borderHairline),
                       ),
                       isDense: true,
                     ),
@@ -246,6 +245,7 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
     AlertingFeedSpec feed,
     Map<String, dynamic> feedsState,
     SecretStatus airnowSecret,
+    MissionControlPalette palette,
   ) {
     final feedEntry =
         feedsState[feed.id] is Map ? feedsState[feed.id] as Map : const {};
@@ -273,22 +273,22 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: MissionControlTheme.surfaceCardStitch,
+        color: palette.surfaceCardStitch,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-        border: Border.all(color: MissionControlTheme.borderHairline),
+        border: Border.all(color: palette.borderHairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          collapsedBackgroundColor: MissionControlTheme.surfaceElevated,
-          backgroundColor: MissionControlTheme.surfaceCardStitch,
+          collapsedBackgroundColor: palette.surfaceElevated,
+          backgroundColor: palette.surfaceCardStitch,
           tilePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
           childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
           leading: Switch(
             value: isEnabled,
-            activeThumbColor: MissionControlTheme.textPrimary,
-            activeTrackColor: MissionControlTheme.primary,
+            activeThumbColor: palette.onAccent,
+            activeTrackColor: palette.primary,
             onChanged: (enabled) => _saveField({
               'feeds': {
                 feed.id: {'enabled': enabled}
@@ -302,10 +302,10 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                   feed.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: MissionControlTheme.textPrimary,
+                    color: palette.textPrimary,
                   ),
                 ),
               ),
@@ -332,23 +332,24 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
             '${feed.id} · ${_formatCadence(feed.cadenceMinutes)}',
             style: MissionControlTheme.monoStyle(
               fontSize: AppThemeTokens.fontSizeXs,
-              color: MissionControlTheme.textSecondary,
+              color: palette.textSecondary,
+              palette: palette,
             ),
           ),
           children: [
-            const Divider(
-                color: MissionControlTheme.borderHairline, height: 12),
+            Divider(color: palette.borderHairline, height: 12),
             if (feed.id == 'nws') ...[
               TextField(
                 controller: _nwsEmailCtrl,
                 style: MissionControlTheme.monoStyle(
                   fontSize: 12.5,
-                  color: MissionControlTheme.textPrimary,
+                  color: palette.textPrimary,
+                  palette: palette,
                 ),
                 decoration: InputDecoration(
                   labelText: 'NOAA Fair-Use Compliance Email',
                   filled: true,
-                  fillColor: MissionControlTheme.canvas,
+                  fillColor: palette.canvas,
                   border: OutlineInputBorder(
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusLg),
@@ -371,10 +372,10 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'API Key (write-only)',
-                    style: TextStyle(
-                        fontSize: 12, color: MissionControlTheme.textSecondary),
+                    style:
+                        TextStyle(fontSize: 12, color: palette.textSecondary),
                   ),
                   StitchSecretBadge(status: airnowSecret),
                 ],
@@ -385,12 +386,13 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                 obscureText: true,
                 style: MissionControlTheme.monoStyle(
                   fontSize: 12.5,
-                  color: MissionControlTheme.textPrimary,
+                  color: palette.textPrimary,
+                  palette: palette,
                 ),
                 decoration: InputDecoration(
                   labelText: 'Paste new API key to replace',
                   filled: true,
-                  fillColor: MissionControlTheme.canvas,
+                  fillColor: palette.canvas,
                   border: OutlineInputBorder(
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusLg),
@@ -432,12 +434,13 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                 controller: _ipawsUrlCtrl,
                 style: MissionControlTheme.monoStyle(
                   fontSize: 12.5,
-                  color: MissionControlTheme.textPrimary,
+                  color: palette.textPrimary,
+                  palette: palette,
                 ),
                 decoration: InputDecoration(
                   labelText: 'Custom Public Alert Feed URL (Optional)',
                   filled: true,
-                  fillColor: MissionControlTheme.canvas,
+                  fillColor: palette.canvas,
                   border: OutlineInputBorder(
                     borderRadius:
                         BorderRadius.circular(AppThemeTokens.radiusLg),
@@ -461,9 +464,8 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: MissionControlTheme.onPrimarySoft,
-                  side:
-                      const BorderSide(color: MissionControlTheme.borderStrong),
+                  foregroundColor: palette.onPrimarySoft,
+                  side: BorderSide(color: palette.borderStrong),
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: _testingFeedId == feed.id
