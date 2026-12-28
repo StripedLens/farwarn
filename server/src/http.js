@@ -197,6 +197,25 @@ export async function fetchWithRetry(url, options = {}, timeoutMs = FETCH_TIMEOU
   }
 }
 
+/**
+ * `redirect: "error"` without relying on the runtime for it: Cloudflare Workers rejects that value
+ * as "Invalid redirect value" on compatibility dates before it was supported. Redirects are requested
+ * as "manual" and refused here, so the redirect target is never contacted.
+ */
+export async function fetchRefusingRedirects(url, init = {}, fetchImpl = fetch) {
+  if (init?.redirect !== "error") return await fetchImpl(url, init);
+  const res = await fetchImpl(url, { ...init, redirect: "manual" });
+  if (REDIRECT_STATUS_CODES.has(res.status) || res.type === "opaqueredirect") {
+    res.body?.cancel?.().catch(() => {});
+    throw createHttpError(
+      `Unexpected redirect refused (HTTP ${res.status}, ${formatTargetHost(url)})`,
+      res.status,
+      false
+    );
+  }
+  return res;
+}
+
 function formatTargetHost(url) {
   try {
     return new URL(String(url)).host || String(url).slice(0, 80);
@@ -238,7 +257,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_FE
   if (hasAbortSignalTimeout && !callerSignal) {
     const timeoutSignal = AbortSignal.timeout(effectiveTimeoutMs);
     try {
-      return await fetch(url, { ...restOptions, signal: timeoutSignal });
+      return await fetchRefusingRedirects(url, { ...restOptions, signal: timeoutSignal });
     } catch (err) {
       if (timeoutSignal.aborted || err?.name === "TimeoutError") {
         throw createTimeoutError(url, effectiveTimeoutMs, err);
@@ -251,7 +270,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_FE
     const timeoutSignal = AbortSignal.timeout(effectiveTimeoutMs);
     const combinedSignal = AbortSignal.any([callerSignal, timeoutSignal]);
     try {
-      return await fetch(url, { ...restOptions, signal: combinedSignal });
+      return await fetchRefusingRedirects(url, { ...restOptions, signal: combinedSignal });
     } catch (err) {
       if (timeoutSignal.aborted && !callerSignal.aborted) {
         throw createTimeoutError(url, effectiveTimeoutMs, err);
@@ -278,7 +297,7 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_FE
   }, effectiveTimeoutMs);
 
   try {
-    return await fetch(url, { ...restOptions, signal: controller.signal });
+    return await fetchRefusingRedirects(url, { ...restOptions, signal: controller.signal });
   } catch (err) {
     if (timedOut) {
       throw createTimeoutError(url, effectiveTimeoutMs, err);

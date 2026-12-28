@@ -7,7 +7,17 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
+Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 43 Node.js test suites (14 in `server/tests/` and 29 in `web/tests/`), and 19 Flutter test files.
+
 ### Added
+- Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.
+
+## [v2.126] - 2026-12-27
+
+### Added
+- `DESIGN.md`, a short guide to FarWarn's colors, type, spacing and grouping rules. `shared/design-tokens.json` stays the source for the values.
+- Settings has sub-pages, one shown at a time, and alerts are grouped by hazard with icons (`web/src/core/hazard_icons.js`). Search opens the matching groups and shows only the matching alerts.
+- The phone app remembers its basemap, severity filters and "Threatened facilities only" choice on the device.
 - Location saves now look up missing or outdated NWS county/zone codes on the server (`server/src/zones.js`), the 5-minute cron retries any that fail, and the web and Flutter clients warn on locations that still lack codes.
 - Unified 4-screen Settings architecture, redesigned monochrome per-hazard notifications, 4-level + Off alert profiles (`critical`, `urgent`, `standard`, `subtle`, `off`), and updated Region Alerts brand logo across web and Flutter clients (commit `5fa73a2`).
 - Added shared test discovery runner (`scripts/run-tests.mjs`), untracked local `graft/` graph artifacts, and aligned standalone `.env`, Docker Compose, Wrangler configs, server payloads, MCP wrapper, and API/frontend/pipeline/Flutter docs across the 9 PR merges between `e6a142b` and `5a427e8` (`edb06d5`, `5759a37`, `793c35f`, `dff36e9`, `f7a490c`, `2cc3fa1`, `e31aa42`, `1a5d6c4`, `51272b6`).
@@ -16,13 +26,16 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 - Added per-`kid` JWKS `CryptoKey` caching in `server/src/auth/jwt.js` with unit coverage in `server/tests/jwt.test.js`.
 - Added `docs/FRONTEND_ARCHITECTURE.md`, `web/README.md`, and `esbuild` generated-file warning banners for `web/app.js` and `server/src/ui.js`.
 - Added `scripts/env-utils.mjs` shared `.env` parsing helper and shared timezone clock / `HH:mm` parsing helpers in `server/src/engine/time.js`.
-- Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.
-- Added cross-platform design token codegen (`scripts/generate-tokens.mjs`), Biome/Husky/secret scanning (`scripts/scan-secrets.mjs`), non-mutating UI sync check (`npm run check:ui`), notification delivery history, extracted alert lifecycle evaluator (`server/tests/lifecycle.test.js`), CSS, outbound-fetch, and workflow timeout audits (`scripts/audit-css.mjs`, `scripts/audit-outbound-fetch.mjs`, `scripts/audit-workflow-timeouts.mjs`), and expanded test coverage to 43 Node.js test suites (14 in `server/tests/` and 29 in `web/tests/`) discovered via `scripts/run-tests.mjs` plus 19 Flutter test files in `client/test/`.
+- Added cross-platform design token codegen (`scripts/generate-tokens.mjs`), Biome/Husky/secret scanning (`scripts/scan-secrets.mjs`), non-mutating UI sync check (`npm run check:ui`), notification delivery history, extracted alert lifecycle evaluator (`server/tests/lifecycle.test.js`), CSS, outbound-fetch, and workflow timeout audits (`scripts/audit-css.mjs`, `scripts/audit-outbound-fetch.mjs`, `scripts/audit-workflow-timeouts.mjs`), and expanded test coverage to 42 Node.js test suites (14 in `server/tests/` and 28 in `web/tests/`) discovered via `scripts/run-tests.mjs` plus 19 Flutter test files in `client/test/`.
 - Added automated doc-sync guards in `server/tests/doc-sync.test.js` verifying `README.md` script/utility coverage, `package.json` vs. `scripts/verify.mjs` test-runner parity, `DOC_SYNC:AUTH_POLICY` tables, `client/README.md` Android release signing and `client/lib/` layout accuracy, same-file `#anchor` targets, `web/src/` module counts, `server/tests/` listings, Mermaid node references, inventory counts, legacy 5-tier wording bans, and stale MCP version rejection.
 - Added root `CHANGELOG.md`, standalone script guides, Flutter testing instructions, and a 5-file component versioning policy.
 - Added unified Node/Flutter CI (`.github/workflows/ci.yml`), concurrency groups, Gradle caching, signing-secret preflight checks, and `keytool` keystore validation to `.github/workflows/release-android-apk.yml`.
 
 ### Changed
+- Radar playback keeps each image until the next has fully loaded, then crossfades. An image that has not loaded after 8 seconds is skipped.
+- Locations always appear in the folder tree, nested under their folder and collapsed by default, with a count on each folder. This replaces the "Show Facilities in Groups" checkbox. Locations placed directly in the workspace now appear too.
+- Buoys are turned off once for everyone; after that the map keeps your choice.
+- Settings feed tests check the same addresses the wildfire and tsunami feeds use.
 - Minified JS/CSS UI assets in `scripts/build-ui.mjs` / `scripts/sync-ui.mjs` and added ETag `304 Not Modified` caching for static UI routes.
 - Migrated internal web frontend API calls to the centralized `apiRequest` client (`web/src/core/api.js`) and replaced inline event handlers with delegated actions (`web/src/core/delegation.js`).
 - Pre-indexed the admin groups tree and facility save diffing (`web/src/admin/groups.js`), batched NWS zone resolution into chunks of 20 with single-save enrichment commit (`web/src/admin/facilities.js`), and replaced full GeoJSON serialization with O(1) geometry summaries for alert fingerprinting.
@@ -30,9 +43,15 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 - Deferred Flutter push initialization post-frame and parallelized local startup (`client/lib/`).
 - Removed dead `window.*` bridges, uncalled exports, dead alert card code, and redundant countdown timers, with audit guardrails in `scripts/audit-handlers.mjs`.
 - Gated `.github/workflows/release-android-apk.yml` on SemVer tags (`v*.*.*`) matching `client/pubspec.yaml`, added `workflow_dispatch` `draft` (default `true`) and `prerelease` (default `false`) inputs, and added `scripts/check-client-version.mjs` (`npm run check:client-version`) to `scripts/verify.mjs`.
-- Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 22 `scripts/*.mjs` utilities, 43 Node.js test suites (14 server, 29 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
+- Updated `README.md`, `web/README.md`, `docs/OPERATIONS_AND_DEPLOYMENT.md`, `docs/FRONTEND_ARCHITECTURE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/ALERT_PIPELINE_REFERENCE.md`, `docs/ROADMAP.md`, `client/README.md`, and `.env.example` to reflect all 19 root scripts, 22 `scripts/*.mjs` utilities, 42 Node.js test suites (14 server, 28 web) discovered via `scripts/run-tests.mjs`, 19 Flutter test files, outbound security policy, auth/RBAC rules, and strict fail-fast Android release signing.
 
 ### Fixed
+- FEMA, email and Signal requests failed on Cloudflare because its runtime rejects `redirect: "error"`. Redirects are now refused in `server/src/http.js`, without contacting the redirect target.
+- Wildfire perimeters use the public `WFIGS_Interagency_Perimeters_Current` layer, since the old one now needs a token. Prescribed burns are left out.
+- Tsunami bulletins are requested with a `User-Agent`, which tsunami.gov requires.
+- Saved map layers load after sign-in instead of being ignored, and turning every layer off is respected.
+- Main buttons in Settings and alert details have readable white text in the light theme.
+- The quiet-hours cancellation test no longer depends on the time of day.
 - Locations added with only coordinates, or moved without new codes, no longer miss NWS watches or receive the old place's alerts.
 - OpenFEMA declarations are requested only for monitored states with paging, instead of the 50 most recent county rows nationwide, and locations with an unknown county get a `[County not confirmed]` notice instead of nothing.
 - Cleared IP auth failure counters only after full authorization succeeds (`server/src/auth/gate.js`).
