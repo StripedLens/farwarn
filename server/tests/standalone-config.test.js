@@ -526,6 +526,11 @@ test("Setup docs: docs/SYSTEM_SPECIFICATION.md uses real repository clone URL", 
     false,
     "docs/SYSTEM_SPECIFICATION.md must not contain placeholder clone URL your-org/region-alerts-worker"
   );
+  assert.equal(
+    specContent.includes("theamazingaustin/NWS-Mission-Control-Alerts"),
+    false,
+    "docs/SYSTEM_SPECIFICATION.md must not contain legacy repository slug theamazingaustin/NWS-Mission-Control-Alerts"
+  );
   assert.ok(
     specContent.includes("https://github.com/StripedLens/farwarn.git"),
     "docs/SYSTEM_SPECIFICATION.md must include real repository clone URL"

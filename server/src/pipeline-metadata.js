@@ -258,5 +258,6 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "conditionalJsonResponse",
   "Node DNS lookup is skipped cleanly",
   "skip Node DNS lookup cleanly",
-  "syntax/literal-host checks"
+  "syntax/literal-host checks",
+  "theamazingaustin/NWS-Mission-Control-Alerts"
 ]);
