@@ -22,6 +22,7 @@ import 'package:region_alerts_client/services/api_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/theme.dart';
+import 'package:region_alerts_client/utils/tile_error_tracker.dart';
 import 'package:region_alerts_client/utils/triage_helpers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -129,13 +130,21 @@ class _FailingImageProvider extends ImageProvider<_FailingImageProvider> {
 
 class _SwitchableTileProvider extends TileProvider {
   bool shouldFail;
+  int? remainingFailures;
   int requestCount = 0;
 
-  _SwitchableTileProvider({required this.shouldFail});
+  _SwitchableTileProvider({
+    required this.shouldFail,
+    this.remainingFailures,
+  });
 
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
     requestCount++;
+    if (remainingFailures != null && remainingFailures! > 0) {
+      remainingFailures = remainingFailures! - 1;
+      return _FailingImageProvider(requestCount);
+    }
     if (shouldFail) {
       return _FailingImageProvider(requestCount);
     }
@@ -1134,6 +1143,308 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
+    });
+
+    test('TileErrorTracker enforces 3-in-4000ms threshold and clean recovery',
+        () {
+      var now = DateTime.utc(2026, 1, 1, 12, 0, 0);
+      final tracker = TileErrorTracker(now: () => now);
+
+      // Two failures stay below threshold
+      expect(tracker.recordError(), isFalse);
+      now = now.add(const Duration(milliseconds: 1000));
+      expect(tracker.recordError(), isFalse);
+      expect(tracker.isDegraded, isFalse);
+
+      // Advancing past 4000ms prunes the first failure so a 3rd failure does not trigger
+      now = now.add(const Duration(milliseconds: 3500));
+      expect(tracker.recordError(), isFalse);
+      expect(tracker.isDegraded, isFalse);
+
+      // Two more failures within 4000ms of the previous one reach threshold (3)
+      now = now.add(const Duration(milliseconds: 500));
+      expect(tracker.recordError(), isTrue);
+      expect(tracker.isDegraded, isTrue);
+
+      // Clean loads while recent errors remain in the 4000ms window do not clear degraded state
+      now = now.add(const Duration(milliseconds: 1000));
+      expect(tracker.recordCleanLoad(), isFalse);
+      expect(tracker.recordCleanLoad(), isFalse);
+      expect(tracker.recordCleanLoad(), isFalse);
+      expect(tracker.isDegraded, isTrue);
+
+      // Once the 4000ms window expires, sustained clean loads (3) clear degraded state
+      now = now.add(const Duration(milliseconds: 3500));
+      expect(tracker.recordCleanLoad(), isFalse);
+      expect(tracker.recordCleanLoad(), isFalse);
+      expect(tracker.recordCleanLoad(), isTrue);
+      expect(tracker.isDegraded, isFalse);
+
+      // Re-trigger and verify reset clears state immediately
+      expect(tracker.recordError(), isFalse);
+      expect(tracker.recordError(), isFalse);
+      expect(tracker.recordError(), isTrue);
+      expect(tracker.isDegraded, isTrue);
+      tracker.reset();
+      expect(tracker.isDegraded, isFalse);
+      expect(tracker.recentErrorCount, 0);
+    });
+
+    testWidgets(
+        'configures per-layer maxNativeZoom across Dark Canvas, Street, and Satellite/Topo',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final controller = MapController();
+
+      DatabaseService.getFacilitiesOverride = () async => const [
+            Facility(
+                id: 'f1',
+                name: 'Central Command',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
+          ];
+      ApiService.fetchAlertsOverride = () async => AlertFetchResult(
+            alerts: const [],
+            source: AlertDataSource.live,
+            failureCategory: AlertFetchFailureKind.none,
+            lastSyncedAt: DateTime.now().toUtc(),
+          );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: MapScreen(
+            mapController: controller,
+            tileProvider: _MemoryTileProvider(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+
+      // Dark Canvas: Base + Reference both capped at maxNativeZoom 16
+      final darkLayers =
+          tester.widgetList<TileLayer>(find.byType(TileLayer)).toList();
+      expect(darkLayers, hasLength(2));
+      expect(darkLayers[0].urlTemplate, contains('World_Dark_Gray_Base'));
+      expect(darkLayers[0].maxNativeZoom, 16);
+      expect(darkLayers[1].urlTemplate, contains('World_Dark_Gray_Reference'));
+      expect(darkLayers[1].maxNativeZoom, 16);
+
+      // Switch to Street: maxNativeZoom 18
+      await tester.tap(find.byKey(const Key('map_layers_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('basemap_street')));
+      await tester.pumpAndSettle();
+
+      final streetLayers =
+          tester.widgetList<TileLayer>(find.byType(TileLayer)).toList();
+      expect(streetLayers, hasLength(1));
+      expect(streetLayers[0].urlTemplate, contains('World_Street_Map'));
+      expect(streetLayers[0].maxNativeZoom, 18);
+
+      // Switch to Satellite/Topo: Imagery + Boundaries both maxNativeZoom 18
+      await tester.tap(find.byKey(const Key('basemap_satellite_topo')));
+      await tester.pumpAndSettle();
+
+      final satLayers =
+          tester.widgetList<TileLayer>(find.byType(TileLayer)).toList();
+      expect(satLayers, hasLength(2));
+      expect(satLayers[0].urlTemplate, contains('World_Imagery'));
+      expect(satLayers[0].maxNativeZoom, 18);
+      expect(satLayers[1].urlTemplate, contains('World_Boundaries_and_Places'));
+      expect(satLayers[1].maxNativeZoom, 18);
+    });
+
+    testWidgets(
+        'debounces transient tile failures below threshold and auto-recovers after sustained clean loads',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final controller = MapController();
+      var fakeNow = DateTime.utc(2026, 1, 1, 12, 0, 0);
+      final tileProvider = _SwitchableTileProvider(
+        shouldFail: false,
+        remainingFailures: 2,
+      );
+
+      DatabaseService.getFacilitiesOverride = () async => const [
+            Facility(
+                id: 'f1',
+                name: 'Central Command',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
+          ];
+      ApiService.fetchAlertsOverride = () async => AlertFetchResult(
+            alerts: const [],
+            source: AlertDataSource.live,
+            failureCategory: AlertFetchFailureKind.none,
+            lastSyncedAt: DateTime.now().toUtc(),
+          );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: MapScreen(
+            mapController: controller,
+            tileProvider: tileProvider,
+            tileErrorClock: () => fakeNow,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+
+      // Only 2 failures occurred (< 3 threshold), so banner stays hidden
+      expect(tileProvider.remainingFailures, 0);
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
+
+      // Trigger sustained failures (>= 3 within 4000ms) -> banner appears
+      tileProvider.shouldFail = true;
+      await tester.drag(find.byType(FlutterMap), const Offset(120, 80));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
+
+      // While still inside the 4000ms error window, clean tile loads do not hide the banner
+      fakeNow = fakeNow.add(const Duration(milliseconds: 1000));
+      tileProvider.shouldFail = false;
+      controller.move(const LatLng(35.0, -80.0), 11.0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
+
+      // Once the 4000ms window expires, sustained clean tile loads auto-clear the banner
+      fakeNow = fakeNow.add(const Duration(milliseconds: 4500));
+      controller.move(const LatLng(36.0, -79.0), 12.0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
+    });
+
+    testWidgets(
+        'clears basemap error notice on basemap ChoiceChip switch, filter Reset, and theme brightness change',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final controller = MapController();
+      final tileProvider = _SwitchableTileProvider(shouldFail: true);
+      final themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.dark);
+      addTearDown(themeModeNotifier.dispose);
+
+      DatabaseService.getFacilitiesOverride = () async => const [
+            Facility(
+                id: 'f1',
+                name: 'Central Command',
+                lat: 34.0,
+                lon: -81.0,
+                state: 'SC'),
+          ];
+      ApiService.fetchAlertsOverride = () async => AlertFetchResult(
+            alerts: const [],
+            source: AlertDataSource.live,
+            failureCategory: AlertFetchFailureKind.none,
+            lastSyncedAt: DateTime.now().toUtc(),
+          );
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<ThemeMode>(
+          valueListenable: themeModeNotifier,
+          builder: (context, mode, _) {
+            return MaterialApp(
+              theme: MissionControlTheme.lightTheme,
+              darkTheme: MissionControlTheme.darkTheme,
+              themeMode: mode,
+              home: MapScreen(
+                mapController: controller,
+                tileProvider: tileProvider,
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+
+      // Initial Dark Canvas tiles fail -> error banner visible
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
+      final initialDarkKey =
+          tester.widgetList<TileLayer>(find.byType(TileLayer)).first.key;
+      expect(initialDarkKey, const ValueKey('tile_dark_base_0'));
+
+      // 1) Switching basemap via ChoiceChip clears error and increments reload generation
+      tileProvider.shouldFail = false;
+      await tester.tap(find.byKey(const Key('map_layers_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('basemap_street')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+
+      // Dismiss bottom sheet
+      Navigator.of(tester.element(find.text('Map Layers & Filters'))).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
+      final streetLayer = tester.widget<TileLayer>(find.byType(TileLayer));
+      expect(streetLayer.key, const ValueKey('tile_street_1'));
+
+      // 2) Fail Street tiles, then tap filter Reset -> reverts to Dark Canvas & clears error
+      tileProvider.shouldFail = true;
+      await tester.drag(find.byType(FlutterMap), const Offset(120, 80));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
+
+      tileProvider.shouldFail = false;
+      await tester.tap(find.byKey(const Key('map_layers_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('map_filters_reset_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+
+      Navigator.of(tester.element(find.text('Map Layers & Filters'))).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
+      final resetDarkLayer =
+          tester.widgetList<TileLayer>(find.byType(TileLayer)).first;
+      expect(resetDarkLayer.key, const ValueKey('tile_dark_base_2'));
+
+      // 3) Fail Dark Canvas (now unpinned after Reset), then switch theme to light -> switches to Street & clears error
+      tileProvider.shouldFail = true;
+      await tester.drag(find.byType(FlutterMap), const Offset(-120, -80));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
+
+      tileProvider.shouldFail = false;
+      themeModeNotifier.value = ThemeMode.light;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
+      final themeStreetLayer = tester.widget<TileLayer>(find.byType(TileLayer));
+      expect(themeStreetLayer.key, const ValueKey('tile_street_3'));
+
+      // Re-triggering dependencies without changing brightness keeps reload generation intact
+      tester.view.physicalSize = const Size(900, 700);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TileLayer>(find.byType(TileLayer)).key,
+        const ValueKey('tile_street_3'),
+      );
     });
   });
 

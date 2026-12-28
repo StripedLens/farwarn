@@ -20,6 +20,7 @@ import '../services/facility_store.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../utils/alert_navigation.dart';
+import '../utils/tile_error_tracker.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
@@ -45,6 +46,8 @@ class MapScreen extends StatefulWidget {
   final void Function(HazardAlert alert, List<Facility> facilities)?
       onViewAlertOnMap;
   final void Function(Facility facility)? onViewFacilityOnMap;
+  @visibleForTesting
+  final DateTime Function()? tileErrorClock;
 
   const MapScreen({
     super.key,
@@ -57,6 +60,7 @@ class MapScreen extends StatefulWidget {
     this.focusRequestListenable,
     this.onViewAlertOnMap,
     this.onViewFacilityOnMap,
+    this.tileErrorClock,
   });
 
   static MapBasemap defaultBasemapForBrightness(Brightness brightness) {
@@ -72,6 +76,8 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   static const double _minZoom = 3.0;
   static const double _maxZoom = 18.0;
+  static const int _darkCanvasMaxNativeZoom = 16;
+  static const int _defaultMaxNativeZoom = 18;
   static const Duration _viewportCullThrottle = Duration(milliseconds: 100);
   static const double _viewportCullMarginFraction = 0.20;
 
@@ -134,6 +140,9 @@ class _MapScreenState extends State<MapScreen> {
   int _tileReloadGeneration = 0;
   bool _basemapPinnedByUser = false;
   Brightness? _lastThemeBrightness;
+  late final TileErrorTracker _tileErrorTracker;
+  Expando<DateTime> _observedCleanTileLoads =
+      Expando<DateTime>('observedCleanTileLoads');
 
   static MapBasemap defaultBasemapForBrightness(Brightness brightness) {
     return brightness == Brightness.light
@@ -165,6 +174,9 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    _tileErrorTracker = TileErrorTracker(
+      now: () => (widget.tileErrorClock ?? DateTime.now)(),
+    );
     _mapController = widget.mapController ?? MapController();
     _ownsAlertStore = widget.alertStore == null;
     _alertStore = widget.alertStore ?? AlertStore();
@@ -196,10 +208,7 @@ class _MapScreenState extends State<MapScreen> {
     if (_lastThemeBrightness != brightness) {
       _lastThemeBrightness = brightness;
       if (!_basemapPinnedByUser) {
-        final desired = defaultBasemapForBrightness(brightness);
-        if (_selectedBasemap != desired) {
-          _selectedBasemap = desired;
-        }
+        _applyBasemapChange(defaultBasemapForBrightness(brightness));
       }
     }
   }
@@ -520,7 +529,37 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  void _resetTileErrorTracking() {
+    _tileErrorTracker.reset();
+    _observedCleanTileLoads = Expando<DateTime>('observedCleanTileLoads');
+  }
+
+  void _applyBasemapChange(MapBasemap nextBasemap) {
+    if (_selectedBasemap == nextBasemap) return;
+    _selectedBasemap = nextBasemap;
+    _resetTileErrorTracking();
+    _basemapTileError = false;
+    _tileReloadGeneration++;
+  }
+
+  void _syncBasemapTileErrorState() {
+    final desired = _tileErrorTracker.isDegraded;
+    if (!mounted || _basemapTileError == desired) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final latest = _tileErrorTracker.isDegraded;
+        if (mounted && _basemapTileError != latest) {
+          setState(() => _basemapTileError = latest);
+        }
+      });
+    } else {
+      setState(() => _basemapTileError = desired);
+    }
+  }
+
   Future<void> _loadData() async {
+    _resetTileErrorTracking();
     if (_basemapTileError && mounted) {
       setState(() {
         _basemapTileError = false;
@@ -533,22 +572,40 @@ class _MapScreenState extends State<MapScreen> {
     ]);
   }
 
-  void _onTileLoadError(TileImage tile, Object error, StackTrace? stackTrace) {
-    if (!mounted || _basemapTileError) return;
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_basemapTileError) {
-          setState(() => _basemapTileError = true);
-        }
-      });
-    } else {
-      setState(() => _basemapTileError = true);
+  void _onTileLoadError(
+    int generation,
+    TileImage tile,
+    Object error,
+    StackTrace? stackTrace,
+  ) {
+    if (!mounted || generation != _tileReloadGeneration) return;
+    _tileErrorTracker.recordError();
+    _syncBasemapTileErrorState();
+  }
+
+  Widget _buildObservedTile(
+    int generation,
+    BuildContext context,
+    Widget tileWidget,
+    TileImage tile,
+  ) {
+    final loadFinishedAt = tile.loadFinishedAt;
+    if (generation == _tileReloadGeneration &&
+        !tile.loadError &&
+        loadFinishedAt != null &&
+        tile.imageInfo != null &&
+        _observedCleanTileLoads[tile] != loadFinishedAt) {
+      _observedCleanTileLoads[tile] = loadFinishedAt;
+      if (_tileErrorTracker.recordCleanLoad()) {
+        _syncBasemapTileErrorState();
+      }
     }
+    return tileWidget;
   }
 
   void _retryBasemapTiles() {
     if (!mounted) return;
+    _resetTileErrorTracking();
     setState(() {
       _basemapTileError = false;
       _tileReloadGeneration++;
@@ -615,54 +672,71 @@ class _MapScreenState extends State<MapScreen> {
       _alerts.where(_matchesAlertFilter).toList();
 
   List<TileLayer> _buildTileLayers() {
+    final generation = _tileReloadGeneration;
+    void onError(TileImage tile, Object error, StackTrace? stackTrace) =>
+        _onTileLoadError(generation, tile, error, stackTrace);
+    Widget onBuildTile(
+            BuildContext context, Widget tileWidget, TileImage tile) =>
+        _buildObservedTile(generation, context, tileWidget, tile);
+
     switch (_selectedBasemap) {
       case MapBasemap.darkCanvas:
         return [
           TileLayer(
-            key: ValueKey('tile_dark_base_$_tileReloadGeneration'),
+            key: ValueKey('tile_dark_base_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _darkCanvasMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
           TileLayer(
-            key: ValueKey('tile_dark_ref_$_tileReloadGeneration'),
+            key: ValueKey('tile_dark_ref_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _darkCanvasMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
         ];
       case MapBasemap.street:
         return [
           TileLayer(
-            key: ValueKey('tile_street_$_tileReloadGeneration'),
+            key: ValueKey('tile_street_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _defaultMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
         ];
       case MapBasemap.satelliteTopo:
         return [
           TileLayer(
-            key: ValueKey('tile_sat_base_$_tileReloadGeneration'),
+            key: ValueKey('tile_sat_base_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _defaultMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
           TileLayer(
-            key: ValueKey('tile_sat_ref_$_tileReloadGeneration'),
+            key: ValueKey('tile_sat_ref_$generation'),
             urlTemplate:
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
+            maxNativeZoom: _defaultMaxNativeZoom,
             tileProvider: widget.tileProvider,
-            errorTileCallback: _onTileLoadError,
+            tileBuilder: onBuildTile,
+            errorTileCallback: onError,
           ),
         ];
     }
@@ -1578,8 +1652,8 @@ class _MapScreenState extends State<MapScreen> {
                             key: const Key('map_filters_reset_button'),
                             onPressed: () => updateMapState(() {
                               _basemapPinnedByUser = false;
-                              _selectedBasemap = defaultBasemapForBrightness(
-                                  Theme.of(context).brightness);
+                              _applyBasemapChange(defaultBasemapForBrightness(
+                                  Theme.of(context).brightness));
                               _showExtremeAlerts = true;
                               _showSevereAlerts = true;
                               _showModerateOtherAlerts = true;
@@ -1612,7 +1686,7 @@ class _MapScreenState extends State<MapScreen> {
                           selected: _selectedBasemap == MapBasemap.darkCanvas,
                           onSelected: (_) => updateMapState(() {
                             _basemapPinnedByUser = true;
-                            _selectedBasemap = MapBasemap.darkCanvas;
+                            _applyBasemapChange(MapBasemap.darkCanvas);
                           }),
                         ),
                         ChoiceChip(
@@ -1621,7 +1695,7 @@ class _MapScreenState extends State<MapScreen> {
                           selected: _selectedBasemap == MapBasemap.street,
                           onSelected: (_) => updateMapState(() {
                             _basemapPinnedByUser = true;
-                            _selectedBasemap = MapBasemap.street;
+                            _applyBasemapChange(MapBasemap.street);
                           }),
                         ),
                         ChoiceChip(
@@ -1631,7 +1705,7 @@ class _MapScreenState extends State<MapScreen> {
                               _selectedBasemap == MapBasemap.satelliteTopo,
                           onSelected: (_) => updateMapState(() {
                             _basemapPinnedByUser = true;
-                            _selectedBasemap = MapBasemap.satelliteTopo;
+                            _applyBasemapChange(MapBasemap.satelliteTopo);
                           }),
                         ),
                       ],
