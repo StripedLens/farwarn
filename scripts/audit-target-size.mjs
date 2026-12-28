@@ -335,8 +335,9 @@ async function main() {
     });
     await page.waitForTimeout(800);
 
-    // Ensure login/lockout overlays are hidden if auth init raced
+    // Ensure login/lockout overlays are hidden if auth init raced, and that the page behind them is usable again
     await page.evaluate(() => {
+      for (const el of document.querySelectorAll("header, main, footer")) el.inert = false;
       for (const id of ["login-screen", "lockout-screen"]) {
         const el = document.getElementById(id);
         if (el) el.style.display = "none";
