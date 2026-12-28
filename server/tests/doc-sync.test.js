@@ -747,7 +747,15 @@ const DEFAULT_BANNED_DOC_STRINGS = Object.freeze([
   ...BANNED_DOC_STRINGS,
   "5-tier alert profile",
   "`Off`–`Extreme`",
-  "`Low`/`Medium`/`High`/`Extreme`"
+  "`Low`/`Medium`/`High`/`Extreme`",
+  "Users & Groups",
+  "Safety Ops",
+  "Tropical Radar",
+  "Dispatch Test Alert Now",
+  "Emergency Drill & Test Dispatcher",
+  "Live Drill & Test Dispatcher",
+  "Enable Push Alerts on This Device",
+  "Interactive Hurricane Vector Trajectory Diagram"
 ]);
 
 export function validateBannedStrings(docContentsByPath, bannedStrings = DEFAULT_BANNED_DOC_STRINGS) {
@@ -4833,4 +4841,54 @@ test("Doc-Sync (Negative): omitting App Links keys or platform identifier split 
     errors.some((e) => e.includes("client/README.md") && e.includes("PRODUCT_BUNDLE_IDENTIFIER")),
     `Expected missing PRODUCT_BUNDLE_IDENTIFIER error, got: ${errors.join("; ")}`
   );
+});
+
+test("Doc-Sync: Web Command Center user guide exists, is indexed in README.md, and docs stay free of removed tabs and phantom web UI controls", () => {
+  const docs = loadRepoDocs();
+  const guide = docs["docs/WEB_USER_GUIDE.md"];
+  const readme = docs["README.md"] || "";
+  const opsDoc = docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] || "";
+  const specDoc = docs["docs/SYSTEM_SPECIFICATION.md"] || "";
+
+  assert.ok(guide && guide.length > 0, "Expected docs/WEB_USER_GUIDE.md to exist and be non-empty");
+  assert.match(
+    readme,
+    /\[Web Command Center User Guide\]\(docs\/WEB_USER_GUIDE\.md\)/,
+    "README.md Documentation Index must link to docs/WEB_USER_GUIDE.md"
+  );
+
+  // Guard against removed tab labels and phantom web UI controls in core operational/spec docs
+  assert.doesNotMatch(
+    opsDoc,
+    /\*\*System Settings\*\*|\bSystem Settings\b/,
+    "docs/OPERATIONS_AND_DEPLOYMENT.md must not reference the removed 'System Settings' tab"
+  );
+  assert.doesNotMatch(
+    specDoc,
+    /\bSystem Settings\b/,
+    "docs/SYSTEM_SPECIFICATION.md must not reference the removed 'System Settings' tab"
+  );
+  assert.doesNotMatch(
+    specDoc,
+    /\*\*Dry-Run Check \(`POST \/api\/me\/alerts\/check`\):\*\*/,
+    "docs/SYSTEM_SPECIFICATION.md must not describe a phantom web Settings UI for POST /api/me/alerts/check"
+  );
+});
+
+test("Doc-Sync (Negative): removed web tab names and phantom web UI controls are rejected by validateBannedStrings", () => {
+  const staleSnippets = [
+    "Open Users & Groups to invite staff.",
+    "Navigate to Safety Ops > Facility Directory.",
+    "Switch to Tropical Radar for storm tracks.",
+    "Click Dispatch Test Alert Now to start a drill.",
+    "Open Emergency Drill & Test Dispatcher.",
+    "#### Card 5: Live Drill & Test Dispatcher",
+    "Click Enable Push Alerts on This Device.",
+    "#### Section 2: Interactive Hurricane Vector Trajectory Diagram"
+  ];
+
+  for (const snippet of staleSnippets) {
+    const errors = validateBannedStrings({ "docs/SAMPLE.md": snippet });
+    assert.ok(errors.length > 0, `Expected validateBannedStrings to reject stale UI snippet: ${snippet}`);
+  }
 });

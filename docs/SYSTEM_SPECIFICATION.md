@@ -245,8 +245,8 @@ The platform implements **Two Primary In-App Roles** (`admin` and `user`) paired
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ 🌐 REGION ALERTS MISSION CONTROL                                            │
-│ [ 🗺️ LIVE COMMAND MAP ]       [ 👥 USERS & GROUPS ]       [ ⚙️ SAFETY OPS ]   │
+│ FARWARN MISSION CONTROL                                                     │
+│ [ Map ]     [ Locations ]     [ Users ]     [ History ]     [ Settings ]    │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -319,26 +319,21 @@ Settings are partitioned across four focused screens backed by four isolated KV 
   * **v2 Urgency Levels:** Assign every hazard type or preset to one of five urgency levels: `critical`, `urgent`, `standard`, `subtle`, or `off` (with bi-directional sync between `mobileAlertProfile.eventOverrides` and `disabledAlertTypes`).
   * **Quiet Hours & Snooze:** Configure `quietHours` (`enabled`, `startTime`, `endTime`, and `quietHours.bypassLevels`, default `["critical"]`) and temporary `snooze` (`untilIso`, `criticalBypass`).
   * **All-Clear Controls:** Configure `allClear` in either `uniform` mode (`defaultLevel`, default `"subtle"`) or `per_level` mode (`perLevel` overrides for `critical`, `urgent`, `standard`, and `subtle`) to deliver `"ALL-CLEAR"` / `"CANCELLED EARLY"` notices when hazards end.
-  * **Dry-Run Check (`POST /api/me/alerts/check`):** Evaluate current alert rules, urgency levels, quiet hours, and snooze state against a test scenario without dispatching live notifications.
-* **Screen 2 — My Contacts (`GET/PUT /api/me/contacts`, `POST /api/me/contacts/:method/test`, `USER_CONTACTS:<uid>`):**
-  * **Always-On Connected App (FCM):** Displays registered mobile/web push devices (`devices`) and OS notification health flags (server-managed; tokens are never blindly overwritten by contact saves).
+  * **Dry-Run API Capability (`POST /api/me/alerts/check`):** Backend API endpoint for evaluating alert rules, urgency levels, quiet hours, and snooze state against a test payload without dispatching live notifications (programmatic API only; no dedicated dry-run form is rendered in the web Settings UI).
+* **Screen 2 — Dispatch (`GET/PUT /api/me/contacts`, `POST /api/me/contacts/:method/test`, `USER_CONTACTS:<uid>`):**
+  * **Always-On Connected App (FCM):** Displays registered mobile/desktop devices (`devices`) linked via the Flutter app and OS notification health flags (server-managed; tokens are never blindly overwritten by contact saves).
   * **Personal Outbound Destinations:** Configure personal destinations (`email`, `telegram`, `whatsapp`, `signal`), select per-channel urgency-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`), and send per-channel verification tests.
-* **Screen 3 — System Feeds (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `SYSTEM_FEEDS`):**
-  * Toggle any of the **12 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, `feedStaleThresholdMinutes` (default `20`), and authentication/registration policy (`auth.policy`, `auth.allowedDomains`).
+* **Screen 3 — Feed Endpoints (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `SYSTEM_FEEDS`):**
+  * Toggle any of the **12 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
   * **Write-Only Secret Redaction:** The EPA AirNow API key is write-only; `GET` responses never return raw keys and instead return `{ configured: boolean, source: "env" | "saved" | null }`.
-* **Screen 4 — System Dispatchers (Admin, `GET/PUT /api/admin/dispatchers`, `POST /api/admin/dispatchers/:channel/test`, `SYSTEM_DISPATCHERS`):**
+* **Screen 4 — Dispatchers (Admin, `GET/PUT /api/admin/dispatchers`, `POST /api/admin/dispatchers/:channel/test`, `SYSTEM_DISPATCHERS`):**
   * Configure global outbound providers: Always-On FCM v1 push relay (`push`), Email (`ses`, `smtp`, `resend`, `sendgrid`, `postmark`), Telegram, WhatsApp Cloud API, and Signal REST Gateway.
   * **Write-Only Secret Redaction:** Raw API keys, bot tokens, Firebase service accounts, AWS secret keys, and SMTP passwords are never returned on `GET`; each secret field is redacted to `{ configured: boolean, source: "env" | "saved" | null }`.
 
-#### Card 5: Live Drill & Test Dispatcher
-* Select Facility: Dropdown (or *"All Facilities"*).
-* Select Test Scenario:
-  * `Tornado Warning Drill`
-  * `Hurricane 5-Day Cone Notice`
-  * `Wildfire Proximity Alert`
-  * `All Clear Notice`
-* Channels: Checkboxes `[✔] WhatsApp [✔] Telegram [✔] Signal [✔] Push`.
-* Button: `⚡ Dispatch Test Alert Now` (executes `/api/admin/drill`).
+#### Card 5: Simulated Alert Drills (`Settings > Dispatchers`)
+* Rendered at the bottom of **Settings > Dispatchers** (`web/src/admin/settings_dispatchers.js`).
+* Single **`Launch Drill`** button invokes `triggerEmergencyDrill()` (`web/src/admin/settings.js`), prompting an in-app confirmation dialog (`Dispatch Emergency Drill`) before posting a fixed `custom` scenario payload (`⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness`) to `POST /api/admin/drill` across all enabled notification channels.
+* Custom drill payloads and scenario overrides are available programmatically via `POST /api/admin/drill` or the `trigger_emergency_drill` MCP tool (see [AI Agent & MCP Integration Guide](AI_AGENT_API_GUIDE.md)).
 
 ---
 
@@ -357,27 +352,12 @@ Settings are partitioned across four focused screens backed by four isolated KV 
   * 🔴 **Pulsing Red / Orange / Yellow Pin:** Facility is inside an active hazard zone (`Extreme` / `Severe` / `Moderate`). Clicking a pin or cluster opens a detail popup displaying active warnings, expiration times, and assigned contact details.
   * Nearby pins at zoom levels `< 13` aggregate automatically via shipped `O(F)` pixel-space spatial hash grid clustering (`clusterFacilityItems`) with signature-based incremental Leaflet layer diffing (`facilityMarkerRegistry`).
 
-#### Section 2: Interactive Hurricane Vector Trajectory Diagram
-* Interactive SVG radar diagram showing:
-  1. South Carolina Facility Cluster location.
-  2. Active Atlantic Storm marker.
-  3. Colored Approach Corridor Cones (from `calculateStormApproachTrajectory` in `server/src/engine/physics.js`; note `server/src/feeds/nhc.js` currently uses a flat 500-mile proximity radius rather than calling this helper):
-     * 🟢 **Green Corridor ($>50^\circ$):** Diverging / recurving safely.
-     * 🟡 **Yellow Corridor ($26^\circ - 50^\circ$):** Angled threat corridor.
-     * 🔴 **Red Corridor ($\le 25^\circ$):** Direct approach corridor.
-  4. Animated arrow showing current storm heading.
-  5. Distance & Trend Badge: `Distance: 1,850 mi | Trend: Closing -320 mi/day`.
+#### Section 2: Active Hazards Feed & Facility Threat Grid
+* Filterable sidebar and responsive card-table views showing active alerts grouped by facility scope (**All Threats**, **Inland**, **Marine & Tropical**), search query, severity chips (**All**, **Critical**, **Urgent**, **Standard**, **Notice**), tracked facility dropdown, and collapsible **Recent All-Clear Resolutions**, updated via payload fingerprinting (`computeAlertsFingerprint`) and keyed DOM reconciliation (`reconcileSidebarNodes` in `web/src/alerts/alerts.js`) to preserve scroll position and avoid full redraws during polling.
+* Split-action **Copy SitRep** and Administrator-gated **Email SitRep** controls for regional managers to share updates.
+* *For end-user workflows, see the [Web Command Center User Guide](WEB_USER_GUIDE.md). For complete frontend module contracts, shared `core/` primitives, `auth/interceptor.js`, and Node-native tests, see the [Frontend Architecture Guide](FRONTEND_ARCHITECTURE.md).*
 
-#### Section 3: Active Hazards Feed & Facility Threat Grid
-* Filterable sidebar and responsive card-table views showing active alerts grouped by facility scope, updated via payload fingerprinting (`computeAlertsFingerprint`) and keyed DOM reconciliation (`reconcileSidebarNodes` in `web/src/alerts/alerts.js`) to preserve scroll position and avoid full redraws during polling.
-* Copy-to-clipboard and email SitRep controls for regional managers to share updates.
-* *For complete frontend module contracts, shared `core/` primitives, `auth/interceptor.js`, and Node-native tests, see the [Frontend Architecture Guide](FRONTEND_ARCHITECTURE.md).*
-
-#### Section 4: Personal Push Notification Subscription
-* One-tap button: `🔔 Enable Push Alerts on This Device`.
-* Prompts browser for W3C Web Push permission and saves token to KV.
-
-#### Section 5: Native Client Offline Pre-Caching & Zero-Network Rehydration (Flutter)
+#### Section 3: Native Client Offline Pre-Caching & Zero-Network Rehydration (Flutter)
 * **Local Offline Database (Native Flutter SQLite):**
   * Automatically synchronizes via `GET /api/sync/catalog` (facilities and 20-level group tree).
   * Consumes under 60 KB of local storage.
@@ -1465,7 +1445,7 @@ Current Cloudflare Workers deployments use **KV-Only** (`HAZARD_KV`), while Dock
 *(Note: A speculative "Hybrid KV + D1" architecture was formally evaluated and rejected: adding KV caching in front of D1 adds cache invalidation bugs and dual-resource provisioning with zero perceptible benefit, since D1's 15ms latency and 5M free read rows already exceed all performance and quota requirements).*
 
 #### Automated Cloudflare R2 Disaster Recovery Backups (Planned / Unbuilt)
-* **Planned Mechanism:** Opt-in toggle in System Settings (`"Automated Nightly Cloudflare R2 Offsite Backup"`) — not yet built.
+* **Planned Mechanism:** Opt-in toggle in Settings (`"Automated Nightly Cloudflare R2 Offsite Backup"`) — not yet built.
 * **Planned Execution:** Background scheduler would generate an encrypted AES-256-GCM snapshot archive (`facilities`, `groups`, `config`, and operational telemetry) and write it directly to an R2 bucket (`region-alerts-backups`).
 * **Free Tier Utilization:** R2 provides **10 GB storage**, **1,000,000 free write operations/month**, and **$0 egress fees**, enabling completely free offsite disaster recovery once implemented.
 

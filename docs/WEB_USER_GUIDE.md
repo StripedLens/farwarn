@@ -1,0 +1,202 @@
+# Web Command Center User Guide
+
+> **Task-focused operator and administrator handbook for the FarWarn Mission Control Web Command Center (`/`)**
+
+This guide covers every shipped workflow across all five navigation views in the Web Command Center: **Map**, **Locations**, **Users**, **History**, and **Settings**.
+
+For deployment, backend architecture, and credential setup, see the [Setup & Credentials Guide](SETUP_AND_CREDENTIALS.md) and [Operations & Deployment Guide](OPERATIONS_AND_DEPLOYMENT.md).
+
+---
+
+## 1. Sign-In, Access Approval & Navigation
+
+### Signing In
+Open your Mission Control URL (for example `https://your-worker.workers.dev` or `http://localhost:8787`). Unauthenticated access is not permitted.
+
+1. **Team Sign-In (Google OAuth)**: Click **Continue with Google** to verify your email address. (Advanced users can expand **Sign-in token** to paste a bearer token directly and click **Connect with Token**.)
+2. **Admin API Key**: Switch to the **Admin API Key** tab, enter your master `ADMIN_API_KEY`, and click **Authorize as Administrator**.
+   * *First-time bootstrap*: Signing in with the email configured in `BOOTSTRAP_ADMIN_EMAIL` automatically promotes that account to **Administrator**.
+   * *Rate limiting*: Repeated failed login attempts are temporarily locked out per IP.
+
+### Pending Approval Lockout Screen
+If your organization uses **Domain Allowlist** or **Open Registration** and your account has not yet been approved, Mission Control displays the **Access Pending Administrator Authorization** screen. No facility coordinates or active alerts are visible until an administrator approves your account. Use **Check Status (Refresh)** after approval or **Sign Out / Switch Account** to switch accounts.
+
+### Navigation, Theme & Footer Utilities
+* **Desktop Navigation Bar**: Switch between the five shipped views at the top of the screen:
+  1. **Map** — Live interactive hazard map, layer dock, ADS-B flights, tropical tracks, and Active Hazard Feed.
+  2. **Locations** — Hierarchical alert groups (up to 20 levels) and registered facility directory.
+  3. **Users** — Registration policy (Admin), pre-approved email invites (Admin), and user directory.
+  4. **History** — 7-day notification delivery and resolved alert history.
+  5. **Settings** — Unified 4-screen personal and system configuration plus simulated alert drills.
+* **Mobile Navigation (`<= 900px`)**: Open the slide-over navigation drawer from the header button to access all five views. In the **Map** view, use the top segmented switcher (**Map** / **Hazard Feed**) to toggle between the map canvas and alert feed.
+* **Theme Switcher**: Click the theme icon in the top-right header to switch between **System**, **Dark**, and **Light** appearance modes.
+* **Application Footer**: Displays the live version badge, server UTC time, a **Pipelines** link opening the [Interactive Pipeline Explorer](pipeline_explorer.html) at `/pipeline`, and a **Logs** button for viewing system activity and diagnostic logs.
+
+---
+
+## 2. Map View: Hazard Triage, SitRep Sharing, ADS-B Flights & Tropical Tracking
+
+The **Map** view combines the full-screen Leaflet command map with the **Active Hazard Feed** sidebar.
+
+### Active Hazard Feed & Daily Triage
+Located in the right-hand sidebar (or the **Hazard Feed** mobile tab):
+
+1. **Feed Health Diagnostics**: Click the feed status line directly under **Active Hazard Feed** (e.g., `Syncing feeds...` or active telemetry status) to open the feed diagnostics modal.
+2. **Scope Filter Pills**: Narrow active hazards by geographic/domain scope:
+   * **All Threats** — All active inland, marine, and tropical hazards.
+   * **Inland** — Land-based weather, seismic, wildfire, air quality, and public safety alerts.
+   * **Marine & Tropical** — Coastal, marine, tsunami, and tropical cyclone hazards.
+3. **Search Box**: Type in `Search alerts, areas, or facilities...` to filter active alerts in real time; click `×` to clear the query.
+4. **Severity Filter Chips**: Filter the feed by urgency tier: **All**, **Critical**, **Urgent**, **Standard**, or **Notice**.
+5. **Tracked Facility Dropdown**: Select **All Tracked Facilities** or choose a specific monitored facility to inspect only alerts impacting that site. When filters are active, the inline summary indicator displays how many alerts match.
+6. **Recent All-Clear Resolutions**: When recently active hazards end, a collapsible **Recent All-Clear Resolutions** section appears at the bottom of the sidebar. Click its header to expand or collapse cards showing the event name, resolution badge (**Cancelled Early by Issuing Agency** or **Scheduled Expiration**), affected location, and end time.
+
+### Sharing a Situation Report (Copy & Email SitRep)
+At the top right of the **Active Hazard Feed** header, use the split-action **SitRep** control:
+
+* **Copy SitRep**: Click the primary **Copy SitRep** button to copy a clean, formatted operational summary to your clipboard for Slack, Microsoft Teams, SMS, or leadership briefings.
+* **Email SitRep (Admin)**: Click the dropdown caret (`▾`) beside **Copy SitRep** and select **Email SitRep** to dispatch the Situation Report via the configured email gateway.
+  * *Role note*: **Email SitRep** requires the **Administrator** role. Standard users see an inline hint directing them to use **Copy SitRep**.
+
+### Interactive Command Map & Layer Dock
+* **Top Map Search Bar**: Search monitored facilities or street addresses (`Search facilities or addresses...`) to pan to a location and drop a temporary search pin (click `✕` to clear).
+* **Map Resilience Status Bar**: Remains hidden when all map tile and overlay layers are healthy; automatically surfaces degraded-layer notices when an upstream tile or overlay provider is unreachable.
+* **Collapsible Layer Dock**: On desktop, toggle the left-side layer dock from the header sidebar button or switch between the expanded panel and compact icon rail. On mobile, open the bottom-sheet layer launcher.
+* **Layer Dock Flyouts**:
+  * **Alert & Event Types (`flyout-alert-filters`)**: Filter displayed alert categories per provider (saved locally in your browser; click **↺ Reset** to restore your saved Settings defaults).
+  * **Doppler Radar Controls (`flyout-radar`)**: Toggle animated RainViewer Doppler radar (with automatic static IEM fallback), play/pause timeline scrubbing, and adjust radar opacity (`10%`–`100%`).
+  * **Facility Markers & Spotlight (`flyout-facilities`)**: Toggle facility pins, adjust marker dot size (`3px`–`20px`), and enable the **Asset Spotlight Mask** with configurable radius (`0.5`–`20 mi`) and opacity (`10%`–`100%`).
+  * **On-Demand Map-Only Layers**: Browse **Thermal Hotspots** (`flyout-thermalHotspots`, VIIRS 375m with 24h/48h/7d windows), **River Gauges** (`flyout-rivers`, USGS NWIS stream heights when zoomed in), **Coastal Tides** (`flyout-tides`, NOAA CO-OPS stations), **USGS Seismic Hazards** (`flyout-earthquakes`), and **Past Tornadoes** (`flyout-pastTornadoes`). Map-only layers are for visual situational awareness and do not trigger automated alert dispatches.
+
+### Tropical Track & Spaghetti Model Toggles (`flyout-tropical`)
+To monitor active tropical cyclones, forecast tracks, and ensemble models on the map:
+
+1. Open the map layer dock and select **Tropical Track Options** (`flyout-tropical`).
+2. Toggle the master **Tropical** switch in the flyout header to display active NHC storm tracks, forecast cones, and disturbances.
+3. Toggle **Spaghetti Models** to overlay **ATCF ensemble tracks (IEM)** alongside the official forecast track.
+4. Toggle **Past Track Positions** to display historical storm track positions, and drag the **History Window** slider (`1`–`9 Days`, or `10` for **ALL (Full History)**) to control how far back past positions are plotted.
+5. Click **Filter alert types** at the bottom of the flyout to jump straight to NHC alert-type filters in `flyout-alert-filters`.
+
+### Live ADS-B Flight Tracking & Wildcard Filtering
+Enable the **Flights** layer in the map layer dock to open the **Live ADS-B Flight Radar** panel at the top of the map:
+
+* **Display & Refresh Controls**:
+  * Toggle **Show All** to display every aircraft in the current viewport (uncheck **Show All** to reveal the search and chip filter controls).
+  * Toggle **Auto-Refresh Airspace (10s)** to stream position updates automatically every 10 seconds.
+* **Multi-Chip Wildcard Filtering**:
+  1. Choose a field from the dropdown:
+     * `Flight / Callsign` (`callsign`)
+     * `Tail / Reg` (`reg`)
+     * `ICAO Hex` (`hex`)
+     * `Squawk (e.g. 7700)` (`squawk`)
+     * `Type (e.g. B738, *73*)` (`type`)
+     * `Airline (e.g. AAL, DAL*)` (`airline`)
+     * `Any Field / Text` (`any`)
+  2. Enter a search pattern and click **+ Add** (or press `Enter`) to add a filter chip.
+  3. **Wildcard Syntax**:
+     * `*` matches zero or more characters (for example, `AA*` matches all American Airlines callsigns; `*738*` matches Boeing 737-800 variants).
+     * `?` matches any single character (for example, `N12?45` or `77?0`).
+     * Patterns without `*` or `?` perform a case-insensitive substring match.
+  4. **Combine Multiple Chips**: Click the match-mode button to switch between **Match: ANY (OR)** and **Match: ALL (AND)**, or click **Clear All** to remove active chips.
+* **Quick Filter, Sorting & Status Pills**:
+  * Use the inline **Filter any text** box (supports `*` wildcards; click **+ Add** to promote it into a chip).
+  * Sort the aircraft list by **Callsign**, **Alt (High-Low)**, **Alt (Low-High)**, **Speed**, or **Nearest Center**.
+  * Toggle quick status pills: **Emergency** (highlights emergency squawks such as `7500`, `7600`, and `7700`), **Military**, **Airborne**, and **Ground**.
+  * Click any aircraft marker or list row to inspect telemetry or click **Filter Only This** to isolate that aircraft's callsign as a filter chip.
+
+---
+
+## 3. Locations View: Groups & Facility Directory
+
+The **Locations** view manages your organizational hierarchy and monitored facility inventory.
+
+### Hierarchical Alert Groups
+* **Nested Tree (Up to 20 Levels)**: Organize facilities into nested regional or operational folders (for example, `Enterprise Root > East Region > Carolinas > Charleston District`). Automated cycle detection prevents circular parent-child links.
+* **Show Facilities in Groups**: Check this box to display individual facility items inline under their assigned group folders.
+* **Add Group**: Click **Add Group** to create a new folder and select its parent group.
+* **Edit Hierarchy (Batch Drag-and-Drop)**: Click **Edit Hierarchy** to enter drag-and-drop mode, drag folders to reorder or reparent them, and click **Save Changes** (or **Cancel** to discard).
+* **Safe Deletion**: Deleting a group requires reassigning its facilities to another group and automatically reparents child sub-groups; a user's root/last remaining group cannot be deleted.
+
+### Registered Facility Directory
+* **Add Facility**: Click **Add Facility** to open the facility modal (`Facility ID`, `Facility Name`, `Operational Group`, street address with auto-suggest geocoding, coordinates, and zone codes).
+* **Edit Grid & Bulk Delete**: Click **Edit Grid** to edit rows inline and reveal row selection checkboxes for **Delete Selected**. Click **Cancel** to exit without saving.
+* **Resolve & Enrich Codes**: Click **Resolve & Enrich Codes** to automatically look up missing NWS Alert Zones and County codes for registered facilities.
+* **CSV Import & Export**:
+  * Click **CSV Template** to download a properly formatted sample `.csv` file.
+  * Click **Import CSV** to bulk-upload facilities with real-time syntax and coordinate validation.
+  * Click **Export CSV** to download your current facility directory.
+
+---
+
+## 4. Users View: Access Policy, Invites & Directory
+
+The **Users** view controls workspace onboarding and account status.
+
+* **User Registration & Access Gate Policy (Admin Only)**:
+  * Managed here in **Users** (and linked from **Settings > Feed Endpoints**).
+  * Select a **Sign-In Policy**:
+    * **Invite-Only** *(Default — Recommended)*: Only pre-approved emails can sign in.
+    * **Domain Allowlist**: Restricts registration to comma-separated email domains (for example `noaa.gov, weather.gov`); matching users enter the pending approval queue.
+    * **Open Registration**: Any OAuth user can register into the pending approval queue.
+  * Click **Update Access Policy** to save.
+* **Pre-Approved Email Invites (Allowlist, Admin Only)**:
+  * Enter one or more email addresses separated by commas, semicolons, or new lines.
+  * Choose a pre-assigned role (**User (Standard)** or **Administrator**) and click **+ Add Pre-Approved Emails**. Invited users are approved automatically upon first Google sign-in.
+* **User Directory & Active Accounts**:
+  * Review active users, assigned roles, and account statuses.
+  * Administrators can approve pending accounts (**Approve User** / **Approve Admin**), change roles, or deactivate accounts to immediately revoke access.
+
+---
+
+## 5. History View: Notification Delivery History
+
+The **History** view displays a rolling **7-day** audit log of per-channel alert dispatches and resolved alerts.
+
+* **Filter Toolbar**:
+  * **Status**: `All`, `All Sent`, `Failed`, `Partial Failure`, `Suppressed`, or `Resolved`.
+  * **Channel**: `All`, `Push (FCM)`, `Email`, `Telegram`, `Signal`, or `WhatsApp`.
+  * **Location**: Filter by all locations or a specific monitored facility.
+  * **Type**: `All Records`, `Dispatches`, or `Resolved Alerts`.
+  * **Date Range**: `7 Days`, `48 Hours`, or `24 Hours`.
+* **Refresh & Pagination**: Click **↻ Refresh** to fetch the latest records and use **Previous** / **Next** at the bottom of the table to page through results.
+
+---
+
+## 6. Settings View: 4-Screen Configuration & Drills
+
+The **Settings** view uses a unified four-screen architecture where each screen saves independently to avoid overwrite conflicts. When you modify settings, a sticky save bar appears at the bottom with **Discard** and **Save Changes** controls.
+
+### Personal Settings (All Approved Users)
+
+#### 1. Alerts (`Settings > Alerts`)
+* **Posture Presets**: Quickly apply **High-Alert (24/7)**, **Balanced**, or **Critical Only** defaults across hazard categories.
+* **Urgency Levels & Tone Previews**: Assign hazard feeds and event types to **Critical**, **Urgent**, **Standard**, **Subtle**, or **Off**, and preview alert tones directly in the browser.
+* **12-Feed Hazard Cards & Thresholds**: Expand individual scheduled alerting feeds (NWS, USGS Earthquakes, NHC Tropical Cyclones, NIFC Wildfires, SPC Convective Outlooks, WPC Excessive Rainfall, AirNow AQI, Coastal Tides, Space Weather, IPAWS, Tsunami, GDELT) to tune feed-specific thresholds such as earthquake minimum magnitude/radius, wildfire proximity buffers, or convective risk levels.
+* **Quiet Hours & Snooze**: Configure a daily Quiet Hours schedule with per-level bypass toggles (default: `Critical` bypasses Quiet Hours) or enable a temporary Snooze window.
+* **All-Clear Controls**: Configure All-Clear resolution notices using either **Uniform** mode or **Per-Level** overrides.
+
+#### 2. Dispatch (`Settings > Dispatch`)
+* **Always-On Connected App**: View mobile/desktop devices linked by signing into the FarWarn Flutter app (Android, iOS, or Windows), inspect device readiness and last-seen timestamps, and click **Test** on a registered device to verify FCM push delivery.
+* **Monitored Places Display Rollup**: Control how multi-facility rollup summaries are displayed.
+* **Personal Outbound Channels**: Enable and configure personal destinations for **Email**, **Telegram**, **WhatsApp**, and **Signal** (when enabled globally by an administrator), select which urgency levels (`Critical`, `Urgent`, `Standard`, `Subtle`) route to each channel, and send per-channel verification tests.
+
+### System Settings (Administrators Only)
+
+#### 3. Feed Endpoints (`Settings > Feed Endpoints`)
+* Enable or disable scheduled alerting feeds globally and inspect live upstream polling status.
+* Expand a feed card to configure feed-specific settings:
+  * **NWS**: Set the NOAA Fair-Use Compliance Email (`nws.contactEmail`).
+  * **AirNow**: Save or clear the write-only EPA AirNow API key (saved secrets are redacted and never displayed again).
+  * **IPAWS**: Configure an optional custom HTTPS alert feed URL and toggle **Include OpenFEMA Disaster Declarations**.
+* Test individual feed endpoints on demand and follow the link to **Users** to manage registration policies.
+
+#### 4. Dispatchers & Simulated Alert Drills (`Settings > Dispatchers`)
+* **Global Outbound Gateways**: Configure and test system-wide providers for **Push (FCM v1)**, **Email** (**Amazon SES**, **SMTP**, **Resend**, **SendGrid**, or **Postmark**), **Telegram**, **WhatsApp**, and **Signal**.
+  * Click **Configure** on any gateway card to update endpoint details or write-only credentials (**Save Key** / **Clear**), then click **Send Test** to verify connectivity.
+  * Custom outbound URLs must use `https:` and cannot target private networks or HTTP redirects.
+* **Simulated Alert Drills (`Launch Drill`)**:
+  1. Scroll to the **Simulated Alert Drills** card at the bottom of **Settings > Dispatchers**.
+  2. Click **Launch Drill**.
+  3. Confirm the **Dispatch Emergency Drill** dialog (`This will send '⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness' across all enabled notification channels. Proceed?`) by clicking **Dispatch Drill**.
+  4. The Web Command Center sends a single `POST /api/admin/drill` request with the fixed `custom` scenario across all currently enabled notification channels and confirms delivery with a toast notification.
+  * *Note*: Custom drill titles, scenarios, or targeted API automation can be triggered programmatically via `POST /api/admin/drill` or the `trigger_emergency_drill` MCP tool—see the [AI Agent & MCP Guide](AI_AGENT_API_GUIDE.md).
