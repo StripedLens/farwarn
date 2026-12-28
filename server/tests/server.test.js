@@ -17138,6 +17138,117 @@ test("Feeds: fetchNhcTropical bounds active storm KMZ concurrency to 2 and overl
   }
 });
 
+function buildStoredKmz(filename, kmlContent) {
+  const nameBytes = new TextEncoder().encode(filename);
+  const dataBytes = new TextEncoder().encode(kmlContent);
+  const archive = new Uint8Array(30 + nameBytes.length + dataBytes.length);
+  const view = new DataView(archive.buffer);
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(4, 20, true);
+  view.setUint16(6, 0, true);
+  view.setUint16(8, 0, true);
+  view.setUint32(18, dataBytes.length, true);
+  view.setUint32(22, dataBytes.length, true);
+  view.setUint16(26, nameBytes.length, true);
+  view.setUint16(28, 0, true);
+  archive.set(nameBytes, 30);
+  archive.set(dataBytes, 30 + nameBytes.length);
+  return archive;
+}
+
+test("Feeds: fetchNhcTropical starts basin TWO KMZ fetches in parallel with CurrentStorms.json and skips RSS fallback on valid empty KMZ", async () => {
+  const origFetch = globalThis.fetch;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const emptyKmz = buildStoredKmz(
+    "gtwo.kml",
+    '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document></Document></kml>'
+  );
+
+  let currentStormsResolved = false;
+  let twoStartedBeforeCurrentStormsResolved = false;
+  const requestedUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    requestedUrls.push(u);
+    if (u.includes("CurrentStorms.json")) {
+      await sleep(30);
+      currentStormsResolved = true;
+      return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
+    }
+    if (u.includes("/xgtwo/")) {
+      if (!currentStormsResolved) {
+        twoStartedBeforeCurrentStormsResolved = true;
+      }
+      await sleep(30);
+      return new Response(emptyKmz, { status: 200 });
+    }
+    return new Response("unexpected", { status: 500 });
+  };
+
+  try {
+    const results = await fetchNhcTropical(
+      { nhc: { trackAtlantic: true, trackEasternPacific: true, trackCentralPacific: true } },
+      []
+    );
+
+    assert.equal(
+      twoStartedBeforeCurrentStormsResolved,
+      true,
+      "Basin /xgtwo/ KMZ fetches must start before CurrentStorms.json resolves"
+    );
+    assert.equal(
+      requestedUrls.filter((u) => u.includes("index-")).length,
+      0,
+      `Expected zero index-*.xml fallback requests on valid empty KMZ, got: ${requestedUrls.join(", ")}`
+    );
+    assert.equal(requestedUrls.length, 4, `Expected 4 total requests (1 storms + 3 KMZ), got ${requestedUrls.length}`);
+    assert.equal(results.length, 0);
+    assert.equal(results.status, "ok");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Feeds: fetchNhcTropical falls back to index-*.xml when HTTP 200 /xgtwo/ response contains non-ZIP bytes", async () => {
+  const origFetch = globalThis.fetch;
+  const rssFallbackUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) {
+      return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
+    }
+    if (u.includes("/xgtwo/")) {
+      return new Response("<html><body>Temporary NOAA error page</body></html>", { status: 200 });
+    }
+    if (u.includes("index-at.xml")) {
+      rssFallbackUrls.push(u);
+      return new Response(
+        `<rss><channel><item><title>Atlantic Tropical Weather Outlook</title><description>Disturbance AL94: Formation chance through 48 hours...medium...40 percent. Formation chance through 7 days...high...70 percent.</description></item></channel></rss>`,
+        { status: 200 }
+      );
+    }
+    return new Response("", { status: 404 });
+  };
+
+  try {
+    const results = await fetchNhcTropical(
+      { nhc: { trackAtlantic: true, trackEasternPacific: false, trackCentralPacific: false } },
+      []
+    );
+
+    assert.equal(rssFallbackUrls.length, 1, "Expected fallback to index-at.xml when KMZ bytes are not a valid ZIP");
+    assert.deepEqual(
+      results.map((r) => r.id),
+      ["nhc:two:at:al94"]
+    );
+    assert.equal(results.status, "ok");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("Feeds: fetchNifcWildfireFeatures + matchNifcWildfires split preserves Red Flag buffer expansion and wrapper compatibility", async () => {
   const origFetch = globalThis.fetch;
   // Facility at (34.0, -118.0); fire point ~10 miles north at (34.145, -118.0)

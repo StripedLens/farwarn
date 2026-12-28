@@ -561,114 +561,15 @@ function getNhcHeaders(config) {
 export async function fetchNhcTropical(config, facilities = []) {
   if (config?.feeds?.nhc?.enabled === false) return createFeedResult([], { status: "ok" });
   const NHC_HEADERS = getNhcHeaders(config);
+  const trackAtlantic = config?.nhc?.trackAtlantic !== false;
+  const trackEasternPacific = config?.nhc?.trackEasternPacific !== false;
+  const trackCentralPacific = config?.nhc?.trackCentralPacific !== false;
+
   const url = FEED_ENDPOINTS.nhc;
-  const res = await fetchWithTimeout(
+  const currentStormsPromise = fetchWithTimeout(
     url,
     { headers: { ...NHC_HEADERS, Accept: "application/json" } },
     FETCH_TIMEOUTS.nhc
-  );
-  if (!res.ok) {
-    throw new Error(`NHC Tropical API error HTTP ${res.status}`);
-  }
-
-  const data = await res.json();
-  const activeStorms = data.activeStorms || [];
-  let evaluatedStorms = [];
-
-  const trackAtlantic = config.nhc?.trackAtlantic !== false;
-  const trackEasternPacific = config.nhc?.trackEasternPacific !== false;
-  const trackCentralPacific = config.nhc?.trackCentralPacific !== false;
-  const stormConcurrency = Math.max(1, Number(config?.feeds?.nhc?.concurrency) || DEFAULT_NHC_STORM_CONCURRENCY);
-
-  const eligibleStorms = [];
-  for (const storm of activeStorms) {
-    const stormId = storm.id || "";
-    const upperId = stormId.toUpperCase();
-    const isAtlantic = upperId.startsWith("AL") || upperId.startsWith("AT");
-    const isEasternPacific = upperId.startsWith("EP");
-    const isCentralPacific = upperId.startsWith("CP");
-
-    if (isAtlantic && !trackAtlantic) continue;
-    if (isEasternPacific && !trackEasternPacific) continue;
-    if (isCentralPacific && !trackCentralPacific) continue;
-    if (!isAtlantic && !isEasternPacific && !isCentralPacific) continue;
-
-    const stormLat = Number(storm.latitudeNumeric ?? storm.latitude);
-    const stormLon = Number(storm.longitudeNumeric ?? storm.longitude);
-    if (Number.isNaN(stormLat) || Number.isNaN(stormLon)) continue;
-
-    const basin = isAtlantic ? "Atlantic" : upperId.startsWith("CP") ? "Central Pacific" : "Eastern Pacific";
-    eligibleStorms.push({ storm, stormId, stormLat, stormLon, basin });
-  }
-
-  const stormsPromise = runWithConcurrency(
-    eligibleStorms,
-    stormConcurrency,
-    async ({ storm, stormId, stormLat, stormLon, basin }) => {
-      const stormHeading = Number(storm.movementDir ?? storm.headingDeg ?? 0);
-      const intensityMph = Number(storm.intensity ?? 0);
-
-      // Evaluate distance against facilities
-      let minDistance = Infinity;
-      const threatenedFacilityIds = [];
-
-      for (const f of facilities) {
-        const coords = getFacilityCoords(f);
-        if (!coords) continue;
-        const dist = haversineDistance(stormLat, stormLon, coords.lat, coords.lon);
-        if (dist <= FEED_DEFAULTS.nhc.proximityRadiusMiles) {
-          threatenedFacilityIds.push(f.id);
-        }
-        if (dist < minDistance) {
-          minDistance = dist;
-        }
-      }
-
-      // Ingest rich NOAA KMZ GIS layers (5-day cone, forecast track, past track, wind radii) in parallel
-      const { coneGeometry, trackData, bestData, windData } = await fetchStormKmzAssets(storm, NHC_HEADERS);
-
-      const stormName = storm.name || "Tropical System";
-      const classification = storm.classification || "Tropical Cyclone";
-      const classificationLabel = formatNhcClassificationLabel(classification);
-      const event = stormName.toLowerCase().startsWith(classificationLabel.toLowerCase())
-        ? stormName
-        : `${classificationLabel} ${stormName}`;
-      const severity = deriveNhcSeverity(intensityMph, classification);
-      const pressureMb = storm.pressure || null;
-      const speedMph = storm.movementSpeed || 0;
-      const headline = `${event} (${basin}) — Max winds ${intensityMph} mph${pressureMb ? `, pressure ${pressureMb} mb` : ""}`;
-      const description = `${event} in the ${basin} basin at ${stormLat.toFixed(2)}, ${stormLon.toFixed(2)}. Max sustained winds ${intensityMph} mph${pressureMb ? `, central pressure ${pressureMb} mb` : ""}, moving at ${speedMph} mph (heading ${stormHeading}°)${Number.isFinite(minDistance) ? `, nearest monitored facility ${Math.round(minDistance)} mi away` : ""}.`;
-
-      return {
-        id: `nhc:${stormId}`,
-        source: "nhc",
-        feedPartition: "storms",
-        isDisturbance: false,
-        event,
-        severity,
-        headline,
-        description,
-        name: stormName,
-        classification,
-        basin,
-        intensityMph,
-        pressureMb,
-        headingDeg: stormHeading,
-        speedMph,
-        lat: stormLat,
-        lon: stormLon,
-        position: { lat: stormLat, lon: stormLon },
-        affectedFacilityIds: [...threatenedFacilityIds],
-        threatenedFacilityIds,
-        advisoryUrl: sanitizeHttpUrl(storm.publicAdvisory?.url || storm.publicAdvisoryUrl) || null,
-        coneGeometry,
-        trackLine: trackData?.trackLine || null,
-        waypoints: trackData?.waypoints || [],
-        pastTrackLine: bestData?.pastTrackLine || null,
-        pastPoints: bestData?.pastPoints || [],
-        windRadii: windData || []
-      };
-    }
   );
 
   // Ingest Tropical Weather Outlooks (TWO) for disturbances & potential cyclone formations concurrently
@@ -686,7 +587,6 @@ export async function fetchNhcTropical(config, facilities = []) {
 
     const twoResults = await Promise.allSettled(
       twoBasins.map(async (b) => {
-        let kmzSucceeded = false;
         let kmzError = null;
         // 1. Ingest official NOAA GTWO KMZ vector shapefile with 100% precision
         try {
@@ -698,11 +598,10 @@ export async function fetchNhcTropical(config, facilities = []) {
           if (kmzRes.ok) {
             const buf = await kmzRes.arrayBuffer();
             const kml = await extractKmlFromKmz(buf);
-            const dists = parseKmlDisturbances(kml, b.code, b.name);
-            kmzSucceeded = true;
-            if (dists.length > 0) {
-              return dists;
+            if (kml !== null) {
+              return parseKmlDisturbances(kml, b.code, b.name);
             }
+            kmzError = `NHC GTWO KMZ missing valid KML (${b.code})`;
           } else {
             kmzError = `NHC GTWO KMZ error HTTP ${kmzRes.status} (${b.code})`;
           }
@@ -710,7 +609,7 @@ export async function fetchNhcTropical(config, facilities = []) {
           kmzError = err?.message || `NHC GTWO KMZ fetch failed (${b.code})`;
         }
 
-        // 2. Fallback to RSS feed if KMZ is unavailable or had no disturbances
+        // 2. Fallback to RSS feed if KMZ is unavailable or invalid
         let res;
         try {
           res = await fetchWithTimeout(
@@ -719,11 +618,9 @@ export async function fetchNhcTropical(config, facilities = []) {
             FETCH_TIMEOUTS.nhcAsset
           );
         } catch (err) {
-          if (kmzSucceeded) return [];
           throw new Error(err?.message || kmzError || `NHC TWO RSS fetch failed (${b.code})`);
         }
         if (!res.ok) {
-          if (kmzSucceeded) return [];
           throw new Error(`NHC TWO RSS error HTTP ${res.status} (${b.code})`);
         }
         const text = await res.text();
@@ -851,6 +748,108 @@ export async function fetchNhcTropical(config, facilities = []) {
 
     return { outlooks, twoSucceededCount, twoFailedPartitions, twoErrors };
   })();
+
+  const res = await currentStormsPromise;
+  if (!res.ok) {
+    throw new Error(`NHC Tropical API error HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  const activeStorms = data.activeStorms || [];
+  let evaluatedStorms = [];
+
+  const stormConcurrency = Math.max(1, Number(config?.feeds?.nhc?.concurrency) || DEFAULT_NHC_STORM_CONCURRENCY);
+
+  const eligibleStorms = [];
+  for (const storm of activeStorms) {
+    const stormId = storm.id || "";
+    const upperId = stormId.toUpperCase();
+    const isAtlantic = upperId.startsWith("AL") || upperId.startsWith("AT");
+    const isEasternPacific = upperId.startsWith("EP");
+    const isCentralPacific = upperId.startsWith("CP");
+
+    if (isAtlantic && !trackAtlantic) continue;
+    if (isEasternPacific && !trackEasternPacific) continue;
+    if (isCentralPacific && !trackCentralPacific) continue;
+    if (!isAtlantic && !isEasternPacific && !isCentralPacific) continue;
+
+    const stormLat = Number(storm.latitudeNumeric ?? storm.latitude);
+    const stormLon = Number(storm.longitudeNumeric ?? storm.longitude);
+    if (Number.isNaN(stormLat) || Number.isNaN(stormLon)) continue;
+
+    const basin = isAtlantic ? "Atlantic" : upperId.startsWith("CP") ? "Central Pacific" : "Eastern Pacific";
+    eligibleStorms.push({ storm, stormId, stormLat, stormLon, basin });
+  }
+
+  const stormsPromise = runWithConcurrency(
+    eligibleStorms,
+    stormConcurrency,
+    async ({ storm, stormId, stormLat, stormLon, basin }) => {
+      const stormHeading = Number(storm.movementDir ?? storm.headingDeg ?? 0);
+      const intensityMph = Number(storm.intensity ?? 0);
+
+      // Evaluate distance against facilities
+      let minDistance = Infinity;
+      const threatenedFacilityIds = [];
+
+      for (const f of facilities) {
+        const coords = getFacilityCoords(f);
+        if (!coords) continue;
+        const dist = haversineDistance(stormLat, stormLon, coords.lat, coords.lon);
+        if (dist <= FEED_DEFAULTS.nhc.proximityRadiusMiles) {
+          threatenedFacilityIds.push(f.id);
+        }
+        if (dist < minDistance) {
+          minDistance = dist;
+        }
+      }
+
+      // Ingest rich NOAA KMZ GIS layers (5-day cone, forecast track, past track, wind radii) in parallel
+      const { coneGeometry, trackData, bestData, windData } = await fetchStormKmzAssets(storm, NHC_HEADERS);
+
+      const stormName = storm.name || "Tropical System";
+      const classification = storm.classification || "Tropical Cyclone";
+      const classificationLabel = formatNhcClassificationLabel(classification);
+      const event = stormName.toLowerCase().startsWith(classificationLabel.toLowerCase())
+        ? stormName
+        : `${classificationLabel} ${stormName}`;
+      const severity = deriveNhcSeverity(intensityMph, classification);
+      const pressureMb = storm.pressure || null;
+      const speedMph = storm.movementSpeed || 0;
+      const headline = `${event} (${basin}) — Max winds ${intensityMph} mph${pressureMb ? `, pressure ${pressureMb} mb` : ""}`;
+      const description = `${event} in the ${basin} basin at ${stormLat.toFixed(2)}, ${stormLon.toFixed(2)}. Max sustained winds ${intensityMph} mph${pressureMb ? `, central pressure ${pressureMb} mb` : ""}, moving at ${speedMph} mph (heading ${stormHeading}°)${Number.isFinite(minDistance) ? `, nearest monitored facility ${Math.round(minDistance)} mi away` : ""}.`;
+
+      return {
+        id: `nhc:${stormId}`,
+        source: "nhc",
+        feedPartition: "storms",
+        isDisturbance: false,
+        event,
+        severity,
+        headline,
+        description,
+        name: stormName,
+        classification,
+        basin,
+        intensityMph,
+        pressureMb,
+        headingDeg: stormHeading,
+        speedMph,
+        lat: stormLat,
+        lon: stormLon,
+        position: { lat: stormLat, lon: stormLon },
+        affectedFacilityIds: [...threatenedFacilityIds],
+        threatenedFacilityIds,
+        advisoryUrl: sanitizeHttpUrl(storm.publicAdvisory?.url || storm.publicAdvisoryUrl) || null,
+        coneGeometry,
+        trackLine: trackData?.trackLine || null,
+        waypoints: trackData?.waypoints || [],
+        pastTrackLine: bestData?.pastTrackLine || null,
+        pastPoints: bestData?.pastPoints || [],
+        windRadii: windData || []
+      };
+    }
+  );
 
   const [stormResults, twoOutcome] = await Promise.all([stormsPromise, twoPromise]);
   for (const r of stormResults) {
