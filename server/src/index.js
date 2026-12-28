@@ -468,6 +468,22 @@ export function corsHeaders(env = {}, req = null) {
   };
 }
 
+// A forced feed sweep sends alerts too, so it must never overlap the scheduled one: both would see a new alert as
+// unsent and send it twice. KV has no locks, but cron always fires on 5-minute marks, so stay clear of those instead.
+const SCHEDULED_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const FORCE_POLL_CLEAR_AFTER_MS = 60 * 1000;
+const FORCE_POLL_CLEAR_BEFORE_MS = 45 * 1000;
+let forcedSweepRunning = false;
+
+/** Seconds until a forced sweep is safe to start, or 0 when it can start now. */
+export function getForcePollWaitSeconds(nowMs = Date.now()) {
+  const intoSlot = nowMs % SCHEDULED_SWEEP_INTERVAL_MS;
+  if (intoSlot < FORCE_POLL_CLEAR_AFTER_MS) return Math.ceil((FORCE_POLL_CLEAR_AFTER_MS - intoSlot) / 1000);
+  const untilNext = SCHEDULED_SWEEP_INTERVAL_MS - intoSlot;
+  if (untilNext <= FORCE_POLL_CLEAR_BEFORE_MS) return Math.ceil((untilNext + FORCE_POLL_CLEAR_AFTER_MS) / 1000);
+  return 0;
+}
+
 const CHANNEL_TEST_RATE_LIMIT_MAX = 3;
 const CHANNEL_TEST_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
@@ -1406,7 +1422,7 @@ async function processUserDispatch({
   };
 }
 
-export default {
+const worker = {
   async fetch(req, rawEnv, ctx) {
     const env = rawEnv || {};
     let parsedUrl = null;
@@ -2989,6 +3005,59 @@ export default {
           const sysFeeds = await getSystemFeeds(storage, env);
           const probeRes = await probeFeedEndpoint(feedId, sysFeeds, env);
           return jsonResponse(probeRes.body, probeRes.httpStatus, env);
+        }
+
+        if (path === "/api/admin/feeds/poll" && req.method === "POST") {
+          if (currentUser.role !== "admin") {
+            return jsonResponse({ error: "forbidden", message: "Admin role required" }, 403, env);
+          }
+          const waitSeconds = forcedSweepRunning ? 30 : getForcePollWaitSeconds();
+          if (waitSeconds > 0) {
+            return jsonResponse(
+              {
+                success: false,
+                status: "error",
+                error: "sweep_in_progress",
+                message: `A feed check is running or about to start. Try again in ${waitSeconds}s.`,
+                retryAfter: waitSeconds
+              },
+              429,
+              env,
+              { "Retry-After": String(waitSeconds) }
+            );
+          }
+          const rateLimitUserKey = currentUser.uid || currentUser.email || "admin";
+          const rateLimit = await checkAndRecordChannelTestRateLimit(
+            storage,
+            rateLimitUserKey,
+            Date.now(),
+            KV_KEYS.FEED_POLL_RL_PREFIX,
+            CHANNEL_TEST_RATE_LIMIT_MAX
+          );
+          if (!rateLimit.allowed) {
+            return jsonResponse(
+              {
+                success: false,
+                status: "error",
+                error: "rate_limited",
+                message: `Too many force-poll requests. Please wait ${rateLimit.retryAfter}s before retrying.`,
+                retryAfter: rateLimit.retryAfter
+              },
+              429,
+              env,
+              { "Retry-After": String(rateLimit.retryAfter) }
+            );
+          }
+          forcedSweepRunning = true;
+          try {
+            await worker.scheduled({ forcePoll: true }, env, ctx);
+          } finally {
+            forcedSweepRunning = false;
+          }
+          const telemetry = await storage.get(KV_KEYS.HAZARD_TELEMETRY, "json");
+          const feedStatus = normalizeFeedStatus(telemetry?.feedStatus || null);
+          const polledAt = feedStatus?.lastRun || new Date().toISOString();
+          return jsonResponse({ success: true, feedStatus, polledAt }, 200, env);
         }
 
         // --- 4-SLICE SETTINGS: 4. ADMIN DISPATCHERS (/api/admin/dispatchers & /api/admin/dispatchers/:id/test) ---
@@ -6160,6 +6229,7 @@ export default {
       if (
         !currentTelemetry ||
         hasLegacyDispatchFields ||
+        event?.forcePoll ||
         alertsChanged ||
         stormsChanged ||
         feedStatusChanged ||
@@ -6426,3 +6496,5 @@ export default {
     }
   }
 };
+
+export default worker;

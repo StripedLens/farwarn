@@ -2116,6 +2116,35 @@ body.modal-open {
   justify-content: space-between;
 }
 
+.modal-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.feed-diag-force-poll-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.feed-diag-force-poll-btn.is-polling .ui-icon {
+  animation: feed-diag-spin 0.8s linear infinite;
+}
+
+@keyframes feed-diag-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-diag-force-poll-btn.is-polling .ui-icon {
+    animation: none;
+  }
+}
+
 .modal-esc-hint {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
@@ -2124,11 +2153,70 @@ body.modal-open {
 }
 
 .feed-telemetry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 12px;
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   letter-spacing: 0.02em;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.feed-diag-feedback {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  border: 1px solid var(--bg-border);
+  background: var(--bg-surface-elevated);
+  color: var(--text-main);
+}
+
+.feed-diag-feedback.is-error {
+  border-color: color-mix(in srgb, var(--accent-red-light) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-red-light) 10%, transparent);
+  color: var(--urgency-extreme-soft-fg);
+}
+
+.feed-diag-feedback.is-success {
+  border-color: color-mix(in srgb, var(--accent-green) 40%, transparent);
+  background: color-mix(in srgb, var(--accent-green) 10%, transparent);
+  color: var(--accent-green);
+}
+
+.feed-diag-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.feed-diag-status-pill.is-active {
+  color: var(--accent-green);
+  background: color-mix(in srgb, var(--accent-green) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-green) 32%, transparent);
+}
+
+.feed-diag-status-pill.is-stale {
+  color: var(--accent-red-light);
+  background: color-mix(in srgb, var(--accent-red-light) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-red-light) 34%, transparent);
+}
+
+.feed-diag-status-pill.is-degraded {
+  color: var(--accent-amber-light, var(--accent-yellow));
+  background: color-mix(in srgb, var(--accent-amber, var(--accent-yellow)) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-amber, var(--accent-yellow)) 34%, transparent);
 }
 
 .feed-telemetry-table {

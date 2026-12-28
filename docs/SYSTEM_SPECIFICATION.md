@@ -187,6 +187,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | `DEVICE_TEST_RL:<userKey>` | JSON Object | 900 Seconds | Per-caller rate-limit window timestamps for push device test endpoint (3 requests / 15 min). |
 | `CONTACT_TEST_RL:<userKey>` | JSON Object | 900 Seconds | Per-caller rate-limit window timestamps for personal contact test endpoints (6 requests / 15 min). |
 | `FEED_TEST_RL:<userKey>` | JSON Object | 900 Seconds | Per-caller rate-limit window timestamps for admin feed probe endpoints (20 requests / 15 min). |
+| `FEED_POLL_RL:<userKey>` | JSON Object | 900 Seconds | Per-caller rate-limit window timestamps for admin force-poll endpoint (3 requests / 15 min). |
 | `DISPATCHER_TEST_RL:<userKey>` | JSON Object | 900 Seconds | Per-caller rate-limit window timestamps for admin dispatcher test endpoints (15 requests / 15 min). |
 | `MOBILE_AUTH_CODE:<code>` | JSON Object | 60 Seconds | Single-use PKCE authorization code payload for mobile OAuth token exchange. |
 | `HAZARD_TELEMETRY` | JSON Object | None (Dynamic) | Consolidated client-facing telemetry state (`alerts`, `tropicalStorms`, `feedStatus`, `lastUpdated`) with delta-writing optimization. |

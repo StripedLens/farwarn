@@ -942,6 +942,56 @@ export async function s4TestAdminFeed(feedId) {
   }
 }
 
+export async function s4ForcePollAllFeeds() {
+  const key = "feed:poll_all";
+  if (s4.testingKeys.has(key)) return false;
+  const startedAt = Date.now();
+  s4.testingKeys.add(key);
+  render4ScreenSettings();
+  try {
+    const res = await apiRequest("/api/admin/feeds/poll", { method: "POST" });
+    if (res?.feedStatus) {
+      state.currentFeedStatus = res.feedStatus;
+      window.renderFeedStatusBar?.(state.currentFeedStatus);
+    }
+    const active = res?.feedStatus?.activeFeeds;
+    const total = res?.feedStatus?.totalFeeds;
+    const summaryMsg =
+      typeof active === "number" && typeof total === "number"
+        ? `All feeds polled (${active}/${total} operational).`
+        : "All feeds polled.";
+    s4.testResults[key] = {
+      success: true,
+      status: "ok",
+      latencyMs: Date.now() - startedAt,
+      checkedAt: res?.polledAt || new Date().toISOString(),
+      message: summaryMsg,
+      error: null
+    };
+    showToast(summaryMsg);
+    if (typeof window !== "undefined" && typeof window.loadActiveAlerts === "function") {
+      Promise.resolve(window.loadActiveAlerts()).catch(() => {});
+    }
+    return true;
+  } catch (err) {
+    const retryAfter = Number(err?.details?.retryAfter);
+    const isRateLimited = err?.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0;
+    const diag = normalizeTestDiagnostic(null, err, startedAt);
+    if (isRateLimited) {
+      diag.message =
+        err?.details?.error === "sweep_in_progress"
+          ? `A feed check is running or about to start. Try again in ${retryAfter}s.`
+          : `Rate limited — wait ${retryAfter}s before forcing another poll.`;
+    }
+    s4.testResults[key] = diag;
+    showToast(`Force poll failed: ${diag.message}`, "error");
+    return false;
+  } finally {
+    s4.testingKeys.delete(key);
+    render4ScreenSettings();
+  }
+}
+
 export function s4ToggleDispatcherConfig(id) {
   s4.expandedDispatcherId = s4.expandedDispatcherId === id ? null : id;
   render4ScreenSettings();
@@ -1230,6 +1280,7 @@ if (typeof window !== "undefined") {
   window.s4ToggleAdminFeedConfig = s4ToggleAdminFeedConfig;
   window.s4UpdateAdminFeedField = s4UpdateAdminFeedField;
   window.s4TestAdminFeed = s4TestAdminFeed;
+  window.s4ForcePollAllFeeds = s4ForcePollAllFeeds;
   window.s4ToggleDispatcherConfig = s4ToggleDispatcherConfig;
   window.s4UpdateDispatcherField = s4UpdateDispatcherField;
   window.s4TestDispatcher = s4TestDispatcher;

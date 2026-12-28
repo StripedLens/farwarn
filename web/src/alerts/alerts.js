@@ -534,10 +534,52 @@ export function renderFeedStatusBar(feedStatus) {
   lastFeedStatusSignature = sig;
 }
 
-export function showFeedDiagnosticsModal() {
-  const modal = document.getElementById("modal-feed-diagnostics");
+let feedDiagForcePollInFlight = false;
+let feedDiagFeedback = null;
+
+function isAdminOperator() {
+  const user = state.currentUser;
+  if (!user) return false;
+  const role = String(user.role || "").toLowerCase();
+  return role === "admin" || Boolean(user.isSysAdmin) || user.uid === "system_admin";
+}
+
+function syncFeedDiagnosticsAdminControls() {
+  if (typeof document === "undefined") return;
+  const isAdmin = isAdminOperator();
+  const settingsBtn = document.getElementById("btn-feed-diag-settings");
+  const pollBtn = document.getElementById("btn-feed-diag-force-poll");
+  const pollLabel = document.getElementById("btn-feed-diag-force-poll-label");
+
+  if (settingsBtn) {
+    if (settingsBtn.style) settingsBtn.style.display = isAdmin ? "" : "none";
+    settingsBtn.hidden = !isAdmin;
+  }
+  if (pollBtn) {
+    if (pollBtn.style) pollBtn.style.display = isAdmin ? "" : "none";
+    pollBtn.hidden = !isAdmin;
+    pollBtn.disabled = !isAdmin || feedDiagForcePollInFlight;
+    pollBtn.classList?.toggle?.("is-polling", feedDiagForcePollInFlight);
+    if (typeof pollBtn.setAttribute === "function") {
+      pollBtn.setAttribute("aria-busy", feedDiagForcePollInFlight ? "true" : "false");
+    }
+  }
+  if (pollLabel) {
+    pollLabel.textContent = feedDiagForcePollInFlight ? "Polling…" : "Force Poll Now";
+  }
+}
+
+function renderFeedDiagnosticsFeedbackHtml() {
+  if (!feedDiagFeedback?.message) return "";
+  const isError = feedDiagFeedback.type === "error";
+  const cls = isError ? "feed-diag-feedback is-error" : "feed-diag-feedback is-success";
+  const role = isError ? "alert" : "status";
+  return `<div id="feed-diag-feedback" class="${cls}" role="${role}" aria-live="polite">${escapeHtml(feedDiagFeedback.message)}</div>`;
+}
+
+function renderFeedDiagnosticsContent() {
   const content = document.getElementById("feed-diagnostics-content");
-  if (!modal || !content) return;
+  if (!content) return;
 
   const FEED_LABELS = {
     nws: "NOAA National Weather Service (Active Hazards)",
@@ -553,9 +595,10 @@ export function showFeedDiagnosticsModal() {
     gdelt: "GDELT Project (Localized Incident Intelligence)"
   };
 
+  const feedbackHtml = renderFeedDiagnosticsFeedbackHtml();
+
   if (!state.currentFeedStatus?.feeds) {
-    content.innerHTML = `<p style="color: var(--text-dim);">No feed telemetry available yet. Feeds update every 5 minutes.</p>`;
-    openModal(modal);
+    content.innerHTML = `${feedbackHtml}<p style="color: var(--text-dim);">No feed telemetry available yet. Feeds update every 5 minutes.</p>`;
     return;
   }
 
@@ -564,9 +607,63 @@ export function showFeedDiagnosticsModal() {
     ? new Date(state.currentFeedStatus.lastRun).toLocaleString()
     : "Recently";
 
-  let tableHtml = `
+  const entries = Object.entries(FEED_LABELS);
+  let activeCount = 0;
+  let staleCount = 0;
+  let degradedCount = 0;
+
+  let rowsHtml = "";
+  for (const [key, label] of entries) {
+    const info = feeds[key];
+    const isOk = info?.ok === true;
+    const count = info?.count ?? 0;
+    const isStale = !isOk && Boolean(info?.isStale || info?.status === "stale");
+    if (isOk) {
+      activeCount++;
+    } else if (isStale) {
+      staleCount++;
+    } else {
+      degradedCount++;
+    }
+
+    const unreachableMins = typeof info?.unreachableMins === "number" ? info.unreachableMins : null;
+    const durationTag = unreachableMins !== null ? ` (${unreachableMins}m)` : "";
+    const statusPill = isOk
+      ? `<span class="feed-diag-status-pill is-active">Active</span>`
+      : isStale
+        ? `<span class="feed-diag-status-pill is-stale">Stale${durationTag}</span>`
+        : `<span class="feed-diag-status-pill is-degraded">Degraded${durationTag}</span>`;
+    let notes = "Operational";
+    if (!isOk) {
+      const errText = info?.error ? escapeHtml(info.error) : "Unreachable";
+      notes = unreachableMins !== null ? `Unreachable ${unreachableMins}m — ${errText}` : errText;
+    }
+    const notesStyle = !isOk
+      ? isStale
+        ? "font-size: var(--font-size-xs); color: var(--urgency-extreme-soft-fg);"
+        : "font-size: var(--font-size-xs); color: var(--accent-amber-light, var(--accent-yellow));"
+      : "font-size: var(--font-size-xs); color: var(--text-dim);";
+
+    rowsHtml += `
+      <tr>
+        <td><strong>${escapeHtml(label)}</strong></td>
+        <td>${statusPill}</td>
+        <td class="col-num">${count}</td>
+        <td style="${notesStyle}">${notes}</td>
+      </tr>
+    `;
+  }
+
+  const issues = [];
+  if (staleCount > 0) issues.push(`${staleCount} stale`);
+  if (degradedCount > 0) issues.push(`${degradedCount} degraded`);
+  const summaryText = `${activeCount}/${entries.length} feeds operational${issues.length > 0 ? ` • ${issues.join(", ")}` : ""}`;
+
+  content.innerHTML = `
+    ${feedbackHtml}
     <div class="feed-telemetry-meta">
-      Last Scheduled Sweep: <strong>${escapeHtml(lastRunStr)}</strong>
+      <span>Last Scheduled Sweep: <strong>${escapeHtml(lastRunStr)}</strong></span>
+      <span>${escapeHtml(summaryText)}</span>
     </div>
     <table class="feed-telemetry-table">
       <caption class="sr-only">Operational Hazard Feed Telemetry</caption>
@@ -579,46 +676,79 @@ export function showFeedDiagnosticsModal() {
         </tr>
       </thead>
       <tbody>
-  `;
-
-  for (const [key, label] of Object.entries(FEED_LABELS)) {
-    const info = feeds[key];
-    const isOk = info?.ok === true;
-    const count = info?.count ?? 0;
-    const isStale = Boolean(info?.isStale || info?.status === "stale");
-    const unreachableMins = typeof info?.unreachableMins === "number" ? info.unreachableMins : null;
-    const durationTag = unreachableMins !== null ? ` (${unreachableMins}m)` : "";
-    const statusPill = isOk
-      ? `<span style="color: var(--accent-green); font-weight: 700;">● Active</span>`
-      : isStale
-        ? `<span style="color: var(--accent-red-light); font-weight: 700;">● Stale${durationTag}</span>`
-        : `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: 700;">● Degraded${durationTag}</span>`;
-    let notes = "Operational";
-    if (!isOk) {
-      const errText = info?.error ? escapeHtml(info.error) : "Unreachable";
-      notes = unreachableMins !== null ? `Unreachable ${unreachableMins}m — ${errText}` : errText;
-    }
-    const notesStyle = !isOk
-      ? "font-size: var(--font-size-xs); color: var(--urgency-extreme-soft-fg);"
-      : "font-size: var(--font-size-xs); color: var(--text-dim);";
-
-    tableHtml += `
-      <tr>
-        <td><strong>${escapeHtml(label)}</strong></td>
-        <td>${statusPill}</td>
-        <td class="col-num">${count}</td>
-        <td style="${notesStyle}">${notes}</td>
-      </tr>
-    `;
-  }
-
-  tableHtml += `
+        ${rowsHtml}
       </tbody>
     </table>
   `;
+}
 
-  content.innerHTML = tableHtml;
+export function showFeedDiagnosticsModal() {
+  const modal = document.getElementById("modal-feed-diagnostics");
+  const content = document.getElementById("feed-diagnostics-content");
+  if (!modal || !content) return;
+
+  if (!feedDiagForcePollInFlight) {
+    feedDiagFeedback = null;
+  }
+  syncFeedDiagnosticsAdminControls();
+  renderFeedDiagnosticsContent();
   openModal(modal);
+}
+
+export async function forcePollFeedsFromDiagnostics() {
+  if (!isAdminOperator() || feedDiagForcePollInFlight) return false;
+  feedDiagForcePollInFlight = true;
+  feedDiagFeedback = null;
+  syncFeedDiagnosticsAdminControls();
+  renderFeedDiagnosticsContent();
+
+  try {
+    const res = await apiRequest("/api/admin/feeds/poll", { method: "POST" });
+    if (res?.feedStatus) {
+      state.currentFeedStatus = res.feedStatus;
+      renderFeedStatusBar(state.currentFeedStatus);
+    }
+    resetAlertsEtag();
+    try {
+      await loadActiveAlerts();
+    } catch {
+      // Keep refreshed feed status even if alerts list refresh fails
+    }
+    const active = state.currentFeedStatus?.activeFeeds;
+    const total = state.currentFeedStatus?.totalFeeds;
+    const summary =
+      typeof active === "number" && typeof total === "number"
+        ? `Force poll complete — ${active}/${total} feeds operational.`
+        : "Force poll complete — feed telemetry refreshed.";
+    feedDiagFeedback = { type: "success", message: summary };
+    showToast(summary);
+    return true;
+  } catch (err) {
+    const retryAfter = Number(err?.details?.retryAfter);
+    const msg =
+      err?.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0
+        ? err?.details?.error === "sweep_in_progress"
+          ? `A feed check is running or about to start. Try again in ${retryAfter}s.`
+          : `Rate limited — please wait ${retryAfter}s before forcing another feed poll.`
+        : formatApiError(err, "Failed to force-poll feeds.");
+    feedDiagFeedback = { type: "error", message: msg };
+    showToast(msg, "error");
+    return false;
+  } finally {
+    feedDiagForcePollInFlight = false;
+    syncFeedDiagnosticsAdminControls();
+    renderFeedDiagnosticsContent();
+  }
+}
+
+export function openFeedSettingsFromDiagnostics() {
+  if (!isAdminOperator()) return false;
+  closeFeedDiagnosticsModal();
+  if (typeof window !== "undefined" && typeof window.activateTab === "function") {
+    window.activateTab("view-settings", true, { settingsTab: "feeds" });
+    return true;
+  }
+  return false;
 }
 
 export function closeFeedDiagnosticsModal() {

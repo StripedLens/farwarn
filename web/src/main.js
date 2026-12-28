@@ -121,8 +121,11 @@ import {
 // Alerts
 import {
   loadActiveAlerts,
+  renderFeedStatusBar,
   showFeedDiagnosticsModal,
   closeFeedDiagnosticsModal,
+  forcePollFeedsFromDiagnostics,
+  openFeedSettingsFromDiagnostics,
   filterAlertScope,
   setAlertSearchQuery,
   clearAlertSearch,
@@ -267,8 +270,11 @@ window.scheduleOnDemandMapLayersRefresh = scheduleOnDemandMapLayersRefresh;
 
 // Alerts & SitRep
 window.loadActiveAlerts = loadActiveAlerts;
+window.renderFeedStatusBar = renderFeedStatusBar;
 window.showFeedDiagnosticsModal = showFeedDiagnosticsModal;
 window.closeFeedDiagnosticsModal = closeFeedDiagnosticsModal;
+window.forcePollFeedsFromDiagnostics = forcePollFeedsFromDiagnostics;
+window.openFeedSettingsFromDiagnostics = openFeedSettingsFromDiagnostics;
 window.filterAlertScope = filterAlertScope;
 window.setAlertSearchQuery = setAlertSearchQuery;
 window.clearAlertSearch = clearAlertSearch;

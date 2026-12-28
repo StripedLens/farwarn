@@ -18,7 +18,7 @@ The Web Command Center is authored as **43 native ES modules** under [`src/`](sr
    - `minifyHtml()` & `esbuild.transform` — minifies [`web/index.html`](index.html) (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` verbatim) and [`web/style.css`](style.css), syncs [`docs/pipeline_explorer.html`](../docs/pipeline_explorer.html) → [`web/pipeline_explorer.html`](pipeline_explorer.html), and inlines all assets, the 13 `web/assets/` chunks via `UI_JS_CHUNKS`, and 4 SHA-256 `*_ETAG` constants into [`server/src/ui.js`](../server/src/ui.js) (9 exports) plus `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js).
 3. **Run tests & audits:**
    ```bash
-   npm test          # Runs scripts/run-tests.mjs across 14 server/tests/ and all 31 Node-native web/tests/ suites (45 Node.js suites total)
+   npm test          # Runs scripts/run-tests.mjs across 14 server/tests/ and all 32 Node-native web/tests/ suites (46 Node.js suites total)
    npm run verify    # Biome lint/format, non-mutating sync-ui.mjs --check, handler/DOM-ID/CSS/outbound-fetch/workflow-timeout/API-doc/env-doc/client-version/hygiene/ruleset audits, and scripts/run-tests.mjs
    ```
 
