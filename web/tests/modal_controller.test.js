@@ -577,7 +577,7 @@ test("CSP hardening: web/index.html and docs/pipeline_explorer.html have zero in
   globalThis.window = {
     ...(prevWin || {}),
     switchLoginTab: (arg) => calls.push(["switchLoginTab", arg]),
-    toggleShowGroupFacilities: (checked) => calls.push(["toggleShowGroupFacilities", checked]),
+    toggleTropicalPast: (checked) => calls.push(["toggleTropicalPast", checked]),
     handleMapTopSearchInput: (val) => calls.push(["handleMapTopSearchInput", val]),
     handleMapTopSearchFocus: () => calls.push(["handleMapTopSearchFocus"]),
     submitAdminKey: (evt) => calls.push(["submitAdminKey", evt.type])
@@ -601,7 +601,7 @@ test("CSP hardening: web/index.html and docs/pipeline_explorer.html have zero in
     });
 
     listeners.get("click:false")({ target: makeEl({ clickAction: "switchLoginTab", actionArg: "admin" }) });
-    listeners.get("change:false")({ target: makeEl({ changeAction: "toggleShowGroupFacilities" }, { checked: true }) });
+    listeners.get("change:false")({ target: makeEl({ changeAction: "toggleTropicalPast" }, { checked: true }) });
     listeners.get("input:false")({ target: makeEl({ inputAction: "handleMapTopSearchInput" }, { value: "Columbia" }) });
     listeners.get("focus:true")({
       target: makeEl({ focusAction: "handleMapTopSearchFocus" }, { id: "map-top-search-input" })
@@ -610,7 +610,7 @@ test("CSP hardening: web/index.html and docs/pipeline_explorer.html have zero in
 
     assert.deepEqual(calls, [
       ["switchLoginTab", "admin"],
-      ["toggleShowGroupFacilities", true],
+      ["toggleTropicalPast", true],
       ["handleMapTopSearchInput", "Columbia"],
       ["handleMapTopSearchFocus"],
       ["submitAdminKey", "submit"]

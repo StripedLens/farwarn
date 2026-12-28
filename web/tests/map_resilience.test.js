@@ -415,9 +415,11 @@ const {
   toggleRadarAnimation,
   toggleRadarLayer,
   onRadarTimeSlider,
+  advanceRadarPlayback,
   stopRadarTimers
 } = await import("../src/radar/radar.js");
-const { initMap, toggleMapLayer, selectBasemap, getMapSettingsStorageKey } = await import("../src/map/map.js");
+const { applyAccountMapSettings, initMap, isLayerActive, toggleMapLayer, selectBasemap, getMapSettingsStorageKey } =
+  await import("../src/map/map.js");
 const { getActiveControllerCount } = await import("../src/core/polling.js");
 const { loadPastTornadoes } = await import("../src/map/polygons.js");
 const { loadFacilitiesOnMap } = await import("../src/map/facilities.js");
@@ -906,6 +908,101 @@ test("attachRadarTileResilience detaches tile listeners from the previous layer 
 });
 
 // ---------------------------------------------------------------------------
+// 8b. Radar holds the current image until the next one has loaded
+// ---------------------------------------------------------------------------
+test("radar keeps the visible image until the next one loads, skips stuck frames, and honours the newest scrub", async () => {
+  resetTestEnv();
+  installMockLeaflet();
+  state.mapInstance = createMockLeafletMap();
+  const slider = registerElement("input", "radar-time-slider");
+  const stamp = registerElement("span", "radar-timestamp");
+
+  // Layers stay "loading" until finish() is called, like real tiles on a slow connection
+  const layers = new Map();
+  const makeLayer = globalThis.L.tileLayer;
+  globalThis.L.tileLayer = (url, opts) => {
+    const layer = makeLayer(url, opts);
+    let loading = true;
+    const loadHandlers = new Set();
+    const { on, off } = layer;
+    layer.isLoading = () => loading;
+    layer.on = (evt, fn) => void (evt === "load" ? loadHandlers.add(fn) : on.call(layer, evt, fn));
+    layer.off = (evt, fn) => void (evt === "load" ? loadHandlers.delete(fn) : off.call(layer, evt, fn));
+    layer.finish = () => {
+      loading = false;
+      for (const fn of [...loadHandlers]) fn();
+    };
+    layers.set(url.match(/frame-\w/)[0], layer);
+    return layer;
+  };
+
+  const origFetch = globalThis.fetch;
+  const origNow = Date.now;
+  let clock = origNow();
+  Date.now = () => clock;
+  let ids = ["a", "b", "c", "d"];
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      host: "https://tilecache.rainviewer.com",
+      radar: { past: ids.map((id) => ({ time: 1700000000 + id.charCodeAt(0) * 600, path: `/v2/radar/frame-${id}` })) }
+    })
+  });
+
+  try {
+    await initAnimatedRadar();
+    const d = layers.get("frame-d");
+    assert.equal(state.radarLayer, d, "the first image has nothing to wait behind");
+    d.finish();
+    const liveLabel = stamp.innerText;
+
+    // Fast scrubbing: only the last choice is ever shown
+    onRadarTimeSlider("0");
+    onRadarTimeSlider("1");
+    assert.equal(state.radarLayer, d);
+    assert.equal(d._opacity, state.radarOpacity, "old image stays fully visible while the next loads");
+    assert.equal(layers.get("frame-b")._opacity, 0);
+    assert.equal(stamp.innerText, liveLabel, "the time label belongs to the visible image");
+    layers.get("frame-a").finish();
+    assert.equal(state.radarLayer, d, "an abandoned scrub position must not appear");
+    layers.get("frame-b").finish();
+    assert.equal(state.radarLayer, layers.get("frame-b"));
+    assert.equal(d._opacity, 0);
+    assert.notEqual(stamp.innerText, liveLabel);
+
+    // Playback waits for a loading frame and preloads only one ahead
+    state.radarIsPlaying = true;
+    advanceRadarPlayback(); // -> c, still loading
+    assert.equal(state.radarLayer, layers.get("frame-b"));
+    clock += 700;
+    advanceRadarPlayback();
+    assert.equal(state.radarFrameIndex, 2, "playback must not move on while a frame is loading");
+    clock += 8000;
+    advanceRadarPlayback(); // c is stuck -> d is already loaded
+    assert.equal(state.radarLayer, d);
+    assert.equal(slider.value, "3");
+    state.radarIsPlaying = false;
+
+    // Refresh: the visible image leaves the feed but stays on the map until its replacement is ready
+    ids = ["e", "f"];
+    await initAnimatedRadar();
+    const f = layers.get("frame-f");
+    assert.equal(state.radarLayer, d);
+    assert.equal(state.layerGroups.radar.hasLayer(d), true);
+    assert.equal(d._opacity, state.radarOpacity);
+    f.finish();
+    assert.equal(state.radarLayer, f);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(state.layerGroups.radar.hasLayer(d), false, "the replaced image is removed after the crossfade");
+  } finally {
+    Date.now = origNow;
+    globalThis.fetch = origFetch;
+    resetTestEnv();
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 9. Deferred radar startup when saved off & lazy load on toggle-on
 // ---------------------------------------------------------------------------
 test("initMap skips initAnimatedRadar when saved settings disable radar, and lazily initializes once on toggle-on", async () => {
@@ -970,6 +1067,78 @@ test("initMap skips initAnimatedRadar when saved settings disable radar, and laz
     assert.ok(state.radarLayer);
   } finally {
     globalThis.fetch = origFetch;
+    resetTestEnv();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 9b. Saved layers belong to the account and are applied after sign-in
+// ---------------------------------------------------------------------------
+test("saved map layers are applied after sign-in, buoys go off once, and all-off is respected", () => {
+  const origUser = state.currentUser;
+  const origFetch = globalThis.fetch;
+  let buoyLoads = 0;
+  globalThis.fetch = async () => {
+    throw new Error("offline");
+  };
+  const save = (key, version, activeLayers) =>
+    localStorage.setItem(key, JSON.stringify({ version, activeLayers: { radar: false, ...activeLayers } }));
+  const stored = () => JSON.parse(localStorage.getItem(getMapSettingsStorageKey()));
+  const startPage = () => {
+    const saved = [...localStorage._map];
+    resetTestEnv();
+    for (const [key, value] of saved) localStorage.setItem(key, value);
+    installMockLeaflet();
+    globalThis.window.loadAndRenderMapBuoys = () => void buoyLoads++;
+    state.currentUser = null;
+    initMap(); // The map starts before the account is known
+  };
+
+  try {
+    state.currentUser = null;
+    save(getMapSettingsStorageKey(), 1, { facilities: true, buoys: true, rivers: true });
+    save("mission_control_map_settings_u1", 1, { facilities: true, buoys: true, earthquakes: false, rivers: true });
+
+    startPage();
+    assert.equal(buoyLoads, 0, "on-demand layers must not load before sign-in");
+    assert.equal(isLayerActive("rivers"), false);
+
+    // Version 1 -> 2: only buoys change
+    state.currentUser = { uid: "u1" };
+    applyAccountMapSettings();
+    assert.equal(isLayerActive("buoys"), false);
+    assert.equal(isLayerActive("earthquakes"), false);
+    assert.equal(isLayerActive("rivers"), true);
+
+    // Turning buoys back on is remembered across a reload and sign-in
+    toggleMapLayer("buoys", true);
+    assert.equal(stored().version, 2);
+    startPage();
+    toggleMapLayer("facilities", false);
+    state.currentUser = { uid: "u1" };
+    toggleMapLayer("wpc", false); // Anything toggled before the account's layers are applied must not overwrite them
+    assert.equal(stored().activeLayers.buoys, true);
+    applyAccountMapSettings();
+    assert.equal(isLayerActive("buoys"), true);
+    assert.equal(isLayerActive("facilities"), true);
+
+    // A repeated sign-in check leaves the current map alone
+    toggleMapLayer("buoys", false);
+    buoyLoads = 0;
+    applyAccountMapSettings();
+    assert.equal(isLayerActive("buoys"), false);
+
+    // Everything off on purpose stays off
+    for (const key of Object.keys(stored().activeLayers)) toggleMapLayer(key, false);
+    startPage();
+    state.currentUser = { uid: "u1" };
+    applyAccountMapSettings();
+    for (const key of Object.keys(stored().activeLayers)) assert.equal(isLayerActive(key), false, key);
+  } finally {
+    state.currentUser = origUser;
+    globalThis.fetch = origFetch;
+    delete globalThis.window.loadAndRenderMapBuoys;
+    localStorage._map.clear();
     resetTestEnv();
   }
 });
