@@ -3,6 +3,7 @@
 // Map-only layers (rivers, ndbc, tides, iem, flights, thermalHotspots) are excluded by design.
 
 import { escapeHtml } from "../core/utils.js";
+import { getFieldErrorAttrs, renderFieldErrorHtml } from "../core/formValidation.js";
 import { feedIconName, hazardIcon } from "../core/hazard_icons.js";
 import { feedHelpDetails, renderHelpTrigger, renderSubPages } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
@@ -22,6 +23,7 @@ export function renderFeedsScreen({
   testResults = {},
   testingKeys = new Set(),
   pendingMutations = new Set(),
+  fieldErrors = {},
   subPage = null
 }) {
   const feedsState = systemFeeds?.feeds || {};
@@ -89,10 +91,11 @@ export function renderFeedsScreen({
               ${renderSecretBadge(systemFeeds?.airnow?.apiKey)}
             </div>
             <div class="s4-secret-controls">
-              <input type="password" id="s4-secret-airnow" aria-label="AirNow API Key" class="s4-input-mono" placeholder="${airnowConfigured ? "Paste new API key to replace…" : "Enter AirNow API Key (write-only)…"}" autocomplete="new-password">
+              <input type="password" id="s4-secret-airnow" aria-label="AirNow API Key" class="s4-input-mono ${fieldErrors["s4-secret-airnow"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-airnow", fieldErrors["s4-secret-airnow"])} placeholder="${airnowConfigured ? "Paste new API key to replace…" : "Enter AirNow API Key (write-only)…"}" autocomplete="new-password">
               <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow" ${isAirNowBusy ? "disabled" : ""}>${isSavingAirNow ? "Saving…" : airnowConfigured ? "Replace" : "Save Key"}</button>
               ${airnowConfigured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" ${isAirNowBusy ? "disabled" : ""}>${isClearingAirNow ? "Clearing…" : "Clear"}</button>` : ""}
             </div>
+            ${renderFieldErrorHtml("s4-secret-airnow", fieldErrors["s4-secret-airnow"])}
           </div>
         `
             : ""
@@ -120,9 +123,10 @@ export function renderFeedsScreen({
       !isExpanded && needsAirNowKey
         ? `
         <div class="s4-inline-secret-prompt">
-          <input type="password" id="s4-secret-airnow-inline" aria-label="AirNow API Key" class="s4-input-mono" placeholder="Enter AirNow API Key (write-only)…" autocomplete="new-password">
+          <input type="password" id="s4-secret-airnow-inline" aria-label="AirNow API Key" class="s4-input-mono ${fieldErrors["s4-secret-airnow-inline"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-airnow-inline", fieldErrors["s4-secret-airnow-inline"])} placeholder="Enter AirNow API Key (write-only)…" autocomplete="new-password">
           <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow-inline" ${isAirNowBusy ? "disabled" : ""}>${isSavingAirNow ? "Saving…" : "Save Key"}</button>
         </div>
+        ${renderFieldErrorHtml("s4-secret-airnow-inline", fieldErrors["s4-secret-airnow-inline"])}
       `
         : "";
 

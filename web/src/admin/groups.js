@@ -17,6 +17,7 @@ import { renderIconButton } from "../core/a11yControls.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
 import { closeMenu, closeModal, openMenu, openModal } from "../core/modal.js";
+import { clearFieldError, clearFormErrors, setFieldError } from "../core/formValidation.js";
 
 export let isGroupEditMode = false;
 export let isGroupDirty = false;
@@ -1422,10 +1423,17 @@ export function openAddGroupModal(parentId = null, parentName = null) {
   if (nameInput) {
     nameInput.value = "";
   }
-  openModal(modal, { initialFocus: nameInput });
+  clearFormErrors(document.getElementById("form-add-group"));
+  openModal(modal, {
+    initialFocus: nameInput,
+    onClose: () => {
+      clearFormErrors(document.getElementById("form-add-group"));
+    }
+  });
 }
 
 export function closeAddGroupModal() {
+  clearFormErrors(document.getElementById("form-add-group"));
   closeModal("modal-add-group");
 }
 
@@ -1702,7 +1710,15 @@ export async function submitAddGroupModal(e) {
   const parentIdInput = document.getElementById("add-group-parent-id");
   const name = (nameInput?.value || "").trim();
   const parentId = parentIdInput?.value || null;
-  if (!name) return;
+  if (!name) {
+    setFieldError(
+      nameInput,
+      "Enter a group name (for example, Upstate Region or Coastal Ops). Names cannot be blank or spaces only.",
+      { focus: true }
+    );
+    return;
+  }
+  clearFieldError(nameInput);
 
   const id = `grp_${Math.random().toString(36).substring(2, 8)}`;
   try {
@@ -1714,7 +1730,9 @@ export async function submitAddGroupModal(e) {
     showToast(`Group "${name}" created successfully`, "success");
     await loadAdminGroups();
   } catch (err) {
-    showToast(`Failed to create group: ${formatApiError(err)}`, "error");
+    const errMsg = `Failed to create group: ${formatApiError(err)}`;
+    setFieldError(nameInput, errMsg, { focus: true });
+    showToast(errMsg, "error");
   }
 }
 
