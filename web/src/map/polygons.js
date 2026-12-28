@@ -337,7 +337,7 @@ export function alertOverlapsFacilityRadius(alert, radiusMiles, prefilteredFacil
 }
 
 function isPointGeometryHit(normalizedLatLng, geometry, radiusPx = 18) {
-  if (!geometry || geometry.type !== "Point" || !Array.isArray(geometry.coordinates) || !state.mapInstance) {
+  if (geometry?.type !== "Point" || !Array.isArray(geometry.coordinates) || !state.mapInstance) {
     return false;
   }
   const ptLon = Number(geometry.coordinates[0]);
@@ -1050,7 +1050,7 @@ export function toggleFacilityDrawer(id) {
 export function handleMapPointClick(latlng, directAlert = null, clickEvent = null) {
   if (!state.mapInstance || typeof L === "undefined" || !latlng) return;
   const matches = findIntersectingMapItems(latlng, clickEvent);
-  if (directAlert && directAlert.id && !isAlertDisabledOnMap(directAlert)) {
+  if (directAlert?.id && !isAlertDisabledOnMap(directAlert)) {
     const alreadyIn = matches.alerts.some((a) => String(a.id) === String(directAlert.id));
     if (!alreadyIn) {
       matches.alerts.unshift(directAlert);
@@ -1187,7 +1187,7 @@ export function renderHazardPolygons(alerts) {
       : undefined;
 
   for (const alert of alerts || []) {
-    if (!alert || !alert.geometry) continue;
+    if (!alert?.geometry) continue;
     if (alert.expires && new Date(alert.expires).getTime() <= now) continue;
     if (isAlertDisabledOnMap(alert)) continue;
 
@@ -1529,7 +1529,7 @@ async function resolveAlertZoneGeometry(feat) {
     })
   );
 
-  const validGeoms = geomResults.filter((g) => g && g.type && Array.isArray(g.coordinates));
+  const validGeoms = geomResults.filter((g) => g?.type && Array.isArray(g.coordinates));
   if (validGeoms.length === 0) return null;
 
   const multiCoords = [];

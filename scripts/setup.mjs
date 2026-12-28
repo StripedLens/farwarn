@@ -603,7 +603,7 @@ async function main() {
           env: wranglerEnv
         }).toString();
         const match = kvOutput.match(/id\s*=\s*"([a-f0-9]{32})"/i);
-        if (match && match[1]) {
+        if (match?.[1]) {
           const kvId = match[1];
           wranglerToml = applyKvNamespaceId(wranglerToml, kvId);
           fs.writeFileSync(WRANGLER_FILE, wranglerToml, "utf-8");
@@ -622,8 +622,8 @@ async function main() {
             env: wranglerEnv
           }).toString();
           const list = JSON.parse(listOutput);
-          const existing = list.find((n) => n.title && n.title.includes("HAZARD_KV"));
-          if (existing && existing.id) {
+          const existing = list.find((n) => n.title?.includes("HAZARD_KV"));
+          if (existing?.id) {
             wranglerToml = applyKvNamespaceId(wranglerToml, existing.id);
             fs.writeFileSync(WRANGLER_FILE, wranglerToml, "utf-8");
             renderProgressBar(1, 1, `✓ Discovered and bound existing HAZARD_KV namespace (ID: ${existing.id})`);

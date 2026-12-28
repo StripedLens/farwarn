@@ -43,7 +43,7 @@ export function computeNextAlertExpiryMs(alerts) {
   if (!Array.isArray(alerts) || alerts.length === 0) return Number.POSITIVE_INFINITY;
   let earliest = Number.POSITIVE_INFINITY;
   for (const alert of alerts) {
-    if (!alert || !alert.expires) continue;
+    if (!alert?.expires) continue;
     const expMs = new Date(alert.expires).getTime();
     if (Number.isFinite(expMs) && expMs < earliest) {
       earliest = expMs;

@@ -160,7 +160,7 @@ export function defaultSystemFeeds() {
 
 export async function getSystemFeeds(storage, env = {}, legacyConfig = null) {
   const stored = await storage.get(KV_KEYS.SYSTEM_FEEDS, "json");
-  if (stored && stored.feeds) {
+  if (stored?.feeds) {
     const mergedFeeds = {};
     for (const id of ALERTING_FEED_IDS) {
       mergedFeeds[id] = { enabled: stored.feeds?.[id]?.enabled !== false };

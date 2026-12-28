@@ -70,7 +70,7 @@ async function resolveSysAdminIdentity(env, storage) {
 
     const registry = await getUsersRegistry(storage);
     const matched = Object.values(registry || {}).find(
-      (u) => u && u.uid && u.uid !== "system_admin" && (u.email || "").toLowerCase().trim() === bootstrapEmail
+      (u) => u?.uid && u.uid !== "system_admin" && (u.email || "").toLowerCase().trim() === bootstrapEmail
     );
     if (matched) {
       const fullRecord = await storage.get(`${KV_KEYS.USER_PREFIX}${matched.uid}`, "json");
@@ -426,7 +426,7 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
   }
 
   // 2. Firebase Bearer Token Authentication
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  if (!authHeader?.startsWith("Bearer ")) {
     return {
       ok: false,
       status: 401,

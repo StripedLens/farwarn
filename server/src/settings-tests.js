@@ -338,7 +338,7 @@ export async function testDispatcherGateway(dispatcherId, sysDispatchers = {}, e
   if (id === "push") {
     const rawSa = sysDispatchers.push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT;
     const sa = parseFirebaseServiceAccount(rawSa);
-    if (!sa || !sa.project_id || !sa.client_email || !sa.private_key) {
+    if (!sa?.project_id || !sa.client_email || !sa.private_key) {
       return buildResult({
         httpStatus: 400,
         success: false,

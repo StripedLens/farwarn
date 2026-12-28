@@ -278,7 +278,7 @@ export function shiftGeoJsonCoordinates(coords, lonOffset) {
 }
 
 export function cloneGeometryWithLonOffset(geometry, lonOffset) {
-  if (!geometry || !geometry.coordinates || lonOffset === 0) return geometry;
+  if (!geometry?.coordinates || lonOffset === 0) return geometry;
   return {
     ...geometry,
     coordinates: shiftGeoJsonCoordinates(geometry.coordinates, lonOffset)
@@ -317,7 +317,7 @@ export function smoothCoordinates(coords, iterations = 2) {
 }
 
 export function smoothGeoJsonGeometry(geom) {
-  if (!geom || !geom.coordinates) return geom;
+  if (!geom?.coordinates) return geom;
   if (geom.type === "Polygon") {
     return {
       type: "Polygon",
@@ -348,7 +348,7 @@ export function pointInRing(lat, lng, ring) {
 }
 
 export function pointInGeoJsonGeometry(latlng, geometry, mapInstance = state.mapInstance) {
-  if (!geometry || !geometry.type || !geometry.coordinates) return false;
+  if (!geometry?.type || !geometry.coordinates) return false;
   const lat = latlng.lat;
   const lng = latlng.lng;
 
@@ -617,7 +617,7 @@ export function isUsJurisdiction(item) {
 }
 
 export function getDegradedFeedSummary(feedStatus) {
-  if (!feedStatus || !feedStatus.feeds || typeof feedStatus.feeds !== "object") {
+  if (!feedStatus?.feeds || typeof feedStatus.feeds !== "object") {
     return {
       isDegraded: false,
       isStale: false,

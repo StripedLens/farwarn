@@ -328,7 +328,7 @@ export async function fetchAircraft({ lat, lon, radiusNm, lookups = [] } = {}) {
     for (const raw of r.value.list) {
       // Could already be normalized if from OpenSky/Flightradar
       const ac = raw.hex && raw.lat != null ? raw : normalizeAircraft(raw);
-      if (ac && ac.hex) byHex.set(ac.hex, ac);
+      if (ac?.hex) byHex.set(ac.hex, ac);
     }
   }
   if (tasks.length > 0 && failures === tasks.length) {

@@ -44,7 +44,7 @@ export function pointInGeometry(latOrCoords, lonOrGeom, geometryOrBbox, maybeBbo
     bbox = maybeBbox;
   }
 
-  if (!geometry || !geometry.type) return false;
+  if (!geometry?.type) return false;
   if (bbox) {
     const minLat = bbox.minLat !== undefined ? bbox.minLat : bbox[1];
     const maxLat = bbox.maxLat !== undefined ? bbox.maxLat : bbox[3];
@@ -149,7 +149,7 @@ export function expandBoundingBox(bbox, bufferMiles = 0) {
  * Checks if a point (lat, lon) is inside or within bufferMiles of a GeoJSON geometry.
  */
 export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = null) {
-  if (!geometry || !geometry.type) return false;
+  if (!geometry?.type) return false;
 
   const type = geometry.type;
   const safeBuffer = bufferMiles > 0 ? Number(bufferMiles) : 0;

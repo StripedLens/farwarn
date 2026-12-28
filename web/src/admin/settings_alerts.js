@@ -282,9 +282,7 @@ export function renderAlertsFeedList({
       feed.label.toLowerCase().includes(q) ||
       feed.id.toLowerCase().includes(q) ||
       (feed.categories || []).some(
-        (c) =>
-          (c.label && c.label.toLowerCase().includes(q)) ||
-          (c.events || []).some((e) => e.label.toLowerCase().includes(q))
+        (c) => c.label?.toLowerCase().includes(q) || (c.events || []).some((e) => e.label.toLowerCase().includes(q))
       );
     if (!matchesQ) return false;
     if (filterLevel === "all") return true;

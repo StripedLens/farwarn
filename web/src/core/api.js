@@ -204,7 +204,7 @@ export async function apiRequest(path, options = {}) {
   }
 
   const text = await res.text();
-  if (!text || !text.trim()) {
+  if (!text?.trim()) {
     return null;
   }
   try {

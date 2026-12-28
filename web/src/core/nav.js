@@ -269,7 +269,7 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
     window.history.replaceState({}, "", u);
   }
 
-  const reuseExisting = Boolean(options && options.reuseExisting);
+  const reuseExisting = Boolean(options?.reuseExisting);
   if (targetView === "view-map" && state.mapInstance) {
     setTimeout(() => state.mapInstance.invalidateSize(), 100);
   } else if (targetView === "view-groups") {
@@ -325,7 +325,7 @@ export function switchMobileMapView(mode) {
 
   if (state.mapInstance) {
     if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => state.mapInstance && state.mapInstance.invalidateSize());
+      requestAnimationFrame(() => state.mapInstance?.invalidateSize());
     }
     setTimeout(() => {
       if (state.mapInstance) state.mapInstance.invalidateSize();
@@ -343,7 +343,7 @@ if (typeof window !== "undefined") {
 export function initNav() {
   const handleTabSelection = (el) => {
     const targetView = el.getAttribute("data-view");
-    if (el.classList.contains("admin-only") && (!state.currentUser || state.currentUser.role !== "admin")) {
+    if (el.classList.contains("admin-only") && state.currentUser?.role !== "admin") {
       showToast("Administrator role required to access this console. Please sign in.", "warning");
       showLoginModal();
       return;
@@ -668,7 +668,7 @@ if (typeof window !== "undefined" && window.fetch) {
     onSessionExpired: handleAuthSessionExpired,
     onResponse: (res) => {
       try {
-        if (res && res.headers) {
+        if (res?.headers) {
           const timing = res.headers.get("server-timing");
           if (timing) {
             applyServerTimingHeader(timing);

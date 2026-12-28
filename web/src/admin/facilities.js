@@ -341,7 +341,7 @@ export async function resolveFacilityZonesBatch(facilities) {
     const fac = facilities[i];
     if (!fac) continue;
     const coords = getFacilityCoords(fac);
-    if (!coords || !coords.lat || !coords.lon) continue;
+    if (!coords?.lat || !coords.lon) continue;
     const key = fac.id != null && String(fac.id) !== "" ? fac.id : `__idx_${i}`;
     locations.push({ id: key, lat: coords.lat, lon: coords.lon });
   }
@@ -380,9 +380,9 @@ export async function resolveFacilityZonesBatch(facilities) {
 
 export async function queueResolveFacilityZones(facilities) {
   const unresolved = (Array.isArray(facilities) ? facilities : []).filter((f) => {
-    if (!f || !f.id || facilityZoneCache.has(f.id)) return false;
+    if (!f?.id || facilityZoneCache.has(f.id)) return false;
     const coords = getFacilityCoords(f);
-    return Boolean(coords && coords.lat && coords.lon);
+    return Boolean(coords?.lat && coords.lon);
   });
   if (unresolved.length === 0) return;
 
@@ -584,7 +584,7 @@ export async function enrichFacilitiesBatchWithProgress(facilities, isImport = t
         const fullQ = [fac.address, fac.city, fac.state, fac.zip].filter(Boolean).join(", ");
         try {
           const geo = await geocodeAddressQuery(fullQ);
-          if (geo && geo.lat && geo.lon) {
+          if (geo?.lat && geo.lon) {
             fac.lat = geo.lat;
             fac.lon = geo.lon;
             fac.latitude = geo.lat;
@@ -642,7 +642,7 @@ export async function enrichFacilitiesBatchWithProgress(facilities, isImport = t
       const fac = chunk[j];
       if (!fac) continue;
       const coords = getFacilityCoords(fac);
-      if (!coords || !coords.lat || !coords.lon) continue;
+      if (!coords?.lat || !coords.lon) continue;
 
       const key = fac.id != null && String(fac.id) !== "" ? String(fac.id) : `__idx_${j}`;
       const z = resolvedMap.get(key);
@@ -1131,7 +1131,7 @@ export async function fetchAddressSuggestions(query, options = {}) {
   const controller = new AbortController();
   addressAutofillAbortController = controller;
 
-  const externalSignal = options && options.signal ? options.signal : null;
+  const externalSignal = options?.signal ? options.signal : null;
   let detachExternalAbort = null;
   if (externalSignal) {
     if (externalSignal.aborted) {
@@ -1319,7 +1319,7 @@ export async function addFacility(e) {
       const nwsStatus = document.getElementById("fac-nws-status");
       if (nwsStatus) nwsStatus.innerText = "⏳ Auto-geocoding address coordinates...";
       const geoResult = await geocodeAddressQuery(fullQuery);
-      if (geoResult && geoResult.lat && geoResult.lon) {
+      if (geoResult?.lat && geoResult.lon) {
         latVal = geoResult.lat;
         lonVal = geoResult.lon;
         if (document.getElementById("fac-lat")) document.getElementById("fac-lat").value = latVal.toFixed(5);
@@ -2236,7 +2236,7 @@ export async function commitCsvImport(facilitiesToCommit, options = {}) {
 }
 
 export async function confirmCsvImport() {
-  if (!pendingCsvImport || !pendingCsvImport.validation) return null;
+  if (!pendingCsvImport?.validation) return null;
   const { fileName, fileSize, validation } = pendingCsvImport;
   if (validation.fileError || validation.importableRows.length === 0) return null;
 

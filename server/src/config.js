@@ -266,7 +266,7 @@ export function resolveAlertMobileTier(
   profile = DEFAULT_MOBILE_ALERT_PROFILE,
   allClearConfig = null
 ) {
-  const effective = profile && profile.tiers ? sanitizeMobileAlertProfile(profile) : DEFAULT_MOBILE_ALERT_PROFILE;
+  const effective = profile?.tiers ? sanitizeMobileAlertProfile(profile) : DEFAULT_MOBILE_ALERT_PROFILE;
   const provider = getAlertProvider(alert);
   const overridePrefix = provider === "wpc" ? "wpc_ero" : provider;
   const eventName = String(alert.event || "").trim();
@@ -1404,7 +1404,7 @@ export function buildUserEffectiveConfig(systemConfig = DEFAULT_CONFIG, user = n
       isSingleTenant: Boolean(options?.isSingleTenant || !user || user.uid === "system_admin")
     });
   }
-  if (!user || !user.prefs) return systemConfig;
+  if (!user?.prefs) return systemConfig;
   const p = user.prefs;
   const sysCh = systemConfig.channels || {};
   const userCh = p.channels || {};

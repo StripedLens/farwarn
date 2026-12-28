@@ -21,7 +21,7 @@ export async function loadFacilitiesOnMap(shouldFit = false, options = {}) {
         ? apiRequest("/api/groups", { logErrors: false }).catch(() => null)
         : Promise.resolve(null)
     ]);
-    if (options && options.beforeRender) {
+    if (options?.beforeRender) {
       await Promise.resolve(options.beforeRender).catch(() => {});
     }
     if (Array.isArray(grps)) {
@@ -440,7 +440,7 @@ export function renderFacilityMarkers() {
             }
             if (existing.pulseClass !== spec.pulseClass) {
               const el = typeof marker.getElement === "function" ? marker.getElement() : marker._path;
-              if (el && el.classList) {
+              if (el?.classList) {
                 if (existing.pulseClass) el.classList.remove(existing.pulseClass);
                 if (spec.pulseClass) el.classList.add(spec.pulseClass);
               }
@@ -916,7 +916,7 @@ export function expandMapTopSearch() {
   if (input) {
     setTimeout(() => {
       input.focus();
-      if (input.value && input.value.trim()) {
+      if (input.value?.trim()) {
         handleMapTopSearchFocus();
       }
     }, 60);
@@ -934,7 +934,7 @@ export function collapseMapTopSearch() {
   if (wrapper) wrapper.classList.remove("expanded");
   if (viewMap) viewMap.classList.remove("search-expanded");
   if (mapContainer) mapContainer.classList.remove("search-expanded");
-  if (clearBtn && (!input || !input.value) && !searchedAddressMarker) {
+  if (clearBtn && !input?.value && !searchedAddressMarker) {
     clearBtn.style.display = "none";
   }
   if (input) input.blur();
@@ -1004,7 +1004,7 @@ export function handleMapTopSearchInput(rawVal) {
 
   if (clearBtn) {
     const wrapper = document.getElementById("map-top-search-wrapper");
-    const isExpanded = Boolean(wrapper && wrapper.classList.contains("expanded"));
+    const isExpanded = Boolean(wrapper?.classList.contains("expanded"));
     clearBtn.style.display = isExpanded || val.length > 0 || searchedAddressMarker ? "inline-flex" : "none";
   }
 
@@ -1073,7 +1073,7 @@ export function handleMapTopSearchFocus() {
   }
   const input = document.getElementById("map-top-search-input");
   const resultsEl = document.getElementById("map-top-search-results");
-  if (input && input.value.trim() && mapTopSearchItems.length > 0 && resultsEl) {
+  if (input?.value.trim() && mapTopSearchItems.length > 0 && resultsEl) {
     resultsEl.style.display = "block";
   }
 }
@@ -1275,7 +1275,7 @@ export function clearMapTopSearch() {
   const resultsEl = document.getElementById("map-top-search-results");
   const clearBtn = document.getElementById("map-top-search-clear");
   const spinner = document.getElementById("map-top-search-spinner");
-  const wasEmpty = !input || !input.value.trim();
+  const wasEmpty = !input?.value.trim();
   const hadPin = Boolean(searchedAddressMarker);
 
   if (input) input.value = "";
@@ -1292,6 +1292,6 @@ export function clearMapTopSearch() {
     collapseMapTopSearch();
   } else if (clearBtn) {
     const wrapper = document.getElementById("map-top-search-wrapper");
-    clearBtn.style.display = wrapper && wrapper.classList.contains("expanded") ? "inline-flex" : "none";
+    clearBtn.style.display = wrapper?.classList.contains("expanded") ? "inline-flex" : "none";
   }
 }

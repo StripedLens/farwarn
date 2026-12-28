@@ -44,8 +44,7 @@
         "noUselessTernary": "off",
         "useArrowFunction": "off",
         "useLiteralKeys": "off",
-        "useMathMinMax": "off",
-        "useOptionalChain": "off"
+        "useMathMinMax": "off"
       },
       "performance": {
         "useDomNodeTextContent": "off"
