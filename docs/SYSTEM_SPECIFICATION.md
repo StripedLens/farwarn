@@ -303,9 +303,9 @@ The web interface is a single-page application (SPA) served at `/` (along with `
 * **Interactive Table:** Displays all facilities with columns: `ID`, `Facility Name`, `Assigned Group`, `Latitude`, `Longitude`, `County`, `Zone UGC`.
 * **Add Facility Modal:** Form with coordinate validation and automated County/UGC geocode lookup (if `groupId` is omitted, the server assigns the facility to the user's default group).
 * **Bulk CSV Importer:**
-  * Dropzone accepting `.csv` files with headers: `id,name,groupId,lat,lon,county,countyFips,zoneUgc,marineZoneUgc,address`. (If `groupId` is empty, the facility is assigned to the user's default group; any legacy `contactName`, `contactPhone`, `contact`, or `phone` fields are stripped by `POST /api/facilities`).
-  * Real-time CSV syntax and coordinate validator before saving.
-* **Export CSV:** Downloads current facility inventory.
+  * Dropzone accepting `.csv` files matching the canonical 16-column template header (`web/facility_import_template.csv`): `id,name,groupId,address,city,state,zip,county,lat,lon,wfo,countyFips,zoneUgc,fireZone,radarStation,importedAt` (with UTF-8 BOM stripping, comma/semicolon/tab delimiter auto-detection, and case-insensitive header aliases). If `groupId` is empty, the facility is assigned to the user's default group; any legacy `contactName`, `contactPhone`, `contact`, or `phone` fields are stripped by `POST /api/facilities`.
+  * Interactive `#modal-csv-import-preview` validation workflow before commit, categorizing rows as ready, warning (e.g., `Will Geocode`, `Swapped Lat/Lon`, `Missing State`), or error/skipped (duplicate `id` or missing both valid coordinates and a geocodable address), with one-click error recovery export (`failed_facility_imports_YYYY-MM-DD.csv`) for skipped or failed rows.
+* **Export CSV:** Downloads current facility inventory using the same 16-column schema.
 
 #### Card 4: Unified 4-Screen Settings Architecture
 Settings are partitioned across four focused screens backed by four isolated KV slices (`server/src/settings-store.js`) to eliminate overwrite races on eventually consistent Cloudflare KV and enforce write-only secret redaction:
@@ -1335,24 +1335,37 @@ Planned for release v2.2 to provide hands-off offsite disaster recovery for sing
 ### 5.5 Facility CSV Import / Export Specifications & Multi-Territory Geocoding Guide
 
 #### 1. Standard CSV File Header Specification
-The Bulk CSV Importer accepts `.csv` files using standard UTF-8 formatting and comma delimiters. The header row MUST match the following schema:
+The Bulk CSV Importer, template download (`web/facility_import_template.csv`), and CSV inventory export use the following canonical 16-column schema:
 
 ```csv
-id,name,groupId,lat,lon,county,countyFips,zoneUgc,marineZoneUgc,address
+id,name,groupId,address,city,state,zip,county,lat,lon,wfo,countyFips,zoneUgc,fireZone,radarStation,importedAt
 ```
 
-| Field Name | Required? | Example | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | **Yes** | `FAC-101` | Unique alphanumeric facility identifier. Primary key. |
-| `name` | **Yes** | `Greenville Assembly Plant` | Descriptive facility name. |
-| `groupId` | Optional | `grp_upstate_01` | Assigned parent group ID. If blank, the server assigns the facility to the user's default group. |
-| `lat` | **Yes** | `34.8526` | Decimal latitude (WGS 84, $-90.0^\circ$ to $+90.0^\circ$). |
-| `lon` | **Yes** | `-82.3940` | Decimal longitude (WGS 84, $-180.0^\circ$ to $+180.0^\circ$). |
-| `county` | Optional | `Greenville` | County or municipality name. |
-| `countyFips`| Optional | `45045` | 5-digit US County FIPS code (used for county-level NWS and FEMA alerts). |
-| `zoneUgc` | Optional | `SCZ006` | NWS Public Forecast Zone code. |
-| `marineZoneUgc`| Optional | `AMZ352` | NWS Coastal / Marine Zone code for waterfront and offshore facilities. |
-| `address` | Optional | `100 Technology Dr, Greenville, SC` | Physical street address. |
+| Field Name | Required? | Aliases | Example | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | Optional *(auto-generated)* | — | `FAC-001` | Unique alphanumeric facility identifier. When blank, sequential IDs (`FAC-001`, `FAC-002`, ...) are auto-generated. Duplicate `id` values are flagged as errors and skipped. |
+| `name` | Optional *(fallback)* | — | `North Operations Center` | Descriptive facility name. When blank, falls back to `address`, then `<city> Facility`, then the resolved `id`. |
+| `groupId` | Optional | `group` | `Region 01 - North Operations` | Assigned parent group ID or name. If blank, the facility is assigned to the user's default group. |
+| `address` | Conditional | `street` | `100 Sample Industrial Pkwy` | Physical street address. Required (or `city` + `state`) when valid `lat`/`lon` coordinates are omitted. |
+| `city` | Optional | — | `Springfield` | City or municipality name. Used with `state` for geocoding if `address` and coordinates are omitted, and for `name` fallback. |
+| `state` | Optional | — | `SC` | 2-letter US state or territory code (normalized automatically; omitting `state` emits a `Missing State` warning). |
+| `zip` | Optional | `zipcode`, `postal` | `29000` | Postal / ZIP code. |
+| `county` | Optional | — | `Sample County` | County or municipality name. If a county code is provided here, it is mapped to `countyFips` and resolved to the county name. |
+| `lat` | Conditional | `latitude` | `34.10` | Decimal latitude (WGS 84, $-90.0^\circ$ to $+90.0^\circ$). Required unless a geocodable `address` or `city` + `state` is provided. |
+| `lon` | Conditional | `longitude` | `-79.80` | Decimal longitude (WGS 84, $-180.0^\circ$ to $+180.0^\circ$). Required unless a geocodable `address` or `city` + `state` is provided. |
+| `wfo` | Optional | — | `CAE` | 3-character NWS Weather Forecast Office (WFO) identifier. |
+| `countyFips` | Optional | `fips` | `SCC041` | NWS UGC county code (e.g., `SCC041`, `SCC079`, `SCC019`) used for county-level NWS and FEMA alerts. |
+| `zoneUgc` | Optional | `zone` | `SCZ039` | NWS Public Forecast Zone UGC code. |
+| `fireZone` | Optional | — | `SCZ039` | NWS Fire Weather Zone UGC code. |
+| `radarStation` | Optional | `radar` | `KCAE` | Nearest NEXRAD WSR-88D radar station identifier. |
+| `importedAt` | Optional | — | `2026-10-08T16:00:00.000Z` | ISO-8601 UTC import timestamp. Defaults to the current timestamp when blank. |
+
+**Parser Normalization, Preview & Error Recovery (`web/src/admin/facilities.js`):**
+* **Encoding & Delimiters:** Leading UTF-8 BOM (`\uFEFF`) bytes are stripped automatically, and the parser auto-detects tab (`\t`), semicolon (`;`), or comma (`,`) delimiters from the header row.
+* **Flexible Column Matching:** Headers are matched case-insensitively in any column order, supporting aliases (`street`, `zipcode`/`postal`, `latitude`/`longitude`, `group`, `fips`, `zone`, `radar`).
+* **Auto-ID & Name Fallbacks:** Blank `id` cells are assigned sequential `FAC-001`-style IDs (skipping already-seen IDs), and blank `name` cells fall back to `address`, `<city> Facility`, or the assigned `id`.
+* **Address Geocoding & Swapped Coordinate Repair:** Rows lacking valid coordinates but containing `address` or `city` + `state` are marked `Will Geocode` and resolved during commit. Swapped US lat/lon pairs (latitude in `[-180, -60]` and longitude in `[15, 75]`) are automatically repaired and surfaced with a `Swapped Lat/Lon` warning.
+* **Interactive Preview & Skipped-Row Export:** Every upload opens `#modal-csv-import-preview` for operator review before saving. Rows missing both valid coordinates and a geocodable address (`address` or `city` + `state`), or containing duplicate `id` values, are flagged as errors and skipped. Operators can download all skipped or failed rows as `failed_facility_imports_YYYY-MM-DD.csv` (which appends a `failureReason` column) for correction and re-import.
 
 *(Note: For privacy hygiene, `POST /api/facilities` strips `contactName`, `contactPhone`, `contact`, and `phone` fields if present in uploaded payloads.)*
 

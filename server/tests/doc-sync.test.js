@@ -4088,3 +4088,114 @@ test("Doc-Sync (Negative): duplicate web/tests/ table rows in docs/FRONTEND_ARCH
     `Expected duplicate row error for map_pin_facility_modal.test.js, got: ${errors.join("; ")}`
   );
 });
+
+/**
+ * Extracts a markdown section starting at a heading line matching `headingPattern`
+ * and ending right before the next heading of the same or higher level.
+ */
+function extractMarkdownSection(doc, headingPattern) {
+  const lines = String(doc || "").split(/\r?\n/);
+  const startIdx = lines.findIndex((line) => headingPattern.test(line));
+  if (startIdx === -1) return null;
+
+  const levelMatch = lines[startIdx].match(/^(#{1,6})\s+/);
+  const startLevel = levelMatch ? levelMatch[1].length : 6;
+
+  let endIdx = lines.length;
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const nextHeading = lines[i].match(/^(#{1,6})\s+/);
+    if (nextHeading && nextHeading[1].length <= startLevel) {
+      endIdx = i;
+      break;
+    }
+  }
+  return lines.slice(startIdx, endIdx).join("\n");
+}
+
+/**
+ * Verifies that docs/SYSTEM_SPECIFICATION.md Card 3 and Section 5.5 document the exact
+ * canonical header row from web/facility_import_template.csv and do not mention marineZoneUgc.
+ */
+export function validateFacilityCsvSchemaDocs({ systemSpecDoc, templateCsv }) {
+  const errors = [];
+  const specFile = "docs/SYSTEM_SPECIFICATION.md";
+  const templateHeader = String(templateCsv || "")
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+
+  if (!templateHeader) {
+    return ["web/facility_import_template.csv is missing a header row"];
+  }
+
+  const card3Section = extractMarkdownSection(systemSpecDoc, /^####\s+Card 3:\s+Facility Registry Manager\b/);
+  if (!card3Section) {
+    errors.push(`Missing "#### Card 3: Facility Registry Manager" section in ${specFile}`);
+  } else {
+    if (!card3Section.includes(templateHeader)) {
+      errors.push(
+        `${specFile} Card 3 must include the exact facility CSV header "${templateHeader}" from web/facility_import_template.csv`
+      );
+    }
+    if (/\bmarineZoneUgc\b/.test(card3Section)) {
+      errors.push(`${specFile} Card 3 must not reference legacy "marineZoneUgc" column`);
+    }
+  }
+
+  const section55 = extractMarkdownSection(systemSpecDoc, /^###\s+5\.5\s+Facility CSV Import\b/);
+  if (!section55) {
+    errors.push(`Missing "### 5.5 Facility CSV Import" section in ${specFile}`);
+  } else {
+    if (!section55.includes(templateHeader)) {
+      errors.push(
+        `${specFile} Section 5.5 must include the exact facility CSV header "${templateHeader}" from web/facility_import_template.csv`
+      );
+    }
+    if (/\bmarineZoneUgc\b/.test(section55)) {
+      errors.push(`${specFile} Section 5.5 must not reference legacy "marineZoneUgc" column`);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: docs/SYSTEM_SPECIFICATION.md matches 16-column web/facility_import_template.csv header without marineZoneUgc", () => {
+  const systemSpecDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "SYSTEM_SPECIFICATION.md"), "utf8");
+  const templateCsv = fs.readFileSync(path.join(REPO_ROOT, "web", "facility_import_template.csv"), "utf8");
+
+  const errors = validateFacilityCsvSchemaDocs({ systemSpecDoc, templateCsv });
+  assert.deepEqual(errors, [], `Facility CSV schema doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): facility CSV header drift or marineZoneUgc reappearance in docs/SYSTEM_SPECIFICATION.md fails clearly", () => {
+  const systemSpecDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "SYSTEM_SPECIFICATION.md"), "utf8");
+  const templateCsv = fs.readFileSync(path.join(REPO_ROOT, "web", "facility_import_template.csv"), "utf8");
+  const templateHeader = templateCsv
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)[0]
+    .trim();
+
+  const mutatedDoc = systemSpecDoc.replaceAll(
+    templateHeader,
+    "id,name,groupId,lat,lon,county,countyFips,zoneUgc,marineZoneUgc,address"
+  );
+
+  const errors = validateFacilityCsvSchemaDocs({ systemSpecDoc: mutatedDoc, templateCsv });
+  assert.ok(
+    errors.some((e) => e.includes("Card 3") && e.includes("exact facility CSV header")),
+    `Expected Card 3 header mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Card 3") && e.includes("marineZoneUgc")),
+    `Expected Card 3 marineZoneUgc error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Section 5.5") && e.includes("exact facility CSV header")),
+    `Expected Section 5.5 header mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Section 5.5") && e.includes("marineZoneUgc")),
+    `Expected Section 5.5 marineZoneUgc error, got: ${errors.join("; ")}`
+  );
+});
