@@ -1482,7 +1482,7 @@ export default {
             path === "/docs/pipeline_explorer.html")
         ) {
           const nonce = generateCspNonce();
-          const pipelineHtmlWithNonce = PIPELINE_EXPLORER_PAGE.replace(/<script>/i, `<script nonce="${nonce}">`);
+          const pipelineHtmlWithNonce = PIPELINE_EXPLORER_PAGE.replace(/<script>/gi, `<script nonce="${nonce}">`);
           return staticAssetResponse(
             req,
             pipelineHtmlWithNonce,

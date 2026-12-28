@@ -46,6 +46,7 @@
   --bg-slate: #1e293b;
   --border-muted: #334155;
   --border-light: #475569;
+  --border-control: #64748b;
   --text-white: #ffffff;
   --text-bright: #f8fafc;
   --text-light: #e2e8f0;
@@ -199,6 +200,7 @@
   --bg-slate: #1e293b;
   --border-muted: #94a3b8;
   --border-light: #94a3b8;
+  --border-control: #64748b;
   --text-white: #ffffff;
   --text-bright: #0f172a;
   --text-light: #1e293b;
@@ -299,6 +301,7 @@
   --bg-slate: #1e293b;
   --border-muted: #334155;
   --border-light: #475569;
+  --border-control: #64748b;
   --text-white: #ffffff;
   --text-bright: #f8fafc;
   --text-light: #e2e8f0;
@@ -371,6 +374,7 @@
     --bg-slate: #1e293b;
     --border-muted: #94a3b8;
     --border-light: #94a3b8;
+    --border-control: #64748b;
     --text-white: #ffffff;
     --text-bright: #0f172a;
     --text-light: #1e293b;
@@ -2040,7 +2044,7 @@ tr:hover td {
 button, .btn {
   background: var(--bg-surface-elevated);
   color: var(--text-main);
-  border: 1px solid var(--bg-border);
+  border: 1px solid var(--border-control);
   padding: 6px 12px;
   border-radius: var(--radius-md);
   font-size: 12px;
@@ -2077,7 +2081,7 @@ button:hover, .btn:hover {
 input, select, textarea {
   background: var(--bg-surface-elevated);
   color: var(--text-main);
-  border: 1px solid var(--bg-border);
+  border: 1px solid var(--border-control);
   padding: 8px 12px;
   border-radius: var(--radius-md);
   font-size: 13px;
@@ -2759,14 +2763,14 @@ body.modal-open {
 .csv-preview-confirm-btn {
   background: var(--accent-blue);
   border-color: var(--accent-blue);
-  color: var(--accent-blue-soft);
+  color: var(--text-white);
   font-weight: 600;
   padding: 8px 16px;
 }
 
 .csv-preview-confirm-btn:hover:not(:disabled) {
-  background: var(--accent-blue-soft-fg);
-  border-color: var(--accent-blue-soft-fg);
+  background: var(--accent-blue-hover);
+  border-color: var(--accent-blue-hover);
 }
 
 .csv-preview-confirm-btn:disabled {
@@ -3845,7 +3849,7 @@ input[type="range"].mini-slider {
   font-size: var(--font-size-xs);
   line-height: 1.35;
   color: var(--text-muted);
-  background: var(--surface-backdrop);
+  background: var(--bg-surface-card);
   border-top: 1px solid var(--tint-slate-border);
 }
 
@@ -7732,8 +7736,8 @@ button[aria-busy="true"] {
 }
 
 .btn-flight-add {
-  background: var(--accent-cyan-dark);
-  border: 1px solid var(--accent-cyan);
+  background: var(--accent-blue);
+  border: 1px solid var(--accent-blue);
   color: var(--text-white);
   border-radius: var(--radius-md);
   padding: 5px 10px;
@@ -8893,8 +8897,8 @@ button[aria-busy="true"] {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: var(--tint-amber);
+  border: 1px solid var(--tint-amber-border);
   color: var(--accent-amber-light);
   display: inline-flex;
   align-items: center;
@@ -11447,7 +11451,7 @@ button[aria-busy="true"] {
 .btn-secondary {
   background: var(--bg-surface-elevated);
   color: var(--text-main);
-  border: 1px solid var(--bg-border);
+  border: 1px solid var(--border-control);
   text-decoration: none;
 }
 
@@ -12071,7 +12075,7 @@ button[aria-busy="true"] {
   font-size: 12.5px;
   line-height: 1.4;
   border: 1px solid var(--tint-slate-border);
-  background: var(--surface-backdrop);
+  background: var(--bg-surface-card);
   color: var(--text-slate-light);
 }
 

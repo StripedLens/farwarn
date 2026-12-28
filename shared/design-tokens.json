@@ -274,6 +274,12 @@
         "shared": false,
         "description": "Highlighted slate border and muted inactive indicator"
       },
+      "borderControl": {
+        "value": "#64748b",
+        "cssVar": "--border-control",
+        "shared": false,
+        "description": "Interactive control border (buttons, inputs, selects, textareas; WCAG 2.2 SC 1.4.11 >= 3:1)"
+      },
       "textWhite": {
         "value": "#ffffff",
         "cssVar": "--text-white",
@@ -824,6 +830,12 @@
         "cssVar": "--border-light",
         "shared": false,
         "description": "Highlighted slate border and muted inactive indicator"
+      },
+      "borderControl": {
+        "value": "#64748b",
+        "cssVar": "--border-control",
+        "shared": false,
+        "description": "Daylight interactive control border (buttons, inputs, selects, textareas; WCAG 2.2 SC 1.4.11 >= 3:1)"
       },
       "textWhite": {
         "value": "#ffffff",

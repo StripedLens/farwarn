@@ -1,9 +1,63 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FarWarn Mission Control — Interactive Alert Pipeline Explorer</title>
+  <script>
+    (function () {
+      var THEME_KEY = "farwarn_theme_mode";
+      var VALID = { system: true, dark: true, light: true };
+      function normalize(mode) {
+        var cleaned = String(mode || "").trim().toLowerCase();
+        return VALID[cleaned] ? cleaned : "system";
+      }
+      function prefersLight() {
+        try {
+          return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: light)").matches;
+        } catch (e) {
+          return false;
+        }
+      }
+      function applyPipelineTheme() {
+        var mode = "system";
+        try {
+          mode = normalize(window.localStorage.getItem(THEME_KEY));
+        } catch (e) {
+          mode = "system";
+        }
+        var root = document.documentElement;
+        if (mode === "system") {
+          root.removeAttribute("data-theme");
+          root.style.colorScheme = prefersLight() ? "light" : "dark";
+        } else {
+          root.setAttribute("data-theme", mode);
+          root.style.colorScheme = mode;
+        }
+      }
+      applyPipelineTheme();
+      window.addEventListener("storage", function (event) {
+        if (event.key === null || event.key === THEME_KEY) {
+          applyPipelineTheme();
+        }
+      });
+      if (typeof window.matchMedia === "function") {
+        try {
+          var mq = window.matchMedia("(prefers-color-scheme: light)");
+          var handleMediaChange = function () {
+            applyPipelineTheme();
+          };
+          if (typeof mq.addEventListener === "function") {
+            mq.addEventListener("change", handleMediaChange);
+          } else if (typeof mq.addListener === "function") {
+            mq.addListener(handleMediaChange);
+          }
+        } catch (e) {
+          // Ignore matchMedia errors in minimal environments
+        }
+      }
+    })();
+  </script>
   <style>
     @font-face {
       font-family: "Inter";
@@ -116,6 +170,7 @@
       --bg-slate: #1e293b;
       --border-muted: #334155;
       --border-light: #475569;
+      --border-control: #64748b;
       --text-white: #ffffff;
       --text-bright: #f8fafc;
       --text-light: #e2e8f0;
@@ -269,6 +324,7 @@
       --bg-slate: #1e293b;
       --border-muted: #94a3b8;
       --border-light: #94a3b8;
+      --border-control: #64748b;
       --text-white: #ffffff;
       --text-bright: #0f172a;
       --text-light: #1e293b;
@@ -369,6 +425,7 @@
       --bg-slate: #1e293b;
       --border-muted: #334155;
       --border-light: #475569;
+      --border-control: #64748b;
       --text-white: #ffffff;
       --text-bright: #f8fafc;
       --text-light: #e2e8f0;
@@ -441,6 +498,7 @@
         --bg-slate: #1e293b;
         --border-muted: #94a3b8;
         --border-light: #94a3b8;
+        --border-control: #64748b;
         --text-white: #ffffff;
         --text-bright: #0f172a;
         --text-light: #1e293b;
@@ -564,9 +622,9 @@
 
     .version-badge {
       display: inline-block;
-      background: rgba(59, 130, 246, 0.15);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.35);
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue-soft-fg);
+      border: 1px solid var(--tint-blue-border);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12px;
       font-weight: 700;

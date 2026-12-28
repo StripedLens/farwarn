@@ -490,3 +490,261 @@ test("design tokens: inline SVGs use canonical CSS var() tokens and zero uninter
   assert.equal((tropicalSrc.match(/fill="var\(--bg-slate-deep\)"/g) || []).length, 2);
   assert.equal((tropicalSrc.match(/fill="var\(--text-white\)"/g) || []).length, 2);
 });
+
+function rgbRelativeLuminance([r, g, b]) {
+  const [rl, gl, bl] = [r, g, b].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
+}
+
+function rgbContrastRatio(rgbA, rgbB) {
+  const l1 = rgbRelativeLuminance(rgbA);
+  const l2 = rgbRelativeLuminance(rgbB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function buildThemeCssVarMap(tokens, themeName) {
+  const map = new Map();
+  for (const entry of Object.values(tokens.colors[themeName] || {})) {
+    map.set(entry.cssVar, entry.value);
+  }
+  const overlays = themeName === "light" ? tokens.colors.overlaysLight : tokens.colors.overlays;
+  for (const entry of Object.values(overlays || {})) {
+    map.set(entry.cssVar, entry.value);
+  }
+  return map;
+}
+
+function resolveCssColorToRgb(rawValue, varMap, backdropRgb) {
+  const cleaned = String(rawValue || "")
+    .replace(/\s*!important\s*$/i, "")
+    .trim();
+  if (!cleaned || /^(transparent|none|inherit|initial|unset|currentColor)$/i.test(cleaned)) {
+    return null;
+  }
+  if (/gradient\(|url\(/i.test(cleaned)) {
+    return null;
+  }
+
+  let resolved = cleaned;
+  const varMatch = cleaned.match(/^var\(\s*(--[a-z0-9-]+)(?:\s*,\s*([^)]+))?\s*\)$/i);
+  if (varMatch) {
+    resolved = varMap.get(varMatch[1]) || (varMatch[2] ? varMatch[2].trim() : "");
+  }
+
+  if (/^#[0-9a-f]{6}$/i.test(resolved)) {
+    return hexToRgb(resolved);
+  }
+  if (/^#[0-9a-f]{3}$/i.test(resolved)) {
+    const h = resolved.slice(1);
+    return hexToRgb(`#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`);
+  }
+  const rgbaMatch = resolved.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+  if (rgbaMatch && backdropRgb) {
+    const alpha = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    if (alpha <= 0) return null;
+    return [
+      Math.round(Number(rgbaMatch[1]) * alpha + backdropRgb[0] * (1 - alpha)),
+      Math.round(Number(rgbaMatch[2]) * alpha + backdropRgb[1] * (1 - alpha)),
+      Math.round(Number(rgbaMatch[3]) * alpha + backdropRgb[2] * (1 - alpha))
+    ];
+  }
+  return null;
+}
+
+function extractCssStyleRules(cssText) {
+  const stripped = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [];
+  let idx = 0;
+
+  function parseBlock(enclosingMedia = "") {
+    while (idx < stripped.length) {
+      while (idx < stripped.length && /\s/.test(stripped[idx])) idx += 1;
+      if (idx >= stripped.length) break;
+      if (stripped[idx] === "}") {
+        idx += 1;
+        return;
+      }
+
+      const headerStart = idx;
+      while (idx < stripped.length && stripped[idx] !== "{" && stripped[idx] !== "}" && stripped[idx] !== ";") {
+        idx += 1;
+      }
+      if (idx >= stripped.length) break;
+      if (stripped[idx] === ";") {
+        idx += 1;
+        continue;
+      }
+      if (stripped[idx] === "}") {
+        idx += 1;
+        return;
+      }
+
+      const header = stripped.slice(headerStart, idx).trim().replace(/\s+/g, " ");
+      idx += 1; // skip '{'
+
+      if (header.startsWith("@")) {
+        if (/^@(?:keyframes|-webkit-keyframes|font-face)\b/i.test(header)) {
+          let depth = 1;
+          while (idx < stripped.length && depth > 0) {
+            if (stripped[idx] === "{") depth += 1;
+            else if (stripped[idx] === "}") depth -= 1;
+            idx += 1;
+          }
+        } else {
+          const nextMedia = enclosingMedia ? `${enclosingMedia} ${header}` : header;
+          parseBlock(nextMedia);
+        }
+        continue;
+      }
+
+      const bodyStart = idx;
+      let depth = 1;
+      while (idx < stripped.length && depth > 0) {
+        if (stripped[idx] === "{") depth += 1;
+        else if (stripped[idx] === "}") depth -= 1;
+        idx += 1;
+      }
+      const body = stripped.slice(bodyStart, idx - 1);
+      rules.push({ selector: header, body, media: enclosingMedia });
+    }
+  }
+
+  parseBlock();
+  return rules;
+}
+
+test("design tokens: borderControl (--border-control) meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on interactive surfaces in both themes", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const interactiveSurfaces = ["bgDark", "surfaceDark", "bgSurfaceCard", "surfaceCard"];
+
+  for (const themeName of ["dark", "light"]) {
+    const palette = tokens.colors[themeName];
+    const borderToken = palette?.borderControl;
+    assert.ok(borderToken, `[${themeName}] Missing borderControl token in shared/design-tokens.json`);
+    assert.equal(borderToken.cssVar, "--border-control");
+
+    for (const surfaceKey of interactiveSurfaces) {
+      const ratio = contrastRatio(borderToken.value, palette[surfaceKey].value);
+      assert.ok(
+        ratio >= 3.0,
+        `[${themeName}] Expected borderControl (${borderToken.value}) on ${surfaceKey} (${palette[surfaceKey].value}) >= 3.0:1, got ${ratio.toFixed(2)}:1`
+      );
+    }
+  }
+
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
+  assert.match(
+    styleCss,
+    /button,\s*\.btn\s*\{[^}]*border:\s*1px solid var\(--border-control\);/,
+    "Expected button, .btn to use var(--border-control)"
+  );
+  assert.match(
+    styleCss,
+    /input,\s*select,\s*textarea\s*\{[^}]*border:\s*1px solid var\(--border-control\);/,
+    "Expected input, select, textarea to use var(--border-control)"
+  );
+  assert.match(
+    styleCss,
+    /\.s4-btn-secondary\s*\{[^}]*border:\s*1px solid var\(--border-control\);/,
+    "Expected .s4-btn-secondary to use var(--border-control)"
+  );
+});
+
+test("design tokens: static CSS rule-pairing scanner enforces WCAG 2.2 SC 1.4.3 (>= 4.5:1) across web/style.css and web/pipeline_explorer.html in both themes", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  const themeMaps = {
+    dark: buildThemeCssVarMap(tokens, "dark"),
+    light: buildThemeCssVarMap(tokens, "light")
+  };
+  const themeBackdrops = {
+    dark: hexToRgb(tokens.colors.dark.surfaceDark.value),
+    light: hexToRgb(tokens.colors.light.surfaceDark.value)
+  };
+
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
+  const pipelineHtml = fs.readFileSync(path.join(ROOT_DIR, "web", "pipeline_explorer.html"), "utf8");
+  const pipelineCss = [...pipelineHtml.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+
+  const sources = [
+    { file: "web/style.css", css: styleCss },
+    { file: "web/pipeline_explorer.html", css: pipelineCss }
+  ];
+
+  let checkedPairs = 0;
+  const failures = [];
+
+  for (const { file, css } of sources) {
+    for (const rule of extractCssStyleRules(css)) {
+      if (/:disabled\b|\.leaflet-disabled\b/.test(rule.selector)) continue;
+
+      let fgVal = null;
+      let bgVal = null;
+      for (const decl of rule.body.split(";")) {
+        const colonIdx = decl.indexOf(":");
+        if (colonIdx === -1) continue;
+        const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+        const val = decl.slice(colonIdx + 1).trim();
+        if (prop === "color") fgVal = val;
+        if (prop === "background" || prop === "background-color") bgVal = val;
+      }
+      if (!fgVal || !bgVal) continue;
+
+      const isLightOnly =
+        rule.selector.includes('[data-theme="light"]') ||
+        rule.selector.includes(':root:not([data-theme="dark"])') ||
+        /prefers-color-scheme:\s*light/i.test(rule.media);
+      const isDarkOnly = rule.selector.includes('[data-theme="dark"]') && !isLightOnly;
+      const themes = isLightOnly ? ["light"] : isDarkOnly ? ["dark"] : ["dark", "light"];
+
+      for (const themeName of themes) {
+        const varMap = themeMaps[themeName];
+        const backdropRgb = themeBackdrops[themeName];
+        const bgRgb = resolveCssColorToRgb(bgVal, varMap, backdropRgb);
+        if (!bgRgb) continue;
+        const fgRgb = resolveCssColorToRgb(fgVal, varMap, bgRgb);
+        if (!fgRgb) continue;
+
+        checkedPairs += 1;
+        const ratio = rgbContrastRatio(fgRgb, bgRgb);
+        if (ratio < 4.5) {
+          failures.push(
+            `${file} [${themeName}] ${ratio.toFixed(2)}:1 < 4.5:1 | ${rule.selector} | color: ${fgVal} | background: ${bgVal}`
+          );
+        }
+      }
+    }
+  }
+
+  assert.ok(checkedPairs >= 50, `Expected static CSS scanner to evaluate >= 50 rule pairs, got ${checkedPairs}`);
+  assert.deepEqual(failures, [], `WCAG 2.2 SC 1.4.3 contrast failures:\n${failures.join("\n")}`);
+});
+
+test("pipeline explorer: syncs farwarn_theme_mode without hardcoded dark attribute and tokenizes .version-badge", () => {
+  const pipelineHtml = fs.readFileSync(path.join(ROOT_DIR, "web", "pipeline_explorer.html"), "utf8");
+  assert.doesNotMatch(
+    pipelineHtml,
+    /<html\b[^>]*data-theme="dark"/i,
+    'web/pipeline_explorer.html must not hardcode data-theme="dark" on <html>'
+  );
+  assert.match(pipelineHtml, /farwarn_theme_mode/, "Expected /pipeline bootstrap script to read farwarn_theme_mode");
+  assert.match(
+    pipelineHtml,
+    /prefers-color-scheme:\s*light/,
+    "Expected /pipeline bootstrap script to respect prefers-color-scheme: light"
+  );
+  assert.match(
+    pipelineHtml,
+    /addEventListener\("storage"/,
+    "Expected /pipeline bootstrap script to listen for cross-tab storage updates"
+  );
+  assert.match(
+    pipelineHtml,
+    /\.version-badge\s*\{[^}]*background:\s*var\(--accent-blue-soft\);[^}]*color:\s*var\(--accent-blue-soft-fg\);[^}]*border:\s*1px solid var\(--tint-blue-border\);/,
+    "Expected .version-badge to use tokenized soft blue surface/foreground/border variables"
+  );
+});

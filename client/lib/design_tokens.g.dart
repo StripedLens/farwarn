@@ -50,6 +50,7 @@ abstract final class AppThemeTokens {
   static const Color bgSlate = Color(0xFF1E293B);
   static const Color borderMuted = Color(0xFF334155);
   static const Color borderLight = Color(0xFF475569);
+  static const Color borderControl = Color(0xFF64748B);
   static const Color textWhite = Color(0xFFFFFFFF);
   static const Color textBright = Color(0xFFF8FAFC);
   static const Color textLight = Color(0xFFE2E8F0);
@@ -178,6 +179,7 @@ abstract final class AppThemeLightTokens {
   static const Color bgSlate = Color(0xFF1E293B);
   static const Color borderMuted = Color(0xFF94A3B8);
   static const Color borderLight = Color(0xFF94A3B8);
+  static const Color borderControl = Color(0xFF64748B);
   static const Color textWhite = Color(0xFFFFFFFF);
   static const Color textBright = Color(0xFF0F172A);
   static const Color textLight = Color(0xFF1E293B);
