@@ -1,7 +1,7 @@
 // server/src/dispatch/fcm.js
 // Ponytail: Native Web Crypto RS256 signer for Google Service Account + FCM v1 sender. Zero dependencies.
 
-import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
+import { createHttpError, FETCH_TIMEOUTS, fetchWithRetry } from "../http.js";
 
 let cachedAccessToken = null;
 let tokenExpiresAt = 0;
@@ -133,23 +133,55 @@ function buildFcmBaseDataPayload(dataTokens = {}, overrides = {}) {
   };
 }
 
+function getServiceAccountKey(serviceAccount) {
+  const { client_email, private_key } = serviceAccount || {};
+  if (!client_email || !private_key) return null;
+  return `${client_email}\0${private_key}`;
+}
+
+function invalidateCachedGoogleAccessToken(serviceAccount, rejectedToken) {
+  if (!rejectedToken) return false;
+  const accountKey = getServiceAccountKey(serviceAccount);
+  if (!accountKey) return false;
+  if (cachedAccessToken === rejectedToken && cachedTokenAccountKey === accountKey) {
+    cachedAccessToken = null;
+    tokenExpiresAt = 0;
+    cachedTokenAccountKey = null;
+    return true;
+  }
+  return false;
+}
+
 async function postFcmV1Message(serviceAccount, message) {
-  const accessToken = await getGoogleAccessToken(serviceAccount);
   const projectId = serviceAccount.project_id;
   const url = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
+  const body = JSON.stringify({ message });
 
-  return await fetchWithTimeout(
-    url,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json"
+  const sendWithToken = (accessToken) =>
+    fetchWithRetry(
+      url,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json"
+        },
+        body
       },
-      body: JSON.stringify({ message })
-    },
-    FETCH_TIMEOUTS.dispatch
-  );
+      FETCH_TIMEOUTS.dispatch
+    );
+
+  const accessToken = await getGoogleAccessToken(serviceAccount);
+  const res = await sendWithToken(accessToken);
+
+  if (res.status !== 401) {
+    return res;
+  }
+
+  res.body?.cancel?.().catch(() => {});
+  invalidateCachedGoogleAccessToken(serviceAccount, accessToken);
+  const refreshedToken = await getGoogleAccessToken(serviceAccount);
+  return await sendWithToken(refreshedToken);
 }
 
 function base64UrlEncode(bufferOrString) {
@@ -190,7 +222,7 @@ export async function getGoogleAccessToken(serviceAccount) {
     throw new Error("Invalid service account: missing client_email or private_key");
   }
 
-  const accountKey = `${client_email}\0${private_key}`;
+  const accountKey = getServiceAccountKey(serviceAccount);
 
   if (cachedAccessToken && cachedTokenAccountKey === accountKey && Date.now() < tokenExpiresAt) {
     return cachedAccessToken;
@@ -242,7 +274,7 @@ export async function getGoogleAccessToken(serviceAccount) {
       const signedJwt = `${unsignedToken}.${base64UrlEncode(signature)}`;
 
       // Exchange signed JWT for OAuth access token
-      const tokenRes = await fetchWithTimeout(
+      const tokenRes = await fetchWithRetry(
         "https://oauth2.googleapis.com/token",
         {
           method: "POST",
@@ -257,7 +289,10 @@ export async function getGoogleAccessToken(serviceAccount) {
 
       if (!tokenRes.ok) {
         const errText = await tokenRes.text();
-        throw new Error(`Google OAuth2 token exchange failed HTTP ${tokenRes.status}: ${errText}`);
+        throw createHttpError(
+          `Google OAuth2 token exchange failed HTTP ${tokenRes.status}: ${errText}`,
+          tokenRes.status
+        );
       }
 
       const tokenData = await tokenRes.json();
@@ -296,7 +331,7 @@ export async function sendFcmCompactNotification(serviceAccount, topic, notifica
 
   if (!res.ok) {
     const errBody = await res.text();
-    throw new Error(`FCM v1 dispatch error HTTP ${res.status}: ${errBody}`);
+    throw createHttpError(`FCM v1 dispatch error HTTP ${res.status}: ${errBody}`, res.status);
   }
 
   return await res.json();
@@ -456,7 +491,7 @@ export async function sendFcmTieredDeviceNotification(
     if (errBody.includes("INVALID_ARGUMENT")) {
       return { success: false, invalidToken: false, token: device.token, error: errBody };
     }
-    throw new Error(`FCM v1 device dispatch error HTTP ${res.status}: ${errBody}`);
+    throw createHttpError(`FCM v1 device dispatch error HTTP ${res.status}: ${errBody}`, res.status);
   }
 
   return { success: true, token: device.token, res: await res.json() };
