@@ -3,13 +3,7 @@
 // hazard), Levels & sounds, Quiet hours & snooze (with per-level bypass), and All-clear.
 
 import { ALERT_TIER_ORDER, ALERT_TIERS } from "../core/alert_tiers.js";
-import {
-  categoryIconName,
-  feedIconName,
-  groupCategoryEvents,
-  groupFeedsBySection,
-  hazardIcon
-} from "../core/hazard_icons.js";
+import { categoryIconName, feedIconName, groupCategoryEvents, hazardIcon } from "../core/hazard_icons.js";
 import { escapeHtml, showToast } from "../core/utils.js";
 
 export const LEVEL_META = Object.freeze({
@@ -508,26 +502,14 @@ export function renderAlertsFeedList({
     `;
   };
 
-  let filteredCount = 0;
-  const html = groupFeedsBySection(catalog)
-    .map((section) => {
-      const rows = section.feeds
-        .map((feed) => ({ feed, narrowed: isNarrowed ? narrowFeed(feed, { q, filterLevel, profile }) : null }))
-        .filter(({ narrowed }) => !isNarrowed || narrowed);
-      if (rows.length === 0) return "";
-      filteredCount += rows.length;
-      return `
-        <section class="s4-feed-section">
-          <h4 class="s4-feed-section-title">${escapeHtml(section.label)}</h4>
-          ${rows.map(renderFeed).join("")}
-        </section>
-      `;
-    })
-    .join("");
+  const rows = (catalog || [])
+    .map((feed) => ({ feed, narrowed: isNarrowed ? narrowFeed(feed, { q, filterLevel, profile }) : null }))
+    .filter(({ narrowed }) => !isNarrowed || narrowed);
+  const html = rows.map(renderFeed).join("");
 
   return {
     html: html || `<div class="s4-muted-note">No alerts match. Clear the search or choose All.</div>`,
-    filteredCount,
+    filteredCount: rows.length,
     activeFeedCount
   };
 }

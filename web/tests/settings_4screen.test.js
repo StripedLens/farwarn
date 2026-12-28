@@ -30,7 +30,7 @@ import {
   s4ToggleUserFeed,
   s4UpdateDispatcherField
 } from "../src/admin/settings_unified.js";
-import { categoryIconName, feedIconName, groupCategoryEvents, groupFeedsBySection } from "../src/core/hazard_icons.js";
+import { categoryIconName, feedIconName, groupCategoryEvents } from "../src/core/hazard_icons.js";
 import { loadSettingsUnifiedModule } from "../src/core/lazy.js";
 import { closeModal, isModalOpen } from "../src/core/modal.js";
 import { activateTab, initNav } from "../src/core/nav.js";
@@ -2284,8 +2284,16 @@ test("every alert, level picker and detection setting appears exactly once", () 
   );
 });
 
-test("every feed and alert in the catalog has a heading and an icon, and new ones fall back to a general group", () => {
-  assert.ok(!groupFeedsBySection(HAZARD_CATALOG).some((s) => s.label === "Other sources"));
+test("Settings lists endpoints at the top level, in catalog order", () => {
+  const { html } = renderList({});
+  assert.deepEqual(
+    [...html.matchAll(/data-feed-id="([^"]+)"/g)].map((m) => m[1]),
+    HAZARD_CATALOG.map((f) => f.id)
+  );
+  assert.doesNotMatch(html, /<h[2-4]/, "no headings above the endpoints");
+});
+
+test("every alert in the catalog has a sub-category and an icon, and new ones fall back to a general group", () => {
   for (const feed of HAZARD_CATALOG) {
     assert.notEqual(feedIconName(feed.id), "alert", feed.id);
     for (const cat of feed.categories) {
@@ -2303,9 +2311,7 @@ test("every feed and alert in the catalog has a heading and an icon, and new one
     icon: "alert",
     events: [added]
   });
-  assert.deepEqual(groupFeedsBySection([{ id: "brand_new" }]), [
-    { label: "Other sources", feeds: [{ id: "brand_new" }] }
-  ]);
+  assert.equal(feedIconName("brand_new"), "alert");
 });
 
 test("search and filters open the right groups and show only the matching alerts", () => {

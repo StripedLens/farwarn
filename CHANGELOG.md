@@ -12,6 +12,8 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs
 ### Changed
 - Merged 56 maintenance pull requests (#54-#82, #84-#110): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
 - Node.js 26 is now the project's version (`.node-version`).
+- Settings lists the alert endpoints at the top level again. Each opens to its sub-categories, then hazards, then single alerts with their levels. Tropical and flood alerts are now split by hazard too.
+- The mobile sign-in page offers Google only for now. Microsoft, Apple, GitHub and Facebook are listed, disabled, under "Coming Soon".
 
 ### Added
 - Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.

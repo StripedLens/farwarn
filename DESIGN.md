@@ -104,9 +104,9 @@ Inter for everything, and JetBrains Mono for codes, coordinates and typed values
 Group before you list. When a screen grows past about ten similar rows, split it in this order and stop as soon as it reads easily:
 
 1. **Sub-pages** for separate jobs, listed under the open section. Only one shows at a time.
-2. **Section headings** for families, such as Weather or Earth, water & fire.
-3. **Collapsed rows** for groups, each with an icon, name, count and its main control.
-4. **Small headings** inside a group, only where it mixes different things.
+2. **Collapsed rows** for the main groups, each with an icon, name, count and its main control. In Settings these are the endpoints, such as Weather.gov or USGS, with no headings above them.
+3. **Collapsed rows** for sub-categories inside a group, such as Winter Weather.
+4. **Small headings** inside a sub-category, such as Snow & blizzard, above the single alerts.
 
 Leave more space above a heading than below it. Indent children one step under their parent (20px in the Locations tree). At 860px and narrower, sub-pages become a row of buttons and row controls wrap under the name.
 

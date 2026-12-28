@@ -9071,22 +9071,11 @@ button[aria-busy="true"] {
   border-color: var(--accent-blue);
 }
 
-/* Feeds and alerts: section heading > feed row > hazard category > alert row.
+/* Feeds and alerts: endpoint row > sub-category > hazard heading > alert row.
    Levels are told apart by headings, indent and hairlines, never by boxes inside boxes. */
 .s4-feed-list,
 .s4-row-list {
   margin-top: var(--space-md);
-}
-
-.s4-feed-section + .s4-feed-section {
-  margin-top: 32px;
-}
-
-.s4-feed-section-title {
-  margin: 0 0 var(--space-sm);
-  font-size: var(--font-size-lg);
-  font-weight: 700;
-  color: var(--text-main);
 }
 
 .s4-feed-row,

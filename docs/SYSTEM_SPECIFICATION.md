@@ -308,7 +308,7 @@ The web interface is a single-page application (SPA) served at `/` (along with `
 * **Export CSV:** Downloads current facility inventory using the same 16-column schema.
 
 #### Card 4: Unified 4-Screen Settings Architecture
-Settings are partitioned across four focused screens backed by four isolated KV slices (`server/src/settings-store.js`) to eliminate overwrite races on eventually consistent Cloudflare KV and enforce write-only secret redaction. On the web, each screen is split into sub-pages, and feeds and alerts are grouped by hazard; the grouping is display only and never changes what is saved:
+Settings are partitioned across four focused screens backed by four isolated KV slices (`server/src/settings-store.js`) to eliminate overwrite races on eventually consistent Cloudflare KV and enforce write-only secret redaction. On the web, each screen is split into sub-pages, and alerts are grouped by endpoint, then sub-category, then hazard; the grouping is display only and never changes what is saved:
 
 * **Screen 1 — My Alerts (`GET/PUT /api/me/alerts`, `USER_ALERTS:<uid>`):**
   * **Monitored Places & Rollup:** Configure per-group silencing (`silencedGroupIds`), shared external groups (`enabledExternalGroupIds`), per-place overrides (`placeOverrides`), and `displayRollup`.
