@@ -293,23 +293,23 @@ test("auditHandlers: passes for legitimate non-inline window/globalThis/self rea
     writeFile(
       tmpDir,
       "web/src/main.js",
-      [
+      `${[
         `window.inlineFn = () => {};`,
         `window.windowReadFn = () => {};`,
         `window.globalThisReadFn = () => {};`,
         `window.selfReadFn = () => {};`,
         `window.chainedInlineFn = () => {};`
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
     writeFile(
       tmpDir,
       "web/src/feature.js",
-      [
+      `${[
         `const tpl = '<button onclick="event.stopPropagation(); chainedInlineFn()">X</button>';`,
         `if (typeof window.windowReadFn === "function") window.windowReadFn();`,
         `globalThis.globalThisReadFn();`,
         `self.selfReadFn();`
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const result = auditHandlers(tmpDir);
@@ -352,7 +352,7 @@ test("auditOutboundFetch: fails on raw server fetch() and untimed mcp/server.mjs
     writeFile(
       tmpDir,
       "server/src/safe.js",
-      [
+      `${[
         `export default {`,
         `  async fetch(req, env) {`,
         `    const html = \`<script>fetch("/api/me");</script>\`;`,
@@ -360,17 +360,17 @@ test("auditOutboundFetch: fails on raw server fetch() and untimed mcp/server.mjs
         `    return new Response(html);`,
         `  }`,
         `};`
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
     writeFile(
       tmpDir,
       "mcp/server.mjs",
-      [
+      `${[
         `async function okReq(url) {`,
         `  const signal = AbortSignal.timeout(15000);`,
         `  return fetch(url, { signal });`,
         `}`
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const cleanResult = auditOutboundFetch(tmpDir);
@@ -606,7 +606,7 @@ test("auditWorkflowTimeouts: rejects missing, excessive (>60), non-integer, and 
     writeFile(
       tmpDir,
       ".github/workflows/good.yml",
-      [
+      `${[
         "name: Good",
         "on: push",
         "jobs:",
@@ -625,7 +625,7 @@ test("auditWorkflowTimeouts: rejects missing, excessive (>60), non-integer, and 
         "    timeout-minutes: 60",
         "    steps:",
         "      - run: echo ok"
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const cleanResult = auditWorkflowTimeouts(tmpDir);
@@ -636,7 +636,7 @@ test("auditWorkflowTimeouts: rejects missing, excessive (>60), non-integer, and 
     writeFile(
       tmpDir,
       ".github/workflows/bad.yml",
-      [
+      `${[
         "name: Bad",
         "on: pull_request",
         "jobs:",
@@ -656,7 +656,7 @@ test("auditWorkflowTimeouts: rejects missing, excessive (>60), non-integer, and 
         '    timeout-minutes: "10"',
         "    steps:",
         "      - run: echo hi"
-      ].join("\n") + "\n"
+      ].join("\n")}\n`
     );
 
     const parsedBad = parseWorkflowJobs(fs.readFileSync(path.join(tmpDir, ".github/workflows/bad.yml"), "utf8"));

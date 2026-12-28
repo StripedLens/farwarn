@@ -483,7 +483,7 @@ function sendResponse(id, result, error = null) {
   } else {
     response.result = result;
   }
-  process.stdout.write(JSON.stringify(response) + "\n");
+  process.stdout.write(`${JSON.stringify(response)}\n`);
 }
 
 async function handleJsonRpcLine(line) {

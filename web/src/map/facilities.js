@@ -249,7 +249,7 @@ export function buildClusterPopupHtml(cluster, sortedClusterItems) {
             (threats.length > 3
               ? `<div style="font-size: var(--font-size-xs); color: var(--text-muted);">+${threats.length - 3} more alert(s)</div>`
               : "")
-          : `<div style="font-size: var(--font-size-xs); color: var(--text-muted);">${locStr ? escapeHtml(locStr) + " • " : ""}${clearLabel}</div>`;
+          : `<div style="font-size: var(--font-size-xs); color: var(--text-muted);">${locStr ? `${escapeHtml(locStr)} • ` : ""}${clearLabel}</div>`;
       return `
       <div style="padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
         <div style="display: flex; align-items: center; gap: 6px;">

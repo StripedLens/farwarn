@@ -278,18 +278,17 @@ export const SECURITY_HEADERS = {
     "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://api.rainviewer.com https://tilecache.rainviewer.com https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.adsb.lol https://opendata.adsb.fi https://api.weather.gov https://photon.komoot.io https://api.telegram.org; img-src 'self' data: blob: https://*.googleusercontent.com https://*.tile.openstreetmap.org https://*.tile.osm.org https://tile.openstreetmap.org https://basemap.nationalmap.gov https://server.arcgisonline.com https://*.fastly.net https://unpkg.com https://mesonet.agron.iastate.edu https://tilecache.rainviewer.com https://api.rainviewer.com; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
 };
 
-export const MOBILE_AUTH_CSP =
-  [
-    "default-src 'self'",
-    "script-src 'self' https://www.gstatic.com https://apis.google.com",
-    "style-src 'self' 'unsafe-inline'",
-    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
-    "connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com",
-    "img-src 'self' data: https://*.googleusercontent.com",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'"
-  ].join("; ") + ";";
+export const MOBILE_AUTH_CSP = `${[
+  "default-src 'self'",
+  "script-src 'self' https://www.gstatic.com https://apis.google.com",
+  "style-src 'self' 'unsafe-inline'",
+  "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+  "connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com",
+  "img-src 'self' data: https://*.googleusercontent.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+].join("; ")};`;
 
 function generateCspNonce() {
   const bytes = new Uint8Array(16);
@@ -1071,8 +1070,7 @@ async function runScopeLifecycleAndDispatch({
         summaryLines = formatGroupedDispatchSummary(safeSubsidedFacilityIds, scopeHierarchyIndex, scopeFacilityMap);
         const lines = summaryLines.split("\n");
         if (lines.length > 35) {
-          summaryLines =
-            lines.slice(0, 30).join("\n") + `\n  • ... and ${lines.length - 30} additional facilities. Threat cleared.`;
+          summaryLines = `${lines.slice(0, 30).join("\n")}\n  • ... and ${lines.length - 30} additional facilities. Threat cleared.`;
         }
       }
 

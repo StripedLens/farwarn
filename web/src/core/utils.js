@@ -679,7 +679,7 @@ export function facilityMatchesGroup(f, g) {
   if (fg === gid || fg === gname) return true;
   if (gname.includes(" - ")) {
     const prefix = gname.split(" - ")[0].trim();
-    if (fg === prefix || fg.startsWith(prefix + " ") || fg.startsWith(prefix + "-")) return true;
+    if (fg === prefix || fg.startsWith(`${prefix} `) || fg.startsWith(`${prefix}-`)) return true;
   }
   if (fg.includes(" - ")) {
     const fgPrefix = fg.split(" - ")[0].trim();
