@@ -556,9 +556,9 @@
 
     .version-badge {
       display: inline-block;
-      background: rgba(59, 130, 246, 0.15);
-      color: #60a5fa;
-      border: 1px solid rgba(59, 130, 246, 0.35);
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue-soft-fg);
+      border: 1px solid var(--tint-blue-border);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12px;
       font-weight: 700;
@@ -783,8 +783,36 @@
     .node-rect {
       rx: 8px;
       ry: 8px;
+      fill: var(--bg-surface);
       stroke-width: 1.5px;
       transition: all 0.2s ease;
+    }
+
+    [data-theme="light"] .node-rect {
+      filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.06)) drop-shadow(0 1px 3px rgba(15, 23, 42, 0.04));
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) .node-rect {
+        filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.06)) drop-shadow(0 1px 3px rgba(15, 23, 42, 0.04));
+      }
+    }
+
+    .node-title {
+      fill: var(--text-bright);
+    }
+
+    .node-sub {
+      fill: var(--text-muted);
+    }
+
+    .node-user-badge rect {
+      fill: var(--tint-cyan);
+      stroke: var(--accent-cyan);
+    }
+
+    .node-user-badge text {
+      fill: var(--accent-cyan);
     }
 
     .edge-path {
@@ -1585,6 +1613,16 @@
       textEl.textContent = low > 0 ? `${fullText.slice(0, low).trimEnd()}…` : "…";
     }
 
+    function retruncateGraphText() {
+      nodesLayer.querySelectorAll("text.node-title, text.node-sub").forEach((textEl) => {
+        const fullText = textEl.dataset.fullText;
+        const maxWidth = Number(textEl.dataset.maxWidth);
+        if (typeof fullText === "string" && Number.isFinite(maxWidth) && maxWidth > 0) {
+          truncateSvgText(textEl, fullText, maxWidth);
+        }
+      });
+    }
+
     function getGraphBounds() {
       let minX = Infinity;
       let minY = Infinity;
@@ -1717,7 +1755,7 @@
       });
 
       // 2. Draw Nodes
-      const titleMaxUser = NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD - 24;
+      const titleMaxUser = NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD - 28;
       const titleMaxFull = NODE_WIDTH - 28;
       const subMaxFull = NODE_WIDTH - 28;
 
@@ -1738,27 +1776,29 @@
         rect.setAttribute("class", "node-rect");
         rect.setAttribute("width", NODE_WIDTH);
         rect.setAttribute("height", NODE_HEIGHT);
-        rect.setAttribute("fill", "#111827");
         rect.setAttribute("stroke", n.color);
         rect.setAttribute("stroke-width", "1.5px");
 
+        const titleMaxWidth = n.isUserControlled ? titleMaxUser : titleMaxFull;
         const title = document.createElementNS("http://www.w3.org/2000/svg", "text");
         title.setAttribute("class", "node-title");
         title.setAttribute("x", 14);
         title.setAttribute("y", 24);
-        title.setAttribute("fill", "#f8fafc");
         title.setAttribute("font-size", "13px");
         title.setAttribute("font-weight", "600");
         title.setAttribute("clip-path", n.isUserControlled ? "url(#clip-title-user)" : "url(#clip-title-full)");
+        title.dataset.fullText = n.label;
+        title.dataset.maxWidth = String(titleMaxWidth);
         title.textContent = n.label;
 
         const sub = document.createElementNS("http://www.w3.org/2000/svg", "text");
         sub.setAttribute("class", "node-sub");
         sub.setAttribute("x", 14);
         sub.setAttribute("y", 45);
-        sub.setAttribute("fill", "#94a3b8");
         sub.setAttribute("font-size", "12px");
         sub.setAttribute("clip-path", "url(#clip-sub-full)");
+        sub.dataset.fullText = n.sub;
+        sub.dataset.maxWidth = String(subMaxFull);
         sub.textContent = n.sub;
 
         g.appendChild(tooltip);
@@ -1776,15 +1816,12 @@
           bRect.setAttribute("width", BADGE_WIDTH);
           bRect.setAttribute("height", BADGE_HEIGHT);
           bRect.setAttribute("rx", 4);
-          bRect.setAttribute("fill", "rgba(56, 189, 248, 0.15)");
-          bRect.setAttribute("stroke", "#38bdf8");
           bRect.setAttribute("stroke-width", "1");
 
           const bText = document.createElementNS("http://www.w3.org/2000/svg", "text");
           bText.setAttribute("x", BADGE_WIDTH / 2);
           bText.setAttribute("y", 14);
           bText.setAttribute("text-anchor", "middle");
-          bText.setAttribute("fill", "#38bdf8");
           bText.setAttribute("font-size", "12px");
           bText.setAttribute("font-weight", "700");
           bText.textContent = "👤 USER";
@@ -1796,7 +1833,7 @@
 
         nodesLayer.appendChild(g);
 
-        truncateSvgText(title, n.label, n.isUserControlled ? titleMaxUser : titleMaxFull);
+        truncateSvgText(title, n.label, titleMaxWidth);
         truncateSvgText(sub, n.sub, subMaxFull);
       });
 
@@ -1990,9 +2027,13 @@
 
     function clearHighlights() {
       document.querySelectorAll(".edge-path").forEach(p => p.classList.remove("highlighted"));
-      document.querySelectorAll(".node-group").forEach(n => {
-        n.style.opacity = "1";
-        n.querySelector("rect.node-rect").setAttribute("stroke-width", n.classList.contains("is-user-controlled") ? "2px" : "1.5px");
+      NODES.forEach(n => {
+        const el = document.getElementById(`node-${n.id}`);
+        if (!el) return;
+        el.style.opacity = "1";
+        const rect = el.querySelector("rect.node-rect");
+        rect.setAttribute("stroke", n.color);
+        rect.setAttribute("stroke-width", n.isUserControlled ? "2px" : "1.5px");
       });
       if (userControlsOnlyFilter) {
         const btn = document.getElementById("btn-user-filter");
@@ -2064,11 +2105,11 @@
         if (!el) return;
         if (text.includes(term)) {
           el.style.opacity = "1";
-          el.querySelector("rect.node-rect").setAttribute("stroke", "#38bdf8");
+          el.querySelector("rect.node-rect").setAttribute("stroke", "var(--accent-cyan)");
           el.querySelector("rect.node-rect").setAttribute("stroke-width", "3px");
         } else {
           el.style.opacity = "0.15";
-          el.querySelector("rect.node-rect").setAttribute("stroke", n.isUserControlled ? "#f59e0b" : n.color);
+          el.querySelector("rect.node-rect").setAttribute("stroke", n.isUserControlled ? "var(--accent-amber)" : n.color);
           el.querySelector("rect.node-rect").setAttribute("stroke-width", n.isUserControlled ? "2px" : "1.5px");
         }
       });
@@ -2112,6 +2153,11 @@
     // Initial Render (sidebar collapsed by default at 1280px and below)
     setSidebarOpen(window.innerWidth > SIDEBAR_COLLAPSE_BREAKPOINT, { fit: false });
     renderGraph();
+    if (document.fonts && typeof document.fonts.ready?.then === "function") {
+      document.fonts.ready.then(() => {
+        retruncateGraphText();
+      }).catch(() => {});
+    }
     requestAnimationFrame(() => fitToViewport());
   </script>
 </body>
