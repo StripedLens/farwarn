@@ -6,15 +6,153 @@ import { createManagedInterval } from "../core/polling.js";
 import { createTileErrorTracker, reportMapLayerError, clearMapLayerError } from "../map/resilience.js";
 
 const RADAR_REFRESH_MS = 5 * 60 * 1000;
+const IEM_TILE_BASE_URL = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0";
+export const IEM_RADAR_REGIONS = Object.freeze({
+  conus: Object.freeze({
+    id: "conus",
+    label: "CONUS",
+    product: "nexrad-n0q-900913",
+    url: `${IEM_TILE_BASE_URL}/nexrad-n0q-900913/{z}/{x}/{y}.png`,
+    maxNativeZoom: 9
+  }),
+  alaska: Object.freeze({
+    id: "alaska",
+    label: "Alaska",
+    product: "ridge::AKCOMP-N0Q-0",
+    url: `${IEM_TILE_BASE_URL}/ridge::AKCOMP-N0Q-0/{z}/{x}/{y}.png`,
+    maxNativeZoom: 9
+  }),
+  hawaii: Object.freeze({
+    id: "hawaii",
+    label: "Hawaii",
+    product: "ridge::HICOMP-N0Q-0",
+    url: `${IEM_TILE_BASE_URL}/ridge::HICOMP-N0Q-0/{z}/{x}/{y}.png`,
+    maxNativeZoom: 9
+  })
+});
+
 let activeRadarTileTracker = null;
 let activeRadarTrackedLayer = null;
 let radarLayerSource = null; // "rainviewer" | "iem" | null
+let radarFallbackReason = "";
+let iemViewportListenerMap = null;
 let radarInitInFlight = null;
 const radarFrameLayers = new Map(); // host + frame path -> buffered tile layer
 const failedRadarPreloads = new WeakSet();
 let pendingRadarFrame = null; // { layer, onLoad, since } while a requested frame loads behind the visible one
 const RADAR_CROSSFADE_MS = 250; // Matches .radar-frame-layer in style.css
 const RADAR_FRAME_MAX_WAIT_MS = 8000;
+
+function normalizeLongitude(lng) {
+  return ((((lng + 180) % 360) + 360) % 360) - 180;
+}
+
+export function getIemRadarRegionConfig(regionId = state.radarFallbackRegion) {
+  return IEM_RADAR_REGIONS[regionId] || IEM_RADAR_REGIONS.conus;
+}
+
+export function detectIemRadarRegion(mapOrCenter = state.mapInstance) {
+  let center = mapOrCenter;
+  if (mapOrCenter && typeof mapOrCenter.getCenter === "function") {
+    center = mapOrCenter.getCenter();
+  }
+  const lat = Number(center?.lat);
+  const rawLng = Number(center?.lng ?? center?.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(rawLng)) {
+    return "conus";
+  }
+  const lon = normalizeLongitude(rawLng);
+  if (lat >= 50 && (lon <= -129 || lon >= 170)) {
+    return "alaska";
+  }
+  if (lat >= 15 && lat <= 28 && lon >= -165 && lon <= -150) {
+    return "hawaii";
+  }
+  return "conus";
+}
+
+export function formatRadarFallbackNotice(
+  mode = state.radarMode,
+  regionId = state.radarFallbackRegion,
+  nextRetryAt = state.radarNextRetryAt
+) {
+  if (mode === "animated") return "";
+  const regionLabel = getIemRadarRegionConfig(regionId).label;
+  const countdown = formatRadarRetryCountdown(nextRetryAt);
+  const suffix = countdown ? ` Retrying in ${countdown}.` : "";
+  if (mode === "unavailable") {
+    return `Radar tile feeds unavailable (${regionLabel}).${suffix}`;
+  }
+  return `Animated RainViewer unavailable. Showing static IEM radar (${regionLabel}).${suffix}`;
+}
+
+function reportIemFallbackWarning(regionId = state.radarFallbackRegion, reason = radarFallbackReason) {
+  if (state.radarEnabled === false) return;
+  const regionCfg = getIemRadarRegionConfig(regionId);
+  const cleanReason = String(reason || "").trim();
+  const statusText = cleanReason
+    ? `Static IEM (${regionCfg.label}) — ${cleanReason}`
+    : `Static IEM (${regionCfg.label})`;
+  reportMapLayerError("radar", {
+    label: "Radar",
+    statusText,
+    severity: "warning",
+    onRetry: () => retryAnimatedRadar()
+  });
+}
+
+function handleIemViewportMoveEnd() {
+  if (state.radarEnabled === false || radarLayerSource !== "iem") return;
+  if (state.radarMode !== "static_fallback" && state.radarMode !== "unavailable") return;
+  const nextRegion = detectIemRadarRegion(state.mapInstance);
+  if (nextRegion === state.radarFallbackRegion && state.radarLayer) return;
+  mountIemFallbackLayer(nextRegion);
+  if (state.radarMode === "unavailable") {
+    state.radarMode = "static_fallback";
+  }
+  reportIemFallbackWarning(nextRegion, radarFallbackReason);
+  syncRadarControlsUI();
+}
+
+function attachIemViewportRegionListener() {
+  const map = state.mapInstance;
+  if (!map || typeof map.on !== "function") return;
+  if (iemViewportListenerMap === map) return;
+  detachIemViewportRegionListener();
+  map.on("moveend", handleIemViewportMoveEnd);
+  iemViewportListenerMap = map;
+}
+
+function detachIemViewportRegionListener() {
+  if (iemViewportListenerMap && typeof iemViewportListenerMap.off === "function") {
+    iemViewportListenerMap.off("moveend", handleIemViewportMoveEnd);
+  }
+  iemViewportListenerMap = null;
+}
+
+function mountIemFallbackLayer(regionId) {
+  const regionCfg = getIemRadarRegionConfig(regionId);
+  state.radarFallbackRegion = regionCfg.id;
+  if (typeof L === "undefined") return;
+  detachRadarLayer();
+  state.radarLayer = L.tileLayer(regionCfg.url, {
+    format: "image/png",
+    transparent: true,
+    opacity: state.radarOpacity,
+    attribution: "NOAA NEXRAD / IEM",
+    zIndex: 200,
+    maxNativeZoom: regionCfg.maxNativeZoom,
+    maxZoom: 19
+  });
+  radarLayerSource = "iem";
+  attachRadarTileResilience(state.radarLayer, "iem");
+  const grp = state.layerGroups.radar;
+  if (grp) {
+    grp.addLayer(state.radarLayer);
+  } else if (state.radarEnabled && state.mapInstance) {
+    state.radarLayer.addTo(state.mapInstance);
+  }
+}
 
 function radarFrameKey(frame, hostUrl) {
   return `${hostUrl}${frame.path}`;
@@ -72,12 +210,7 @@ function updateRadarCountdownText() {
     noticeEl.style.display = "none";
     return;
   }
-  const countdown = formatRadarRetryCountdown();
-  const suffix = countdown ? ` Retrying in ${countdown}.` : "";
-  noticeEl.textContent =
-    state.radarMode === "unavailable"
-      ? `Radar tile feeds unavailable.${suffix}`
-      : `Animated RainViewer unavailable.${suffix}`;
+  noticeEl.textContent = formatRadarFallbackNotice(state.radarMode, state.radarFallbackRegion, state.radarNextRetryAt);
   noticeEl.style.display = "block";
 }
 
@@ -148,11 +281,15 @@ function attachRadarTileResilience(layer, sourceType) {
       });
     },
     onRecovered: () => {
-      clearMapLayerError("radar");
-      if (sourceType === "iem" && state.radarMode === "unavailable") {
-        state.radarMode = "static_fallback";
-        syncRadarControlsUI();
+      if (sourceType === "iem") {
+        if (state.radarMode === "unavailable") {
+          state.radarMode = "static_fallback";
+          syncRadarControlsUI();
+        }
+        reportIemFallbackWarning(state.radarFallbackRegion, radarFallbackReason);
+        return;
       }
+      clearMapLayerError("radar");
     }
   });
   activeRadarTileTracker.attach(layer);
@@ -249,8 +386,11 @@ export async function initAnimatedRadar() {
       state.radarFrames = pastFrames;
       state.radarFrameIndex = pastFrames.length - 1; // Start at latest scan
       state.radarMode = "animated";
+      state.radarFallbackRegion = null;
+      radarFallbackReason = "";
       state.radarNextRetryAt = null;
       stopRadarCountdownTimer();
+      detachIemViewportRegionListener();
       clearMapLayerError("radar");
 
       showRadarFrame(state.radarFrameIndex, host);
@@ -398,7 +538,7 @@ export function advanceRadarPlayback() {
   showRadarFrame(state.radarFrameIndex);
 }
 
-export function initIemFallbackRadar() {
+export function initIemFallbackRadar(reason = "") {
   if (radarAnimationController) {
     radarAnimationController.stop();
     radarAnimationController = null;
@@ -411,31 +551,26 @@ export function initIemFallbackRadar() {
   state.radarFrames = [];
   state.radarFrameIndex = 0;
   state.radarMode = "static_fallback";
+  radarFallbackReason = String(reason || "").trim();
   state.radarNextRetryAt = Date.now() + RADAR_REFRESH_MS;
   ensureRadarRefreshInterval();
   startRadarCountdownTimer();
 
-  if (typeof L !== "undefined" && radarLayerSource !== "iem") {
-    detachRadarLayer();
-    state.radarLayer = L.tileLayer(
-      "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png",
-      {
-        format: "image/png",
-        transparent: true,
-        opacity: state.radarOpacity,
-        attribution: "NOAA NEXRAD / IEM",
-        zIndex: 200,
-        maxZoom: 19
-      }
-    );
-    radarLayerSource = "iem";
-    attachRadarTileResilience(state.radarLayer, "iem");
-    const grp = state.layerGroups.radar;
-    if (grp) {
-      grp.addLayer(state.radarLayer);
-    } else if (state.radarEnabled && state.mapInstance) {
-      state.radarLayer.addTo(state.mapInstance);
-    }
+  const targetRegion = detectIemRadarRegion(state.mapInstance);
+  if (
+    typeof L !== "undefined" &&
+    (radarLayerSource !== "iem" || state.radarFallbackRegion !== targetRegion || !state.radarLayer)
+  ) {
+    mountIemFallbackLayer(targetRegion);
+  } else {
+    state.radarFallbackRegion = targetRegion;
+  }
+
+  if (state.radarEnabled !== false) {
+    attachIemViewportRegionListener();
+    reportIemFallbackWarning(targetRegion, radarFallbackReason);
+  } else {
+    detachIemViewportRegionListener();
   }
 
   syncRadarControlsUI();
@@ -503,6 +638,7 @@ export function toggleRadarLayer() {
   if (state.mapInstance.hasLayer(target)) {
     state.mapInstance.removeLayer(target);
     state.radarEnabled = false;
+    detachIemViewportRegionListener();
     clearMapLayerError("radar");
   } else {
     state.mapInstance.addLayer(target);
@@ -543,6 +679,25 @@ let radarAnimationController = null;
 export function syncRadarControllers() {
   if (radarRefreshController) radarRefreshController.sync();
   if (radarAnimationController) radarAnimationController.sync();
+  if (state.radarEnabled === false) {
+    detachIemViewportRegionListener();
+  } else if (
+    radarLayerSource === "iem" &&
+    (state.radarMode === "static_fallback" || state.radarMode === "unavailable")
+  ) {
+    attachIemViewportRegionListener();
+    const targetRegion = detectIemRadarRegion(state.mapInstance);
+    if (targetRegion !== state.radarFallbackRegion || !state.radarLayer) {
+      mountIemFallbackLayer(targetRegion);
+      if (state.radarMode === "unavailable") {
+        state.radarMode = "static_fallback";
+      }
+      syncRadarControlsUI();
+    }
+    if (state.radarMode === "static_fallback") {
+      reportIemFallbackWarning(state.radarFallbackRegion, radarFallbackReason);
+    }
+  }
 }
 
 export function stopRadarTimers() {
@@ -555,6 +710,7 @@ export function stopRadarTimers() {
     radarAnimationController = null;
   }
   stopRadarCountdownTimer();
+  detachIemViewportRegionListener();
   state.radarIsPlaying = false;
   if (typeof document !== "undefined") {
     const btn = document.getElementById("radar-play-btn");

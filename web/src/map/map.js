@@ -7,7 +7,7 @@ import { getEffectiveTheme, onThemeChange } from "../core/theme.js";
 import { bindDelegatedContainer } from "../core/delegation.js";
 import { ALERT_TYPE_DEFINITIONS, DROPDOWN_ALERT_CONFIG } from "../constants.js";
 import { escapeHtml, showToast, isFeedMasterDisabled, getFacilityCoords } from "../core/utils.js";
-import { syncRadarControllers, formatRadarRetryCountdown } from "../radar/radar.js";
+import { syncRadarControllers, formatRadarFallbackNotice } from "../radar/radar.js";
 import {
   createTileErrorTracker,
   reportMapLayerError,
@@ -1395,12 +1395,11 @@ export function renderLayerDock() {
       : isRadarUnavailable
         ? "radar-mode-badge unavailable"
         : "radar-mode-badge";
-    const radarCountdown = formatRadarRetryCountdown(state.radarNextRetryAt);
-    const radarNoticeText = isRadarUnavailable
-      ? `Radar tile feeds unavailable.${radarCountdown ? ` Retrying in ${radarCountdown}.` : ""}`
-      : isRadarFallback
-        ? `Animated RainViewer unavailable.${radarCountdown ? ` Retrying in ${radarCountdown}.` : ""}`
-        : "";
+    const radarNoticeText = formatRadarFallbackNotice(
+      state.radarMode,
+      state.radarFallbackRegion,
+      state.radarNextRetryAt
+    );
     const radarTimestampText = isRadarAnimated ? "Live Radar" : isRadarUnavailable ? "UNAVAILABLE" : "PAUSED (STATIC)";
 
     const flyoutBackBtn = `<button type="button" class="btn-flyout-back" data-click-action="hideFlyouts" data-stop-propagation="true" aria-label="Back to Layers">‹ Layers</button>`;
