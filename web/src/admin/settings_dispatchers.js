@@ -88,10 +88,7 @@ export function renderDispatchersScreen({
 
         <div class="s4-secret-inline-bar">
           ${secretSummaryText("Service Account JSON", push.serviceAccount)}
-          <div class="s4-row-actions-inline">
-            <button type="button" class="s4-btn-ghost s4-btn-link" data-click-action="s4ToggleDispatcherConfig" data-action-arg="push">${push.serviceAccount?.configured ? "Replace" : "Add Key"}</button>
-            ${push.serviceAccount?.configured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isClearingSecret("push.serviceAccount") ? "Clearing…" : "Clear"}</button>` : ""}
-          </div>
+          <button type="button" class="s4-btn-ghost s4-btn-link" data-click-action="s4ToggleDispatcherConfig" data-action-arg="push">${push.serviceAccount?.configured ? "Replace" : "Add Key"}</button>
         </div>
 
         ${
@@ -105,7 +102,7 @@ export function renderDispatchersScreen({
             <textarea id="s4-secret-fcm" aria-label="Mobile Push Service Account JSON" rows="3" placeholder="Paste service account JSON to replace" class="s4-textarea"></textarea>
             <div class="s4-row-actions">
               <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" data-action-arg3="s4-secret-fcm" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isSavingSecret("push.serviceAccount") ? "Saving…" : "Save Key"}</button>
-              <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isClearingSecret("push.serviceAccount") ? "Clearing…" : "Clear"}</button>
+              ${push.serviceAccount?.configured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isClearingSecret("push.serviceAccount") ? "Clearing…" : "Clear"}</button>` : ""}
             </div>
           </div>
         `
