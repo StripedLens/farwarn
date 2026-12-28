@@ -62,12 +62,6 @@ export function formatUserStatusLabel(status) {
   if (USER_STATUS_LABELS[key]) return USER_STATUS_LABELS[key];
   return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
-// --- DEDUPLICATED ALERT TIER HELPER ---
-export function isTierDisabled(disabledList, key) {
-  if (!Array.isArray(disabledList) || disabledList.length === 0 || !key) return false;
-  const target = String(key).toLowerCase();
-  return disabledList.some((k) => String(k).toLowerCase() === target);
-}
 
 // --- FEED MASTER TOGGLE HELPER ---
 export function isFeedMasterDisabled(provider) {
