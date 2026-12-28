@@ -192,7 +192,7 @@ function buildQuietTimelineHtml(qh = {}) {
     .map(([l, w]) => `<div class="s4-qh-band" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%;"></div>`)
     .join("");
   return `
-    <div class="s4-qh-track" aria-label="24-hour quiet hours timeline">
+    <div class="s4-qh-track" role="img" aria-label="24-hour quiet hours timeline">
       ${bars}
     </div>
     <div class="s4-qh-axis">

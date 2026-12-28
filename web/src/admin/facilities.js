@@ -30,6 +30,7 @@ import {
 } from "../core/modal.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
+import { renderIconButton } from "../core/a11yControls.js";
 import {
   normalizeAddressCandidate,
   searchAddressCandidates,
@@ -1083,6 +1084,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
             `;
             }
             const escapedFacId = escapeHtml(f.id);
+            const facilityLabel = escapeHtml(f.name || f.id);
             const assignedOption =
               assignedGroup && selectableGroupData?.byId.has(assignedGroup.id)
                 ? selectableGroupData.byId.get(assignedGroup.id)
@@ -1093,28 +1095,39 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
             return `
             <tr data-fac-id="${escapedFacId}">
               <td data-label="Select" style="text-align: center; width: 38px;">
-                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapedFacId}" onchange="updateSelectedFacilitiesCount()" />
+                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapedFacId}" aria-label="Select facility ${facilityLabel}" onchange="updateSelectedFacilitiesCount()" />
               </td>
               <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapedFacId}</td>
-              <td data-label="Facility Name"><input type="text" class="grid-edit-input fac-grid-name" value="${escapeHtml(f.name)}" /></td>
+              <td data-label="Facility Name"><input type="text" class="grid-edit-input fac-grid-name" aria-label="Facility name for ${escapedFacId}" value="${escapeHtml(f.name)}" /></td>
               <td data-label="Assigned Group">
-                <select class="grid-edit-select fac-grid-group" data-group-options-hydrated="false">
+                <select class="grid-edit-select fac-grid-group" aria-label="Assigned group for ${facilityLabel}" data-group-options-hydrated="false">
                   ${initialGroupOptionHtml}
                 </select>
               </td>
-              <td data-label="Address"><input type="text" class="grid-edit-input fac-grid-address" value="${escapeHtml(combinedAddress === "—" ? "" : combinedAddress)}" /></td>
-              <td data-label="County"><input type="text" class="grid-edit-input fac-grid-county" value="${escapeHtml(f.county || "")}" /></td>
+              <td data-label="Address"><input type="text" class="grid-edit-input fac-grid-address" aria-label="Address for ${facilityLabel}" value="${escapeHtml(combinedAddress === "—" ? "" : combinedAddress)}" /></td>
+              <td data-label="County"><input type="text" class="grid-edit-input fac-grid-county" aria-label="County for ${facilityLabel}" value="${escapeHtml(f.county || "")}" /></td>
               <td data-label="Coordinates (Lat, Lon)">
                 <div style="display: flex; gap: 4px;">
-                  <input type="number" step="any" class="grid-edit-input fac-grid-lat" value="${lat.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Latitude" />
-                  <input type="number" step="any" class="grid-edit-input fac-grid-lon" value="${lon.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Longitude" />
+                  <input type="number" step="any" class="grid-edit-input fac-grid-lat" aria-label="Latitude for ${facilityLabel}" value="${lat.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Latitude" />
+                  <input type="number" step="any" class="grid-edit-input fac-grid-lon" aria-label="Longitude for ${facilityLabel}" value="${lon.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Longitude" />
                 </div>
               </td>
               <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapedFacId}">
                 ${renderZoneBadgesHtml(cachedCodes, f)}
               </td>
               <td data-label="Actions" style="text-align: right;">
-                <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 7px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapedFacId}" title="Delete Facility" aria-label="Delete Facility"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                ${renderIconButton({
+                  label: `Delete facility ${f.name || f.id}`,
+                  title: "Delete Facility",
+                  className: "btn-danger btn-icon-inline",
+                  style: "padding: 3px 7px; font-size: var(--font-size-xs);",
+                  iconHtml:
+                    '<svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+                  attrs: {
+                    "data-action": "delete-facility",
+                    "data-fac-id": f.id
+                  }
+                })}
               </td>
             </tr>
           `;

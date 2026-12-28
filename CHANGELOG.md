@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 45 Node.js test suites (14 in `server/tests/` and 31 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 23 `scripts/*.mjs` utilities, 46 Node.js test suites (14 in `server/tests/` and 32 in `web/tests/`), and 20 Flutter test files.
 
 ### Changed
 - Merged 56 maintenance pull requests (#54-#82, #84-#110): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
@@ -17,6 +17,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs
 - Removed the `pr-assets/` file path ruleset template, which made the daily ruleset check fail. GitHub documents that rule for private and internal repositories only. Pull requests adding files there are still rejected.
 
 ### Added
+- Added shared accessible control helpers (`web/src/core/a11yControls.js`, `web/tests/a11y_controls.test.js`) and static accessibility label audit gate (`scripts/audit-a11y-labels.mjs` wired into `scripts/verify.mjs`), remediating unlabeled `.switch-toggle` checkboxes, form controls, icon-only buttons, shared dialog inputs, and `.s4-qh-track` graphic role across the Web Command Center.
 - Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.
 
 ## [v2.126] - 2026-12-27

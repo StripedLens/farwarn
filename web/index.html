@@ -146,6 +146,7 @@
               id="map-top-search-input"
               class="map-top-search-input"
               placeholder="Search facilities or addresses..."
+              aria-label="Search facilities or addresses"
               autocomplete="off"
               data-input-action="handleMapTopSearchInput"
               data-keydown-action="handleMapTopSearchKeydown"
@@ -159,7 +160,8 @@
               style="display: none;"
               data-click-action="clearMapTopSearch"
               title="Clear search and remove searched location pin"
-            >✕</button>
+              aria-label="Clear search and remove searched location pin"
+            ><span aria-hidden="true">✕</span></button>
           </div>
           <div id="map-top-search-results" class="map-top-search-results" style="display: none;"></div>
         </div>
@@ -328,7 +330,7 @@
               <button type="button" id="btn-cancel-facility-grid" class="btn-secondary" data-click-action="cancelFacilityGridEditMode" style="display: none; padding: 6px 12px; font-size: 12px;">✕ Cancel</button>
               <button type="button" id="btn-delete-selected-facilities" class="btn-danger btn-icon-inline" data-click-action="deleteSelectedFacilities" style="display: none; padding: 6px 12px; font-size: 12px;" title="Delete all selected facilities"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete Selected (<span id="selected-facilities-count">0</span>)</span></button>
               <button type="button" class="btn-secondary btn-icon-inline" data-click-action="enrichAllFacilitiesNow" style="padding: 6px 12px; font-size: 12px; color: var(--accent-cyan); border-color: rgba(56, 189, 248, 0.4);" title="Resolve missing NWS Alert Zones & County codes for all facilities"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Resolve &amp; Enrich Codes</span></button>
-              <input type="file" id="csv-file-input" accept=".csv" style="display: none;" data-change-action="importCsv">
+              <input type="file" id="csv-file-input" accept=".csv" aria-label="Import facilities CSV file" style="display: none;" data-change-action="importCsv">
               <button type="button" class="btn-secondary btn-icon-inline" data-click-action="downloadCsvTemplate" style="padding: 6px 10px; font-size: 12px;" title="Download sample CSV import template"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>CSV Template</span></button>
               <button type="button" class="btn-icon-inline" data-click-action="triggerCsvImport" style="padding: 6px 10px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Import CSV</span></button>
               <button type="button" class="btn-icon-inline" data-click-action="exportCsv" style="padding: 6px 10px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Export CSV</span></button>
@@ -337,7 +339,7 @@
           <table class="facilities-table responsive-card-table" id="admin-facilities-table">
             <thead>
               <tr id="facilities-table-header-row">
-                <th id="th-facility-select" style="display: none; width: 38px; text-align: center;"><input type="checkbox" id="select-all-facilities-cb" data-change-action="toggleSelectAllFacilities" title="Select all facilities" /></th>
+                <th id="th-facility-select" style="display: none; width: 38px; text-align: center;"><input type="checkbox" id="select-all-facilities-cb" data-change-action="toggleSelectAllFacilities" title="Select all facilities" aria-label="Select all facilities" /></th>
                 <th style="width: 75px;">ID</th>
                 <th>Facility Name</th>
                 <th>Assigned Group</th>
@@ -408,6 +410,7 @@
                 autocomplete="off"
                 id="invite-email-input"
                 placeholder="user@agency.gov, ops@company.com"
+                aria-label="Pre-approved email addresses"
                 required
                 aria-describedby="invite-email-helper"
               >
@@ -415,7 +418,7 @@
                 Separate multiple emails with commas, semicolons, or new lines.
               </p>
             </div>
-            <select id="invite-role-select" class="invite-form-role">
+            <select id="invite-role-select" class="invite-form-role" aria-label="Pre-assigned user role">
               <option value="user">User (Standard)</option>
               <option value="admin">Administrator</option>
             </select>
@@ -614,7 +617,7 @@
         <details style="font-size: var(--font-size-xs); color: var(--text-dim); cursor: pointer; margin-top: 10px;">
           <summary style="margin-bottom: 6px;">Sign-in token</summary>
           <form id="team-token-form" data-submit-action="submitAuthToken">
-            <textarea id="input-auth-token" rows="2" placeholder="Paste sign-in token..." style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs); resize: none;"></textarea>
+            <textarea id="input-auth-token" rows="2" placeholder="Paste sign-in token..." aria-label="Sign-in token" style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs); resize: none;"></textarea>
             <button type="submit" id="btn-submit-auth-token" class="btn-secondary" style="width: 100%; margin-top: 4px; padding: 4px 8px; font-size: var(--font-size-xs);">Connect with Token</button>
           </form>
         </details>
@@ -692,7 +695,7 @@
               <div class="address-input-container" style="position: relative; display: flex; align-items: center;">
                 <input type="text" id="fac-address" placeholder="e.g. 100 Main St" autocomplete="off" class="address-typeahead-input" style="width: 100%;">
                 <span id="fac-address-spinner" class="address-spinner" style="display: none; position: absolute; right: 8px;">⏳</span>
-                <button type="button" id="fac-address-clear-btn" class="address-clear-btn" style="display: none; position: absolute; right: 8px;" data-click-action="clearFacilityAddressInput" title="Clear address">✕</button>
+                <button type="button" id="fac-address-clear-btn" class="address-clear-btn" style="display: none; position: absolute; right: 8px;" data-click-action="clearFacilityAddressInput" title="Clear address" aria-label="Clear address"><span aria-hidden="true">✕</span></button>
               </div>
               <div id="address-suggestions-list" class="address-suggestions-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; background: var(--bg-surface-elevated); border: 1px solid var(--bg-border); border-radius: 6px; max-height: 200px; overflow-y: auto;"></div>
             </div>
@@ -823,7 +826,7 @@
             Subgroup parent: <strong id="add-group-parent-name"></strong>
           </div>
           <div>
-            <label style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;">Group Name:</label>
+            <label for="add-group-name-input" style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;">Group Name:</label>
             <input type="text" id="add-group-name-input" placeholder="e.g. Upstate Region, Coastal Ops, Charleston Hub" required style="width: 100%; font-size: 13px; padding: 8px 12px;">
           </div>
         </form>
@@ -888,10 +891,10 @@
       <form id="shared-dialog-form" class="modal-body shared-dialog-body" novalidate>
         <p id="shared-dialog-message" class="shared-dialog-message"></p>
         <div id="shared-dialog-input-wrap" style="display: none;">
-          <input type="text" id="shared-dialog-input" class="shared-dialog-input" autocomplete="off">
+          <input type="text" id="shared-dialog-input" class="shared-dialog-input" aria-labelledby="shared-dialog-title" autocomplete="off">
         </div>
         <div id="shared-dialog-textarea-wrap" style="display: none;">
-          <textarea id="shared-dialog-textarea" class="shared-dialog-textarea" rows="8" readonly></textarea>
+          <textarea id="shared-dialog-textarea" class="shared-dialog-textarea" aria-labelledby="shared-dialog-title" rows="8" readonly></textarea>
         </div>
         <div id="shared-dialog-error" class="shared-dialog-error" role="alert" style="display: none;"></div>
         <div id="shared-dialog-actions" class="shared-dialog-actions">

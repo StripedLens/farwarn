@@ -257,7 +257,7 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **45** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **46** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
@@ -277,7 +277,7 @@ npm test
   * [`server/tests/mcp-contract.test.js`](../server/tests/mcp-contract.test.js): MCP stdio server JSON-RPC contract, 12-tool schema parity, and dynamic `version.json` loading.
   * [`server/tests/web-auth-polling.test.js`](../server/tests/web-auth-polling.test.js): Web auth interceptor 401 single-flight refresh, Firebase `onIdTokenChanged` startup wiring, and alert polling error surfacing.
   * [`server/tests/tornado-warning-normalization.test.js`](../server/tests/tornado-warning-normalization.test.js): Tornado Warning event key normalization in tier and rule lookups.
-* **Web Command Center Suites (`web/tests/`, 31 files)**:
+* **Web Command Center Suites (`web/tests/`, 32 files)**:
   * `incremental_render.test.js`, `geocoder.test.js`, `batch_zone_enrichment.test.js`, `design_tokens.test.js`, `flights_filter_cache.test.js`, `polling.test.js`, `modal_controller.test.js`, `layer_dock.test.js`, `legacy_settings_payload.test.js`, `map_resilience.test.js`, `on_demand_map_layers.test.js`, `admin_groups_tree.test.js`, `api_request.test.js`, and `settings_4screen.test.js` (plus additional UI/map suites auto-discovered by `scripts/run-tests.mjs`).
 
 * **Flutter Client Suite (`client/test/`, 20 files)**:
@@ -296,11 +296,11 @@ npm run verify
 [`scripts/verify.mjs`](../scripts/verify.mjs) executes these **8 steps** (steps 0 through 7) in order and exits non-zero on the first failure:
 0. **Biome Strict Lint & Format (`runBiomeChecks`)**: Runs `biome lint --error-on-warnings` and `biome format` across tracked JavaScript/ESM sources when `biome.json` is present.
 1. **Non-Mutating UI Sync Check (`node scripts/sync-ui.mjs --check`)**: Verifies all generated UI outputs (`web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/pipeline_explorer.html`, and `server/src/ui.js`) are in sync without modifying disk files.
-2. **UI Wiring, CSS & Outbound Fetch Audits (`audit-handlers.mjs`, `audit-dom-ids.mjs`, `audit-css.mjs`, `audit-outbound-fetch.mjs`)**: Verifies every inline HTML/template event handler is exposed on `window.*`, every `document.getElementById(...)` target exists, no duplicate `(context, selector)` CSS rules exist in `web/style.css`, and every outbound `fetch()` call under `server/` and `mcp/` uses an explicit timeout budget.
+2. **UI Wiring, Accessibility, CSS & Outbound Fetch Audits (`audit-handlers.mjs`, `audit-dom-ids.mjs`, `audit-a11y-labels.mjs`, `audit-css.mjs`, `audit-outbound-fetch.mjs`)**: Verifies every inline HTML/template event handler is exposed on `window.*`, every `document.getElementById(...)` target exists, every toggle/form control/icon-only button has a programmatic accessible label and no generic `<div>` sets prohibited ARIA labels, no duplicate `(context, selector)` CSS rules exist in `web/style.css`, and every outbound `fetch()` call under `server/` and `mcp/` uses an explicit timeout budget.
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **45** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **46** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 ### Standalone Script Usage Guide (`scripts/`)
@@ -309,6 +309,7 @@ npm run verify
 | :--- | :--- | :--- |
 | `audit-handlers.mjs` | `node scripts/audit-handlers.mjs` | Scans `web/index.html` and `web/src/` for inline event handlers (`onclick`, `onchange`, etc.) and verifies each is exposed on `window.*` in `web/src/` and built `web/app.js` *(consolidates the former `audit-all-handlers.mjs`; uses shared helpers in `audit-utils.mjs`)*. |
 | `audit-dom-ids.mjs` | `node scripts/audit-dom-ids.mjs` | Verifies every `document.getElementById("...")` call in `web/src/` resolves to a static ID in `web/index.html` or a dynamic ID assigned in JS templates. |
+| `audit-a11y-labels.mjs` | `node scripts/audit-a11y-labels.mjs` | Scans `web/index.html`, `docs/pipeline_explorer.html`, and `web/src/` templates for unlabeled `.switch-toggle` checkboxes, unlabeled form controls, unlabeled icon-only buttons, and prohibited `aria-label`/`aria-labelledby` attributes on generic `<div>` elements without a role. |
 | `audit-css.mjs` | `node scripts/audit-css.mjs` | Parses `web/style.css` by at-rule context (`@media`, `@keyframes`, `@supports`, `@layer`, `@container`, etc.) and fails with file and line numbers if any `(context, selector)` pair is duplicated. |
 | `audit-api-docs.mjs` | `npm run audit:api-docs` (or `node scripts/audit-api-docs.mjs`) | Audits `/api/*` route parity between `server/src/index.js` and `docs/AI_AGENT_API_GUIDE.md`, and checks `docs/` + `README.md` for ghost routes or local filesystem URIs. |
 | `check-config.mjs` | `npm run check:config` / `npm run check:env-docs` | Validates local `.env` readiness (`check:config`) or checks env-var documentation parity across `server/src/` and `mcp/` without requiring `.env` (`node scripts/check-config.mjs --docs-only`). |

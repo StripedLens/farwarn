@@ -1,6 +1,6 @@
 # Web Command Center (`web/`)
 
-The Web Command Center is authored as **43 native ES modules** under [`src/`](src/) and compiled via `esbuild` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into [`app.js`](app.js) plus 13 lazy JavaScript chunks under [`assets/`](assets/).
+The Web Command Center is authored as **44 native ES modules** under [`src/`](src/) and compiled via `esbuild` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into [`app.js`](app.js) plus 14 lazy JavaScript chunks under [`assets/`](assets/).
 
 > **Do NOT edit `web/app.js`, `web/assets/`, `web/pipeline_explorer.html`, `client/lib/design_tokens.g.dart`, `server/src/ui.js`, `server/src/ui-fonts.js`, or the generated design-token block in `web/style.css` directly.**  
 > All are auto-generated build artifacts and will be overwritten on the next build. Edit [`shared/design-tokens.json`](../shared/design-tokens.json) for design tokens.
@@ -14,12 +14,12 @@ The Web Command Center is authored as **43 native ES modules** under [`src/`](sr
    ```
    This runs [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs), which executes:
    - [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) — regenerates the CSS custom-property token block in [`web/style.css`](style.css) and [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart) from [`shared/design-tokens.json`](../shared/design-tokens.json).
-   - [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) — bundles and minifies `web/src/main.js` (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`, `target: ["es2022"]`) → `web/app.js` plus 13 lazy chunks in `web/assets/` with a generated-file warning banner (sourcemaps are opt-in via `DEBUG_SOURCEMAPS=1|true|yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are removed when disabled).
-   - `minifyHtml()` & `esbuild.transform` — minifies [`web/index.html`](index.html) (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` verbatim) and [`web/style.css`](style.css), syncs [`docs/pipeline_explorer.html`](../docs/pipeline_explorer.html) → [`web/pipeline_explorer.html`](pipeline_explorer.html), and inlines all assets, the 13 `web/assets/` chunks via `UI_JS_CHUNKS`, and 4 SHA-256 `*_ETAG` constants into [`server/src/ui.js`](../server/src/ui.js) (9 exports) plus `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js).
+   - [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) — bundles and minifies `web/src/main.js` (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`, `target: ["es2022"]`) → `web/app.js` plus 14 lazy chunks in `web/assets/` with a generated-file warning banner (sourcemaps are opt-in via `DEBUG_SOURCEMAPS=1|true|yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are removed when disabled).
+   - `minifyHtml()` & `esbuild.transform` — minifies [`web/index.html`](index.html) (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` verbatim) and [`web/style.css`](style.css), syncs [`docs/pipeline_explorer.html`](../docs/pipeline_explorer.html) → [`web/pipeline_explorer.html`](pipeline_explorer.html), and inlines all assets, the 14 `web/assets/` chunks via `UI_JS_CHUNKS`, and 4 SHA-256 `*_ETAG` constants into [`server/src/ui.js`](../server/src/ui.js) (9 exports) plus `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js).
 3. **Run tests & audits:**
    ```bash
-   npm test          # Runs scripts/run-tests.mjs across 14 server/tests/ and all 31 Node-native web/tests/ suites (45 Node.js suites total)
-   npm run verify    # Biome lint/format, non-mutating sync-ui.mjs --check, handler/DOM-ID/CSS/outbound-fetch/workflow-timeout/API-doc/env-doc/client-version/hygiene/ruleset audits, and scripts/run-tests.mjs
+   npm test          # Runs scripts/run-tests.mjs across 14 server/tests/ and all 32 Node-native web/tests/ suites (46 Node.js suites total)
+   npm run verify    # Biome lint/format, non-mutating sync-ui.mjs --check, handler/DOM-ID/a11y-label/CSS/outbound-fetch/workflow-timeout/API-doc/env-doc/client-version/hygiene/ruleset audits, and scripts/run-tests.mjs
    ```
 
 ## Shared Primitives to Reuse

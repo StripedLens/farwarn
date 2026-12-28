@@ -197,9 +197,11 @@ export function syncRadarControlsUI() {
     if (!isAnimated) {
       playBtn.textContent = "▶";
       playBtn.title = "Playback unavailable in static fallback mode";
+      playBtn.setAttribute?.("aria-label", "Radar playback unavailable in static fallback mode");
     } else {
       playBtn.textContent = state.radarIsPlaying ? "⏸" : "▶";
       playBtn.title = "Play/Pause";
+      playBtn.setAttribute?.("aria-label", state.radarIsPlaying ? "Pause radar animation" : "Play radar animation");
     }
   }
 
@@ -468,10 +470,16 @@ export function toggleRadarAnimation() {
       clearInterval(state.radarAnimationTimer);
       state.radarAnimationTimer = null;
     }
-    if (btn) btn.textContent = "▶";
+    if (btn) {
+      btn.textContent = "▶";
+      btn.setAttribute?.("aria-label", "Play radar animation");
+    }
   } else {
     state.radarIsPlaying = true;
-    if (btn) btn.textContent = "⏸";
+    if (btn) {
+      btn.textContent = "⏸";
+      btn.setAttribute?.("aria-label", "Pause radar animation");
+    }
 
     if (radarAnimationController) radarAnimationController.stop();
     radarAnimationController = createManagedInterval(advanceRadarPlayback, 700, {
@@ -558,6 +566,9 @@ export function stopRadarTimers() {
   state.radarIsPlaying = false;
   if (typeof document !== "undefined") {
     const btn = document.getElementById("radar-play-btn");
-    if (btn) btn.textContent = "▶";
+    if (btn) {
+      btn.textContent = "▶";
+      btn.setAttribute?.("aria-label", "Play radar animation");
+    }
   }
 }

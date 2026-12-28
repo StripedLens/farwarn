@@ -3,6 +3,7 @@
 
 import { state } from "../core/state.js";
 import { renderIcon } from "../core/icons.js";
+import { renderSwitchToggle, renderIconButton } from "../core/a11yControls.js";
 import { getEffectiveTheme, onThemeChange } from "../core/theme.js";
 import { bindDelegatedContainer } from "../core/delegation.js";
 import { ALERT_TYPE_DEFINITIONS, DROPDOWN_ALERT_CONFIG } from "../constants.js";
@@ -1303,7 +1304,7 @@ export function buildAlertDropdownHtml(provider, category) {
         ${isMasterDisabled ? '<span class="endpoint-muted-badge" title="Notifications are disabled in Settings. This threshold controls Command Map display only." style="font-size: var(--font-size-xs); color: var(--accent-cyan); font-weight: 600; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);">(Map Only &bull; Alerts Muted)</span>' : ""}
       </div>
       <div style="margin-top: 3px;">
-        <select class="map-alert-threshold-select mini-select" data-provider="${provider}" data-change-action="setMapAlertThreshold" data-action-arg="${provider}" style="cursor: pointer;">
+        <select class="map-alert-threshold-select mini-select" aria-label="${escapeHtml(labelText.replace(/:$/, ""))}" data-provider="${provider}" data-change-action="setMapAlertThreshold" data-action-arg="${provider}" style="cursor: pointer;">
           ${conf.options
             .map(
               (opt) => `
@@ -1420,7 +1421,7 @@ export function renderLayerDock() {
           ${flyoutCloseBtn}
         </span>
       </div>
-      <input type="text" placeholder="Search alert types..." class="grid-edit-input" style="font-size: var(--font-size-xs); padding: 4px 8px; margin-bottom: 8px;" data-input-action="filterMapAlertTypeList">
+      <input type="text" placeholder="Search alert types..." aria-label="Search alert types" class="grid-edit-input" style="font-size: var(--font-size-xs); padding: 4px 8px; margin-bottom: 8px;" data-input-action="filterMapAlertTypeList">
       <div class="map-filters-scroll-body" style="display: flex; flex-direction: column; gap: 8px;">
         ${ALERT_TYPE_DEFINITIONS.map(
           (def) => `
@@ -1446,10 +1447,14 @@ export function renderLayerDock() {
         <span class="dock-flyout-title radar-flyout-title">📡 Doppler Radar Controls</span>
         <span class="dock-flyout-header-actions">
           <span id="radar-mode-badge" class="${radarBadgeClass}" style="display: ${radarBadgeText ? "inline-flex" : "none"};">${escapeHtml(radarBadgeText)}</span>
-          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Radar Layer">
-            <input type="checkbox" id="flyout-toggle-radar" ${isLayerActive("radar") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="radar">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-radar",
+            label: "Toggle Doppler Radar layer",
+            title: "Toggle Radar Layer",
+            checked: isLayerActive("radar"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "radar" }
+          })}
           ${flyoutCloseBtn}
         </span>
       </div>
@@ -1461,8 +1466,20 @@ export function renderLayerDock() {
             <span id="radar-timestamp" class="panel-badge radar-ts-badge">${escapeHtml(radarTimestampText)}</span>
           </div>
           <div class="radar-playback-compact-row" style="display: flex; align-items: center; gap: 8px;">
-            <button type="button" id="radar-play-btn" class="btn-radar-mini" data-click-action="toggleRadarAnimation" title="${isRadarAnimated ? "Play/Pause" : "Playback unavailable in static fallback mode"}" ${isRadarAnimated ? "" : "disabled"}>${state.radarIsPlaying && isRadarAnimated ? "⏸" : "▶"}</button>
-            <input type="range" id="radar-time-slider" min="0" max="${maxRadarFrame}" value="${isRadarAnimated ? state.radarFrameIndex : 0}" step="1" data-input-action="onRadarTimeSlider" class="mini-slider" style="flex: 1;" ${isRadarAnimated ? "" : "disabled"}>
+            ${renderIconButton({
+              id: "radar-play-btn",
+              label: isRadarAnimated
+                ? state.radarIsPlaying
+                  ? "Pause radar animation"
+                  : "Play radar animation"
+                : "Radar playback unavailable in static fallback mode",
+              title: isRadarAnimated ? "Play/Pause" : "Playback unavailable in static fallback mode",
+              className: "btn-radar-mini",
+              icon: state.radarIsPlaying && isRadarAnimated ? "⏸" : "▶",
+              disabled: !isRadarAnimated,
+              attrs: { "data-click-action": "toggleRadarAnimation" }
+            })}
+            <input type="range" id="radar-time-slider" aria-label="Radar playback timeline" min="0" max="${maxRadarFrame}" value="${isRadarAnimated ? state.radarFrameIndex : 0}" step="1" data-input-action="onRadarTimeSlider" class="mini-slider" style="flex: 1;" ${isRadarAnimated ? "" : "disabled"}>
           </div>
         </div>
         <button type="button" id="radar-retry-btn" class="btn-primary radar-retry-btn" style="display: ${isRadarAnimated ? "none" : "block"};" data-click-action="retryAnimatedRadar">Retry Animated</button>
@@ -1471,7 +1488,7 @@ export function renderLayerDock() {
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Radar Opacity:</span>
             <span id="radar-opacity-val" class="panel-badge">${Math.round(state.radarOpacity * 100)}%</span>
           </div>
-          <input type="range" id="radar-opacity-slider" min="10" max="100" value="${Math.round(state.radarOpacity * 100)}" data-input-action="setRadarOpacity" class="mini-slider" style="width: 100%;">
+          <input type="range" id="radar-opacity-slider" aria-label="Radar opacity" min="10" max="100" value="${Math.round(state.radarOpacity * 100)}" data-input-action="setRadarOpacity" class="mini-slider" style="width: 100%;">
         </div>
       </div>
     </div>
@@ -1482,10 +1499,14 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <span class="dock-flyout-title">🌀 Tropical Track Options</span>
         <span class="dock-flyout-header-actions">
-          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Tropical Layer">
-            <input type="checkbox" id="flyout-toggle-tropical" ${isLayerActive("tropical") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tropical">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-tropical",
+            label: "Toggle Tropical Storms and Tracks layer",
+            title: "Toggle Tropical Layer",
+            checked: isLayerActive("tropical"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "tropical" }
+          })}
           ${flyoutCloseBtn}
         </span>
       </div>
@@ -1495,24 +1516,29 @@ export function renderLayerDock() {
             <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🍝 Spaghetti Models:</div>
             <div style="font-size: var(--font-size-xs); color: var(--text-muted);">ATCF ensemble tracks (IEM)</div>
           </div>
-          <label class="switch-toggle" data-stop-propagation="true">
-            <input type="checkbox" id="flyout-toggle-spaghetti" ${isLayerActive("spaghetti") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="spaghetti">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-spaghetti",
+            label: "Toggle Spaghetti Models layer",
+            checked: isLayerActive("spaghetti"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "spaghetti" }
+          })}
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 2px 0; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 8px;">
           <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">Past Track Positions:</span>
-          <label class="switch-toggle">
-            <input type="checkbox" id="chk-tropical-past" ${state.tropicalPastEnabled ? "checked" : ""} data-change-action="toggleTropicalPast">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "chk-tropical-past",
+            label: "Show tropical past track positions",
+            checked: Boolean(state.tropicalPastEnabled),
+            attrs: { "data-change-action": "toggleTropicalPast" }
+          })}
         </div>
         <div>
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">History Window:</span>
             <span id="tropical-past-days-badge" class="panel-badge" style="background: rgba(249, 115, 22, 0.2); color: var(--accent-orange-light); border-color: rgba(249, 115, 22, 0.4);">${pastText}</span>
           </div>
-          <input type="range" id="tropical-past-days-slider" min="1" max="10" step="1" value="${state.tropicalPastDays}" data-input-action="setTropicalPastDays" class="mini-slider" style="width: 100%; accent-color: var(--accent-orange);">
+          <input type="range" id="tropical-past-days-slider" aria-label="Tropical past track history window" min="1" max="10" step="1" value="${state.tropicalPastDays}" data-input-action="setTropicalPastDays" class="mini-slider" style="width: 100%; accent-color: var(--accent-orange);">
         </div>
         <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
           <button type="button" class="btn-secondary" style="width: 100%; font-size: var(--font-size-xs); padding: 6px 10px;" data-click-action="openAlertFiltersForProvider" data-action-arg="nhc" data-stop-propagation="true">⚡ Filter alert types</button>
@@ -1526,10 +1552,14 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <span class="dock-flyout-title">📍 Facility Markers &amp; Spotlight</span>
         <span class="dock-flyout-header-actions">
-          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Facilities Layer">
-            <input type="checkbox" id="flyout-toggle-facilities" ${isLayerActive("facilities") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="facilities">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-facilities",
+            label: "Toggle Registered Facilities layer",
+            title: "Toggle Facilities Layer",
+            checked: isLayerActive("facilities"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "facilities" }
+          })}
           ${flyoutCloseBtn}
         </span>
       </div>
@@ -1539,7 +1569,7 @@ export function renderLayerDock() {
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Location Dot Size:</span>
             <span id="dot-size-val-badge" class="panel-badge">${state.facilityDotRadius} px</span>
           </div>
-          <input type="range" id="facility-dot-slider" min="3" max="20" step="1" value="${state.facilityDotRadius}" data-input-action="setFacilityDotRadius" class="mini-slider" style="width: 100%;">
+          <input type="range" id="facility-dot-slider" aria-label="Facility location dot size" min="3" max="20" step="1" value="${state.facilityDotRadius}" data-input-action="setFacilityDotRadius" class="mini-slider" style="width: 100%;">
           <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
             <span>Small (3px)</span>
             <span>Default (7px)</span>
@@ -1550,24 +1580,27 @@ export function renderLayerDock() {
         <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🎯 Asset Spotlight Mask:</span>
-            <label class="switch-toggle" data-stop-propagation="true">
-              <input type="checkbox" id="flyout-toggle-spotlight" ${state.spotlightMaskEnabled ? "checked" : ""} data-change-action="toggleSpotlightMask">
-              <span class="switch-slider"></span>
-            </label>
+            ${renderSwitchToggle({
+              id: "flyout-toggle-spotlight",
+              label: "Toggle Asset Spotlight Mask",
+              checked: Boolean(state.spotlightMaskEnabled),
+              stopPropagation: true,
+              attrs: { "data-change-action": "toggleSpotlightMask" }
+            })}
           </div>
           <div>
             <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
               <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Asset Radius:</span>
               <span id="radius-val-badge" class="panel-badge">${state.facilityRadiusMiles.toFixed(1)} mi</span>
             </div>
-            <input type="range" id="facility-radius-slider" min="0.5" max="20" step="0.5" value="${state.facilityRadiusMiles}" data-input-action="setFacilityRadius" class="mini-slider" style="width: 100%;">
+            <input type="range" id="facility-radius-slider" aria-label="Asset spotlight radius" min="0.5" max="20" step="0.5" value="${state.facilityRadiusMiles}" data-input-action="setFacilityRadius" class="mini-slider" style="width: 100%;">
           </div>
           <div style="margin-top: 6px;">
             <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
               <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Spotlight Opacity:</span>
               <span id="spotlight-opacity-badge" class="panel-badge spotlight-opacity-badge">${Math.round(state.spotlightOpacity * 100)}%</span>
             </div>
-            <input type="range" id="spotlight-opacity-slider" class="spotlight-opacity-slider mini-slider" min="10" max="100" step="5" value="${Math.round(state.spotlightOpacity * 100)}" data-input-action="setSpotlightOpacity" style="width: 100%;">
+            <input type="range" id="spotlight-opacity-slider" aria-label="Spotlight opacity" class="spotlight-opacity-slider mini-slider" min="10" max="100" step="5" value="${Math.round(state.spotlightOpacity * 100)}" data-input-action="setSpotlightOpacity" style="width: 100%;">
           </div>
         </div>
       </div>
@@ -1579,16 +1612,20 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <span class="dock-flyout-title" style="color: var(--accent-orange-light);">🛰️ Thermal Hotspots (VIIRS · Map Only)</span>
         <span class="dock-flyout-header-actions">
-          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Thermal Hotspots Layer">
-            <input type="checkbox" id="flyout-toggle-thermalHotspots" ${isLayerActive("thermalHotspots") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="thermalHotspots">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-thermalHotspots",
+            label: "Toggle Thermal Hotspots layer",
+            title: "Toggle Thermal Hotspots Layer",
+            checked: isLayerActive("thermalHotspots"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "thermalHotspots" }
+          })}
           ${flyoutCloseBtn}
         </span>
       </div>
       <div style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.4;">Live NASA FIRMS / VIIRS 375m satellite thermal anomalies colored by Fire Radiative Power (MW). Map browsing only; does not generate alerts.</div>
       <div style="margin-top: 8px;">
-        <label style="font-size: var(--font-size-xs); color: var(--text-muted); display: block; margin-bottom: 4px;">Detection Window:</label>
+        <label for="thermal-hotspots-hours-select" style="font-size: var(--font-size-xs); color: var(--text-muted); display: block; margin-bottom: 4px;">Detection Window:</label>
         <select id="thermal-hotspots-hours-select" style="width: 100%; font-size: var(--font-size-xs); padding: 4px 6px;" data-change-action="setThermalHotspotsHours" data-stop-propagation="true">
           <option value="24" ${state.thermalHotspotsHours === 24 ? "selected" : ""}>Last 24 Hours</option>
           <option value="48" ${state.thermalHotspotsHours === 48 ? "selected" : ""}>Last 48 Hours</option>
@@ -1605,10 +1642,14 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <span class="dock-flyout-title" style="color: var(--accent-cyan);">🌊 River Gauges (USGS · Map Only)</span>
         <span class="dock-flyout-header-actions">
-          <label class="switch-toggle" data-stop-propagation="true" title="Toggle River Gauges Layer">
-            <input type="checkbox" id="flyout-toggle-rivers" ${isLayerActive("rivers") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="rivers">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-rivers",
+            label: "Toggle River Gauges layer",
+            title: "Toggle River Gauges Layer",
+            checked: isLayerActive("rivers"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "rivers" }
+          })}
           ${flyoutCloseBtn}
         </span>
       </div>
@@ -1623,10 +1664,14 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <span class="dock-flyout-title" style="color: var(--accent-green-light);">🌊 Coastal Tides (CO-OPS · Map Only)</span>
         <span class="dock-flyout-header-actions">
-          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Coastal Tides Layer">
-            <input type="checkbox" id="flyout-toggle-tides" ${isLayerActive("tides") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tides">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-tides",
+            label: "Toggle Coastal Tides layer",
+            title: "Toggle Coastal Tides Layer",
+            checked: isLayerActive("tides"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "tides" }
+          })}
           ${flyoutCloseBtn}
         </span>
       </div>
@@ -1641,10 +1686,14 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <span class="dock-flyout-title" style="color: var(--accent-red-light);">🌋 USGS Seismic Hazards</span>
         <span class="dock-flyout-header-actions">
-          <label class="switch-toggle" data-stop-propagation="true" title="Toggle Earthquakes Layer">
-            <input type="checkbox" id="flyout-toggle-earthquakes" ${isLayerActive("earthquakes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="earthquakes">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-earthquakes",
+            label: "Toggle Earthquakes layer",
+            title: "Toggle Earthquakes Layer",
+            checked: isLayerActive("earthquakes"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "earthquakes" }
+          })}
           ${flyoutCloseBtn}
         </span>
       </div>
@@ -1653,7 +1702,7 @@ export function renderLayerDock() {
           <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Min Display Magnitude:</span>
           <span id="map-eq-mag-badge" class="panel-badge" style="background: rgba(239, 68, 68, 0.2); color: var(--accent-red-light); border-color: rgba(239, 68, 68, 0.4);">M${state.mapEarthquakeMinMag.toFixed(1)}+</span>
         </div>
-        <input type="range" id="map-eq-mag-slider" min="2.0" max="7.0" step="0.1" value="${state.mapEarthquakeMinMag}" data-input-action="setMapEarthquakeMinMag" class="mini-slider" style="width: 100%; accent-color: var(--accent-red);">
+        <input type="range" id="map-eq-mag-slider" aria-label="Minimum earthquake display magnitude" min="2.0" max="7.0" step="0.1" value="${state.mapEarthquakeMinMag}" data-input-action="setMapEarthquakeMinMag" class="mini-slider" style="width: 100%; accent-color: var(--accent-red);">
         <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
           <span>M2.0 (All US)</span>
           <span>M4.0 (Moderate)</span>
@@ -1675,17 +1724,20 @@ export function renderLayerDock() {
             <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-main);">Tornado Layer Active</div>
             <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Show past tracks on map</div>
           </div>
-          <label class="switch-toggle" data-stop-propagation="true">
-            <input type="checkbox" id="flyout-toggle-pastTornadoes" ${isLayerActive("pastTornadoes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="pastTornadoes">
-            <span class="switch-slider"></span>
-          </label>
+          ${renderSwitchToggle({
+            id: "flyout-toggle-pastTornadoes",
+            label: "Toggle Historical Tornado Warnings layer",
+            checked: isLayerActive("pastTornadoes"),
+            stopPropagation: true,
+            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "pastTornadoes" }
+          })}
         </div>
         <div>
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">History Window:</span>
             <span id="past-tornadoes-hours-badge" class="panel-badge" style="background: rgba(250, 204, 21, 0.2); color: var(--accent-yellow-light); border-color: rgba(250, 204, 21, 0.4);">${state.pastTornadoesHours} Hours</span>
           </div>
-          <input type="range" id="past-tornadoes-hours-slider" min="1" max="72" step="1" value="${state.pastTornadoesHours}" data-input-action="setPastTornadoesHours" class="mini-slider" style="width: 100%; accent-color: var(--accent-yellow-light);">
+          <input type="range" id="past-tornadoes-hours-slider" aria-label="Historical tornado warnings history window" min="1" max="72" step="1" value="${state.pastTornadoesHours}" data-input-action="setPastTornadoesHours" class="mini-slider" style="width: 100%; accent-color: var(--accent-yellow-light);">
           <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
             <span>1 hr</span>
             <span>24 hrs</span>
@@ -1722,10 +1774,13 @@ export function renderLayerDock() {
                 <span>Registered Facilities</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-facilities" ${isLayerActive("facilities") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="facilities">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-facilities",
+                  label: "Toggle Registered Facilities layer",
+                  checked: isLayerActive("facilities"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "facilities" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1735,10 +1790,14 @@ export function renderLayerDock() {
                 <span>All Alerts in Viewport</span>
                 <span id="viewport-alerts-zoom-hint" class="zoom-requirement-badge" style="${state.mapInstance && state.mapInstance.getZoom() >= 8 ? "display: none;" : ""}">Zoom 8+</span>
               </div>
-              <label class="switch-toggle" data-stop-propagation="true">
-                <input type="checkbox" id="drawer-toggle-viewportAlerts" ${isLayerActive("viewportAlerts") ? "checked" : ""} ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "disabled" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="viewportAlerts">
-                <span class="switch-slider"></span>
-              </label>
+              ${renderSwitchToggle({
+                id: "drawer-toggle-viewportAlerts",
+                label: "Toggle All Alerts in Viewport layer",
+                checked: isLayerActive("viewportAlerts"),
+                disabled: Boolean(state.mapInstance && state.mapInstance.getZoom() < 8),
+                stopPropagation: true,
+                attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "viewportAlerts" }
+              })}
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="alert-filters">
               <div class="dock-layer-info">
@@ -1759,10 +1818,13 @@ export function renderLayerDock() {
                 <span>Severe Warnings (TOR/SVR)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-severe" ${isLayerActive("severe") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="severe">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-severe",
+                  label: "Toggle Severe Warnings (TOR/SVR) layer",
+                  checked: isLayerActive("severe"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "severe" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1772,10 +1834,13 @@ export function renderLayerDock() {
                 <span>Tornados (Past)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-pastTornadoes" ${isLayerActive("pastTornadoes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="pastTornadoes">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-pastTornadoes",
+                  label: "Toggle Tornados (Past) layer",
+                  checked: isLayerActive("pastTornadoes"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "pastTornadoes" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1785,10 +1850,13 @@ export function renderLayerDock() {
                 <span>Earthquakes (USGS GMPE)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-earthquakes" ${isLayerActive("earthquakes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="earthquakes">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-earthquakes",
+                  label: "Toggle Earthquakes (USGS GMPE) layer",
+                  checked: isLayerActive("earthquakes"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "earthquakes" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1798,10 +1866,13 @@ export function renderLayerDock() {
                 <span>Wildfires &amp; Red Flag (NIFC)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-wildfires" ${isLayerActive("wildfires") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="wildfires">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-wildfires",
+                  label: "Toggle Wildfires & Red Flag (NIFC) layer",
+                  checked: isLayerActive("wildfires"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "wildfires" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1811,10 +1882,13 @@ export function renderLayerDock() {
                 <span>Thermal Hotspots (VIIRS)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-thermalHotspots" ${isLayerActive("thermalHotspots") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="thermalHotspots">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-thermalHotspots",
+                  label: "Toggle Thermal Hotspots (VIIRS) layer",
+                  checked: isLayerActive("thermalHotspots"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "thermalHotspots" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1824,10 +1898,13 @@ export function renderLayerDock() {
                 <span>River Height Gauges (USGS)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-rivers" ${isLayerActive("rivers") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="rivers">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-rivers",
+                  label: "Toggle River Height Gauges (USGS) layer",
+                  checked: isLayerActive("rivers"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "rivers" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1837,10 +1914,13 @@ export function renderLayerDock() {
                 <span>Excessive Rainfall (WPC)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-wpc" ${isLayerActive("wpc") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="wpc">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-wpc",
+                  label: "Toggle Excessive Rainfall (WPC) layer",
+                  checked: isLayerActive("wpc"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "wpc" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1854,10 +1934,13 @@ export function renderLayerDock() {
                 ${renderIcon("plane", { size: 15 })}
                 <span>Live Flights (ADS-B)</span>
               </div>
-              <label class="switch-toggle" data-stop-propagation="true">
-                <input type="checkbox" id="drawer-toggle-flights" ${isLayerActive("flights") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="flights">
-                <span class="switch-slider"></span>
-              </label>
+              ${renderSwitchToggle({
+                id: "drawer-toggle-flights",
+                label: "Toggle Live Flights (ADS-B) layer",
+                checked: isLayerActive("flights"),
+                stopPropagation: true,
+                attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "flights" }
+              })}
             </div>
           </div>
 
@@ -1870,10 +1953,13 @@ export function renderLayerDock() {
                 <span>Animated Doppler Radar</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-radar" ${isLayerActive("radar") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="radar">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-radar",
+                  label: "Toggle Animated Doppler Radar layer",
+                  checked: isLayerActive("radar"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "radar" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1888,10 +1974,13 @@ export function renderLayerDock() {
                 <span>Tropical Storms &amp; Tracks (NHC)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-tropical" ${isLayerActive("tropical") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tropical">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-tropical",
+                  label: "Toggle Tropical Storms & Tracks (NHC) layer",
+                  checked: isLayerActive("tropical"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "tropical" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1900,10 +1989,13 @@ export function renderLayerDock() {
                 ${renderIcon("alertTriangle", { size: 15 })}
                 <span>7-Day Disturbances (TWO)</span>
               </div>
-              <label class="switch-toggle" data-stop-propagation="true">
-                <input type="checkbox" id="drawer-toggle-disturbances" ${isLayerActive("disturbances") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="disturbances">
-                <span class="switch-slider"></span>
-              </label>
+              ${renderSwitchToggle({
+                id: "drawer-toggle-disturbances",
+                label: "Toggle 7-Day Disturbances (TWO) layer",
+                checked: isLayerActive("disturbances"),
+                stopPropagation: true,
+                attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "disturbances" }
+              })}
             </div>
             <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides">
               <div class="dock-layer-info">
@@ -1911,10 +2003,13 @@ export function renderLayerDock() {
                 <span>Coastal Tides (CO-OPS · Map Only)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-tides" ${isLayerActive("tides") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tides">
-                  <span class="switch-slider"></span>
-                </label>
+                ${renderSwitchToggle({
+                  id: "drawer-toggle-tides",
+                  label: "Toggle Coastal Tides (CO-OPS) layer",
+                  checked: isLayerActive("tides"),
+                  stopPropagation: true,
+                  attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "tides" }
+                })}
                 <span class="dock-layer-chevron">›</span>
               </div>
             </div>
@@ -1923,10 +2018,13 @@ export function renderLayerDock() {
                 ${renderIcon("anchor", { size: 15 })}
                 <span>Ocean Buoys (NDBC)</span>
               </div>
-              <label class="switch-toggle" data-stop-propagation="true">
-                <input type="checkbox" id="drawer-toggle-buoys" ${isLayerActive("buoys") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="buoys">
-                <span class="switch-slider"></span>
-              </label>
+              ${renderSwitchToggle({
+                id: "drawer-toggle-buoys",
+                label: "Toggle Ocean Buoys (NDBC) layer",
+                checked: isLayerActive("buoys"),
+                stopPropagation: true,
+                attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "buoys" }
+              })}
             </div>
           </div>
   `;
