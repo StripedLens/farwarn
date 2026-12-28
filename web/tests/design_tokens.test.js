@@ -748,3 +748,47 @@ test("pipeline explorer: syncs farwarn_theme_mode without hardcoded dark attribu
     "Expected .version-badge to use tokenized soft blue surface/foreground/border variables"
   );
 });
+
+test("design tokens: pipeline_explorer.html tokenizes SVG nodes, .version-badge, search strokes, and re-truncates after font load", () => {
+  const html = fs.readFileSync(path.join(ROOT_DIR, "docs", "pipeline_explorer.html"), "utf8");
+
+  // .version-badge uses WCAG AA soft-blue design tokens instead of hardcoded #60a5fa
+  const versionBadgeRule = html.match(/\.version-badge\s*\{[\s\S]*?\}/);
+  assert.ok(versionBadgeRule, "Missing .version-badge CSS rule");
+  assert.match(versionBadgeRule[0], /background:\s*var\(--accent-blue-soft\)/);
+  assert.match(versionBadgeRule[0], /color:\s*var\(--accent-blue-soft-fg\)/);
+  assert.match(versionBadgeRule[0], /border:\s*1px solid var\(--tint-blue-border\)/);
+  assert.doesNotMatch(versionBadgeRule[0], /#60a5fa/i);
+
+  // SVG node CSS rules bind fills and strokes to theme tokens
+  assert.match(html, /\.node-rect\s*\{[\s\S]*?fill:\s*var\(--bg-surface\)/);
+  assert.match(html, /\.node-title\s*\{[\s\S]*?fill:\s*var\(--text-bright\)/);
+  assert.match(html, /\.node-sub\s*\{[\s\S]*?fill:\s*var\(--text-muted\)/);
+  assert.match(
+    html,
+    /\.node-user-badge\s+rect\s*\{[\s\S]*?fill:\s*var\(--tint-cyan\)[\s\S]*?stroke:\s*var\(--accent-cyan\)/
+  );
+  assert.match(html, /\.node-user-badge\s+text\s*\{[\s\S]*?fill:\s*var\(--accent-cyan\)/);
+
+  // renderGraph() does not set hardcoded dark SVG fills/strokes and tightens titleMaxUser padding
+  const renderGraphStart = html.indexOf("function renderGraph()");
+  const renderGraphEnd = html.indexOf("function updateTransform()", renderGraphStart);
+  assert.ok(renderGraphStart !== -1 && renderGraphEnd > renderGraphStart, "Could not locate renderGraph()");
+  const renderGraphBody = html.slice(renderGraphStart, renderGraphEnd);
+  assert.doesNotMatch(renderGraphBody, /setAttribute\(\s*"fill"\s*,\s*"(?:#111827|#f8fafc|#94a3b8|#38bdf8|rgba\()/i);
+  assert.doesNotMatch(renderGraphBody, /setAttribute\(\s*"stroke"\s*,\s*"#38bdf8"/i);
+  assert.match(renderGraphBody, /const titleMaxUser = NODE_WIDTH - BADGE_WIDTH - BADGE_RIGHT_PAD - 28;/);
+
+  // handleSearch() uses CSS custom properties for match/non-match strokes
+  const searchStart = html.indexOf("function handleSearch(");
+  const searchEnd = html.indexOf("function setLegendOpen(", searchStart);
+  assert.ok(searchStart !== -1 && searchEnd > searchStart, "Could not locate handleSearch()");
+  const searchBody = html.slice(searchStart, searchEnd);
+  assert.match(searchBody, /setAttribute\("stroke",\s*"var\(--accent-cyan\)"\)/);
+  assert.match(searchBody, /"var\(--accent-amber\)"/);
+  assert.doesNotMatch(searchBody, /#38bdf8|#f59e0b/i);
+
+  // Re-truncates SVG node labels after web fonts finish loading
+  assert.match(html, /function\s+retruncateGraphText\s*\(/);
+  assert.match(html, /document\.fonts\.ready\.then\(\s*\(\)\s*=>\s*\{[\s\S]*?retruncateGraphText\(\)/);
+});
