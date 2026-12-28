@@ -41,6 +41,7 @@ import { runWithConcurrency } from "../src/concurrency.js";
 import {
   buildUserEffectiveConfig,
   classifyAlertMobileCategory,
+  computeUnionIngestionConfig,
   DEFAULT_CONFIG,
   DEFAULT_MOBILE_ALERT_PROFILE,
   DUAL_PATH_FEED_KEYS,
@@ -75,24 +76,11 @@ import {
   sendFcmCompactNotification,
   sendFcmTieredDeviceNotification
 } from "../src/dispatch/fcm.js";
+import { queryNotificationHistory } from "../src/dispatch/history.js";
 import { sendSignalMessage } from "../src/dispatch/signal.js";
 import { sendTelegramMessage } from "../src/dispatch/telegram.js";
 import { sendWhatsAppMessage } from "../src/dispatch/whatsapp.js";
-import {
-  createPinnedLookup,
-  isBlockedIpv4,
-  isBlockedIpv6,
-  resolveAndValidateHostDns,
-  sanitizeHttpUrl,
-  stripIpv6Brackets,
-  validateAwsRegion,
-  validateOutboundHostPinned,
-  validateOutboundHostSyntax,
-  validateOutboundUrlPinned,
-  validateOutboundUrlSyntax
-} from "../src/security/outbound.js";
 import { cleanCountyName, isCountyCode, lookupCountyNameFromCode, normalizeCountyName } from "../src/engine/county.js";
-import { buildCountyFips5, expandCountyCodeVariants } from "../src/engine/states.js";
 import {
   calculateEarthquakeFeltRadius,
   calculateWildfireBuffer,
@@ -121,14 +109,7 @@ import {
   pointInGeometry,
   pointNearGeometry
 } from "../src/engine/spatial.js";
-import {
-  DEFAULT_FETCH_TIMEOUT_MS,
-  FETCH_TIMEOUTS,
-  fetchPinnedWithTimeout,
-  fetchRefusingRedirects,
-  fetchWithRetry,
-  fetchWithTimeout
-} from "../src/http.js";
+import { buildCountyFips5, expandCountyCodeVariants } from "../src/engine/states.js";
 import {
   formatAbbreviatedTimeWindow,
   getLocalClockParts,
@@ -173,11 +154,15 @@ import { fetchUsgsEarthquakes } from "../src/feeds/usgs.js";
 import { fetchWpcOutlooks } from "../src/feeds/wpc.js";
 import { ALERT_SOUND_CATALOG, HAZARD_CATALOG } from "../src/hazard-catalog.js";
 import {
-  cloudflareMetrics,
-  fetchLiveCloudflareUsage,
-  getTelemetrySnapshot,
-  resetLiveCloudflareUsageCache
-} from "../src/telemetry.js";
+  DEFAULT_FETCH_TIMEOUT_MS,
+  DISPATCH_RETRY_DEFAULTS,
+  FETCH_TIMEOUTS,
+  fetchPinnedWithRetry,
+  fetchPinnedWithTimeout,
+  fetchRefusingRedirects,
+  fetchWithRetry,
+  fetchWithTimeout
+} from "../src/http.js";
 import worker, {
   _resetPastTornadoesCache,
   COUNTY_NAME_CACHE_MAX_ENTRIES,
@@ -192,11 +177,30 @@ import worker, {
   ZONE_CACHE_MAX_ENTRIES,
   ZONE_CACHE_TTL_MS
 } from "../src/index.js";
+import {
+  createPinnedLookup,
+  isBlockedIpv4,
+  isBlockedIpv6,
+  resolveAndValidateHostDns,
+  sanitizeHttpUrl,
+  stripIpv6Brackets,
+  validateAwsRegion,
+  validateOutboundHostPinned,
+  validateOutboundHostSyntax,
+  validateOutboundUrlPinned,
+  validateOutboundUrlSyntax
+} from "../src/security/outbound.js";
 import { probeFeedEndpoint, testDispatcherGateway } from "../src/settings-tests.js";
 import { createSingleFlightScheduler, DEFAULT_CRON_INTERVAL_MS, resolveCronIntervalMs } from "../src/standalone.js";
 import { KvStorageAdapter } from "../src/storage/kv.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
 import { computePrefixUpperBound, getSqliteStorageAdapter, SqliteStorageAdapter } from "../src/storage/sqlite.js";
+import {
+  cloudflareMetrics,
+  fetchLiveCloudflareUsage,
+  getTelemetrySnapshot,
+  resetLiveCloudflareUsageCache
+} from "../src/telemetry.js";
 import {
   computeToggledSilencedGroups,
   createDefaultUserPrefs,
@@ -4265,6 +4269,8 @@ test("Dispatch Helpers: formatAlertThreatAndHeadline formats telemetry and enfor
 
 test("Dispatch Helpers: sendFcmCompactNotification and sendFcmTieredDeviceNotification share FCM v1 setup and preserve error contracts", async () => {
   const origFetch = globalThis.fetch;
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
   const serviceAccount = await createTestFirebaseServiceAccount("fcm-shared-test");
   const fcmRequests = [];
 
@@ -4384,6 +4390,7 @@ test("Dispatch Helpers: sendFcmCompactNotification and sendFcmTieredDeviceNotifi
     );
   } finally {
     globalThis.fetch = origFetch;
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
   }
 });
 
@@ -15735,6 +15742,8 @@ test("Map Layer (Thermal Hotspots): /api/map/thermal-hotspots fetches VIIRS 375m
 
 test("FCM Token Deduplication: 10 concurrent getGoogleAccessToken calls perform 1 importKey, 1 sign, 1 OAuth2 POST, reuse CryptoKey on renewal, and recover after error", async () => {
   const origFetch = globalThis.fetch;
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
   const origImportKey = crypto.subtle.importKey.bind(crypto.subtle);
   const origSign = crypto.subtle.sign.bind(crypto.subtle);
   _resetFcmTokenCache({ clearCryptoKey: true });
@@ -15803,22 +15812,25 @@ test("FCM Token Deduplication: 10 concurrent getGoogleAccessToken calls perform 
     ]);
     assert.equal(failedSettled[0].status, "rejected");
     assert.equal(failedSettled[1].status, "rejected");
-    assert.equal(oauthPosts, 3, "Concurrent callers during failure still share 1 OAuth2 POST");
+    assert.equal(oauthPosts, 5, "Concurrent callers during 503 failure share 1 retried OAuth2 exchange (3 attempts)");
 
     shouldFailOAuth = false;
     const recoveredToken = await getGoogleAccessToken(serviceAccount);
     assert.equal(recoveredToken, "tok_3", "Subsequent caller after rejection should retry cleanly and succeed");
-    assert.equal(oauthPosts, 4);
+    assert.equal(oauthPosts, 6);
   } finally {
     _resetFcmTokenCache({ clearCryptoKey: true });
     crypto.subtle.importKey = origImportKey;
     crypto.subtle.sign = origSign;
     globalThis.fetch = origFetch;
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
   }
 });
 
 test("FCM Dispatch Concurrency & Benchmark: dispatchMultiChannel and dispatchBatchMultiChannel bound device fan-out to 5, preserve results/error isolation, and cut 10-device cold subrequests from 20 to 11", async () => {
   const origFetch = globalThis.fetch;
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
   _resetFcmTokenCache({ clearCryptoKey: true });
   const serviceAccount = await generateTestServiceAccount("dispatch-test@demo-project.iam.gserviceaccount.com");
 
@@ -15886,7 +15898,7 @@ test("FCM Dispatch Concurrency & Benchmark: dispatchMultiChannel and dispatchBat
     assert.equal(singleResults[0].results.length, 12);
     assert.ok(peakFcm <= 5 && peakFcm >= 1, `dispatchMultiChannel peak FCM concurrency must be <= 5, got ${peakFcm}`);
     assert.equal(oauthCount, 1, "12-device single dispatch should perform 1 OAuth2 exchange");
-    assert.equal(fcmCount, 12);
+    assert.equal(fcmCount, 14);
     assert.equal(singleResults[0].results[3].invalidToken, true, "404 UNREGISTERED device should report invalidToken");
     assert.equal(singleResults[0].results[3].success, false);
     assert.equal(singleResults[0].results[7].success, false, "500 device failure should be isolated");
@@ -15923,7 +15935,7 @@ test("FCM Dispatch Concurrency & Benchmark: dispatchMultiChannel and dispatchBat
       peakFcm <= 5 && peakFcm >= 1,
       `dispatchBatchMultiChannel peak FCM concurrency must be <= 5, got ${peakFcm}`
     );
-    assert.equal(fcmCount, 12);
+    assert.equal(fcmCount, 14);
 
     // Part C: Benchmark regression — 10-device cold FCM fan-out drops from 20 subrequests to 11 (1 OAuth2 + 10 FCM)
     _resetFcmTokenCache({ clearCryptoKey: true });
@@ -15958,6 +15970,7 @@ test("FCM Dispatch Concurrency & Benchmark: dispatchMultiChannel and dispatchBat
   } finally {
     _resetFcmTokenCache({ clearCryptoKey: true });
     globalThis.fetch = origFetch;
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
   }
 });
 
@@ -16678,6 +16691,8 @@ test("FCM Cold-Start OAuth Deduplication: concurrent getGoogleAccessToken calls 
   let oauthFetchCount = 0;
   let shouldFail = false;
   const origFetch = globalThis.fetch;
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
   globalThis.fetch = async (url) => {
     if (String(url).includes("oauth2.googleapis.com/token")) {
       oauthFetchCount++;
@@ -16706,15 +16721,16 @@ test("FCM Cold-Start OAuth Deduplication: concurrent getGoogleAccessToken calls 
       getGoogleAccessToken(serviceAccount),
       getGoogleAccessToken(serviceAccount)
     ]);
-    assert.equal(oauthFetchCount, 2, "Concurrent failing callers must share one failing OAuth attempt");
+    assert.equal(oauthFetchCount, 4, "Concurrent failing callers must share one retried OAuth exchange (3 attempts)");
     assert.ok(failedSettled.every((r) => r.status === "rejected"));
 
     shouldFail = false;
     const recoveredToken = await getGoogleAccessToken(serviceAccount);
-    assert.equal(oauthFetchCount, 3, "Retry after failure must perform a fresh OAuth exchange");
-    assert.equal(recoveredToken, "ya29.tok_3");
+    assert.equal(oauthFetchCount, 5, "Retry after failure must perform a fresh OAuth exchange");
+    assert.equal(recoveredToken, "ya29.tok_5");
   } finally {
     globalThis.fetch = origFetch;
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
     _resetFcmTokenCache();
   }
 });
@@ -19990,10 +20006,15 @@ test("Static UI Assets: GET /assets/*.js serves ESM chunks with ETag, 304, secur
     assert.ok(key.startsWith("assets/") && key.endsWith(".js"), `Unexpected chunk key format: ${key}`);
     const url = `https://alerts.local/${key}`;
 
-    // 1. 200 OK with application/javascript; charset=utf-8, strong ETag, security headers, no sourceMappingURL
+    // 1. 200 OK with application/javascript; charset=utf-8, immutable Cache-Control, strong ETag, security headers, no sourceMappingURL
     const res200 = await worker.fetch(new Request(url, { method: "GET" }), {}, {});
     assert.equal(res200.status, 200, `Expected 200 for /${key}`);
     assert.equal(res200.headers.get("Content-Type"), "application/javascript; charset=utf-8");
+    assert.equal(
+      res200.headers.get("Cache-Control"),
+      "public, max-age=31536000, immutable",
+      `Expected immutable Cache-Control for /${key}`
+    );
     const etag = res200.headers.get("ETag");
     assert.ok(etag && /^"[0-9a-f]{32}"$/.test(etag), `Expected strong 32-hex ETag for /${key}, got ${etag}`);
     for (const h of requiredSecurityHeaders) {
@@ -20008,12 +20029,68 @@ test("Static UI Assets: GET /assets/*.js serves ESM chunks with ETag, 304, secur
     assert.equal(res304.status, 304, `Expected 304 on matching If-None-Match for /${key}`);
     assert.equal(await res304.text(), "");
     assert.equal(res304.headers.get("ETag"), etag);
+    assert.equal(
+      res304.headers.get("Cache-Control"),
+      "public, max-age=31536000, immutable",
+      `Expected immutable Cache-Control on 304 for /${key}`
+    );
   }
 
   // 3. Unknown /assets/* paths return 404
   for (const unknownPath of ["/assets/does-not-exist.js", "/assets/..%2F..%2Fetc%2Fpasswd.js", "/assets/unknown.txt"]) {
     const res404 = await worker.fetch(new Request(`https://alerts.local${unknownPath}`, { method: "GET" }), {}, {});
     assert.equal(res404.status, 404, `Expected 404 for ${unknownPath}`);
+  }
+});
+
+test("Static UI Assets: GET / includes preconnect, deferred Leaflet before app.js, and modulepreload hints for all static chunks", async () => {
+  const { JS_PAGE, UI_JS_CHUNKS } = await import("../src/ui.js");
+  const { collectStaticModulePreloads } = await import("../../scripts/sync-ui.mjs");
+
+  const chunksMap = new Map(Object.entries(UI_JS_CHUNKS).map(([key, val]) => [key, val.body]));
+  const expectedPreloads = collectStaticModulePreloads(JS_PAGE, chunksMap);
+  assert.ok(expectedPreloads.length >= 6, `Expected at least 6 static modulepreloads, got ${expectedPreloads.length}`);
+
+  for (const htmlRoute of ["/", "/index.html"]) {
+    const res = await worker.fetch(new Request(`https://alerts.local${htmlRoute}`, { method: "GET" }), {}, {});
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Cache-Control"), "no-cache, must-revalidate");
+    const html = await res.text();
+
+    assert.ok(
+      html.includes('<link rel="preconnect" href="https://unpkg.com" crossorigin>'),
+      `${htmlRoute} must include preconnect hint for https://unpkg.com`
+    );
+
+    const leafletMatch = html.match(/<script\b[^>]*src="https:\/\/unpkg\.com\/leaflet@[^"]+\/leaflet\.js"[^>]*>/i);
+    assert.ok(leafletMatch, `${htmlRoute} must include Leaflet script tag`);
+    assert.match(leafletMatch[0], /\bdefer\b/i, "Leaflet script tag must have defer attribute");
+
+    const appScriptIdx = html.search(/<script\b[^>]*type="module"[^>]*src="app\.js\?v=[^"]*"[^>]*>/i);
+    assert.ok(appScriptIdx > leafletMatch.index, "Deferred leaflet.js must appear before module app.js");
+
+    const actualPreloads = [...html.matchAll(/<link\s+rel="modulepreload"\s+href="([^"]+)">/gi)].map((m) => m[1]);
+    assert.deepEqual(
+      actualPreloads,
+      expectedPreloads,
+      `${htmlRoute} modulepreload hints must match static app.js graph`
+    );
+
+    for (const lazyPrefix of [
+      "/assets/facilities-",
+      "/assets/flights-",
+      "/assets/groups-",
+      "/assets/history-",
+      "/assets/settings_unified-",
+      "/assets/tropical-",
+      "/assets/users-"
+    ]) {
+      assert.equal(
+        actualPreloads.some((href) => href.startsWith(lazyPrefix)),
+        false,
+        `${htmlRoute} must not modulepreload lazy chunk ${lazyPrefix}*`
+      );
+    }
   }
 });
 
@@ -29528,4 +29605,1501 @@ test("Response Header Finalization: reuses parsed URL without reparsing req.url 
   assert.equal(finalizedAgain.headers.get("Access-Control-Allow-Origin"), "https://dashboard.example.com");
   assert.equal(finalizedAgain.headers.get("Vary"), "Origin");
   assert.equal(finalizedAgain.headers.get("Strict-Transport-Security"), null);
+});
+
+test("Outbound Pinning Retries: fetchPinnedWithRetry retries transient 503/429 and timeouts with pinned lookup + redirect:error on every attempt, respects Retry-After budget, and fails closed without lookup", async () => {
+  const http = await import("node:http");
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
+
+  let mode = "503-then-200";
+  let requestCount = 0;
+  let redirectTargetHits = 0;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === "/redirect-target") {
+      redirectTargetHits += 1;
+      res.writeHead(200);
+      res.end("forbidden");
+      return;
+    }
+
+    requestCount += 1;
+    if (mode === "503-then-200") {
+      if (requestCount === 1) {
+        res.writeHead(503, { "Content-Type": "text/plain", Connection: "close" });
+        res.end("temporary outage");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
+      res.end(JSON.stringify({ ok: true, attempt: requestCount }));
+      return;
+    }
+
+    if (mode === "429-then-200") {
+      if (requestCount === 1) {
+        res.writeHead(429, { "Content-Type": "text/plain", "Retry-After": "0", Connection: "close" });
+        res.end("rate limited");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
+      res.end(JSON.stringify({ ok: true, attempt: requestCount }));
+      return;
+    }
+
+    if (mode === "429-huge-retry-after") {
+      res.writeHead(429, {
+        "Content-Type": "text/plain",
+        "Retry-After": String(Math.ceil(DISPATCH_RETRY_DEFAULTS.maxRetryAfterMs / 1000) + 60),
+        Connection: "close"
+      });
+      res.end("slow down");
+      return;
+    }
+
+    if (mode === "timeout-then-200") {
+      if (requestCount === 1) {
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json", Connection: "close" });
+      res.end(JSON.stringify({ ok: true, attempt: requestCount }));
+      return;
+    }
+
+    if (mode === "redirect") {
+      res.writeHead(302, { Location: "/redirect-target" });
+      res.end();
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+
+  let pinnedLookupCalls = 0;
+  const pinnedLookup = (hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback;
+    const opts = typeof options === "object" && options !== null ? options : {};
+    pinnedLookupCalls += 1;
+    assert.equal(hostname, "pinned-retry.invalid");
+    if (opts.all) {
+      process.nextTick(() => cb(null, [{ address: "127.0.0.1", family: 4 }]));
+    } else {
+      process.nextTick(() => cb(null, "127.0.0.1", 4));
+    }
+  };
+
+  try {
+    // 1. 503-then-200 invokes pinned lookup on every attempt
+    mode = "503-then-200";
+    requestCount = 0;
+    pinnedLookupCalls = 0;
+    const res503 = await fetchPinnedWithRetry(
+      `http://pinned-retry.invalid:${port}/v2/send`,
+      { method: "POST", redirect: "error", lookup: pinnedLookup, body: JSON.stringify({ message: "hi" }) },
+      1000
+    );
+    assert.equal(res503.status, 200);
+    assert.equal(requestCount, 2);
+    assert.equal(pinnedLookupCalls, 2, "Pinned lookup must be invoked on every retry attempt");
+
+    // 2. 429-then-200 with small Retry-After succeeds on attempt 2
+    mode = "429-then-200";
+    requestCount = 0;
+    pinnedLookupCalls = 0;
+    const res429 = await fetchPinnedWithRetry(
+      `http://pinned-retry.invalid:${port}/v2/send`,
+      { method: "POST", redirect: "error", lookup: pinnedLookup, body: JSON.stringify({ message: "hi" }) },
+      1000
+    );
+    assert.equal(res429.status, 200);
+    assert.equal(requestCount, 2);
+    assert.equal(pinnedLookupCalls, 2);
+
+    // 3. 429 with Retry-After > maxRetryAfterMs returns immediately without retrying
+    mode = "429-huge-retry-after";
+    requestCount = 0;
+    pinnedLookupCalls = 0;
+    const resHuge = await fetchPinnedWithRetry(
+      `http://pinned-retry.invalid:${port}/v2/send`,
+      { method: "POST", redirect: "error", lookup: pinnedLookup },
+      1000
+    );
+    assert.equal(resHuge.status, 429);
+    assert.equal(requestCount, 1, "Retry-After exceeding maxRetryAfterMs must not retry inline");
+    assert.equal(pinnedLookupCalls, 1);
+
+    // 4. Timeout-then-200 retries and succeeds on attempt 2 with pinned lookup
+    mode = "timeout-then-200";
+    requestCount = 0;
+    pinnedLookupCalls = 0;
+    const resTimeout = await fetchPinnedWithRetry(
+      `http://pinned-retry.invalid:${port}/v2/send`,
+      { method: "POST", redirect: "error", lookup: pinnedLookup },
+      80
+    );
+    assert.equal(resTimeout.status, 200);
+    assert.equal(requestCount, 2);
+    assert.equal(pinnedLookupCalls, 2);
+
+    // 5. 3xx redirect is refused immediately and never retried
+    mode = "redirect";
+    requestCount = 0;
+    pinnedLookupCalls = 0;
+    await assert.rejects(
+      () =>
+        fetchPinnedWithRetry(
+          `http://pinned-retry.invalid:${port}/v2/send`,
+          { method: "POST", redirect: "error", lookup: pinnedLookup },
+          1000
+        ),
+      /Unexpected redirect/
+    );
+    assert.equal(requestCount, 1, "Redirect refusal must not be retried");
+    assert.equal(redirectTargetHits, 0);
+
+    // 6. Missing lookup in Node.js fails closed immediately without retrying
+    await assert.rejects(
+      () => fetchPinnedWithRetry(`http://127.0.0.1:${port}/v2/send`, { method: "POST", redirect: "error" }, 500),
+      (err) => err instanceof TypeError && err.retryable === false && /pinned lookup/i.test(err.message)
+    );
+  } finally {
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Signal Dispatch Retries: sendSignalMessage retries HTTP 503-then-200 and 429-then-200 with redirect:error and throws createHttpError on terminal failure", async () => {
+  const dnsPromises = (await import("node:dns/promises")).default;
+  const origFetch = globalThis.fetch;
+  const origDnsLookup = dnsPromises.lookup;
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
+
+  dnsPromises.lookup = async (hostname, options) => {
+    if (hostname === "signal.example.org") {
+      return options?.all ? [{ address: "93.184.216.34", family: 4 }] : { address: "93.184.216.34", family: 4 };
+    }
+    return origDnsLookup(hostname, options);
+  };
+
+  try {
+    // 1. 503-then-200 succeeds on attempt 2
+    let attempts = 0;
+    const observedRedirects = [];
+    globalThis.fetch = async (url, init) => {
+      assert.equal(String(url), "https://signal.example.org/v2/send");
+      attempts += 1;
+      observedRedirects.push(init?.redirect);
+      if (attempts === 1) {
+        return new Response("upstream busy", { status: 503 });
+      }
+      return new Response(JSON.stringify({ timestamp: 1234567890 }), { status: 200 });
+    };
+
+    const res503 = await sendSignalMessage(
+      "https://signal.example.org",
+      "+18035550100",
+      "+18035550199",
+      "sig-tok",
+      "Tornado Warning"
+    );
+    assert.equal(res503.success, true);
+    assert.equal(attempts, 2);
+    // fetchRefusingRedirects converts redirect: "error" -> "manual" for Workers compatibility
+    assert.deepEqual(observedRedirects, ["manual", "manual"]);
+
+    // 2. 429-then-200 succeeds on attempt 2
+    attempts = 0;
+    globalThis.fetch = async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response("rate limited", { status: 429, headers: { "Retry-After": "0" } });
+      }
+      return new Response(JSON.stringify({ timestamp: 1234567891 }), { status: 200 });
+    };
+
+    const res429 = await sendSignalMessage(
+      "https://signal.example.org",
+      "+18035550100",
+      "+18035550199",
+      "sig-tok",
+      "Tornado Warning"
+    );
+    assert.equal(res429.success, true);
+    assert.equal(attempts, 2);
+
+    // 3. Terminal non-OK response throws createHttpError with httpStatus and retryable flags
+    attempts = 0;
+    globalThis.fetch = async () => {
+      attempts += 1;
+      return new Response("gateway down", { status: 503 });
+    };
+    await assert.rejects(
+      () => sendSignalMessage("https://signal.example.org", "+18035550100", "+18035550199", "sig-tok", "Alert"),
+      (err) =>
+        err instanceof Error &&
+        err.httpStatus === 503 &&
+        err.retryable === true &&
+        /Signal API HTTP 503: gateway down/.test(err.message)
+    );
+    assert.equal(attempts, 1 + DISPATCH_RETRY_DEFAULTS.maxRetries);
+
+    // 4. Non-retryable 400 fails immediately without retrying
+    attempts = 0;
+    globalThis.fetch = async () => {
+      attempts += 1;
+      return new Response("bad payload", { status: 400 });
+    };
+    await assert.rejects(
+      () => sendSignalMessage("https://signal.example.org", "+18035550100", "+18035550199", "sig-tok", "Alert"),
+      (err) =>
+        err instanceof Error &&
+        err.httpStatus === 400 &&
+        err.retryable === false &&
+        /Signal API HTTP 400: bad payload/.test(err.message)
+    );
+    assert.equal(attempts, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+    dnsPromises.lookup = origDnsLookup;
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
+  }
+});
+
+test("FCM Dispatch Retries: getGoogleAccessToken, sendFcmCompactNotification, and sendFcmTieredDeviceNotification retry 503/429 and throw createHttpError on terminal failures", async () => {
+  const origFetch = globalThis.fetch;
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
+  _resetFcmTokenCache({ clearCryptoKey: true });
+
+  const serviceAccount = await generateTestServiceAccount("retry@fcm-retry-proj.iam.gserviceaccount.com");
+
+  try {
+    // 1. getGoogleAccessToken retries 429-then-200 and 503-then-200
+    let oauthAttempts = 0;
+    globalThis.fetch = async (url) => {
+      assert.ok(String(url).includes("oauth2.googleapis.com/token"));
+      oauthAttempts += 1;
+      if (oauthAttempts === 1) {
+        return new Response("rate limited", { status: 429, headers: { "Retry-After": "0" } });
+      }
+      return new Response(JSON.stringify({ access_token: "oauth-tok-429" }), { status: 200 });
+    };
+    assert.equal(await getGoogleAccessToken(serviceAccount), "oauth-tok-429");
+    assert.equal(oauthAttempts, 2);
+
+    _resetFcmTokenCache({ clearCryptoKey: false });
+    oauthAttempts = 0;
+    globalThis.fetch = async () => {
+      oauthAttempts += 1;
+      if (oauthAttempts === 1) {
+        return new Response("backend unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ access_token: "oauth-tok-503" }), { status: 200 });
+    };
+    assert.equal(await getGoogleAccessToken(serviceAccount), "oauth-tok-503");
+    assert.equal(oauthAttempts, 2);
+
+    // 2. getGoogleAccessToken throws createHttpError on terminal non-OK status
+    _resetFcmTokenCache({ clearCryptoKey: false });
+    oauthAttempts = 0;
+    globalThis.fetch = async () => {
+      oauthAttempts += 1;
+      return new Response("invalid_grant", { status: 400 });
+    };
+    await assert.rejects(
+      () => getGoogleAccessToken(serviceAccount),
+      (err) => err.httpStatus === 400 && err.retryable === false && /HTTP 400: invalid_grant/.test(err.message)
+    );
+    assert.equal(oauthAttempts, 1);
+
+    // 3. sendFcmCompactNotification retries 503-then-200
+    _resetFcmTokenCache({ clearCryptoKey: false });
+    let fcmAttempts = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("oauth2.googleapis.com/token")) {
+        return new Response(JSON.stringify({ access_token: "compact-tok" }), { status: 200 });
+      }
+      fcmAttempts += 1;
+      if (fcmAttempts === 1) {
+        return new Response("unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ name: "projects/demo-project/messages/compact-1" }), { status: 200 });
+    };
+    const compactRes = await sendFcmCompactNotification(serviceAccount, "alerts-all", {
+      title: "Tornado Warning",
+      body: "Take shelter"
+    });
+    assert.equal(compactRes.name, "projects/demo-project/messages/compact-1");
+    assert.equal(fcmAttempts, 2);
+
+    // 4. sendFcmTieredDeviceNotification retries 429-then-200
+    fcmAttempts = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("oauth2.googleapis.com/token")) {
+        return new Response(JSON.stringify({ access_token: "compact-tok" }), { status: 200 });
+      }
+      fcmAttempts += 1;
+      if (fcmAttempts === 1) {
+        return new Response("quota exceeded", { status: 429, headers: { "Retry-After": "0" } });
+      }
+      return new Response(JSON.stringify({ name: "projects/demo-project/messages/dev-1" }), { status: 200 });
+    };
+    const tieredRes = await sendFcmTieredDeviceNotification(
+      serviceAccount,
+      { token: "dev-tok-1", platform: "android" },
+      { title: "Tornado Warning", body: "Take shelter" },
+      { alertId: "a1", event: "Tornado Warning", source: "nws" },
+      { tierKey: "critical", tierConfig: { mode: "notification" } }
+    );
+    assert.equal(tieredRes.success, true);
+    assert.equal(fcmAttempts, 2);
+
+    // 5. Terminal non-OK throws createHttpError while invalid-token return shapes remain intact
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("oauth2.googleapis.com/token")) {
+        return new Response(JSON.stringify({ access_token: "compact-tok" }), { status: 200 });
+      }
+      return new Response("internal error", { status: 503 });
+    };
+    await assert.rejects(
+      () => sendFcmCompactNotification(serviceAccount, "alerts-all", { title: "T", body: "B" }),
+      (err) => err.httpStatus === 503 && err.retryable === true
+    );
+    await assert.rejects(
+      () =>
+        sendFcmTieredDeviceNotification(
+          serviceAccount,
+          { token: "dev-tok-1", platform: "android" },
+          { title: "T", body: "B" },
+          {},
+          { tierKey: "standard", tierConfig: {} }
+        ),
+      (err) => err.httpStatus === 503 && err.retryable === true
+    );
+
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: { status: "INVALID_ARGUMENT", message: "Invalid argument" } }), {
+        status: 400
+      });
+    const invalidArgRes = await sendFcmTieredDeviceNotification(
+      serviceAccount,
+      { token: "dev-tok-1", platform: "android" },
+      { title: "T", body: "B" },
+      {},
+      { tierKey: "standard", tierConfig: {} }
+    );
+    assert.equal(invalidArgRes.success, false);
+    assert.equal(invalidArgRes.invalidToken, false);
+  } finally {
+    _resetFcmTokenCache({ clearCryptoKey: true });
+    globalThis.fetch = origFetch;
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
+  }
+});
+
+test("FCM 401 Token Refresh: recovers on 401-then-200, stops after one refresh on repeated 401, and coalesces concurrent multi-device fanout without clobbering fresh token", async () => {
+  const origFetch = globalThis.fetch;
+  const origBackoff = globalThis.__DISPATCH_RETRY_BACKOFF_MS;
+  globalThis.__DISPATCH_RETRY_BACKOFF_MS = 0;
+  _resetFcmTokenCache({ clearCryptoKey: true });
+
+  const serviceAccount = await generateTestServiceAccount("refresh401@demo-project.iam.gserviceaccount.com");
+
+  try {
+    // 1. 401-then-200 invalidates stale token, mints one fresh token, and succeeds on second send
+    let oauthCalls = 0;
+    const seenAuthHeaders = [];
+    globalThis.fetch = async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr.includes("oauth2.googleapis.com/token")) {
+        oauthCalls += 1;
+        return new Response(JSON.stringify({ access_token: `tok-${oauthCalls}` }), { status: 200 });
+      }
+      if (urlStr.includes("fcm.googleapis.com")) {
+        const auth = init?.headers?.Authorization;
+        seenAuthHeaders.push(auth);
+        if (auth === "Bearer tok-1") {
+          return new Response(JSON.stringify({ error: { code: 401, status: "UNAUTHENTICATED" } }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ name: "projects/demo-project/messages/ok-1" }), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const recovered = await sendFcmCompactNotification(serviceAccount, "alerts-all", {
+      title: "Severe Storm",
+      body: "Shelter now"
+    });
+    assert.equal(recovered.name, "projects/demo-project/messages/ok-1");
+    assert.equal(oauthCalls, 2, "Should mint initial stale token plus 1 refreshed token");
+    assert.deepEqual(seenAuthHeaders, ["Bearer tok-1", "Bearer tok-2"]);
+
+    // 2. Repeated HTTP 401 stops after 1 token refresh retry and throws HTTP 401 createHttpError
+    _resetFcmTokenCache({ clearCryptoKey: false });
+    oauthCalls = 0;
+    let fcmCalls = 0;
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes("oauth2.googleapis.com/token")) {
+        oauthCalls += 1;
+        return new Response(JSON.stringify({ access_token: `bad-tok-${oauthCalls}` }), { status: 200 });
+      }
+      fcmCalls += 1;
+      return new Response("UNAUTHENTICATED", { status: 401 });
+    };
+
+    await assert.rejects(
+      () =>
+        sendFcmTieredDeviceNotification(
+          serviceAccount,
+          { token: "dev-1", platform: "android" },
+          { title: "Alert", body: "Body" },
+          {},
+          { tierKey: "standard", tierConfig: {} }
+        ),
+      (err) => err.httpStatus === 401 && err.retryable === false && /HTTP 401: UNAUTHENTICATED/.test(err.message)
+    );
+    assert.equal(oauthCalls, 2, "Repeated 401 must perform at most 1 refresh (2 total OAuth calls)");
+    assert.equal(fcmCalls, 2, "Repeated 401 must attempt at most 1 retry (2 total FCM sends)");
+
+    // 3. Concurrent multi-device fanout via dispatchMultiChannel (dispatchFcmDevices):
+    //    simultaneous 401s coalesce onto one OAuth2 refresh, and a late 401 does not clear the new token.
+    _resetFcmTokenCache({ clearCryptoKey: false });
+    oauthCalls = 0;
+    const deviceAuthHistory = new Map();
+
+    globalThis.fetch = async (url, init) => {
+      const urlStr = String(url);
+      if (urlStr.includes("oauth2.googleapis.com/token")) {
+        oauthCalls += 1;
+        await new Promise((r) => setTimeout(r, 15));
+        return new Response(JSON.stringify({ access_token: `fanout-tok-${oauthCalls}` }), { status: 200 });
+      }
+      if (urlStr.includes("fcm.googleapis.com")) {
+        const payload = JSON.parse(init.body);
+        const devToken = payload.message.token;
+        const auth = init?.headers?.Authorization;
+        const history = deviceAuthHistory.get(devToken) || [];
+        history.push(auth);
+        deviceAuthHistory.set(devToken, history);
+
+        if (auth === "Bearer fanout-tok-1") {
+          // Make dev-4 return its 401 AFTER the other devices have already refreshed to fanout-tok-2
+          if (devToken === "dev-4") {
+            await new Promise((r) => setTimeout(r, 40));
+          }
+          return new Response("UNAUTHENTICATED", { status: 401 });
+        }
+        return new Response(JSON.stringify({ name: `projects/demo-project/messages/${devToken}` }), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    // Prime cache with stale token fanout-tok-1
+    const initialToken = await getGoogleAccessToken(serviceAccount);
+    assert.equal(initialToken, "fanout-tok-1");
+    assert.equal(oauthCalls, 1);
+
+    const devices = Array.from({ length: 5 }, (_, i) => ({
+      token: `dev-${i}`,
+      platform: i % 2 === 0 ? "android" : "ios"
+    }));
+
+    const outcomes = await dispatchMultiChannel(
+      {},
+      {
+        channels: {
+          push: { enabled: true, serviceAccount, devices, maxConcurrency: 5 },
+          telegram: { enabled: false },
+          whatsapp: { enabled: false },
+          signal: { enabled: false },
+          email: { enabled: false }
+        }
+      },
+      {
+        title: "Tornado Warning",
+        summaryText: "Take shelter immediately",
+        dataTokens: { alertId: "tor-401", event: "Tornado Warning", source: "nws" }
+      }
+    );
+
+    assert.equal(outcomes.length, 1);
+    assert.equal(outcomes[0].channel, "fcm");
+    assert.equal(outcomes[0].success, true);
+    assert.equal(outcomes[0].results.length, 5);
+    assert.ok(
+      outcomes[0].results.every((r) => r.success === true),
+      "All 5 devices should succeed after coalesced 401 refresh"
+    );
+    assert.equal(
+      oauthCalls,
+      2,
+      "5 simultaneous/staggered 401s must coalesce onto 1 refresh (2 total OAuth calls including initial prime)"
+    );
+    for (const dev of devices) {
+      assert.deepEqual(deviceAuthHistory.get(dev.token), ["Bearer fanout-tok-1", "Bearer fanout-tok-2"]);
+    }
+
+    // Verify the fresh token remained cached (was not clobbered by dev-4's late 401)
+    const cachedAfterFanout = await getGoogleAccessToken(serviceAccount);
+    assert.equal(cachedAfterFanout, "fanout-tok-2");
+    assert.equal(oauthCalls, 2, "Cached fresh token must not have been cleared by late 401");
+  } finally {
+    _resetFcmTokenCache({ clearCryptoKey: true });
+    globalThis.fetch = origFetch;
+    globalThis.__DISPATCH_RETRY_BACKOFF_MS = origBackoff;
+  }
+});
+
+test("NWS Marine Fallback (Mixed AK + PKZ011): nationwide HTTP 503 queries only ?area=AK, returns partial with marine:PK, retains marine alert, clears ended AK alert, and recovers cleanly", async () => {
+  const origFetch = globalThis.fetch;
+  const futureIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  const facilities = [
+    {
+      id: "FAC-AK",
+      name: "Anchorage Terminal",
+      state: "AK",
+      zoneUgc: "AKZ101",
+      lat: 61.2181,
+      lon: -149.9003
+    },
+    {
+      id: "FAC-PK",
+      name: "Kodiak Offshore Platform",
+      zoneUgc: "PKZ011",
+      lat: 57.79,
+      lon: -152.4072
+    }
+  ];
+  const baseDisabledFeeds = {
+    usgs: { enabled: false },
+    nhc: { enabled: false },
+    nifc: { enabled: false },
+    spc: { enabled: false },
+    airnow: { enabled: false },
+    space: { enabled: false },
+    tides: { enabled: false },
+    ipaws: { enabled: false },
+    wpc: { enabled: false },
+    tsunami: { enabled: false },
+    gdelt: { enabled: false }
+  };
+
+  let nationwideMode = "503";
+  const requestedUrls = [];
+
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    requestedUrls.push(urlStr);
+
+    if (urlStr.startsWith("https://api.weather.gov/alerts/active?") && !urlStr.includes("area=")) {
+      if (nationwideMode === "503") {
+        return new Response("Service Unavailable", { status: 503 });
+      }
+      if (nationwideMode === "ok_with_marine") {
+        return new Response(
+          JSON.stringify({
+            type: "FeatureCollection",
+            features: [
+              {
+                id: "nws:pk-gale",
+                properties: {
+                  id: "nws:pk-gale",
+                  status: "Actual",
+                  messageType: "Alert",
+                  event: "Gale Warning",
+                  severity: "Severe",
+                  headline: "Gale Warning for PKZ011",
+                  expires: futureIso,
+                  geocode: { UGC: ["PKZ011"], SAME: [] }
+                },
+                geometry: null
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ type: "FeatureCollection", features: [] }), { status: 200 });
+    }
+
+    if (urlStr.includes("area=AK")) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:ak-active",
+              properties: {
+                id: "nws:ak-active",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Winter Storm Warning",
+                severity: "Severe",
+                headline: "Winter Storm Warning for Anchorage",
+                expires: futureIso,
+                geocode: { UGC: ["AKZ101"], SAME: [] }
+              },
+              geometry: null
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+
+    throw new Error(`Unexpected NWS request URL: ${urlStr}`);
+  };
+
+  try {
+    // 1. Direct fetchNwsActiveAlerts check under nationwide HTTP 503
+    const directRes = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(directRes.status, "partial");
+    assert.deepEqual(directRes.failedPartitions, ["marine:PK"]);
+    assert.ok(directRes.errors.length > 0 && directRes.errors.some((e) => e.includes("503")));
+    assert.equal(
+      requestedUrls.filter((u) => u.includes("area=")).length,
+      1,
+      "Mixed fleet must only issue one ?area= fallback query"
+    );
+    assert.ok(requestedUrls.some((u) => u.includes("area=AK")));
+    assert.ok(!requestedUrls.some((u) => u.includes("area=PK") || u.includes("area=SC")));
+
+    // 2. Full worker.scheduled integration check
+    requestedUrls.length = 0;
+    const mem = new MemoryStorageAdapter();
+    const env = { HAZARD_STORAGE: mem };
+    await mem.put("FACILITY_REGISTRY", JSON.stringify(facilities));
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds: { ...baseDisabledFeeds, nws: { enabled: true } } }));
+    await mem.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: Date.now() - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: "nws:pk-gale",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "Gale Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PK"]
+          },
+          {
+            id: "nws:ak-ended",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "High Wind Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-AK"]
+          }
+        ],
+        recentResolutions: []
+      })
+    );
+
+    await worker.scheduled({ forcePoll: true }, env, {});
+    let updated = await mem.get("HAZARD_TELEMETRY", "json");
+    let dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    const retainedPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    const freshAk = updated.alerts.find((a) => a.id === "nws:ak-active");
+    const endedAk = updated.alerts.find((a) => a.id === "nws:ak-ended");
+
+    assert.ok(retainedPk, "Unexpired PKZ011 marine alert must be retained during nationwide HTTP 503");
+    assert.equal(retainedPk.feedStale, true, "Retained PKZ011 alert must be marked feedStale: true");
+    assert.ok(freshAk, "Fresh AK land alert must be ingested from ?area=AK");
+    assert.equal(freshAk.feedStale, undefined, "Fresh AK alert must not be stale");
+    assert.equal(endedAk, undefined, "Ended AK land alert must clear normally when ?area=AK succeeds");
+
+    assert.equal(updated.feedStatus.feeds.nws.ok, false);
+    assert.equal(updated.feedStatus.feeds.nws.status, "degraded");
+    assert.equal(updated.feedStatus.feeds.nws.partial, true);
+    assert.deepEqual(updated.feedStatus.feeds.nws.failedPartitions, ["marine:PK"]);
+    assert.ok(String(updated.feedStatus.feeds.nws.error || "").includes("503"));
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 1);
+
+    const pkResolution = (updated.recentResolutions || []).find((r) => r.id === "nws:pk-gale");
+    const akResolution = (updated.recentResolutions || []).find((r) => r.id === "nws:ak-ended");
+    assert.equal(pkResolution, undefined, "PKZ011 must not emit a false All-Clear during nationwide outage");
+    assert.ok(akResolution, "Ended AK alert must still record a real resolution");
+    assert.equal(akResolution.resolutionType, "cancelled");
+
+    // 3. Recovery poll: nationwide returns HTTP 200 with active PKZ011 warning -> clears feedStale and restores active health
+    nationwideMode = "ok_with_marine";
+    await worker.scheduled({ forcePoll: true }, env, {});
+    updated = await mem.get("HAZARD_TELEMETRY", "json");
+    dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    assert.equal(updated.feedStatus.feeds.nws.ok, true);
+    assert.equal(updated.feedStatus.feeds.nws.status, "active");
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 0);
+    const recoveredPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    assert.ok(recoveredPk);
+    assert.equal(recoveredPk.feedStale, undefined, "Recovered PKZ011 alert must clear feedStale");
+
+    // 4. Subsequent healthy poll where marine warning genuinely ends -> processes real marine expiration normally
+    nationwideMode = "ok_empty";
+    await worker.scheduled({ forcePoll: true }, env, {});
+    updated = await mem.get("HAZARD_TELEMETRY", "json");
+    assert.equal(
+      updated.alerts.find((a) => a.id === "nws:pk-gale"),
+      undefined
+    );
+    const realPkResolution = (updated.recentResolutions || []).find((r) => r.id === "nws:pk-gale");
+    assert.ok(realPkResolution, "Real marine alert clearance on HTTP 200 must enter recentResolutions");
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("NWS Marine Fallback (Marine-Only PKZ011 + PHZ115): nationwide HTTP 503 or thrown error makes zero ?area=SC requests, returns failed with nationwide partition, retains marine alerts, and recovers", async () => {
+  const origFetch = globalThis.fetch;
+  const futureIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  const facilities = [
+    {
+      id: "FAC-PK",
+      name: "Kodiak Buoy",
+      zoneUgc: "PKZ011",
+      lat: 57.79,
+      lon: -152.4072
+    },
+    {
+      id: "FAC-PH",
+      name: "Oahu Offshore",
+      zoneUgc: "PHZ115",
+      lat: 21.3069,
+      lon: -157.8583
+    }
+  ];
+  const baseDisabledFeeds = {
+    usgs: { enabled: false },
+    nhc: { enabled: false },
+    nifc: { enabled: false },
+    spc: { enabled: false },
+    airnow: { enabled: false },
+    space: { enabled: false },
+    tides: { enabled: false },
+    ipaws: { enabled: false },
+    wpc: { enabled: false },
+    tsunami: { enabled: false },
+    gdelt: { enabled: false }
+  };
+
+  let mode = "503";
+  const requestedUrls = [];
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    requestedUrls.push(urlStr);
+    if (urlStr.includes("area=")) {
+      throw new Error(`Marine-only fleet must never query per-state endpoint: ${urlStr}`);
+    }
+    if (mode === "503") {
+      return new Response("Service Unavailable", { status: 503 });
+    }
+    if (mode === "throw") {
+      throw new Error("Simulated nationwide timeout");
+    }
+    return new Response(
+      JSON.stringify({
+        type: "FeatureCollection",
+        features: [
+          {
+            id: "nws:pk-gale",
+            properties: {
+              id: "nws:pk-gale",
+              status: "Actual",
+              messageType: "Alert",
+              event: "Gale Warning",
+              severity: "Severe",
+              headline: "Gale Warning for PKZ011",
+              expires: futureIso,
+              geocode: { UGC: ["PKZ011"], SAME: [] }
+            },
+            geometry: null
+          }
+        ]
+      }),
+      { status: 200 }
+    );
+  };
+
+  try {
+    // 1. Direct fetchNwsActiveAlerts under HTTP 503
+    const res503 = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(res503.status, "failed");
+    assert.deepEqual(res503.failedPartitions, ["nationwide"]);
+    assert.ok(res503.errors.some((e) => e.includes("503")));
+    assert.equal(requestedUrls.filter((u) => u.includes("area=SC")).length, 0);
+    assert.equal(requestedUrls.filter((u) => u.includes("area=")).length, 0);
+
+    // 2. Direct fetchNwsActiveAlerts under thrown exception
+    mode = "throw";
+    const resThrow = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(resThrow.status, "failed");
+    assert.deepEqual(resThrow.failedPartitions, ["nationwide"]);
+    assert.ok(resThrow.errors.some((e) => e.includes("Simulated nationwide timeout")));
+
+    // 3. Full worker.scheduled integration check under HTTP 503
+    mode = "503";
+    const mem = new MemoryStorageAdapter();
+    const env = { HAZARD_STORAGE: mem };
+    await mem.put("FACILITY_REGISTRY", JSON.stringify(facilities));
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds: { ...baseDisabledFeeds, nws: { enabled: true } } }));
+    await mem.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: Date.now() - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: "nws:pk-gale",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "Gale Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PK"]
+          },
+          {
+            id: "nws:ph-sca",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "nationwide",
+            event: "Small Craft Advisory",
+            severity: "Moderate",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PH"]
+          }
+        ],
+        recentResolutions: []
+      })
+    );
+
+    await worker.scheduled({ forcePoll: true }, env, {});
+    let updated = await mem.get("HAZARD_TELEMETRY", "json");
+    let dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    const retainedPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    const retainedPh = updated.alerts.find((a) => a.id === "nws:ph-sca");
+    assert.ok(retainedPk && retainedPk.feedStale === true, "PKZ011 alert must be retained as stale");
+    assert.ok(retainedPh && retainedPh.feedStale === true, "PHZ115 alert must be retained as stale");
+    assert.equal((updated.recentResolutions || []).length, 0, "Marine-only outage must emit zero false All-Clears");
+    assert.equal(updated.feedStatus.feeds.nws.ok, false);
+    assert.equal(updated.feedStatus.feeds.nws.status, "degraded");
+    assert.ok(String(updated.feedStatus.feeds.nws.error || "").includes("503"));
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 1);
+
+    // 4. Recovery on nationwide HTTP 200: clears stale flag on PKZ011, processes PHZ115 clearance normally
+    mode = "ok";
+    await worker.scheduled({ forcePoll: true }, env, {});
+    updated = await mem.get("HAZARD_TELEMETRY", "json");
+    dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    assert.equal(updated.feedStatus.feeds.nws.ok, true);
+    assert.equal(updated.feedStatus.feeds.nws.status, "active");
+    assert.equal(dispatchState.feedState.nws.consecutiveFailures, 0);
+    const recoveredPk = updated.alerts.find((a) => a.id === "nws:pk-gale");
+    assert.ok(recoveredPk && recoveredPk.feedStale === undefined);
+    assert.equal(
+      updated.alerts.find((a) => a.id === "nws:ph-sca"),
+      undefined
+    );
+    assert.ok((updated.recentResolutions || []).some((r) => r.id === "nws:ph-sca"));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("NWS Marine Fallback (Total Outage): mixed AK + PKZ011 fleet returns status failed when both nationwide and ?area=AK fail", async () => {
+  const origFetch = globalThis.fetch;
+  const facilities = [
+    { id: "FAC-AK", name: "Anchorage", state: "AK", zoneUgc: "AKZ101", lat: 61.2, lon: -149.9 },
+    { id: "FAC-PK", name: "Kodiak", state: "PK", zoneUgc: "PKZ011", lat: 57.8, lon: -152.4 }
+  ];
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    if (!urlStr.includes("area=")) {
+      throw new Error("Nationwide DNS failure");
+    }
+    return new Response("Service Unavailable", { status: 503 });
+  };
+
+  try {
+    const res = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
+    assert.equal(res.status, "failed");
+    assert.deepEqual(res.failedPartitions, ["marine:PK", "state:AK"]);
+    assert.ok(res.errors.some((e) => e.includes("Nationwide DNS failure")));
+    assert.ok(res.errors.some((e) => e.includes("503")));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+function outageRoutingFeedsDisabledExcept(enabledFeed, extra = {}) {
+  return {
+    nws: { enabled: false },
+    usgs: { enabled: false },
+    nhc: { enabled: false },
+    nifc: { enabled: false },
+    spc: { enabled: false },
+    airnow: { enabled: false },
+    rivers: { enabled: false },
+    space: { enabled: false },
+    tides: { enabled: false },
+    ipaws: { enabled: false },
+    wpc: { enabled: false },
+    tsunami: { enabled: false },
+    ndbc: { enabled: false },
+    gdelt: { enabled: false },
+    [enabledFeed]: { enabled: true, ...extra }
+  };
+}
+
+test("Outage routing (multi-tenant): delivers [FEED DEGRADED] and [FEED RESTORED] only to approved admins with enabled channels", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+  let nwsShouldFail = true;
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push({ chatId: body.chat_id, text: body.text });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegram.length } }), {
+          status: 200
+        });
+      }
+      if (nwsShouldFail) {
+        return new Response("Upstream Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({
+        version: 1,
+        telegram: { enabled: true, botToken: "bot-token-test" },
+        email: { enabled: false },
+        whatsapp: { enabled: false },
+        signal: { enabled: false }
+      })
+    );
+
+    const admin1 = { uid: "admin-1", email: "admin1@example.com", role: "admin", status: "approved" };
+    const admin2 = { uid: "admin-2", email: "admin2@example.com", role: "admin", status: "approved" };
+    const member1 = { uid: "member-1", email: "member1@example.com", role: "user", status: "approved" };
+
+    await mem.put(
+      "USERS_REGISTRY",
+      JSON.stringify({
+        [admin1.uid]: admin1,
+        [admin2.uid]: admin2,
+        [member1.uid]: member1
+      })
+    );
+    await mem.put(`USER:${admin1.uid}`, JSON.stringify(admin1));
+    await mem.put(`USER:${admin2.uid}`, JSON.stringify(admin2));
+    await mem.put(`USER:${member1.uid}`, JSON.stringify(member1));
+
+    await mem.put(
+      `USER_CONTACTS:${admin1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-admin-1" } })
+    );
+    await mem.put(
+      `USER_CONTACTS:${admin2.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-admin-2", levels: ["critical", "urgent"] } })
+    );
+    await mem.put(
+      `USER_CONTACTS:${member1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-member-1" } })
+    );
+
+    // Confirm union config stays free of personal contacts
+    const union = computeUnionIngestionConfig({ feeds }, [admin1, admin2, member1], { systemFeeds: { feeds } });
+    assert.equal(union.userContacts, undefined);
+    assert.equal(union.channels?.telegram?.chatId || "", "");
+
+    // Seed feed state past stale threshold (25m)
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 25 * 60 * 1000,
+            firstFailureAt: now - 25 * 60 * 1000,
+            consecutiveFailures: 5,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    const env = { HAZARD_STORAGE: mem };
+    await worker.scheduled({}, env, {});
+
+    assert.equal(sentTelegram.length, 2, "Must deliver [FEED DEGRADED] to both approved admins");
+    const degradedTargets = sentTelegram.map((m) => m.chatId).sort();
+    assert.deepEqual(degradedTargets, ["chat-admin-1", "chat-admin-2"]);
+    assert.ok(
+      sentTelegram.every((m) => m.text.includes("[FEED DEGRADED]") && m.text.includes("NWS")),
+      "All notices must be [FEED DEGRADED] for NWS"
+    );
+    assert.equal(
+      sentTelegram.some((m) => m.chatId === "chat-member-1"),
+      false,
+      "Non-admin users must receive zero outage notices"
+    );
+
+    const afterDegradedState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.ok(afterDegradedState.feedState.nws.outageNotifiedAt, "outageNotifiedAt must be set after delivery");
+
+    // Verify per-admin scoped history entries
+    const admin1History = await queryNotificationHistory(mem, { user: admin1, limit: 20 });
+    assert.ok(
+      admin1History.items.some((e) => e.dispatchType === "system" && e.scopeUid === admin1.uid),
+      "Admin 1 must see scoped system history entry"
+    );
+    const memberHistory = await queryNotificationHistory(mem, { user: member1, limit: 20 });
+    assert.equal(
+      memberHistory.items.some((e) => e.dispatchType === "system"),
+      false,
+      "Non-admin must not see admin-scoped system outage history"
+    );
+
+    // Now restore NWS feed and run scheduled again
+    sentTelegram.length = 0;
+    nwsShouldFail = false;
+    await worker.scheduled({}, env, {});
+
+    assert.equal(sentTelegram.length, 2, "Must deliver [FEED RESTORED] to both approved admins");
+    const restoredTargets = sentTelegram.map((m) => m.chatId).sort();
+    assert.deepEqual(restoredTargets, ["chat-admin-1", "chat-admin-2"]);
+    assert.ok(
+      sentTelegram.every((m) => m.text.includes("[FEED RESTORED]") && m.text.includes("NWS")),
+      "All recovery notices must be [FEED RESTORED] for NWS"
+    );
+
+    const afterRestoredState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.equal(afterRestoredState.feedState.nws.outageNotifiedAt, null, "outageNotifiedAt must clear on recovery");
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (multi-tenant fallback): falls back to system_admin four-slice scope when no admin has enabled channels", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push({ chatId: body.chat_id, text: body.text });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+      }
+      return new Response("Upstream Unavailable", { status: 503 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({
+        version: 1,
+        telegram: { enabled: true, botToken: "bot-token-fallback" }
+      })
+    );
+    await mem.put(
+      "USER_CONTACTS:system_admin",
+      JSON.stringify({
+        telegram: { enabled: true, destination: "chat-system-admin-fallback" }
+      })
+    );
+
+    const adminNoChannels = { uid: "admin-silent", email: "silent@example.com", role: "admin", status: "approved" };
+    const member1 = { uid: "member-1", email: "member@example.com", role: "user", status: "approved" };
+    await mem.put(
+      "USERS_REGISTRY",
+      JSON.stringify({
+        [adminNoChannels.uid]: adminNoChannels,
+        [member1.uid]: member1
+      })
+    );
+    await mem.put(`USER:${adminNoChannels.uid}`, JSON.stringify(adminNoChannels));
+    await mem.put(`USER:${member1.uid}`, JSON.stringify(member1));
+    await mem.put(
+      `USER_CONTACTS:${adminNoChannels.uid}`,
+      JSON.stringify({ telegram: { enabled: false, destination: "" } })
+    );
+    await mem.put(
+      `USER_CONTACTS:${member1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-member-1" } })
+    );
+
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 30 * 60 * 1000,
+            firstFailureAt: now - 30 * 60 * 1000,
+            consecutiveFailures: 6,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+
+    assert.equal(sentTelegram.length, 1);
+    assert.equal(sentTelegram[0].chatId, "chat-system-admin-fallback");
+    assert.ok(sentTelegram[0].text.includes("[FEED DEGRADED]"));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (retry): leaves outageNotifiedAt unset on total delivery failure and retries on next cron cycle", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  let telegramFail = true;
+  let telegramAttempts = 0;
+
+  try {
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        telegramAttempts += 1;
+        if (telegramFail) {
+          return new Response(JSON.stringify({ ok: false, description: "Telegram 502" }), { status: 502 });
+        }
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 99 } }), { status: 200 });
+      }
+      return new Response("Upstream Unavailable", { status: 503 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-retry" } })
+    );
+
+    const admin1 = { uid: "admin-retry", email: "retry@example.com", role: "admin", status: "approved" };
+    await mem.put("USERS_REGISTRY", JSON.stringify({ [admin1.uid]: admin1 }));
+    await mem.put(`USER:${admin1.uid}`, JSON.stringify(admin1));
+    await mem.put(
+      `USER_CONTACTS:${admin1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-admin-retry" } })
+    );
+
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 30 * 60 * 1000,
+            firstFailureAt: now - 30 * 60 * 1000,
+            consecutiveFailures: 6,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    // Cycle 1: Telegram fails -> outageNotifiedAt must remain unset
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.ok(telegramAttempts >= 1, "Must attempt Telegram delivery on cycle 1");
+    const stateAfterFail = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.equal(stateAfterFail.feedState.nws.isStale, true);
+    assert.equal(
+      stateAfterFail.feedState.nws.outageNotifiedAt,
+      null,
+      "outageNotifiedAt must remain unset when all channels fail"
+    );
+
+    // Cycle 2: Telegram recovers -> retry succeeds and sets outageNotifiedAt
+    const attemptsBeforeCycle2 = telegramAttempts;
+    telegramFail = false;
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.ok(telegramAttempts > attemptsBeforeCycle2, "Must retry Telegram delivery on cycle 2");
+    const stateAfterSuccess = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.ok(stateAfterSuccess.feedState.nws.outageNotifiedAt, "outageNotifiedAt must be set after retry succeeds");
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (healthy cycle): adds zero USER_CONTACTS storage reads when no feeds transition to stale or restored", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ features: [] }), { status: 200 });
+
+    const mem = new MemoryStorageAdapter();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+
+    const admin1 = { uid: "admin-healthy", email: "healthy@example.com", role: "admin", status: "approved" };
+    await mem.put("USERS_REGISTRY", JSON.stringify({ [admin1.uid]: admin1 }));
+    await mem.put(`USER:${admin1.uid}`, JSON.stringify(admin1));
+    await mem.put(
+      `USER_CONTACTS:${admin1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-healthy" } })
+    );
+
+    const contactReads = [];
+    const origGet = mem.get.bind(mem);
+    mem.get = async (key, type) => {
+      if (String(key).startsWith("USER_CONTACTS:")) {
+        contactReads.push(key);
+      }
+      return origGet(key, type);
+    };
+
+    // Provide a mock DISPATCH_QUEUE so per-user inline fan-out is offloaded and we isolate cron outage reads
+    const enqueued = [];
+    const mockQueue = {
+      async sendBatch(batch) {
+        enqueued.push(...batch);
+      }
+    };
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem, DISPATCH_QUEUE: mockQueue }, {});
+    assert.equal(contactReads.length, 0, `Healthy cron run must perform 0 USER_CONTACTS reads, got ${contactReads}`);
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Staleness unification: 60-minute feed first partial failure sets firstFailureAt, computes unreachableMins=0, and stays degraded (not stale)", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push(body);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      // NWS queries per-state: TX succeeds, FL fails -> envelope status: "partial"
+      if (urlStr.includes("area=FL")) {
+        return new Response("Internal Server Error", { status: 500 });
+      }
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws", { intervalMinutes: 60 });
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-partial" } })
+    );
+    await mem.put(
+      "USER_CONTACTS:system_admin",
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-partial" } })
+    );
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        { id: "fac-tx", name: "TX Site", state: "TX", lat: 30.26, lon: -97.74 },
+        { id: "fac-fl", name: "FL Site", state: "FL", lat: 25.76, lon: -80.19 }
+      ])
+    );
+
+    // Last success was 65 minutes ago (so the 60m feed is due), with 0 prior consecutive failures
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 65 * 60 * 1000,
+            consecutiveFailures: 0,
+            firstFailureAt: null,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+
+    const telemetry = await mem.get("HAZARD_TELEMETRY", "json");
+    const dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    assert.equal(telemetry.feedStatus.feeds.nws.partial, true);
+    assert.equal(
+      telemetry.feedStatus.feeds.nws.status,
+      "degraded",
+      "First partial failure must be degraded, not stale"
+    );
+    assert.equal(telemetry.feedStatus.feeds.nws.isStale, false);
+    assert.equal(telemetry.feedStatus.feeds.nws.unreachableMins, 0);
+    assert.ok(
+      typeof dispatchState.feedState.nws.firstFailureAt === "number" &&
+        dispatchState.feedState.nws.firstFailureAt >= now - 5000,
+      "firstFailureAt must be recorded on first partial failure"
+    );
+    assert.equal(sentTelegram.length, 0, "Must not send [FEED DEGRADED] on first partial failure");
+
+    // Now simulate persistent partial failure 65 minutes after firstFailureAt (>= 60m clamped threshold)
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 130 * 60 * 1000,
+            firstFailureAt: now - 65 * 60 * 1000,
+            consecutiveFailures: 2,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+
+    const staleTelemetry = await mem.get("HAZARD_TELEMETRY", "json");
+    assert.equal(staleTelemetry.feedStatus.feeds.nws.status, "stale");
+    assert.equal(staleTelemetry.feedStatus.feeds.nws.isStale, true);
+    assert.ok(staleTelemetry.feedStatus.feeds.nws.unreachableMins >= 64);
+    assert.equal(
+      sentTelegram.length,
+      1,
+      "Must send [FEED DEGRADED] once partial failure exceeds 60m clamped threshold"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (single-tenant): continues routing [FEED DEGRADED] and [FEED RESTORED] via singleTenantScopeConfig", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+  let nwsShouldFail = true;
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push({ chatId: body.chat_id, text: body.text });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegram.length } }), {
+          status: 200
+        });
+      }
+      if (nwsShouldFail) {
+        return new Response("Upstream Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-single" } })
+    );
+    await mem.put(
+      "USER_CONTACTS:system_admin",
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-single-tenant" } })
+    );
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 25 * 60 * 1000,
+            firstFailureAt: now - 25 * 60 * 1000,
+            consecutiveFailures: 5,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.equal(sentTelegram.length, 1);
+    assert.equal(sentTelegram[0].chatId, "chat-single-tenant");
+    assert.ok(sentTelegram[0].text.includes("[FEED DEGRADED]"));
+
+    sentTelegram.length = 0;
+    nwsShouldFail = false;
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.equal(sentTelegram.length, 1);
+    assert.equal(sentTelegram[0].chatId, "chat-single-tenant");
+    assert.ok(sentTelegram[0].text.includes("[FEED RESTORED]"));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
 });

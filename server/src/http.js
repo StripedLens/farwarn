@@ -149,12 +149,13 @@ function sleepMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * Executes an outbound HTTP fetch with bounded exponential backoff retries for transient
- * HTTP 429, HTTP 5xx, timeout, and transient network errors.
- * Respects Retry-After headers when they fit inside the configured retry budget.
- */
-export async function fetchWithRetry(url, options = {}, timeoutMs = FETCH_TIMEOUTS.dispatch, retryOptions = {}) {
+async function executeFetchWithRetry(
+  fetchFn,
+  url,
+  options = {},
+  timeoutMs = FETCH_TIMEOUTS.dispatch,
+  retryOptions = {}
+) {
   const maxRetries = Math.max(
     0,
     Math.min(
@@ -171,7 +172,7 @@ export async function fetchWithRetry(url, options = {}, timeoutMs = FETCH_TIMEOU
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const res = await fetchWithTimeout(url, options, timeoutMs);
+      const res = await fetchFn(url, options, timeoutMs);
       if (res.ok || !isRetryableHttpStatus(res.status) || attempt === maxRetries) {
         return res;
       }
@@ -195,6 +196,24 @@ export async function fetchWithRetry(url, options = {}, timeoutMs = FETCH_TIMEOU
       await sleepMs(defaultDelay);
     }
   }
+}
+
+/**
+ * Executes an outbound HTTP fetch with bounded exponential backoff retries for transient
+ * HTTP 429, HTTP 5xx, timeout, and transient network errors.
+ * Respects Retry-After headers when they fit inside the configured retry budget.
+ */
+export async function fetchWithRetry(url, options = {}, timeoutMs = FETCH_TIMEOUTS.dispatch, retryOptions = {}) {
+  return await executeFetchWithRetry(fetchWithTimeout, url, options, timeoutMs, retryOptions);
+}
+
+/**
+ * Executes a DNS-pinned outbound HTTP fetch with bounded exponential backoff retries for transient
+ * HTTP 429, HTTP 5xx, timeout, and transient network errors.
+ * Calls `fetchPinnedWithTimeout` on every attempt so pinned DNS lookup and redirect refusal stay active.
+ */
+export async function fetchPinnedWithRetry(url, options = {}, timeoutMs = FETCH_TIMEOUTS.dispatch, retryOptions = {}) {
+  return await executeFetchWithRetry(fetchPinnedWithTimeout, url, options, timeoutMs, retryOptions);
 }
 
 /**
@@ -515,7 +534,9 @@ export async function fetchPinnedWithTimeout(url, options = {}, timeoutMs = DEFA
 
   if (isNodeRuntime && !isCustomFetch) {
     if (typeof lookup !== "function") {
-      throw new TypeError("fetchPinnedWithTimeout requires a pinned lookup callback in Node.js.");
+      const err = new TypeError("fetchPinnedWithTimeout requires a pinned lookup callback in Node.js.");
+      err.retryable = false;
+      throw err;
     }
     return await nodePinnedRequest(url, { ...restOptions, lookup }, effectiveTimeoutMs);
   }

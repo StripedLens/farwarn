@@ -30,6 +30,8 @@ import {
 } from "../core/modal.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
+import { renderIconButton } from "../core/a11yControls.js";
+import { clearFieldError, clearFormErrors, renderErrorSummary, setFieldError } from "../core/formValidation.js";
 import {
   normalizeAddressCandidate,
   searchAddressCandidates,
@@ -203,6 +205,7 @@ export async function cancelFacilityGridEditMode() {
     selectAllCb.checked = false;
     selectAllCb.indeterminate = false;
   }
+  renderErrorSummary(document.getElementById("facility-grid-error-summary"), []);
   await loadAdminFacilities();
 }
 
@@ -292,24 +295,23 @@ export async function deleteSelectedFacilities() {
   }
 }
 
-function setGridCellInvalid(input, message) {
+function setGridCellInvalid(input, message, errorId = "") {
   if (!input) return;
-  input.classList?.add("grid-edit-invalid");
-  input.setAttribute?.("aria-invalid", "true");
-  if (message) input.setAttribute?.("title", message);
+  setFieldError(input, message, {
+    invalidClass: "grid-edit-invalid",
+    errorId
+  });
 }
 
-function clearGridCellInvalid(input, defaultTitle = "") {
+function clearGridCellInvalid(input) {
   if (!input) return;
-  input.classList?.remove("grid-edit-invalid");
-  input.removeAttribute?.("aria-invalid");
-  if (defaultTitle) {
-    input.setAttribute?.("title", defaultTitle);
-  }
+  clearFieldError(input, { invalidClass: "grid-edit-invalid" });
 }
 
 export async function saveFacilityGridChanges() {
   if (isSavingFacilityGrid) return;
+  const summaryEl = document.getElementById("facility-grid-error-summary");
+  renderErrorSummary(summaryEl, []);
   const rows = document.querySelectorAll("#facilities-table-body tr[data-fac-id]");
   const updates = [];
   const validationErrors = [];
@@ -342,8 +344,8 @@ export async function saveFacilityGridChanges() {
     clearGridCellInvalid(nameInput);
     clearGridCellInvalid(addrInput);
     clearGridCellInvalid(countyInput);
-    clearGridCellInvalid(latInput, "Latitude");
-    clearGridCellInvalid(lonInput, "Longitude");
+    clearGridCellInvalid(latInput);
+    clearGridCellInvalid(lonInput);
 
     const name = nameInput ? String(nameInput.value ?? "").trim() : String(existing.name || "").trim();
     const groupId = groupSelect ? groupSelect.value || null : existing.groupId || null;
@@ -354,27 +356,28 @@ export async function saveFacilityGridChanges() {
     const lat = Number(latRaw);
     const lon = Number(lonRaw);
 
+    const safeRowId = String(id).replace(/[^a-zA-Z0-9_-]/g, "_");
     let rowValid = true;
     if (!name) {
-      const msg = `Facility ${id}: Name is required`;
-      validationErrors.push(msg);
-      setGridCellInvalid(nameInput, msg);
+      const msg = `Facility ${id}: Enter a facility name.`;
+      validationErrors.push({ input: nameInput, message: msg });
+      setGridCellInvalid(nameInput, msg, `fac-grid-${safeRowId}-name-error`);
       if (!firstInvalidInput) firstInvalidInput = nameInput;
       rowValid = false;
     }
 
     if (latRaw === "" || !Number.isFinite(lat) || lat < -90 || lat > 90) {
-      const msg = `Facility ${id}: Latitude must be a number between -90 and 90`;
-      validationErrors.push(msg);
-      setGridCellInvalid(latInput, msg);
+      const msg = `Facility ${id}: Enter a latitude between -90 and 90.`;
+      validationErrors.push({ input: latInput, message: msg });
+      setGridCellInvalid(latInput, msg, `fac-grid-${safeRowId}-lat-error`);
       if (!firstInvalidInput) firstInvalidInput = latInput;
       rowValid = false;
     }
 
     if (lonRaw === "" || !Number.isFinite(lon) || lon < -180 || lon > 180) {
-      const msg = `Facility ${id}: Longitude must be a number between -180 and 180`;
-      validationErrors.push(msg);
-      setGridCellInvalid(lonInput, msg);
+      const msg = `Facility ${id}: Enter a longitude between -180 and 180.`;
+      validationErrors.push({ input: lonInput, message: msg });
+      setGridCellInvalid(lonInput, msg, `fac-grid-${safeRowId}-lon-error`);
       if (!firstInvalidInput) firstInvalidInput = lonInput;
       rowValid = false;
     }
@@ -396,9 +399,10 @@ export async function saveFacilityGridChanges() {
   });
 
   if (validationErrors.length > 0) {
+    renderErrorSummary(summaryEl, validationErrors, {
+      title: "Fix the following facility grid errors before saving:"
+    });
     firstInvalidInput?.focus?.();
-    const extra = validationErrors.length > 1 ? ` (+${validationErrors.length - 1} more)` : "";
-    showToast(`Fix invalid grid fields before saving: ${validationErrors[0]}${extra}`, "warning");
     return;
   }
 
@@ -1083,6 +1087,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
             `;
             }
             const escapedFacId = escapeHtml(f.id);
+            const facilityLabel = escapeHtml(f.name || f.id);
             const assignedOption =
               assignedGroup && selectableGroupData?.byId.has(assignedGroup.id)
                 ? selectableGroupData.byId.get(assignedGroup.id)
@@ -1093,28 +1098,43 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
             return `
             <tr data-fac-id="${escapedFacId}">
               <td data-label="Select" style="text-align: center; width: 38px;">
-                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapedFacId}" onchange="updateSelectedFacilitiesCount()" />
+                <input type="checkbox" class="fac-select-cb" data-fac-id="${escapedFacId}" aria-label="Select facility ${facilityLabel}" onchange="updateSelectedFacilitiesCount()" />
               </td>
               <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapedFacId}</td>
-              <td data-label="Facility Name"><input type="text" class="grid-edit-input fac-grid-name" value="${escapeHtml(f.name)}" /></td>
+              <td data-label="Facility Name"><input type="text" class="grid-edit-input fac-grid-name" aria-label="Facility name for ${escapedFacId}" value="${escapeHtml(f.name)}" /></td>
               <td data-label="Assigned Group">
-                <select class="grid-edit-select fac-grid-group" data-group-options-hydrated="false">
+                <select class="grid-edit-select fac-grid-group" aria-label="Assigned group for ${facilityLabel}" data-group-options-hydrated="false">
                   ${initialGroupOptionHtml}
                 </select>
               </td>
-              <td data-label="Address"><input type="text" class="grid-edit-input fac-grid-address" value="${escapeHtml(combinedAddress === "—" ? "" : combinedAddress)}" /></td>
-              <td data-label="County"><input type="text" class="grid-edit-input fac-grid-county" value="${escapeHtml(f.county || "")}" /></td>
+              <td data-label="Address"><input type="text" class="grid-edit-input fac-grid-address" aria-label="Address for ${facilityLabel}" value="${escapeHtml(combinedAddress === "—" ? "" : combinedAddress)}" /></td>
+              <td data-label="County"><input type="text" class="grid-edit-input fac-grid-county" aria-label="County for ${facilityLabel}" value="${escapeHtml(f.county || "")}" /></td>
               <td data-label="Coordinates (Lat, Lon)">
-                <div style="display: flex; gap: 4px;">
-                  <input type="number" step="any" class="grid-edit-input fac-grid-lat" value="${lat.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Latitude" />
-                  <input type="number" step="any" class="grid-edit-input fac-grid-lon" value="${lon.toFixed(4)}" style="width: 50%; font-family: var(--font-mono); font-size: var(--font-size-xs);" title="Longitude" />
+                <div class="grid-coord-fields">
+                  <div class="grid-coord-field">
+                    <input type="number" step="any" class="grid-edit-input fac-grid-lat" value="${lat.toFixed(4)}" style="font-family: var(--font-mono); font-size: var(--font-size-xs);" aria-label="Latitude for ${facilityLabel}" title="Latitude" />
+                  </div>
+                  <div class="grid-coord-field">
+                    <input type="number" step="any" class="grid-edit-input fac-grid-lon" value="${lon.toFixed(4)}" style="font-family: var(--font-mono); font-size: var(--font-size-xs);" aria-label="Longitude for ${facilityLabel}" title="Longitude" />
+                  </div>
                 </div>
               </td>
               <td data-label="Alert &amp; Zone Codes" id="fac-zone-${escapedFacId}">
                 ${renderZoneBadgesHtml(cachedCodes, f)}
               </td>
               <td data-label="Actions" style="text-align: right;">
-                <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 7px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapedFacId}" title="Delete Facility" aria-label="Delete Facility"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                ${renderIconButton({
+                  label: `Delete facility ${f.name || f.id}`,
+                  title: "Delete Facility",
+                  className: "btn-danger btn-icon-inline",
+                  style: "padding: 3px 7px; font-size: var(--font-size-xs);",
+                  iconHtml:
+                    '<svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+                  attrs: {
+                    "data-action": "delete-facility",
+                    "data-fac-id": f.id
+                  }
+                })}
               </td>
             </tr>
           `;
@@ -1174,6 +1194,7 @@ export function openAddFacilityModal(groupId = "", prefill = null) {
   initAddressAutofill();
   const modal = document.getElementById("modal-facility");
   if (!modal) return;
+  clearFormErrors(document.getElementById("form-facility"));
 
   const hasPrefill = Boolean(prefill && typeof prefill === "object");
   const prefillAddress = hasPrefill && prefill.address != null ? String(prefill.address).trim() : "";
@@ -1253,6 +1274,7 @@ export function openAddFacilityModal(groupId = "", prefill = null) {
       const spinner = document.getElementById("fac-address-spinner");
       if (spinner) spinner.style.display = "none";
       facilityFormInitialSnapshot = null;
+      clearFormErrors(document.getElementById("form-facility"));
       clearFacilityAddressInput();
     }
   });
@@ -1284,6 +1306,7 @@ export function closeFacilityModal(options = {}) {
   const spinner = document.getElementById("fac-address-spinner");
   if (spinner) spinner.style.display = "none";
   facilityFormInitialSnapshot = null;
+  clearFormErrors(document.getElementById("form-facility"));
   return closeModal("modal-facility");
 }
 
@@ -1404,10 +1427,10 @@ export function renderAddressSuggestions(items, query) {
   dropdown.innerHTML = items
     .map(
       (item, idx) => `
-    <div class="address-suggestion-item" data-idx="${idx}" onclick="selectAddressSuggestion(${idx})" style="padding: 8px 12px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px;">
-      <div style="font-weight: 600; color: var(--text-main);">${escapeHtml(item.primaryDisplay || item.street)}</div>
-      <div style="font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">${escapeHtml([item.city, item.state, item.zip].filter(Boolean).join(", "))} <span style="opacity: 0.6;">(${escapeHtml(item.source)})</span></div>
-    </div>
+    <button type="button" class="btn-reset address-suggestion-item" data-idx="${idx}" data-click-action="selectAddressSuggestion" data-action-arg="${idx}" style="font-size: 12px;">
+      <span style="display: block; font-weight: 600; color: var(--text-main);">${escapeHtml(item.primaryDisplay || item.street)}</span>
+      <span style="display: block; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">${escapeHtml([item.city, item.state, item.zip].filter(Boolean).join(", "))} <span style="opacity: 0.6;">(${escapeHtml(item.source)})</span></span>
+    </button>
   `
     )
     .join("");
@@ -1535,13 +1558,23 @@ export async function addFacility(e) {
   const restoreCancel = setControlBusy(cancelBtn);
 
   try {
+    const form = document.getElementById("form-facility");
+    const summaryEl = document.getElementById("facility-form-error-summary");
+    clearFormErrors(form);
+    renderErrorSummary(summaryEl, []);
+
     const idInput = document.getElementById("fac-id");
-    let latVal = Number(document.getElementById("fac-lat")?.value);
-    let lonVal = Number(document.getElementById("fac-lon")?.value);
+    const addressInput = document.getElementById("fac-address");
+    const latInput = document.getElementById("fac-lat");
+    const lonInput = document.getElementById("fac-lon");
+    const latRaw = String(latInput?.value ?? "").trim();
+    const lonRaw = String(lonInput?.value ?? "").trim();
+    let latVal = latRaw === "" ? Number.NaN : Number(latRaw);
+    let lonVal = lonRaw === "" ? Number.NaN : Number(lonRaw);
 
     // If coordinates are missing or (0,0), attempt auto-geocoding from the entered address before submitting
-    if ((!latVal && !lonVal) || (latVal === 0 && lonVal === 0)) {
-      const address = document.getElementById("fac-address")?.value.trim() || "";
+    if ((!Number.isFinite(latVal) && !Number.isFinite(lonVal)) || (latVal === 0 && lonVal === 0)) {
+      const address = addressInput?.value.trim() || "";
       const city = document.getElementById("fac-city")?.value.trim() || "";
       const state = document.getElementById("fac-state")?.value.trim().toUpperCase() || "";
       const zip = document.getElementById("fac-zip")?.value.trim() || "";
@@ -1554,8 +1587,8 @@ export async function addFacility(e) {
         if (geoResult && geoResult.lat && geoResult.lon) {
           latVal = geoResult.lat;
           lonVal = geoResult.lon;
-          if (document.getElementById("fac-lat")) document.getElementById("fac-lat").value = latVal.toFixed(5);
-          if (document.getElementById("fac-lon")) document.getElementById("fac-lon").value = lonVal.toFixed(5);
+          if (latInput) latInput.value = latVal.toFixed(5);
+          if (lonInput) lonInput.value = lonVal.toFixed(5);
           if (geoResult.city && !city && document.getElementById("fac-city"))
             document.getElementById("fac-city").value = geoResult.city;
           if (geoResult.state && !state && document.getElementById("fac-state"))
@@ -1567,14 +1600,48 @@ export async function addFacility(e) {
       }
     }
 
-    if (
-      !latVal ||
-      !lonVal ||
-      Number.isNaN(Number(latVal)) ||
-      Number.isNaN(Number(lonVal)) ||
-      (latVal === 0 && lonVal === 0)
-    ) {
-      showToast("Please enter a valid street address or Latitude and Longitude coordinates before saving.", "warning");
+    const latInvalid = !Number.isFinite(latVal) || latVal < -90 || latVal > 90;
+    const lonInvalid = !Number.isFinite(lonVal) || lonVal < -180 || lonVal > 180;
+    const zeroPair = latVal === 0 && lonVal === 0;
+
+    if (latInvalid || lonInvalid || zeroPair) {
+      const formErrors = [];
+      let firstInvalid = null;
+
+      if ((latRaw === "" && lonRaw === "") || zeroPair) {
+        const addrMsg =
+          "Enter a street address to auto-geocode, or enter Latitude (-90 to 90) and Longitude (-180 to 180).";
+        if (addressInput) {
+          setFieldError(addressInput, addrMsg, {
+            insertAfter: addressInput.closest?.(".address-input-container") || addressInput
+          });
+          formErrors.push({ input: addressInput, message: addrMsg });
+          if (!firstInvalid) firstInvalid = addressInput;
+        }
+      }
+
+      if (latInvalid || zeroPair) {
+        const latMsg = "Enter a latitude between -90 and 90 (for example, 35.7796).";
+        if (latInput) {
+          setFieldError(latInput, latMsg);
+          formErrors.push({ input: latInput, message: latMsg });
+          if (!firstInvalid) firstInvalid = latInput;
+        }
+      }
+
+      if (lonInvalid || zeroPair) {
+        const lonMsg = "Enter a longitude between -180 and 180 (for example, -78.6382).";
+        if (lonInput) {
+          setFieldError(lonInput, lonMsg);
+          formErrors.push({ input: lonInput, message: lonMsg });
+          if (!firstInvalid) firstInvalid = lonInput;
+        }
+      }
+
+      renderErrorSummary(summaryEl, formErrors, {
+        title: "Enter a valid facility location before saving:"
+      });
+      firstInvalid?.focus?.();
       return;
     }
 

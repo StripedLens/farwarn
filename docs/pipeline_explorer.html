@@ -271,6 +271,7 @@
       --z-modal: 9998;
       --z-toast: 10000;
       --z-critical: 10050;
+      --control-min-pointer-target: 24px;
       --control-min-touch-target: 44px;
       --control-toggle-track-width: 44px;
       --control-toggle-track-height: 24px;
@@ -607,7 +608,58 @@
       min-width: 0;
     }
 
-    .header-brand h2 {
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: -120px;
+      left: 12px;
+      z-index: 10000;
+      padding: 10px 16px;
+      background: var(--accent-blue);
+      color: var(--text-on-accent);
+      font-size: var(--font-size-md);
+      font-weight: 700;
+      text-decoration: none;
+      border-radius: var(--radius-md);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .skip-link:focus,
+    .skip-link:focus-visible {
+      top: 12px;
+      outline: 2px solid var(--text-on-accent);
+      outline-offset: 2px;
+    }
+
+    #viewport-container:focus {
+      outline: none;
+    }
+
+    .pipeline-footer {
+      background: var(--surface-glass-strong);
+      border-top: 1px solid var(--bg-border);
+      padding: 6px 18px;
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .header-brand h1 {
       font-size: 15px;
       font-weight: 700;
       letter-spacing: -0.01em;
@@ -723,6 +775,34 @@
       border-color: var(--accent-blue);
     }
 
+    .btn-control:focus-visible,
+    .drawer-close:focus-visible,
+    .legend-toggle-btn:focus-visible,
+    .legend-close-btn:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+      box-shadow: var(--shadow-focus-ring);
+    }
+
+    .canvas-nav-controls {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .btn-nav-icon {
+      min-width: 34px;
+      padding: 6px 8px;
+    }
+
+    .canvas-nav-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--bg-border);
+      margin: 0 2px;
+    }
+
     .btn-control.active {
       background: var(--tint-blue);
       border-color: var(--accent-blue);
@@ -827,6 +907,11 @@
       cursor: grabbing;
     }
 
+    #viewport-container:focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: -2px;
+    }
+
     svg#canvas {
       width: 100%;
       height: 100%;
@@ -841,9 +926,14 @@
       transition: transform 0.15s ease;
     }
 
-    .node-group:hover rect.node-rect {
+    .node-group:hover rect.node-rect,
+    .node-group:focus-visible rect.node-rect {
       stroke-width: 2.2px;
       filter: drop-shadow(0 0 10px var(--tint-blue-border));
+    }
+
+    .node-group:focus-visible {
+      outline: none;
     }
 
     .node-rect {
@@ -921,7 +1011,7 @@
       transform: translateX(100%);
       visibility: hidden;
       pointer-events: none;
-      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.3s;
       z-index: var(--z-drawer);
       display: flex;
       flex-direction: column;
@@ -935,6 +1025,7 @@
       transform: translateX(0);
       visibility: visible;
       pointer-events: auto;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
     }
 
     .drawer-header {
@@ -973,7 +1064,7 @@
       margin-bottom: 18px;
     }
 
-    .drawer-section h4 {
+    .drawer-section h3 {
       font-size: 12px;
       font-weight: 700;
       color: var(--text-muted);
@@ -1200,7 +1291,7 @@
         gap: 8px;
       }
 
-      .header-brand h2 {
+      .header-brand h1 {
         font-size: 14px;
       }
 
@@ -1223,6 +1314,17 @@
         min-height: 44px;
         padding: 8px 10px;
         flex: 1 1 auto;
+      }
+
+      .canvas-nav-controls {
+        width: 100%;
+        justify-content: flex-start;
+      }
+
+      .btn-nav-icon {
+        min-width: 40px;
+        flex: 0 0 auto;
+        padding: 8px;
       }
 
       .drawer-close,
@@ -1249,6 +1351,7 @@
   </style>
 </head>
 <body>
+  <a href="#viewport-container" class="skip-link">Skip to main content</a>
 
   <header>
     <div class="header-title">
@@ -1259,20 +1362,30 @@
         <path d="M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z" fill="#FFFFFF"/>
       </svg>
         <div>
-          <h2>Alert Pipeline & Ingestion Explorer</h2>
+          <h1>Alert Pipeline & Ingestion Explorer</h1>
           <div class="header-subtitle">FarWarn Mission Control <span class="version-badge" id="pipeline-version-badge">v2.126</span> • Interactive Architecture Canvas</div>
         </div>
       </div>
     </div>
 
-    <div class="controls-bar">
+    <nav class="controls-bar" aria-label="Pipeline navigation">
       <a href="/" class="btn-control" title="Return to FarWarn Mission Control"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Mission Control</span></a>
+      <div class="canvas-nav-controls" role="group" aria-label="Canvas pan and zoom controls">
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-left" aria-label="Pan canvas left" title="Pan Left (Left Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-up" aria-label="Pan canvas up" title="Pan Up (Up Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-down" aria-label="Pan canvas down" title="Pan Down (Down Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-pan-right" aria-label="Pan canvas right" title="Pan Right (Right Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></button>
+        <span class="canvas-nav-divider" aria-hidden="true"></span>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-zoom-out" aria-label="Zoom out" title="Zoom Out (-)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-zoom-in" aria-label="Zoom in" title="Zoom In (+)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
+        <button type="button" class="btn-control btn-nav-icon" id="btn-toolbar-reset-zoom" aria-label="Reset canvas view" title="Reset View (0)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+      </div>
       <button type="button" class="btn-control" id="btn-toggle-sidebar" aria-expanded="false" aria-controls="utility-sidebar">☰ Controls</button>
-    </div>
+    </nav>
   </header>
 
   <div class="workspace-shell">
-    <aside id="utility-sidebar" class="utility-sidebar collapsed" aria-label="Pipeline controls" aria-hidden="true">
+    <aside id="utility-sidebar" class="utility-sidebar collapsed" aria-label="Pipeline controls" aria-hidden="true" inert>
       <div class="sidebar-header">
         <span class="sidebar-title">Controls</span>
         <button type="button" class="drawer-close" id="btn-close-sidebar" aria-label="Close controls sidebar">✕</button>
@@ -1298,7 +1411,7 @@
 
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-    <div id="viewport-container">
+    <main id="viewport-container" tabindex="0" aria-label="Interactive alert pipeline architecture canvas. Use arrow keys to pan, plus and minus to zoom, and 0 to reset view.">
       <svg id="canvas">
         <defs id="canvas-defs"></defs>
         <g id="transform-group">
@@ -1325,15 +1438,20 @@
           <span>Stage Legend</span>
         </button>
       </div>
-    </div>
+    </main>
   </div>
 
-  <div id="detail-drawer">
+  <footer class="pipeline-footer">
+    <span>FarWarn Mission Control • Interactive Alert Pipeline Explorer</span>
+    <span>Click any node to inspect upstream endpoints, spatial rules, and user controls</span>
+  </footer>
+
+  <div id="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true" inert>
     <div class="drawer-header">
       <div>
         <span id="drawer-category" class="tag-pill">ENDPOINT</span>
         <span id="drawer-user-badge" class="tag-pill tag-pill-amber" style="display: none;"><svg class="ui-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-right: 4px;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>USER CONTROLLED</span>
-        <h3 id="drawer-title" style="font-size: 16px; margin-top: 4px;">Node Title</h3>
+        <h2 id="drawer-title" style="font-size: 16px; margin-top: 4px;">Node Title</h2>
       </div>
       <button type="button" class="drawer-close" id="btn-drawer-close" aria-label="Close detail drawer">✕</button>
     </div>
@@ -1345,27 +1463,27 @@
     </div>
 
     <div class="drawer-section">
-      <h4>Description & Role</h4>
+      <h3>Description & Role</h3>
       <div id="drawer-desc" class="drawer-field">...</div>
     </div>
 
     <div class="drawer-section" id="section-source">
-      <h4>Upstream Endpoint & Protocol</h4>
+      <h3>Upstream Endpoint & Protocol</h3>
       <div id="drawer-source" class="drawer-field">...</div>
     </div>
 
     <div class="drawer-section" id="section-spatial">
-      <h4>Spatial / Proximity Rules</h4>
+      <h3>Spatial / Proximity Rules</h3>
       <div id="drawer-spatial" class="drawer-field">...</div>
     </div>
 
     <div class="drawer-section" id="section-rules">
-      <h4>Toggles, Filters & Thresholds</h4>
+      <h3>Toggles, Filters & Thresholds</h3>
       <div id="drawer-rules" class="drawer-field">...</div>
     </div>
 
     <div class="drawer-section" id="section-dispatch">
-      <h4>Dispatched Notification Envelope</h4>
+      <h3>Dispatched Notification Envelope</h3>
       <div id="drawer-dispatch" class="drawer-field drawer-field-mono">...</div>
     </div>
   </div>
@@ -1642,6 +1760,7 @@
     let dragOriginX = 0;
     let dragOriginY = 0;
     let sidebarOpen = false;
+    let drawerOpenerEl = null;
     let startX = 0;
     let startY = 0;
     let userControlsOnlyFilter = false;
@@ -1721,15 +1840,72 @@
       return contentWidth > 0 ? availableWidth / contentWidth : 1;
     }
 
-    function setSidebarOpen(nextOpen, { fit = true, restoreFocus = false } = {}) {
+    const detailDrawer = document.getElementById("detail-drawer");
+    const pageHeader = document.querySelector("header");
+    const FOCUSABLE_DRAWER_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    function setElInert(el, isInert) {
+      if (!el) return;
+      const next = Boolean(isInert);
+      try { el.inert = next; } catch (_) {}
+      if (next) el.setAttribute("inert", "");
+      else el.removeAttribute("inert");
+    }
+
+    function isMobileSidebarOverlay() {
+      return window.innerWidth <= 900;
+    }
+
+    function syncOverlayInert() {
+      const drawerOpen = Boolean(detailDrawer && detailDrawer.classList.contains("open"));
+      const mobileSidebarOverlay = sidebarOpen && isMobileSidebarOverlay();
+      setElInert(container, drawerOpen || mobileSidebarOverlay);
+      setElInert(pageHeader, drawerOpen);
+      setElInert(utilitySidebar, !sidebarOpen || drawerOpen);
+    }
+
+    function trapDrawerTabFocus(panelEl, event) {
+      if (!panelEl || event.key !== "Tab") return;
+      const focusables = Array.from(panelEl.querySelectorAll(FOCUSABLE_DRAWER_SELECTOR)).filter((el) => {
+        if (el.hidden || el.disabled) return false;
+        const style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+        return !style || (style.display !== "none" && style.visibility !== "hidden");
+      });
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const isInside = panelEl.contains(active);
+      if (event.shiftKey) {
+        if (active === first || !isInside) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !isInside) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    function setSidebarOpen(nextOpen, { fit = true, restoreFocus = false, focusOnOpen = false } = {}) {
       sidebarOpen = Boolean(nextOpen);
       utilitySidebar?.classList.toggle("collapsed", !sidebarOpen);
       utilitySidebar?.setAttribute("aria-hidden", String(!sidebarOpen));
       sidebarBackdrop?.classList.toggle("open", sidebarOpen);
       btnToggleSidebar?.setAttribute("aria-expanded", String(sidebarOpen));
       btnToggleSidebar?.classList.toggle("active", sidebarOpen);
+      syncOverlayInert();
       if (fit) fitToViewport();
-      if (!sidebarOpen && restoreFocus) btnToggleSidebar?.focus();
+      if (sidebarOpen && focusOnOpen) {
+        const searchBox = document.getElementById("search-box");
+        const target = searchBox || btnCloseSidebar;
+        if (target && typeof target.focus === "function") target.focus();
+      } else if (!sidebarOpen && restoreFocus) {
+        btnToggleSidebar?.focus();
+      }
     }
 
     function fitToViewport() {
@@ -1836,7 +2012,16 @@
         g.setAttribute("class", `node-group${n.isUserControlled ? " is-user-controlled" : ""}`);
         g.setAttribute("id", `node-${n.id}`);
         g.setAttribute("transform", `translate(${x}, ${y})`);
+        g.setAttribute("tabindex", "0");
+        g.setAttribute("role", "button");
+        g.setAttribute("aria-label", `${n.label} — ${n.sub}`);
         g.addEventListener("click", () => selectNode(n.id));
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectNode(n.id);
+          }
+        });
 
         const tooltip = document.createElementNS("http://www.w3.org/2000/svg", "title");
         tooltip.textContent = `${n.label} — ${n.sub}`;
@@ -2045,11 +2230,38 @@
       }
     }, { passive: true });
 
+    const PAN_STEP_PX = 80;
+    const ZOOM_STEP_FACTOR = 1.15;
+
+    function panBy(dx, dy) {
+      panX += dx;
+      panY += dy;
+      updateTransform();
+    }
+
+    function zoomBy(factor) {
+      const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale * factor));
+      if (newScale === scale) return;
+      const cx = (container.clientWidth || window.innerWidth) / 2;
+      const cy = (container.clientHeight || window.innerHeight) / 2;
+      panX = cx - (cx - panX) * (newScale / scale);
+      panY = cy - (cy - panY) * (newScale / scale);
+      scale = newScale;
+      updateTransform();
+    }
+
+    function isTextInputTarget(el) {
+      if (!el) return false;
+      const tag = el.tagName ? el.tagName.toLowerCase() : "";
+      return tag === "input" || tag === "textarea" || tag === "select" || Boolean(el.isContentEditable);
+    }
+
     function resetZoom() {
       fitToViewport();
     }
 
     window.addEventListener("resize", () => {
+      syncOverlayInert();
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         fitToViewport();
@@ -2179,11 +2391,39 @@
         secDispatch.style.display = "block";
       } else secDispatch.style.display = "none";
 
-      document.getElementById("detail-drawer").classList.add("open");
+      const nodeEl = document.getElementById(`node-${id}`);
+      const activeEl = document.activeElement;
+      if (activeEl && activeEl !== document.body && !detailDrawer?.contains(activeEl)) {
+        drawerOpenerEl = activeEl;
+      } else if (nodeEl) {
+        drawerOpenerEl = nodeEl;
+      }
+
+      if (detailDrawer) {
+        setElInert(detailDrawer, false);
+        detailDrawer.setAttribute("aria-hidden", "false");
+        detailDrawer.classList.add("open");
+        void detailDrawer.offsetWidth;
+      }
+      syncOverlayInert();
+      const closeBtn = document.getElementById("btn-drawer-close");
+      if (closeBtn && typeof closeBtn.focus === "function") {
+        closeBtn.focus();
+      }
     }
 
     function closeDrawer() {
-      document.getElementById("detail-drawer").classList.remove("open");
+      if (detailDrawer) {
+        detailDrawer.classList.remove("open");
+        detailDrawer.setAttribute("aria-hidden", "true");
+        setElInert(detailDrawer, true);
+      }
+      syncOverlayInert();
+      const restoreTarget = drawerOpenerEl;
+      drawerOpenerEl = null;
+      if (restoreTarget && document.contains(restoreTarget) && typeof restoreTarget.focus === "function") {
+        restoreTarget.focus();
+      }
     }
 
     function handleSearch(q) {
@@ -2220,6 +2460,39 @@
     document.getElementById("search-box")?.addEventListener("input", (e) => handleSearch(e.target.value));
     document.getElementById("btn-user-filter")?.addEventListener("click", (e) => toggleUserControlledOnly(e.currentTarget));
     document.getElementById("btn-reset-zoom")?.addEventListener("click", () => resetZoom());
+    document.getElementById("btn-toolbar-reset-zoom")?.addEventListener("click", () => resetZoom());
+    document.getElementById("btn-pan-left")?.addEventListener("click", () => panBy(PAN_STEP_PX, 0));
+    document.getElementById("btn-pan-right")?.addEventListener("click", () => panBy(-PAN_STEP_PX, 0));
+    document.getElementById("btn-pan-up")?.addEventListener("click", () => panBy(0, PAN_STEP_PX));
+    document.getElementById("btn-pan-down")?.addEventListener("click", () => panBy(0, -PAN_STEP_PX));
+    document.getElementById("btn-zoom-in")?.addEventListener("click", () => zoomBy(ZOOM_STEP_FACTOR));
+    document.getElementById("btn-zoom-out")?.addEventListener("click", () => zoomBy(1 / ZOOM_STEP_FACTOR));
+
+    container?.addEventListener("keydown", (e) => {
+      if (isTextInputTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        panBy(PAN_STEP_PX, 0);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        panBy(-PAN_STEP_PX, 0);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        panBy(0, PAN_STEP_PX);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        panBy(0, -PAN_STEP_PX);
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomBy(ZOOM_STEP_FACTOR);
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        zoomBy(1 / ZOOM_STEP_FACTOR);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        resetZoom();
+      }
+    });
     document.getElementById("btn-clear-highlights")?.addEventListener("click", () => clearHighlights());
     document.getElementById("btn-drawer-close")?.addEventListener("click", () => closeDrawer());
     document.getElementById("btn-stage-legend")?.addEventListener("click", () => {
@@ -2228,13 +2501,25 @@
     });
     document.getElementById("btn-close-legend")?.addEventListener("click", () => setLegendOpen(false));
 
-    btnToggleSidebar?.addEventListener("click", () => setSidebarOpen(!sidebarOpen));
+    btnToggleSidebar?.addEventListener("click", () => {
+      const opening = !sidebarOpen;
+      setSidebarOpen(opening, { focusOnOpen: opening, restoreFocus: !opening });
+    });
     btnCloseSidebar?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
     sidebarBackdrop?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
 
     document.addEventListener("keydown", (e) => {
+      const isDrawerOpen = Boolean(detailDrawer && detailDrawer.classList.contains("open"));
+      if (e.key === "Tab") {
+        if (isDrawerOpen) {
+          trapDrawerTabFocus(detailDrawer, e);
+        } else if (sidebarOpen && isMobileSidebarOverlay()) {
+          trapDrawerTabFocus(utilitySidebar, e);
+        }
+        return;
+      }
       if (e.key !== "Escape") return;
-      if (document.getElementById("detail-drawer")?.classList.contains("open")) {
+      if (isDrawerOpen) {
         e.preventDefault();
         closeDrawer();
       } else if (sidebarOpen) {

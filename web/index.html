@@ -6,12 +6,14 @@
   <title>FarWarn Mission Control</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 72'%3E%3Cpath d='M32 4C18 4 8 9 8 13v20c0 18 14 29 24 35V4z' fill='%23C8102E'/%3E%3Cpath d='M32 4c14 0 24 5 24 9v20c0 18-14 29-24 35V4z' fill='%239E0B22'/%3E%3Cpath d='M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z' fill='%23FFFFFF'/%3E%3C/svg%3E">
   <!-- Leaflet CDN -->
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" ></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
   <!-- Custom Styling -->
   <link rel="stylesheet" href="style.css?v=2.126">
 </head>
 <body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
 
   <!-- Top Navigation Header -->
   <header>
@@ -30,7 +32,7 @@
     </div>
 
     <div class="nav-scroll-shell" id="nav-scroll-shell">
-      <nav id="primary-nav" aria-label="Primary sections">
+      <nav id="primary-nav" aria-label="Primary navigation">
         <button type="button" class="nav-tab active" data-view="view-map" aria-current="page"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span>Map</span></button>
         <button type="button" class="nav-tab" data-view="view-groups"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span>Locations</span></button>
         <button type="button" class="nav-tab" data-view="view-users"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Users</span></button>
@@ -80,8 +82,8 @@
   </header>
 
   <!-- Mobile Slide-Over Navigation Drawer (<=900px) -->
-  <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" data-click-action="closeMobileNavDrawer" aria-hidden="true"></div>
-  <aside id="mobile-nav-drawer" class="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Main navigation drawer" aria-hidden="true">
+  <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" aria-hidden="true"></div>
+  <aside id="mobile-nav-drawer" class="mobile-nav-drawer" role="dialog" aria-modal="true" aria-label="Main navigation drawer" aria-hidden="true" inert>
     <div class="mobile-nav-drawer-header">
       <span class="brand-lockup" style="display:inline-flex;align-items:center;gap:10px;font-weight:800;letter-spacing:0.06em;">
         <svg width="24" height="26" viewBox="0 0 64 72" aria-hidden="true">
@@ -120,8 +122,9 @@
   </aside>
 
   <!-- Main Viewports -->
-  <main>
+  <main id="main-content" tabindex="-1">
     <div id="view-map" class="view-panel active">
+      <h1 class="sr-only">Live Hazard Map</h1>
       <!-- Single-Row Mobile Map Toolbar (Desktop uses display: contents so search remains map-anchored) -->
       <div id="mobile-map-toolbar" class="mobile-map-toolbar">
         <!-- Mobile Segmented View Switcher: Map vs Active Hazard Feed -->
@@ -146,6 +149,7 @@
               id="map-top-search-input"
               class="map-top-search-input"
               placeholder="Search facilities or addresses..."
+              aria-label="Search facilities or addresses"
               autocomplete="off"
               data-input-action="handleMapTopSearchInput"
               data-keydown-action="handleMapTopSearchKeydown"
@@ -159,7 +163,8 @@
               style="display: none;"
               data-click-action="clearMapTopSearch"
               title="Clear search and remove searched location pin"
-            >✕</button>
+              aria-label="Clear search and remove searched location pin"
+            ><span aria-hidden="true">✕</span></button>
           </div>
           <div id="map-top-search-results" class="map-top-search-results" style="display: none;"></div>
         </div>
@@ -187,7 +192,7 @@
         <div class="sidebar-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
           <div class="sidebar-header-title-wrap">
             <h2>Active Hazard Feed</h2>
-            <div id="feed-status-bar" style="font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 3px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics">Syncing feeds...</div>
+            <div id="feed-status-bar" class="feed-status-bar"><button type="button" class="btn-reset feed-status-trigger" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics">Syncing feeds...</button></div>
           </div>
           <div class="sitrep-split-wrap" id="sitrep-split-wrap">
             <div class="sitrep-split-group" role="group" aria-label="Situation Report actions">
@@ -292,10 +297,11 @@
     <!-- View 2: Locations (Hierarchical Alert Groups & Registered Facility Directory) -->
     <div id="view-groups" class="view-panel">
       <div class="console-container">
+        <h1 class="sr-only">Locations &amp; Monitored Facilities</h1>
         <!-- Section 1: Hierarchical Alert Groups Manager (Batch Edit & Drag-Drop) -->
         <div class="card" id="groups-management-card">
           <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-            <span>Hierarchical Alert Groups</span>
+            <h2 class="card-title-heading">Hierarchical Alert Groups</h2>
             <div style="display: flex; align-items: center; gap: 12px;">
               <button type="button" id="btn-group-edit-mode" class="btn-secondary btn-icon-inline" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="toggleGroupEditMode"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Hierarchy</span></button>
               <div id="group-edit-actions" style="display: none; gap: 6px;">
@@ -306,7 +312,7 @@
           </div>
           
           <div id="groups-edit-banner" class="groups-edit-banner" style="display: none;">
-            <span style="display: inline-flex; align-items: center; gap: 6px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span><strong>Hierarchy Edit Mode Active:</strong> Drag up, down, left, or right to reorder folders or move up/down hierarchy levels, then click <strong>Save Changes</strong>.</span></span>
+            <span style="display: inline-flex; align-items: center; gap: 6px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span><strong>Hierarchy Edit Mode Active:</strong> Drag folders or locations to reorganize, or use the <strong>Move</strong> button on locations and <strong>Move to Group</strong> in a group's action menu, then click <strong>Save Changes</strong>.</span></span>
           </div>
 
           <div style="margin-bottom: 14px; display: flex; gap: 8px; align-items: center;">
@@ -321,31 +327,33 @@
         <!-- Section 2: Registered Facility Directory Table -->
         <div class="card">
           <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <span>Registered Facility Directory <span id="zone-resolution-pill" style="display: none; font-size: var(--font-size-xs); font-weight: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9999px; background: var(--accent-blue-soft); color: var(--accent-blue-soft-fg); border: 1px solid var(--accent-blue);"></span></span>
+            <h2 class="card-title-heading">Registered Facility Directory <span id="zone-resolution-pill" style="display: none; font-size: var(--font-size-xs); font-weight: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9999px; background: var(--accent-blue-soft); color: var(--accent-blue-soft-fg); border: 1px solid var(--accent-blue);"></span></h2>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <button type="button" class="btn-primary btn-icon-inline" data-click-action="openAddFacilityModal" style="font-weight: 700; padding: 6px 14px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Add Facility</span></button>
               <button type="button" id="btn-toggle-facility-grid" class="btn-secondary btn-icon-inline" data-click-action="toggleFacilityGridEditMode" style="padding: 6px 12px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span></button>
               <button type="button" id="btn-cancel-facility-grid" class="btn-secondary" data-click-action="cancelFacilityGridEditMode" style="display: none; padding: 6px 12px; font-size: 12px;">✕ Cancel</button>
               <button type="button" id="btn-delete-selected-facilities" class="btn-danger btn-icon-inline" data-click-action="deleteSelectedFacilities" style="display: none; padding: 6px 12px; font-size: 12px;" title="Delete all selected facilities"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete Selected (<span id="selected-facilities-count">0</span>)</span></button>
               <button type="button" class="btn-secondary btn-icon-inline" data-click-action="enrichAllFacilitiesNow" style="padding: 6px 12px; font-size: 12px; color: var(--accent-cyan); border-color: rgba(56, 189, 248, 0.4);" title="Resolve missing NWS Alert Zones & County codes for all facilities"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Resolve &amp; Enrich Codes</span></button>
-              <input type="file" id="csv-file-input" accept=".csv" style="display: none;" data-change-action="importCsv">
+              <input type="file" id="csv-file-input" accept=".csv" aria-label="Import facilities CSV file" style="display: none;" data-change-action="importCsv">
               <button type="button" class="btn-secondary btn-icon-inline" data-click-action="downloadCsvTemplate" style="padding: 6px 10px; font-size: 12px;" title="Download sample CSV import template"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><span>CSV Template</span></button>
               <button type="button" class="btn-icon-inline" data-click-action="triggerCsvImport" style="padding: 6px 10px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>Import CSV</span></button>
               <button type="button" class="btn-icon-inline" data-click-action="exportCsv" style="padding: 6px 10px; font-size: 12px;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Export CSV</span></button>
             </div>
           </div>
+          <div id="facility-grid-error-summary" style="display: none;"></div>
           <table class="facilities-table responsive-card-table" id="admin-facilities-table">
+            <caption class="sr-only">Registered Facility Directory</caption>
             <thead>
               <tr id="facilities-table-header-row">
-                <th id="th-facility-select" style="display: none; width: 38px; text-align: center;"><input type="checkbox" id="select-all-facilities-cb" data-change-action="toggleSelectAllFacilities" title="Select all facilities" /></th>
-                <th style="width: 75px;">ID</th>
-                <th>Facility Name</th>
-                <th>Assigned Group</th>
-                <th>Address</th>
-                <th>County</th>
-                <th>Coordinates (Lat, Lon)</th>
-                <th>Alert &amp; Zone Codes</th>
-                <th id="th-facility-actions" style="text-align: right; width: 132px;">Actions</th>
+                <th scope="col" id="th-facility-select" style="display: none; width: 38px; text-align: center;"><input type="checkbox" id="select-all-facilities-cb" data-change-action="toggleSelectAllFacilities" title="Select all facilities" aria-label="Select all facilities" /></th>
+                <th scope="col" style="width: 75px;">ID</th>
+                <th scope="col">Facility Name</th>
+                <th scope="col">Assigned Group</th>
+                <th scope="col">Address</th>
+                <th scope="col">County</th>
+                <th scope="col">Coordinates (Lat, Lon)</th>
+                <th scope="col">Alert &amp; Zone Codes</th>
+                <th scope="col" id="th-facility-actions" style="text-align: right; width: 132px;">Actions</th>
               </tr>
             </thead>
             <tbody id="facilities-table-body">
@@ -359,11 +367,10 @@
     <!-- View 3: Users & Access Management -->
     <div id="view-users" class="view-panel">
       <div class="console-container">
+        <h1 class="sr-only">Users &amp; Access Management</h1>
         <!-- Section 1: User Registration & Access Gate Policy -->
         <div class="card admin-only">
-          <div class="card-title">
-            <span>User Registration &amp; Access Gate Policy</span>
-          </div>
+          <h2 class="card-title">User Registration &amp; Access Gate Policy</h2>
           <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 4px;">
             Configure how new team members and field operators register and access FarWarn.
           </p>
@@ -393,14 +400,12 @@
 
         <!-- Section 2: Pre-Approved Email Invites -->
         <div class="card admin-only">
-          <div class="card-title">
-            <span>Pre-Approved Email Invites (Allowlist)</span>
-          </div>
+          <h2 class="card-title">Pre-Approved Email Invites (Allowlist)</h2>
           <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
             Pre-register authorized email addresses. When an invited user signs in via Google,
             they will be granted immediate access with their designated role without waiting in the pending queue.
           </p>
-          <form data-submit-action="createAdminInvite" class="invite-form">
+          <form data-submit-action="createAdminInvite" class="invite-form" novalidate>
             <div class="invite-form-input-col">
               <input
                 type="text"
@@ -408,6 +413,7 @@
                 autocomplete="off"
                 id="invite-email-input"
                 placeholder="user@agency.gov, ops@company.com"
+                aria-label="Pre-approved email addresses"
                 required
                 aria-describedby="invite-email-helper"
               >
@@ -415,7 +421,7 @@
                 Separate multiple emails with commas, semicolons, or new lines.
               </p>
             </div>
-            <select id="invite-role-select" class="invite-form-role">
+            <select id="invite-role-select" class="invite-form-role" aria-label="Pre-assigned user role">
               <option value="user">User (Standard)</option>
               <option value="admin">Administrator</option>
             </select>
@@ -423,13 +429,14 @@
           </form>
           <div id="invite-form-feedback" class="invite-form-feedback" role="status" aria-live="polite" style="display: none;"></div>
           <table class="responsive-card-table" id="admin-invites-table">
+            <caption class="sr-only">Pre-Approved Email Invites</caption>
             <thead>
               <tr>
-                <th>Invited Email</th>
-                <th>Pre-Assigned Role</th>
-                <th>Invited By</th>
-                <th>Date Added</th>
-                <th>Action</th>
+                <th scope="col">Invited Email</th>
+                <th scope="col">Pre-Assigned Role</th>
+                <th scope="col">Invited By</th>
+                <th scope="col">Date Added</th>
+                <th scope="col">Action</th>
               </tr>
             </thead>
             <tbody id="invites-table-body">
@@ -440,14 +447,15 @@
 
         <!-- Section 3: User Directory & Active Accounts -->
         <div class="card">
-          <div class="card-title">User Directory &amp; Active Accounts</div>
+          <h2 class="card-title">User Directory &amp; Active Accounts</h2>
           <table class="responsive-card-table" id="admin-users-table">
+            <caption class="sr-only">User Directory and Active Accounts</caption>
             <thead>
               <tr>
-                <th>User / Identity</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th class="admin-only">Access Action</th>
+                <th scope="col">User / Identity</th>
+                <th scope="col">Role</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="admin-only">Access Action</th>
               </tr>
             </thead>
             <tbody id="users-table-body">
@@ -506,6 +514,7 @@
         <section class="history-table-card">
           <div class="history-table-scroll">
             <table class="history-table" id="history-delivery-table">
+              <caption class="sr-only">Notification Delivery History</caption>
               <thead>
                 <tr>
                   <th scope="col" class="history-th-time">Timestamp</th>
@@ -560,7 +569,7 @@
 
 
   <!-- Login Screen Modal -->
-  <div id="login-screen">
+  <div id="login-screen" role="dialog" aria-modal="true" aria-labelledby="login-screen-title" aria-hidden="true">
     <div class="login-box">
       <div style="text-align: center; margin-bottom: 20px;">
         <svg width="52" height="58" viewBox="0 0 64 72" style="display:block;margin:0 auto 10px;" aria-hidden="true">
@@ -568,7 +577,7 @@
           <path d="M32 4c14 0 24 5 24 9v20c0 18-14 29-24 35V4z" fill="var(--brand-primary-shade)"/>
           <path d="M16 20c8-4 24-4 32 0-1 3-6 5-15 5s-15-2-17-5zm4 8c7 2 18 2 25 0-2 4-7 6-14 6s-9-2-11-6zm4 8c6 1 12 1 17 0-2 4-6 6-11 6s-5-2-6-6zm3 8c4 1 8 1 10 0-2 4-4 8-7 13-1-5-2-9-3-13z" fill="#FFFFFF"/>
         </svg>
-        <h2 style="font-size: 18px; margin: 0 0 4px 0; letter-spacing: 0.04em;">FARWARN</h2>
+        <h2 id="login-screen-title" style="font-size: 18px; margin: 0 0 4px 0; letter-spacing: 0.04em;">FARWARN</h2>
         <p style="font-size: var(--font-size-xs); color: var(--text-dim); margin: 0; letter-spacing: 0.14em; text-transform: uppercase;">Mission Control</p>
       </div>
 
@@ -614,7 +623,7 @@
         <details style="font-size: var(--font-size-xs); color: var(--text-dim); cursor: pointer; margin-top: 10px;">
           <summary style="margin-bottom: 6px;">Sign-in token</summary>
           <form id="team-token-form" data-submit-action="submitAuthToken">
-            <textarea id="input-auth-token" rows="2" placeholder="Paste sign-in token..." style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs); resize: none;"></textarea>
+            <textarea id="input-auth-token" rows="2" placeholder="Paste sign-in token..." aria-label="Sign-in token" style="width: 100%; font-family: var(--font-mono); font-size: var(--font-size-xs); resize: none;"></textarea>
             <button type="submit" id="btn-submit-auth-token" class="btn-secondary" style="width: 100%; margin-top: 4px; padding: 4px 8px; font-size: var(--font-size-xs);">Connect with Token</button>
           </form>
         </details>
@@ -634,12 +643,12 @@
         </form>
       </div>
 
-      <div id="login-error-msg" style="display: none; margin-top: 14px; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: var(--urgency-extreme-soft-fg); background: var(--urgency-extreme-soft); border: 1px solid var(--accent-red);"></div>
+      <div id="login-error-msg" role="alert" style="display: none; margin-top: 14px; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: var(--urgency-extreme-soft-fg); background: var(--urgency-extreme-soft); border: 1px solid var(--accent-red);"></div>
     </div>
   </div>
 
   <!-- Lockout Screen (Pending Approval) -->
-  <div id="lockout-screen">
+  <div id="lockout-screen" role="dialog" aria-modal="true" aria-labelledby="lockout-title" aria-hidden="true">
     <div class="lockout-box">
       <div class="lockout-icon" id="lockout-icon">🛡️</div>
       <h2 id="lockout-title" style="font-size: 20px;">Access Pending Administrator Authorization</h2>
@@ -662,6 +671,7 @@
       </div>
       <div class="modal-body">
         <form id="form-facility" data-submit-action="addFacility" class="modern-facility-form">
+          <div id="facility-form-error-summary" style="display: none;"></div>
           <!-- Facility Core Identity -->
           <div class="form-row-grid three-cols" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
             <div class="form-field-group">
@@ -692,7 +702,7 @@
               <div class="address-input-container" style="position: relative; display: flex; align-items: center;">
                 <input type="text" id="fac-address" placeholder="e.g. 100 Main St" autocomplete="off" class="address-typeahead-input" style="width: 100%;">
                 <span id="fac-address-spinner" class="address-spinner" style="display: none; position: absolute; right: 8px;">⏳</span>
-                <button type="button" id="fac-address-clear-btn" class="address-clear-btn" style="display: none; position: absolute; right: 8px;" data-click-action="clearFacilityAddressInput" title="Clear address">✕</button>
+                <button type="button" id="fac-address-clear-btn" class="address-clear-btn" style="display: none; position: absolute; right: 8px;" data-click-action="clearFacilityAddressInput" title="Clear address" aria-label="Clear address"><span aria-hidden="true">✕</span></button>
               </div>
               <div id="address-suggestions-list" class="address-suggestions-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; background: var(--bg-surface-elevated); border: 1px solid var(--bg-border); border-radius: 6px; max-height: 200px; overflow-y: auto;"></div>
             </div>
@@ -817,13 +827,13 @@
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeAddGroupModal">&times;</button>
       </div>
       <div class="modal-body" style="padding: 16px 20px;">
-        <form id="form-add-group" data-submit-action="submitAddGroupModal" style="display: flex; flex-direction: column; gap: 14px;">
+        <form id="form-add-group" data-submit-action="submitAddGroupModal" novalidate style="display: flex; flex-direction: column; gap: 14px;">
           <input type="hidden" id="add-group-parent-id" value="">
           <div id="add-group-parent-banner" style="display: none; font-size: 12px; color: var(--accent-cyan); background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 8px 12px;">
             Subgroup parent: <strong id="add-group-parent-name"></strong>
           </div>
           <div>
-            <label style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;">Group Name:</label>
+            <label for="add-group-name-input" style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px;">Group Name:</label>
             <input type="text" id="add-group-name-input" placeholder="e.g. Upstate Region, Coastal Ops, Charleston Hub" required style="width: 100%; font-size: 13px; padding: 8px 12px;">
           </div>
         </form>
@@ -831,6 +841,36 @@
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-click-action="closeAddGroupModal">Cancel</button>
         <button type="submit" form="form-add-group" class="btn-primary" style="font-weight: 700;">Save Group</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Move Group / Facility Destination Modal (WCAG single-pointer & keyboard alternative to drag-and-drop) -->
+  <div id="modal-move-hierarchy" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="move-hierarchy-modal-title">
+    <div class="modal-box" style="max-width: 480px; width: 92vw;">
+      <div class="modal-header">
+        <h3 id="move-hierarchy-modal-title" style="margin: 0; font-size: 16px;">Move Item</h3>
+        <button type="button" class="modal-close-btn" aria-label="Close dialog" data-click-action="closeMoveHierarchyModal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px;">
+        <form id="form-move-hierarchy" data-submit-action="submitMoveHierarchyModal" style="display: flex; flex-direction: column; gap: 14px;">
+          <input type="hidden" id="move-hierarchy-item-type" value="">
+          <input type="hidden" id="move-hierarchy-item-id" value="">
+          <div id="move-hierarchy-item-summary" style="font-size: 12px; color: var(--accent-cyan); background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 8px 12px;">
+            Moving item
+          </div>
+          <div>
+            <label for="move-hierarchy-destination-select" style="font-size: 12px; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 6px;">Destination Group:</label>
+            <select id="move-hierarchy-destination-select" name="destinationGroupId" style="width: 100%; font-size: 13px; padding: 8px 12px;"></select>
+          </div>
+          <p id="move-hierarchy-help-text" style="margin: 0; font-size: 12px; color: var(--text-dim);">
+            This move is staged in Hierarchy Edit Mode. Click <strong>Save Changes</strong> when ready to persist.
+          </p>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-click-action="closeMoveHierarchyModal">Cancel</button>
+        <button type="submit" form="form-move-hierarchy" id="btn-confirm-move-hierarchy" class="btn-primary" style="font-weight: 700;">Move</button>
       </div>
     </div>
   </div>
@@ -888,10 +928,10 @@
       <form id="shared-dialog-form" class="modal-body shared-dialog-body" novalidate>
         <p id="shared-dialog-message" class="shared-dialog-message"></p>
         <div id="shared-dialog-input-wrap" style="display: none;">
-          <input type="text" id="shared-dialog-input" class="shared-dialog-input" autocomplete="off">
+          <input type="text" id="shared-dialog-input" class="shared-dialog-input" aria-labelledby="shared-dialog-title" autocomplete="off">
         </div>
         <div id="shared-dialog-textarea-wrap" style="display: none;">
-          <textarea id="shared-dialog-textarea" class="shared-dialog-textarea" rows="8" readonly></textarea>
+          <textarea id="shared-dialog-textarea" class="shared-dialog-textarea" aria-labelledby="shared-dialog-title" rows="8" readonly></textarea>
         </div>
         <div id="shared-dialog-error" class="shared-dialog-error" role="alert" style="display: none;"></div>
         <div id="shared-dialog-actions" class="shared-dialog-actions">
@@ -948,14 +988,15 @@
         <div id="csv-import-preview-empty" class="csv-preview-empty" role="status" style="display: none;"></div>
         <div id="csv-import-preview-table-wrap" class="csv-preview-table-wrap">
           <table class="csv-preview-table" aria-describedby="csv-import-preview-file-meta">
+            <caption class="sr-only">CSV Import Preview and Validation</caption>
             <thead>
               <tr>
-                <th>Row</th>
-                <th>ID</th>
-                <th>Facility Name</th>
-                <th>Location</th>
-                <th>Coordinates</th>
-                <th>Status</th>
+                <th scope="col">Row</th>
+                <th scope="col">ID</th>
+                <th scope="col">Facility Name</th>
+                <th scope="col">Location</th>
+                <th scope="col">Coordinates</th>
+                <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody id="csv-import-preview-tbody"></tbody>
@@ -1029,17 +1070,24 @@
 
   <!-- Feed Diagnostics Modal -->
   <div id="modal-feed-diagnostics" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="feed-diag-title">
-    <div class="modal-box" style="max-width: 680px; width: 92vw; max-height: 80vh; display: flex; flex-direction: column;">
+    <div class="modal-box" style="max-width: 820px; width: 92vw; max-height: 82vh; display: flex; flex-direction: column;">
       <div class="modal-header">
-        <h3 id="feed-diag-title" style="margin: 0;">📡 Operational Hazard Feed Telemetry</h3>
+        <h3 id="feed-diag-title" style="margin: 0;">Operational Hazard Feed Telemetry</h3>
         <button type="button" class="modal-close-btn" aria-label="Close dialog" data-click-action="closeFeedDiagnosticsModal">&times;</button>
       </div>
-      <div id="feed-diagnostics-content" class="modal-body" style="flex: 1; overflow-y: auto; padding: 14px 18px;">
+      <div id="feed-diagnostics-content" class="modal-body" tabindex="0" role="region" aria-label="Operational hazard feed telemetry" style="flex: 1; overflow-y: auto; padding: 14px 18px;">
         Loading feed telemetry...
       </div>
       <div class="modal-footer modal-footer-split">
         <span class="modal-esc-hint">Press Esc to close</span>
-        <button type="button" class="btn-secondary" data-click-action="closeFeedDiagnosticsModal">Close</button>
+        <div class="modal-footer-actions">
+          <button type="button" id="btn-feed-diag-settings" class="btn-secondary" data-click-action="openFeedSettingsFromDiagnostics" style="display: none;">Feed Settings</button>
+          <button type="button" id="btn-feed-diag-force-poll" class="btn-primary feed-diag-force-poll-btn" data-click-action="forcePollFeedsFromDiagnostics" style="display: none;">
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            <span id="btn-feed-diag-force-poll-label">Force Poll Now</span>
+          </button>
+          <button type="button" class="btn-secondary" data-click-action="closeFeedDiagnosticsModal">Close</button>
+        </div>
       </div>
     </div>
   </div>

@@ -1172,9 +1172,10 @@ function main() {
     // 1. Verify generated UI assets are in sync (non-mutating)
     execSync("node scripts/sync-ui.mjs --check", { stdio: "inherit", cwd: ROOT });
 
-    // 2. Run UI wiring audits (inline handlers + DOM IDs), CSS duplicate audit, outbound fetch timeout audit, and workflow timeout audit
+    // 2. Run UI wiring audits (inline handlers + DOM IDs + a11y labels), CSS duplicate audit, outbound fetch timeout audit, and workflow timeout audit
     execSync("node scripts/audit-handlers.mjs", { stdio: "inherit", cwd: ROOT });
     execSync("node scripts/audit-dom-ids.mjs", { stdio: "inherit", cwd: ROOT });
+    execSync("node scripts/audit-a11y-labels.mjs", { stdio: "inherit", cwd: ROOT });
     execSync("node scripts/audit-css.mjs", { stdio: "inherit", cwd: ROOT });
     execSync("node scripts/audit-outbound-fetch.mjs", { stdio: "inherit", cwd: ROOT });
     execSync("node scripts/audit-workflow-timeouts.mjs", { stdio: "inherit", cwd: ROOT });

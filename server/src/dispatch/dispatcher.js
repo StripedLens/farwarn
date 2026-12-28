@@ -1,24 +1,23 @@
 // server/src/dispatch/dispatcher.js
 // Ponytail: Parallel multi-channel fanout using Promise.allSettled. Zero unrequested scaffolding.
 
-import { sendTelegramMessage } from "./telegram.js";
-import { sendWhatsAppMessage } from "./whatsapp.js";
-import { sendSignalMessage } from "./signal.js";
-import { parseFirebaseServiceAccount, sendFcmCompactNotification, sendFcmTieredDeviceNotification } from "./fcm.js";
+import { runWithConcurrency } from "../concurrency.js";
 import {
   DEFAULT_MOBILE_ALERT_PROFILE,
   getAlertProvider,
   resolveAlertMobileTier,
   resolveQuietHoursAndSnoozeGate
 } from "../config.js";
-import { dispatchEmail } from "./email.js";
 import { formatAbbreviatedTimeWindow } from "../engine/time.js";
-import { runWithConcurrency } from "../concurrency.js";
 import { sanitizeHttpUrl } from "../security/outbound.js";
-
-import { getSqliteStorageAdapter } from "../storage/sqlite.js";
 import { KvStorageAdapter } from "../storage/kv.js";
+import { getSqliteStorageAdapter } from "../storage/sqlite.js";
+import { dispatchEmail } from "./email.js";
+import { parseFirebaseServiceAccount, sendFcmCompactNotification, sendFcmTieredDeviceNotification } from "./fcm.js";
 import { appendNotificationHistory, buildDispatchHistoryEntry } from "./history.js";
+import { sendSignalMessage } from "./signal.js";
+import { sendTelegramMessage } from "./telegram.js";
+import { sendWhatsAppMessage } from "./whatsapp.js";
 
 function resolveHistoryStorage(env, historyOptions = {}) {
   if (historyOptions?.storage) return historyOptions.storage;
@@ -785,12 +784,16 @@ export async function dispatchMultiChannel(env, config, dispatchPayload, history
   }
 
   // Text representation for chat/SMS channels
+  const isExternalChannelAllowed = (chKey) => {
+    if (resolvedDispatchType === "system") {
+      const entry = config.userContacts?.[chKey];
+      return !entry || entry.enabled === true;
+    }
+    return itemGate.externalAllowed && isChannelAllowedForLevel(chKey, _effTier, config.userContacts);
+  };
   const _allowedChatChannels = { ...channels };
   for (const chKey of ["telegram", "whatsapp", "signal"]) {
-    if (
-      _allowedChatChannels[chKey] &&
-      (!itemGate.externalAllowed || !isChannelAllowedForLevel(chKey, _effTier, config.userContacts))
-    ) {
+    if (_allowedChatChannels[chKey] && !isExternalChannelAllowed(chKey)) {
       _allowedChatChannels[chKey] = { ..._allowedChatChannels[chKey], enabled: false };
     }
   }
@@ -816,11 +819,7 @@ export async function dispatchMultiChannel(env, config, dispatchPayload, history
   tasks.push(...createChatDispatchTasks(env, _allowedChatChannels, chatPayload));
 
   // 5. Pluggable Email Gateway (Amazon SES / SMTP)
-  if (
-    channels.email?.enabled === true &&
-    itemGate.externalAllowed &&
-    isChannelAllowedForLevel("email", _effTier, config.userContacts)
-  ) {
+  if (channels.email?.enabled === true && isExternalChannelAllowed("email")) {
     const safeDeepLinkUrl = sanitizeHttpUrl(deepLinkUrl);
     tasks.push(
       createEmailDispatchTask(env, config, {

@@ -126,6 +126,7 @@ abstract final class AppThemeTokens {
   static const int zCritical = 10050;
 
   // Control size tokens
+  static const double minPointerTarget = 24.0;
   static const double minTouchTarget = 44.0;
   static const double toggleTrackWidth = 44.0;
   static const double toggleTrackHeight = 24.0;

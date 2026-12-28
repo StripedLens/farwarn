@@ -3,6 +3,7 @@
 // Email, Telegram, WhatsApp, Signal gateways with write-only secrets and Simulated Alert Drills.
 
 import { escapeHtml } from "../core/utils.js";
+import { getFieldErrorAttrs, renderFieldErrorHtml } from "../core/formValidation.js";
 import { renderHelpTrigger, renderSubPages } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
 
@@ -28,6 +29,7 @@ export function renderDispatchersScreen({
   testResults = {},
   testingKeys = new Set(),
   pendingMutations = new Set(),
+  fieldErrors = {},
   subPage = null
 }) {
   const d = systemDispatchers || {};
@@ -64,7 +66,7 @@ export function renderDispatchersScreen({
             <span class="s4-icon-badge s4-icon-badge-primary">${BELL_ICON}</span>
             <div>
               <div class="s4-inline-title">
-                <h3>Connected App / Mobile Push</h3>
+                <h2>Connected App / Mobile Push</h2>
                 <span class="s4-always-on-pill">Always On${push.configured ? " · Ready" : ""}</span>
                 ${!push.configured ? `<span class="s4-status-pill warn">Needs Config</span>` : ""}
                 ${renderHelpTrigger({
@@ -99,7 +101,8 @@ export function renderDispatchersScreen({
               <label for="s4-secret-fcm">Mobile Push Service Account JSON</label>
               ${secretBadge(push.serviceAccount)}
             </div>
-            <textarea id="s4-secret-fcm" aria-label="Mobile Push Service Account JSON" rows="3" placeholder="Paste service account JSON to replace" class="s4-textarea"></textarea>
+            <textarea id="s4-secret-fcm" aria-label="Mobile Push Service Account JSON" rows="3" placeholder="Paste service account JSON to replace" class="s4-textarea ${fieldErrors["s4-secret-fcm"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-fcm", fieldErrors["s4-secret-fcm"])}></textarea>
+            ${renderFieldErrorHtml("s4-secret-fcm", fieldErrors["s4-secret-fcm"])}
             <div class="s4-row-actions">
               <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" data-action-arg3="s4-secret-fcm" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isSavingSecret("push.serviceAccount") ? "Saving…" : "Save Key"}</button>
               ${push.serviceAccount?.configured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="push.serviceAccount" ${isSecretBusy("push.serviceAccount") ? "disabled" : ""}>${isClearingSecret("push.serviceAccount") ? "Clearing…" : "Clear"}</button>` : ""}
@@ -114,7 +117,7 @@ export function renderDispatchersScreen({
 
   const gatewaysPage = `
       <div class="s4-card">
-        <h3>Email &amp; Messaging Gateways</h3>
+        <h2>Email &amp; Messaging Gateways</h2>
         <p class="s4-muted">Turn on a gateway here before anyone can choose it under Dispatch.</p>
         <div class="s4-row-list">
         <!-- Email Gateway -->
@@ -122,7 +125,7 @@ export function renderDispatchersScreen({
           <div class="s4-method-body">
             <div class="s4-card-head">
               <div class="s4-inline-title">
-                <h4>Email Gateway</h4>
+                <h3>Email Gateway</h3>
                 <span class="s4-status-pill ${email.enabled ? (email.configured ? "ok" : "warn") : "off"}">${email.enabled ? (email.configured ? "Ready" : "Needs Config") : "Disabled"}</span>
                 ${renderHelpTrigger({
                   id: "dispatcher:email",
@@ -185,10 +188,19 @@ export function renderDispatchersScreen({
                   </label>
                   <div class="s4-secret-row"><span>AWS Access Key / Secret</span>${secretBadge(email.sesSecret)}</div>
                   <div class="s4-secret-controls">
-                    <input type="password" id="s4-secret-ses-key" aria-label="AWS Access Key ID" class="s4-input-mono" placeholder="AWS Access Key ID">
-                    <input type="password" id="s4-secret-ses-sec" aria-label="AWS Secret Access Key" class="s4-input-mono" placeholder="AWS Secret Access Key">
+                    <input type="password" id="s4-secret-ses-key" aria-label="AWS Access Key ID" class="s4-input-mono ${fieldErrors["s4-secret-ses-key"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-ses-key", fieldErrors["s4-secret-ses-key"])} placeholder="AWS Access Key ID">
+                    <input type="password" id="s4-secret-ses-sec" aria-label="AWS Secret Access Key" class="s4-input-mono ${fieldErrors["s4-secret-ses-sec"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-ses-sec", fieldErrors["s4-secret-ses-sec"])} placeholder="AWS Secret Access Key">
                     <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSesSecrets" ${isSavingSecret("email.ses") ? "disabled" : ""}>${isSavingSecret("email.ses") ? "Saving…" : "Save SES"}</button>
                   </div>
+                  ${renderFieldErrorHtml("s4-secret-ses-key", fieldErrors["s4-secret-ses-key"])}
+                  ${
+                    fieldErrors["s4-secret-ses-sec"] &&
+                    fieldErrors["s4-secret-ses-sec"] !== fieldErrors["s4-secret-ses-key"]
+                      ? renderFieldErrorHtml("s4-secret-ses-sec", fieldErrors["s4-secret-ses-sec"])
+                      : fieldErrors["s4-secret-ses-sec"]
+                        ? `<span id="s4-secret-ses-sec-error" class="sr-only" data-validation-managed="true">${escapeHtml(fieldErrors["s4-secret-ses-sec"])}</span>`
+                        : ""
+                  }
                 `
                     : ""
                 }
@@ -199,7 +211,7 @@ export function renderDispatchersScreen({
                     <label class="s4-field"><span>SMTP Host</span><input type="text" class="s4-input-mono" value="${escapeHtml(email.smtpHost || "")}" data-change-action="s4UpdateDispatcherFieldValue" data-action-arg="email.smtpHost"></label>
                     <label class="s4-field"><span>Port</span><input type="number" class="s4-input-mono" value="${escapeHtml(email.smtpPort || 587)}" data-change-action="s4UpdateDispatcherFieldNumber" data-action-arg="email.smtpPort"></label>
                     <label class="s4-field"><span>Username</span><input type="text" class="s4-input-mono" value="${escapeHtml(email.smtpUser || "")}" data-change-action="s4UpdateDispatcherFieldValue" data-action-arg="email.smtpUser"></label>
-                    <label class="s4-field"><span>Password ${secretBadge(email.smtpPass)}</span><input type="password" id="s4-secret-smtp" class="s4-input-mono" placeholder="Replace password"></label>
+                    <label class="s4-field"><span>Password ${secretBadge(email.smtpPass)}</span><input type="password" id="s4-secret-smtp" class="s4-input-mono ${fieldErrors["s4-secret-smtp"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-smtp", fieldErrors["s4-secret-smtp"])} placeholder="Replace password">${renderFieldErrorHtml("s4-secret-smtp", fieldErrors["s4-secret-smtp"])}</label>
                   </div>
                   <div class="s4-row-actions">
                     <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="email.smtpPass" data-action-arg3="s4-secret-smtp" ${isSecretBusy("email.smtpPass") ? "disabled" : ""}>${isSavingSecret("email.smtpPass") ? "Saving…" : "Save Key"}</button>
@@ -212,10 +224,11 @@ export function renderDispatchersScreen({
                     ? `
                   <div class="s4-secret-row"><label for="s4-secret-${email.provider}">${email.provider.toUpperCase()} API Key</label>${secretBadge(email[`${email.provider}Key`])}</div>
                   <div class="s4-secret-controls">
-                    <input type="password" id="s4-secret-${email.provider}" aria-label="${email.provider.toUpperCase()} API Key" class="s4-input-mono" placeholder="Paste new ${email.provider} key">
+                    <input type="password" id="s4-secret-${email.provider}" aria-label="${email.provider.toUpperCase()} API Key" class="s4-input-mono ${fieldErrors[`s4-secret-${email.provider}`] ? "field-invalid" : ""}" ${getFieldErrorAttrs(`s4-secret-${email.provider}`, fieldErrors[`s4-secret-${email.provider}`])} placeholder="Paste new ${email.provider} key">
                     <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="email.${email.provider}Key" data-action-arg3="s4-secret-${email.provider}" ${isSecretBusy(`email.${email.provider}Key`) ? "disabled" : ""}>${isSavingSecret(`email.${email.provider}Key`) ? "Saving…" : "Save Key"}</button>
                     <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="email.${email.provider}Key" ${isSecretBusy(`email.${email.provider}Key`) ? "disabled" : ""}>${isClearingSecret(`email.${email.provider}Key`) ? "Clearing…" : "Clear"}</button>
                   </div>
+                  ${renderFieldErrorHtml(`s4-secret-${email.provider}`, fieldErrors[`s4-secret-${email.provider}`])}
                 `
                     : ""
                 }
@@ -268,7 +281,7 @@ export function renderDispatchersScreen({
             <div class="s4-method-body">
               <div class="s4-card-head">
                 <div class="s4-inline-title">
-                  <h4>${escapeHtml(g.label)}</h4>
+                  <h3>${escapeHtml(g.label)}</h3>
                   <span class="s4-status-pill ${g.obj.enabled ? (g.obj.configured ? "ok" : "warn") : "off"}">${g.obj.enabled ? (g.obj.configured ? "Ready" : "Needs Config") : "Disabled"}</span>
                   ${renderHelpTrigger({
                     id: `dispatcher:${g.id}`,
@@ -305,10 +318,11 @@ export function renderDispatchersScreen({
                   }
                   <div class="s4-secret-row"><label for="s4-secret-${g.id}">${escapeHtml(g.credLabel)}</label>${secretBadge(g.secretObj)}</div>
                   <div class="s4-secret-controls">
-                    <input type="password" id="s4-secret-${g.id}" aria-label="${escapeHtml(g.label)} ${escapeHtml(g.credLabel)}" class="s4-input-mono" placeholder="${escapeHtml(g.placeholder)}" autocomplete="new-password">
+                    <input type="password" id="s4-secret-${g.id}" aria-label="${escapeHtml(g.label)} ${escapeHtml(g.credLabel)}" class="s4-input-mono ${fieldErrors[`s4-secret-${g.id}`] ? "field-invalid" : ""}" ${getFieldErrorAttrs(`s4-secret-${g.id}`, fieldErrors[`s4-secret-${g.id}`])} placeholder="${escapeHtml(g.placeholder)}" autocomplete="new-password">
                     <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="dispatcher" data-action-arg2="${g.secretField}" data-action-arg3="s4-secret-${g.id}" ${isSecretBusy(g.secretField) ? "disabled" : ""}>${isSavingSecret(g.secretField) ? "Saving…" : "Save Key"}</button>
                     <button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="dispatcher" data-action-arg2="${g.secretField}" ${isSecretBusy(g.secretField) ? "disabled" : ""}>${isClearingSecret(g.secretField) ? "Clearing…" : "Clear"}</button>
                   </div>
+                  ${renderFieldErrorHtml(`s4-secret-${g.id}`, fieldErrors[`s4-secret-${g.id}`])}
                 </div>
               `
                   : ""
@@ -334,7 +348,7 @@ export function renderDispatchersScreen({
         <div class="s4-card-head">
           <div>
             <div class="s4-inline-title">
-              <h3>Simulated Alert Drills</h3>
+              <h2>Simulated Alert Drills</h2>
               ${renderHelpTrigger({
                 id: "section:simulated-drills",
                 title: "Simulated Alert Drills",

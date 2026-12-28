@@ -122,9 +122,19 @@ function openSharedDialog(config) {
         inputWrap.style.display = "block";
         inputEl.value = config.defaultValue ?? "";
         inputEl.placeholder = config.placeholder || "";
+        const customInputLabel = typeof config.inputLabel === "string" ? config.inputLabel.trim() : "";
+        if (customInputLabel) {
+          inputEl.setAttribute?.("aria-label", customInputLabel);
+          inputEl.removeAttribute?.("aria-labelledby");
+        } else {
+          inputEl.removeAttribute?.("aria-label");
+          inputEl.setAttribute?.("aria-labelledby", "shared-dialog-title");
+        }
       } else {
         inputWrap.style.display = "none";
         inputEl.value = "";
+        inputEl.removeAttribute?.("aria-label");
+        inputEl.setAttribute?.("aria-labelledby", "shared-dialog-title");
       }
     }
 
@@ -132,9 +142,24 @@ function openSharedDialog(config) {
       if (config.mode === "copy") {
         textareaWrap.style.display = "block";
         textareaEl.value = config.text ?? "";
+        const customTextareaLabel =
+          typeof config.textareaLabel === "string"
+            ? config.textareaLabel.trim()
+            : typeof config.inputLabel === "string"
+              ? config.inputLabel.trim()
+              : "";
+        if (customTextareaLabel) {
+          textareaEl.setAttribute?.("aria-label", customTextareaLabel);
+          textareaEl.removeAttribute?.("aria-labelledby");
+        } else {
+          textareaEl.removeAttribute?.("aria-label");
+          textareaEl.setAttribute?.("aria-labelledby", "shared-dialog-title");
+        }
       } else {
         textareaWrap.style.display = "none";
         textareaEl.value = "";
+        textareaEl.removeAttribute?.("aria-label");
+        textareaEl.setAttribute?.("aria-labelledby", "shared-dialog-title");
       }
     }
 
@@ -309,6 +334,7 @@ export function showPromptDialog(options = {}) {
     message: opts.message || "",
     defaultValue: opts.defaultValue ?? "",
     placeholder: opts.placeholder || "",
+    inputLabel: opts.inputLabel || "",
     confirmLabel: opts.confirmLabel || "Save",
     cancelLabel: opts.cancelLabel || "Cancel",
     validate: opts.validate || null
@@ -325,6 +351,7 @@ export function showCopyTextDialog(options = {}) {
     title: opts.title || "Copy Text",
     message: opts.message || "Clipboard access was blocked by the browser. Select and copy the text below:",
     text: opts.text ?? "",
+    textareaLabel: opts.textareaLabel || opts.inputLabel || "",
     confirmLabel: opts.confirmLabel || "Copy Text",
     cancelLabel: opts.cancelLabel || "Close"
   });

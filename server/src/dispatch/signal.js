@@ -1,7 +1,7 @@
 // server/src/dispatch/signal.js
 // Ponytail: Signal REST gateway dispatcher.
 
-import { fetchPinnedWithTimeout, FETCH_TIMEOUTS } from "../http.js";
+import { createHttpError, FETCH_TIMEOUTS, fetchPinnedWithRetry } from "../http.js";
 import { validateOutboundUrlPinned } from "../security/outbound.js";
 
 export async function sendSignalMessage(apiUrl, senderNumber, recipientNumber, apiToken, text) {
@@ -25,7 +25,7 @@ export async function sendSignalMessage(apiUrl, senderNumber, recipientNumber, a
   const headers = { "Content-Type": "application/json" };
   if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
 
-  const res = await fetchPinnedWithTimeout(
+  const res = await fetchPinnedWithRetry(
     url,
     {
       method: "POST",
@@ -43,7 +43,7 @@ export async function sendSignalMessage(apiUrl, senderNumber, recipientNumber, a
 
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(`Signal API HTTP ${res.status}: ${err}`);
+    throw createHttpError(`Signal API HTTP ${res.status}: ${err}`, res.status);
   }
 
   return { channel: "signal", success: true, response: await res.json() };

@@ -15,13 +15,34 @@ import {
 import { loadAuthPolicyConfig } from "../admin/settings.js";
 import { showLoginModal, refreshFirebaseTokenIfPossible, handleAuthSessionExpired } from "../auth/auth.js";
 import { createAuthFetchWrapper } from "../auth/interceptor.js";
-import { initModalController } from "./modal.js";
+import {
+  initModalController,
+  getOpenModalStack,
+  setBackgroundInert,
+  setElementInert,
+  trapFocusInContainer
+} from "./modal.js";
 import { showUnsavedSettingsDialog } from "./dialogs.js";
 import { createManagedInterval } from "./polling.js";
 
 export const MOBILE_NAV_BREAKPOINT = 900;
 let mobileNavDrawerOpen = false;
-let mobileNavEscapeBound = false;
+let mobileNavKeydownDoc = null;
+
+function handleMobileNavKeydown(e) {
+  if (!mobileNavDrawerOpen || getOpenModalStack().length > 0) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeMobileNavDrawer({ restoreFocus: true });
+    return;
+  }
+  if (e.key === "Tab") {
+    const drawer = document.getElementById("mobile-nav-drawer");
+    if (drawer) {
+      trapFocusInContainer(drawer, e);
+    }
+  }
+}
 
 export function isMobileNavViewport() {
   return typeof window !== "undefined" && window.innerWidth <= MOBILE_NAV_BREAKPOINT;
@@ -72,23 +93,31 @@ export function setMobileNavDrawerOpen(nextOpen, { restoreFocus = false } = {}) 
   mobileNavDrawerOpen = shouldOpen;
 
   if (shouldOpen && typeof window !== "undefined" && typeof window.toggleMobileLayerSheet === "function") {
-    window.toggleMobileLayerSheet(false);
+    window.toggleMobileLayerSheet(false, { restoreFocus: false });
   }
 
   if (drawer) {
+    if (shouldOpen) {
+      setElementInert(drawer, false);
+    }
     drawer.classList?.toggle("open", shouldOpen);
     setAttr(drawer, "aria-hidden", shouldOpen ? "false" : "true");
+    if (!shouldOpen) {
+      setElementInert(drawer, true);
+    }
   }
   if (backdrop) {
     backdrop.classList?.toggle("open", shouldOpen);
     setAttr(backdrop, "aria-hidden", shouldOpen ? "false" : "true");
   }
 
+  setBackgroundInert("mobile-nav-drawer", shouldOpen);
   syncHeaderMenuButton();
 
   if (shouldOpen && drawer) {
+    void drawer.offsetWidth;
     const closeBtn = document.getElementById("btn-close-mobile-nav-drawer");
-    const focusTarget = closeBtn || drawer.querySelector(".mobile-nav-item.active") || drawer;
+    const focusTarget = closeBtn || drawer.querySelector?.(".mobile-nav-item.active") || drawer;
     if (focusTarget && typeof focusTarget.focus === "function") {
       try {
         focusTarget.focus();
@@ -104,7 +133,7 @@ export function setMobileNavDrawerOpen(nextOpen, { restoreFocus = false } = {}) 
   }
 }
 
-export function closeMobileNavDrawer(options = {}) {
+export function closeMobileNavDrawer(options = { restoreFocus: true }) {
   setMobileNavDrawerOpen(false, options);
 }
 
@@ -243,7 +272,7 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
   if (targetEl) targetEl.classList.add("active");
 
   if (mobileNavDrawerOpen) {
-    closeMobileNavDrawer();
+    closeMobileNavDrawer({ restoreFocus: false });
   }
   syncHeaderMenuButton(targetView);
   if (isMobileNavViewport() && typeof tab.scrollIntoView === "function") {
@@ -297,9 +326,16 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
       }
     });
   } else if (targetView === "view-settings") {
-    loadSettingsUnifiedModule().then((settingsMod) => {
-      if (settingsMod && typeof settingsMod.load4ScreenSettings === "function") {
-        settingsMod.load4ScreenSettings();
+    loadSettingsUnifiedModule().then(async (settingsMod) => {
+      if (!settingsMod) return;
+      if (options?.settingsTab && typeof settingsMod.s4SwitchTab === "function") {
+        settingsMod.s4SwitchTab(options.settingsTab);
+      }
+      if (typeof settingsMod.load4ScreenSettings === "function") {
+        await settingsMod.load4ScreenSettings();
+      }
+      if (options?.settingsTab && typeof settingsMod.s4SwitchTab === "function") {
+        settingsMod.s4SwitchTab(options.settingsTab);
       }
     });
   }
@@ -360,24 +396,29 @@ export function initNav() {
     item.addEventListener("click", () => handleTabSelection(item));
   });
 
+  const mobileNavBackdrop = document.getElementById("mobile-nav-backdrop");
+  if (mobileNavBackdrop) {
+    mobileNavBackdrop.addEventListener("click", () => closeMobileNavDrawer());
+  }
+
   const primaryNav = document.getElementById("primary-nav");
   if (primaryNav) {
     primaryNav.addEventListener("scroll", updateNavScrollCues, { passive: true });
   }
 
-  if (!mobileNavEscapeBound) {
-    mobileNavEscapeBound = true;
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && mobileNavDrawerOpen) {
-        e.preventDefault();
-        closeMobileNavDrawer({ restoreFocus: true });
-      }
-    });
+  const initialDrawer = document.getElementById("mobile-nav-drawer");
+  if (initialDrawer && !mobileNavDrawerOpen) {
+    setElementInert(initialDrawer, true);
+  }
+
+  if (mobileNavKeydownDoc !== document && typeof document.addEventListener === "function") {
+    mobileNavKeydownDoc = document;
+    document.addEventListener("keydown", handleMobileNavKeydown);
   }
 
   window.addEventListener("resize", () => {
     if (!isMobileNavViewport() && mobileNavDrawerOpen) {
-      closeMobileNavDrawer();
+      closeMobileNavDrawer({ restoreFocus: false });
     }
     syncHeaderMenuButton();
     updateNavScrollCues();

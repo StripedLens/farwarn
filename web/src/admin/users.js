@@ -5,6 +5,7 @@ import { state } from "../core/state.js";
 import { escapeHtml, showToast, showConfirmDialog, formatUserStatusLabel, setControlBusy } from "../core/utils.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
+import { clearFieldError, setFieldError } from "../core/formValidation.js";
 
 const boundUserContainers = new WeakSet();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,18 +33,32 @@ export function parseInviteEmails(rawInput) {
   };
 }
 
-function setInviteFeedback(message, variant = "warning") {
+function setInviteFeedback(message, variant = "warning", options = {}) {
   const el = document.getElementById("invite-form-feedback");
-  if (!el) return;
+  const emailInput = document.getElementById("invite-email-input");
   if (!message) {
-    el.textContent = "";
-    el.className = "invite-form-feedback";
-    el.style.display = "none";
+    clearFieldError(emailInput, { errorId: "invite-form-feedback", hideExternal: false });
+    if (el) {
+      el.textContent = "";
+      el.className = "invite-form-feedback";
+      el.style.display = "none";
+    }
     return;
   }
-  el.textContent = message;
-  el.className = `invite-form-feedback invite-form-feedback-${variant}`;
-  el.style.display = "block";
+  if (el) {
+    el.textContent = message;
+    el.className = `invite-form-feedback invite-form-feedback-${variant}`;
+    el.style.display = "block";
+  }
+  if (emailInput && (variant === "warning" || variant === "error")) {
+    setFieldError(emailInput, message, {
+      errorEl: el,
+      errorId: "invite-form-feedback",
+      preserveContent: true,
+      focus: Boolean(options.focus),
+      onClear: () => setInviteFeedback("")
+    });
+  }
 }
 
 export function bindInvitesTableDelegation(tbody) {
@@ -175,9 +190,9 @@ export async function createAdminInvite(e) {
   if (valid.length === 0) {
     const msg =
       clientInvalid.length > 0
-        ? `Invalid email address${clientInvalid.length > 1 ? "es" : ""}: ${clientInvalid.join(", ")}`
-        : "Please provide at least one valid email address to pre-approve.";
-    setInviteFeedback(msg, "warning");
+        ? `Invalid email address${clientInvalid.length > 1 ? "es" : ""}: ${clientInvalid.join(", ")}. Enter addresses like name@domain.com separated by commas, semicolons, or new lines.`
+        : "Please enter at least one valid email address (for example, user@agency.gov).";
+    setInviteFeedback(msg, "warning", { focus: true });
     showToast(msg, "warning");
     return;
   }
@@ -196,8 +211,8 @@ export async function createAdminInvite(e) {
       if (emailInput) emailInput.value = serverInvalid.join(", ");
       const createdSummary =
         created.length > 0 ? `Added ${created.length} invite${created.length === 1 ? "" : "s"}. ` : "";
-      const invalidMsg = `${createdSummary}Invalid email${serverInvalid.length === 1 ? "" : "s"} skipped: ${serverInvalid.join(", ")}`;
-      setInviteFeedback(invalidMsg, "warning");
+      const invalidMsg = `${createdSummary}Invalid email${serverInvalid.length === 1 ? "" : "s"} skipped: ${serverInvalid.join(", ")}. Use the format name@domain.com.`;
+      setInviteFeedback(invalidMsg, "warning", { focus: true });
       showToast(invalidMsg, "warning");
     } else {
       if (emailInput) emailInput.value = "";
@@ -214,7 +229,7 @@ export async function createAdminInvite(e) {
     }
   } catch (err) {
     const msg = formatApiError(err, "Unknown error");
-    setInviteFeedback(`Failed to add invite: ${msg}`, "error");
+    setInviteFeedback(`Failed to add invite: ${msg}`, "error", { focus: true });
     showToast(`Failed to add invite: ${msg}`, "error");
   } finally {
     restoreBtn();
