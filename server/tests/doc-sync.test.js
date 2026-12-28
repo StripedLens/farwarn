@@ -4476,3 +4476,164 @@ test("Doc-Sync (Negative): missing CI job IDs, web/assets/, or security workflow
     );
   }
 });
+
+/**
+ * Validates that documentation stays aligned with scripts/deploy.mjs and scripts/verify.mjs:
+ * 1. No doc instructs passing --set-version or --bump-version to scripts/deploy.mjs.
+ * 2. No doc claims npm run deploy / deploy.mjs bumps versions or runs bump-version.mjs.
+ * 3. No doc claims npm run verify bundles web/src/ or mutates/syncs server/src/ui.js.
+ * 4. The README.md "Root `package.json` Scripts" Markdown table has no stray blank lines
+ *    splitting its rows.
+ */
+export function validateDeployAndVerifyDocs({ docs }) {
+  const errors = [];
+
+  const bannedDeployFlagRegex = /\bscripts\/deploy\.mjs\b[^\n]*?(?:--set-version|--bump-version)/i;
+  const bannedDeployMutatePatterns = [
+    {
+      label: "npm run deploy version-bump claim",
+      regex: /`npm run deploy`[^\n]*?(?:&\s*version\s+bump|subsequent\s+version\s+bump)/i
+    },
+    {
+      label: "deploy.mjs runs bump-version.mjs claim",
+      regex: /\bdeploy\.mjs\b[^\n]*?runs\s+`?bump-version\.mjs`?/i
+    },
+    {
+      label: "npm run deploy shell comment version-bump claim",
+      regex: /npm run deploy\s+#[^\n]*?version\s+bump/i
+    }
+  ];
+  const bannedVerifyMutatePatterns = [
+    {
+      label: "npm run verify bundles web/src/ claim",
+      regex: /npm run verify[^\n.;]*\b(?:to\s+bundle|bundles?)\b[^\n.;]*`?web\/src/i
+    },
+    {
+      label: "npm run verify syncs server/src/ui.js claim",
+      regex: /npm run verify[^\n.;]*\b(?:to\s+sync|syncs?)\b[^\n.;]*`?server\/src\/ui\.js`?/i
+    }
+  ];
+
+  for (const [relPath, content] of Object.entries(docs || {})) {
+    if (!relPath.endsWith(".md") || relPath === "CHANGELOG.md") continue;
+    const text = String(content || "");
+
+    const deployFlagMatch = text.match(bannedDeployFlagRegex);
+    if (deployFlagMatch) {
+      errors.push(`${relPath}: forbidden deploy.mjs version flag instruction "${deployFlagMatch[0].trim()}"`);
+    }
+
+    for (const { label, regex } of bannedDeployMutatePatterns) {
+      if (regex.test(text)) {
+        errors.push(`${relPath}: stale deploy behavior claim (${label})`);
+      }
+    }
+
+    for (const { label, regex } of bannedVerifyMutatePatterns) {
+      if (regex.test(text)) {
+        errors.push(`${relPath}: stale mutating verify claim (${label})`);
+      }
+    }
+  }
+
+  const readme = String(docs?.["README.md"] || "");
+  if (readme) {
+    const headingMatch = readme.match(/^###\s+Root\s+`package\.json`\s+Scripts[^\r\n]*$/m);
+    if (!headingMatch || headingMatch.index === undefined) {
+      errors.push("README.md: missing '### Root `package.json` Scripts' section");
+    } else {
+      const afterHeading = readme.slice(headingMatch.index + headingMatch[0].length);
+      const nextHeadingMatch = afterHeading.match(/^#{1,6}\s+/m);
+      const sectionBody =
+        nextHeadingMatch && nextHeadingMatch.index !== undefined
+          ? afterHeading.slice(0, nextHeadingMatch.index)
+          : afterHeading;
+      const lines = sectionBody.split(/\r?\n/);
+      const firstTableIdx = lines.findIndex((line) => line.trim().startsWith("|"));
+      let lastTableIdx = -1;
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        if (lines[i].trim().startsWith("|")) {
+          lastTableIdx = i;
+          break;
+        }
+      }
+      if (firstTableIdx === -1 || lastTableIdx <= firstTableIdx) {
+        errors.push("README.md: missing Markdown table under '### Root `package.json` Scripts'");
+      } else {
+        for (let i = firstTableIdx; i <= lastTableIdx; i += 1) {
+          const trimmed = lines[i].trim();
+          if (trimmed === "") {
+            errors.push("README.md: stray blank line splits the 'Root `package.json` Scripts' Markdown table");
+            break;
+          }
+          if (!trimmed.startsWith("|")) {
+            errors.push(
+              `README.md: unexpected non-table line inside 'Root \`package.json\` Scripts' table: "${trimmed}"`
+            );
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: deploy and verify docs match non-mutating scripts and README.md scripts table is continuous", () => {
+  const docs = loadRepoDocs();
+  const errors = validateDeployAndVerifyDocs({ docs });
+  assert.deepEqual(errors, [], `Deploy/verify doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): deploy.mjs version flags, mutating verify claims, and split README scripts table fail clearly", () => {
+  const docs = loadRepoDocs();
+
+  const mutatedDocs = {
+    ...docs,
+    "README.md": docs["README.md"]
+      .replace("| `npm test` |", "\n| `npm test` |")
+      .replace(
+        "| `npm run deploy` |",
+        "| `npm run deploy` | Runs terminal deployment & version bump (`scripts/deploy.mjs`) |\n| `npm run deploy` |"
+      ),
+    "docs/OPERATIONS_AND_DEPLOYMENT.md":
+      docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] +
+      "\nRun `node scripts/deploy.mjs --set-version 2.130` or `node scripts/deploy.mjs --bump-version`.\n" +
+      "Run `npm run verify` to bundle `web/src/`, sync `server/src/ui.js`, and validate tests.\n"
+  };
+
+  const errors = validateDeployAndVerifyDocs({ docs: mutatedDocs });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("--set-version")),
+    `Expected deploy.mjs --set-version error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("version-bump claim")),
+    `Expected README.md deploy version-bump claim error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("bundles web/src/")),
+    `Expected mutating verify bundle error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("syncs server/src/ui.js")),
+    `Expected mutating verify sync error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes("stray blank line")),
+    `Expected README.md stray blank line table error, got: ${errors.join("; ")}`
+  );
+
+  // Also verify --bump-version alone is rejected
+  const bumpOnlyErrors = validateDeployAndVerifyDocs({
+    docs: {
+      "docs/OPERATIONS_AND_DEPLOYMENT.md": "Use `node scripts/deploy.mjs --bump-version` to release.\n"
+    }
+  });
+  assert.ok(
+    bumpOnlyErrors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("--bump-version")),
+    `Expected deploy.mjs --bump-version error, got: ${bumpOnlyErrors.join("; ")}`
+  );
+});

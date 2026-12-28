@@ -36,7 +36,7 @@ npm install
 | **Cloudflare Workers (Edge)** | `npm run setup` (or [`setup.bat`](setup.bat)) | Interactive, resumable installer: `.env`, `HAZARD_KV`, secrets, cron deploy |
 | **Node.js Standalone (Local / On-Prem)** | `npm start` (or [`start.bat`](start.bat)) | Bundles UI, runs [`server/src/standalone.js`](server/src/standalone.js) on `http://localhost:8787` with SQLite |
 | **Docker Compose (Headless)** | `cp .env.example .env && docker compose up -d --build` | Node 26 Alpine container with persistent SQLite volume (`./data/`) |
-| **Cloudflare Re-Deploy** | `npm run deploy` (or [`deploy.bat`](deploy.bat)) | Runs `npm run verify` on a clean working tree and deploys the Worker (bump the version first with `npm run version:bump`) |
+| **Cloudflare Re-Deploy** | `npm run deploy` (or [`deploy.bat`](deploy.bat)) | Checks `server/wrangler.toml`, enforces a clean git tree, runs `npm run verify`, and deploys the Worker via Wrangler (bump and commit versions first with `npm run version:bump`) |
 | **Flutter Client (Android, iOS, Windows, Web)** | `cd client && flutter pub get && flutter run -d android` | Offline SQLite (mobile/Windows) & Web cache, siren alarm, SitRep export ([`client/README.md`](client/README.md)) |
 
 > Only **3 credentials** are required (`ADMIN_API_KEY`, `BOOTSTRAP_ADMIN_EMAIL`, and your NOAA NWS compliance email). All cloud, OAuth, and dispatch providers are optional—see [Setup & Credentials Guide](docs/SETUP_AND_CREDENTIALS.md).
@@ -81,14 +81,12 @@ The Web Command Center is authored as **43 modular ES modules** under [`web/src/
 | `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across authored JS/ESM files |
 | `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode across authored JS/ESM files |
 | `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts |
-
 | `npm test` | Runs `scripts/run-tests.mjs` to automatically discover and execute all 43 Node.js test suites (14 in `server/tests/` and 29 Node-native frontend suites in `web/tests/`, including `web/tests/incremental_render.test.js`) via `node --test` |
 | `npm run test:bench` | Runs `scripts/run-tests.mjs --benchmarks` to execute `*.bench.js` microbenchmarks serially |
 | `npm run build:ui` | Runs `scripts/sync-ui.mjs` (design tokens + esbuild ESM code-splitting bundle + `web/assets/` chunks + pipeline explorer sync + CSS minification + inline `server/src/ui.js` with SHA-256 ETags and `UI_JS_CHUNKS`) |
 | `npm run check:ui` | Runs `scripts/sync-ui.mjs --check` (non-mutating check verifying all generated UI outputs plus `web/assets/` chunks are in sync) |
 | `npm run version:bump` | Increments version in `version.json` via `scripts/bump-version.mjs` |
-| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, UI sync, UI wiring audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 43 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
-
+| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, non-mutating UI sync check, UI wiring audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 43 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
 | `npm run check` | Alias for `scripts/verify.mjs` |
 | `npm run audit:api-docs` | Audits `/api/*` route documentation coverage and link hygiene via `scripts/audit-api-docs.mjs` |
 | `npm run check:config` | Validates `.env` and deployment readiness via `scripts/check-config.mjs` |
@@ -96,7 +94,7 @@ The Web Command Center is authored as **43 modular ES modules** under [`web/src/
 | `npm run check:client-version` | Verifies `client/pubspec.yaml` SemVer + build syntax and parity with `client/lib/services/update_service.dart` fallback defaults via `scripts/check-client-version.mjs` |
 | `npm run dev:web` | Serves static `web/` directory on port `3000` (`npx serve web -p 3000`) |
 | `npm run setup` | Syncs UI and runs the interactive Cloudflare installer (`scripts/setup.mjs`) |
-| `npm run deploy` | Runs terminal deployment & version bump (`scripts/deploy.mjs`) |
+| `npm run deploy` | Checks `server/wrangler.toml`, enforces a clean git tree, runs `npm run verify`, and deploys via Wrangler (`scripts/deploy.mjs`; bump and commit versions first with `npm run version:bump`) |
 | `npm start` | Syncs UI and launches standalone Node.js server (`server/src/standalone.js`) |
 
 ### Automation Utilities (`scripts/`, 22 files)

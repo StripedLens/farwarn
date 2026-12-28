@@ -107,8 +107,9 @@ Region Alerts supports three deployment topologies depending on your operational
 ### Option A: Cloudflare Global Edge (Recommended for Low Latency & $0/mo Cost)
 Uses Cloudflare Workers and KV for edge execution with zero server maintenance:
 ```bash
-npm run setup    # Initial provisioning & deployment (or setup.bat on Windows)
-npm run deploy   # Subsequent version bump, UI sync & deploy (or deploy.bat on Windows)
+npm run setup        # Initial provisioning & deployment (or setup.bat on Windows)
+npm run version:bump # Optional: bump version files & rebuild UI, then commit before deploying
+npm run deploy       # Clean-tree verify & Wrangler deploy (or deploy.bat on Windows)
 ```
 The automated, resumable installer (`npm run setup`) bootstraps the gitignored `server/wrangler.toml` from `server/wrangler.example.toml` if missing, strips `[[routes]]` when no custom domain is provided (deploying to `*.workers.dev`), guides you through incremental `.env` saving, `wrangler whoami`, `HAZARD_KV` provisioning/binding (triggered whenever `HAZARD_KV_ID_PLACEHOLDER` is present), `wrangler secret put`, and `wrangler deploy` with 5-minute cron triggers. Because `server/wrangler.toml` is listed in `.gitignore`, maintainers running `npm run deploy` automatically keep their production `HAZARD_KV` ID and custom domain route local without risking accidental commits. *(Cloudflare D1-Only storage and automated Cloudflare R2 offsite backups remain planned roadmap items and are not yet implemented.)*
 
@@ -245,7 +246,7 @@ Under **Safety Ops > Emergency Drill & Test Dispatcher**:
 ### 8. Maintenance, Updates & Cloudflare Free-Tier Safety
 * **Zero Maintenance Worker**: Feed ingestion runs automatically every 5 minutes via Cloudflare cron triggers.
 * **KV Free-Tier Optimization**: Telemetry delta-writing ensures that when hazard feeds are unchanged, zero KV writes occur. Daily writes remain under 75/day (well below Cloudflare's 1,000 writes/day free quota).
-* **Updating the Codebase**: Pull updates with `git pull`, run `npm run verify` to bundle `web/src/`, sync `server/src/ui.js`, and validate tests, then deploy with `npm run deploy` (or `docker compose up -d --build`).
+* **Updating the Codebase**: Pull updates with `git pull`, run `npm run build:ui` to bundle `web/src/` and sync `server/src/ui.js` when UI files change, run `npm run verify` to check UI sync in non-mutating mode (`node scripts/sync-ui.mjs --check`) and validate audits and tests, commit any changes, then deploy with `npm run deploy` (or `docker compose up -d --build`).
 
 ---
 
@@ -313,7 +314,7 @@ npm run verify
 | `backup-kv.mjs` | `node scripts/backup-kv.mjs [--binding HAZARD_KV] [--out <path>]` | Exports all keys and values from Cloudflare `HAZARD_KV` into a single JSON bundle via Wrangler v4 space-separated commands (`wrangler kv key list` and `wrangler kv key get`). |
 | `generate-alert-tones.mjs` | `node scripts/generate-alert-tones.mjs` | Synthesizes all 8 offline PCM WAV alert tones (4 chimes + 4 alarm tones) into `client/assets/audio/`, `client/android/app/src/main/res/raw/`, and `client/ios/Runner/Sounds/`. |
 | `bump-version.mjs` | `npm run version:bump` or `node scripts/bump-version.mjs --set-version 2.130` | Increments `version.json` minor build counter by `+0.1` (or sets an explicit version via `--set-version` / `BUILD_VERSION`), injects it into `web/index.html`, `web/app.js`, `web/src/constants.js`, and `docs/pipeline_explorer.html`, sets the matching Flutter version in `client/pubspec.yaml` and `client/lib/services/update_service.dart` (raising the Android build number by one), and runs `scripts/sync-ui.mjs`. |
-| `deploy.mjs` | `npm run deploy` or `node scripts/deploy.mjs --set-version 2.130` | Runs `bump-version.mjs`, loads `CLOUDFLARE_API_TOKEN` from environment or `.env`, and runs `npx wrangler deploy` in `server/`. |
+| `deploy.mjs` | `npm run deploy` (or `node scripts/deploy.mjs`) | Checks local `server/wrangler.toml`, enforces a clean git working tree, runs `npm run verify`, loads `CLOUDFLARE_API_TOKEN` from environment or `.env`, and runs `npx wrangler deploy` in `server/` (version bumping is decoupled: run `npm run version:bump` and commit before deploying). |
 
 ### Versioning Policy & Release History
 
@@ -321,7 +322,7 @@ Version metadata is intentionally scoped by component rather than forced into a 
 
 | File | Current Value | Scope & Ownership | How It Is Updated |
 | :--- | :--- | :--- | :--- |
-| [`version.json`](../version.json) | `2.125` | Web Command Center & Worker deployment build version (displayed in UI footer/diagnostics and cache-busting query strings). | Automatically incremented by `scripts/bump-version.mjs` (`npm run version:bump`), which propagates it to `web/index.html`, `web/app.js`, `web/src/constants.js`, `docs/pipeline_explorer.html`, `client/pubspec.yaml`, and `server/src/ui.js`. |
+| [`version.json`](../version.json) | `2.125` | Web Command Center & Worker deployment build version (displayed in UI footer/diagnostics and cache-busting query strings). | Automatically incremented by `scripts/bump-version.mjs` (`npm run version:bump`), which propagates it to `web/index.html`, `web/app.js`, `web/src/constants.js`, `docs/pipeline_explorer.html`, `client/pubspec.yaml`, and `server/src/ui.js`; commit the updated files before running `npm run deploy` (`scripts/deploy.mjs` does not bump versions). |
 | [`package.json`](../package.json) | `2.0.0` | Monorepo root package version. | Manually bumped on major/minor platform milestones (SemVer). |
 | [`server/package.json`](../server/package.json) | `2.0.0` | Server workspace package version. | Manually kept aligned with root `package.json` on platform milestones. |
 | [`client/pubspec.yaml`](../client/pubspec.yaml) | `2.125.0+3` | Flutter client `major.minor.patch+build` version. | `npm run version:bump` keeps the Flutter version in step with `version.json` (`2.125` becomes `2.125.0+N`) and raises the build number `N`, together with the fallback defaults in `client/lib/services/update_service.dart` (enforced by `npm run check:client-version` in CI and `npm run verify`). Automated Android APK releases in `.github/workflows/release-android-apk.yml` trigger only on matching SemVer tags (`vX.Y.Z`, failing fast on mismatch) and read `APP_VERSION`/`APP_BUILD` directly from `client/pubspec.yaml`; manual `workflow_dispatch` runs default to `draft: true` (with optional `prerelease`). |
