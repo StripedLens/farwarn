@@ -2438,8 +2438,8 @@ test("CI/Workflow guardrails: release-android-apk.yml verify job enforces Dart f
 
   assert.match(
     verifyJob,
-    /uses:\s*actions\/setup-node@[0-9a-f]{40}\b[\s\S]*?node-version:\s*["']22["']/,
-    "verify job must set up Node.js 22 with a SHA-pinned actions/setup-node"
+    /uses:\s*actions\/setup-node@[0-9a-f]{40}\b[\s\S]*?node-version-file:\s*["']\.node-version["']/,
+    "verify job must use .node-version with a SHA-pinned actions/setup-node"
   );
   assert.doesNotMatch(
     verifyJob,

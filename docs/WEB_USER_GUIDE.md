@@ -171,7 +171,7 @@ The **Settings** view uses a unified four-screen architecture where each screen 
 #### 1. Alerts (`Settings > Alerts`)
 * **Posture Presets**: Quickly apply **High-Alert (24/7)**, **Balanced**, or **Critical Only** defaults across hazard categories.
 * **Urgency Levels & Tone Previews**: Assign hazard feeds and event types to **Critical**, **Urgent**, **Standard**, **Subtle**, or **Off**, and preview alert tones directly in the browser.
-* **12-Feed Hazard Cards & Thresholds**: Expand individual scheduled alerting feeds (NWS, USGS Earthquakes, NHC Tropical Cyclones, NIFC Wildfires, SPC Convective Outlooks, WPC Excessive Rainfall, AirNow AQI, Coastal Tides, Space Weather, IPAWS, Tsunami, GDELT) to tune feed-specific thresholds such as earthquake minimum magnitude/radius, wildfire proximity buffers, or convective risk levels.
+* **11-Feed Hazard Cards & Thresholds**: Expand individual scheduled alerting feeds (NWS, USGS Earthquakes, NHC Tropical Cyclones, NIFC Wildfires, SPC Convective Outlooks, WPC Excessive Rainfall, AirNow AQI, Space Weather, IPAWS, Tsunami, GDELT) to tune feed-specific thresholds such as earthquake minimum magnitude/radius, wildfire proximity buffers, or convective risk levels.
 * **Quiet Hours & Snooze**: Configure a daily Quiet Hours schedule with per-level bypass toggles (default: `Critical` bypasses Quiet Hours) or enable a temporary Snooze window.
 * **All-Clear Controls**: Configure All-Clear resolution notices using either **Uniform** mode or **Per-Level** overrides.
 
