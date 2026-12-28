@@ -389,7 +389,10 @@ flowchart TD
 ## 3. Detailed Endpoint-by-Endpoint Processing & Data Extraction
 
 ### 3.1. NOAA National Weather Service (`nws`)
-* **URL:** `https://api.weather.gov/alerts/active?status=actual&message_type=alert,update` (or state queries `?area=SC`, etc.).
+* **URL:** `https://api.weather.gov/alerts/active?status=actual&message_type=alert,update` (nationwide batch when >5 states or marine/territory zones are monitored) or per-state queries `https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update`.
+* **Operational Ingestion & VTEC Filtering (`server/src/feeds/nws.js`):**
+  * **Status & Message Type Rejection:** Drops any feature where `properties.status` is non-`actual` (`Exercise`, `System`, `Test`, `Draft`) or `properties.messageType` is `cancel`, and skips expired bulletins where `ends <= sent`.
+  * **Operational VTEC Enforcement:** Inspects `parameters.VTEC` and rejects any alert containing `/T.` test VTEC or non-`/O.` operational VTEC (including alerts whose only matched VTEC strings are non-`/O.` or terminal `CAN`/`EXP`/`UPG` actions). Test/drill products (`Practice/Demo Warning`, `Test Message`) are filtered out rather than dispatched as active alerts.
 * **Data Extracted:**
   * VTEC Parameter: `/action.office.phenomena.significance.etn.times/` (e.g., `/O.CON.KCHS.TO.A.0679.000000T0000Z-261011T0000Z/`).
   * WMO & AWIPS Product Headers: `parameters.WMOidentifier` (`TTAAii CCCC DDHHMM [CCA]`, e.g., `WWUS82 KCHS 171830 CCA`) and `parameters.AWIPSidentifier` (`AFOSPIL`, e.g., `SPSCHS`).
@@ -414,7 +417,7 @@ flowchart TD
     10. `🌡️ Heat & Temp` (3 types: Extreme Heat Warning, Extreme Heat Watch, Heat Advisory)
     11. `🌫️ Air, Fog & Dust` (10 types: Air Quality Alert, Air Stagnation Advisory, Dense Fog Advisory, Dust Storm Warning, Blowing Dust Warning/Advisory, Dust Advisory, General Notice SPS, Blowing Dust SPS, Special Weather Statement)
     12. `🌋 Seismic & Volcano` (4 types: Earthquake Warning, Volcano Warning, Ashfall Warning, Ashfall Advisory)
-    13. `🏛️ Civil Emergencies` (15 types: Civil Emergency Message, Civil Danger Warning, Law Enforcement Warning, Shelter in Place Warning, Evacuation Immediate, Hazardous Materials Warning, Child Abduction Emergency, Blue Alert, 911 Telephone Outage Emergency, Local Area Emergency, Emergency Action Notification, Disaster Declaration, Administrative Message, Test Message)
+    13. `🏛️ Civil Emergencies` (13 types: Civil Emergency Message, Civil Danger Warning, Law Enforcement Warning, Shelter in Place Warning, Evacuation Immediate, Hazardous Materials Warning, Child Abduction Emergency, Blue Alert, 911 Telephone Outage Emergency, Local Area Emergency, Emergency Action Notification, Disaster Declaration, Administrative Message)
   * **Tornado Warning:**
     * *Verified:* If `tornadoDetection === "OBSERVED"` or description indicates confirmed spotted tornado on the ground $\rightarrow$ `Tornado Warning - Verified` (`🎯 SPOTTED ON GROUND`).
     * *Radar Indicated:* Doppler radar rotation $\rightarrow$ `Tornado Warning - Radar` (`📡 DOPPLER RADAR INDICATED ROTATION`).
@@ -815,38 +818,56 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 
 ## 5. Multi-Dimensional Lifecycle State Engine
 
-Every alert is tracked in storage (`ALERT_RECORD:<alertId>`). The engine evaluates the incoming alert against its historical record to determine its **dispatch category**:
+Every alert is tracked in storage (`ALERT_RECORD:<alertId>`). During each cron poll, `server/src/index.js` (`runScopeLifecycleAndDispatch`) delegates pure lifecycle transition evaluation to `evaluateAlertLifecycle` and record consolidation to `mergeAlertRecords` in `server/src/engine/lifecycle.js` (zero KV or network I/O). `evaluateAlertLifecycle` compares each incoming active alert against its stored record to determine its **dispatch categories**, **partial cancellations**, and **record mutations**:
 
 ```mermaid
 flowchart TD
-    A[Incoming Alert & Impacted Facilities] --> B{Record Exists in Storage?}
-    B -- No --> C[Dispatch: NEW ALERT\nImmediate 24/7 Priority]
-    B -- Yes --> D{Tornado Escalation?\nRadar -> Verified}
+    A[Incoming Alert & Impacted Facilities] --> B{Record Exists & Not Resolved?}
+    B -- No --> BD{NHC Disturbance & Quiet Hours?}
+    BD -- Yes --> BS[Suppress: disturbance_quiet_hours]
+    BD -- No --> C[Dispatch: NEW ALERT\nImmediate 24/7 Priority]
+    B -- Yes --> PC{Partial Contraction?\nPreviously notified facility dropped & no concurrent same hazard}
+    PC -- Yes --> PCE[Emit Partial Cancellation\nUpdate notifiedFacilityIds]
+    PC -- No --> DIST
+    PCE --> DIST{NHC Disturbance?}
+    DIST -- Yes --> DD{48h/7d Prob Delta >= deltaThreshold\n& Not Quiet Hours?}
+    DD -- Rise --> DI[Dispatch: increased]
+    DD -- Drop --> DDEC[Dispatch: decreased]
+    DD -- No / Quiet --> H[Silent Update / No Dispatch]
+    DIST -- No --> D{Tornado Escalation?\nRadar -> Verified}
     D -- Yes --> C
-    D -- No --> E{Substantial Time Extension?\nends >= 15 min beyond previous}
+    D -- No --> E{Substantial Time Extension?\nOfficial bulletin ends >= 15 min}
     E -- Yes --> F{isNotificationTriggerAllowed\ntrigger: 'extended'}
-    F -- True --> G[Dispatch: ⏳ EXTENDED HAZARD NOTICE\nImmediate Priority]
-    F -- False --> H[Silent Update in Storage]
-    E -- No --> I{Geographic Expansion?\nNew facilities added}
-    I -- Yes --> J[Dispatch: ⚠️ EXPANDED WARNING AREA\nImmediate Priority for new facilities]
+    F -- True --> G[Dispatch: ⏳ EXTENDED HAZARD NOTICE\nRemaining previously notified facilities]
+    F -- False --> F2[Suppress & advance expiresAt]
+    E -- No --> I
+    G --> I
+    F2 --> I{Geographic Expansion?\nNew facilities added & not basin-wide}
+    I -- Yes --> J[Dispatch: ⚠️ EXPANDED WARNING AREA\nNewly added facilities in same poll]
     I -- No --> H
 ```
 
-### 5.1. Dispatch Types & Priority
+### 5.1. Dispatch Types & Priority (`server/src/engine/lifecycle.js`)
+
+`server/src/index.js` invokes `evaluateAlertLifecycle` for every active alert in a user's scope and consolidates multiple transitions on the same `recordKey` via `mergeAlertRecords` (preserving the earliest `firstSentAt`, latest `lastSentAt`, latest `expiresAt`, union of `notifiedFacilityIds`, and upgraded `Verified` tornado classification):
 
 1. **Brand New Alert (`new`):**
-   * Dispatched **immediately 24/7**.
-   * First notification sent to all impacted facilities.
-2. **Tornado Escalation (`new` / `urgent`):**
-   * If a Tornado Warning was previously Doppler radar indicated and a subsequent update confirms a tornado on the ground (`tornadoClassification === "Verified"`), it is re-dispatched immediately with `🎯 SPOTTED ON GROUND (VERIFIED)`.
-3. **Genuine Time Extension (`extended`):**
+   * Dispatched **immediately 24/7** for non-disturbance hazards when no active record exists (or the prior record was `resolved`).
+   * **NHC Disturbance Quiet-Hours Suppression:** For `alert.isDisturbance`, if `scopeConfig.nhc.disturbances.respectQuietHours !== false` and `isInQuietHours(now, scopeConfig)` is true, the initial `new` dispatch is suppressed (`reason: "disturbance_quiet_hours"`).
+2. **NHC Disturbance Probability Delta (`increased` / `decreased`):**
+   * For existing `alert.isDisturbance` records, `evaluateAlertLifecycle` compares current vs. recorded 48-hour (`prob48h`) and 7-day (`prob7d`) formation percentages against `deltaThreshold` (default `10`).
+   * When not in quiet hours, rises meeting `deltaThreshold` (when `notifyOnIncrease !== false`) dispatch `increased`, and drops meeting `-deltaThreshold` (when `notifyOnDecrease === true`) dispatch `decreased`.
+3. **Tornado Escalation (`new` / `urgent`):**
+   * If a Tornado Warning was previously Doppler radar indicated (`Radar`) and a subsequent update confirms a tornado on the ground (`tornadoClassification === "Verified"`), it is re-dispatched immediately as `new` with `🎯 SPOTTED ON GROUND (VERIFIED)`.
+4. **Genuine Time Extension (`extended`) & Sequential Extension + Expansion:**
    * Evaluated **only** on official weather bulletins (`nws`, `nhc`, `tsunami`). Non-bulletin feeds and map-only observation layers (`tides`, `rivers`, `ndbc`) are never evaluated for time extensions.
-   * Dispatched only when `currentExpires - recordedExpires >= 15 minutes`.
-4. **Geographic Expansion (`expansion`):**
-   * When storm polygons grow or additional counties/zones are placed under warning, existing facilities are preserved and **newly affected facilities** receive an immediate `⚠️ [EXPANDED WARNING AREA]` alert.
-5. **Geographic Contraction & All-Clear Resolution (`ended`):**
-   * When an alert expires, cancels, or contracts geographically, facilities that have subsided receive an `All-Clear` notification (if `notifyOnAlertEnded !== false`).
-   * **Concurrent Hazard Guard:** If a facility's `Flash Flood Warning` ends but an active `Flood Warning` or `Tornado Warning` is concurrently active at that facility, the All-Clear for that hazard is safely suppressed to prevent false "all safe" impressions.
+   * Triggered when `currentExpires - recordedExpires >= 15 minutes` (`SUBSTANTIAL_EXTENSION_MS`) and `isNotificationTriggerAllowed(alert, "extended", scopeConfig)` permits it (otherwise suppressed as `trigger_disabled` while advancing `expiresAt`).
+   * **Sequential Extension Plus Expansion in a Single Poll:** Time extension and geographic expansion are evaluated **sequentially, not mutually exclusively**. When an official bulletin both extends by ≥15 minutes and expands to new facilities in the same poll, previously notified facilities that remain impacted receive `extended`, newly added facilities receive `expansion`, and `mergeAlertRecords` merges both record writes cleanly.
+5. **Geographic Expansion (`expansion`):**
+   * When non-basin-wide storm polygons grow or additional counties/zones are placed under warning, existing facilities are preserved and **newly affected facilities** receive an immediate `⚠️ [EXPANDED WARNING AREA]` alert.
+6. **Partial Geographic Contraction & All-Clear Resolution (`ended`):**
+   * **Partial Contraction:** For active non-basin-wide alerts, any previously notified facility no longer in `affectedFacilityIds` (and not covered by a concurrent active hazard of the same normalized type) immediately receives a partial cancellation (`id: "${alert.id}:partial:${now}"`, `isPartialCancellation: true`, `resolutionType: "cancelled"`) while `notifiedFacilityIds` is pruned to the remaining impacted facilities.
+   * **Full Resolution & Concurrent Hazard Guard:** When an alert expires or cancels completely, facilities that have subsided receive an `All-Clear` notification (if `notifyOnAlertEnded !== false`). If a facility's `Flash Flood Warning` ends while a concurrent hazard of the same normalized type remains active at that facility, the All-Clear is safely suppressed to prevent false "all safe" impressions.
 
 ### 5.2. Single-Instance Multi-User Architecture, Ownership & Tree Silencing
 Region Alerts runs as a single shared instance supporting strictly two roles (`admin` and `user`) with zero cross-user preference bleed and consolidated Cloudflare KV storage (`0–1` writes/cron):
@@ -944,7 +965,7 @@ Each of the 11 scheduled alert endpoints and 5 on-demand map layers expose their
 | **AirNow (`airnow`)** | `📍 0.1-Degree Facility Coordinate Cluster Query` · `📏 Sensor Query Distance (25 mi)` · `🛡️ 10-Cluster Cap per Run` · `💨 EPA AQI ≥ 151 Breakpoint Gate` | Queries EPA AirNow observations (`distance=25` miles, 0.1-degree clustering, max 10 clusters/run) using `config.feeds.airnow.apiKey` (or `env.AIRNOW_API_KEY`) with default `minAqi: 151` (Unhealthy). |
 | **Rivers (`rivers`)** *(Map Only)* | `🗺️ On-Demand Viewport BBox (/api/map/rivers, Zoom 7+)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries USGS NWIS IV (`parameterCd=00065`) in viewport (≤24 deg²) on demand with 3-minute cache; displays live river height markers on the Map only. |
 | **Thermal Hotspots (`thermalHotspots`)** *(Map Only)* | `🛰️ On-Demand VIIRS 375m Viewport BBox (/api/map/thermal-hotspots)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries Esri/NASA FIRMS VIIRS 375m anomalies (24h/48h/7d) on demand with 5-minute cache; displays Fire Radiative Power markers on the Map only. |
-| **IPAWS (`ipaws`)** | `📋 Custom CAP-XML areaDesc Substring Match` · `🏛️ OpenFEMA State & Designated County/Parish Match` | Optional SSRF-validated custom CAP-XML feed (`env.IPAWS_OPEN_URL` / `config.ipaws.feedUrl`) matches case-insensitive `areaDesc` substrings against facility state/county/name (all-facilities fallback); OpenFEMA matches state and `designatedArea` across 12 civil emergency toggles. |
+| **IPAWS (`ipaws`)** | `📋 Custom CAP-XML areaDesc Substring Match` · `📄 OpenFEMA Monitored-State Paging (1,000/page, up to 3 pages)` · `🏛️ OpenFEMA 5-Digit County FIPS Priority + designatedArea Fallback` · `⚠️ [County not confirmed] Unconfirmed Notice` | Optional SSRF-validated custom CAP-XML feed (`env.IPAWS_OPEN_URL` / `config.ipaws.feedUrl`) matches case-insensitive `areaDesc` substrings against facility state/county/name (all-facilities fallback); OpenFEMA queries only monitored US states (last 7 days, 1,000 rows per page up to 3 pages), matches facilities by normalized 5-digit county FIPS code before falling back to normalized `designatedArea` county names (with statewide / `"all counties"` whole-state matching), and emits separate `fema:dec:<number>:unconfirmed` notices prefixed with `[County not confirmed]` for facilities lacking county data across 12 civil emergency toggles. |
 | **GDELT (`gdelt`)** | `📍 Geoparsed Article Haversine Radius (mi)` · `🏙️ Facility City / County Headline Match` · `📰 State-Batched Local News RSS` · `🔍 Security & Infrastructure Keyword Match` | Matches geoparsed GDELT coordinates or state-batched Google News RSS headlines naming facility cities/counties across security and utility disruption keywords (`boil water`, `water outage`, `power outage`, `gas leak`). |
 | **IEM (`iem`)** | `🗺️ Global Command Map Polyline Overlay` · `🔇 Map-Only Guidance (Local Synthetic Tracks)` | Locally synthesizes 9 tropical spaghetti tracks (including `CMC`) with `windMph` from active NHC storm waypoints on `/api/storms/spaghetti` without external IEM/ATCF API calls or automated facility dispatches. |
 

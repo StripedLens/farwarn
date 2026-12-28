@@ -1493,12 +1493,12 @@
     const NODES = [
       // 1. INGESTION ENDPOINTS (X = 60)
       { id: "e_nws", col: 0, row: 0, type: "endpoint", isUserControlled: true, label: "NOAA NWS Alerts", sub: "api.weather.gov/alerts", color: "#3b82f6",
-        userHelp: "User Settings: Master Toggle (feeds.nws.enabled), Polling Interval (intervalMinutes: 5), Polygon Buffer (nws.bufferMiles: 2.0 mi), Contact Email (nws.contactEmail), and Sub-Type Blacklist (disabledAlertTypes.nws covering 111 official NWS event types across 13 collapsible hazard families + 10 SPS sub-events).",
-        source: "https://api.weather.gov/alerts/active?status=actual (GeoJSON CAP 1.2)",
+        userHelp: "User Settings: Master Toggle (feeds.nws.enabled), Polling Interval (intervalMinutes: 5), Polygon Buffer (nws.bufferMiles: 2.0 mi), Contact Email (nws.contactEmail), and Sub-Type Blacklist (disabledAlertTypes.nws covering operational NWS event types across 13 collapsible hazard families + 10 SPS sub-events).",
+        source: "https://api.weather.gov/alerts/active?status=actual&message_type=alert,update (nationwide batch) or ?area={STATE}&status=actual&message_type=alert,update (per-state, GeoJSON CAP 1.2)",
         spatial: "Pills: 🎯 GeoJSON Polygon Ray-Casting | 📏 Polygon Buffer (+2mi) | 🏛️ County FIPS / SAME (UGC: C) | 🗺️ Forecast Zone (UGC: Z) | ⚓ Marine/Coastal Zone (UGC) | 🔥 Fire Weather Zone (UGC) | 📋 County/Area Name Match",
-        rules: "feeds.nws.enabled, nws.bufferMiles (2.0), disabledAlertTypes.nws (111 official event types + 10 SPS sub-events across 13 collapsible hazard groups with hover/tap spatial tooltips)",
+        rules: "feeds.nws.enabled, nws.bufferMiles (2.0), status=actual & message_type=alert,update, rejects non-actual status, cancel messageType, /T. test VTEC, and non-/O. operational VTEC; disabledAlertTypes.nws (13 collapsible hazard groups + 10 SPS sub-events)",
         dispatch: "🚨 HAZARD ALERT: Tornado, Flash Flood, Blizzard, Severe Thunderstorm",
-        desc: "Nationwide weather bulletins, polygon radar warnings, VTEC phenomena codes, and Special Weather Statements across all 111 official NWS hazard types." },
+        desc: "Operational NWS weather bulletins, polygon radar warnings, and Special Weather Statements. Filters out non-actual statuses, cancel messages, /T. test VTEC, and non-/O. operational VTEC at ingestion." },
 
       { id: "e_usgs", col: 0, row: 1, type: "endpoint", isUserControlled: true, label: "USGS Earthquakes & Global", sub: "earthquake.usgs.gov", color: "#3b82f6",
         userHelp: "User Settings: Master Toggle (feeds.usgs.enabled), Regional Minimum Magnitude (earthquakes.minMagnitude: 2.8), Felt Radius Cap (earthquakes.maxRadiusMiles: 300mi), and Global Earthquake Surveillance Group (earthquakes.global.enabled, earthquakes.global.minMagnitude: M6.0-M8.0+ enterprise-wide broadcast).",
@@ -1558,11 +1558,11 @@
 
       { id: "e_ipaws", col: 0, row: 8, type: "endpoint", isUserControlled: true, label: "FEMA IPAWS Alerts", sub: "Custom CAP-XML + OpenFEMA", color: "#3b82f6",
         userHelp: "User Settings: Master Toggle (feeds.ipaws.enabled), Custom CAP-XML URL (ipaws.feedUrl / env.IPAWS_OPEN_URL), OpenFEMA Disaster Declarations (ipaws.includeOpenFema), and 12 Individual Civil Hazard Toggles (disabledAlertTypes.ipaws: CEM, CDW, LEW, SPW, EVI, HMW, CAE, BLU, TOE, LAE, EAN, Disaster Declaration).",
-        source: "Optional SSRF-validated custom CAP-XML feed (env.IPAWS_OPEN_URL / config.ipaws.feedUrl) + OpenFEMA DisasterDeclarationsSummaries API (fetchWithTimeout)",
-        spatial: "Custom CAP-XML: case-insensitive areaDesc substring match (facility state, county, or name; all-facilities fallback) | OpenFEMA: state & designatedArea county/parish match",
+        source: "Optional SSRF-validated custom CAP-XML feed (env.IPAWS_OPEN_URL / config.ipaws.feedUrl) + OpenFEMA DisasterDeclarationsSummaries API (monitored US states, last 7 days, 1,000 rows/page up to 3 pages, fetchWithTimeout)",
+        spatial: "Custom CAP-XML: case-insensitive areaDesc substring match (facility state, county, or name; all-facilities fallback) | OpenFEMA: monitored-state filter, normalized 5-digit County FIPS priority before normalized designatedArea fallback (statewide matches whole state), plus fema:dec:<number>:unconfirmed notices prefixed with [County not confirmed] for facilities lacking county data",
         rules: "feeds.ipaws.enabled, ipaws.feedUrl, ipaws.includeOpenFema, disabledAlertTypes.ipaws (12 individual civil emergency hazard codes), validateOutboundUrlPinned SSRF guard",
-        dispatch: "🚨 CIVIL EMERGENCY: Evacuation Immediate / Shelter in Place",
-        desc: "Official civilian emergency broadcasts from configured custom CAP-XML feeds and OpenFEMA Disaster Declarations across 12 distinct hazard categories." },
+        dispatch: "🚨 CIVIL EMERGENCY: Evacuation Immediate / Shelter in Place | [County not confirmed] FEMA Declaration",
+        desc: "Official civilian emergency broadcasts from configured custom CAP-XML feeds and paged OpenFEMA Disaster Declarations (1,000 rows/page, up to 3 pages) with 5-digit County FIPS priority, designatedArea fallback, and [County not confirmed] notices." },
 
       { id: "e_ndbc", col: 0, row: 9, type: "endpoint", isUserControlled: false, label: "NDBC Ocean Buoys (Map Only)", sub: "/api/map/buoys (On-Demand)", color: "#64748b",
         userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches user alerts.",
@@ -1623,8 +1623,8 @@
       // 2. PARSING & CLASSIFICATION (X = 380)
       { id: "p_poly", col: 1, row: 0, type: "parse", isUserControlled: false, label: "Polygon Ray-Casting", sub: "Buffered BBox fast-reject", color: "#06b6d4",
         desc: "Applies latitude-aware, antimeridian-safe buffered bounding-box fast-reject (expandBoundingBox) before ray-casting GeoJSON polygons with user buffer miles and unioning multi-segment geometries." },
-      { id: "p_vtec", col: 1, row: 1, type: "parse", isUserControlled: false, label: "VTEC & PRODUCT_ID Dedup", sub: "VTEC, WMO/AWIPS & Telemetry", color: "#06b6d4",
-        desc: "Deduplicates VTEC warnings/watches across offices, constructs canonical IEM/NWS PRODUCT_ID (YYYYMMDDHHmm-CCCC-TTAAii-AFOSPIL) and seriesKey for non-VTEC bulletins (stripping CCA/CCB typo suffixes), extracts hail/wind telemetry, and classifies Tornado Warning (Verified vs Radar)." },
+      { id: "p_vtec", col: 1, row: 1, type: "parse", isUserControlled: false, label: "VTEC & PRODUCT_ID Dedup", sub: "Office-Scoped VTEC & Telemetry", color: "#06b6d4",
+        desc: "Scopes all VTEC keys by issuing forecast office (nws:<office>:<phenomena>:<significance>:<etn>) so concurrent watches/warnings across different WFOs never collide, rejects /T. test and non-/O. operational VTEC alerts, constructs canonical IEM/NWS PRODUCT_ID (YYYYMMDDHHmm-CCCC-TTAAii-AFOSPIL) and seriesKey for non-VTEC bulletins (stripping CCA/CCB typo suffixes), extracts hail/wind telemetry, and classifies Tornado Warning (Verified vs Radar)." },
       { id: "p_sps", col: 1, row: 2, type: "parse", isUserControlled: false, label: "SPS 10-Class Engine", sub: "IEM IBW Sub-types + Series Dedup", color: "#06b6d4",
         desc: "Classifies Special Weather Statements into 10 explicit sub-events (Rotation, Lightning, Snow Squalls, etc.) and deduplicates multi-segment/typo-corrected statements via PRODUCT_ID & seriesKey." },
       { id: "p_radial", col: 1, row: 5, type: "parse", isUserControlled: false, label: "Dynamic Radial Physics", sub: "Magnitude & Stage Radius", color: "#06b6d4",
@@ -1653,30 +1653,30 @@
         rules: "isGroupEffectivelySilenced(groupId, allGroups, user.prefs.silencedGroupIds)",
         desc: "Filters visible facilities by role ownership and independent per-user silencedGroupIds tree cascade." },
 
-      // 4. LIFECYCLE ENGINE (X = 980) — LIFECYCLE QUEUES & RULES
-      { id: "l_new", col: 3, row: 0, type: "lifecycle", isUserControlled: false, label: "Brand New Hazard", sub: "USER_DISPATCH_STATE:<uid> + DISPATCH_QUEUE", color: "#8b5cf6",
-        desc: "Initial detection of an active threat impacting user's un-silenced facilities, tracked per user in isolated USER_DISPATCH_STATE:<uid> records (split from ETag-cached client HAZARD_TELEMETRY). When optional Cloudflare Queue binding DISPATCH_QUEUE (region-alerts-dispatch / region-alerts-dispatch-dlq) is configured, scheduled() writes a 1-hour (3600s) DISPATCH_SNAPSHOT:<snapshotId> and calls enqueueUserDispatchJobs() for isolated queue() consumer processing; when unbound, it falls back automatically to inline dispatch bounded by DISPATCH_USER_CONCURRENCY." },
+      // 4. LIFECYCLE ENGINE (X = 980) — LIFECYCLE QUEUES & RULES (server/src/engine/lifecycle.js)
+      { id: "l_new", col: 3, row: 0, type: "lifecycle", isUserControlled: false, label: "Brand New Hazard", sub: "lifecycle.js + USER_DISPATCH_STATE", color: "#8b5cf6",
+        desc: "Evaluated by evaluateAlertLifecycle and merged via mergeAlertRecords in server/src/engine/lifecycle.js (delegated from server/src/index.js). Initial detection of an active threat impacting user's un-silenced facilities (with NHC disturbance quiet-hours suppression via respectQuietHours and 48h/7d probability delta increased/decreased transitions), tracked per user in isolated USER_DISPATCH_STATE:<uid> records (split from ETag-cached client HAZARD_TELEMETRY). When optional Cloudflare Queue binding DISPATCH_QUEUE (region-alerts-dispatch / region-alerts-dispatch-dlq) is configured, scheduled() writes a 1-hour (3600s) DISPATCH_SNAPSHOT:<snapshotId> and calls enqueueUserDispatchJobs() for isolated queue() consumer processing; when unbound, it falls back automatically to inline dispatch bounded by DISPATCH_USER_CONCURRENCY." },
 
       { id: "l_escalate", col: 3, row: 1, type: "lifecycle", isUserControlled: false, label: "Tornado Escalation", sub: "Radar -> Verified", color: "#8b5cf6",
-        desc: "Escalation trigger when Doppler rotation confirms a spotted tornado on the ground." },
+        desc: "Evaluated in server/src/engine/lifecycle.js (evaluateAlertLifecycle): escalation trigger when Doppler rotation (Radar) confirms a spotted tornado on the ground (Verified)." },
 
       { id: "l_extend", col: 3, row: 2, type: "lifecycle", isUserControlled: true, label: "Time Extension Trigger", sub: "notificationRules.extended", color: "#8b5cf6",
         userHelp: "User Settings: Toggles whether 15+ minute official weather extensions dispatch an alert (config.notificationRules[alert].extended). Warnings default true, statements default false.",
-        rules: "config.notificationRules[alert].extended",
-        desc: "Official bulletin duration extended by 15+ minutes beyond previous expiration." },
+        rules: "config.notificationRules[alert].extended (evaluateAlertLifecycle in server/src/engine/lifecycle.js)",
+        desc: "Official bulletin duration extended by 15+ minutes beyond previous expiration. Evaluated sequentially with geographic expansion in the same poll so remaining previously notified facilities receive extended notices while newly added facilities receive expansion notices (consolidated via mergeAlertRecords)." },
 
       { id: "l_expand", col: 3, row: 3, type: "lifecycle", isUserControlled: false, label: "Geographic Expansion", sub: "New facilities added", color: "#8b5cf6",
-        desc: "Polygon expands geographically, adding new facilities to the impacted roster." },
+        desc: "Evaluated sequentially after time extension in server/src/engine/lifecycle.js (evaluateAlertLifecycle): when a non-basin-wide polygon expands geographically, newly added facilities receive expansion dispatches in the same poll (merged via mergeAlertRecords)." },
 
-      { id: "l_quiet", col: 3, row: 5, type: "lifecycle", isUserControlled: true, label: "Quiet Hours & Bypass Gate", sub: "quietHours.bypassLevels", color: "#8b5cf6",
-        userHelp: "User Settings: Quiet Hours window (config.quietHours: startTime '20:00', endTime '08:00') and per-level bypass checkboxes (default: critical only). Periodic reminders are removed.",
-        rules: "quietHours (enabled, startTime, endTime, bypassLevels)",
-        desc: "Gates non-bypassed alert levels during Quiet Hours (steps down to Subtle silent shade when configured)." },
+      { id: "l_quiet", col: 3, row: 5, type: "lifecycle", isUserControlled: true, label: "Quiet Hours & Bypass Gate", sub: "quietHours + Disturbance Delta", color: "#8b5cf6",
+        userHelp: "User Settings: Quiet Hours window (config.quietHours: startTime '20:00', endTime '08:00') and per-level bypass checkboxes (default: critical only), plus nhc.disturbances.respectQuietHours and deltaThreshold. Periodic reminders are removed.",
+        rules: "quietHours (enabled, startTime, endTime, bypassLevels), nhc.disturbances (respectQuietHours, deltaThreshold)",
+        desc: "Gates non-bypassed alert levels during Quiet Hours (steps down to Subtle silent shade when configured) and suppresses NHC disturbance initial new and increased/decreased probability delta dispatches during quiet hours in server/src/engine/lifecycle.js." },
 
-      { id: "l_ended", col: 3, row: 7, type: "lifecycle", isUserControlled: true, label: "All-Clear Resolution Trigger", sub: "allClear.mode / defaultLevel", color: "#8b5cf6",
+      { id: "l_ended", col: 3, row: 7, type: "lifecycle", isUserControlled: true, label: "All-Clear Resolution Trigger", sub: "Partial Contraction & All-Clear", color: "#8b5cf6",
         userHelp: "User Settings: Global master toggle (config.notifyOnAlertEnded), uniform or per-level All-Clear routing (config.allClear: default 'subtle'), and per-alert rules (notificationRules[alert].ended).",
         rules: "config.notifyOnAlertEnded, config.allClear, notificationRules[alert].ended",
-        desc: "Hazard subsided or cancelled. Suppresses false All-Clears via VTEC eventKey, canonical productId, non-VTEC seriesKey, and concurrent active hazard guards." },
+        desc: "Hazard subsided, cancelled, or partially contracted. In server/src/engine/lifecycle.js, evaluateAlertLifecycle emits partial contraction cancellations (:partial:<now>) for dropped facilities while pruning notifiedFacilityIds, and suppresses false All-Clears via VTEC eventKey, canonical productId, non-VTEC seriesKey, and concurrent active hazard guards." },
 
       // 5. NOTIFICATION TYPES (X = 1280)
       { id: "n_alert", col: 4, row: 0, type: "notify", isUserControlled: true, label: "🚨 HAZARD ALERT", sub: "Consolidated + 4 Levels", color: "#ef4444",
