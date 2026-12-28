@@ -88,9 +88,17 @@ async function runAuthAction(buttonId, busyLabel, actionFn) {
   }
 }
 
-async function defaultLoadFirebaseSdk() {
-  const appMod = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
-  const authMod = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+export async function defaultLoadFirebaseSdk(importer = null) {
+  const [appMod, authMod] =
+    typeof importer === "function"
+      ? await Promise.all([
+          importer("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"),
+          importer("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js")
+        ])
+      : await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js")
+        ]);
   return { appMod, authMod };
 }
 

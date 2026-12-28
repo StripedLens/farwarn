@@ -1447,7 +1447,9 @@ export default {
               }
             });
           }
-          return staticAssetResponse(req, chunk.body, "application/javascript; charset=utf-8", chunk.etag);
+          return staticAssetResponse(req, chunk.body, "application/javascript; charset=utf-8", chunk.etag, {
+            "Cache-Control": "public, max-age=31536000, immutable"
+          });
         }
 
         if (req.method === "GET" && path.startsWith("/fonts/")) {
