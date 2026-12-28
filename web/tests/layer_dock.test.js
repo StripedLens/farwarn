@@ -253,23 +253,25 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   for (const provider of ["nws", "nifc", "wpc"]) {
     assert.ok(
       html.includes(
-        `<div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}">`
+        `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="openAlertFiltersForProvider" data-action-arg="${provider}">`
       ),
-      `Expected drawer row for provider '${provider}' to call openAlertFiltersForProvider`
+      `Expected drawer row trigger for provider '${provider}' to call openAlertFiltersForProvider`
     );
   }
 
   // Ocean Buoys drawer row should be a plain toggle row without has-flyout, chevron, or toggleDockFlyout
   assert.ok(
-    html.includes('<div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="buoys">'),
-    "Expected Ocean Buoys drawer row to wire directly to toggleMapLayer('buoys')"
+    html.includes(
+      '<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleMapLayer" data-action-arg="buoys">'
+    ),
+    "Expected Ocean Buoys drawer row trigger to wire directly to toggleMapLayer('buoys')"
   );
   assert.ok(
     !html.includes('data-click-action="toggleDockFlyout" data-action-arg="buoys"'),
     "Ocean Buoys drawer row should not wire to toggleDockFlyout('buoys')"
   );
   const buoysRowMatch = html.match(
-    /<div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="buoys">[\s\S]*?<\/div>\s*<\/div>/
+    /<div class="dock-layer-row">\s*<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleMapLayer" data-action-arg="buoys">[\s\S]*?<\/label>\s*<\/div>/
   );
   assert.ok(buoysRowMatch, "Expected Ocean Buoys drawer row markup to be present");
   assert.ok(!buoysRowMatch[0].includes("has-flyout"), "Ocean Buoys drawer row should not have has-flyout class");
@@ -280,9 +282,9 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   assert.ok(html.includes('id="flyout-tides"'), "Expected map-only #flyout-tides to be rendered in drawer mode");
   assert.ok(
     html.includes(
-      `<div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides">`
+      `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="tides">`
     ),
-    "Expected tides drawer row to open the map-only coastal tides flyout"
+    "Expected tides drawer row trigger to open the map-only coastal tides flyout"
   );
   assert.ok(
     !html.includes('data-click-action="openAlertFiltersForProvider" data-action-arg="tides"'),
@@ -290,9 +292,9 @@ test("drawer mode wires valid hazard rows to openAlertFiltersForProvider and riv
   );
   assert.ok(
     html.includes(
-      `<div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="rivers">`
+      `<button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="rivers">`
     ),
-    "Expected rivers drawer row to open the map-only river gauges flyout"
+    "Expected rivers drawer row trigger to open the map-only river gauges flyout"
   );
   assert.ok(
     !html.includes('data-click-action="openAlertFiltersForProvider" data-action-arg="rivers"'),

@@ -240,9 +240,9 @@ export function buildClusterPopupHtml(cluster, sortedClusterItems) {
               .slice(0, 3)
               .map(
                 (a) => `
-          <div style="font-size: var(--font-size-xs); color: var(--urgency-extreme-soft-fg); margin-top: 2px; cursor: pointer;" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}">
+          <button type="button" class="btn-reset facility-cluster-threat-btn" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}">
             ⚠️ ${escapeHtml(a.event || "Active Alert")} <span style="color: var(--text-dim);">(${escapeHtml(a.severity || "Alert")})</span>
-          </div>
+          </button>
         `
               )
               .join("") +
@@ -987,17 +987,17 @@ export function renderMapTopSearchResults(items, query, isLoadingAddresses = fal
       if (item.type === "facility") {
         // Facilities show name and address
         return `
-        <div class="map-top-search-item${activeClass}" data-idx="${idx}" data-type="facility" data-click-action="selectMapTopSearchResult" data-action-arg="${idx}">
-          <div class="map-top-search-item-facility-name">${escapeHtml(item.name)}</div>
-          <div class="map-top-search-item-facility-addr">${escapeHtml(item.addressDisplay || "No street address")}</div>
-        </div>
+        <button type="button" class="btn-reset map-top-search-item${activeClass}" data-idx="${idx}" data-type="facility" data-click-action="selectMapTopSearchResult" data-action-arg="${idx}">
+          <span class="map-top-search-item-facility-name">${escapeHtml(item.name)}</span>
+          <span class="map-top-search-item-facility-addr">${escapeHtml(item.addressDisplay || "No street address")}</span>
+        </button>
       `;
       }
       // Addresses ONLY show address
       return `
-      <div class="map-top-search-item${activeClass}" data-idx="${idx}" data-type="address" data-click-action="selectMapTopSearchResult" data-action-arg="${idx}">
-        <div class="map-top-search-item-address-only">${escapeHtml(item.addressDisplay)}</div>
-      </div>
+      <button type="button" class="btn-reset map-top-search-item${activeClass}" data-idx="${idx}" data-type="address" data-click-action="selectMapTopSearchResult" data-action-arg="${idx}">
+        <span class="map-top-search-item-address-only">${escapeHtml(item.addressDisplay)}</span>
+      </button>
     `;
     })
     .join("");

@@ -360,6 +360,11 @@ export function initNav() {
     item.addEventListener("click", () => handleTabSelection(item));
   });
 
+  const mobileNavBackdrop = document.getElementById("mobile-nav-backdrop");
+  if (mobileNavBackdrop) {
+    mobileNavBackdrop.addEventListener("click", () => closeMobileNavDrawer());
+  }
+
   const primaryNav = document.getElementById("primary-nav");
   if (primaryNav) {
     primaryNav.addEventListener("scroll", updateNavScrollCues, { passive: true });

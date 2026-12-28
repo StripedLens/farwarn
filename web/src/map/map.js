@@ -1024,11 +1024,13 @@ export function selectBasemap(name, options = {}) {
   }
 
   document.querySelectorAll(".basemap-radio-option").forEach((el) => {
-    if (el.getAttribute("data-basemap") === name) {
+    const isSelected = el.getAttribute("data-basemap") === name;
+    if (isSelected) {
       el.classList.add("selected");
     } else {
       el.classList.remove("selected");
     }
+    el.setAttribute("aria-checked", isSelected ? "true" : "false");
   });
 
   const basemapPopover = document.getElementById("basemap-control-popover");
@@ -1220,6 +1222,7 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
   const isZoomSufficient = zoom >= 8;
 
   const row = document.getElementById("dock-row-viewportAlerts");
+  const rowBtn = row?.querySelector?.("button.dock-layer-trigger") || null;
   const toggle = document.getElementById("drawer-toggle-viewportAlerts");
   const badge = document.getElementById("viewport-alerts-zoom-hint");
   const railBtn = document.getElementById("rail-btn-viewportAlerts");
@@ -1227,6 +1230,7 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
 
   if (isZoomSufficient) {
     if (row) row.classList.remove("dock-row-disabled");
+    if (rowBtn) rowBtn.disabled = false;
     if (toggle) {
       toggle.disabled = false;
       toggle.checked = Boolean(state.viewportAlertsUserEnabled);
@@ -1266,6 +1270,7 @@ export function updateViewportAlertsZoomState(shouldRender = true) {
   } else {
     // Zoom < 8: Disable toggle, grey it out, uncheck, and remove layer while preserving state.viewportAlertsUserEnabled
     if (row) row.classList.add("dock-row-disabled");
+    if (rowBtn) rowBtn.disabled = true;
     if (toggle) {
       toggle.disabled = true;
       toggle.checked = false;
@@ -1716,145 +1721,151 @@ export function renderLayerDock() {
           <!-- 1. ASSETS & VIEWPORT OVERLAYS (TOP OPTION) -->
           <div class="dock-section">
             <div class="dock-section-title assets">${renderIcon("mapPin", { size: 13 })}<span>ASSETS &amp; VIEWPORT OVERLAYS</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="facilities">
-              <div class="dock-layer-info">
-                ${renderIcon("mapPin", { size: 15 })}
-                <span>Registered Facilities</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-facilities" ${isLayerActive("facilities") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="facilities">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="facilities">
+                <span class="dock-layer-info">
+                  ${renderIcon("mapPin", { size: 15 })}
+                  <span>Registered Facilities</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-facilities" ${isLayerActive("facilities") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="facilities">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "dock-row-disabled" : ""}" id="dock-row-viewportAlerts" data-click-action="toggleMapLayer" data-action-arg="viewportAlerts">
-              <div class="dock-layer-info">
-                ${renderIcon("globe", { size: 15 })}
-                <span>All Alerts in Viewport</span>
-                <span id="viewport-alerts-zoom-hint" class="zoom-requirement-badge" style="${state.mapInstance && state.mapInstance.getZoom() >= 8 ? "display: none;" : ""}">Zoom 8+</span>
-              </div>
-              <label class="switch-toggle" data-stop-propagation="true">
+            <div class="dock-layer-row ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "dock-row-disabled" : ""}" id="dock-row-viewportAlerts">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleMapLayer" data-action-arg="viewportAlerts" ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "disabled" : ""}>
+                <span class="dock-layer-info">
+                  ${renderIcon("globe", { size: 15 })}
+                  <span>All Alerts in Viewport</span>
+                  <span id="viewport-alerts-zoom-hint" class="zoom-requirement-badge" style="${state.mapInstance && state.mapInstance.getZoom() >= 8 ? "display: none;" : ""}">Zoom 8+</span>
+                </span>
+              </button>
+              <label class="switch-toggle">
                 <input type="checkbox" id="drawer-toggle-viewportAlerts" ${isLayerActive("viewportAlerts") ? "checked" : ""} ${state.mapInstance && state.mapInstance.getZoom() < 8 ? "disabled" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="viewportAlerts">
                 <span class="switch-slider"></span>
               </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="alert-filters">
-              <div class="dock-layer-info">
+            <button type="button" class="btn-reset dock-layer-row has-flyout dock-layer-row-btn" data-click-action="toggleDockFlyout" data-action-arg="alert-filters">
+              <span class="dock-layer-info">
                 ${renderIcon("zap", { size: 15 })}
                 <span>Filter Hazard Types</span>
-              </div>
-              <span class="panel-badge" id="map-alert-filter-count-badge" style="font-size: var(--font-size-xs); margin-right: 4px;">All Active</span>
-              <span class="dock-layer-chevron">›</span>
-            </div>
+              </span>
+              <span class="dock-layer-row-end">
+                <span class="panel-badge" id="map-alert-filter-count-badge" style="font-size: var(--font-size-xs); margin-right: 4px;">All Active</span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </span>
+            </button>
           </div>
 
           <!-- 2. INLAND HAZARDS -->
           <div class="dock-section">
             <div class="dock-section-title inland">${renderIcon("mountain", { size: 13 })}<span>INLAND HAZARDS</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nws">
-              <div class="dock-layer-info">
-                ${renderIcon("tornado", { size: 15 })}
-                <span>Severe Warnings (TOR/SVR)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-severe" ${isLayerActive("severe") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="severe">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="openAlertFiltersForProvider" data-action-arg="nws">
+                <span class="dock-layer-info">
+                  ${renderIcon("tornado", { size: 15 })}
+                  <span>Severe Warnings (TOR/SVR)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-severe" ${isLayerActive("severe") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="severe">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="pastTornadoes">
-              <div class="dock-layer-info">
-                ${renderIcon("tornado", { size: 15 })}
-                <span>Tornados (Past)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-pastTornadoes" ${isLayerActive("pastTornadoes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="pastTornadoes">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="pastTornadoes">
+                <span class="dock-layer-info">
+                  ${renderIcon("tornado", { size: 15 })}
+                  <span>Tornados (Past)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-pastTornadoes" ${isLayerActive("pastTornadoes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="pastTornadoes">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="earthquakes">
-              <div class="dock-layer-info">
-                ${renderIcon("activity", { size: 15 })}
-                <span>Earthquakes (USGS GMPE)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-earthquakes" ${isLayerActive("earthquakes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="earthquakes">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="earthquakes">
+                <span class="dock-layer-info">
+                  ${renderIcon("activity", { size: 15 })}
+                  <span>Earthquakes (USGS GMPE)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-earthquakes" ${isLayerActive("earthquakes") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="earthquakes">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="nifc">
-              <div class="dock-layer-info">
-                ${renderIcon("flame", { size: 15 })}
-                <span>Wildfires &amp; Red Flag (NIFC)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-wildfires" ${isLayerActive("wildfires") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="wildfires">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="openAlertFiltersForProvider" data-action-arg="nifc">
+                <span class="dock-layer-info">
+                  ${renderIcon("flame", { size: 15 })}
+                  <span>Wildfires &amp; Red Flag (NIFC)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-wildfires" ${isLayerActive("wildfires") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="wildfires">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="thermalHotspots">
-              <div class="dock-layer-info">
-                ${renderIcon("satellite", { size: 15 })}
-                <span>Thermal Hotspots (VIIRS)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-thermalHotspots" ${isLayerActive("thermalHotspots") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="thermalHotspots">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="thermalHotspots">
+                <span class="dock-layer-info">
+                  ${renderIcon("satellite", { size: 15 })}
+                  <span>Thermal Hotspots (VIIRS)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-thermalHotspots" ${isLayerActive("thermalHotspots") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="thermalHotspots">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="rivers">
-              <div class="dock-layer-info">
-                ${renderIcon("waves", { size: 15 })}
-                <span>River Height Gauges (USGS)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-rivers" ${isLayerActive("rivers") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="rivers">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="rivers">
+                <span class="dock-layer-info">
+                  ${renderIcon("waves", { size: 15 })}
+                  <span>River Height Gauges (USGS)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-rivers" ${isLayerActive("rivers") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="rivers">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="openAlertFiltersForProvider" data-action-arg="wpc">
-              <div class="dock-layer-info">
-                ${renderIcon("cloudRain", { size: 15 })}
-                <span>Excessive Rainfall (WPC)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-wpc" ${isLayerActive("wpc") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="wpc">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="openAlertFiltersForProvider" data-action-arg="wpc">
+                <span class="dock-layer-info">
+                  ${renderIcon("cloudRain", { size: 15 })}
+                  <span>Excessive Rainfall (WPC)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-wpc" ${isLayerActive("wpc") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="wpc">
+                <span class="switch-slider"></span>
+              </label>
             </div>
           </div>
 
           <!-- 3. AVIATION & AIRSPACE -->
           <div class="dock-section">
             <div class="dock-section-title aviation">${renderIcon("plane", { size: 13 })}<span>AVIATION &amp; AIRSPACE</span></div>
-            <div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="flights">
-              <div class="dock-layer-info">
-                ${renderIcon("plane", { size: 15 })}
-                <span>Live Flights (ADS-B)</span>
-              </div>
-              <label class="switch-toggle" data-stop-propagation="true">
+            <div class="dock-layer-row">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleMapLayer" data-action-arg="flights">
+                <span class="dock-layer-info">
+                  ${renderIcon("plane", { size: 15 })}
+                  <span>Live Flights (ADS-B)</span>
+                </span>
+              </button>
+              <label class="switch-toggle">
                 <input type="checkbox" id="drawer-toggle-flights" ${isLayerActive("flights") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="flights">
                 <span class="switch-slider"></span>
               </label>
@@ -1864,66 +1875,70 @@ export function renderLayerDock() {
           <!-- 4. ANIMATED DOPPLER RADAR -->
           <div class="dock-section">
             <div class="dock-section-title radar">${renderIcon("radar", { size: 13 })}<span>DOPPLER RADAR</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="radar">
-              <div class="dock-layer-info">
-                ${renderIcon("radar", { size: 15 })}
-                <span>Animated Doppler Radar</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-radar" ${isLayerActive("radar") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="radar">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="radar">
+                <span class="dock-layer-info">
+                  ${renderIcon("radar", { size: 15 })}
+                  <span>Animated Doppler Radar</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-radar" ${isLayerActive("radar") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="radar">
+                <span class="switch-slider"></span>
+              </label>
             </div>
           </div>
 
           <!-- 5. MARINE & TROPICAL THREATS (LAST SECTION) -->
           <div class="dock-section">
             <div class="dock-section-title tropical">${renderIcon("waves", { size: 13 })}<span>MARINE &amp; TROPICAL THREATS</span></div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tropical">
-              <div class="dock-layer-info">
-                ${renderIcon("cyclone", { size: 15 })}
-                <span>Tropical Storms &amp; Tracks (NHC)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-tropical" ${isLayerActive("tropical") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tropical">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="tropical">
+                <span class="dock-layer-info">
+                  ${renderIcon("cyclone", { size: 15 })}
+                  <span>Tropical Storms &amp; Tracks (NHC)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-tropical" ${isLayerActive("tropical") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tropical">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="disturbances">
-              <div class="dock-layer-info">
-                ${renderIcon("alertTriangle", { size: 15 })}
-                <span>7-Day Disturbances (TWO)</span>
-              </div>
-              <label class="switch-toggle" data-stop-propagation="true">
+            <div class="dock-layer-row">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleMapLayer" data-action-arg="disturbances">
+                <span class="dock-layer-info">
+                  ${renderIcon("alertTriangle", { size: 15 })}
+                  <span>7-Day Disturbances (TWO)</span>
+                </span>
+              </button>
+              <label class="switch-toggle">
                 <input type="checkbox" id="drawer-toggle-disturbances" ${isLayerActive("disturbances") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="disturbances">
                 <span class="switch-slider"></span>
               </label>
             </div>
-            <div class="dock-layer-row has-flyout" data-click-action="toggleDockFlyout" data-action-arg="tides">
-              <div class="dock-layer-info">
-                ${renderIcon("waves", { size: 15 })}
-                <span>Coastal Tides (CO-OPS · Map Only)</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="switch-toggle" data-stop-propagation="true">
-                  <input type="checkbox" id="drawer-toggle-tides" ${isLayerActive("tides") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tides">
-                  <span class="switch-slider"></span>
-                </label>
-                <span class="dock-layer-chevron">›</span>
-              </div>
+            <div class="dock-layer-row has-flyout">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="tides">
+                <span class="dock-layer-info">
+                  ${renderIcon("waves", { size: 15 })}
+                  <span>Coastal Tides (CO-OPS · Map Only)</span>
+                </span>
+                <span class="dock-layer-chevron" aria-hidden="true">›</span>
+              </button>
+              <label class="switch-toggle">
+                <input type="checkbox" id="drawer-toggle-tides" ${isLayerActive("tides") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="tides">
+                <span class="switch-slider"></span>
+              </label>
             </div>
-            <div class="dock-layer-row" data-click-action="toggleMapLayer" data-action-arg="buoys">
-              <div class="dock-layer-info">
-                ${renderIcon("anchor", { size: 15 })}
-                <span>Ocean Buoys (NDBC)</span>
-              </div>
-              <label class="switch-toggle" data-stop-propagation="true">
+            <div class="dock-layer-row">
+              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleMapLayer" data-action-arg="buoys">
+                <span class="dock-layer-info">
+                  ${renderIcon("anchor", { size: 15 })}
+                  <span>Ocean Buoys (NDBC)</span>
+                </span>
+              </button>
+              <label class="switch-toggle">
                 <input type="checkbox" id="drawer-toggle-buoys" ${isLayerActive("buoys") ? "checked" : ""} data-change-action="toggleMapLayerChecked" data-action-arg="buoys">
                 <span class="switch-slider"></span>
               </label>
@@ -1944,9 +1959,9 @@ export function renderLayerDock() {
       } else {
         container.innerHTML = `
         <div id="mobile-layer-sheet" class="mobile-layer-sheet" role="region" aria-label="Map Layers">
-          <div class="mobile-layer-sheet-handle-bar" data-click-action="toggleMobileLayerSheet" data-action-arg="false" data-stop-propagation="true">
-            <span class="mobile-layer-sheet-grabber"></span>
-          </div>
+          <button type="button" class="btn-reset mobile-layer-sheet-handle-bar" data-click-action="toggleMobileLayerSheet" data-action-arg="false" data-stop-propagation="true" aria-label="Collapse map layers">
+            <span class="mobile-layer-sheet-grabber" aria-hidden="true"></span>
+          </button>
           <div class="mobile-layer-sheet-header">
             <div class="layer-dock-title">
               <span class="layer-dock-title-label">${renderIcon("layers", { size: 15 })}<span>Map Layers</span></span>
@@ -2723,14 +2738,14 @@ export function initMap() {
       const preferredBasemap = getResolvedBasemapName();
       pop.innerHTML = `
         <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">🗺️ Basemap</div>
-        <div style="display: flex; flex-direction: column; gap: 4px;">
+        <div role="radiogroup" aria-label="Basemap style" style="display: flex; flex-direction: column; gap: 4px;">
           ${Object.keys(state.baseMaps || {})
             .map(
               (bName) => `
-            <div class="basemap-radio-option ${bName === preferredBasemap ? "selected" : ""}" data-basemap="${escapeHtml(bName)}" data-click-action="selectBasemap" data-action-arg="${escapeHtml(bName)}">
-              <div class="basemap-radio-circle"></div>
+            <button type="button" class="btn-reset basemap-radio-option ${bName === preferredBasemap ? "selected" : ""}" role="radio" aria-checked="${bName === preferredBasemap ? "true" : "false"}" data-basemap="${escapeHtml(bName)}" data-click-action="selectBasemap" data-action-arg="${escapeHtml(bName)}">
+              <span class="basemap-radio-circle" aria-hidden="true"></span>
               <span>${escapeHtml(bName)}</span>
-            </div>
+            </button>
           `
             )
             .join("")}

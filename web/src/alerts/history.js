@@ -317,15 +317,16 @@ export function renderNotificationHistory() {
 
         const drawerId = `history-drawer-${safeId}`;
         const mainRow = `
-        <tr class="history-data-row${isExpanded ? " expanded" : ""}" data-history-id="${safeId}" onclick="toggleHistoryRow('${safeId}')">
+        <tr class="history-data-row${isExpanded ? " expanded" : ""}" data-history-id="${safeId}">
           <td class="history-col-time">
             <button
               type="button"
               class="history-row-toggle"
               data-history-toggle="${safeId}"
+              data-click-action="toggleHistoryRow"
+              data-action-arg="${safeId}"
               aria-expanded="${isExpanded ? "true" : "false"}"
               aria-controls="${drawerId}"
-              onclick="event.stopPropagation(); toggleHistoryRow('${safeId}', this)"
             >
               <span class="history-chevron" aria-hidden="true">${isExpanded ? "▾" : "▸"}</span>
               <span class="history-mono">${escapeHtml(timeStr)}</span>

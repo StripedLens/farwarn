@@ -841,9 +841,14 @@
       transition: transform 0.15s ease;
     }
 
-    .node-group:hover rect.node-rect {
+    .node-group:hover rect.node-rect,
+    .node-group:focus-visible rect.node-rect {
       stroke-width: 2.2px;
       filter: drop-shadow(0 0 10px var(--tint-blue-border));
+    }
+
+    .node-group:focus-visible {
+      outline: none;
     }
 
     .node-rect {
@@ -1836,7 +1841,16 @@
         g.setAttribute("class", `node-group${n.isUserControlled ? " is-user-controlled" : ""}`);
         g.setAttribute("id", `node-${n.id}`);
         g.setAttribute("transform", `translate(${x}, ${y})`);
+        g.setAttribute("tabindex", "0");
+        g.setAttribute("role", "button");
+        g.setAttribute("aria-label", `${n.label} — ${n.sub}`);
         g.addEventListener("click", () => selectNode(n.id));
+        g.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectNode(n.id);
+          }
+        });
 
         const tooltip = document.createElementNS("http://www.w3.org/2000/svg", "title");
         tooltip.textContent = `${n.label} — ${n.sub}`;

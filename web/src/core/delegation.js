@@ -103,6 +103,7 @@ const CLICK_ACTIONS = {
   closeZoneDetailModal: () => window.closeZoneDetailModal?.(),
   closeExportSettingsModal: () => window.closeExportSettingsModal?.(),
   exportAllSystemData: () => window.exportAllSystemData?.(),
+  toggleHistoryRow: (el) => window.toggleHistoryRow?.(el.dataset.actionArg, el),
 
   // Admin: Facilities
   openZoneCodeDetail: (el, event) =>
