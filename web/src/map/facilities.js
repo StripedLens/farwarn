@@ -1097,7 +1097,7 @@ export function handleMapTopSearchKeydown(event) {
     updateMapTopSearchActiveHighlight();
   } else if (event.key === "Enter") {
     event.preventDefault();
-    const targetIdx = mapTopSearchSelectedIndex >= 0 ? mapTopSearchSelectedIndex : 0;
+    const targetIdx = Math.max(mapTopSearchSelectedIndex, 0);
     selectMapTopSearchResult(targetIdx);
   } else if (event.key === "Escape") {
     event.preventDefault();

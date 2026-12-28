@@ -15,7 +15,7 @@ export function calculateEarthquakeFeltRadius(magnitude, depthKm = GMPE_CONSTANT
 
   // Logarithmic empirical attenuation formula: R = 10^(0.43*M - 0.003*depth - 0.75)
   const exponent = GMPE_CONSTANTS.magnitudeCoeff * m - GMPE_CONSTANTS.depthCoeff * d - GMPE_CONSTANTS.intercept;
-  const rawRadiusMiles = Math.pow(10, exponent);
+  const rawRadiusMiles = 10 ** exponent;
 
   // Safety floor: Minimum 15 miles for M3.0+, capped at reasonable maximum
   const minFloor = m >= 3.0 ? GMPE_CONSTANTS.minFloorM3PlusMiles : GMPE_CONSTANTS.minFloorSubM3Miles;
@@ -152,7 +152,7 @@ export function parseHailAndWindTelemetry(props = {}) {
 
   if (hailSizeInches === null && fullText) {
     const hailMatch = fullText.match(
-      /(?:HAIL(?:\s+THREAT)?|MAX\s+HAIL\s+SIZE)(?:\.\.\.|\:|\s+UP\s+TO)?\s*([0-9\.]+)\s*(?:IN(?:CH(?:ES)?)?|\")/i
+      /(?:HAIL(?:\s+THREAT)?|MAX\s+HAIL\s+SIZE)(?:\.\.\.|:|\s+UP\s+TO)?\s*([0-9.]+)\s*(?:IN(?:CH(?:ES)?)?|")/i
     );
     if (hailMatch) {
       const val = parseFloat(hailMatch[1]);
@@ -179,7 +179,7 @@ export function parseHailAndWindTelemetry(props = {}) {
   if (maxWindGust === null && fullText) {
     const windMatch =
       fullText.match(
-        /(?:WIND(?:\s+GUST)?|MAX\s+WIND\s+GUST)(?:\.\.\.|\:|\s+UP\s+TO)?\s*([0-9]+)\s*(?:MPH|KTS|KNOTS)/i
+        /(?:WIND(?:\s+GUST)?|MAX\s+WIND\s+GUST)(?:\.\.\.|:|\s+UP\s+TO)?\s*([0-9]+)\s*(?:MPH|KTS|KNOTS)/i
       ) ||
       fullText.match(
         /(?:gusts?\s+(?:as\s+high\s+as|up\s+to|reaching|to|around|near|of)?\s*(?:[0-9]+\s*(?:to|-)\s*)?([0-9]+)\s*(?:mph|kts|knots))/i

@@ -86,7 +86,6 @@ export async function fetchWpcOutlooks(config = {}, facilities = []) {
         lastErr = new Error(`WPC ERO fetch threw for ${url}: ${err.message}`);
         if (attempt === 0) {
           await new Promise((r) => setTimeout(r, 800));
-          continue;
         }
       }
     }

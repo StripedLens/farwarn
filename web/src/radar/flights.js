@@ -114,7 +114,7 @@ function getInterpolatedAircraftPose(kin, nowMs) {
   }
   const p = Math.max(0, Math.min(1, (nowMs - kin.updatedAtMs) / (kin.blendEndMs - kin.updatedAtMs)));
   // Smooth ease-in-out prevents sudden velocity reversals when ADS-B packets arrive with receiver lag
-  const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  const ease = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
   // Advance startPos along previous velocity too so position blends between two parallel moving tracks
   const startPos = computeDeadReckonedPosition(
     kin.startLat,

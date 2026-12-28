@@ -43,7 +43,7 @@ test("apiRequest: acceptedStatuses [304] with responseType raw returns Response 
 
       assert.equal(res.status, 304);
       assert.equal(res.headers.get("ETag"), '"etag-v2"');
-      assert.equal(capturedHeaders["Authorization"], "Bearer tok-304");
+      assert.equal(capturedHeaders.Authorization, "Bearer tok-304");
       assert.equal(capturedHeaders["If-None-Match"], '"etag-v1"');
       assert.equal(DIAGNOSTIC_LOGS.length, logsBefore, "Accepted 304 must not emit diagnostic error log");
     }
@@ -153,7 +153,7 @@ test("apiRequest: auth false and logErrors false omit Authorization and suppress
         () => apiRequest("/api/auth/config", { auth: false, logErrors: false }),
         (err) => err instanceof ApiError && err.status === 503
       );
-      assert.equal(capturedHeaders["Authorization"], undefined);
+      assert.equal(capturedHeaders.Authorization, undefined);
       assert.equal(DIAGNOSTIC_LOGS.length, logsBefore, "logErrors: false must suppress diagnostic logging");
     }
   );
@@ -179,7 +179,7 @@ test("apiRequest: preserves custom headers like X-Admin-Key alongside Bearer aut
       });
       assert.deepEqual(res, { ok: true });
       assert.equal(capturedInit.method, "POST");
-      assert.equal(capturedInit.headers["Authorization"], "Bearer tok-flights");
+      assert.equal(capturedInit.headers.Authorization, "Bearer tok-flights");
       assert.equal(capturedInit.headers["X-Admin-Key"], "secret-admin-key");
       assert.equal(capturedInit.headers["Content-Type"], "application/json");
       assert.equal(capturedInit.body, JSON.stringify({ ping: 1 }));

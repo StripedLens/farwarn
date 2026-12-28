@@ -2369,7 +2369,7 @@ test("Email Dispatch: Pluggable REST transports (Resend, SendGrid, Postmark)", a
       text: "Hello from Resend"
     });
     assert.equal(dispatched[0].url, "https://api.resend.com/emails");
-    assert.equal(dispatched[0].options.headers["Authorization"], "Bearer re_test_key_123");
+    assert.equal(dispatched[0].options.headers.Authorization, "Bearer re_test_key_123");
 
     // 2. SendGrid
     await sendSendGridEmail({
@@ -2380,7 +2380,7 @@ test("Email Dispatch: Pluggable REST transports (Resend, SendGrid, Postmark)", a
       text: "Hello from SendGrid"
     });
     assert.equal(dispatched[1].url, "https://api.sendgrid.com/v3/mail/send");
-    assert.equal(dispatched[1].options.headers["Authorization"], "Bearer SG.test_key_456");
+    assert.equal(dispatched[1].options.headers.Authorization, "Bearer SG.test_key_456");
 
     // 3. Postmark
     await sendPostmarkEmail({
@@ -2423,7 +2423,7 @@ test("Email Dispatch: Amazon SES v2 includes sessionToken in SigV4 canonical hea
 
     assert.ok(sentHeaders);
     assert.equal(sentHeaders["X-Amz-Security-Token"], "IQoJb3JpZ2luX2VjEEXAMPLE_SESSION_TOKEN");
-    assert.ok(sentHeaders["Authorization"].includes("SignedHeaders=content-type;host;x-amz-date;x-amz-security-token"));
+    assert.ok(sentHeaders.Authorization.includes("SignedHeaders=content-type;host;x-amz-date;x-amz-security-token"));
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -13499,7 +13499,7 @@ test("Shared API Client (web/src/core/api.js): attaches auth header, parses JSON
     };
     const okData = await apiRequest("/api/groups", { method: "POST", body: { name: "Ops" } });
     assert.equal(okData.ok, true);
-    assert.equal(capturedHeaders["Authorization"], "Bearer test-bearer-token-123");
+    assert.equal(capturedHeaders.Authorization, "Bearer test-bearer-token-123");
     assert.equal(capturedHeaders["Content-Type"], "application/json");
     assert.equal(capturedBody, JSON.stringify({ name: "Ops" }));
 
