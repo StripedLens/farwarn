@@ -167,18 +167,6 @@ class ApiService {
       String path, Map<String, dynamic> body)? putJsonOverride;
 
   @visibleForTesting
-  static Future<Map<String, dynamic>?> Function(
-      String path, Map<String, dynamic> body)? patchJsonOverride;
-
-  @visibleForTesting
-  static Future<Map<String, dynamic>?> Function(String path)?
-      deleteJsonOverride;
-
-  @visibleForTesting
-  static Future<Map<String, dynamic>> Function(
-      String path, Map<String, dynamic> body)? postJsonOverride;
-
-  @visibleForTesting
   static Future<bool> Function(String token)? unregisterDevicePushTokenOverride;
 
   /// True when a test has installed a custom GET JSON handler.
@@ -1240,63 +1228,12 @@ class ApiService {
     return null;
   }
 
-  /// Generic authenticated PATCH helper returning decoded JSON map on success or null on failure.
-  static Future<Map<String, dynamic>?> patchJson(
-    String path,
-    Map<String, dynamic> body, {
-    Duration timeout = const Duration(seconds: 12),
-  }) async {
-    if (patchJsonOverride != null) {
-      return await patchJsonOverride!(path, body);
-    }
-    try {
-      final baseUrl = await getBaseUrl();
-      final headers = await _headers();
-      final res = await http
-          .patch(Uri.parse('$baseUrl$path'),
-              headers: headers, body: jsonEncode(body))
-          .timeout(timeout);
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map) return Map<String, dynamic>.from(decoded);
-        return {'success': true};
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  /// Generic authenticated DELETE helper returning decoded JSON map on success or null on failure.
-  static Future<Map<String, dynamic>?> deleteJson(
-    String path, {
-    Duration timeout = const Duration(seconds: 12),
-  }) async {
-    if (deleteJsonOverride != null) {
-      return await deleteJsonOverride!(path);
-    }
-    try {
-      final baseUrl = await getBaseUrl();
-      final headers = await _headers();
-      final res = await http
-          .delete(Uri.parse('$baseUrl$path'), headers: headers)
-          .timeout(timeout);
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        final decoded = jsonDecode(res.body);
-        if (decoded is Map) return Map<String, dynamic>.from(decoded);
-        return {'success': true};
-      }
-    } catch (_) {}
-    return null;
-  }
-
   /// Generic authenticated POST helper returning decoded JSON map (including error details).
   static Future<Map<String, dynamic>> postJson(
     String path,
     Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 15),
   }) async {
-    if (postJsonOverride != null) {
-      return await postJsonOverride!(path, body);
-    }
     try {
       final res =
           await _sendRequest('POST', path, body: body, timeout: timeout);
