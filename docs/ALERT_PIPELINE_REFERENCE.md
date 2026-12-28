@@ -583,7 +583,7 @@ flowchart TD
 
 ### 3.9. FEMA IPAWS Emergency Alerts (`ipaws`)
 * **URLs:**
-  * **Optional Custom CAP-XML Feed:** Fetched only when `env.IPAWS_OPEN_URL` or `config.ipaws.feedUrl` is configured (SSRF-validated via `validateOutboundUrl` with `redirect: "error"` and `fetchWithTimeout`). No hardcoded external IPAWS endpoint is queried by default.
+  * **Optional Custom CAP-XML Feed:** Fetched only when `env.IPAWS_OPEN_URL` or `config.ipaws.feedUrl` is configured (SSRF-validated via `validateOutboundUrlPinned` with `redirect: "error"` and `fetchWithTimeout`). No hardcoded external IPAWS endpoint is queried by default.
   * **OpenFEMA Disaster Declarations API:** `https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries` (last 7 days, only the states with monitored facilities, 1,000 county rows per page, up to 3 pages, enabled unless `config.ipaws.includeOpenFema === false`).
 * **Data Extracted:**
   * Custom CAP-XML: `identifier`, `event`, `headline`, `description`, `severity`, `urgency`, `areaDesc`, `expires`, mapped against the 11 official EAS SAME civil emergency event codes (`CEM`, `CDW`, `LEW`, `SPW`, `EVI`, `HMW`, `CAE`, `BLU`, `TOE`, `LAE`, `EAN`).

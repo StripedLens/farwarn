@@ -1344,7 +1344,7 @@
         userHelp: "User Settings: Master Toggle (feeds.ipaws.enabled), Custom CAP-XML URL (ipaws.feedUrl / env.IPAWS_OPEN_URL), OpenFEMA Disaster Declarations (ipaws.includeOpenFema), and 12 Individual Civil Hazard Toggles (disabledAlertTypes.ipaws: CEM, CDW, LEW, SPW, EVI, HMW, CAE, BLU, TOE, LAE, EAN, Disaster Declaration).",
         source: "Optional SSRF-validated custom CAP-XML feed (env.IPAWS_OPEN_URL / config.ipaws.feedUrl) + OpenFEMA DisasterDeclarationsSummaries API (fetchWithTimeout)",
         spatial: "Custom CAP-XML: case-insensitive areaDesc substring match (facility state, county, or name; all-facilities fallback) | OpenFEMA: state & designatedArea county/parish match",
-        rules: "feeds.ipaws.enabled, ipaws.feedUrl, ipaws.includeOpenFema, disabledAlertTypes.ipaws (12 individual civil emergency hazard codes), validateOutboundUrl SSRF guard",
+        rules: "feeds.ipaws.enabled, ipaws.feedUrl, ipaws.includeOpenFema, disabledAlertTypes.ipaws (12 individual civil emergency hazard codes), validateOutboundUrlPinned SSRF guard",
         dispatch: "🚨 CIVIL EMERGENCY: Evacuation Immediate / Shelter in Place",
         desc: "Official civilian emergency broadcasts from configured custom CAP-XML feeds and OpenFEMA Disaster Declarations across 12 distinct hazard categories." },
 
@@ -1465,7 +1465,7 @@
       // 5. NOTIFICATION TYPES (X = 1280)
       { id: "n_alert", col: 4, row: 0, type: "notify", isUserControlled: true, label: "🚨 HAZARD ALERT", sub: "Consolidated + 4 Levels", color: "#ef4444",
         userHelp: "User Settings: Unified 4-Screen Settings store rules in isolated KV slices (USER_ALERTS, USER_CONTACTS, SYSTEM_FEEDS, SYSTEM_DISPATCHERS). Mobile Alert Profile v2 maps hazards to Off / Subtle / Standard / Urgent / Critical with consolidated FCM hazard_<slug> tags, per-hazard monochrome icons, and expanded facNames.",
-        rules: "config.mobileAlertProfile (resolveEffectiveNotificationDecision -> FCM collapse_key/tag/icon/color/facNames; APNs apns-collapse-id; validateOutboundUrl/Host)",
+        rules: "config.mobileAlertProfile (resolveEffectiveNotificationDecision -> FCM collapse_key/tag/icon/color/facNames; APNs apns-collapse-id; validateOutboundUrlPinned/validateOutboundHostPinned)",
         desc: "Consolidated emergency notice with deterministic hazard_<slug> replacement, level-tinted icon, time window, facility roster, SSRF-hardened transports, and per-level routing." },
       { id: "n_extend", col: 4, row: 2, type: "notify", isUserControlled: false, label: "⏳ [EXTENDED] NOTICE", sub: "Updated Hazard Window", color: "#f59e0b",
         desc: "Notification informing Incident Command that meteorological hazard duration has extended." },

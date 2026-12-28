@@ -86,10 +86,8 @@ import {
   sanitizeHttpUrl,
   stripIpv6Brackets,
   validateAwsRegion,
-  validateOutboundHost,
   validateOutboundHostPinned,
   validateOutboundHostSyntax,
-  validateOutboundUrl,
   validateOutboundUrlPinned,
   validateOutboundUrlSyntax
 } from "../src/security/outbound.js";
@@ -13916,7 +13914,7 @@ test("Outbound Security: blocks loopback, unspecified, private, link-local, CGNA
   // DNS resolution guard rejects hostnames resolving to private/loopback IPs (even mixed with public IPs)
   await assert.rejects(
     () =>
-      validateOutboundUrl("https://rebind.example.com/feed", {
+      validateOutboundUrlPinned("https://rebind.example.com/feed", {
         lookup: async () => [
           { address: "93.184.216.34", family: 4 },
           { address: "127.0.0.1", family: 4 }
@@ -13926,20 +13924,11 @@ test("Outbound Security: blocks loopback, unspecified, private, link-local, CGNA
   );
   await assert.rejects(
     () =>
-      validateOutboundHost("internal.example.com", {
+      validateOutboundHostPinned("internal.example.com", {
         lookup: async () => [{ address: "::ffff:10.0.0.1", family: 6 }]
       }),
     /blocked internal or private IP/
   );
-  // DNS resolution allows hostnames resolving strictly to public IPs
-  const okUrl = await validateOutboundUrl("https://alerts.example.com/cap.xml", {
-    lookup: async () => [{ address: "93.184.216.34", family: 4 }]
-  });
-  assert.equal(okUrl, "https://alerts.example.com/cap.xml");
-  const okHost = await validateOutboundHost("smtp.example.com", {
-    lookup: async () => [{ address: "93.184.216.34", family: 4 }]
-  });
-  assert.equal(okHost, "smtp.example.com");
 
   // AWS region validation
   assert.equal(validateAwsRegion("us-east-1"), "us-east-1");

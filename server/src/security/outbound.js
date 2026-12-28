@@ -487,26 +487,6 @@ export async function validateOutboundUrlPinned(
 }
 
 /**
- * Validates an outbound URL (syntax, scheme, IP/host blocklist, and DNS resolution).
- * Returns the validated URL string.
- */
-export async function validateOutboundUrl(
-  urlStr,
-  { allowHttp = false, resolveDns = true, lookup, label = "Outbound URL", fetchImpl, dohUrl, dohTimeoutMs } = {}
-) {
-  const { href } = await validateOutboundUrlPinned(urlStr, {
-    allowHttp,
-    resolveDns,
-    lookup,
-    label,
-    fetchImpl,
-    dohUrl,
-    dohTimeoutMs
-  });
-  return href;
-}
-
-/**
  * Synchronously validates a raw outbound host (e.g., SMTP hostname or IP literal).
  * Uses WHATWG URL parsing to canonicalize IPv4/IPv6 forms and reject embedded paths/ports/credentials.
  */
@@ -561,23 +541,4 @@ export async function validateOutboundHostPinned(
     records,
     lookup: createPinnedLookup(hostname, records)
   };
-}
-
-/**
- * Validates a raw outbound host (syntax, IP/host blocklist, and DNS resolution).
- * Returns the validated normalized hostname.
- */
-export async function validateOutboundHost(
-  hostStr,
-  { resolveDns = true, lookup, label = "Outbound host", fetchImpl, dohUrl, dohTimeoutMs } = {}
-) {
-  const { hostname } = await validateOutboundHostPinned(hostStr, {
-    resolveDns,
-    lookup,
-    label,
-    fetchImpl,
-    dohUrl,
-    dohTimeoutMs
-  });
-  return hostname;
 }
