@@ -5169,3 +5169,136 @@ test("Doc-Sync (Negative): auditContractParity catches MCP runtime options/timeo
     `Expected DISPATCH_RETRY_DEFAULTS source drift failure, got: ${JSON.stringify(retrySourceIssues)}`
   );
 });
+
+export function validateRbacAdminSysAdminScope({ systemSpecDoc, alertPipelineDoc }) {
+  const errors = [];
+  const specText = String(systemSpecDoc || "");
+  const pipelineText = String(alertPipelineDoc || "");
+
+  const specSectionMatch = specText.match(
+    /#\s+3\.\s+User Interface & Access Control Specification[\s\S]*?(?=\n####\s+Registration Policies|$)/
+  );
+  if (!specSectionMatch) {
+    errors.push("docs/SYSTEM_SPECIFICATION.md: missing Section 3 RBAC role summary");
+  } else {
+    const section = specSectionMatch[0];
+    if (/system-wide facility and group tree hierarchies/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must not claim Operations Admin manages system-wide facility and group tree hierarchies"
+      );
+    }
+    if (!/system_admin/i.test(section) || !/ADMIN_API_KEY/.test(section) || !/isSysAdmin/.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must document system_admin (ADMIN_API_KEY, isSysAdmin) for cross-user facility/group writes and deletes"
+      );
+    }
+    if (!/cross-user facility and group writes and deletes/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must assign cross-user facility and group writes and deletes to Infrastructure Sys Admin"
+      );
+    }
+    if (!/cross-tenant read visibility/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must clarify that Operations Admin (admin) has cross-tenant read visibility"
+      );
+    }
+    if (!/self-owned/i.test(section)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md: Section 3 must clarify that Operations Admin (admin) is limited to self-owned location/group edits"
+      );
+    }
+  }
+
+  const pipelineSectionMatch = pipelineText.match(/###\s+5\.2\.[\s\S]*?(?=\n###\s+5\.3\.|$)/);
+  if (!pipelineSectionMatch) {
+    errors.push("docs/ALERT_PIPELINE_REFERENCE.md: missing Section 5.2 multi-user ownership documentation");
+  } else {
+    const section = pipelineSectionMatch[0];
+    if (/view and manage all users' facilities and groups/i.test(section)) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md: Section 5.2 must not claim admin accounts view and manage all users' facilities and groups"
+      );
+    }
+    if (!/cross-tenant read visibility/i.test(section)) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md: Section 5.2 must clarify that admin accounts have cross-tenant read visibility"
+      );
+    }
+    if (
+      !/system_admin/i.test(section) ||
+      !/ADMIN_API_KEY/.test(section) ||
+      !/isSysAdmin/.test(section) ||
+      !/403/.test(section)
+    ) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md: Section 5.2 must state that cross-user facility and group mutations require system_admin (ADMIN_API_KEY, isSysAdmin) and return HTTP 403 for non-sysadmin callers"
+      );
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: SYSTEM_SPECIFICATION.md and ALERT_PIPELINE_REFERENCE.md match runtime admin read vs isSysAdmin write RBAC boundary", () => {
+  const docs = loadRepoDocs();
+  const errors = validateRbacAdminSysAdminScope({
+    systemSpecDoc: docs["docs/SYSTEM_SPECIFICATION.md"],
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"]
+  });
+  assert.deepEqual(errors, [], `RBAC admin/sysadmin scope doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): overbroad admin mutation claims or missing isSysAdmin 403 boundary fail clearly", () => {
+  const docs = loadRepoDocs();
+
+  const bannedErrors = validateBannedStrings({
+    "docs/ALERT_PIPELINE_REFERENCE.md": "admin accounts view and manage all users' facilities and groups at top level."
+  });
+  assert.ok(
+    bannedErrors.some(
+      (e) =>
+        e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("view and manage all users' facilities and groups")
+    ),
+    `Expected banned string error for stale admin phrase, got: ${bannedErrors.join("; ")}`
+  );
+
+  const mutatedSpec = docs["docs/SYSTEM_SPECIFICATION.md"]
+    .replace("Cross-tenant read visibility", "system-wide facility and group tree hierarchies")
+    .replace("cross-user facility and group writes and deletes", "cloud infrastructure tasks");
+  const mutatedPipeline = docs["docs/ALERT_PIPELINE_REFERENCE.md"]
+    .replace(
+      "have cross-tenant read visibility over all users' facilities and groups",
+      "view and manage all users' facilities and groups"
+    )
+    .replace("HTTP `403`", "HTTP `200`");
+
+  const scopeErrors = validateRbacAdminSysAdminScope({
+    systemSpecDoc: mutatedSpec,
+    alertPipelineDoc: mutatedPipeline
+  });
+
+  assert.ok(
+    scopeErrors.some(
+      (e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("system-wide facility and group tree hierarchies")
+    ),
+    `Expected SYSTEM_SPECIFICATION.md overbroad admin error, got: ${scopeErrors.join("; ")}`
+  );
+  assert.ok(
+    scopeErrors.some(
+      (e) =>
+        e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("cross-user facility and group writes and deletes")
+    ),
+    `Expected SYSTEM_SPECIFICATION.md missing sysadmin mutation ownership error, got: ${scopeErrors.join("; ")}`
+  );
+  assert.ok(
+    scopeErrors.some(
+      (e) =>
+        e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("view and manage all users' facilities and groups")
+    ),
+    `Expected ALERT_PIPELINE_REFERENCE.md overbroad admin error, got: ${scopeErrors.join("; ")}`
+  );
+  assert.ok(
+    scopeErrors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("HTTP 403")),
+    `Expected ALERT_PIPELINE_REFERENCE.md missing HTTP 403 sysadmin boundary error, got: ${scopeErrors.join("; ")}`
+  );
+});

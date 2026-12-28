@@ -207,9 +207,9 @@ When the optional `DISPATCH_QUEUE` binding is configured in `server/wrangler.tom
 
 # 3. User Interface & Access Control Specification
 
-The platform implements **Two Primary In-App Roles** (`admin` and `user`) paired with an out-of-band **Infrastructure Sys Admin**:
-* **Infrastructure Sys Admin (Terminal / `.env` / Cloudflare Secrets):** Master cloud credentials (`CF_API_TOKEN`, Firebase private key, SQLite backups, master `ADMIN_API_KEY`). Not exposed over browser sessions.
-* **Operations Admin (`admin`, In-App):** Manages user approvals/disabling, system-wide facility and group tree hierarchies, notification webhooks, physical sensitivity thresholds, and drill testing.
+The platform implements **Two Primary In-App Roles** (`admin` and `user`) paired with an out-of-band **Infrastructure Sys Admin** (`system_admin`):
+* **Infrastructure Sys Admin (`system_admin` via master `ADMIN_API_KEY`, `isSysAdmin: true` — Terminal / `.env` / Cloudflare Secrets):** Master cloud credentials (`CF_API_TOKEN`, Firebase private key, SQLite backups, master `ADMIN_API_KEY`) and exclusive ownership of cross-user facility and group writes and deletes (`POST /api/facilities`, `DELETE /api/facilities`, `DELETE /api/facilities/:id`, `POST /api/groups`, `DELETE /api/groups/:id`). Not exposed over browser sessions.
+* **Operations Admin (`admin`, In-App):** Cross-tenant read visibility over all users' facilities and groups plus self-owned location and group edits (cannot modify or delete other users' facilities or groups, which return HTTP `403` without `isSysAdmin: true`). Manages user approvals/disabling, system configuration, notification webhooks, physical sensitivity thresholds, and drill testing.
 * **User (`user`, In-App):** Read-write tenant-scoped workspace access (managing their own facilities, groups, personal preferences, and registered push devices isolated by `ownerUid`), plus the live command map, active hazard alerts, and storm vector trajectory cone. Legacy `viewer` and `operator` role values are normalized to `user`.
 * **Pending Approval State (Lockout Screen):** Brand-new users who authenticate via verified Firebase OAuth have **zero view access** to facilities, maps, or alerts until an Admin approves them.
 
