@@ -100,7 +100,7 @@ export function renderContactsScreen({
         <article class="s4-list-row is-off">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h4>${escapeHtml(m.label)}</h4>
+              <h3>${escapeHtml(m.label)}</h3>
               <span class="s4-subtle-pill">Disabled by admin</span>
             </div>
             ${isAdmin ? `<button type="button" class="s4-btn-ghost s4-btn-link" data-click-action="s4SwitchTab" data-action-arg="dispatchers" data-action-arg2="gateways">Configure in Dispatchers →</button>` : ""}
@@ -114,7 +114,7 @@ export function renderContactsScreen({
         <div class="s4-method-body">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h4>${escapeHtml(m.label)}</h4>
+              <h3>${escapeHtml(m.label)}</h3>
               <span class="s4-status-pill ${avail.configured ? "ok" : "warn"}">${avail.configured ? "Ready" : "Needs Config"}</span>
             </div>
             <label class="switch-toggle" title="Enable ${escapeHtml(m.label)} notifications">
@@ -155,7 +155,7 @@ export function renderContactsScreen({
             <span class="s4-icon-badge s4-icon-badge-primary">${DEVICE_ICONS.smartphone}</span>
             <div>
               <div class="s4-inline-title">
-                <h3>Connected App</h3>
+                <h2>Connected App</h2>
                 <span class="s4-always-on-pill">Always On</span>
                 ${renderHelpTrigger({
                   id: "section:connected-app",
@@ -199,7 +199,7 @@ export function renderContactsScreen({
         <div class="s4-card-head">
           <div>
             <div class="s4-inline-title">
-              <h3>Monitored Places</h3>
+              <h2>Monitored Places</h2>
               ${renderHelpTrigger({
                 id: "section:monitored-places",
                 title: "Monitored Places Display Rollup",
@@ -222,7 +222,7 @@ export function renderContactsScreen({
   const methodsPage = `
       <div class="s4-card">
         <div class="s4-inline-title">
-          <h3>Other Contact Methods</h3>
+          <h2>Other Contact Methods</h2>
           ${renderHelpTrigger({
             id: "section:external-contacts",
             title: "Other Contact Methods",

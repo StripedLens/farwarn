@@ -3,6 +3,7 @@
 // Map-only layers (rivers, ndbc, tides, iem, flights, thermalHotspots) are excluded by design.
 
 import { escapeHtml } from "../core/utils.js";
+import { getFieldErrorAttrs, renderFieldErrorHtml } from "../core/formValidation.js";
 import { feedIconName, hazardIcon } from "../core/hazard_icons.js";
 import { feedHelpDetails, renderHelpTrigger, renderSubPages } from "./settings_alerts.js";
 import { renderTestDiagnosticStrip } from "./settings_diagnostics.js";
@@ -22,9 +23,15 @@ export function renderFeedsScreen({
   testResults = {},
   testingKeys = new Set(),
   pendingMutations = new Set(),
+  fieldErrors = {},
   subPage = null
 }) {
   const feedsState = systemFeeds?.feeds || {};
+  const isForcePollingAll = Boolean(testingKeys?.has?.("feed:poll_all"));
+  const forcePollResult = testResults?.["feed:poll_all"] || null;
+  const forcePollStrip = renderTestDiagnosticStrip(forcePollResult, {
+    isTesting: isForcePollingAll
+  });
   const isSavingAirNow = Boolean(pendingMutations?.has?.("save:feed:airnow.apiKey"));
   const isClearingAirNow = Boolean(pendingMutations?.has?.("clear:feed:airnow.apiKey"));
   const isAirNowBusy = isSavingAirNow || isClearingAirNow;
@@ -84,10 +91,11 @@ export function renderFeedsScreen({
               ${renderSecretBadge(systemFeeds?.airnow?.apiKey)}
             </div>
             <div class="s4-secret-controls">
-              <input type="password" id="s4-secret-airnow" aria-label="AirNow API Key" class="s4-input-mono" placeholder="${airnowConfigured ? "Paste new API key to replace…" : "Enter AirNow API Key (write-only)…"}" autocomplete="new-password">
+              <input type="password" id="s4-secret-airnow" aria-label="AirNow API Key" class="s4-input-mono ${fieldErrors["s4-secret-airnow"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-airnow", fieldErrors["s4-secret-airnow"])} placeholder="${airnowConfigured ? "Paste new API key to replace…" : "Enter AirNow API Key (write-only)…"}" autocomplete="new-password">
               <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow" ${isAirNowBusy ? "disabled" : ""}>${isSavingAirNow ? "Saving…" : airnowConfigured ? "Replace" : "Save Key"}</button>
               ${airnowConfigured ? `<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" ${isAirNowBusy ? "disabled" : ""}>${isClearingAirNow ? "Clearing…" : "Clear"}</button>` : ""}
             </div>
+            ${renderFieldErrorHtml("s4-secret-airnow", fieldErrors["s4-secret-airnow"])}
           </div>
         `
             : ""
@@ -115,9 +123,10 @@ export function renderFeedsScreen({
       !isExpanded && needsAirNowKey
         ? `
         <div class="s4-inline-secret-prompt">
-          <input type="password" id="s4-secret-airnow-inline" aria-label="AirNow API Key" class="s4-input-mono" placeholder="Enter AirNow API Key (write-only)…" autocomplete="new-password">
+          <input type="password" id="s4-secret-airnow-inline" aria-label="AirNow API Key" class="s4-input-mono ${fieldErrors["s4-secret-airnow-inline"] ? "field-invalid" : ""}" ${getFieldErrorAttrs("s4-secret-airnow-inline", fieldErrors["s4-secret-airnow-inline"])} placeholder="Enter AirNow API Key (write-only)…" autocomplete="new-password">
           <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow-inline" ${isAirNowBusy ? "disabled" : ""}>${isSavingAirNow ? "Saving…" : "Save Key"}</button>
         </div>
+        ${renderFieldErrorHtml("s4-secret-airnow-inline", fieldErrors["s4-secret-airnow-inline"])}
       `
         : "";
 
@@ -169,10 +178,14 @@ export function renderFeedsScreen({
 
   const feedsPage = `
       <div class="s4-card">
-        <h3>Feeds</h3>
+        <div class="s4-card-head">
+          <h2>Feeds</h2>
+          <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4ForcePollAllFeeds" ${isForcePollingAll ? "disabled" : ""}>${isForcePollingAll ? "Polling All Feeds…" : "Force Poll All Feeds"}</button>
+        </div>
         <p class="s4-muted">
           Turning a feed off here stops it for everyone and marks it "Feed off" on their Alerts screen; their own rules are kept. Map-only layers (Rivers, NDBC, IEM, Flights) load in the browser when switched on.
         </p>
+        ${forcePollStrip}
         <div class="s4-feed-list">${rowsHtml}</div>
       </div>
   `;
@@ -181,7 +194,7 @@ export function renderFeedsScreen({
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-inline-title">
-            <h3>Feed Outage &amp; Stale Threshold</h3>
+            <h2>Feed Outage &amp; Stale Threshold</h2>
             ${renderHelpTrigger({
               id: "section:system-policy",
               title: "Feed Outage & Stale Threshold",

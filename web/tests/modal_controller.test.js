@@ -2,10 +2,10 @@
 // Accessibility, stacking, focus-trap, scroll-lock, and markup invariant tests
 // for the unified modal.js controller and all 11 web modals.
 
-import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -61,6 +61,10 @@ class MockElement {
     this.attributes.set(k, String(v));
   }
 
+  removeAttribute(k) {
+    this.attributes.delete(k);
+  }
+
   getAttribute(k) {
     return this.attributes.has(k) ? this.attributes.get(k) : null;
   }
@@ -101,6 +105,11 @@ class MockElement {
     const s = selector.trim();
     if (s === ".modal-overlay") return this.classList.contains("modal-overlay");
     if (s === ".modal-box") return this.classList.contains("modal-box");
+    if (s === ".group-menu-item") return this.classList.contains("group-menu-item");
+    if (s === '[role="menuitem"]') return this.getAttribute("role") === "menuitem";
+    if (s === "header" || s === "main" || s === "footer" || s === "summary") {
+      return this.tagName === s.toUpperCase();
+    }
     if (s.startsWith("button")) return this.tagName === "BUTTON" && !this.disabled;
     if (s.startsWith("input"))
       return this.tagName === "INPUT" && !this.disabled && this.getAttribute("type") !== "hidden";
@@ -245,7 +254,7 @@ test("web/index.html: zero duplicate id attributes and valid dialog ARIA on ever
 
   // Check every .modal-overlay has role="dialog", aria-modal="true", and valid aria-labelledby
   const overlays = [...html.matchAll(/<div\b([^>]*class="[^"]*\bmodal-overlay\b[^"]*"[^>]*)>/g)];
-  assert.equal(overlays.length, 11, `Expected 11 .modal-overlay dialogs, found ${overlays.length}`);
+  assert.equal(overlays.length, 12, `Expected 12 .modal-overlay dialogs, found ${overlays.length}`);
 
   for (const match of overlays) {
     const attrs = match[1];
@@ -618,4 +627,253 @@ test("CSP hardening: web/index.html and docs/pipeline_explorer.html have zero in
   } finally {
     globalThis.window = prevWin;
   }
+});
+
+test("Semantic shell a11y: skip links, landmarks, per-view h1s, table scopes/captions, and focusable scrollable regions", () => {
+  const indexHtml = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const styleCss = fs.readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const pipelineHtml = fs.readFileSync(new URL("../../docs/pipeline_explorer.html", import.meta.url), "utf8");
+  const alertsJs = fs.readFileSync(new URL("../src/alerts/alerts.js", import.meta.url), "utf8");
+  const settingsUnifiedJs = fs.readFileSync(new URL("../src/admin/settings_unified.js", import.meta.url), "utf8");
+
+  // 1. Skip links and main targets on / and /pipeline
+  assert.match(indexHtml, /<body>\s*<a href="#main-content" class="skip-link">Skip to main content<\/a>/);
+  assert.match(indexHtml, /<main id="main-content" tabindex="-1">/);
+  assert.match(pipelineHtml, /<body>\s*<a href="#viewport-container" class="skip-link">Skip to main content<\/a>/);
+  // Settings sub-headings are h3s inside .s4-card, so their small size must outrank the ".s4-card h3" title style.
+  assert.match(styleCss, /\.s4-card \.s4-hazard-title,\s*\.s4-card \.s4-block-heading \{/);
+  assert.match(pipelineHtml, /<main id="viewport-container" tabindex="0" aria-label="[^"]+">/);
+  assert.match(styleCss, /\.sr-only\s*\{/);
+  assert.match(styleCss, /\.skip-link\s*\{/);
+  assert.match(pipelineHtml, /\.sr-only\s*\{/);
+  assert.match(pipelineHtml, /\.skip-link\s*\{/);
+
+  // 2. Primary nav landmark and aria-current="page"
+  assert.match(indexHtml, /<nav id="primary-nav" aria-label="Primary navigation">/);
+  assert.match(indexHtml, /class="nav-tab active" data-view="view-map" aria-current="page"/);
+  assert.match(
+    settingsUnifiedJs,
+    /class="s4-nav-item \$\{s4\.activeTab === item\.id \? "active" : ""\}" \$\{s4\.activeTab === item\.id \? `aria-current="page"` : ""\}/
+  );
+
+  // 3. Complete landmarks on /pipeline and dialog roles on login/lockout screens
+  assert.match(pipelineHtml, /<nav class="controls-bar" aria-label="Pipeline navigation">/);
+  assert.match(pipelineHtml, /<div id="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title"/);
+  assert.match(pipelineHtml, /<footer class="pipeline-footer">/);
+  assert.match(
+    indexHtml,
+    /<div id="login-screen" role="dialog" aria-modal="true" aria-labelledby="login-screen-title"/
+  );
+  assert.match(indexHtml, /<div id="lockout-screen" role="dialog" aria-modal="true" aria-labelledby="lockout-title"/);
+
+  // 4. Per-view h1 headings and semantic card h2 headings
+  assert.match(indexHtml, /id="view-map"[\s\S]*?<h1 class="sr-only">/);
+  assert.match(indexHtml, /id="view-groups"[\s\S]*?<h1 class="sr-only">/);
+  assert.match(indexHtml, /id="view-users"[\s\S]*?<h1 class="sr-only">/);
+  assert.match(indexHtml, /id="view-history"[\s\S]*?<h1 class="history-title">/);
+  assert.match(settingsUnifiedJs, /<h1 class="s4-header-title">Settings<\/h1>/);
+  assert.match(pipelineHtml, /<h1>Alert Pipeline & Ingestion Explorer<\/h1>/);
+  assert.match(indexHtml, /<h2 class="card-title-heading">Hierarchical Alert Groups<\/h2>/);
+  assert.match(indexHtml, /<h2 class="card-title-heading">Registered Facility Directory/);
+  assert.match(indexHtml, /<h2 class="card-title">User Registration &amp; Access Gate Policy<\/h2>/);
+  assert.match(indexHtml, /<h2 class="card-title">Pre-Approved Email Invites \(Allowlist\)<\/h2>/);
+  assert.match(indexHtml, /<h2 class="card-title">User Directory &amp; Active Accounts<\/h2>/);
+
+  // 5. All six data tables have captions and scope="col" on every <th>
+  for (const tableId of [
+    'id="admin-facilities-table"',
+    'id="admin-invites-table"',
+    'id="admin-users-table"',
+    'id="history-delivery-table"',
+    'class="csv-preview-table"'
+  ]) {
+    const start = indexHtml.indexOf(tableId);
+    assert.ok(start !== -1, `Expected table ${tableId} in web/index.html`);
+    const end = indexHtml.indexOf("</table>", start);
+    const tableMarkup = indexHtml.slice(start, end);
+    assert.match(tableMarkup, /<caption class="sr-only">[^<]+<\/caption>/, `${tableId} must include a sr-only caption`);
+    const thMatches = tableMarkup.match(/<th\b[^>]*>/g) || [];
+    assert.ok(thMatches.length > 0, `${tableId} must have header cells`);
+    for (const th of thMatches) {
+      assert.match(th, /\bscope="col"/, `Every <th> in ${tableId} must have scope="col": ${th}`);
+    }
+  }
+  assert.match(alertsJs, /<table class="feed-telemetry-table">\s*<caption class="sr-only">[^<]+<\/caption>/);
+
+  // 6. Scrollable modal regions are keyboard-focusable labeled regions
+  assert.match(
+    indexHtml,
+    /<div id="feed-diagnostics-content" class="modal-body" tabindex="0" role="region" aria-label="[^"]+"/
+  );
+  assert.match(alertsJs, /<pre class="alert-detail-bulletin" tabindex="0" role="region" aria-label="[^"]+">/);
+});
+
+test("modal.js: inert isolates <header>, <main>, <footer> and lower stacked modals, and releases cleanly", () => {
+  const header = env.mount(new MockElement("header", "test-header"));
+  const main = env.mount(new MockElement("main", "test-main"));
+  const footer = env.mount(new MockElement("footer", "test-footer"));
+  const modalA = makeModal("modal-inert-a", ["a1", "a2"]);
+  const modalB = makeModal("modal-inert-b", ["b1", "b2"]);
+  env.mount(modalA.overlay);
+  env.mount(modalB.overlay);
+
+  modalApi.openModal("modal-inert-a");
+  assert.equal(header.inert, true);
+  assert.equal(main.inert, true);
+  assert.equal(footer.inert, true);
+  assert.equal(main.getAttribute("inert"), "");
+  assert.equal(modalA.overlay.inert, false);
+
+  // Stack modal B on top -> modal A becomes inert, modal B stays interactive
+  modalApi.openModal("modal-inert-b");
+  assert.equal(modalA.overlay.inert, true);
+  assert.equal(modalA.overlay.getAttribute("inert"), "");
+  assert.equal(modalB.overlay.inert, false);
+  assert.equal(main.inert, true);
+
+  // Close modal B -> modal A is interactive again, landmarks remain inert
+  modalApi.closeModal("modal-inert-b");
+  assert.equal(modalA.overlay.inert, false);
+  assert.equal(modalA.overlay.getAttribute("inert"), null);
+  assert.equal(main.inert, true);
+
+  // Close modal A -> all landmarks release inert
+  modalApi.closeModal("modal-inert-a");
+  assert.equal(header.inert, false);
+  assert.equal(main.inert, false);
+  assert.equal(footer.inert, false);
+  assert.equal(main.getAttribute("inert"), null);
+});
+
+test("web/index.html & web/style.css: auth gates have dialog ARIA and closed #mobile-nav-drawer has inert + visibility: hidden", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "web", "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(REPO_ROOT, "web", "style.css"), "utf8");
+
+  assert.match(
+    html,
+    /<div id="login-screen"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="login-screen-title"/,
+    "#login-screen must declare role=dialog, aria-modal=true, and aria-labelledby=login-screen-title"
+  );
+  assert.ok(html.includes('id="login-screen-title"'), "#login-screen heading must have id=login-screen-title");
+  assert.match(
+    html,
+    /<div id="lockout-screen"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="lockout-title"/,
+    "#lockout-screen must declare role=dialog, aria-modal=true, and aria-labelledby=lockout-title"
+  );
+  assert.match(
+    html,
+    /<aside id="mobile-nav-drawer"[^>]*aria-hidden="true"[^>]*\binert\b/,
+    "Closed #mobile-nav-drawer must carry inert attribute"
+  );
+  assert.match(
+    css,
+    /\.mobile-nav-drawer\s*\{[^}]*visibility:\s*hidden;/s,
+    "Closed .mobile-nav-drawer must set visibility: hidden"
+  );
+  assert.match(
+    css,
+    /\.mobile-nav-drawer\.open\s*\{[^}]*visibility:\s*visible;/s,
+    "Open .mobile-nav-drawer.open must restore visibility: visible"
+  );
+});
+
+test("modal.js: openPopover/closePopover sync aria-expanded, focus entry, Escape dismissal, and focus restoration", () => {
+  const trigger = env.mount(new MockElement("button", "flyout-trigger-test"));
+  trigger.setAttribute("aria-expanded", "false");
+  const popover = new MockElement("div", "flyout-test-panel");
+  const firstInput = new MockElement("button", "flyout-first-btn");
+  popover.appendChild(firstInput);
+  env.mount(popover);
+
+  let closedByCallback = 0;
+  trigger.focus();
+  modalApi.openPopover(popover, {
+    triggerEl: trigger,
+    role: "dialog",
+    ariaModal: true,
+    onClose: () => {
+      closedByCallback++;
+    }
+  });
+
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  assert.equal(trigger.getAttribute("aria-controls"), "flyout-test-panel");
+  assert.equal(popover.getAttribute("role"), "dialog");
+  assert.equal(popover.getAttribute("aria-modal"), "true");
+  assert.equal(env.doc.activeElement, firstInput);
+
+  const esc = makeKeyEvent("Escape");
+  env.doc.dispatchEvent(esc);
+  assert.equal(esc.defaultPrevented, true);
+  assert.equal(closedByCallback, 1);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(env.doc.activeElement, trigger);
+});
+
+test("modal.js: openMenu/closeMenu support role=menu/menuitem, ArrowDown/ArrowUp/Home/End, Escape, and focus restoration", () => {
+  const trigger = env.mount(new MockElement("button", "group-menu-btn-test"));
+  const menu = new MockElement("div", "group-menu-test", "group-menu-dropdown");
+  const item1 = new MockElement("button", "gm-1", "group-menu-item");
+  const item2 = new MockElement("button", "gm-2", "group-menu-item");
+  const item3 = new MockElement("button", "gm-3", "group-menu-item");
+  menu.appendChild(item1);
+  menu.appendChild(item2);
+  menu.appendChild(item3);
+  env.mount(menu);
+
+  let menuClosed = 0;
+  trigger.focus();
+  modalApi.openMenu(menu, {
+    triggerEl: trigger,
+    itemSelector: ".group-menu-item",
+    onClose: () => {
+      menuClosed++;
+    }
+  });
+
+  assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  assert.equal(trigger.getAttribute("aria-controls"), "group-menu-test");
+  assert.equal(menu.getAttribute("role"), "menu");
+  assert.equal(item1.getAttribute("role"), "menuitem");
+  assert.equal(env.doc.activeElement, item1);
+
+  env.doc.dispatchEvent(makeKeyEvent("ArrowDown"));
+  assert.equal(env.doc.activeElement, item2);
+
+  env.doc.dispatchEvent(makeKeyEvent("End"));
+  assert.equal(env.doc.activeElement, item3);
+
+  env.doc.dispatchEvent(makeKeyEvent("ArrowDown"));
+  assert.equal(env.doc.activeElement, item1, "ArrowDown at end should wrap to first item");
+
+  env.doc.dispatchEvent(makeKeyEvent("ArrowUp"));
+  assert.equal(env.doc.activeElement, item3, "ArrowUp at start should wrap to last item");
+
+  env.doc.dispatchEvent(makeKeyEvent("Home"));
+  assert.equal(env.doc.activeElement, item1);
+
+  const esc = makeKeyEvent("Escape");
+  env.doc.dispatchEvent(esc);
+  assert.equal(esc.defaultPrevented, true);
+  assert.equal(menuClosed, 1);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(env.doc.activeElement, trigger);
+});
+
+test("Pipeline Explorer: #detail-drawer has dialog ARIA + inert, #utility-sidebar focuses on open, and docs/web stay byte-identical", () => {
+  const docsHtml = fs.readFileSync(path.join(REPO_ROOT, "docs", "pipeline_explorer.html"), "utf8");
+  const webHtml = fs.readFileSync(path.join(REPO_ROOT, "web", "pipeline_explorer.html"), "utf8");
+  assert.equal(
+    docsHtml,
+    webHtml,
+    "docs/pipeline_explorer.html and web/pipeline_explorer.html must remain byte-identical"
+  );
+  assert.match(
+    docsHtml,
+    /<div id="detail-drawer"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="drawer-title"[^>]*inert/,
+    "#detail-drawer must declare role=dialog, aria-modal=true, aria-labelledby=drawer-title, and inert when closed"
+  );
+  assert.match(docsHtml, /function syncOverlayInert\(/, "Pipeline Explorer must manage viewport inert state");
+  assert.match(docsHtml, /function trapDrawerTabFocus\(/, "Pipeline Explorer must trap Tab focus inside open drawers");
 });

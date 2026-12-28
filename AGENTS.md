@@ -29,6 +29,7 @@ Run all commands from the repository root:
 | `npm run build:ui` | Runs `scripts/sync-ui.mjs`: regenerates design tokens (`web/style.css` token block and `client/lib/design_tokens.g.dart`), bundles `web/src/main.js` -> `web/app.js` plus lazy ESM chunks in `web/assets/*.js`, syncs `docs/pipeline_explorer.html` -> `web/pipeline_explorer.html`, minifies `web/style.css` with `esbuild`, and writes `server/src/ui.js` (and `server/src/ui-fonts.js`) with SHA-256 ETags. Exits non-zero without modifying `server/src/ui.js` if `esbuild` is missing or bundling/minification fails. |
 | `npm run check:ui` | Runs `scripts/sync-ui.mjs --check`: verifies in non-mutating mode that all generated UI outputs (`web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js`) are in sync without modifying disk files. |
 | `npm run check:client-version` | Runs `scripts/check-client-version.mjs`: verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax and matches `APP_VERSION` / `APP_BUILD` fallback defaults in `client/lib/services/update_service.dart` (it does not compare against `version.json`; `npm run version:bump` keeps both in step). |
+| `node scripts/audit-target-size.mjs` | Runs the live Playwright + axe-core WCAG 2.2 SC 2.5.8 (`target-size`) regression audit across dark desktop views, dark modals, and light desktop views, verifying all 7 shared control classes render >= 24x24px without input text overlap. |
 | `node scripts/verify.mjs --validate-rulesets` | Validates all checked-in `.github/rulesets/*.json` templates (JSON syntax, required fields `name`, `target`, `enforcement`, `conditions`, `rules`, and unique ruleset names). |
 | `node scripts/verify.mjs --check-ruleset-drift` | Runs a read-only GitHub API drift check comparing `.github/rulesets/*.json` templates against live ruleset details (`target`, `enforcement`, `conditions.ref_name`, and `rules`), printing `gh api` remediation commands on drift (supports `--warn-only` for non-blocking local audits). |
 | `npm run version:bump` | Runs `scripts/bump-version.mjs` to increment `version.json`, update version references (`web/index.html`, `web/app.js`, `web/src/constants.js`, `docs/pipeline_explorer.html`), set the matching Flutter version with the next build number (`client/pubspec.yaml`, `client/lib/services/update_service.dart`), and run `scripts/sync-ui.mjs`. Exits non-zero if UI sync fails. Commit the resulting changes before releasing. |
@@ -71,6 +72,11 @@ npm run verify
 
 # Validate the Cloudflare Worker bundle without credentials
 npx --workspace server wrangler deploy --dry-run --config wrangler.example.toml
+
+# Run the live Playwright + axe-core WCAG 2.2 SC 2.5.8 target-size audit
+npm install --no-save --prefix /tmp/pw-a11y playwright@1.66.1 axe-core@4.14.1
+/tmp/pw-a11y/node_modules/.bin/playwright install chromium
+PW_A11Y_PREFIX=/tmp/pw-a11y node scripts/audit-target-size.mjs
 ```
 
 For fast targeted iteration during development, you can also run `npm run check:ui` (non-mutating UI sync check covering `web/style.css`, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js`) or `npm test` individually before running `npm run verify`.
@@ -119,7 +125,7 @@ The `docker-build` CI job also starts the built image and verifies `GET /api/hea
 ## Security & Governance Workflows
 
 - **Secret Scanning (`.github/workflows/secret-scan.yml`)**: Runs on every pull request, push to `main`, and manual `workflow_dispatch`. Executes pinned Gitleaks `v8.30.1` (SHA-256 verified) with `.gitleaks.toml` across full git history (`fetch-depth: 0`) and then runs `npm run lint:secrets` (`scripts/scan-secrets.mjs`).
-- **Dependency Updates (`.github/dependabot.yml`)**: Schedules weekly grouped minor and patch update PRs for `github-actions` (`github-actions-minor-and-patch`) and `docker` (`docker-minor-and-patch`).
+- **Dependency Updates (`.github/dependabot.yml`)**: Schedules weekly grouped minor and patch update PRs for `github-actions` (`github-actions-minor-and-patch`), `docker` (`docker-minor-and-patch`), `npm` (`npm-minor-and-patch`), `pub` (`pub-minor-and-patch`), and `gradle` (`gradle-minor-and-patch`).
 - **Code Ownership (`.github/CODEOWNERS`)**: Requires `@theamazingaustin` review on changes to `/.github/workflows/`, `/.gitleaks.toml`, `/.github/CODEOWNERS`, `/.github/rulesets/`, `/.github/dependabot.yml`, `/.husky/`, `/.gitignore`, `/.dockerignore`, `/biome.json`, `/client/analysis_options.yaml`, `/package.json`, and core verification/audit scripts under `/scripts/`.
 
 ## Key Guardrails

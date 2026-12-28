@@ -22,6 +22,7 @@ import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
 import { logDiagnostic } from "../core/diagnostics.js";
 import { openModal, closeModal } from "../core/modal.js";
+import { clearFieldError, clearFormErrors, setFieldError } from "../core/formValidation.js";
 import { isAlertDisabledOnMap, isTropicalDisabledOnMap } from "../map/map.js";
 import { focusAlert, handleMapPointClick, renderHazardPolygons } from "../map/polygons.js";
 import { renderFacilityMarkers } from "../map/facilities.js";
@@ -447,25 +448,25 @@ export function renderStaleFeedStatus(kind, detail = "") {
 
   if (kind === "auth_expired") {
     if (el.dataset) el.dataset.feedState = "auth-expired";
-    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Session expired — live updates paused</span> • <span style="text-decoration: underline; cursor: pointer;" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates." data-stop-propagation="true">Sign in to resume</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Session expired — live updates paused</span> • <button type="button" class="btn-link-reset" data-click-action="showLoginModal" data-action-arg="Your session has expired. Please sign in again to resume live hazard updates.">Sign in to resume</button>`;
     return;
   }
 
   if (kind === "forbidden") {
     if (el.dataset) el.dataset.feedState = "forbidden";
-    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("ban", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("ban", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">Access denied (HTTP 403) — feed stale</span> • Showing last known alerts <button type="button" class="btn-link-reset feed-status-details-btn" data-click-action="showFeedDiagnosticsModal">(details)</button>`;
     return;
   }
 
   if (kind === "network_error") {
     if (el.dataset) el.dataset.feedState = "stale";
-    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (Connection lost)</span> • Showing last known alerts <button type="button" class="btn-link-reset feed-status-details-btn" data-click-action="showFeedDiagnosticsModal">(details)</button>`;
     return;
   }
 
   if (el.dataset) el.dataset.feedState = "stale";
   const reasonLabel = detail ? escapeHtml(detail) : "Server error";
-  el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+  el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">Feed stale (${reasonLabel})</span> • Showing last known alerts <button type="button" class="btn-link-reset feed-status-details-btn" data-click-action="showFeedDiagnosticsModal">(details)</button>`;
 }
 
 export function renderFeedStatusBar(feedStatus) {
@@ -476,7 +477,7 @@ export function renderFeedStatusBar(feedStatus) {
   if (!feedStatus?.feeds) {
     if (el.dataset) el.dataset.feedState = "ok";
     if (lastFeedStatusSignature !== sig || !el.textContent) {
-      el.innerHTML = `<span class="feed-status-icon">${renderIcon("check", { size: 12 })}</span> Feeds standby • Polling every 5m`;
+      el.innerHTML = `<button type="button" class="btn-reset feed-status-trigger" data-click-action="showFeedDiagnosticsModal" title="Click to view feed telemetry diagnostics"><span class="feed-status-icon">${renderIcon("check", { size: 12 })}</span> Feeds standby • Polling every 5m</button>`;
       lastFeedStatusSignature = sig;
     }
     return;
@@ -495,7 +496,7 @@ export function renderFeedStatusBar(feedStatus) {
     if (lastFeedStatusSignature !== sig) {
       const staleNames = staleEntries.map(([k]) => k.toUpperCase()).join(", ");
       const maxMins = Math.max(...staleEntries.map(([, s]) => s.unreachableMins || 20));
-      el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+      el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-red-light);">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--urgency-extreme-soft-fg); font-weight: 600;">${escapeHtml(staleNames)} unreachable (${maxMins}m)</span> • Showing cached alerts <button type="button" class="btn-link-reset feed-status-details-btn" data-click-action="showFeedDiagnosticsModal">(details)</button>`;
       lastFeedStatusSignature = sig;
     }
     return;
@@ -517,7 +518,7 @@ export function renderFeedStatusBar(feedStatus) {
     const degradedNames = degradedEntries.map(([k]) => k.toUpperCase()).join(", ");
     const maxMins = Math.max(...degradedEntries.map(([, s]) => s.unreachableMins || 0));
     const durationSuffix = maxMins > 0 ? ` (${maxMins}m)` : "";
-    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+    el.innerHTML = `<span class="feed-status-icon" style="color: var(--accent-yellow, var(--accent-amber));">${renderIcon("alertTriangle", { size: 13 })}</span> <span style="color: var(--accent-amber-light); font-weight: 600;">${healthy}/${total} feeds active • ${escapeHtml(degradedNames)} degraded${durationSuffix}</span> • Synced <span id="feed-status-sync-time">${timeLabel}</span> <button type="button" class="btn-link-reset feed-status-details-btn" data-click-action="showFeedDiagnosticsModal">(details)</button>`;
     lastFeedStatusSignature = sig;
     return;
   }
@@ -530,14 +531,56 @@ export function renderFeedStatusBar(feedStatus) {
   }
 
   if (el.dataset) el.dataset.feedState = "ok";
-  el.innerHTML = `<span style="color: var(--accent-green);">●</span> ${healthy}/${total} feeds active • Synced <span id="feed-status-sync-time">${timeLabel}</span> <span style="text-decoration: underline; font-size: var(--font-size-xs); margin-left: 4px; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">(details)</span>`;
+  el.innerHTML = `<span style="color: var(--accent-green);">●</span> ${healthy}/${total} feeds active • Synced <span id="feed-status-sync-time">${timeLabel}</span> <button type="button" class="btn-link-reset feed-status-details-btn" data-click-action="showFeedDiagnosticsModal">(details)</button>`;
   lastFeedStatusSignature = sig;
 }
 
-export function showFeedDiagnosticsModal() {
-  const modal = document.getElementById("modal-feed-diagnostics");
+let feedDiagForcePollInFlight = false;
+let feedDiagFeedback = null;
+
+function isAdminOperator() {
+  const user = state.currentUser;
+  if (!user) return false;
+  const role = String(user.role || "").toLowerCase();
+  return role === "admin" || Boolean(user.isSysAdmin) || user.uid === "system_admin";
+}
+
+function syncFeedDiagnosticsAdminControls() {
+  if (typeof document === "undefined") return;
+  const isAdmin = isAdminOperator();
+  const settingsBtn = document.getElementById("btn-feed-diag-settings");
+  const pollBtn = document.getElementById("btn-feed-diag-force-poll");
+  const pollLabel = document.getElementById("btn-feed-diag-force-poll-label");
+
+  if (settingsBtn) {
+    if (settingsBtn.style) settingsBtn.style.display = isAdmin ? "" : "none";
+    settingsBtn.hidden = !isAdmin;
+  }
+  if (pollBtn) {
+    if (pollBtn.style) pollBtn.style.display = isAdmin ? "" : "none";
+    pollBtn.hidden = !isAdmin;
+    pollBtn.disabled = !isAdmin || feedDiagForcePollInFlight;
+    pollBtn.classList?.toggle?.("is-polling", feedDiagForcePollInFlight);
+    if (typeof pollBtn.setAttribute === "function") {
+      pollBtn.setAttribute("aria-busy", feedDiagForcePollInFlight ? "true" : "false");
+    }
+  }
+  if (pollLabel) {
+    pollLabel.textContent = feedDiagForcePollInFlight ? "Polling…" : "Force Poll Now";
+  }
+}
+
+function renderFeedDiagnosticsFeedbackHtml() {
+  if (!feedDiagFeedback?.message) return "";
+  const isError = feedDiagFeedback.type === "error";
+  const cls = isError ? "feed-diag-feedback is-error" : "feed-diag-feedback is-success";
+  const role = isError ? "alert" : "status";
+  return `<div id="feed-diag-feedback" class="${cls}" role="${role}" aria-live="polite">${escapeHtml(feedDiagFeedback.message)}</div>`;
+}
+
+function renderFeedDiagnosticsContent() {
   const content = document.getElementById("feed-diagnostics-content");
-  if (!modal || !content) return;
+  if (!content) return;
 
   const FEED_LABELS = {
     nws: "NOAA National Weather Service (Active Hazards)",
@@ -553,9 +596,10 @@ export function showFeedDiagnosticsModal() {
     gdelt: "GDELT Project (Localized Incident Intelligence)"
   };
 
+  const feedbackHtml = renderFeedDiagnosticsFeedbackHtml();
+
   if (!state.currentFeedStatus?.feeds) {
-    content.innerHTML = `<p style="color: var(--text-dim);">No feed telemetry available yet. Feeds update every 5 minutes.</p>`;
-    openModal(modal);
+    content.innerHTML = `${feedbackHtml}<p style="color: var(--text-dim);">No feed telemetry available yet. Feeds update every 5 minutes.</p>`;
     return;
   }
 
@@ -564,44 +608,44 @@ export function showFeedDiagnosticsModal() {
     ? new Date(state.currentFeedStatus.lastRun).toLocaleString()
     : "Recently";
 
-  let tableHtml = `
-    <div class="feed-telemetry-meta">
-      Last Scheduled Sweep: <strong>${escapeHtml(lastRunStr)}</strong>
-    </div>
-    <table class="feed-telemetry-table">
-      <thead>
-        <tr>
-          <th scope="col">Data Source &amp; Feed</th>
-          <th scope="col">Status</th>
-          <th scope="col" class="col-num">Items Active</th>
-          <th scope="col">Telemetry Notes</th>
-        </tr>
-      </thead>
-      <tbody>
-  `;
+  const entries = Object.entries(FEED_LABELS);
+  let activeCount = 0;
+  let staleCount = 0;
+  let degradedCount = 0;
 
-  for (const [key, label] of Object.entries(FEED_LABELS)) {
+  let rowsHtml = "";
+  for (const [key, label] of entries) {
     const info = feeds[key];
     const isOk = info?.ok === true;
     const count = info?.count ?? 0;
-    const isStale = Boolean(info?.isStale || info?.status === "stale");
+    const isStale = !isOk && Boolean(info?.isStale || info?.status === "stale");
+    if (isOk) {
+      activeCount++;
+    } else if (isStale) {
+      staleCount++;
+    } else {
+      degradedCount++;
+    }
+
     const unreachableMins = typeof info?.unreachableMins === "number" ? info.unreachableMins : null;
     const durationTag = unreachableMins !== null ? ` (${unreachableMins}m)` : "";
     const statusPill = isOk
-      ? `<span style="color: var(--accent-green); font-weight: 700;">● Active</span>`
+      ? `<span class="feed-diag-status-pill is-active">Active</span>`
       : isStale
-        ? `<span style="color: var(--accent-red-light); font-weight: 700;">● Stale${durationTag}</span>`
-        : `<span style="color: var(--accent-yellow, var(--accent-amber)); font-weight: 700;">● Degraded${durationTag}</span>`;
+        ? `<span class="feed-diag-status-pill is-stale">Stale${durationTag}</span>`
+        : `<span class="feed-diag-status-pill is-degraded">Degraded${durationTag}</span>`;
     let notes = "Operational";
     if (!isOk) {
       const errText = info?.error ? escapeHtml(info.error) : "Unreachable";
       notes = unreachableMins !== null ? `Unreachable ${unreachableMins}m — ${errText}` : errText;
     }
     const notesStyle = !isOk
-      ? "font-size: var(--font-size-xs); color: var(--urgency-extreme-soft-fg);"
+      ? isStale
+        ? "font-size: var(--font-size-xs); color: var(--urgency-extreme-soft-fg);"
+        : "font-size: var(--font-size-xs); color: var(--accent-amber-light, var(--accent-yellow));"
       : "font-size: var(--font-size-xs); color: var(--text-dim);";
 
-    tableHtml += `
+    rowsHtml += `
       <tr>
         <td><strong>${escapeHtml(label)}</strong></td>
         <td>${statusPill}</td>
@@ -611,13 +655,101 @@ export function showFeedDiagnosticsModal() {
     `;
   }
 
-  tableHtml += `
+  const issues = [];
+  if (staleCount > 0) issues.push(`${staleCount} stale`);
+  if (degradedCount > 0) issues.push(`${degradedCount} degraded`);
+  const summaryText = `${activeCount}/${entries.length} feeds operational${issues.length > 0 ? ` • ${issues.join(", ")}` : ""}`;
+
+  content.innerHTML = `
+    ${feedbackHtml}
+    <div class="feed-telemetry-meta">
+      <span>Last Scheduled Sweep: <strong>${escapeHtml(lastRunStr)}</strong></span>
+      <span>${escapeHtml(summaryText)}</span>
+    </div>
+    <table class="feed-telemetry-table">
+      <caption class="sr-only">Operational Hazard Feed Telemetry</caption>
+      <thead>
+        <tr>
+          <th scope="col">Data Source &amp; Feed</th>
+          <th scope="col">Status</th>
+          <th scope="col" class="col-num">Items Active</th>
+          <th scope="col">Telemetry Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
       </tbody>
     </table>
   `;
+}
 
-  content.innerHTML = tableHtml;
+export function showFeedDiagnosticsModal() {
+  const modal = document.getElementById("modal-feed-diagnostics");
+  const content = document.getElementById("feed-diagnostics-content");
+  if (!modal || !content) return;
+
+  if (!feedDiagForcePollInFlight) {
+    feedDiagFeedback = null;
+  }
+  syncFeedDiagnosticsAdminControls();
+  renderFeedDiagnosticsContent();
   openModal(modal);
+}
+
+export async function forcePollFeedsFromDiagnostics() {
+  if (!isAdminOperator() || feedDiagForcePollInFlight) return false;
+  feedDiagForcePollInFlight = true;
+  feedDiagFeedback = null;
+  syncFeedDiagnosticsAdminControls();
+  renderFeedDiagnosticsContent();
+
+  try {
+    const res = await apiRequest("/api/admin/feeds/poll", { method: "POST" });
+    if (res?.feedStatus) {
+      state.currentFeedStatus = res.feedStatus;
+      renderFeedStatusBar(state.currentFeedStatus);
+    }
+    resetAlertsEtag();
+    try {
+      await loadActiveAlerts();
+    } catch {
+      // Keep refreshed feed status even if alerts list refresh fails
+    }
+    const active = state.currentFeedStatus?.activeFeeds;
+    const total = state.currentFeedStatus?.totalFeeds;
+    const summary =
+      typeof active === "number" && typeof total === "number"
+        ? `Force poll complete — ${active}/${total} feeds operational.`
+        : "Force poll complete — feed telemetry refreshed.";
+    feedDiagFeedback = { type: "success", message: summary };
+    showToast(summary);
+    return true;
+  } catch (err) {
+    const retryAfter = Number(err?.details?.retryAfter);
+    const msg =
+      err?.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0
+        ? err?.details?.error === "sweep_in_progress"
+          ? `A feed check is running or about to start. Try again in ${retryAfter}s.`
+          : `Rate limited — please wait ${retryAfter}s before forcing another feed poll.`
+        : formatApiError(err, "Failed to force-poll feeds.");
+    feedDiagFeedback = { type: "error", message: msg };
+    showToast(msg, "error");
+    return false;
+  } finally {
+    feedDiagForcePollInFlight = false;
+    syncFeedDiagnosticsAdminControls();
+    renderFeedDiagnosticsContent();
+  }
+}
+
+export function openFeedSettingsFromDiagnostics() {
+  if (!isAdminOperator()) return false;
+  closeFeedDiagnosticsModal();
+  if (typeof window !== "undefined" && typeof window.activateTab === "function") {
+    window.activateTab("view-settings", true, { settingsTab: "feeds" });
+    return true;
+  }
+  return false;
 }
 
 export function closeFeedDiagnosticsModal() {
@@ -1241,7 +1373,7 @@ export function renderAlertSidebar(alerts) {
                 No active alerts from healthy feeds. Coverage for <strong>${escapeHtml(feedSummary.namesText)}</strong> is currently degraded.
               </div>
               <div style="margin-top: 8px;">
-                <span style="color: var(--accent-amber-light); font-size: var(--font-size-xs); text-decoration: underline; cursor: pointer;" data-click-action="showFeedDiagnosticsModal">View Feed Diagnostics</span>
+                <button type="button" class="btn-link-reset" style="color: var(--accent-amber-light); font-size: var(--font-size-xs);" data-click-action="showFeedDiagnosticsModal">View Feed Diagnostics</button>
               </div>
             </div>
           `
@@ -1329,30 +1461,32 @@ export function renderAlertSidebar(alerts) {
           key: `alert:${String(a.id)}`,
           signature,
           html: `
-            <div class="alert-card ${escapeHtml(sevClass)}" data-action="focus-alert" data-alert-id="${escapeHtml(a.id)}">
-              <div class="alert-card-top">
-                <div class="alert-card-icon ${escapeHtml(sevClass)}">${iconSvg}</div>
-                <div class="alert-card-body">
-                  <div class="alert-card-eyebrow">
-                    <span class="alert-tier-label ${escapeHtml(sevClass)}">${tierInfo.tier}</span>
-                    <span>·</span>
-                    <span>${escapeHtml(sourceLabel)}</span>
-                    <span>·</span>
-                    <span>${escapeHtml(impactShort)}</span>
-                    ${shortTime ? `<span>·</span><span>${escapeHtml(shortTime)}</span>` : ""}
-                  </div>
-                  <div class="alert-card-title">
-                    <span class="alert-card-heading">${escapeHtml(a.event)}${staleBadge}</span>
-                  </div>
-                  <div class="alert-card-meta">
-                    <span>${escapeHtml(impactLabel)}</span>
-                    ${timeTag ? `<span class="alert-card-time">${escapeHtml(timeTag)}</span>` : ""}
-                    ${tornadoInfo ? `<span class="alert-telem-tag ${tornadoInfo.tagCls}">${escapeHtml(tornadoInfo.shortLabel)}</span>` : ""}
-                    ${a.telemetry?.maxHailSize ? `<span class="alert-telem-tag is-hail">Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span>` : ""}
-                    ${a.telemetry?.maxWindGust ? `<span class="alert-telem-tag is-wind">Max Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span>` : ""}
-                  </div>
-                </div>
-              </div>
+            <div class="alert-card ${escapeHtml(sevClass)}">
+              <button type="button" class="btn-reset alert-card-focus-btn" data-action="focus-alert" data-alert-id="${escapeHtml(a.id)}">
+                <span class="alert-card-top">
+                  <span class="alert-card-icon ${escapeHtml(sevClass)}">${iconSvg}</span>
+                  <span class="alert-card-body">
+                    <span class="alert-card-eyebrow">
+                      <span class="alert-tier-label ${escapeHtml(sevClass)}">${tierInfo.tier}</span>
+                      <span>·</span>
+                      <span>${escapeHtml(sourceLabel)}</span>
+                      <span>·</span>
+                      <span>${escapeHtml(impactShort)}</span>
+                      ${shortTime ? `<span>·</span><span>${escapeHtml(shortTime)}</span>` : ""}
+                    </span>
+                    <span class="alert-card-title">
+                      <span class="alert-card-heading">${escapeHtml(a.event)}${staleBadge}</span>
+                    </span>
+                    <span class="alert-card-meta">
+                      <span>${escapeHtml(impactLabel)}</span>
+                      ${timeTag ? `<span class="alert-card-time">${escapeHtml(timeTag)}</span>` : ""}
+                      ${tornadoInfo ? `<span class="alert-telem-tag ${tornadoInfo.tagCls}">${escapeHtml(tornadoInfo.shortLabel)}</span>` : ""}
+                      ${a.telemetry?.maxHailSize ? `<span class="alert-telem-tag is-hail">Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span>` : ""}
+                      ${a.telemetry?.maxWindGust ? `<span class="alert-telem-tag is-wind">Max Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span>` : ""}
+                    </span>
+                  </span>
+                </span>
+              </button>
               <div class="alert-card-footer">
                 <button type="button" class="alert-card-detail-btn" data-action="show-alert-detail" data-alert-id="${escapeHtml(a.id)}">View Details &raquo;</button>
               </div>
@@ -1414,11 +1548,13 @@ export function renderAlertSidebar(alerts) {
             key: systemKey,
             signature,
             html: `
-              <div class="alert-card ${badgeClass}" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
-                <div class="alert-card-title">
-                  <span class="btn-icon-inline">${renderIcon("cyclone", { size: 14 })}<span>${escapeHtml(s.name)}</span></span>
-                  <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${badgeText}</span>
-                </div>
+              <div class="alert-card ${badgeClass}">
+                <button type="button" class="btn-reset alert-card-focus-btn" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
+                  <span class="alert-card-title">
+                    <span class="btn-icon-inline">${renderIcon("cyclone", { size: 14 })}<span>${escapeHtml(s.name)}</span></span>
+                    <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${badgeText}</span>
+                  </span>
+                </button>
                 <p style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.35; margin: 4px 0;">
                   <span id="trop-short-${sideDomKey}">${escapeHtml(shortText)}</span>
                   ${
@@ -1468,15 +1604,17 @@ export function renderAlertSidebar(alerts) {
             key: systemKey,
             signature,
             html: `
-              <div class="alert-card ${sevClass}" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
-                <div class="alert-card-title">
-                  <span class="btn-icon-inline">${renderIcon(isHu ? "cyclone" : "tornado", { size: 14 })}<span>${escapeHtml(s.name)}</span></span>
-                  <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${isHu ? "HURRICANE" : "TROPICAL STORM"}</span>
-                </div>
-                <div class="alert-card-meta" style="margin: 4px 0;">
-                  <span>Max Winds: <strong>${winds} mph</strong> &bull; Movement: <strong>${heading}° @ ${speed} mph</strong></span><br>
-                  <span>Basin: <strong>${escapeHtml(s.basin)}</strong> &bull; Status: <strong>Active</strong></span>
-                </div>
+              <div class="alert-card ${sevClass}">
+                <button type="button" class="btn-reset alert-card-focus-btn" data-action="focus-tropical-system" data-system-id="${escapeHtml(s.id)}" data-lat="${lat}" data-lon="${lon}">
+                  <span class="alert-card-title">
+                    <span class="btn-icon-inline">${renderIcon(isHu ? "cyclone" : "tornado", { size: 14 })}<span>${escapeHtml(s.name)}</span></span>
+                    <span style="font-size: var(--font-size-xs); text-transform: uppercase; font-weight: 800;">${isHu ? "HURRICANE" : "TROPICAL STORM"}</span>
+                  </span>
+                  <span class="alert-card-meta" style="margin: 4px 0;">
+                    <span>Max Winds: <strong>${winds} mph</strong> &bull; Movement: <strong>${heading}° @ ${speed} mph</strong></span>
+                    <span>Basin: <strong>${escapeHtml(s.basin)}</strong> &bull; Status: <strong>Active</strong></span>
+                  </span>
+                </button>
                 ${
                   safeAdvisoryUrl
                     ? `
@@ -1518,25 +1656,27 @@ export function renderAlertSidebar(alerts) {
           key: `marine:${String(a.id)}`,
           signature,
           html: `
-            <div class="alert-card ${escapeHtml(sevClass)}" data-action="focus-alert" data-alert-id="${escapeHtml(a.id)}">
-              <div class="alert-card-top">
-                <div class="alert-card-icon ${escapeHtml(sevClass)}">${iconSvg}</div>
-                <div class="alert-card-body">
-                  <div class="alert-card-eyebrow">
-                    <span class="alert-tier-label ${escapeHtml(sevClass)}">${tierInfo.tier}</span>
-                    <span>·</span>
-                    <span>${escapeHtml(sourceLabel)}</span>
-                    ${shortTime ? `<span>·</span><span>${escapeHtml(shortTime)}</span>` : ""}
-                  </div>
-                  <div class="alert-card-title">
-                    <span class="alert-card-heading">${escapeHtml(a.event)}${staleBadge}</span>
-                  </div>
-                  <div class="alert-card-meta">
-                    <span>Marine Station Alert</span>
-                    ${timeTag ? `<span class="alert-card-time">${escapeHtml(timeTag)}</span>` : ""}
-                  </div>
-                </div>
-              </div>
+            <div class="alert-card ${escapeHtml(sevClass)}">
+              <button type="button" class="btn-reset alert-card-focus-btn" data-action="focus-alert" data-alert-id="${escapeHtml(a.id)}">
+                <span class="alert-card-top">
+                  <span class="alert-card-icon ${escapeHtml(sevClass)}">${iconSvg}</span>
+                  <span class="alert-card-body">
+                    <span class="alert-card-eyebrow">
+                      <span class="alert-tier-label ${escapeHtml(sevClass)}">${tierInfo.tier}</span>
+                      <span>·</span>
+                      <span>${escapeHtml(sourceLabel)}</span>
+                      ${shortTime ? `<span>·</span><span>${escapeHtml(shortTime)}</span>` : ""}
+                    </span>
+                    <span class="alert-card-title">
+                      <span class="alert-card-heading">${escapeHtml(a.event)}${staleBadge}</span>
+                    </span>
+                    <span class="alert-card-meta">
+                      <span>Marine Station Alert</span>
+                      ${timeTag ? `<span class="alert-card-time">${escapeHtml(timeTag)}</span>` : ""}
+                    </span>
+                  </span>
+                </span>
+              </button>
               <div class="alert-card-footer">
                 <button type="button" class="alert-card-detail-btn" data-action="show-alert-detail" data-alert-id="${escapeHtml(a.id)}">View Details &raquo;</button>
               </div>
@@ -1730,7 +1870,7 @@ export function showAlertDetailModal(alertId) {
           ? `
         <div class="alert-detail-section">
           <div class="alert-detail-section-label">Official Bulletin</div>
-          <pre class="alert-detail-bulletin">${escapeHtml(alert.description)}</pre>
+          <pre class="alert-detail-bulletin" tabindex="0" role="region" aria-label="Official alert bulletin">${escapeHtml(alert.description)}</pre>
         </div>
       `
           : ""
@@ -2056,22 +2196,52 @@ export function emailSitRep() {
   if (summaryEl) {
     summaryEl.textContent = `Active Threats: ${state.currentAlerts.length} | Monitored Facilities: ${facilitiesCount}`;
   }
-  openModal("modal-sitrep", { initialFocus: recipInput });
+  clearFormErrors(document.getElementById("modal-sitrep"));
+  openModal("modal-sitrep", {
+    initialFocus: recipInput,
+    onClose: () => {
+      clearFormErrors(document.getElementById("modal-sitrep"));
+    }
+  });
 }
 
 export function closeSitRepModal() {
+  clearFormErrors(document.getElementById("modal-sitrep"));
   closeModal("modal-sitrep");
 }
 
+const SITREP_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function submitSitRepEmail() {
-  const recipient = document.getElementById("sitrep-recipient-input")?.value?.trim();
+  const recipInput = document.getElementById("sitrep-recipient-input");
+  const recipient = recipInput?.value?.trim();
   const notes = document.getElementById("sitrep-notes-input")?.value?.trim();
   const btn = document.getElementById("btn-submit-sitrep");
 
   if (!recipient) {
-    showToast("Please enter at least one recipient email address.", "warning");
+    setFieldError(
+      recipInput,
+      "Enter at least one recipient email address (for example, ops@company.com), separated by commas.",
+      { focus: true }
+    );
     return;
   }
+
+  const invalidRecipients = recipient
+    .split(/[,;\r\n]+/)
+    .map((part) => part.trim())
+    .filter((part) => Boolean(part) && !SITREP_EMAIL_PATTERN.test(part));
+
+  if (invalidRecipients.length > 0) {
+    setFieldError(
+      recipInput,
+      `Invalid email address${invalidRecipients.length > 1 ? "es" : ""}: ${invalidRecipients.join(", ")}. Use the format name@domain.com, separated by commas.`,
+      { focus: true }
+    );
+    return;
+  }
+
+  clearFieldError(recipInput);
 
   if (btn) btn.disabled = true;
 
@@ -2141,10 +2311,14 @@ export async function submitSitRepEmail() {
       if (notesEl) notesEl.value = "";
       closeSitRepModal();
     } else {
-      showToast(`Email dispatch failed: ${data?.error || JSON.stringify(data)}`, "error");
+      const errMsg = `Email dispatch failed: ${data?.error || JSON.stringify(data)}`;
+      setFieldError(recipInput, errMsg, { focus: true });
+      showToast(errMsg, "error");
     }
   } catch (err) {
-    showToast(`Failed to send Situation Report: ${formatApiError(err)}`, "error");
+    const errMsg = `Failed to send Situation Report: ${formatApiError(err)}`;
+    setFieldError(recipInput, errMsg, { focus: true });
+    showToast(errMsg, "error");
   } finally {
     if (btn) btn.disabled = false;
   }

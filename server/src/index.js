@@ -11,7 +11,6 @@ import {
   getCachedAlertsEntry,
   setCachedAlertsEntry
 } from "./alerts-cache.js";
-import { isFeedResultEnvelope } from "./feeds/result.js";
 import { AUTH_ERROR_MESSAGES, authenticateAndAuthorize, constantTimeCompare } from "./auth/gate.js";
 import { parseConcurrencyLimit, runWithConcurrency } from "./concurrency.js";
 import {
@@ -24,6 +23,7 @@ import {
   getConfig,
   getFacilities,
   getGroups,
+  isAdminUser,
   isAlertDisabledByConfig,
   isNotificationTriggerAllowed,
   redactConfigSecrets,
@@ -70,6 +70,7 @@ import {
   matchNifcWildfires
 } from "./feeds/nifc.js";
 import { fetchNwsActiveAlerts } from "./feeds/nws.js";
+import { isFeedResultEnvelope } from "./feeds/result.js";
 import { fetchUsgsMapRiverGauges, parseViewportBbox } from "./feeds/rivers.js";
 import { fetchSpaceWeather } from "./feeds/space.js";
 import { fetchSpcOutlooks } from "./feeds/spc.js";
@@ -465,6 +466,22 @@ export function corsHeaders(env = {}, req = null) {
     "Content-Type": "application/json",
     ...SECURITY_HEADERS
   };
+}
+
+// A forced feed sweep sends alerts too, so it must never overlap the scheduled one: both would see a new alert as
+// unsent and send it twice. KV has no locks, but cron always fires on 5-minute marks, so stay clear of those instead.
+const SCHEDULED_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const FORCE_POLL_CLEAR_AFTER_MS = 60 * 1000;
+const FORCE_POLL_CLEAR_BEFORE_MS = 45 * 1000;
+let forcedSweepRunning = false;
+
+/** Seconds until a forced sweep is safe to start, or 0 when it can start now. */
+export function getForcePollWaitSeconds(nowMs = Date.now()) {
+  const intoSlot = nowMs % SCHEDULED_SWEEP_INTERVAL_MS;
+  if (intoSlot < FORCE_POLL_CLEAR_AFTER_MS) return Math.ceil((FORCE_POLL_CLEAR_AFTER_MS - intoSlot) / 1000);
+  const untilNext = SCHEDULED_SWEEP_INTERVAL_MS - intoSlot;
+  if (untilNext <= FORCE_POLL_CLEAR_BEFORE_MS) return Math.ceil((untilNext + FORCE_POLL_CLEAR_AFTER_MS) / 1000);
+  return 0;
 }
 
 const CHANNEL_TEST_RATE_LIMIT_MAX = 3;
@@ -1405,7 +1422,7 @@ async function processUserDispatch({
   };
 }
 
-export default {
+const worker = {
   async fetch(req, rawEnv, ctx) {
     const env = rawEnv || {};
     let parsedUrl = null;
@@ -1446,7 +1463,9 @@ export default {
               }
             });
           }
-          return staticAssetResponse(req, chunk.body, "application/javascript; charset=utf-8", chunk.etag);
+          return staticAssetResponse(req, chunk.body, "application/javascript; charset=utf-8", chunk.etag, {
+            "Cache-Control": "public, max-age=31536000, immutable"
+          });
         }
 
         if (req.method === "GET" && path.startsWith("/fonts/")) {
@@ -2986,6 +3005,59 @@ export default {
           const sysFeeds = await getSystemFeeds(storage, env);
           const probeRes = await probeFeedEndpoint(feedId, sysFeeds, env);
           return jsonResponse(probeRes.body, probeRes.httpStatus, env);
+        }
+
+        if (path === "/api/admin/feeds/poll" && req.method === "POST") {
+          if (currentUser.role !== "admin") {
+            return jsonResponse({ error: "forbidden", message: "Admin role required" }, 403, env);
+          }
+          const waitSeconds = forcedSweepRunning ? 30 : getForcePollWaitSeconds();
+          if (waitSeconds > 0) {
+            return jsonResponse(
+              {
+                success: false,
+                status: "error",
+                error: "sweep_in_progress",
+                message: `A feed check is running or about to start. Try again in ${waitSeconds}s.`,
+                retryAfter: waitSeconds
+              },
+              429,
+              env,
+              { "Retry-After": String(waitSeconds) }
+            );
+          }
+          const rateLimitUserKey = currentUser.uid || currentUser.email || "admin";
+          const rateLimit = await checkAndRecordChannelTestRateLimit(
+            storage,
+            rateLimitUserKey,
+            Date.now(),
+            KV_KEYS.FEED_POLL_RL_PREFIX,
+            CHANNEL_TEST_RATE_LIMIT_MAX
+          );
+          if (!rateLimit.allowed) {
+            return jsonResponse(
+              {
+                success: false,
+                status: "error",
+                error: "rate_limited",
+                message: `Too many force-poll requests. Please wait ${rateLimit.retryAfter}s before retrying.`,
+                retryAfter: rateLimit.retryAfter
+              },
+              429,
+              env,
+              { "Retry-After": String(rateLimit.retryAfter) }
+            );
+          }
+          forcedSweepRunning = true;
+          try {
+            await worker.scheduled({ forcePoll: true }, env, ctx);
+          } finally {
+            forcedSweepRunning = false;
+          }
+          const telemetry = await storage.get(KV_KEYS.HAZARD_TELEMETRY, "json");
+          const feedStatus = normalizeFeedStatus(telemetry?.feedStatus || null);
+          const polledAt = feedStatus?.lastRun || new Date().toISOString();
+          return jsonResponse({ success: true, feedStatus, polledAt }, 200, env);
         }
 
         // --- 4-SLICE SETTINGS: 4. ADMIN DISPATCHERS (/api/admin/dispatchers & /api/admin/dispatchers/:id/test) ---
@@ -5394,6 +5466,21 @@ export default {
               if (affectedFacIds.some((fid) => (facMap.get(fid)?.state || "").toUpperCase() === stateCode)) {
                 return true;
               }
+            } else if (part.startsWith("marine:")) {
+              const marinePrefix = part.slice(7).toUpperCase().trim();
+              if (
+                marinePrefix &&
+                affectedFacIds.some((fid) => {
+                  const fac = facMap.get(fid);
+                  if (!fac) return false;
+                  const facState = (fac.state || "").toUpperCase().trim();
+                  if (facState === marinePrefix) return true;
+                  const facZoneUgc = typeof fac.zoneUgc === "string" ? fac.zoneUgc.trim() : "";
+                  return facZoneUgc.length >= 2 && facZoneUgc.substring(0, 2).toUpperCase() === marinePrefix;
+                })
+              ) {
+                return true;
+              }
             }
           }
           return false;
@@ -5543,6 +5630,156 @@ export default {
             )
           : [];
 
+      const computeFeedFailureStaleness = (key, prevState, nowTs = Date.now()) => {
+        const prevSuccessTime = prevState?.lastSuccessTime || currentTelemetry?.lastUpdated || nowTs;
+        const prevFailures = prevState?.consecutiveFailures || 0;
+        const failures = prevFailures + 1;
+        const firstFailureAt = prevState?.firstFailureAt || (prevFailures > 0 ? prevSuccessTime : nowTs);
+        const unreachableMins = Math.max(0, Math.round((nowTs - firstFailureAt) / 60000));
+        const baseStaleThreshold = Number(config.feedStaleThresholdMinutes || 20);
+        const feedIntervalMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5);
+        const staleThreshold = Math.max(
+          baseStaleThreshold,
+          Number.isFinite(feedIntervalMins) && feedIntervalMins > 0 ? feedIntervalMins : 5
+        );
+        const isStale = unreachableMins >= staleThreshold;
+        return { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, staleThreshold, isStale };
+      };
+
+      const hasEnabledSystemOutageChannel = (scopeConfig) => {
+        const ch = scopeConfig?.channels || {};
+        if (
+          (ch.telegram?.enabled === true && env.TELEGRAM_BOT_TOKEN) ||
+          (ch.telegram?.botToken && ch.telegram?.chatId) ||
+          (ch.telegram?.allowEnvRecipientFallback !== false &&
+            ch.telegram?.allowEnvRecipientsFallback !== false &&
+            env.TELEGRAM_CHAT_ID)
+        ) {
+          return true;
+        }
+        if (
+          (ch.email?.enabled === true && ch.email?.recipients) ||
+          (ch.email?.allowEnvRecipientsFallback !== false && env.EMAIL_RECIPIENTS)
+        ) {
+          return true;
+        }
+        if (
+          (ch.whatsapp?.enabled === true && env.WHATSAPP_TOKEN) ||
+          env.WHATSAPP_SYSTEM_USER_TOKEN ||
+          ch.whatsapp?.systemUserToken ||
+          (ch.whatsapp?.accessToken && env.WHATSAPP_PHONE_NUMBER_ID) ||
+          (ch.whatsapp?.phoneNumberId && ch.whatsapp?.recipientPhone)
+        ) {
+          return true;
+        }
+        if (
+          (ch.signal?.enabled === true && env.SIGNAL_API_URL) ||
+          (ch.signal?.apiUrl && env.SIGNAL_NUMBER) ||
+          (ch.signal?.senderNumber && ch.signal?.recipientNumber) ||
+          (ch.signal?.allowEnvRecipientFallback !== false &&
+            ch.signal?.allowEnvRecipientsFallback !== false &&
+            env.SIGNAL_RECIPIENT)
+        ) {
+          return true;
+        }
+        if (ch.push?.enabled !== false) {
+          const serviceAccount = parseFirebaseServiceAccount(ch.push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT);
+          if (serviceAccount) {
+            const registeredDevices = Array.isArray(ch.push?.devices) ? ch.push.devices.filter((d) => d?.token) : [];
+            if (registeredDevices.length > 0) {
+              if (registeredDevices.some((d) => d.enabled !== false)) return true;
+            } else {
+              const hasExplicitTopic = Boolean(ch.push && Object.hasOwn(ch.push, "topic"));
+              const topic = hasExplicitTopic ? String(ch.push.topic || "").trim() : "alerts-all";
+              if (topic) return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      const resolveSystemOutageTargetScopes = async () => {
+        if (approvedUsers.length === 0) {
+          return [{ scopeUid: "system_admin", scopeConfig: singleTenantScopeConfig || config }];
+        }
+
+        const adminUsers = approvedUsers.filter((u) => isAdminUser(u));
+        const adminScopeResults = await runWithConcurrency(adminUsers, userHydrateConcurrency, async (adminUser) => {
+          const adminContacts = await getUserContacts(storage, adminUser.uid, adminUser, env, systemConfig);
+          const scopeConfig = buildFourSliceScopeConfig({
+            systemConfig,
+            systemFeeds,
+            systemDispatchers,
+            adaptedChannels,
+            userAlerts: userAlertsByUid[adminUser.uid] || adminUser.prefs || systemConfig,
+            userContacts: adminContacts,
+            user: adminUser,
+            isSingleTenant: false
+          });
+          return { scopeUid: adminUser.uid, scopeConfig };
+        });
+
+        const enabledAdminScopes = [];
+        for (let i = 0; i < adminScopeResults.length; i++) {
+          const res = adminScopeResults[i];
+          if (res?.status === "fulfilled" && res.value?.scopeConfig) {
+            if (hasEnabledSystemOutageChannel(res.value.scopeConfig)) {
+              enabledAdminScopes.push(res.value);
+            }
+          } else if (res?.status === "rejected") {
+            console.warn(`[Worker Scheduled Admin Outage Scope Error] uid=${adminUsers[i]?.uid}:`, res.reason);
+          }
+        }
+
+        if (enabledAdminScopes.length > 0) {
+          return enabledAdminScopes;
+        }
+
+        const [fallbackAlerts, fallbackContacts] = await Promise.all([
+          getUserAlerts(storage, "system_admin", systemConfig),
+          getUserContacts(storage, "system_admin", null, env, systemConfig)
+        ]);
+        const fallbackScopeConfig = buildFourSliceScopeConfig({
+          systemConfig,
+          systemFeeds,
+          systemDispatchers,
+          adaptedChannels,
+          userAlerts: fallbackAlerts,
+          userContacts: fallbackContacts,
+          isSingleTenant: true
+        });
+        return [{ scopeUid: "system_admin", scopeConfig: fallbackScopeConfig }];
+      };
+
+      const dispatchSystemNoticeToScopes = async (targetScopes, payload, errorLabel) => {
+        const dispatchConcurrency = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 4);
+        const settled = await runWithConcurrency(targetScopes, dispatchConcurrency, (target) =>
+          dispatchMultiChannel(env, target.scopeConfig, payload, {
+            collector: pendingHistoryEntries,
+            dispatchType: "system",
+            isEnterpriseWide: true,
+            scopeUid: target.scopeUid
+          })
+        );
+        const aggregatedOutcomes = [];
+        let hadDispatchError = false;
+        for (let i = 0; i < settled.length; i++) {
+          const res = settled[i];
+          if (res?.status === "fulfilled" && Array.isArray(res.value)) {
+            aggregatedOutcomes.push(...res.value);
+          } else if (res?.status === "rejected") {
+            hadDispatchError = true;
+            console.error(`${errorLabel} (scope=${targetScopes[i]?.scopeUid || "system_admin"}):`, res.reason);
+          }
+        }
+        const summary = classifyDispatchOutcomes(aggregatedOutcomes);
+        return {
+          summary,
+          hadDispatchError,
+          shouldPersistState: !summary.isTotalFailure && !(hadDispatchError && summary.succeededCount === 0)
+        };
+      };
+
       const processFeedResult = (
         key,
         res,
@@ -5622,15 +5859,13 @@ export default {
               : "Partial feed ingestion failure");
           console.warn(`[FEED_PARTIAL_FAILURE] ${key} partial ingestion failure:`, errMsg);
 
-          const prevSuccessTime = feedState[key]?.lastSuccessTime || currentTelemetry?.lastUpdated || Date.now();
-          const failures = (feedState[key]?.consecutiveFailures || 0) + 1;
-          const unreachableMins = Math.max(0, Math.round((Date.now() - prevSuccessTime) / 60000));
-          const staleThreshold = Number(config.feedStaleThresholdMinutes || 20);
-          const isStale = unreachableMins >= staleThreshold;
+          const { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, isStale } =
+            computeFeedFailureStaleness(key, feedState[key]);
 
           feedState[key] = {
             ...feedState[key],
             consecutiveFailures: failures,
+            firstFailureAt,
             lastError: errMsg,
             lastSuccessTime: prevSuccessTime,
             isStale,
@@ -5666,7 +5901,7 @@ export default {
             count: merged.length,
             error: errMsg,
             status: isStale ? "stale" : "degraded",
-            lastCheck: Date.now(),
+            lastCheck: nowTs,
             lastSuccessTime: prevSuccessTime,
             unreachableMins,
             isStale,
@@ -5687,19 +5922,8 @@ export default {
           "Unknown network error";
         console.error(`[FEED_FAILURE] ${key} ingestion failed:`, errMsg);
 
-        const nowTs = Date.now();
-        const prevSuccessTime = feedState[key]?.lastSuccessTime || currentTelemetry?.lastUpdated || nowTs;
-        const prevFailures = feedState[key]?.consecutiveFailures || 0;
-        const failures = prevFailures + 1;
-        const firstFailureAt = feedState[key]?.firstFailureAt || (prevFailures > 0 ? prevSuccessTime : nowTs);
-        const unreachableMins = Math.max(0, Math.round((nowTs - firstFailureAt) / 60000));
-        const baseStaleThreshold = Number(config.feedStaleThresholdMinutes || 20);
-        const feedIntervalMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5);
-        const staleThreshold = Math.max(
-          baseStaleThreshold,
-          Number.isFinite(feedIntervalMins) && feedIntervalMins > 0 ? feedIntervalMins : 5
-        );
-        const isStale = unreachableMins >= staleThreshold;
+        const { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, isStale } =
+          computeFeedFailureStaleness(key, feedState[key]);
 
         feedState[key] = {
           ...feedState[key],
@@ -5801,7 +6025,6 @@ export default {
       for (const [key, state] of Object.entries(feedState)) {
         if (state.isStale && !state.outageNotifiedAt) {
           staleFeedsToNotify.push({ key, state });
-          state.outageNotifiedAt = Date.now();
         } else if (
           state.outageNotifiedAt &&
           feedHealth.feeds[key]?.ok &&
@@ -5809,9 +6032,13 @@ export default {
           !feedHealth.feeds[key]?.intervalSkipped
         ) {
           restoredFeedsToNotify.push({ key, state });
-          state.outageNotifiedAt = null;
         }
       }
+
+      const systemOutageTargetScopes =
+        staleFeedsToNotify.length > 0 || restoredFeedsToNotify.length > 0
+          ? await resolveSystemOutageTargetScopes()
+          : [];
 
       if (staleFeedsToNotify.length > 0) {
         const feedNames = staleFeedsToNotify.map((f) => f.key.toUpperCase()).join(", ");
@@ -5823,24 +6050,25 @@ export default {
             .join("\n") +
           `\n\nActive alerts from affected feeds remain cached on the Command Map until their scheduled expiration. Notice data may be stale.`;
 
-        try {
-          await dispatchMultiChannel(
-            env,
-            config,
-            {
-              title,
-              summaryText,
-              deepLinkUrl: env.APP_URL || env.ORIGIN || "",
-              dataTokens: {
-                alertId: `feed-outage-${Date.now()}`,
-                event: "Feed Degraded",
-                severity: "Moderate"
-              }
-            },
-            { collector: pendingHistoryEntries, dispatchType: "system", isEnterpriseWide: true }
-          );
-        } catch (err) {
-          console.error("Failed to dispatch feed degradation notice:", err);
+        const { shouldPersistState } = await dispatchSystemNoticeToScopes(
+          systemOutageTargetScopes,
+          {
+            title,
+            summaryText,
+            deepLinkUrl: env.APP_URL || env.ORIGIN || "",
+            dataTokens: {
+              alertId: `feed-outage-${Date.now()}`,
+              event: "Feed Degraded",
+              severity: "Moderate"
+            }
+          },
+          "Failed to dispatch feed degradation notice"
+        );
+        if (shouldPersistState) {
+          const notifiedAt = Date.now();
+          for (const { state } of staleFeedsToNotify) {
+            state.outageNotifiedAt = notifiedAt;
+          }
         }
       }
 
@@ -5852,24 +6080,24 @@ export default {
           restoredFeedsToNotify.map((f) => `• ${f.key.toUpperCase()}: connection restored`).join("\n") +
           `\n\nActive hazards and radar telemetry refreshed.`;
 
-        try {
-          await dispatchMultiChannel(
-            env,
-            config,
-            {
-              title,
-              summaryText,
-              deepLinkUrl: env.APP_URL || env.ORIGIN || "",
-              dataTokens: {
-                alertId: `feed-restored-${Date.now()}`,
-                event: "Feed Restored",
-                severity: "Minor"
-              }
-            },
-            { collector: pendingHistoryEntries, dispatchType: "system", isEnterpriseWide: true }
-          );
-        } catch (err) {
-          console.error("Failed to dispatch feed recovery notice:", err);
+        const { shouldPersistState } = await dispatchSystemNoticeToScopes(
+          systemOutageTargetScopes,
+          {
+            title,
+            summaryText,
+            deepLinkUrl: env.APP_URL || env.ORIGIN || "",
+            dataTokens: {
+              alertId: `feed-restored-${Date.now()}`,
+              event: "Feed Restored",
+              severity: "Minor"
+            }
+          },
+          "Failed to dispatch feed recovery notice"
+        );
+        if (shouldPersistState) {
+          for (const { state } of restoredFeedsToNotify) {
+            state.outageNotifiedAt = null;
+          }
         }
       }
 
@@ -6001,6 +6229,7 @@ export default {
       if (
         !currentTelemetry ||
         hasLegacyDispatchFields ||
+        event?.forcePoll ||
         alertsChanged ||
         stormsChanged ||
         feedStatusChanged ||
@@ -6267,3 +6496,5 @@ export default {
     }
   }
 };
+
+export default worker;

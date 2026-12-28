@@ -209,7 +209,13 @@ globalThis.L = {
 };
 
 const { state } = await import("../src/core/state.js");
-const { bindPopupDelegation } = await import("../src/map/map.js");
+const {
+  bindPopupDelegation,
+  dismissMapOverlays,
+  getMapPopupOptions,
+  toggleBasemapControlMenu,
+  toggleMobileLayerSheet
+} = await import("../src/map/map.js");
 const { findIntersectingMapItems, buildMultiAlertPopupHtml, handleMapPointClick, focusAlert } = await import(
   "../src/map/polygons.js"
 );
@@ -634,4 +640,125 @@ test("bindPopupDelegation switches unified popup tabs and triggers follow-flight
   // Click Follow Aircraft button
   popup.dispatchEvent({ type: "click", target: followBtn, stopPropagation() {} });
   assert.deepEqual(followedHexes, ["a1b2c3"]);
+});
+
+// ---------------------------------------------------------------------------
+// 7. Responsive popup clearance, stacking z-index, and overlay mutual exclusion
+// ---------------------------------------------------------------------------
+test("getMapPopupOptions computes responsive autoPan clearance and constrains narrow-viewport maxWidth", () => {
+  resetFixtureState();
+
+  // Mobile 390x844
+  window.innerWidth = 390;
+  state.mapInstance.getSize = () => ({ x: 390, y: 760 });
+  const mobileOpts = getMapPopupOptions({ maxWidth: 360 });
+  assert.equal(mobileOpts.autoPan, true);
+  assert.ok(Array.isArray(mobileOpts.autoPanPaddingTopLeft));
+  assert.ok(Array.isArray(mobileOpts.autoPanPaddingBottomRight));
+  assert.ok(mobileOpts.autoPanPaddingTopLeft[1] >= 64, "Mobile top clearance must clear search bar");
+  assert.ok(mobileOpts.autoPanPaddingBottomRight[0] >= 66, "Mobile right clearance must clear right controls");
+  assert.ok(mobileOpts.autoPanPaddingBottomRight[1] >= 92, "Mobile bottom clearance must clear layer launcher");
+  assert.ok(
+    mobileOpts.maxWidth <= 390 - mobileOpts.autoPanPaddingTopLeft[0] - mobileOpts.autoPanPaddingBottomRight[0],
+    "Mobile popup maxWidth must fit inside horizontal safe zone"
+  );
+
+  // Desktop 1280x800
+  window.innerWidth = 1280;
+  state.mapInstance.getSize = () => ({ x: 1280, y: 740 });
+  const desktopOpts = getMapPopupOptions({ maxWidth: 360 });
+  assert.equal(desktopOpts.maxWidth, 360);
+  assert.ok(desktopOpts.autoPanPaddingBottomRight[0] >= 64, "Desktop right clearance must clear right controls");
+  assert.ok(desktopOpts.autoPanPaddingBottomRight[1] >= 46, "Desktop bottom clearance must clear attribution");
+});
+
+test("overlay mutual exclusion coordinates Leaflet popups, basemap popover, flyouts, and mobile layer sheet", () => {
+  const map = resetFixtureState();
+  const prevGetById = document.getElementById;
+  const prevQueryAll = document.querySelectorAll;
+
+  const basemapPopover = createMockElement("DIV");
+  const regionPopover = createMockElement("DIV");
+  const flyoutEl = createMockElement("DIV");
+  flyoutEl.classList.add("open");
+
+  let closePopupCalls = 0;
+  map.closePopup = () => {
+    closePopupCalls++;
+    map._activePopup = null;
+  };
+
+  document.getElementById = (id) => {
+    if (id === "basemap-control-popover") return basemapPopover;
+    if (id === "region-frame-control-popover") return regionPopover;
+    return null;
+  };
+  document.querySelectorAll = (sel) => {
+    if (sel === ".dock-flyout-popover") return [flyoutEl];
+    return [];
+  };
+
+  try {
+    // 1. Opening basemap popover closes active popup and mobile layer sheet
+    map._activePopup = { id: "active-popup" };
+    state.mobileLayerSheetOpen = true;
+    state.activeFlyout = "radar";
+    toggleBasemapControlMenu({ preventDefault() {}, stopPropagation() {} });
+    assert.equal(basemapPopover.classList.contains("open"), true);
+    assert.equal(closePopupCalls, 1, "Opening basemap popover must call map.closePopup()");
+    assert.equal(state.mobileLayerSheetOpen, false, "Opening basemap popover must close mobile layer sheet");
+    assert.equal(state.activeFlyout, null, "Opening basemap popover must hide active flyouts");
+
+    // 2. Opening mobile layer sheet closes active popup and basemap popover
+    map._activePopup = { id: "active-popup-2" };
+    toggleMobileLayerSheet(true);
+    assert.equal(state.mobileLayerSheetOpen, true);
+    assert.equal(
+      basemapPopover.classList.contains("open"),
+      false,
+      "Opening mobile layer sheet must close basemap popover"
+    );
+    assert.equal(closePopupCalls, 2, "Opening mobile layer sheet must call map.closePopup()");
+
+    // 3. Popup open dismissal closes basemap popover, region popover, flyouts, and mobile sheet while keeping popup
+    basemapPopover.classList.add("open");
+    regionPopover.classList.add("open");
+    flyoutEl.classList.add("open");
+    state.activeFlyout = "radar";
+    state.mobileLayerSheetOpen = true;
+    map._activePopup = { id: "active-popup-3" };
+    dismissMapOverlays({ keepPopup: true });
+    assert.equal(basemapPopover.classList.contains("open"), false);
+    assert.equal(regionPopover.classList.contains("open"), false);
+    assert.equal(flyoutEl.classList.contains("open"), false);
+    assert.equal(state.activeFlyout, null);
+    assert.equal(state.mobileLayerSheetOpen, false);
+    assert.equal(closePopupCalls, 2, "keepPopup: true must not close the active popup");
+  } finally {
+    document.getElementById = prevGetById;
+    document.querySelectorAll = prevQueryAll;
+    state.mobileLayerSheetOpen = false;
+    state.activeFlyout = null;
+  }
+});
+
+test("CSS and cluster popup markup enforce popup pane stacking and close-button header clearance", () => {
+  const css = fs.readFileSync(path.resolve(__dirname, "../style.css"), "utf8");
+  const facilitiesSrc = fs.readFileSync(path.join(webSrcDir, "map/facilities.js"), "utf8");
+  const mapSrc = fs.readFileSync(path.join(webSrcDir, "map/map.js"), "utf8");
+
+  assert.match(css, /\.leaflet-popup-pane\s*\{[^}]*z-index:\s*900;/, ".leaflet-popup-pane must sit at z-index 900");
+  assert.match(
+    css,
+    /\.cluster-popup-header\s*\{[^}]*padding:\s*10px\s+32px\s+8px\s+12px;/,
+    ".cluster-popup-header must reserve 32px right padding for the close button"
+  );
+  assert.ok(
+    facilitiesSrc.includes('class="cluster-popup-header"'),
+    "buildClusterPopupHtml must use .cluster-popup-header"
+  );
+  assert.ok(
+    mapSrc.includes("dismissMapOverlays({ keepPopup: true })"),
+    "popupopen must dismiss competing map overlays"
+  );
 });

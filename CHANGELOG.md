@@ -7,9 +7,12 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs` utilities, 45 Node.js test suites (14 in `server/tests/` and 31 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 49 Node.js test suites (14 in `server/tests/` and 35 in `web/tests/`), and 20 Flutter test files.
 
 ### Changed
+- Merged 15 Stitch pull requests (#111-#125): failed phone and Signal sends are retried, admins get a silent notice when a feed goes down, marine alerts have a state-wide fallback, backup radar covers Alaska and Hawaii, admins can refresh all feeds on demand, the website loads less up front, and the website works better by keyboard and screen reader (labels, headings, focus, form errors, larger controls, and moving groups without dragging).
+- A forced feed refresh is refused close to each 5-minute mark, so it cannot overlap the scheduled check and send an alert twice.
+- Enforced WCAG 2.2 SC 2.5.8 minimum 24x24 CSS pixel pointer targets across all 7 shared web control classes (`.sitrep-split-toggle`, `.rail-split-action`, `.switch-toggle`, `.sidebar-search-clear`, desktop `.map-top-search-clear`, `.address-clear-btn`, and `.group-menu-btn`) with `--control-min-pointer-target` token, adjacent input padding clearance, coarse-pointer scaling, unit tests, and Playwright + axe-core CI regression checks (`scripts/audit-target-size.mjs`).
 - Merged 56 maintenance pull requests (#54-#82, #84-#110): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
 - Node.js 26 is now the project's version (`.node-version`).
 - Settings lists the alert endpoints at the top level again. Each opens to its sub-categories, then hazards, then single alerts with their levels. Tropical and flood alerts are now split by hazard too.
@@ -17,6 +20,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 22 `scripts/*.mjs
 - Removed the `pr-assets/` file path ruleset template, which made the daily ruleset check fail. GitHub documents that rule for private and internal repositories only. Pull requests adding files there are still rejected.
 
 ### Added
+- Added shared accessible control helpers (`web/src/core/a11yControls.js`, `web/tests/a11y_controls.test.js`) and static accessibility label audit gate (`scripts/audit-a11y-labels.mjs` wired into `scripts/verify.mjs`), remediating unlabeled `.switch-toggle` checkboxes, form controls, icon-only buttons, shared dialog inputs, and `.s4-qh-track` graphic role across the Web Command Center.
 - Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.
 
 ## [v2.126] - 2026-12-27

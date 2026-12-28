@@ -9,6 +9,59 @@ import * as generateTokens from "./generate-tokens.mjs";
 
 const PROTECTED_HTML_BLOCK_RE = /<(script|style|pre|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 const HTML_TOKEN_RE = /<!--(?!\[if\b)[\s\S]*?-->|<[^>]+(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+/g;
+const STATIC_ESM_IMPORT_RE =
+  /(?:^|[;\n])\s*(?:import\s*(?:["']([^"']+)["']|(?!\()[^;"'\n]+?\bfrom\s*["']([^"']+)["'])|export\s*(?:\*|\{[^}]*\})\s*from\s*["']([^"']+)["'])/g;
+
+/**
+ * Extracts all static ES module chunk imports reachable from the entry bundle
+ * (ignoring dynamic `import(...)` calls) and returns deterministically sorted
+ * root-relative `/assets/*.js` hrefs.
+ *
+ * @param {string} entryJs
+ * @param {Map<string, string>} jsChunksMap
+ * @returns {string[]}
+ */
+export function collectStaticModulePreloads(entryJs, jsChunksMap) {
+  if (!entryJs || !(jsChunksMap instanceof Map) || jsChunksMap.size === 0) {
+    return [];
+  }
+
+  const visited = new Set();
+  const queue = [{ code: String(entryJs), baseDir: "" }];
+
+  while (queue.length > 0) {
+    const { code, baseDir } = queue.shift();
+    for (const match of code.matchAll(STATIC_ESM_IMPORT_RE)) {
+      const specifier = match[1] || match[2] || match[3];
+      if (!specifier || !specifier.startsWith(".")) continue;
+      const resolved = path.posix.normalize(baseDir ? path.posix.join(baseDir, specifier) : specifier);
+      if (!resolved.startsWith("assets/") || !resolved.endsWith(".js")) continue;
+      if (!jsChunksMap.has(resolved) || visited.has(resolved)) continue;
+      visited.add(resolved);
+      queue.push({ code: String(jsChunksMap.get(resolved) || ""), baseDir: path.posix.dirname(resolved) });
+    }
+  }
+
+  return [...visited].sort().map((key) => `/${key}`);
+}
+
+/**
+ * Injects `<link rel="modulepreload" href="...">` tags right before `</head>`.
+ *
+ * @param {string} html
+ * @param {string[]} preloadHrefs
+ * @returns {string}
+ */
+export function injectModulePreloads(html, preloadHrefs) {
+  if (!html || !Array.isArray(preloadHrefs) || preloadHrefs.length === 0) {
+    return html;
+  }
+  const tags = preloadHrefs.map((href) => `<link rel="modulepreload" href="${href}">`).join("");
+  if (/<\/head>/i.test(html)) {
+    return html.replace(/<\/head>/i, `${tags}</head>`);
+  }
+  return `${tags}${html}`;
+}
 
 /**
  * Minifies active HTML safely without external dependencies:
@@ -174,7 +227,7 @@ async function main() {
     process.exit(1);
   }
 
-  const html = minifyHtml(fs.readFileSync(htmlPath, "utf-8"));
+  const rawHtml = minifyHtml(fs.readFileSync(htmlPath, "utf-8"));
   const rawCss = expectedRawCss !== null ? expectedRawCss : fs.readFileSync(cssPath, "utf-8");
   let css;
   try {
@@ -204,6 +257,8 @@ async function main() {
   }
 
   const jsChunksMap = expectedChunks !== null ? expectedChunks : readAssetChunksFromDisk();
+  const modulePreloadHrefs = collectStaticModulePreloads(js, jsChunksMap);
+  const html = injectModulePreloads(rawHtml, modulePreloadHrefs);
 
   function readFontAssetsFromDisk() {
     const fontsDir = path.join(WEB_DIR, "fonts");

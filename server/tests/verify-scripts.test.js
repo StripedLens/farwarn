@@ -62,6 +62,7 @@ function runNodeScript(scriptPath, cwd, env = process.env, args = []) {
 function createVerifyFixture({
   handlerAuditCode = "process.exit(0);\n",
   domAuditCode = "process.exit(0);\n",
+  a11yAuditCode = "process.exit(0);\n",
   cssAuditCode = "process.exit(0);\n",
   workflowTimeoutAuditCode = "console.log('workflow timeouts ok');\n",
   clientVersionCheckCode = "console.log('client version ok');\n",
@@ -71,6 +72,7 @@ function createVerifyFixture({
   writeFile(dir, "scripts/sync-ui.mjs", "console.log('sync ok');\n");
   writeFile(dir, "scripts/audit-handlers.mjs", handlerAuditCode);
   writeFile(dir, "scripts/audit-dom-ids.mjs", domAuditCode);
+  writeFile(dir, "scripts/audit-a11y-labels.mjs", a11yAuditCode);
   writeFile(dir, "scripts/audit-css.mjs", cssAuditCode);
   writeFile(dir, "scripts/audit-api-docs.mjs", "console.log('api docs ok');\n");
   writeFile(dir, "scripts/audit-outbound-fetch.mjs", "console.log('outbound fetch ok');\n");

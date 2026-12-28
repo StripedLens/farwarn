@@ -4,6 +4,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { createManagedInterval, getActiveControllerCount, hasVisibilityListener } from "../src/core/polling.js";
 import { state } from "../src/core/state.js";
@@ -22,7 +25,8 @@ import { createAuthFetchWrapper } from "../src/auth/interceptor.js";
 import { initAnimatedRadar, toggleRadarAnimation, toggleRadarLayer, stopRadarTimers } from "../src/radar/radar.js";
 import { toggleMapLayer } from "../src/map/map.js";
 import { loadActiveAlerts, resetAlertsEtag, resetAlertRenderState } from "../src/alerts/alerts.js";
-import { stopActivePollingTimers } from "../src/auth/auth.js";
+import { defaultLoadFirebaseSdk, stopActivePollingTimers } from "../src/auth/auth.js";
+import { collectStaticModulePreloads, injectModulePreloads } from "../../scripts/sync-ui.mjs";
 
 function createFakeTimerHarness(startTime = 1_700_000_000_000) {
   let nowMs = startTime;
@@ -839,4 +843,89 @@ test("openDiagnosticsModal renders cached telemetry and triggers window.fetchTel
     globalThis.document = origDocument;
     globalThis.window = origWindow;
   }
+});
+
+test("defaultLoadFirebaseSdk starts firebase-app.js and firebase-auth.js imports concurrently and preserves error behavior", async () => {
+  const startedUrls = [];
+  const resolvers = new Map();
+
+  const stubImporter = (url) => {
+    startedUrls.push(url);
+    return new Promise((resolve, reject) => {
+      resolvers.set(url, { resolve, reject });
+    });
+  };
+
+  const pending = defaultLoadFirebaseSdk(stubImporter);
+
+  // Both dynamic imports must be initiated synchronously before either resolves
+  assert.deepEqual(startedUrls, [
+    "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js",
+    "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js"
+  ]);
+
+  const fakeAppMod = { initializeApp: () => {} };
+  const fakeAuthMod = { getAuth: () => {} };
+
+  // Resolve authMod first to verify order-independent Promise.all tuple mapping
+  resolvers.get("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js").resolve(fakeAuthMod);
+  resolvers.get("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js").resolve(fakeAppMod);
+
+  const result = await pending;
+  assert.deepEqual(result, { appMod: fakeAppMod, authMod: fakeAuthMod });
+
+  // Verify rejection propagates unchanged when either import fails
+  const expectedErr = new Error("firebase auth CDN failure");
+  await assert.rejects(
+    () =>
+      defaultLoadFirebaseSdk((url) =>
+        url.includes("firebase-auth.js") ? Promise.reject(expectedErr) : Promise.resolve(fakeAppMod)
+      ),
+    (err) => err === expectedErr
+  );
+});
+
+test("web/index.html defers Leaflet with unpkg preconnect and contains no volatile chunk filenames", () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const indexHtml = fs.readFileSync(path.resolve(testDir, "..", "index.html"), "utf8");
+
+  assert.ok(
+    indexHtml.includes('<link rel="preconnect" href="https://unpkg.com" crossorigin>'),
+    "web/index.html must include preconnect hint for https://unpkg.com"
+  );
+  const leafletMatch = indexHtml.match(/<script\b[^>]*src="https:\/\/unpkg\.com\/leaflet@[^"]+\/leaflet\.js"[^>]*>/i);
+  assert.ok(leafletMatch, "web/index.html must include Leaflet CDN script");
+  assert.match(leafletMatch[0], /\bdefer\b/i, "Leaflet script must use defer");
+  assert.equal(
+    /\/assets\/chunk-[A-Z0-9]+\.js/i.test(indexHtml),
+    false,
+    "web/index.html must remain free of volatile content-hashed chunk filenames"
+  );
+});
+
+test("collectStaticModulePreloads and injectModulePreloads emit deterministic sorted preloads for static imports only", () => {
+  const entryJs = [
+    "// banner",
+    'import{a}from"./assets/chunk-ZZZZ.js";import"./assets/chunk-AAAA.js";',
+    'async function lazy(){return import("./assets/users-LAZY.js");}'
+  ].join("\n");
+
+  const chunks = new Map([
+    ["assets/chunk-ZZZZ.js", 'import{b}from"./chunk-MMMM.js";export const a=b;'],
+    ["assets/chunk-AAAA.js", "console.log(1);"],
+    ["assets/chunk-MMMM.js", 'export const b=1;async function f(){return import("./flights-LAZY.js");}'],
+    ["assets/users-LAZY.js", "export const u=1;"],
+    ["assets/flights-LAZY.js", "export const f=1;"]
+  ]);
+
+  const preloads1 = collectStaticModulePreloads(entryJs, chunks);
+  const preloads2 = collectStaticModulePreloads(entryJs, chunks);
+  assert.deepEqual(preloads1, ["/assets/chunk-AAAA.js", "/assets/chunk-MMMM.js", "/assets/chunk-ZZZZ.js"]);
+  assert.deepEqual(preloads1, preloads2);
+
+  const injected = injectModulePreloads("<html><head><title>App</title></head><body></body></html>", preloads1);
+  assert.equal(
+    injected,
+    '<html><head><title>App</title><link rel="modulepreload" href="/assets/chunk-AAAA.js"><link rel="modulepreload" href="/assets/chunk-MMMM.js"><link rel="modulepreload" href="/assets/chunk-ZZZZ.js"></head><body></body></html>'
+  );
 });

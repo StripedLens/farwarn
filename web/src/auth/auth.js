@@ -14,7 +14,9 @@ import { resetHazardPolygonRegistry } from "../map/polygons.js";
 import { getLoadedTropicalModule } from "../core/lazy.js";
 import { createManagedInterval } from "../core/polling.js";
 import { startTelemetryPolling, stopTelemetryPolling } from "../core/nav.js";
+import { openModal, closeModal } from "../core/modal.js";
 import { stopRadarTimers } from "../radar/radar.js";
+import { clearFieldError, setFieldError } from "../core/formValidation.js";
 
 let alertPollingController = null;
 
@@ -88,9 +90,17 @@ async function runAuthAction(buttonId, busyLabel, actionFn) {
   }
 }
 
-async function defaultLoadFirebaseSdk() {
-  const appMod = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
-  const authMod = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+export async function defaultLoadFirebaseSdk(importer = null) {
+  const [appMod, authMod] =
+    typeof importer === "function"
+      ? await Promise.all([
+          importer("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"),
+          importer("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js")
+        ])
+      : await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js")
+        ]);
   return { appMod, authMod };
 }
 
@@ -160,6 +170,10 @@ export function showLoginRecoveryBanner(title, message) {
 }
 
 export function clearLoginError() {
+  const adminInput = document.getElementById("input-admin-key");
+  const tokenInput = document.getElementById("input-auth-token");
+  clearFieldError(adminInput, { errorId: "login-error-msg", hideExternal: false });
+  clearFieldError(tokenInput, { errorId: "login-error-msg", hideExternal: false });
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
     errEl.style.display = "none";
@@ -167,24 +181,40 @@ export function clearLoginError() {
   }
 }
 
-export function showLoginError(msg) {
+export function showLoginError(msg, options = {}) {
   clearLoginRecoveryBanner();
+  const adminInput = document.getElementById("input-admin-key");
+  const tokenInput = document.getElementById("input-auth-token");
+  clearFieldError(adminInput, { errorId: "login-error-msg", hideExternal: false });
+  clearFieldError(tokenInput, { errorId: "login-error-msg", hideExternal: false });
   const errEl = document.getElementById("login-error-msg");
   if (errEl) {
+    errEl.setAttribute?.("role", "alert");
     errEl.style.display = "block";
     errEl.textContent = msg;
+  }
+  const targetInput = options?.input || null;
+  if (targetInput) {
+    setFieldError(targetInput, msg, {
+      errorEl: errEl,
+      errorId: "login-error-msg",
+      preserveContent: true,
+      focus: Boolean(options.focus),
+      onClear: () => clearLoginError()
+    });
   }
 }
 
 export function showLoginModal(errorMsg = null) {
-  const modal = document.getElementById("login-screen");
-  if (modal) modal.style.display = "flex";
+  openModal("login-screen", {
+    closeOnEscape: false,
+    closeOnBackdrop: false
+  });
   if (errorMsg) showLoginError(errorMsg);
 }
 
 export function hideLoginModal() {
-  const modal = document.getElementById("login-screen");
-  if (modal) modal.style.display = "none";
+  closeModal("login-screen", { restoreFocus: true });
   clearLoginError();
   clearLoginRecoveryBanner();
 }
@@ -210,7 +240,7 @@ export async function submitAdminKey(e) {
     .replace(/^["']|["']$/g, "")
     .trim();
   if (!key) {
-    showLoginError("Please enter your administrator key.");
+    showLoginError("Please enter your administrator key.", { input, focus: true });
     return;
   }
   await runAuthAction("btn-submit-admin-key", "Authorizing...", async () => {
@@ -232,7 +262,7 @@ export async function submitAuthToken(e) {
     .replace(/^["']|["']$/g, "")
     .trim();
   if (!token) {
-    showLoginError("Please enter your sign-in token.");
+    showLoginError("Please enter your sign-in token.", { input, focus: true });
     return;
   }
   await runAuthAction("btn-submit-auth-token", "Connecting...", async () => {
@@ -416,14 +446,16 @@ async function tryCompleteOAuthRedirect() {
 }
 
 export function showLockoutScreen(icon, title, message) {
-  const modal = document.getElementById("lockout-screen");
-  if (modal) modal.style.display = "flex";
   const iconEl = document.getElementById("lockout-icon");
   if (iconEl) iconEl.textContent = icon || "🛡️";
   const titleEl = document.getElementById("lockout-title");
   if (titleEl) titleEl.textContent = title;
   const msgEl = document.getElementById("lockout-message");
   if (msgEl) msgEl.textContent = message;
+  openModal("lockout-screen", {
+    closeOnEscape: false,
+    closeOnBackdrop: false
+  });
 }
 
 export function toggleUserDropdown(e) {
@@ -562,8 +594,7 @@ export function signOut() {
   state.currentGroups = [];
   state.currentAlerts = [];
 
-  const lockoutEl = document.getElementById("lockout-screen");
-  if (lockoutEl) lockoutEl.style.display = "none";
+  closeModal("lockout-screen", { restoreFocus: false });
   showLoginModal();
 }
 
@@ -578,8 +609,7 @@ async function completeAuthenticatedBootstrap(user) {
   renderUserBadge(user);
 
   hideLoginModal();
-  const lockout = document.getElementById("lockout-screen");
-  if (lockout) lockout.style.display = "none";
+  closeModal("lockout-screen", { restoreFocus: false });
 
   const isAdmin = user.role === "admin";
   document.querySelectorAll(".admin-only").forEach((el) => {

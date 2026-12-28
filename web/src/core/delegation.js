@@ -91,6 +91,7 @@ const CLICK_ACTIONS = {
   closeSitRepModal: () => window.closeSitRepModal?.(),
   submitSitRepEmail: () => window.submitSitRepEmail?.(),
   closeAddGroupModal: () => window.closeAddGroupModal?.(),
+  closeMoveHierarchyModal: () => window.closeMoveHierarchyModal?.(),
   closeDiagnosticsModal: () => window.closeDiagnosticsModal?.(),
   filterDiagLogs: (el) => window.filterDiagLogs?.(el.dataset.actionArg, el),
   copyDiagnosticsLogs: () => window.copyDiagnosticsLogs?.(),
@@ -100,9 +101,12 @@ const CLICK_ACTIONS = {
   closeCsvImportPreviewModal: () => window.closeCsvImportPreviewModal?.(),
   confirmCsvImport: () => window.confirmCsvImport?.(),
   closeFeedDiagnosticsModal: () => window.closeFeedDiagnosticsModal?.(),
+  forcePollFeedsFromDiagnostics: () => window.forcePollFeedsFromDiagnostics?.(),
+  openFeedSettingsFromDiagnostics: () => window.openFeedSettingsFromDiagnostics?.(),
   closeZoneDetailModal: () => window.closeZoneDetailModal?.(),
   closeExportSettingsModal: () => window.closeExportSettingsModal?.(),
   exportAllSystemData: () => window.exportAllSystemData?.(),
+  toggleHistoryRow: (el) => window.toggleHistoryRow?.(el.dataset.actionArg, el),
 
   // Admin: Facilities
   openZoneCodeDetail: (el, event) =>
@@ -144,6 +148,7 @@ const CLICK_ACTIONS = {
   s4SaveSesSecrets: () => window.s4SaveSesSecrets?.(),
   s4ClearSecret: (el) => window.s4ClearSecret?.(el.dataset.actionArg, el.dataset.actionArg2),
   s4TestAdminFeed: (el) => window.s4TestAdminFeed?.(el.dataset.actionArg),
+  s4ForcePollAllFeeds: () => window.s4ForcePollAllFeeds?.(),
   s4ToggleAdminFeedConfig: (el) => window.s4ToggleAdminFeedConfig?.(el.dataset.actionArg),
   s4TestDispatcher: (el) => window.s4TestDispatcher?.(el.dataset.actionArg),
   s4ToggleDispatcherConfig: (el) => window.s4ToggleDispatcherConfig?.(el.dataset.actionArg),
@@ -306,7 +311,8 @@ const SUBMIT_ACTIONS = {
   submitAuthToken: (_el, event) => window.submitAuthToken?.(event),
   submitAdminKey: (_el, event) => window.submitAdminKey?.(event),
   addFacility: (_el, event) => window.addFacility?.(event),
-  submitAddGroupModal: (_el, event) => window.submitAddGroupModal?.(event)
+  submitAddGroupModal: (_el, event) => window.submitAddGroupModal?.(event),
+  submitMoveHierarchyModal: (_el, event) => window.submitMoveHierarchyModal?.(event)
 };
 
 const KEYDOWN_ACTIONS = {

@@ -307,6 +307,7 @@ function createMockLeafletMap() {
   const layers = new Set();
   const panes = new Map();
   const handlers = new Map();
+  let center = { lat: 39.8283, lng: -98.5795 };
   return {
     _layers: layers,
     addLayer(l) {
@@ -333,14 +334,39 @@ function createMockLeafletMap() {
       handlers.get(evt).add(fn);
       return this;
     },
+    off(evt, fn) {
+      if (!evt) {
+        handlers.clear();
+        return this;
+      }
+      if (handlers.has(evt)) {
+        if (fn) handlers.get(evt).delete(fn);
+        else handlers.get(evt).clear();
+      }
+      return this;
+    },
+    fire(evt, payload) {
+      for (const fn of [...(handlers.get(evt) || [])]) fn(payload);
+      return this;
+    },
+    listenerCount(evt) {
+      if (evt) return (handlers.get(evt) || new Set()).size;
+      let total = 0;
+      for (const set of handlers.values()) total += set.size;
+      return total;
+    },
     getZoom() {
       return 8;
     },
     getCenter() {
-      return { lat: 39.8283, lng: -98.5795 };
+      return center;
     },
-    setView(center, zoom, opts) {
-      this._setViewCalls.push({ center, zoom, opts });
+    setCenter(nextCenter) {
+      center = nextCenter;
+      return this;
+    },
+    setView(nextCenter, zoom, opts) {
+      this._setViewCalls.push({ center: nextCenter, zoom, opts });
       return this;
     },
     fitBounds(bounds, opts) {
@@ -421,6 +447,9 @@ const {
   clearMapEngineUnavailableBanner
 } = await import("../src/map/resilience.js");
 const {
+  IEM_RADAR_REGIONS,
+  detectIemRadarRegion,
+  formatRadarFallbackNotice,
   initAnimatedRadar,
   initIemFallbackRadar,
   retryAnimatedRadar,
@@ -477,6 +506,7 @@ function resetTestEnv() {
   globalThis.localStorage._map.clear();
   delete globalThis.window.initAnimatedRadar;
   state.radarMode = "animated";
+  state.radarFallbackRegion = null;
   state.radarFrames = [];
   state.radarFrameIndex = 0;
   state.radarIsPlaying = false;
@@ -1553,6 +1583,209 @@ test("frameMapRegion and basin-wide focusAlert frame active facilities or US reg
   } finally {
     state.currentFacilities = [];
     state.currentAlerts = [];
+    resetTestEnv();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 15. Regional IEM fallback radar: viewport selection, maxNativeZoom,
+//     moveend switching, resilience bar warning chip, and cleanup
+// ---------------------------------------------------------------------------
+test("detectIemRadarRegion maps CONUS, Alaska (including antimeridian), and Hawaii viewports accurately", () => {
+  assert.equal(detectIemRadarRegion({ lat: 39.8283, lng: -98.5795 }), "conus");
+  assert.equal(detectIemRadarRegion({ lat: 47.6062, lng: -122.3321 }), "conus");
+  assert.equal(detectIemRadarRegion({ lat: 61.2181, lng: -149.9003 }), "alaska");
+  assert.equal(detectIemRadarRegion({ lat: 58.3019, lng: -134.4197 }), "alaska");
+  assert.equal(detectIemRadarRegion({ lat: 52.8, lng: 173.0 }), "alaska");
+  assert.equal(detectIemRadarRegion({ lat: 52.8, lng: -187.0 }), "alaska");
+  assert.equal(detectIemRadarRegion({ lat: 21.3069, lng: -157.8583 }), "hawaii");
+  assert.equal(detectIemRadarRegion({ lat: 19.7297, lng: -155.09 }), "hawaii");
+  assert.equal(detectIemRadarRegion(null), "conus");
+});
+
+test("IEM fallback loads regional product with maxNativeZoom, swaps on moveend only on region change, preserves opacity, and keeps tile resilience", () => {
+  resetTestEnv();
+  installMockLeaflet();
+  const map = createMockLeafletMap();
+  state.mapInstance = map;
+  state.radarOpacity = 0.72;
+
+  const badge = registerElement("span", "radar-mode-badge");
+  const notice = registerElement("p", "radar-fallback-notice");
+
+  try {
+    // Start in Alaska
+    map.setCenter({ lat: 61.2181, lng: -149.9003 });
+    initIemFallbackRadar("RainViewer radar tiles failed");
+
+    const akLayer = state.radarLayer;
+    assert.ok(akLayer, "Alaska IEM layer should be mounted");
+    assert.equal(state.radarFallbackRegion, "alaska");
+    assert.equal(akLayer.url, IEM_RADAR_REGIONS.alaska.url);
+    assert.equal(akLayer.options.maxNativeZoom, IEM_RADAR_REGIONS.alaska.maxNativeZoom);
+    assert.equal(akLayer.options.maxZoom, 19);
+    assert.equal(akLayer._opacity, 0.72);
+    assert.equal(state.layerGroups.radar.layers.size, 1);
+    assert.equal(map.listenerCount("moveend"), 1);
+    assert.equal(badge.textContent, "Static Fallback (IEM)");
+    assert.match(notice.textContent, /Alaska/);
+
+    // Panning within Alaska must NOT swap the layer
+    map.setCenter({ lat: 64.8378, lng: -147.7164 });
+    map.fire("moveend");
+    assert.equal(state.radarLayer, akLayer, "same-region moveend must not recreate the IEM layer");
+    assert.equal(state.layerGroups.radar.layers.size, 1);
+
+    // Panning to Hawaii swaps to Hawaii product, preserves opacity, detaches old layer listeners
+    map.setCenter({ lat: 21.3069, lng: -157.8583 });
+    map.fire("moveend");
+    const hiLayer = state.radarLayer;
+    assert.notEqual(hiLayer, akLayer);
+    assert.equal(state.radarFallbackRegion, "hawaii");
+    assert.equal(hiLayer.url, IEM_RADAR_REGIONS.hawaii.url);
+    assert.equal(hiLayer.options.maxNativeZoom, IEM_RADAR_REGIONS.hawaii.maxNativeZoom);
+    assert.equal(hiLayer.options.maxZoom, 19);
+    assert.equal(hiLayer._opacity, 0.72);
+    assert.equal(state.layerGroups.radar.layers.size, 1, "only one active IEM layer may remain mounted");
+    assert.equal(state.layerGroups.radar.hasLayer(akLayer), false);
+    assert.equal(state.layerGroups.radar.hasLayer(hiLayer), true);
+    assert.equal(akLayer.listenerCount(), 0, "old regional IEM layer must have tile listeners detached");
+    assert.equal(hiLayer.listenerCount(), 4, "new regional IEM layer must have tile resilience attached");
+    assert.match(notice.textContent, /Hawaii/);
+
+    // Panning to CONUS swaps to CONUS product
+    map.setCenter({ lat: 39.8283, lng: -98.5795 });
+    map.fire("moveend");
+    const conusLayer = state.radarLayer;
+    assert.equal(state.radarFallbackRegion, "conus");
+    assert.equal(conusLayer.url, IEM_RADAR_REGIONS.conus.url);
+    assert.equal(conusLayer.options.maxNativeZoom, IEM_RADAR_REGIONS.conus.maxNativeZoom);
+    assert.equal(conusLayer.options.maxZoom, 19);
+    assert.equal(conusLayer._opacity, 0.72);
+    assert.equal(state.layerGroups.radar.layers.size, 1);
+    assert.match(notice.textContent, /CONUS/);
+
+    // Genuine IEM outage (>=3 tile errors) still transitions to unavailable error chip
+    conusLayer.fire("loading");
+    conusLayer.fire("tileerror");
+    conusLayer.fire("tileerror");
+    conusLayer.fire("tileerror");
+    assert.equal(state.radarMode, "unavailable");
+    const outageChip = getMapLayerErrors().find((e) => e.key === "radar");
+    assert.ok(outageChip);
+    assert.equal(outageChip.severity, "error");
+    assert.match(notice.textContent, /Radar tile feeds unavailable \(CONUS\)/);
+
+    // Clean IEM tile load recovers back to static_fallback warning chip (not healthy animated)
+    conusLayer.fire("loading");
+    conusLayer.fire("tileload");
+    conusLayer.fire("load");
+    assert.equal(state.radarMode, "static_fallback");
+    const warningChip = getMapLayerErrors().find((e) => e.key === "radar");
+    assert.ok(warningChip);
+    assert.equal(warningChip.severity, "warning");
+    assert.match(warningChip.statusText, /CONUS/);
+  } finally {
+    resetTestEnv();
+  }
+});
+
+test("IEM fallback reports warning chip with Retry in #map-resilience-bar and cleans up on recovery or layer disable", async () => {
+  resetTestEnv();
+  installMockLeaflet();
+  const map = createMockLeafletMap();
+  state.mapInstance = map;
+  map.addLayer(state.layerGroups.radar);
+  map.setCenter({ lat: 21.3069, lng: -157.8583 });
+
+  const bar = document.getElementById("map-resilience-bar");
+  const origFetch = globalThis.fetch;
+
+  try {
+    // 1. Trigger fallback via RainViewer failure -> warning chip appears in #map-resilience-bar
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 503
+    });
+    const ok = await initAnimatedRadar();
+    assert.equal(ok, false);
+    assert.equal(state.radarMode, "static_fallback");
+    assert.equal(state.radarFallbackRegion, "hawaii");
+    assert.equal(map.listenerCount("moveend"), 1);
+
+    assert.equal(bar.style.display, "flex");
+    const radarErr = getMapLayerErrors().find((e) => e.key === "radar");
+    assert.ok(radarErr, "radar warning chip must be reported in #map-resilience-bar");
+    assert.equal(radarErr.severity, "warning");
+    assert.match(radarErr.statusText, /Hawaii/);
+    assert.match(radarErr.statusText, /RainViewer HTTP 503/);
+    assert.equal(typeof radarErr.onRetry, "function");
+
+    const retryBtn = bar.querySelector(".map-resilience-btn");
+    assert.ok(retryBtn, "Retry button should render inside #map-resilience-bar chip");
+
+    // 2. Disabling radar via toggleMapLayer clears chip and detaches moveend listener
+    toggleMapLayer("radar", false);
+    assert.equal(state.radarEnabled, false);
+    assert.equal(bar.style.display, "none");
+    assert.equal(
+      getMapLayerErrors().some((e) => e.key === "radar"),
+      false
+    );
+    assert.equal(map.listenerCount("moveend"), 0, "disabling radar must detach viewport moveend listener");
+
+    // Panning to Alaska while radar is disabled must NOT swap layer
+    const layerBeforePan = state.radarLayer;
+    map.setCenter({ lat: 61.2181, lng: -149.9003 });
+    map.fire("moveend");
+    assert.equal(state.radarLayer, layerBeforePan);
+
+    // Re-enabling radar re-attaches listener, syncs region to Alaska, and restores warning chip
+    toggleMapLayer("radar", true);
+    assert.equal(state.radarEnabled, true);
+    assert.equal(state.radarFallbackRegion, "alaska");
+    assert.equal(state.radarLayer.url, IEM_RADAR_REGIONS.alaska.url);
+    assert.equal(map.listenerCount("moveend"), 1);
+    assert.ok(getMapLayerErrors().some((e) => e.key === "radar" && e.severity === "warning"));
+
+    // Disabling via toggleRadarLayer also clears chip and detaches listener
+    toggleRadarLayer();
+    assert.equal(state.radarEnabled, false);
+    assert.equal(map.listenerCount("moveend"), 0);
+    assert.equal(
+      getMapLayerErrors().some((e) => e.key === "radar"),
+      false
+    );
+
+    // Re-enable and recover animated RainViewer via resilience bar Retry button
+    toggleRadarLayer();
+    assert.equal(state.radarEnabled, true);
+    assert.equal(map.listenerCount("moveend"), 1);
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        host: "https://tilecache.rainviewer.com",
+        radar: { past: [{ time: 1700000000, path: "/v2/radar/recovered-1" }] }
+      })
+    });
+
+    const recovered = await getMapLayerErrors()
+      .find((e) => e.key === "radar")
+      .onRetry();
+    assert.equal(recovered, true);
+    assert.equal(state.radarMode, "animated");
+    assert.equal(state.radarFallbackRegion, null);
+    assert.equal(map.listenerCount("moveend"), 0, "animated recovery must detach viewport moveend listener");
+    assert.equal(
+      getMapLayerErrors().some((e) => e.key === "radar"),
+      false
+    );
+    assert.equal(bar.style.display, "none");
+    assert.equal(formatRadarFallbackNotice("animated", null, null), "");
+  } finally {
+    globalThis.fetch = origFetch;
     resetTestEnv();
   }
 });

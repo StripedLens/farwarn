@@ -1190,6 +1190,7 @@
     "critical": 10050
   },
   "controlSizes": {
+    "minPointerTarget": 24,
     "minTouchTarget": 44,
     "toggleTrackWidth": 44,
     "toggleTrackHeight": 24,
