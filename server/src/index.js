@@ -11,7 +11,6 @@ import {
   getCachedAlertsEntry,
   setCachedAlertsEntry
 } from "./alerts-cache.js";
-import { isFeedResultEnvelope } from "./feeds/result.js";
 import { AUTH_ERROR_MESSAGES, authenticateAndAuthorize, constantTimeCompare } from "./auth/gate.js";
 import { parseConcurrencyLimit, runWithConcurrency } from "./concurrency.js";
 import {
@@ -24,6 +23,7 @@ import {
   getConfig,
   getFacilities,
   getGroups,
+  isAdminUser,
   isAlertDisabledByConfig,
   isNotificationTriggerAllowed,
   redactConfigSecrets,
@@ -70,6 +70,7 @@ import {
   matchNifcWildfires
 } from "./feeds/nifc.js";
 import { fetchNwsActiveAlerts } from "./feeds/nws.js";
+import { isFeedResultEnvelope } from "./feeds/result.js";
 import { fetchUsgsMapRiverGauges, parseViewportBbox } from "./feeds/rivers.js";
 import { fetchSpaceWeather } from "./feeds/space.js";
 import { fetchSpcOutlooks } from "./feeds/spc.js";
@@ -5543,6 +5544,156 @@ export default {
             )
           : [];
 
+      const computeFeedFailureStaleness = (key, prevState, nowTs = Date.now()) => {
+        const prevSuccessTime = prevState?.lastSuccessTime || currentTelemetry?.lastUpdated || nowTs;
+        const prevFailures = prevState?.consecutiveFailures || 0;
+        const failures = prevFailures + 1;
+        const firstFailureAt = prevState?.firstFailureAt || (prevFailures > 0 ? prevSuccessTime : nowTs);
+        const unreachableMins = Math.max(0, Math.round((nowTs - firstFailureAt) / 60000));
+        const baseStaleThreshold = Number(config.feedStaleThresholdMinutes || 20);
+        const feedIntervalMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5);
+        const staleThreshold = Math.max(
+          baseStaleThreshold,
+          Number.isFinite(feedIntervalMins) && feedIntervalMins > 0 ? feedIntervalMins : 5
+        );
+        const isStale = unreachableMins >= staleThreshold;
+        return { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, staleThreshold, isStale };
+      };
+
+      const hasEnabledSystemOutageChannel = (scopeConfig) => {
+        const ch = scopeConfig?.channels || {};
+        if (
+          (ch.telegram?.enabled === true && env.TELEGRAM_BOT_TOKEN) ||
+          (ch.telegram?.botToken && ch.telegram?.chatId) ||
+          (ch.telegram?.allowEnvRecipientFallback !== false &&
+            ch.telegram?.allowEnvRecipientsFallback !== false &&
+            env.TELEGRAM_CHAT_ID)
+        ) {
+          return true;
+        }
+        if (
+          (ch.email?.enabled === true && ch.email?.recipients) ||
+          (ch.email?.allowEnvRecipientsFallback !== false && env.EMAIL_RECIPIENTS)
+        ) {
+          return true;
+        }
+        if (
+          (ch.whatsapp?.enabled === true && env.WHATSAPP_TOKEN) ||
+          env.WHATSAPP_SYSTEM_USER_TOKEN ||
+          ch.whatsapp?.systemUserToken ||
+          (ch.whatsapp?.accessToken && env.WHATSAPP_PHONE_NUMBER_ID) ||
+          (ch.whatsapp?.phoneNumberId && ch.whatsapp?.recipientPhone)
+        ) {
+          return true;
+        }
+        if (
+          (ch.signal?.enabled === true && env.SIGNAL_API_URL) ||
+          (ch.signal?.apiUrl && env.SIGNAL_NUMBER) ||
+          (ch.signal?.senderNumber && ch.signal?.recipientNumber) ||
+          (ch.signal?.allowEnvRecipientFallback !== false &&
+            ch.signal?.allowEnvRecipientsFallback !== false &&
+            env.SIGNAL_RECIPIENT)
+        ) {
+          return true;
+        }
+        if (ch.push?.enabled !== false) {
+          const serviceAccount = parseFirebaseServiceAccount(ch.push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT);
+          if (serviceAccount) {
+            const registeredDevices = Array.isArray(ch.push?.devices) ? ch.push.devices.filter((d) => d?.token) : [];
+            if (registeredDevices.length > 0) {
+              if (registeredDevices.some((d) => d.enabled !== false)) return true;
+            } else {
+              const hasExplicitTopic = Boolean(ch.push && Object.hasOwn(ch.push, "topic"));
+              const topic = hasExplicitTopic ? String(ch.push.topic || "").trim() : "alerts-all";
+              if (topic) return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      const resolveSystemOutageTargetScopes = async () => {
+        if (approvedUsers.length === 0) {
+          return [{ scopeUid: "system_admin", scopeConfig: singleTenantScopeConfig || config }];
+        }
+
+        const adminUsers = approvedUsers.filter((u) => isAdminUser(u));
+        const adminScopeResults = await runWithConcurrency(adminUsers, userHydrateConcurrency, async (adminUser) => {
+          const adminContacts = await getUserContacts(storage, adminUser.uid, adminUser, env, systemConfig);
+          const scopeConfig = buildFourSliceScopeConfig({
+            systemConfig,
+            systemFeeds,
+            systemDispatchers,
+            adaptedChannels,
+            userAlerts: userAlertsByUid[adminUser.uid] || adminUser.prefs || systemConfig,
+            userContacts: adminContacts,
+            user: adminUser,
+            isSingleTenant: false
+          });
+          return { scopeUid: adminUser.uid, scopeConfig };
+        });
+
+        const enabledAdminScopes = [];
+        for (let i = 0; i < adminScopeResults.length; i++) {
+          const res = adminScopeResults[i];
+          if (res?.status === "fulfilled" && res.value?.scopeConfig) {
+            if (hasEnabledSystemOutageChannel(res.value.scopeConfig)) {
+              enabledAdminScopes.push(res.value);
+            }
+          } else if (res?.status === "rejected") {
+            console.warn(`[Worker Scheduled Admin Outage Scope Error] uid=${adminUsers[i]?.uid}:`, res.reason);
+          }
+        }
+
+        if (enabledAdminScopes.length > 0) {
+          return enabledAdminScopes;
+        }
+
+        const [fallbackAlerts, fallbackContacts] = await Promise.all([
+          getUserAlerts(storage, "system_admin", systemConfig),
+          getUserContacts(storage, "system_admin", null, env, systemConfig)
+        ]);
+        const fallbackScopeConfig = buildFourSliceScopeConfig({
+          systemConfig,
+          systemFeeds,
+          systemDispatchers,
+          adaptedChannels,
+          userAlerts: fallbackAlerts,
+          userContacts: fallbackContacts,
+          isSingleTenant: true
+        });
+        return [{ scopeUid: "system_admin", scopeConfig: fallbackScopeConfig }];
+      };
+
+      const dispatchSystemNoticeToScopes = async (targetScopes, payload, errorLabel) => {
+        const dispatchConcurrency = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 4);
+        const settled = await runWithConcurrency(targetScopes, dispatchConcurrency, (target) =>
+          dispatchMultiChannel(env, target.scopeConfig, payload, {
+            collector: pendingHistoryEntries,
+            dispatchType: "system",
+            isEnterpriseWide: true,
+            scopeUid: target.scopeUid
+          })
+        );
+        const aggregatedOutcomes = [];
+        let hadDispatchError = false;
+        for (let i = 0; i < settled.length; i++) {
+          const res = settled[i];
+          if (res?.status === "fulfilled" && Array.isArray(res.value)) {
+            aggregatedOutcomes.push(...res.value);
+          } else if (res?.status === "rejected") {
+            hadDispatchError = true;
+            console.error(`${errorLabel} (scope=${targetScopes[i]?.scopeUid || "system_admin"}):`, res.reason);
+          }
+        }
+        const summary = classifyDispatchOutcomes(aggregatedOutcomes);
+        return {
+          summary,
+          hadDispatchError,
+          shouldPersistState: !summary.isTotalFailure && !(hadDispatchError && summary.succeededCount === 0)
+        };
+      };
+
       const processFeedResult = (
         key,
         res,
@@ -5622,15 +5773,13 @@ export default {
               : "Partial feed ingestion failure");
           console.warn(`[FEED_PARTIAL_FAILURE] ${key} partial ingestion failure:`, errMsg);
 
-          const prevSuccessTime = feedState[key]?.lastSuccessTime || currentTelemetry?.lastUpdated || Date.now();
-          const failures = (feedState[key]?.consecutiveFailures || 0) + 1;
-          const unreachableMins = Math.max(0, Math.round((Date.now() - prevSuccessTime) / 60000));
-          const staleThreshold = Number(config.feedStaleThresholdMinutes || 20);
-          const isStale = unreachableMins >= staleThreshold;
+          const { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, isStale } =
+            computeFeedFailureStaleness(key, feedState[key]);
 
           feedState[key] = {
             ...feedState[key],
             consecutiveFailures: failures,
+            firstFailureAt,
             lastError: errMsg,
             lastSuccessTime: prevSuccessTime,
             isStale,
@@ -5666,7 +5815,7 @@ export default {
             count: merged.length,
             error: errMsg,
             status: isStale ? "stale" : "degraded",
-            lastCheck: Date.now(),
+            lastCheck: nowTs,
             lastSuccessTime: prevSuccessTime,
             unreachableMins,
             isStale,
@@ -5687,19 +5836,8 @@ export default {
           "Unknown network error";
         console.error(`[FEED_FAILURE] ${key} ingestion failed:`, errMsg);
 
-        const nowTs = Date.now();
-        const prevSuccessTime = feedState[key]?.lastSuccessTime || currentTelemetry?.lastUpdated || nowTs;
-        const prevFailures = feedState[key]?.consecutiveFailures || 0;
-        const failures = prevFailures + 1;
-        const firstFailureAt = feedState[key]?.firstFailureAt || (prevFailures > 0 ? prevSuccessTime : nowTs);
-        const unreachableMins = Math.max(0, Math.round((nowTs - firstFailureAt) / 60000));
-        const baseStaleThreshold = Number(config.feedStaleThresholdMinutes || 20);
-        const feedIntervalMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5);
-        const staleThreshold = Math.max(
-          baseStaleThreshold,
-          Number.isFinite(feedIntervalMins) && feedIntervalMins > 0 ? feedIntervalMins : 5
-        );
-        const isStale = unreachableMins >= staleThreshold;
+        const { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, isStale } =
+          computeFeedFailureStaleness(key, feedState[key]);
 
         feedState[key] = {
           ...feedState[key],
@@ -5801,7 +5939,6 @@ export default {
       for (const [key, state] of Object.entries(feedState)) {
         if (state.isStale && !state.outageNotifiedAt) {
           staleFeedsToNotify.push({ key, state });
-          state.outageNotifiedAt = Date.now();
         } else if (
           state.outageNotifiedAt &&
           feedHealth.feeds[key]?.ok &&
@@ -5809,9 +5946,13 @@ export default {
           !feedHealth.feeds[key]?.intervalSkipped
         ) {
           restoredFeedsToNotify.push({ key, state });
-          state.outageNotifiedAt = null;
         }
       }
+
+      const systemOutageTargetScopes =
+        staleFeedsToNotify.length > 0 || restoredFeedsToNotify.length > 0
+          ? await resolveSystemOutageTargetScopes()
+          : [];
 
       if (staleFeedsToNotify.length > 0) {
         const feedNames = staleFeedsToNotify.map((f) => f.key.toUpperCase()).join(", ");
@@ -5823,24 +5964,25 @@ export default {
             .join("\n") +
           `\n\nActive alerts from affected feeds remain cached on the Command Map until their scheduled expiration. Notice data may be stale.`;
 
-        try {
-          await dispatchMultiChannel(
-            env,
-            config,
-            {
-              title,
-              summaryText,
-              deepLinkUrl: env.APP_URL || env.ORIGIN || "",
-              dataTokens: {
-                alertId: `feed-outage-${Date.now()}`,
-                event: "Feed Degraded",
-                severity: "Moderate"
-              }
-            },
-            { collector: pendingHistoryEntries, dispatchType: "system", isEnterpriseWide: true }
-          );
-        } catch (err) {
-          console.error("Failed to dispatch feed degradation notice:", err);
+        const { shouldPersistState } = await dispatchSystemNoticeToScopes(
+          systemOutageTargetScopes,
+          {
+            title,
+            summaryText,
+            deepLinkUrl: env.APP_URL || env.ORIGIN || "",
+            dataTokens: {
+              alertId: `feed-outage-${Date.now()}`,
+              event: "Feed Degraded",
+              severity: "Moderate"
+            }
+          },
+          "Failed to dispatch feed degradation notice"
+        );
+        if (shouldPersistState) {
+          const notifiedAt = Date.now();
+          for (const { state } of staleFeedsToNotify) {
+            state.outageNotifiedAt = notifiedAt;
+          }
         }
       }
 
@@ -5852,24 +5994,24 @@ export default {
           restoredFeedsToNotify.map((f) => `• ${f.key.toUpperCase()}: connection restored`).join("\n") +
           `\n\nActive hazards and radar telemetry refreshed.`;
 
-        try {
-          await dispatchMultiChannel(
-            env,
-            config,
-            {
-              title,
-              summaryText,
-              deepLinkUrl: env.APP_URL || env.ORIGIN || "",
-              dataTokens: {
-                alertId: `feed-restored-${Date.now()}`,
-                event: "Feed Restored",
-                severity: "Minor"
-              }
-            },
-            { collector: pendingHistoryEntries, dispatchType: "system", isEnterpriseWide: true }
-          );
-        } catch (err) {
-          console.error("Failed to dispatch feed recovery notice:", err);
+        const { shouldPersistState } = await dispatchSystemNoticeToScopes(
+          systemOutageTargetScopes,
+          {
+            title,
+            summaryText,
+            deepLinkUrl: env.APP_URL || env.ORIGIN || "",
+            dataTokens: {
+              alertId: `feed-restored-${Date.now()}`,
+              event: "Feed Restored",
+              severity: "Minor"
+            }
+          },
+          "Failed to dispatch feed recovery notice"
+        );
+        if (shouldPersistState) {
+          for (const { state } of restoredFeedsToNotify) {
+            state.outageNotifiedAt = null;
+          }
         }
       }
 

@@ -41,6 +41,7 @@ import { runWithConcurrency } from "../src/concurrency.js";
 import {
   buildUserEffectiveConfig,
   classifyAlertMobileCategory,
+  computeUnionIngestionConfig,
   DEFAULT_CONFIG,
   DEFAULT_MOBILE_ALERT_PROFILE,
   DUAL_PATH_FEED_KEYS,
@@ -75,24 +76,11 @@ import {
   sendFcmCompactNotification,
   sendFcmTieredDeviceNotification
 } from "../src/dispatch/fcm.js";
+import { queryNotificationHistory } from "../src/dispatch/history.js";
 import { sendSignalMessage } from "../src/dispatch/signal.js";
 import { sendTelegramMessage } from "../src/dispatch/telegram.js";
 import { sendWhatsAppMessage } from "../src/dispatch/whatsapp.js";
-import {
-  createPinnedLookup,
-  isBlockedIpv4,
-  isBlockedIpv6,
-  resolveAndValidateHostDns,
-  sanitizeHttpUrl,
-  stripIpv6Brackets,
-  validateAwsRegion,
-  validateOutboundHostPinned,
-  validateOutboundHostSyntax,
-  validateOutboundUrlPinned,
-  validateOutboundUrlSyntax
-} from "../src/security/outbound.js";
 import { cleanCountyName, isCountyCode, lookupCountyNameFromCode, normalizeCountyName } from "../src/engine/county.js";
-import { buildCountyFips5, expandCountyCodeVariants } from "../src/engine/states.js";
 import {
   calculateEarthquakeFeltRadius,
   calculateWildfireBuffer,
@@ -121,14 +109,7 @@ import {
   pointInGeometry,
   pointNearGeometry
 } from "../src/engine/spatial.js";
-import {
-  DEFAULT_FETCH_TIMEOUT_MS,
-  FETCH_TIMEOUTS,
-  fetchPinnedWithTimeout,
-  fetchRefusingRedirects,
-  fetchWithRetry,
-  fetchWithTimeout
-} from "../src/http.js";
+import { buildCountyFips5, expandCountyCodeVariants } from "../src/engine/states.js";
 import {
   formatAbbreviatedTimeWindow,
   getLocalClockParts,
@@ -173,11 +154,13 @@ import { fetchUsgsEarthquakes } from "../src/feeds/usgs.js";
 import { fetchWpcOutlooks } from "../src/feeds/wpc.js";
 import { ALERT_SOUND_CATALOG, HAZARD_CATALOG } from "../src/hazard-catalog.js";
 import {
-  cloudflareMetrics,
-  fetchLiveCloudflareUsage,
-  getTelemetrySnapshot,
-  resetLiveCloudflareUsageCache
-} from "../src/telemetry.js";
+  DEFAULT_FETCH_TIMEOUT_MS,
+  FETCH_TIMEOUTS,
+  fetchPinnedWithTimeout,
+  fetchRefusingRedirects,
+  fetchWithRetry,
+  fetchWithTimeout
+} from "../src/http.js";
 import worker, {
   _resetPastTornadoesCache,
   COUNTY_NAME_CACHE_MAX_ENTRIES,
@@ -192,11 +175,30 @@ import worker, {
   ZONE_CACHE_MAX_ENTRIES,
   ZONE_CACHE_TTL_MS
 } from "../src/index.js";
+import {
+  createPinnedLookup,
+  isBlockedIpv4,
+  isBlockedIpv6,
+  resolveAndValidateHostDns,
+  sanitizeHttpUrl,
+  stripIpv6Brackets,
+  validateAwsRegion,
+  validateOutboundHostPinned,
+  validateOutboundHostSyntax,
+  validateOutboundUrlPinned,
+  validateOutboundUrlSyntax
+} from "../src/security/outbound.js";
 import { probeFeedEndpoint, testDispatcherGateway } from "../src/settings-tests.js";
 import { createSingleFlightScheduler, DEFAULT_CRON_INTERVAL_MS, resolveCronIntervalMs } from "../src/standalone.js";
 import { KvStorageAdapter } from "../src/storage/kv.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
 import { computePrefixUpperBound, getSqliteStorageAdapter, SqliteStorageAdapter } from "../src/storage/sqlite.js";
+import {
+  cloudflareMetrics,
+  fetchLiveCloudflareUsage,
+  getTelemetrySnapshot,
+  resetLiveCloudflareUsageCache
+} from "../src/telemetry.js";
 import {
   computeToggledSilencedGroups,
   createDefaultUserPrefs,
@@ -29528,4 +29530,561 @@ test("Response Header Finalization: reuses parsed URL without reparsing req.url 
   assert.equal(finalizedAgain.headers.get("Access-Control-Allow-Origin"), "https://dashboard.example.com");
   assert.equal(finalizedAgain.headers.get("Vary"), "Origin");
   assert.equal(finalizedAgain.headers.get("Strict-Transport-Security"), null);
+});
+
+function outageRoutingFeedsDisabledExcept(enabledFeed, extra = {}) {
+  return {
+    nws: { enabled: false },
+    usgs: { enabled: false },
+    nhc: { enabled: false },
+    nifc: { enabled: false },
+    spc: { enabled: false },
+    airnow: { enabled: false },
+    rivers: { enabled: false },
+    space: { enabled: false },
+    tides: { enabled: false },
+    ipaws: { enabled: false },
+    wpc: { enabled: false },
+    tsunami: { enabled: false },
+    ndbc: { enabled: false },
+    gdelt: { enabled: false },
+    [enabledFeed]: { enabled: true, ...extra }
+  };
+}
+
+test("Outage routing (multi-tenant): delivers [FEED DEGRADED] and [FEED RESTORED] only to approved admins with enabled channels", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+  let nwsShouldFail = true;
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push({ chatId: body.chat_id, text: body.text });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegram.length } }), {
+          status: 200
+        });
+      }
+      if (nwsShouldFail) {
+        return new Response("Upstream Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({
+        version: 1,
+        telegram: { enabled: true, botToken: "bot-token-test" },
+        email: { enabled: false },
+        whatsapp: { enabled: false },
+        signal: { enabled: false }
+      })
+    );
+
+    const admin1 = { uid: "admin-1", email: "admin1@example.com", role: "admin", status: "approved" };
+    const admin2 = { uid: "admin-2", email: "admin2@example.com", role: "admin", status: "approved" };
+    const member1 = { uid: "member-1", email: "member1@example.com", role: "user", status: "approved" };
+
+    await mem.put(
+      "USERS_REGISTRY",
+      JSON.stringify({
+        [admin1.uid]: admin1,
+        [admin2.uid]: admin2,
+        [member1.uid]: member1
+      })
+    );
+    await mem.put(`USER:${admin1.uid}`, JSON.stringify(admin1));
+    await mem.put(`USER:${admin2.uid}`, JSON.stringify(admin2));
+    await mem.put(`USER:${member1.uid}`, JSON.stringify(member1));
+
+    await mem.put(
+      `USER_CONTACTS:${admin1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-admin-1" } })
+    );
+    await mem.put(
+      `USER_CONTACTS:${admin2.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-admin-2", levels: ["critical", "urgent"] } })
+    );
+    await mem.put(
+      `USER_CONTACTS:${member1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-member-1" } })
+    );
+
+    // Confirm union config stays free of personal contacts
+    const union = computeUnionIngestionConfig({ feeds }, [admin1, admin2, member1], { systemFeeds: { feeds } });
+    assert.equal(union.userContacts, undefined);
+    assert.equal(union.channels?.telegram?.chatId || "", "");
+
+    // Seed feed state past stale threshold (25m)
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 25 * 60 * 1000,
+            firstFailureAt: now - 25 * 60 * 1000,
+            consecutiveFailures: 5,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    const env = { HAZARD_STORAGE: mem };
+    await worker.scheduled({}, env, {});
+
+    assert.equal(sentTelegram.length, 2, "Must deliver [FEED DEGRADED] to both approved admins");
+    const degradedTargets = sentTelegram.map((m) => m.chatId).sort();
+    assert.deepEqual(degradedTargets, ["chat-admin-1", "chat-admin-2"]);
+    assert.ok(
+      sentTelegram.every((m) => m.text.includes("[FEED DEGRADED]") && m.text.includes("NWS")),
+      "All notices must be [FEED DEGRADED] for NWS"
+    );
+    assert.equal(
+      sentTelegram.some((m) => m.chatId === "chat-member-1"),
+      false,
+      "Non-admin users must receive zero outage notices"
+    );
+
+    const afterDegradedState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.ok(afterDegradedState.feedState.nws.outageNotifiedAt, "outageNotifiedAt must be set after delivery");
+
+    // Verify per-admin scoped history entries
+    const admin1History = await queryNotificationHistory(mem, { user: admin1, limit: 20 });
+    assert.ok(
+      admin1History.items.some((e) => e.dispatchType === "system" && e.scopeUid === admin1.uid),
+      "Admin 1 must see scoped system history entry"
+    );
+    const memberHistory = await queryNotificationHistory(mem, { user: member1, limit: 20 });
+    assert.equal(
+      memberHistory.items.some((e) => e.dispatchType === "system"),
+      false,
+      "Non-admin must not see admin-scoped system outage history"
+    );
+
+    // Now restore NWS feed and run scheduled again
+    sentTelegram.length = 0;
+    nwsShouldFail = false;
+    await worker.scheduled({}, env, {});
+
+    assert.equal(sentTelegram.length, 2, "Must deliver [FEED RESTORED] to both approved admins");
+    const restoredTargets = sentTelegram.map((m) => m.chatId).sort();
+    assert.deepEqual(restoredTargets, ["chat-admin-1", "chat-admin-2"]);
+    assert.ok(
+      sentTelegram.every((m) => m.text.includes("[FEED RESTORED]") && m.text.includes("NWS")),
+      "All recovery notices must be [FEED RESTORED] for NWS"
+    );
+
+    const afterRestoredState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.equal(afterRestoredState.feedState.nws.outageNotifiedAt, null, "outageNotifiedAt must clear on recovery");
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (multi-tenant fallback): falls back to system_admin four-slice scope when no admin has enabled channels", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push({ chatId: body.chat_id, text: body.text });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+      }
+      return new Response("Upstream Unavailable", { status: 503 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({
+        version: 1,
+        telegram: { enabled: true, botToken: "bot-token-fallback" }
+      })
+    );
+    await mem.put(
+      "USER_CONTACTS:system_admin",
+      JSON.stringify({
+        telegram: { enabled: true, destination: "chat-system-admin-fallback" }
+      })
+    );
+
+    const adminNoChannels = { uid: "admin-silent", email: "silent@example.com", role: "admin", status: "approved" };
+    const member1 = { uid: "member-1", email: "member@example.com", role: "user", status: "approved" };
+    await mem.put(
+      "USERS_REGISTRY",
+      JSON.stringify({
+        [adminNoChannels.uid]: adminNoChannels,
+        [member1.uid]: member1
+      })
+    );
+    await mem.put(`USER:${adminNoChannels.uid}`, JSON.stringify(adminNoChannels));
+    await mem.put(`USER:${member1.uid}`, JSON.stringify(member1));
+    await mem.put(
+      `USER_CONTACTS:${adminNoChannels.uid}`,
+      JSON.stringify({ telegram: { enabled: false, destination: "" } })
+    );
+    await mem.put(
+      `USER_CONTACTS:${member1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-member-1" } })
+    );
+
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 30 * 60 * 1000,
+            firstFailureAt: now - 30 * 60 * 1000,
+            consecutiveFailures: 6,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+
+    assert.equal(sentTelegram.length, 1);
+    assert.equal(sentTelegram[0].chatId, "chat-system-admin-fallback");
+    assert.ok(sentTelegram[0].text.includes("[FEED DEGRADED]"));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (retry): leaves outageNotifiedAt unset on total delivery failure and retries on next cron cycle", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  let telegramFail = true;
+  let telegramAttempts = 0;
+
+  try {
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        telegramAttempts += 1;
+        if (telegramFail) {
+          return new Response(JSON.stringify({ ok: false, description: "Telegram 502" }), { status: 502 });
+        }
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 99 } }), { status: 200 });
+      }
+      return new Response("Upstream Unavailable", { status: 503 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-retry" } })
+    );
+
+    const admin1 = { uid: "admin-retry", email: "retry@example.com", role: "admin", status: "approved" };
+    await mem.put("USERS_REGISTRY", JSON.stringify({ [admin1.uid]: admin1 }));
+    await mem.put(`USER:${admin1.uid}`, JSON.stringify(admin1));
+    await mem.put(
+      `USER_CONTACTS:${admin1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-admin-retry" } })
+    );
+
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 30 * 60 * 1000,
+            firstFailureAt: now - 30 * 60 * 1000,
+            consecutiveFailures: 6,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    // Cycle 1: Telegram fails -> outageNotifiedAt must remain unset
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.ok(telegramAttempts >= 1, "Must attempt Telegram delivery on cycle 1");
+    const stateAfterFail = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.equal(stateAfterFail.feedState.nws.isStale, true);
+    assert.equal(
+      stateAfterFail.feedState.nws.outageNotifiedAt,
+      null,
+      "outageNotifiedAt must remain unset when all channels fail"
+    );
+
+    // Cycle 2: Telegram recovers -> retry succeeds and sets outageNotifiedAt
+    const attemptsBeforeCycle2 = telegramAttempts;
+    telegramFail = false;
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.ok(telegramAttempts > attemptsBeforeCycle2, "Must retry Telegram delivery on cycle 2");
+    const stateAfterSuccess = await mem.get("HAZARD_DISPATCH_STATE", "json");
+    assert.ok(stateAfterSuccess.feedState.nws.outageNotifiedAt, "outageNotifiedAt must be set after retry succeeds");
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (healthy cycle): adds zero USER_CONTACTS storage reads when no feeds transition to stale or restored", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ features: [] }), { status: 200 });
+
+    const mem = new MemoryStorageAdapter();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+
+    const admin1 = { uid: "admin-healthy", email: "healthy@example.com", role: "admin", status: "approved" };
+    await mem.put("USERS_REGISTRY", JSON.stringify({ [admin1.uid]: admin1 }));
+    await mem.put(`USER:${admin1.uid}`, JSON.stringify(admin1));
+    await mem.put(
+      `USER_CONTACTS:${admin1.uid}`,
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-healthy" } })
+    );
+
+    const contactReads = [];
+    const origGet = mem.get.bind(mem);
+    mem.get = async (key, type) => {
+      if (String(key).startsWith("USER_CONTACTS:")) {
+        contactReads.push(key);
+      }
+      return origGet(key, type);
+    };
+
+    // Provide a mock DISPATCH_QUEUE so per-user inline fan-out is offloaded and we isolate cron outage reads
+    const enqueued = [];
+    const mockQueue = {
+      async sendBatch(batch) {
+        enqueued.push(...batch);
+      }
+    };
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem, DISPATCH_QUEUE: mockQueue }, {});
+    assert.equal(contactReads.length, 0, `Healthy cron run must perform 0 USER_CONTACTS reads, got ${contactReads}`);
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Staleness unification: 60-minute feed first partial failure sets firstFailureAt, computes unreachableMins=0, and stays degraded (not stale)", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push(body);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      // NWS queries per-state: TX succeeds, FL fails -> envelope status: "partial"
+      if (urlStr.includes("area=FL")) {
+        return new Response("Internal Server Error", { status: 500 });
+      }
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws", { intervalMinutes: 60 });
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-partial" } })
+    );
+    await mem.put(
+      "USER_CONTACTS:system_admin",
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-partial" } })
+    );
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        { id: "fac-tx", name: "TX Site", state: "TX", lat: 30.26, lon: -97.74 },
+        { id: "fac-fl", name: "FL Site", state: "FL", lat: 25.76, lon: -80.19 }
+      ])
+    );
+
+    // Last success was 65 minutes ago (so the 60m feed is due), with 0 prior consecutive failures
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 65 * 60 * 1000,
+            consecutiveFailures: 0,
+            firstFailureAt: null,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+
+    const telemetry = await mem.get("HAZARD_TELEMETRY", "json");
+    const dispatchState = await mem.get("HAZARD_DISPATCH_STATE", "json");
+
+    assert.equal(telemetry.feedStatus.feeds.nws.partial, true);
+    assert.equal(
+      telemetry.feedStatus.feeds.nws.status,
+      "degraded",
+      "First partial failure must be degraded, not stale"
+    );
+    assert.equal(telemetry.feedStatus.feeds.nws.isStale, false);
+    assert.equal(telemetry.feedStatus.feeds.nws.unreachableMins, 0);
+    assert.ok(
+      typeof dispatchState.feedState.nws.firstFailureAt === "number" &&
+        dispatchState.feedState.nws.firstFailureAt >= now - 5000,
+      "firstFailureAt must be recorded on first partial failure"
+    );
+    assert.equal(sentTelegram.length, 0, "Must not send [FEED DEGRADED] on first partial failure");
+
+    // Now simulate persistent partial failure 65 minutes after firstFailureAt (>= 60m clamped threshold)
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 130 * 60 * 1000,
+            firstFailureAt: now - 65 * 60 * 1000,
+            consecutiveFailures: 2,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+
+    const staleTelemetry = await mem.get("HAZARD_TELEMETRY", "json");
+    assert.equal(staleTelemetry.feedStatus.feeds.nws.status, "stale");
+    assert.equal(staleTelemetry.feedStatus.feeds.nws.isStale, true);
+    assert.ok(staleTelemetry.feedStatus.feeds.nws.unreachableMins >= 64);
+    assert.equal(
+      sentTelegram.length,
+      1,
+      "Must send [FEED DEGRADED] once partial failure exceeds 60m clamped threshold"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Outage routing (single-tenant): continues routing [FEED DEGRADED] and [FEED RESTORED] via singleTenantScopeConfig", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const sentTelegram = [];
+  let nwsShouldFail = true;
+
+  try {
+    globalThis.fetch = async (url, opts) => {
+      const urlStr = String(url);
+      if (urlStr.includes("api.telegram.org")) {
+        const body = opts?.body ? JSON.parse(opts.body) : {};
+        sentTelegram.push({ chatId: body.chat_id, text: body.text });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegram.length } }), {
+          status: 200
+        });
+      }
+      if (nwsShouldFail) {
+        return new Response("Upstream Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    };
+
+    const mem = new MemoryStorageAdapter();
+    const now = Date.now();
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
+    await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
+    await mem.put(
+      "SYSTEM_DISPATCHERS",
+      JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-single" } })
+    );
+    await mem.put(
+      "USER_CONTACTS:system_admin",
+      JSON.stringify({ telegram: { enabled: true, destination: "chat-single-tenant" } })
+    );
+    await mem.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        feedState: {
+          nws: {
+            lastSuccessTime: now - 25 * 60 * 1000,
+            firstFailureAt: now - 25 * 60 * 1000,
+            consecutiveFailures: 5,
+            isStale: false,
+            outageNotifiedAt: null
+          }
+        },
+        dispatchRecords: {},
+        userDispatchRecords: {}
+      })
+    );
+
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.equal(sentTelegram.length, 1);
+    assert.equal(sentTelegram[0].chatId, "chat-single-tenant");
+    assert.ok(sentTelegram[0].text.includes("[FEED DEGRADED]"));
+
+    sentTelegram.length = 0;
+    nwsShouldFail = false;
+    await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+    assert.equal(sentTelegram.length, 1);
+    assert.equal(sentTelegram[0].chatId, "chat-single-tenant");
+    assert.ok(sentTelegram[0].text.includes("[FEED RESTORED]"));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
 });
