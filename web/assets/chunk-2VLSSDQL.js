@@ -2,7 +2,7 @@
 // Auto-generated from web/src/main.js by scripts/build-ui.mjs (esbuild).
 // Do NOT edit directly; update modules in web/src/ and run `npm run build:ui`.
 import{Z as x,t as o}from"./chunk-DHZYHRVH.js";function z(e,{title:f="Unable to load data",error:a=null,message:v="",variant:y="block",colspan:g=5,retryLabel:b="\u{1F504} Retry",onRetry:t=null}={}){if(!e||typeof document>"u")return null;let m=v||x(a,f),s=!!(a?.isAuthError||a?.status===401),l=o(f),p=o(m),c=o(b),d=n=>{!n||typeof t!="function"||n.addEventListener("click",r=>{r.preventDefault(),r.stopPropagation(),n.disabled=!0,n.textContent="\u23F3 Retrying...",Promise.resolve(t()).finally(()=>{n.isConnected&&(n.disabled=!1,n.textContent=b)})})},u=n=>{n&&n.addEventListener("click",r=>{r.preventDefault(),r.stopPropagation(),typeof window<"u"&&typeof window.showLoginModal=="function"&&window.showLoginModal(m)})};if(y==="tableRow"){let n=document.createElement("tr");return n.className="api-inline-error-row",n.innerHTML=`
-      <td colspan="${Number(g)||5}" class="api-inline-error-cell">
+      <td colspan="${Number(g)||5}" class="api-inline-error-cell" role="alert">
         <span class="api-inline-error-icon" aria-hidden="true">\u26A0\uFE0F</span>
         <span class="api-inline-error-text">${l}: ${p}</span>
         ${typeof t=="function"?`<button type="button" class="btn-secondary api-inline-retry-btn" style="margin-left: 8px; font-size: var(--font-size-xs);">${c}</button>`:""}
