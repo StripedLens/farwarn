@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { ALERT_SOUND_CATALOG, HAZARD_CATALOG } from "../../server/src/hazard-catalog.js";
-import { renderAlertsScreen } from "../src/admin/settings_alerts.js";
+import { renderAlertsFeedList, renderAlertsScreen } from "../src/admin/settings_alerts.js";
 import { renderContactsScreen } from "../src/admin/settings_contacts.js";
 import { renderDispatchersScreen } from "../src/admin/settings_dispatchers.js";
 import { renderFeedsScreen } from "../src/admin/settings_feeds.js";
@@ -28,6 +28,7 @@ import {
   s4SwitchTab,
   s4ToggleUserFeed
 } from "../src/admin/settings_unified.js";
+import { categoryIconName, feedIconName, groupCategoryEvents, groupFeedsBySection } from "../src/core/hazard_icons.js";
 import { loadSettingsUnifiedModule } from "../src/core/lazy.js";
 import { isModalOpen } from "../src/core/modal.js";
 import { activateTab, initNav } from "../src/core/nav.js";
@@ -65,22 +66,21 @@ test("renderAlertsScreen omits summary and dry-run while keeping preset and leve
   });
   assert.doesNotMatch(html, /Alerts Summary|Dry-Run Check|s4RunDryCheck|Monitored Places/);
   assert.ok(html.includes("Apply Preset"));
-  assert.ok(html.includes("Customize 4 Levels"));
+  assert.ok(html.includes("Levels &amp; Sounds"));
   assert.ok(html.includes("Feed off"));
   assert.ok(html.includes("Quiet Hours"));
 
-  const editorHtml = renderAlertsScreen({
-    userAlerts: {
-      quietHours: { enabled: true, startTime: "20:00", endTime: "08:00", bypassLevels: ["critical"] },
-      allClear: { mode: "uniform", defaultLevel: "subtle", perLevel: {} },
-      mobileAlertProfile: { tiers: {}, categoryDefaults: {}, eventOverrides: {} }
-    },
+  const levelsHtml = renderAlertsScreen({
+    userAlerts: { mobileAlertProfile: { tiers: {}, categoryDefaults: {}, eventOverrides: {} } },
     catalog: SAMPLE_CATALOG,
-    feedStatus: {},
-    showLevelEditor: true
+    subPage: "levels"
   });
-  assert.ok(editorHtml.includes("Hide Levels"));
-  assert.ok(editorHtml.includes("Delivery Mode"));
+  assert.ok(levelsHtml.includes("Delivery Mode"));
+  assert.doesNotMatch(
+    levelsHtml,
+    /Apply Preset|Quick Snooze|All-Clear Level/,
+    "a sub-page shows only its own settings"
+  );
 });
 
 test("renderContactsScreen pins Always On Connected App, moves Monitored Places, and collapses disabled channels", () => {
@@ -182,8 +182,11 @@ test("Stitch UI refinements: multi-expand feeds, 4 Local OS Channels, scope bann
     catalog: SAMPLE_CATALOG
   });
   assert.ok(feedsHtml.includes("Needs Config"));
-  assert.ok(feedsHtml.includes("s4-scope-banner"));
+  assert.ok(feedsHtml.includes("Map-only layers"));
 });
+
+const expandAll = (catalog) =>
+  new Set(catalog.flatMap((f) => [f.id, ...(f.categories || []).map((c) => `cat:${c.id}`)]));
 
 function findUnlabeledFormControls(html) {
   const labelForIds = new Set();
@@ -215,7 +218,7 @@ function findUnlabeledFormControls(html) {
 }
 
 test("Plain-language catalog guides, zero unlabeled controls across all 4 screens, and jargon removal", () => {
-  const allExpanded = new Set(HAZARD_CATALOG.map((f) => f.id));
+  const allExpanded = expandAll(HAZARD_CATALOG);
   const alertsHtml = renderAlertsScreen({
     userAlerts: {
       displayRollup: true,
@@ -226,8 +229,7 @@ test("Plain-language catalog guides, zero unlabeled controls across all 4 screen
     catalog: HAZARD_CATALOG,
     soundCatalog: ALERT_SOUND_CATALOG,
     feedStatus: {},
-    expandedFeedIds: allExpanded,
-    showLevelEditor: true
+    expandedFeedIds: allExpanded
   });
 
   assert.equal(
@@ -658,12 +660,11 @@ test("NWS subcategory defaults, Mixed state, WPC/Tsunami canonical override coun
     userAlerts,
     catalog: richCatalog,
     feedStatus: { tsunami: { enabled: false } },
-    expandedFeedIds: new Set(["nws"])
+    expandedFeedIds: new Set(["nws", "cat:nws_severe", "cat:nws_winter"])
   });
 
-  // NWS shows Mixed top-level state and 2-column Subcategory Defaults grid
+  // NWS shows Mixed top-level state with a level picker on each hazard category
   assert.ok(html.includes(">Mixed<"));
-  assert.ok(html.includes("Subcategory Defaults"));
   assert.ok(html.includes('data-change-action="s4SetCategoryDefaultLevel" data-action-arg="nws_severe"'));
   assert.ok(html.includes('data-change-action="s4SetCategoryDefaultLevel" data-action-arg="nws_winter"'));
   // Per-event inherit label reflects subcategory default (Urgent vs Standard), never "Mixed"
@@ -961,9 +962,19 @@ test("settings_unified targeted DOM patching, non-admin feedStatus, subcategory 
       );
     }
 
-    unified.s4SwitchTab("dispatchers");
+    unified.s4SwitchTab("dispatchers", "gateways");
     unified.s4UpdateDispatcherField("email.from", "unsaved@example.com");
     unified.s4UpdateDispatcherField("email.sesRegion", "us-west-2");
+
+    // Moving between sub-pages keeps unsaved edits and shows one sub-page at a time
+    unified.s4SwitchTab("dispatchers", "drills");
+    assert.ok(rootEl.innerHTML.includes("Simulated Alert Drills"));
+    assert.ok(!rootEl.innerHTML.includes("Email Gateway"));
+    assert.ok(unified.hasUnsavedSettingsChanges());
+    unified.s4SwitchTab("alerts", "quiet");
+    unified.s4SwitchTab("dispatchers", "gateways");
+    assert.ok(rootEl.innerHTML.includes("unsaved@example.com"));
+    assert.match(rootEl.innerHTML, /aria-current="page"[^>]*data-action-arg2="gateways"/);
 
     fetchCalls.length = 0;
     await unified.s4SaveSecretBatch("dispatcher", [
@@ -1905,4 +1916,99 @@ test("web/index.html omits stale email backup form and clarifies exclusive Users
   assert.ok(indexHtml.includes('data-click-action="exportAllSystemData"'));
   assert.ok(indexHtml.includes('id="export-status-label"'));
   assert.ok(indexHtml.includes("Managed exclusively here in Users and linked from Settings &rarr; Feed Endpoints."));
+});
+
+// ---------------------------------------------------------------------------
+// Hazard grouping, completeness and search
+// ---------------------------------------------------------------------------
+const GROUPING_ALERTS = {
+  mobileAlertProfile: {
+    tiers: {},
+    categoryDefaults: {},
+    eventOverrides: { "nws:Freeze Warning": "critical" }
+  }
+};
+const renderList = (options) =>
+  renderAlertsFeedList({ userAlerts: GROUPING_ALERTS, catalog: HAZARD_CATALOG, ...options });
+const shownEvents = (html) =>
+  [...html.matchAll(/data-action="s4-set-event-override" data-event-key="([^"]+)"/g)].map((m) =>
+    m[1].replace(/^nws:/, "")
+  );
+
+test("every alert, level picker and detection setting appears exactly once", () => {
+  const html = renderAlertsScreen({
+    userAlerts: GROUPING_ALERTS,
+    catalog: HAZARD_CATALOG,
+    expandedFeedIds: expandAll(HAZARD_CATALOG)
+  });
+  const attrs = (pattern) => [...html.matchAll(pattern)].map((m) => m[1]).sort();
+  const events = HAZARD_CATALOG.flatMap((f) => f.categories.flatMap((c) => (c.events || []).map((e) => e.key)));
+  assert.deepEqual(attrs(/data-action="s4-set-event-override" data-event-key="([^"]+)"/g), [...events].sort());
+  assert.deepEqual(
+    attrs(/data-action="s4-update-lifecycle" data-event-key="([^"]+)"/g),
+    [...events, ...events].sort(),
+    "Updates and Ended for each alert"
+  );
+  assert.deepEqual(
+    attrs(/data-change-action="s4SetFeedDefaultLevel" data-action-arg="([^"]+)"/g),
+    HAZARD_CATALOG.map((f) => f.id).sort()
+  );
+  assert.deepEqual(
+    attrs(/data-change-action="s4SetCategoryDefaultLevel" data-action-arg="([^"]+)"/g),
+    HAZARD_CATALOG.filter((f) => f.categories.length > 1)
+      .flatMap((f) => f.categories.map((c) => c.id))
+      .sort()
+  );
+  assert.deepEqual(
+    attrs(/(?:data-threshold-path|data-change-action="s4UpdateThreshold(?:Auto|Number)" data-action-arg)="([^"]+)"/g),
+    HAZARD_CATALOG.flatMap((f) => (f.thresholds || []).map((t) => t.path)).sort()
+  );
+});
+
+test("every feed and alert in the catalog has a heading and an icon, and new ones fall back to a general group", () => {
+  assert.ok(!groupFeedsBySection(HAZARD_CATALOG).some((s) => s.label === "Other sources"));
+  for (const feed of HAZARD_CATALOG) {
+    assert.notEqual(feedIconName(feed.id), "alert", feed.id);
+    for (const cat of feed.categories) {
+      assert.notEqual(categoryIconName(cat, feed.id), "alert", cat.id);
+      const groups = groupCategoryEvents(cat, feed.id);
+      assert.ok(!groups.some((g) => g.label === "Other"), `${cat.id} has an alert no hazard names`);
+      assert.equal(groups.flatMap((g) => g.events).length, (cat.events || []).length);
+    }
+  }
+
+  const severe = HAZARD_CATALOG[0].categories.find((c) => c.id === "nws_severe");
+  const added = { key: "nws:Meteor Warning", label: "Meteor Warning" };
+  assert.deepEqual(groupCategoryEvents({ ...severe, events: [...severe.events, added] }, "nws").at(-1), {
+    label: "Other",
+    icon: "alert",
+    events: [added]
+  });
+  assert.deepEqual(groupFeedsBySection([{ id: "brand_new" }]), [
+    { label: "Other sources", feeds: [{ id: "brand_new" }] }
+  ]);
+});
+
+test("search and filters open the right groups and show only the matching alerts", () => {
+  assert.deepEqual(shownEvents(renderList({}).html), [], "collapsed until opened or searched");
+
+  assert.deepEqual(shownEvents(renderList({ search: "blizzard warning" }).html), ["Blizzard Warning"]);
+  const tornado = renderList({ search: "tornado" });
+  assert.deepEqual(shownEvents(tornado.html), ["Tornado Emergency", "Tornado Warning", "Tornado Watch"]);
+  assert.equal(tornado.filteredCount, 1);
+  assert.ok(tornado.html.includes("3 of 8 alerts"));
+
+  // A category or feed name shows what belongs to it
+  assert.ok(shownEvents(renderList({ search: "winter weather" }).html).includes("Winter Weather Advisory"));
+  const feedByName = renderList({ search: "usgs" });
+  assert.ok(feedByName.html.includes('data-feed-id="usgs"'));
+  assert.equal(feedByName.filteredCount, 1);
+
+  assert.deepEqual(shownEvents(renderList({ filterLevel: "customized" }).html), ["Freeze Warning"]);
+  assert.deepEqual(shownEvents(renderList({ filterLevel: "standard", search: "freeze warning" }).html), []);
+  assert.ok(renderList({ search: "zzz" }).html.includes("No alerts match"));
+
+  // A match can still be closed by hand
+  const closed = renderList({ search: "tornado", narrowToggledIds: new Set(["cat:nws_severe"]) });
+  assert.deepEqual(shownEvents(closed.html), []);
 });
