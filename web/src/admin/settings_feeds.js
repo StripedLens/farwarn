@@ -169,7 +169,7 @@ export function renderFeedsScreen({
 
   const feedsPage = `
       <div class="s4-card">
-        <h3>Feeds</h3>
+        <h2>Feeds</h2>
         <p class="s4-muted">
           Turning a feed off here stops it for everyone and marks it "Feed off" on their Alerts screen; their own rules are kept. Map-only layers (Rivers, NDBC, IEM, Flights) load in the browser when switched on.
         </p>
@@ -181,7 +181,7 @@ export function renderFeedsScreen({
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-inline-title">
-            <h3>Feed Outage &amp; Stale Threshold</h3>
+            <h2>Feed Outage &amp; Stale Threshold</h2>
             ${renderHelpTrigger({
               id: "section:system-policy",
               title: "Feed Outage & Stale Threshold",

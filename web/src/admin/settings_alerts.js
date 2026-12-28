@@ -404,7 +404,7 @@ export function renderAlertsFeedList({
         const events = shownKeys ? group.events.filter((ev) => shownKeys.has(ev.key)) : group.events;
         if (events.length === 0) return "";
         return `
-          ${group.label ? `<h5 class="s4-hazard-title">${hazardIcon(group.icon)}<span>${escapeHtml(group.label)}</span></h5>` : ""}
+          ${group.label ? `<h3 class="s4-hazard-title">${hazardIcon(group.icon)}<span>${escapeHtml(group.label)}</span></h3>` : ""}
           <div class="s4-event-list">${events.map((ev) => renderEventRow(ev, feed, catLevel, profile, userAlerts)).join("")}</div>
         `;
       })
@@ -460,7 +460,7 @@ export function renderAlertsFeedList({
         thresholds.length > 0
           ? `
         <div class="s4-detection">
-          <h5 class="s4-block-heading">Detection settings</h5>
+          <h3 class="s4-block-heading">Detection settings</h3>
           <div class="s4-param-grid">${thresholds.map((t) => renderThreshold(t, feed, userAlerts)).join("")}</div>
         </div>`
           : "";
@@ -617,7 +617,7 @@ export function renderAlertsScreen({
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-card-head-title">
-            <h3>Alert Types (<span data-s4-feed-count>${filteredCount}</span>)</h3>
+            <h2>Alert Types (<span data-s4-feed-count>${filteredCount}</span>)</h2>
             <span class="s4-muted-inline">${activeFeedCount} active</span>
             ${renderHelpTrigger({
               id: "section:alert-feeds",
@@ -657,7 +657,7 @@ export function renderAlertsScreen({
   const levelsPage = `
       <div class="s4-card">
         <div class="s4-card-head">
-          <h3>Levels &amp; Sounds</h3>
+          <h2>Levels &amp; Sounds</h2>
         </div>
         <p class="s4-muted">How each alert level reaches you on your signed-in devices.</p>
         ${levelEditorHtml}
@@ -668,7 +668,7 @@ export function renderAlertsScreen({
         <div class="s4-card">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h3>Quiet Hours &amp; Snooze</h3>
+              <h2>Quiet Hours &amp; Snooze</h2>
               ${renderHelpTrigger({
                 id: "section:quiet-hours",
                 title: "Quiet Hours & Snooze",
@@ -720,7 +720,7 @@ export function renderAlertsScreen({
         <div class="s4-card">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h3>All-Clear Notifications</h3>
+              <h2>All-Clear Notifications</h2>
               ${renderHelpTrigger({
                 id: "section:all-clear",
                 title: "All-Clear Notifications",

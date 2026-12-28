@@ -569,6 +569,7 @@ export function showFeedDiagnosticsModal() {
       Last Scheduled Sweep: <strong>${escapeHtml(lastRunStr)}</strong>
     </div>
     <table class="feed-telemetry-table">
+      <caption class="sr-only">Operational Hazard Feed Telemetry</caption>
       <thead>
         <tr>
           <th scope="col">Data Source &amp; Feed</th>
@@ -1730,7 +1731,7 @@ export function showAlertDetailModal(alertId) {
           ? `
         <div class="alert-detail-section">
           <div class="alert-detail-section-label">Official Bulletin</div>
-          <pre class="alert-detail-bulletin">${escapeHtml(alert.description)}</pre>
+          <pre class="alert-detail-bulletin" tabindex="0" role="region" aria-label="Official alert bulletin">${escapeHtml(alert.description)}</pre>
         </div>
       `
           : ""

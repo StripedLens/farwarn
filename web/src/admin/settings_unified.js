@@ -638,7 +638,7 @@ export function render4ScreenSettings() {
   `;
 
   const renderNavBtn = (item) => `
-    <button type="button" class="s4-nav-item ${s4.activeTab === item.id ? "active" : ""}" data-click-action="s4SwitchTab" data-action-arg="${item.id}">
+    <button type="button" class="s4-nav-item ${s4.activeTab === item.id ? "active" : ""}" ${s4.activeTab === item.id ? `aria-current="page"` : ""} data-click-action="s4SwitchTab" data-action-arg="${item.id}">
       <span class="s4-nav-icon">${item.icon}</span>
       <span class="s4-nav-label">${item.label}</span>
     </button>
@@ -655,7 +655,7 @@ export function render4ScreenSettings() {
       <header class="s4-header">
         <div class="s4-header-brand">
           <span class="s4-brand-icon">${NAV_ICONS.radar}</span>
-          <h2 class="s4-header-title">Settings</h2>
+          <h1 class="s4-header-title">Settings</h1>
           <span class="s4-scope-label">${meta.scopeLabel}</span>
         </div>
         <div class="s4-header-actions">

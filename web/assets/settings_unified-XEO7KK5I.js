@@ -44,26 +44,26 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         </select>
       </div>
     </div>
-  `}function Je(e,{q:t,filterLevel:a,profile:n}){let i=(...v)=>v.some($=>$&&String($).toLowerCase().includes(t)),r=new Map(Ae(e,n.eventOverrides)),o=(v,$)=>a==="all"||(a==="customized"?$:v===a),h=(e.categories?.length?e.categories:[{id:e.id,label:e.label,events:[]}]).map(v=>{let $=ae(v,e,n.categoryDefaults),k=ce(v,e.id).flatMap(d=>d.events.map(p=>({ev:p,named:!!t&&i(p.label,p.plainLabel,d.label)}))),w=k.filter(({ev:d})=>{let p=r.get(d.key)||r.get(String(d.key).replace(/^wpc:/,"wpc_ero:"));return o(p||$,!!p)}),x=k.length>0?w.length>0:o($,r.size>0);return{cat:v,passes:x,allowed:w,named:w.filter(d=>d.named),catNamed:!!t&&i(v.label)}}),c=(v,$)=>new Map(v.map(k=>[k.cat.id,new Set($(k).map(({ev:w})=>w.key))])),g=h.filter(v=>v.passes);if(g.length===0)return null;if(!t)return{shown:c(g,v=>v.allowed),open:!0};let m=g.filter(v=>v.named.length>0||v.catNamed);return m.length>0?{shown:c(m,v=>v.named.length>0?v.named:v.allowed),open:!0}:i(e.label,e.plainLabel,e.id)?{shown:c(g,v=>v.allowed),open:!1}:null}function ge({userAlerts:e,catalog:t,feedStatus:a,search:n="",filterLevel:i="all",expandedFeedIds:r=new Set,narrowToggledIds:o=new Set}){let h=e?.mobileAlertProfile||{tiers:{},categoryDefaults:{},eventOverrides:{}},c=n.trim().toLowerCase(),g=!!c||i!=="all",m=(p,f)=>g?f.open!==o.has(p):r.has(p),v=(t||[]).filter(p=>e?.feeds?.[p.id]?.enabled!==!1&&a?.[p.id]?.enabled!==!1).length,$=(p,f,y)=>{let N=ae(p,f,h.categoryDefaults);return ce(p,f.id).map(u=>{let E=y?u.events.filter(L=>y.has(L.key)):u.events;return E.length===0?"":`
-          ${u.label?`<h5 class="s4-hazard-title">${V(u.icon)}<span>${l(u.label)}</span></h5>`:""}
-          <div class="s4-event-list">${E.map(L=>qe(L,f,N,h,e)).join("")}</div>
-        `}).join("")},k=(p,f,y)=>{let N=`cat:${p.id}`,u=m(N,y),E=(p.events||[]).length,L=y?.shown.get(p.id),U=ae(p,f,h.categoryDefaults),b=(p.events||[]).filter(C=>h.eventOverrides?.[C.key]).length,_=L&&L.size<E?`${L.size} of ${pe(E)}`:pe(E);return`
+  `}function Je(e,{q:t,filterLevel:a,profile:n}){let i=(...v)=>v.some($=>$&&String($).toLowerCase().includes(t)),r=new Map(Ae(e,n.eventOverrides)),o=(v,$)=>a==="all"||(a==="customized"?$:v===a),h=(e.categories?.length?e.categories:[{id:e.id,label:e.label,events:[]}]).map(v=>{let $=ae(v,e,n.categoryDefaults),k=ce(v,e.id).flatMap(d=>d.events.map(p=>({ev:p,named:!!t&&i(p.label,p.plainLabel,d.label)}))),w=k.filter(({ev:d})=>{let p=r.get(d.key)||r.get(String(d.key).replace(/^wpc:/,"wpc_ero:"));return o(p||$,!!p)}),x=k.length>0?w.length>0:o($,r.size>0);return{cat:v,passes:x,allowed:w,named:w.filter(d=>d.named),catNamed:!!t&&i(v.label)}}),c=(v,$)=>new Map(v.map(k=>[k.cat.id,new Set($(k).map(({ev:w})=>w.key))])),g=h.filter(v=>v.passes);if(g.length===0)return null;if(!t)return{shown:c(g,v=>v.allowed),open:!0};let m=g.filter(v=>v.named.length>0||v.catNamed);return m.length>0?{shown:c(m,v=>v.named.length>0?v.named:v.allowed),open:!0}:i(e.label,e.plainLabel,e.id)?{shown:c(g,v=>v.allowed),open:!1}:null}function ge({userAlerts:e,catalog:t,feedStatus:a,search:n="",filterLevel:i="all",expandedFeedIds:r=new Set,narrowToggledIds:o=new Set}){let h=e?.mobileAlertProfile||{tiers:{},categoryDefaults:{},eventOverrides:{}},c=n.trim().toLowerCase(),g=!!c||i!=="all",m=(p,b)=>g?b.open!==o.has(p):r.has(p),v=(t||[]).filter(p=>e?.feeds?.[p.id]?.enabled!==!1&&a?.[p.id]?.enabled!==!1).length,$=(p,b,y)=>{let N=ae(p,b,h.categoryDefaults);return ce(p,b.id).map(u=>{let E=y?u.events.filter(L=>y.has(L.key)):u.events;return E.length===0?"":`
+          ${u.label?`<h3 class="s4-hazard-title">${V(u.icon)}<span>${l(u.label)}</span></h3>`:""}
+          <div class="s4-event-list">${E.map(L=>qe(L,b,N,h,e)).join("")}</div>
+        `}).join("")},k=(p,b,y)=>{let N=`cat:${p.id}`,u=m(N,y),E=(p.events||[]).length,L=y?.shown.get(p.id),U=ae(p,b,h.categoryDefaults),f=(p.events||[]).filter(C=>h.eventOverrides?.[C.key]).length,_=L&&L.size<E?`${L.size} of ${pe(E)}`:pe(E);return`
       <div class="s4-category ${u?"is-expanded":""}" data-category-id="${l(p.id)}">
         <div class="s4-category-head">
           <button type="button" class="s4-expand-btn" data-click-action="s4ToggleExpandFeed" data-action-arg="${l(N)}" aria-expanded="${u}">
-            ${$e}${V(oe(p,f.id))}
+            ${$e}${V(oe(p,b.id))}
             <span class="s4-expand-text"><span class="s4-category-name">${l(p.label)}</span>
-            <span class="s4-muted-inline">${_}${b>0?` \xB7 ${b} custom`:""}</span></span>
+            <span class="s4-muted-inline">${_}${f>0?` \xB7 ${f} custom`:""}</span></span>
           </button>
           <select class="s4-level-select ${(O[U]||O.standard).cls}" aria-label="Default level for ${l(p.label)}" data-change-action="s4SetCategoryDefaultLevel" data-action-arg="${l(p.id)}">
             ${Z(U)}
           </select>
         </div>
-        ${u?`<div class="s4-category-body">${$(p,f,L)}</div>`:""}
+        ${u?`<div class="s4-category-body">${$(p,b,L)}</div>`:""}
       </div>
-    `},w=({feed:p,narrowed:f})=>{let y=a?.[p.id]?.enabled===!1,N=e?.feeds?.[p.id]?.enabled!==!1,{level:u,isMixed:E}=ze(p,h.categoryDefaults),L=E?{label:"Mixed",cls:"s4-lvl-mixed"}:O[u]||O.standard,U=m(p.id,f),b=Ae(p,h.eventOverrides).length,_=(p.categories||[]).filter(H=>!f||f.shown.has(H.id)),C=(p.categories||[]).reduce((H,B)=>H+(B.events||[]).length,0),I=[C>0?pe(C):"",b>0?`${b} custom`:""].filter(Boolean),K=p.thresholds||[],se="";if(U){let H=(p.categories||[]).length>1?_.map(z=>k(z,p,f)).join(""):_.map(z=>$(z,p,f?.shown.get(z.id))).join(""),B=K.length>0?`
+    `},w=({feed:p,narrowed:b})=>{let y=a?.[p.id]?.enabled===!1,N=e?.feeds?.[p.id]?.enabled!==!1,{level:u,isMixed:E}=ze(p,h.categoryDefaults),L=E?{label:"Mixed",cls:"s4-lvl-mixed"}:O[u]||O.standard,U=m(p.id,b),f=Ae(p,h.eventOverrides).length,_=(p.categories||[]).filter(H=>!b||b.shown.has(H.id)),C=(p.categories||[]).reduce((H,B)=>H+(B.events||[]).length,0),I=[C>0?pe(C):"",f>0?`${f} custom`:""].filter(Boolean),K=p.thresholds||[],se="";if(U){let H=(p.categories||[]).length>1?_.map(z=>k(z,p,b)).join(""):_.map(z=>$(z,p,b?.shown.get(z.id))).join(""),B=K.length>0?`
         <div class="s4-detection">
-          <h5 class="s4-block-heading">Detection settings</h5>
+          <h3 class="s4-block-heading">Detection settings</h3>
           <div class="s4-param-grid">${K.map(z=>Ve(z,p,e)).join("")}</div>
         </div>`:"";se=`
         <div class="s4-feed-expand">
@@ -91,10 +91,10 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         </div>
         ${se}
       </div>
-    `},x=(t||[]).map(p=>({feed:p,narrowed:g?Je(p,{q:c,filterLevel:i,profile:h}):null})).filter(({narrowed:p})=>!g||p);return{html:x.map(w).join("")||'<div class="s4-muted-note">No alerts match. Clear the search or choose All.</div>',filteredCount:x.length,activeFeedCount:v}}function Te({userAlerts:e,catalog:t,soundCatalog:a=null,feedStatus:n,search:i="",filterLevel:r="all",expandedFeedIds:o=new Set,narrowToggledIds:h=new Set,subPage:c=null}){let g=Array.isArray(a)&&a.length>0?a:Re,m=e?.mobileAlertProfile||{tiers:{},categoryDefaults:{},eventOverrides:{}},v=e?.quietHours||{enabled:!0,startTime:"20:00",endTime:"08:00",bypassLevels:["critical"]},$=e?.timeZone||"America/New_York",k=de.some(b=>b.value===$)?de:[{value:$,label:$},...de],w=e?.allClear||{mode:"uniform",defaultLevel:"subtle",perLevel:{}},x=e?.snooze||{untilIso:null,criticalBypass:!0},d=x.untilIso&&new Date(x.untilIso).getTime()>Date.now(),p=`
+    `},x=(t||[]).map(p=>({feed:p,narrowed:g?Je(p,{q:c,filterLevel:i,profile:h}):null})).filter(({narrowed:p})=>!g||p);return{html:x.map(w).join("")||'<div class="s4-muted-note">No alerts match. Clear the search or choose All.</div>',filteredCount:x.length,activeFeedCount:v}}function Te({userAlerts:e,catalog:t,soundCatalog:a=null,feedStatus:n,search:i="",filterLevel:r="all",expandedFeedIds:o=new Set,narrowToggledIds:h=new Set,subPage:c=null}){let g=Array.isArray(a)&&a.length>0?a:Re,m=e?.mobileAlertProfile||{tiers:{},categoryDefaults:{},eventOverrides:{}},v=e?.quietHours||{enabled:!0,startTime:"20:00",endTime:"08:00",bypassLevels:["critical"]},$=e?.timeZone||"America/New_York",k=de.some(f=>f.value===$)?de:[{value:$,label:$},...de],w=e?.allClear||{mode:"uniform",defaultLevel:"subtle",perLevel:{}},x=e?.snooze||{untilIso:null,criticalBypass:!0},d=x.untilIso&&new Date(x.untilIso).getTime()>Date.now(),p=`
     <div class="s4-level-editor">
-      ${q.map(b=>{let _=O[b],C=m.tiers?.[b]||{};return`
-          <div class="s4-tier-card" data-level="${b}">
+      ${q.map(f=>{let _=O[f],C=m.tiers?.[f]||{};return`
+          <div class="s4-tier-card" data-level="${f}">
             <div class="s4-tier-head">
               <span class="s4-summary-pill ${_.cls}">
                 <span class="s4-level-dot ${_.cls}"></span>
@@ -105,7 +105,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             <div class="s4-tier-grid">
               <label class="s4-field">
                 <span>Delivery Mode</span>
-                <select data-change-action="s4UpdateTierFieldValue" data-action-arg="${b}" data-action-arg2="mode">
+                <select data-change-action="s4UpdateTierFieldValue" data-action-arg="${f}" data-action-arg2="mode">
                   <option value="alarm" ${C.mode==="alarm"?"selected":""}>Full-Screen Alarm</option>
                   <option value="notification" ${C.mode==="notification"?"selected":""}>Notification Banner</option>
                   <option value="silent" ${C.mode==="silent"?"selected":""}>Silent Shade Only</option>
@@ -113,7 +113,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
               </label>
               <label class="s4-field">
                 <span>Alert Sound</span>
-                <select aria-label="${_.label} Alert Sound" data-change-action="s4UpdateTierFieldValue" data-action-arg="${b}" data-action-arg2="soundId">
+                <select aria-label="${_.label} Alert Sound" data-change-action="s4UpdateTierFieldValue" data-action-arg="${f}" data-action-arg2="soundId">
                   ${g.map(I=>`
                     <option value="${l(I.id)}" ${(C.soundId||"double_ping")===I.id?"selected":""}>${l(I.label)}</option>
                   `).join("")}
@@ -121,29 +121,29 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
               </label>
               <label class="s4-field">
                 <span>Vibration</span>
-                <select data-change-action="s4UpdateTierFieldValue" data-action-arg="${b}" data-action-arg2="vibrate">
+                <select data-change-action="s4UpdateTierFieldValue" data-action-arg="${f}" data-action-arg2="vibrate">
                   <option value="constant" ${C.vibrate==="constant"?"selected":""}>Constant</option>
                   <option value="once" ${C.vibrate==="once"?"selected":""}>Once</option>
                   <option value="none" ${C.vibrate==="none"?"selected":""}>None</option>
                 </select>
               </label>
               <label class="s4-field">
-                <span data-s4-volume-label="${b}">Volume (${Math.round((C.overrideVolume??.8)*100)}%)</span>
-                <input type="range" min="0" max="1" step="0.05" value="${C.overrideVolume??.8}" data-input-action="s4UpdateTierFieldNumber" data-action-arg="${b}" data-action-arg2="overrideVolume">
+                <span data-s4-volume-label="${f}">Volume (${Math.round((C.overrideVolume??.8)*100)}%)</span>
+                <input type="range" min="0" max="1" step="0.05" value="${C.overrideVolume??.8}" data-input-action="s4UpdateTierFieldNumber" data-action-arg="${f}" data-action-arg2="overrideVolume">
               </label>
             </div>
             <div class="s4-tier-checks">
-              <label class="s4-check"><input type="checkbox" ${C.overrideSilent?"checked":""} data-change-action="s4UpdateTierFieldChecked" data-action-arg="${b}" data-action-arg2="overrideSilent"> Override Silent Mode</label>
-              <label class="s4-check"><input type="checkbox" ${C.bypassDnd?"checked":""} data-change-action="s4UpdateTierFieldChecked" data-action-arg="${b}" data-action-arg2="bypassDnd"> Bypass Do Not Disturb</label>
+              <label class="s4-check"><input type="checkbox" ${C.overrideSilent?"checked":""} data-change-action="s4UpdateTierFieldChecked" data-action-arg="${f}" data-action-arg2="overrideSilent"> Override Silent Mode</label>
+              <label class="s4-check"><input type="checkbox" ${C.bypassDnd?"checked":""} data-change-action="s4UpdateTierFieldChecked" data-action-arg="${f}" data-action-arg2="bypassDnd"> Bypass Do Not Disturb</label>
             </div>
           </div>
         `}).join("")}
     </div>
-  `,{html:f,filteredCount:y,activeFeedCount:N}=ge({userAlerts:e,catalog:t,feedStatus:n,search:i,filterLevel:r,expandedFeedIds:o,narrowToggledIds:h}),u=`
+  `,{html:b,filteredCount:y,activeFeedCount:N}=ge({userAlerts:e,catalog:t,feedStatus:n,search:i,filterLevel:r,expandedFeedIds:o,narrowToggledIds:h}),u=`
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-card-head-title">
-            <h3>Alert Types (<span data-s4-feed-count>${y}</span>)</h3>
+            <h2>Alert Types (<span data-s4-feed-count>${y}</span>)</h2>
             <span class="s4-muted-inline">${N} active</span>
             ${D({id:"section:alert-feeds",title:"Alert Types",description:"Choose which data feeds monitor your tracked locations and set the notification level for each feed or specific alert type.",helpText:"Updates = notify when an active alert expands or changes. Ended = notify when an alert expires. Map-only layers live in the Map dock."})}
           </div>
@@ -151,24 +151,24 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             <button type="button" class="s4-btn-ghost" data-click-action="s4ToggleAllFeeds" data-s4-expand-all>${o.size>0?"Collapse All":"Expand All"}</button>
             <select class="s4-preset-select" aria-label="Apply alert preset" data-change-action="s4ApplyPosturePreset">
               <option value="">Apply Preset\u2026</option>
-              ${Object.entries(he).map(([b,_])=>`<option value="${b}">${l(_.label)}</option>`).join("")}
+              ${Object.entries(he).map(([f,_])=>`<option value="${f}">${l(_.label)}</option>`).join("")}
             </select>
           </div>
         </div>
         <div class="s4-filter-bar">
           <input type="text" class="s4-search" aria-label="Search feeds or hazard types" placeholder="Search feeds or hazard types\u2026" value="${l(i)}" data-input-action="s4SetSearch">
           <div class="s4-chips">
-            ${["all",...we,"customized"].map(b=>`
-              <button type="button" class="s4-chip ${r===b?"active":""}" aria-pressed="${r===b}" data-click-action="s4SetFilter" data-action-arg="${b}">${b==="all"?"All":b==="customized"?"Custom":O[b].label}</button>
+            ${["all",...we,"customized"].map(f=>`
+              <button type="button" class="s4-chip ${r===f?"active":""}" aria-pressed="${r===f}" data-click-action="s4SetFilter" data-action-arg="${f}">${f==="all"?"All":f==="customized"?"Custom":O[f].label}</button>
             `).join("")}
           </div>
         </div>
-        <div class="s4-feed-list">${f}</div>
+        <div class="s4-feed-list">${b}</div>
       </div>
   `,E=`
       <div class="s4-card">
         <div class="s4-card-head">
-          <h3>Levels &amp; Sounds</h3>
+          <h2>Levels &amp; Sounds</h2>
         </div>
         <p class="s4-muted">How each alert level reaches you on your signed-in devices.</p>
         ${p}
@@ -177,7 +177,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         <div class="s4-card">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h3>Quiet Hours &amp; Snooze</h3>
+              <h2>Quiet Hours &amp; Snooze</h2>
               ${D({id:"section:quiet-hours",title:"Quiet Hours & Snooze",description:"Reduce overnight or temporary notifications for your tracked locations while letting selected higher-priority levels break through.",helpText:"By default, Critical alerts bypass Quiet Hours."})}
             </div>
             <label class="switch-toggle" title="Enable Quiet Hours">
@@ -198,13 +198,13 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             <label class="s4-field">
               <span>Timezone</span>
               <select aria-label="Quiet Hours Timezone" data-change-action="s4UpdateSimpleFieldValue" data-action-arg="timeZone">
-                ${k.map(b=>`<option value="${l(b.value)}" ${$===b.value?"selected":""}>${l(b.label)}</option>`).join("")}
+                ${k.map(f=>`<option value="${l(f.value)}" ${$===f.value?"selected":""}>${l(f.label)}</option>`).join("")}
               </select>
             </label>
           </div>
           <div class="s4-subhead">Levels Allowed to Bypass Quiet Hours</div>
           <div class="s4-tier-checks">
-            ${q.map(b=>`<label class="s4-check"><input type="checkbox" ${(v.bypassLevels||["critical"]).includes(b)?"checked":""} data-change-action="s4ToggleQuietBypass" data-action-arg="${b}"> ${O[b].label}</label>`).join("")}
+            ${q.map(f=>`<label class="s4-check"><input type="checkbox" ${(v.bypassLevels||["critical"]).includes(f)?"checked":""} data-change-action="s4ToggleQuietBypass" data-action-arg="${f}"> ${O[f].label}</label>`).join("")}
           </div>
           <div class="s4-subhead">Quick Snooze</div>
           <div class="s4-chips">
@@ -218,7 +218,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         <div class="s4-card">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h3>All-Clear Notifications</h3>
+              <h2>All-Clear Notifications</h2>
               ${D({id:"section:all-clear",title:"All-Clear Notifications",description:"Choose how you are notified when an active alert affecting a tracked location ends or expires.",helpText:"Use Uniform for one shared level, or Customize per level to vary by original alert severity."})}
             </div>
             <select class="s4-level-select" aria-label="All-Clear mode" data-change-action="s4UpdateAllClearValue" data-action-arg="mode">
@@ -235,11 +235,11 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             </label>
           `:`
             <div class="s4-event-list">
-              ${q.map(b=>`
+              ${q.map(f=>`
                 <div class="s4-event-row">
-                  <span>When a <strong>${O[b].label}</strong> alert ends</span>
-                  <select class="s4-level-select" aria-label="All-Clear level when ${O[b].label} alert ends" data-change-action="s4UpdateAllClearPerLevel" data-action-arg="${b}">
-                    ${Z(w.perLevel?.[b]||w.defaultLevel||"subtle")}
+                  <span>When a <strong>${O[f].label}</strong> alert ends</span>
+                  <select class="s4-level-select" aria-label="All-Clear level when ${O[f].label} alert ends" data-change-action="s4UpdateAllClearPerLevel" data-action-arg="${f}">
+                    ${Z(w.perLevel?.[f]||w.defaultLevel||"subtle")}
                   </select>
                 </div>
               `).join("")}
@@ -279,28 +279,28 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="s4TestContactMethod" data-action-arg="push">Test</button>
           </div>
         </div>
-      `).join(""):'<div class="s4-device-empty">No mobile devices registered yet. Sign in on the Android, iOS, or Windows app to link a device automatically.</div>',$=Xe.map(d=>{let p=t?.[d.id]||{enabled:!1,configured:!1},f=e?.[d.id]||{enabled:!1,destination:"",levels:["critical","urgent"]};return p.enabled?`
+      `).join(""):'<div class="s4-device-empty">No mobile devices registered yet. Sign in on the Android, iOS, or Windows app to link a device automatically.</div>',$=Xe.map(d=>{let p=t?.[d.id]||{enabled:!1,configured:!1},b=e?.[d.id]||{enabled:!1,destination:"",levels:["critical","urgent"]};return p.enabled?`
       <article class="s4-list-row">
         <div class="s4-method-body">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h4>${l(d.label)}</h4>
+              <h3>${l(d.label)}</h3>
               <span class="s4-status-pill ${p.configured?"ok":"warn"}">${p.configured?"Ready":"Needs Config"}</span>
             </div>
             <label class="switch-toggle" title="Enable ${l(d.label)} notifications">
-              <input type="checkbox" aria-label="Enable ${l(d.label)} notifications" ${f.enabled?"checked":""} data-change-action="s4UpdateContactFieldChecked" data-action-arg="${d.id}" data-action-arg2="enabled">
+              <input type="checkbox" aria-label="Enable ${l(d.label)} notifications" ${b.enabled?"checked":""} data-change-action="s4UpdateContactFieldChecked" data-action-arg="${d.id}" data-action-arg2="enabled">
               <span class="switch-slider"></span>
             </label>
           </div>
           <label class="s4-field">
             <span>Destination</span>
-            <input type="text" class="s4-input-mono" aria-label="${l(d.label)} destination" placeholder="${l(d.placeholder)}" value="${l(f.destination||"")}" data-change-action="s4UpdateContactFieldValue" data-action-arg="${d.id}" data-action-arg2="destination">
+            <input type="text" class="s4-input-mono" aria-label="${l(d.label)} destination" placeholder="${l(d.placeholder)}" value="${l(b.destination||"")}" data-change-action="s4UpdateContactFieldValue" data-action-arg="${d.id}" data-action-arg2="destination">
           </label>
           <div class="s4-subhead">Send these alert levels</div>
           <div class="s4-tier-checks">
             ${q.map(y=>`
                 <label class="s4-check">
-                  <input type="checkbox" ${Array.isArray(f.levels)&&f.levels.includes(y)?"checked":""} data-change-action="s4ToggleContactLevel" data-action-arg="${d.id}" data-action-arg2="${y}">
+                  <input type="checkbox" ${Array.isArray(b.levels)&&b.levels.includes(y)?"checked":""} data-change-action="s4ToggleContactLevel" data-action-arg="${d.id}" data-action-arg2="${y}">
                   <span class="s4-level-dot s4-dot-${y}"></span>
                   ${O[y].label}
                 </label>
@@ -316,7 +316,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         <article class="s4-list-row is-off">
           <div class="s4-card-head">
             <div class="s4-inline-title">
-              <h4>${l(d.label)}</h4>
+              <h3>${l(d.label)}</h3>
               <span class="s4-subtle-pill">Disabled by admin</span>
             </div>
             ${a?'<button type="button" class="s4-btn-ghost s4-btn-link" data-click-action="s4SwitchTab" data-action-arg="dispatchers" data-action-arg2="gateways">Configure in Dispatchers \u2192</button>':""}
@@ -329,7 +329,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             <span class="s4-icon-badge s4-icon-badge-primary">${X.smartphone}</span>
             <div>
               <div class="s4-inline-title">
-                <h3>Connected App</h3>
+                <h2>Connected App</h2>
                 <span class="s4-always-on-pill">Always On</span>
                 ${D({id:"section:connected-app",title:"Connected App",description:"Alerts matching your rules are always sent via Mobile Push to devices signed into your account.",helpText:"Use Device Notification Settings on your phone to customize sound and Do Not Disturb behavior."})}
               </div>
@@ -362,7 +362,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         <div class="s4-card-head">
           <div>
             <div class="s4-inline-title">
-              <h3>Monitored Places</h3>
+              <h2>Monitored Places</h2>
               ${D({id:"section:monitored-places",title:"Monitored Places Display Rollup",description:"Controls whether notifications summarize a fully impacted location group under one group name instead of listing every site individually.",helpText:"Display grouping only \u2014 every tracked location continues to be monitored."})}
             </div>
             <p class="s4-muted">Any impacted site triggers an alert. Manage your site hierarchy in the <strong>Locations</strong> tab; this toggle controls display grouping only.</p>
@@ -377,13 +377,13 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
   `,x=`
       <div class="s4-card">
         <div class="s4-inline-title">
-          <h3>Other Contact Methods</h3>
+          <h2>Other Contact Methods</h2>
           ${D({id:"section:external-contacts",title:"Other Contact Methods",description:"Forward matching location alerts to Email, Telegram, WhatsApp, or Signal based on the alert levels you choose.",helpText:"Each method must be enabled by an administrator in Dispatchers before you can activate it."})}
         </div>
         <p class="s4-muted">Optional. Also send matching alerts by email or messaging app.</p>
         <div class="s4-row-list">${$}</div>
       </div>
-  `;return R({app:k,places:w,methods:x},o)}var at='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';function ee(e){return e?.configured?e.source==="env"?'<span class="s4-ok-pill">Configured via environment</span>':'<span class="s4-ok-pill">Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>':'<span class="s4-warn-pill">Not configured</span>'}function ve(e,t){return t?.configured?t.source==="env"?`<span class="s4-secret-status is-ok">${l(e)}: Configured via environment</span>`:`<span class="s4-secret-status is-ok">${l(e)}: Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>`:`<span class="s4-secret-status is-missing">${l(e)}: Not configured</span>`}function xe({systemDispatchers:e,expandedDispatcherId:t=null,testResults:a={},testingKeys:n=new Set,pendingMutations:i=new Set,subPage:r=null}){let o=e||{},h=o.push||{configured:!1,serviceAccount:{}},c=o.email||{enabled:!1,provider:"ses",configured:!1},g=o.telegram||{enabled:!1,configured:!1},m=o.whatsapp||{enabled:!1,configured:!1},v=o.signal||{enabled:!1,configured:!1},$=u=>J(a?.[`dispatcher:${u}`]||null,{isTesting:!!n?.has?.(`dispatcher:${u}`),configureAction:"s4ToggleDispatcherConfig",configureArg:u,configureLabel:"Configure"}),k=u=>!!n?.has?.(`dispatcher:${u}`),w=u=>!!i?.has?.(`save:dispatcher:${u}`),x=u=>!!i?.has?.(`clear:dispatcher:${u}`),d=u=>w(u)||x(u),p=c.provider==="ses"?c.sesSecret:c.provider==="smtp"?c.smtpPass:c[`${c.provider}Key`],f=`
+  `;return R({app:k,places:w,methods:x},o)}var at='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';function ee(e){return e?.configured?e.source==="env"?'<span class="s4-ok-pill">Configured via environment</span>':'<span class="s4-ok-pill">Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>':'<span class="s4-warn-pill">Not configured</span>'}function ve(e,t){return t?.configured?t.source==="env"?`<span class="s4-secret-status is-ok">${l(e)}: Configured via environment</span>`:`<span class="s4-secret-status is-ok">${l(e)}: Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>`:`<span class="s4-secret-status is-missing">${l(e)}: Not configured</span>`}function xe({systemDispatchers:e,expandedDispatcherId:t=null,testResults:a={},testingKeys:n=new Set,pendingMutations:i=new Set,subPage:r=null}){let o=e||{},h=o.push||{configured:!1,serviceAccount:{}},c=o.email||{enabled:!1,provider:"ses",configured:!1},g=o.telegram||{enabled:!1,configured:!1},m=o.whatsapp||{enabled:!1,configured:!1},v=o.signal||{enabled:!1,configured:!1},$=u=>J(a?.[`dispatcher:${u}`]||null,{isTesting:!!n?.has?.(`dispatcher:${u}`),configureAction:"s4ToggleDispatcherConfig",configureArg:u,configureLabel:"Configure"}),k=u=>!!n?.has?.(`dispatcher:${u}`),w=u=>!!i?.has?.(`save:dispatcher:${u}`),x=u=>!!i?.has?.(`clear:dispatcher:${u}`),d=u=>w(u)||x(u),p=c.provider==="ses"?c.sesSecret:c.provider==="smtp"?c.smtpPass:c[`${c.provider}Key`],b=`
       ${h.configured?"":'<div class="s4-banner-warn">Mobile Push credentials are not configured. Background mobile push notifications will not be delivered until configured below.</div>'}
 
       <div class="s4-card">
@@ -392,7 +392,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             <span class="s4-icon-badge s4-icon-badge-primary">${at}</span>
             <div>
               <div class="s4-inline-title">
-                <h3>Connected App / Mobile Push</h3>
+                <h2>Connected App / Mobile Push</h2>
                 <span class="s4-always-on-pill">Always On${h.configured?" \xB7 Ready":""}</span>
                 ${h.configured?"":'<span class="s4-status-pill warn">Needs Config</span>'}
                 ${D({id:"dispatcher:push",title:"Connected App / Mobile Push",description:"Delivers real-time location alerts directly to signed-in mobile devices using your write-only push service account credentials.",helpText:"Credentials are stored write-only and never displayed again after saving."})}
@@ -430,7 +430,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
 
   `,y=`
       <div class="s4-card">
-        <h3>Email &amp; Messaging Gateways</h3>
+        <h2>Email &amp; Messaging Gateways</h2>
         <p class="s4-muted">Turn on a gateway here before anyone can choose it under Dispatch.</p>
         <div class="s4-row-list">
         <!-- Email Gateway -->
@@ -438,7 +438,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
           <div class="s4-method-body">
             <div class="s4-card-head">
               <div class="s4-inline-title">
-                <h4>Email Gateway</h4>
+                <h3>Email Gateway</h3>
                 <span class="s4-status-pill ${c.enabled?c.configured?"ok":"warn":"off"}">${c.enabled?c.configured?"Ready":"Needs Config":"Disabled"}</span>
                 ${D({id:"dispatcher:email",title:"Email Gateway",description:"Sends matching location alerts to user email addresses using your configured outbound email provider.",helpText:"Supports SES, SMTP, Resend, SendGrid, and Postmark."})}
               </div>
@@ -512,7 +512,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
             <div class="s4-method-body">
               <div class="s4-card-head">
                 <div class="s4-inline-title">
-                  <h4>${l(u.label)}</h4>
+                  <h3>${l(u.label)}</h3>
                   <span class="s4-status-pill ${u.obj.enabled?u.obj.configured?"ok":"warn":"off"}">${u.obj.enabled?u.obj.configured?"Ready":"Needs Config":"Disabled"}</span>
                   ${D({id:`dispatcher:${u.id}`,title:u.label,description:`Enables outbound location alert delivery through ${u.label} when users opt in under Dispatch.`,helpText:"Credentials are stored write-only."})}
                 </div>
@@ -561,7 +561,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         <div class="s4-card-head">
           <div>
             <div class="s4-inline-title">
-              <h3>Simulated Alert Drills</h3>
+              <h2>Simulated Alert Drills</h2>
               ${D({id:"section:simulated-drills",title:"Simulated Alert Drills",description:"Sends a clearly labeled test alert across active delivery channels so you can verify routing end-to-end.",helpText:"Simulated alerts do not represent real weather or public safety events."})}
             </div>
             <p class="s4-muted">Trigger a simulated multi-channel test alert across active gateways to verify delivery routing.</p>
@@ -569,7 +569,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
           <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="triggerEmergencyDrill">Launch Drill</button>
         </div>
       </div>
-  `;return R({push:f,gateways:y,drills:N},r)}function nt(e){return e?.configured?e.source==="env"?'<span class="s4-ok-pill">Configured via environment</span>':'<span class="s4-ok-pill">Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>':'<span class="s4-warn-pill">Not configured</span>'}function Ce({systemFeeds:e,catalog:t,expandedFeedConfigId:a=null,liveFeedStatus:n=null,testResults:i={},testingKeys:r=new Set,pendingMutations:o=new Set,subPage:h=null}){let c=e?.feeds||{},g=!!o?.has?.("save:feed:airnow.apiKey"),m=!!o?.has?.("clear:feed:airnow.apiKey"),v=g||m,$=d=>{let p=c[d.id]?.enabled!==!1,f=a===d.id,y=n?.[d.id],N=p&&d.id==="airnow"&&!e?.airnow?.apiKey?.configured,u=p&&y&&y.ok===!1,E=p?"Active":"Disabled",L=p?"ok":"off";if(N)E="Needs Config",L="warn";else if(u){let B=typeof y.unreachableMins=="number"?` (${y.unreachableMins}m ago)`:"";E=`Error \xB7 ${y.error?String(y.error).slice(0,28):"Upstream"}${B}`,L="error"}else p&&y?.lastCheck&&(E=`Active \xB7 ${Math.max(1,Math.round((Date.now()-Number(y.lastCheck))/6e4))}m ago`);let U=["s4-endpoint-card",p?"":"is-off",N?"is-needs-config":"",f?"is-expanded":""].filter(Boolean).join(" "),b=!!e?.airnow?.apiKey?.configured,_=f?`
+  `;return R({push:b,gateways:y,drills:N},r)}function nt(e){return e?.configured?e.source==="env"?'<span class="s4-ok-pill">Configured via environment</span>':'<span class="s4-ok-pill">Saved (\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022)</span>':'<span class="s4-warn-pill">Not configured</span>'}function Ce({systemFeeds:e,catalog:t,expandedFeedConfigId:a=null,liveFeedStatus:n=null,testResults:i={},testingKeys:r=new Set,pendingMutations:o=new Set,subPage:h=null}){let c=e?.feeds||{},g=!!o?.has?.("save:feed:airnow.apiKey"),m=!!o?.has?.("clear:feed:airnow.apiKey"),v=g||m,$=d=>{let p=c[d.id]?.enabled!==!1,b=a===d.id,y=n?.[d.id],N=p&&d.id==="airnow"&&!e?.airnow?.apiKey?.configured,u=p&&y&&y.ok===!1,E=p?"Active":"Disabled",L=p?"ok":"off";if(N)E="Needs Config",L="warn";else if(u){let B=typeof y.unreachableMins=="number"?` (${y.unreachableMins}m ago)`:"";E=`Error \xB7 ${y.error?String(y.error).slice(0,28):"Upstream"}${B}`,L="error"}else p&&y?.lastCheck&&(E=`Active \xB7 ${Math.max(1,Math.round((Date.now()-Number(y.lastCheck))/6e4))}m ago`);let U=["s4-endpoint-card",p?"":"is-off",N?"is-needs-config":"",b?"is-expanded":""].filter(Boolean).join(" "),f=!!e?.airnow?.apiKey?.configured,_=b?`
       <div class="s4-endpoint-drawer">
         ${d.id==="nws"?`
           <label class="s4-field">
@@ -585,9 +585,9 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
               ${nt(e?.airnow?.apiKey)}
             </div>
             <div class="s4-secret-controls">
-              <input type="password" id="s4-secret-airnow" aria-label="AirNow API Key" class="s4-input-mono" placeholder="${b?"Paste new API key to replace\u2026":"Enter AirNow API Key (write-only)\u2026"}" autocomplete="new-password">
-              <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow" ${v?"disabled":""}>${g?"Saving\u2026":b?"Replace":"Save Key"}</button>
-              ${b?`<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" ${v?"disabled":""}>${m?"Clearing\u2026":"Clear"}</button>`:""}
+              <input type="password" id="s4-secret-airnow" aria-label="AirNow API Key" class="s4-input-mono" placeholder="${f?"Paste new API key to replace\u2026":"Enter AirNow API Key (write-only)\u2026"}" autocomplete="new-password">
+              <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow" ${v?"disabled":""}>${g?"Saving\u2026":f?"Replace":"Save Key"}</button>
+              ${f?`<button type="button" class="s4-btn-ghost s4-btn-compact" data-click-action="s4ClearSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" ${v?"disabled":""}>${m?"Clearing\u2026":"Clear"}</button>`:""}
             </div>
           </div>
         `:""}
@@ -603,7 +603,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
         `:""}
         ${d.requiresAdminConfig?"":`<div class="s4-muted-note">No credentials required. Public endpoint polled every ${d.cadenceMinutes} minutes.</div>`}
       </div>
-    `:"",C=!f&&N?`
+    `:"",C=!b&&N?`
         <div class="s4-inline-secret-prompt">
           <input type="password" id="s4-secret-airnow-inline" aria-label="AirNow API Key" class="s4-input-mono" placeholder="Enter AirNow API Key (write-only)\u2026" autocomplete="new-password">
           <button type="button" class="s4-btn-primary s4-btn-compact" data-click-action="s4SaveSecret" data-action-arg="feed" data-action-arg2="airnow.apiKey" data-action-arg3="s4-secret-airnow-inline" ${v?"disabled":""}>${g?"Saving\u2026":"Save Key"}</button>
@@ -623,7 +623,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
           </div>
           <div class="s4-row-actions-inline">
             <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="s4TestAdminFeed" data-action-arg="${d.id}" ${K?"disabled":""}>${K?"Testing\u2026":"Test Connection"}</button>
-            ${d.requiresAdminConfig?`<button type="button" class="s4-btn-secondary s4-btn-compact ${f?"s4-btn-active":""}" data-click-action="s4ToggleAdminFeedConfig" data-action-arg="${d.id}">${f?"Configure \u25B4":"Configure \u25BE"}</button>`:""}
+            ${d.requiresAdminConfig?`<button type="button" class="s4-btn-secondary s4-btn-compact ${b?"s4-btn-active":""}" data-click-action="s4ToggleAdminFeedConfig" data-action-arg="${d.id}">${b?"Configure \u25B4":"Configure \u25BE"}</button>`:""}
           </div>
         </div>
         ${H}
@@ -632,7 +632,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
       </article>
     `},w=`
       <div class="s4-card">
-        <h3>Feeds</h3>
+        <h2>Feeds</h2>
         <p class="s4-muted">
           Turning a feed off here stops it for everyone and marks it "Feed off" on their Alerts screen; their own rules are kept. Map-only layers (Rivers, NDBC, IEM, Flights) load in the browser when switched on.
         </p>
@@ -642,7 +642,7 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
       <div class="s4-card">
         <div class="s4-card-head">
           <div class="s4-inline-title">
-            <h3>Feed Outage &amp; Stale Threshold</h3>
+            <h2>Feed Outage &amp; Stale Threshold</h2>
             ${D({id:"section:system-policy",title:"Feed Outage & Stale Threshold",description:"Sets how long a feed can go without a successful check before it is flagged as stale.",helpText:"Stale feed threshold defaults to 20 minutes. User registration policy is managed in the Users tab."})}
           </div>
         </div>
@@ -691,22 +691,22 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
     <div class="s4-help-popover-footer">
       <span>Press Esc to close</span>
     </div>
-  `,a.hidden=!1,e.setAttribute("aria-expanded","true"),e.classList?.add?.("is-active"),ie.set(t,e)}function pt(e){!e||Me.has(e)||typeof e.addEventListener!="function"||(Me.add(e),e.addEventListener("click",t=>{let a=t.target?.closest?.("[data-action]");if(!a||!e.contains(a)){let i=e.querySelector?.("#s4-help-popover");i&&!i.hidden&&!i.contains(t.target)&&Q(e,{restoreFocus:!1});return}let n=a.dataset.action;n==="s4-preview-tone"?typeof window.s4PreviewTone=="function"&&window.s4PreviewTone(a.dataset.soundId):n==="s4-toggle-help"?(t.stopPropagation?.(),Fe(a,e)):n==="s4-close-help"&&(t.stopPropagation?.(),Q(e,{restoreFocus:!0}))}),e.addEventListener("keydown",t=>{if(t.key==="Escape"){let a=e.querySelector?.("#s4-help-popover");a&&!a.hidden&&(t.preventDefault?.(),Q(e,{restoreFocus:!0}));return}if(t.key==="Enter"||t.key===" "){let a=t.target?.closest?.('[data-action="s4-toggle-help"]');a&&e.contains(a)&&(t.preventDefault?.(),Fe(a,e))}}),typeof document<"u"&&typeof document.addEventListener=="function"&&document.addEventListener("keydown",t=>{if(t.key!=="Escape")return;let a=e.querySelector?.("#s4-help-popover");a&&!a.hidden&&(t.preventDefault?.(),Q(e,{restoreFocus:!0}))}),e.addEventListener("change",t=>{let a=t.target?.closest?.("[data-action]");if(!a||!e.contains(a))return;let n=a.dataset.action;n==="s4-update-threshold-bool"?Ie(a.dataset.thresholdPath,a.checked):n==="s4-update-lifecycle"?wt(a.dataset.eventKey,a.dataset.lifecycleField,a.checked):n==="s4-set-event-override"&&$t(a.dataset.eventKey,a.value)}))}var De=null;function S(){let e=document.getElementById("settings-4screen-root");if(!e)return;if(pt(e),!s.loaded){e.innerHTML='<div class="s4-muted-note">Loading settings\u2026</div>';return}let t=Le();!t&&(s.activeTab==="feeds"||s.activeTab==="dispatchers")&&(s.activeTab="alerts");let a=ne[s.activeTab]||ne.alerts,n=be[s.activeTab]||be.alerts,i=s.subPages[s.activeTab],r=[{id:"alerts",label:"Alerts",shortLabel:"Alerts",icon:te.alerts},{id:"contacts",label:"Dispatch",shortLabel:"Dispatch",icon:te.contacts}],o=t?[{id:"feeds",label:"Feed Endpoints",shortLabel:"Feeds",icon:te.feeds},{id:"dispatchers",label:"Dispatchers",shortLabel:"Dispatchers",icon:te.dispatchers}]:[],h=[...r,...o],c="";s.activeTab==="alerts"?c=Te({userAlerts:s.userAlerts,catalog:s.catalog,soundCatalog:s.soundCatalog,feedStatus:Pe(),search:s.search,filterLevel:s.filterLevel,expandedFeedIds:s.expandedFeedIds,narrowToggledIds:s.narrowToggledIds,subPage:i}):s.activeTab==="contacts"?c=ke({userContacts:s.userContacts,dispatcherAvailability:s.dispatcherAvailability,isAdmin:t,displayRollup:s.userAlerts?.displayRollup!==!1,testResults:s.testResults,testingKeys:s.testingKeys,subPage:i}):s.activeTab==="feeds"?c=Ce({systemFeeds:s.systemFeeds,catalog:s.catalog,expandedFeedConfigId:s.expandedFeedConfigId,liveFeedStatus:W.currentFeedStatus?.feeds||null,testResults:s.testResults,testingKeys:s.testingKeys,pendingMutations:s.pendingMutations,subPage:i}):s.activeTab==="dispatchers"&&(c=xe({systemDispatchers:s.systemDispatchers,expandedDispatcherId:s.expandedDispatcherId,testResults:s.testResults,testingKeys:s.testingKeys,pendingMutations:s.pendingMutations,subPage:i}));let g=t?lt():"",m=s.dirtySlices.size,v=Ne(m),$=f=>`
-    <div class="${f}">
+  `,a.hidden=!1,e.setAttribute("aria-expanded","true"),e.classList?.add?.("is-active"),ie.set(t,e)}function pt(e){!e||Me.has(e)||typeof e.addEventListener!="function"||(Me.add(e),e.addEventListener("click",t=>{let a=t.target?.closest?.("[data-action]");if(!a||!e.contains(a)){let i=e.querySelector?.("#s4-help-popover");i&&!i.hidden&&!i.contains(t.target)&&Q(e,{restoreFocus:!1});return}let n=a.dataset.action;n==="s4-preview-tone"?typeof window.s4PreviewTone=="function"&&window.s4PreviewTone(a.dataset.soundId):n==="s4-toggle-help"?(t.stopPropagation?.(),Fe(a,e)):n==="s4-close-help"&&(t.stopPropagation?.(),Q(e,{restoreFocus:!0}))}),e.addEventListener("keydown",t=>{if(t.key==="Escape"){let a=e.querySelector?.("#s4-help-popover");a&&!a.hidden&&(t.preventDefault?.(),Q(e,{restoreFocus:!0}));return}if(t.key==="Enter"||t.key===" "){let a=t.target?.closest?.('[data-action="s4-toggle-help"]');a&&e.contains(a)&&(t.preventDefault?.(),Fe(a,e))}}),typeof document<"u"&&typeof document.addEventListener=="function"&&document.addEventListener("keydown",t=>{if(t.key!=="Escape")return;let a=e.querySelector?.("#s4-help-popover");a&&!a.hidden&&(t.preventDefault?.(),Q(e,{restoreFocus:!0}))}),e.addEventListener("change",t=>{let a=t.target?.closest?.("[data-action]");if(!a||!e.contains(a))return;let n=a.dataset.action;n==="s4-update-threshold-bool"?Ie(a.dataset.thresholdPath,a.checked):n==="s4-update-lifecycle"?wt(a.dataset.eventKey,a.dataset.lifecycleField,a.checked):n==="s4-set-event-override"&&$t(a.dataset.eventKey,a.value)}))}var De=null;function S(){let e=document.getElementById("settings-4screen-root");if(!e)return;if(pt(e),!s.loaded){e.innerHTML='<div class="s4-muted-note">Loading settings\u2026</div>';return}let t=Le();!t&&(s.activeTab==="feeds"||s.activeTab==="dispatchers")&&(s.activeTab="alerts");let a=ne[s.activeTab]||ne.alerts,n=be[s.activeTab]||be.alerts,i=s.subPages[s.activeTab],r=[{id:"alerts",label:"Alerts",shortLabel:"Alerts",icon:te.alerts},{id:"contacts",label:"Dispatch",shortLabel:"Dispatch",icon:te.contacts}],o=t?[{id:"feeds",label:"Feed Endpoints",shortLabel:"Feeds",icon:te.feeds},{id:"dispatchers",label:"Dispatchers",shortLabel:"Dispatchers",icon:te.dispatchers}]:[],h=[...r,...o],c="";s.activeTab==="alerts"?c=Te({userAlerts:s.userAlerts,catalog:s.catalog,soundCatalog:s.soundCatalog,feedStatus:Pe(),search:s.search,filterLevel:s.filterLevel,expandedFeedIds:s.expandedFeedIds,narrowToggledIds:s.narrowToggledIds,subPage:i}):s.activeTab==="contacts"?c=ke({userContacts:s.userContacts,dispatcherAvailability:s.dispatcherAvailability,isAdmin:t,displayRollup:s.userAlerts?.displayRollup!==!1,testResults:s.testResults,testingKeys:s.testingKeys,subPage:i}):s.activeTab==="feeds"?c=Ce({systemFeeds:s.systemFeeds,catalog:s.catalog,expandedFeedConfigId:s.expandedFeedConfigId,liveFeedStatus:W.currentFeedStatus?.feeds||null,testResults:s.testResults,testingKeys:s.testingKeys,pendingMutations:s.pendingMutations,subPage:i}):s.activeTab==="dispatchers"&&(c=xe({systemDispatchers:s.systemDispatchers,expandedDispatcherId:s.expandedDispatcherId,testResults:s.testResults,testingKeys:s.testingKeys,pendingMutations:s.pendingMutations,subPage:i}));let g=t?lt():"",m=s.dirtySlices.size,v=Ne(m),$=b=>`
+    <div class="${b}">
       ${n.map(y=>`<button type="button" class="s4-subnav-item ${y.id===i?"active":""}" ${y.id===i?'aria-current="page"':""} data-click-action="s4SwitchTab" data-action-arg="${s.activeTab}" data-action-arg2="${y.id}">${l(y.label)}</button>`).join("")}
     </div>
-  `,k=f=>`
-    <button type="button" class="s4-nav-item ${s.activeTab===f.id?"active":""}" data-click-action="s4SwitchTab" data-action-arg="${f.id}">
-      <span class="s4-nav-icon">${f.icon}</span>
-      <span class="s4-nav-label">${f.label}</span>
+  `,k=b=>`
+    <button type="button" class="s4-nav-item ${s.activeTab===b.id?"active":""}" ${s.activeTab===b.id?'aria-current="page"':""} data-click-action="s4SwitchTab" data-action-arg="${b.id}">
+      <span class="s4-nav-icon">${b.icon}</span>
+      <span class="s4-nav-label">${b.label}</span>
     </button>
-    ${s.activeTab===f.id?$("s4-subnav"):""}
+    ${s.activeTab===b.id?$("s4-subnav"):""}
   `,w=`${s.activeTab}/${i}`,x=e.closest?.(".view-panel"),d=w===De?x?.scrollTop:0;De=w;let p=`
     <div class="s4-workspace">
       <header class="s4-header">
         <div class="s4-header-brand">
           <span class="s4-brand-icon">${te.radar}</span>
-          <h2 class="s4-header-title">Settings</h2>
+          <h1 class="s4-header-title">Settings</h1>
           <span class="s4-scope-label">${a.scopeLabel}</span>
         </div>
         <div class="s4-header-actions">
@@ -715,9 +715,9 @@ import{a as me,b as F}from"./chunk-PBTIF2V2.js";import{a as W,aa as P,q as re,u 
       </header>
 
       <div class="s4-mobile-switcher" role="tablist" aria-label="Settings sections" data-tab-count="${h.length}">
-        ${h.map(f=>`
-          <button type="button" role="tab" aria-selected="${s.activeTab===f.id?"true":"false"}" class="s4-mobile-seg ${s.activeTab===f.id?"active":""}" data-click-action="s4SwitchTab" data-action-arg="${f.id}">
-            ${f.shortLabel}
+        ${h.map(b=>`
+          <button type="button" role="tab" aria-selected="${s.activeTab===b.id?"true":"false"}" class="s4-mobile-seg ${s.activeTab===b.id?"active":""}" data-click-action="s4SwitchTab" data-action-arg="${b.id}">
+            ${b.shortLabel}
           </button>
         `).join("")}
       </div>
