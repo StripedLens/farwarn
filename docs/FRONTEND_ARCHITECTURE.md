@@ -99,7 +99,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | :--- | :--- |
 | [`web/src/alerts/alerts.js`](../web/src/alerts/alerts.js) | ETag-aware active alert polling (`loadActiveAlerts`), payload fingerprinting (`computeAlertsFingerprint`, `computeTropicalFingerprint`), keyed sidebar DOM reconciliation (`reconcileSidebarNodes`), feed status bar, raw feed inspector modal, alert detail modal, and SitRep copy/email workflows. |
 | [`web/src/alerts/history.js`](../web/src/alerts/history.js) | Persistent 7-day Notification Delivery History view controller (`GET /api/notifications/history`), filter controls, expandable per-channel error details, and cursor pagination. |
-| [`web/src/alerts/telemetry.js`](../web/src/alerts/telemetry.js) | Human-readable alert telemetry formatter (`INTERNAL_TELEMETRY_KEYS`, `TELEMETRY_LABELS`) for NWS, WPC, GDELT, and Tsunami payload metadata. |
+| [`web/src/alerts/telemetry.js`](../web/src/alerts/telemetry.js) | Human-readable alert telemetry formatter (`INTERNAL_TELEMETRY_KEYS`, `TELEMETRY_LABELS`) for NWS, WPC, and Tsunami payload metadata. |
 
 ### Map & Spatial Layers (`web/src/map/`, 5 modules)
 
@@ -130,7 +130,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/admin/settings_contacts.js`](../web/src/admin/settings_contacts.js) | Unified Settings Screen 2 (Dispatch — User): Connected App & local OS channels, registered devices table, Monitored Places rollup, and optional Email/Telegram/WhatsApp/Signal targets. |
 | [`web/src/admin/settings_diagnostics.js`](../web/src/admin/settings_diagnostics.js) | Shared inline Passed / Failed / Testing diagnostic status strip and timestamp helpers (`formatCheckedAgo`, `renderTestDiagnosticStrip`) for 4-Screen Settings cards. |
 | [`web/src/admin/settings_dispatchers.js`](../web/src/admin/settings_dispatchers.js) | Unified Settings Screen 4 (Dispatchers — Admin-only): FCM v1 core status, optional Email/Telegram/WhatsApp/Signal gateway credentials with write-only secret badges, and simulated alert drills. |
-| [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 11 cron-ingested alerting feeds with live endpoint health tests (excluding the 5 map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`). |
+| [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 10 cron-ingested alerting feeds with live endpoint health tests (excluding the 5 map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`). |
 | [`web/src/admin/settings_unified.js`](../web/src/admin/settings_unified.js) | Unified 4-Screen Settings orchestrator (sections, their sub-pages in `SUB_PAGES`, unsaved changes, and keeping focus and scroll position on redraw) coordinating Alerts (`/api/me/alerts`), Dispatch (`/api/me/contacts`), Feed Endpoints (`/api/admin/feeds`), and Dispatchers (`/api/admin/dispatchers`). |
 | [`web/src/admin/users.js`](../web/src/admin/users.js) | Admin user directory, pending user approval/role updates, disable/delete actions, and invite code creation/revocation. |
 

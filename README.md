@@ -3,7 +3,7 @@
 > **Automated Multi-Hazard Facility Monitoring & Emergency Dispatch System**  
 > *Target Runtimes: Cloudflare Workers (Global Edge) · Node.js / Docker (Headless On-Premise) · MCP Server (AI Agents) · Flutter (Android, iOS, Windows, Web)*
 
-Region Alerts Mission Control ingests **15 live hazard and airspace feeds**, evaluates spatial intersections and scientific physics models against up to 20 levels of organizational facility hierarchy, and dispatches emergency notifications across push, email, and messaging gateways with zero external SaaS lock-in.
+Region Alerts Mission Control ingests **14 live hazard and airspace feeds**, evaluates spatial intersections and scientific physics models against up to 20 levels of organizational facility hierarchy, and dispatches emergency notifications across push, email, and messaging gateways with zero external SaaS lock-in.
 
 ---
 
@@ -11,7 +11,7 @@ Region Alerts Mission Control ingests **15 live hazard and airspace feeds**, eva
 
 ```mermaid
 flowchart LR
-    Feeds["15 Live Feeds\nNWS, USGS, NHC, NIFC, SPC,\nWPC, AirNow, Rivers, Tides,\nSpace, IPAWS, Tsunami,\nNDBC, GDELT, ADS-B Flights"]
+    Feeds["14 Live Feeds\nNWS, USGS, NHC, NIFC, SPC,\nWPC, AirNow, Rivers, Tides,\nSpace, IPAWS, Tsunami,\nNDBC, ADS-B Flights"]
     Engine["Core Engine\nSpatial · Physics (GMPE, Tornado,\nHail, Fire) · 20-Level 100% Rollup"]
     Storage["Storage\nCloudflare KV · SQLite"]
     Dispatch["Multi-Channel Dispatch\nEmail (SES, SMTP, Resend,\nSendGrid, Postmark) · FCM v1\nTelegram · WhatsApp · Signal"]
@@ -45,7 +45,7 @@ npm install
 
 ## ⚡ Shipped Capabilities
 
-* **15 Live Feeds ([`server/src/feeds/`](server/src/feeds/))**: NOAA NWS Active Alerts, USGS Earthquakes, NHC Tropical Cyclones, NIFC Wildfires, NOAA SPC Convective Outlooks, EPA AirNow AQI, USGS River Gauges, NOAA Space Weather (SWPC), NOAA CO-OPS Tides & Storm Surge, FEMA IPAWS-OPEN, NOAA WPC Excessive Rainfall, NOAA/USGS Tsunami Warning Centers, NOAA NDBC Marine Buoys, GDELT Localized Incident Intelligence, and **Live ADS-B Flight Tracking** ([`server/src/feeds/flights.js`](server/src/feeds/flights.js), `GET /api/flights`, [`web/src/radar/flights.js`](web/src/radar/flights.js)).
+* **14 Live Feeds ([`server/src/feeds/`](server/src/feeds/))**: NOAA NWS Active Alerts, USGS Earthquakes, NHC Tropical Cyclones, NIFC Wildfires, NOAA SPC Convective Outlooks, EPA AirNow AQI, USGS River Gauges, NOAA Space Weather (SWPC), NOAA CO-OPS Tides & Storm Surge, FEMA IPAWS-OPEN, NOAA WPC Excessive Rainfall, NOAA/USGS Tsunami Warning Centers, NOAA NDBC Marine Buoys, and **Live ADS-B Flight Tracking** ([`server/src/feeds/flights.js`](server/src/feeds/flights.js), `GET /api/flights`, [`web/src/radar/flights.js`](web/src/radar/flights.js)).
 * **Scientific Physics & Classifiers ([`server/src/engine/physics.js`](server/src/engine/physics.js))**: USGS GMPE earthquake felt-radius attenuation, NHC storm approach azimuth corridors, NIFC Red Flag buffer expansion ($5\text{ mi} \rightarrow 15\text{ mi}$), **Tornado Warning Discrimination** (`classifyTornadoDetection`: Verified/Observed vs. Radar-Indicated), and **Severe Hail Threat Detection** (`classifyHailDamageThreat` & `parseHailAndWindTelemetry`).
 * **Strict 100% Rollup Engine ([`server/src/engine/rollup.js`](server/src/engine/rollup.js))**: Supports up to 20 nesting levels with DAG cycle protection; rolls up to a parent group only when 100% of child facilities are impacted.
 * **Pluggable Multi-Channel Dispatch ([`server/src/dispatch/`](server/src/dispatch/))**: Parallel fanout (`Promise.allSettled`) across Google FCM v1 push, Telegram, Meta WhatsApp Cloud API, Signal REST Gateway, and **5 built-in email providers** in [`server/src/dispatch/email.js`](server/src/dispatch/email.js)—**Amazon SES (SigV4), SMTP, Resend, SendGrid, and Postmark**—plus `registerEmailProvider(name, handler)` for additional custom email backends.
@@ -111,7 +111,7 @@ The Web Command Center is authored as **45 modular ES modules** under [`web/src/
 │   │   ├── auth/               # Approval gate (gate.js) & RS256 JWKS verifier (jwt.js)
 │   │   ├── dispatch/           # dispatcher.js, email.js, fcm.js, history.js, signal.js, telegram.js, whatsapp.js
 │   │   ├── engine/             # county.js, lifecycle.js, physics.js, rollup.js, spatial.js, states.js, time.js
-│   │   ├── feeds/              # 15 feed modules (airnow, flights, gdelt, ipaws, ndbc, nhc, nifc, nws,
+│   │   ├── feeds/              # 14 feed modules (airnow, flights, ipaws, ndbc, nhc, nifc, nws,
 │   │   │                       #   rivers, space, spc, tides, tsunami, usgs, wpc) + result.js
 │   │   ├── security/           # Outbound URL / SSRF protection (outbound.js)
 │   │   ├── storage/            # Cloudflare KV (kv.js), SQLite (sqlite.js), Memory (memory.js)
@@ -145,7 +145,7 @@ For full per-file specifications, schemas, and environment variable matrices, se
 | :--- | :--- |
 | [Web Command Center User Guide](docs/WEB_USER_GUIDE.md) | Task-focused operator guide for all 5 web tabs (`Map`, `Locations`, `Users`, `History`, `Settings`), hazard triage, SitRep, ADS-B flights, tropical tracks & drills |
 | [Setup & Credentials Guide](docs/SETUP_AND_CREDENTIALS.md) | Required & optional API keys, Cloudflare/Firebase/Email setup, `npm run setup` walkthrough |
-| [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md) | All 15 feeds & physics models, 20-level rollup, dispatch, RBAC, Docker/Node/Cloudflare/Flutter ops & testing |
+| [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md) | All 14 feeds & physics models, 20-level rollup, dispatch, RBAC, Docker/Node/Cloudflare/Flutter ops & testing |
 | [Roadmap & Backlog](docs/ROADMAP.md) | Shipped capabilities summary and unbuilt future candidate backlog |
 | [System Specification](docs/SYSTEM_SPECIFICATION.md) | Complete system architecture, schemas, env/secret matrix, and UI specification |
 | [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md) | 45-module `web/src/` layout, split-ESM `esbuild` pipeline, shared `core/` primitives, clustering, reconciliation & tests |

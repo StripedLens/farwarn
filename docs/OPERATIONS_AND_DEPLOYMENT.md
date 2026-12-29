@@ -4,11 +4,11 @@
 
 ---
 
-## 1. Active Feeds & Scientific Physics Models (11 Scheduled Alert Feeds + 5 On-Demand Map Layers)
+## 1. Active Feeds & Scientific Physics Models (10 Scheduled Alert Feeds + 5 On-Demand Map Layers)
 
-The backend runs **11 scheduled cron alert feeds** in parallel (`Promise.allSettled` + `isFeedDue`) under [`server/src/feeds/`](../server/src/feeds/), normalizing hazards into consistent internal schemas (`id`, `source`, `event`, `severity`, `geometry`, `affectedFacilityIds`), supplemented by **5 on-demand map-only browsable layers** (`rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`) and live ADS-B flight tracking (`flights`):
+The backend runs **10 scheduled cron alert feeds** in parallel (`Promise.allSettled` + `isFeedDue`) under [`server/src/feeds/`](../server/src/feeds/), normalizing hazards into consistent internal schemas (`id`, `source`, `event`, `severity`, `geometry`, `affectedFacilityIds`), supplemented by **5 on-demand map-only browsable layers** (`rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`) and live ADS-B flight tracking (`flights`):
 
-### Scheduled Alert Feeds (11 Cron Providers)
+### Scheduled Alert Feeds (10 Cron Providers)
 
 1. **NOAA NWS Active Alerts ([`server/src/feeds/nws.js`](../server/src/feeds/nws.js), 5m)**: Evaluates county UGC codes (`zoneUgc`, `countyFips`) and exact polygon ray-casting point-in-geometry with AABB bounding-box pre-filtering. Runs two shipped severe-weather physics classifiers from [`server/src/engine/physics.js`](../server/src/engine/physics.js):
    * **Tornado Warning Discrimination (`classifyTornadoDetection`)**: Classifies Tornado Warnings as **Verified** (`TORNADO...OBSERVED` / confirmed on ground) vs. **Radar** (`TORNADO...RADAR INDICATED`) using NWS CAP 1.2 `parameters.tornadoDetection` and bulletin text, annotating event names and telemetry (`tornadoClassification`, `tornadoDetection`, `tornadoVerified`).
@@ -24,7 +24,6 @@ The backend runs **11 scheduled cron alert feeds** in parallel (`Promise.allSett
 8. **FEMA IPAWS-OPEN Civil Emergencies ([`server/src/feeds/ipaws.js`](../server/src/feeds/ipaws.js), 5m)**: Ingests OpenFEMA Disaster Declarations and CAP XML feeds for immediate civil emergency matching.
 9. **NOAA WPC Excessive Rainfall ([`server/src/feeds/wpc.js`](../server/src/feeds/wpc.js), 180m)**: Ingests Day 1 Excessive Rainfall Outlook (ERO) flash flood probability polygons (`MRGL`, `SLGT`, `MDT`, `HIGH`) from the Weather Prediction Center.
 10. **NOAA / USGS Tsunami Warning Centers ([`server/src/feeds/tsunami.js`](../server/src/feeds/tsunami.js), 15m)**: Ingests NTWC & PTWC Atom/CAP XML bulletins, warnings, watches, and advisories across US Atlantic/East Coast, Gulf Coast, West Coast, Alaska, Hawaii, and US territories.
-11. **GDELT Localized Incident Intelligence ([`server/src/feeds/gdelt.js`](../server/src/feeds/gdelt.js), 30m)**: Ingests geo-fenced live news querying for localized safety and security keywords (`active shooter`, `lockdown`, `explosion`, `hazmat`, `chemical spill`, `evacuation order`, `bomb threat`, `train derailment`) within facility proximity radius.
 
 ### On-Demand Map-Only Layers & Live Overlays (Never Polled by Cron)
 

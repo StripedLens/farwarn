@@ -1,6 +1,6 @@
 // server/src/settings-store.js
 // Manages the 4 isolated KV slices (zero overwrite races on eventually consistent Cloudflare KV):
-//   - SYSTEM_FEEDS          (Admin: 12 cron alerting feeds + write-only AirNow key + outage threshold + auth)
+//   - SYSTEM_FEEDS          (Admin: 10 cron alerting feeds + write-only AirNow key + outage threshold + auth)
 //   - SYSTEM_DISPATCHERS    (Admin: FCM always on + Email/Telegram/WhatsApp/Signal + write-only secrets)
 //   - USER_ALERTS:<uid>     (User: monitored places, displayRollup, 4 levels, hazard rules, quietHours, snooze, allClear)
 //   - USER_CONTACTS:<uid>   (User: destinations + 4-level checkboxes + registered devices & OS health flags)
@@ -606,7 +606,6 @@ export function defaultUserAlerts(legacyPrefs = null) {
       includeOpenFema: src.ipaws?.includeOpenFema !== false,
       bufferMiles: Number(src.ipaws?.bufferMiles ?? 2.0)
     },
-    gdelt: JSON.parse(JSON.stringify(src.gdelt || DEFAULT_CONFIG.gdelt)),
     timeZone: src.timeZone || "America/New_York",
     quietHours: src.quietHours
       ? {

@@ -19,8 +19,7 @@ const ICON_PATHS = Object.freeze({
   earthquake: `<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>`,
   air: `<circle cx="7" cy="8" r="3"/><circle cx="16" cy="6" r="2"/><circle cx="17" cy="15" r="4"/><circle cx="7" cy="17" r="2"/>`,
   solar: `<circle cx="8" cy="12" r="4"/><path d="M8 3v2"/><path d="M8 19v2"/><path d="M15 6c2 4 2 8 0 12"/><path d="M19 4c3 5 3 11 0 16"/>`,
-  publicAlert: `<path d="m3 11 18-5v12L3 14z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>`,
-  news: `<path d="M4 4h13v16H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v9a2 2 0 0 1-2 2h-1"/><path d="M8 8h5"/><path d="M8 12h5"/><path d="M8 16h5"/>`
+  publicAlert: `<path d="m3 11 18-5v12L3 14z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>`
 });
 
 export function hazardIcon(name, size = 16) {
@@ -37,8 +36,7 @@ const FEED_ICON_NAMES = Object.freeze({
   nifc: "flame",
   airnow: "air",
   space: "solar",
-  ipaws: "publicAlert",
-  gdelt: "news"
+  ipaws: "publicAlert"
 });
 
 export const feedIconName = (feedId) => FEED_ICON_NAMES[feedId] || "alert";

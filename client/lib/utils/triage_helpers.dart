@@ -502,12 +502,6 @@ IconData pointHazardIcon(HazardAlert alert) {
       event.contains('marine')) {
     return Icons.waves;
   }
-  if (feed == 'gdelt' ||
-      event.contains('news') ||
-      event.contains('outage') ||
-      event.contains('utility')) {
-    return Icons.newspaper;
-  }
   return Icons.crisis_alert;
 }
 

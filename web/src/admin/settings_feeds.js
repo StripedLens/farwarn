@@ -1,5 +1,5 @@
 // web/src/admin/settings_feeds.js
-// Screen 3: Feed Endpoints (Admin-only) — Manages strictly the 11 cron-ingested alerting feeds.
+// Screen 3: Feed Endpoints (Admin-only) — Manages strictly the 10 cron-ingested alerting feeds.
 // Map-only layers (rivers, ndbc, tides, iem, flights, thermalHotspots) are excluded by design.
 
 import { escapeHtml } from "../core/utils.js";

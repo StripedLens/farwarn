@@ -350,12 +350,6 @@ class EventRoutingCatalog {
       subtitle: 'Geomagnetic storms (G1–G5)',
       events: [],
     ),
-    EventCategorySpec(
-      id: 'gdelt',
-      label: 'Local Utility & News Intelligence',
-      subtitle: 'Water, power, gas, civil incident feeds',
-      events: [],
-    ),
   ];
 }
 
@@ -563,7 +557,6 @@ class MobileAlertProfile {
         'airnow': AlertTierKey.subtle,
         'space': AlertTierKey.subtle,
         'ipaws': AlertTierKey.critical,
-        'gdelt': AlertTierKey.subtle,
       },
       eventOverrides: {
         'nws:Tornado Warning': AlertTierKey.critical,

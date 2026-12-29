@@ -1523,54 +1523,6 @@ main {
   opacity: 0.85;
 }
 
-.alert-detail-articles-list {
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-primary);
-  border: 1px solid var(--bg-border-hairline);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-.alert-detail-article-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 10px 12px;
-  text-decoration: none;
-  border-bottom: 1px solid var(--bg-border-hairline);
-  transition: background 0.15s ease;
-}
-
-.alert-detail-article-item:last-child {
-  border-bottom: none;
-}
-
-.alert-detail-article-item:not(.is-static):hover {
-  background: var(--bg-surface-elevated);
-}
-
-.alert-detail-article-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--accent-blue-soft-fg, var(--accent-blue-soft-fg));
-  line-height: 1.35;
-}
-
-.alert-detail-article-item:not(.is-static):hover .alert-detail-article-title {
-  text-decoration: underline;
-}
-
-.alert-detail-article-item.is-static .alert-detail-article-title {
-  color: var(--text-main);
-}
-
-.alert-detail-article-pub {
-  font-size: var(--font-size-xs);
-  font-family: var(--font-mono);
-  color: var(--text-dim);
-}
-
 .alert-detail-tech-ref {
   background: var(--bg-primary);
   border: 1px solid var(--bg-border-hairline);

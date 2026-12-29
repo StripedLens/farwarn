@@ -804,19 +804,5 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       }
     ]
-  },
-  {
-    provider: "gdelt",
-    name: "GDELT Incident News",
-    icon: "📰",
-    categories: [
-      {
-        label: "📰 Security Incident Categories",
-        types: [
-          { key: "Security Incident", label: "Active Threats & Lockdowns" },
-          { key: "Infrastructure Hazard", label: "Hazmat & Infrastructure Hazards" }
-        ]
-      }
-    ]
   }
 ];

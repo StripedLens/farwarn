@@ -391,17 +391,17 @@ export function auditContractParity({
     issues.push("docs/AI_AGENT_API_GUIDE.md must document that System Admin is granted exclusively via ADMIN_API_KEY.");
   }
 
-  // 2. feedStatus schema parity (12 scheduled feeds, lastRun, summary, activeFeeds, totalFeeds, feeds)
+  // 2. feedStatus schema parity (10 scheduled feeds, lastRun, summary, activeFeeds, totalFeeds, feeds)
   if (/"activeFeeds":\s*14|"totalFeeds":\s*14/.test(guideSource)) {
-    issues.push("docs/AI_AGENT_API_GUIDE.md still documents stale 14-feed counts instead of 12 scheduled feeds.");
+    issues.push("docs/AI_AGENT_API_GUIDE.md still documents stale 14-feed counts instead of 10 scheduled feeds.");
   }
   if (
-    !/"activeFeeds":\s*12/.test(guideSource) ||
-    !/"totalFeeds":\s*12/.test(guideSource) ||
+    !/"activeFeeds":\s*10/.test(guideSource) ||
+    !/"totalFeeds":\s*10/.test(guideSource) ||
     !/"lastRun":/.test(guideSource)
   ) {
     issues.push(
-      "docs/AI_AGENT_API_GUIDE.md must document feedStatus with lastRun, activeFeeds: 12, and totalFeeds: 12."
+      "docs/AI_AGENT_API_GUIDE.md must document feedStatus with lastRun, activeFeeds: 10, and totalFeeds: 10."
     );
   }
 

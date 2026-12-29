@@ -320,7 +320,7 @@ test("MCP Contract: repository mcp/server.mjs, server/src/index.js, and docs/AI_
 
   assert.deepEqual(errors, [], `MCP contract mismatches found:\n${errors.join("\n")}`);
   assert.equal(TOOLS.length, 12, `Expected 12 MCP tools, found ${TOOLS.length}`);
-  assert.equal(parseServerFeedProviders(serverSource).length, 15, "Expected 15 feed providers in server/src/index.js");
+  assert.equal(parseServerFeedProviders(serverSource).length, 14, "Expected 14 feed providers in server/src/index.js");
 });
 
 test("MCP Stdio JSON-RPC 2.0: fails closed on startup when REGION_ALERTS_API_URL and APP_URL are both unset", async () => {
@@ -370,7 +370,7 @@ test("MCP Stdio JSON-RPC 2.0: initialize reports version.json, ping succeeds, an
   assert.equal("contactPhone" in addFac.inputSchema.properties.facilities.items.properties, false);
 
   const diag = listedTools.find((t) => t.name === "get_feed_diagnostics");
-  assert.equal(diag.inputSchema.properties.provider.enum.length, 15);
+  assert.equal(diag.inputSchema.properties.provider.enum.length, 14);
   assert.ok(diag.inputSchema.properties.provider.enum.includes("flights"));
   assert.equal(diag.inputSchema.properties.live.type, "boolean");
 });
@@ -793,7 +793,7 @@ test("Server Contract: POST /api/config redacts all secrets and sets has* flags 
   assert.equal(stored.feeds.airnow.apiKey, "airnow-secret-key");
 });
 
-test("Server Contract: scheduled() and GET /api/alerts compute feedStatus summary, activeFeeds, and totalFeeds across 11 scheduled feeds", async () => {
+test("Server Contract: scheduled() and GET /api/alerts compute feedStatus summary, activeFeeds, and totalFeeds across 10 scheduled feeds", async () => {
   const mem = new MemoryStorageAdapter();
   const env = {
     ADMIN_API_KEY: "admin-secret",
@@ -818,8 +818,7 @@ test("Server Contract: scheduled() and GET /api/alerts compute feedStatus summar
         tides: { enabled: true },
         ipaws: { enabled: true, feedUrl: "https://apps.fema.gov/IPAWSOPEN_EAS_SERVICE/rest/feed" },
         wpc: { enabled: true },
-        tsunami: { enabled: true },
-        gdelt: { enabled: true }
+        tsunami: { enabled: true }
       }
     })
   );
@@ -838,9 +837,6 @@ test("Server Contract: scheduled() and GET /api/alerts compute feedStatus summar
     ) {
       return new Response(JSON.stringify([]), { status: 200 });
     }
-    if (urlStr.includes("gdeltproject.org")) {
-      return new Response(JSON.stringify({ articles: [] }), { status: 200 });
-    }
     if (urlStr.includes("nhc.noaa.gov")) {
       return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
     }
@@ -857,7 +853,7 @@ test("Server Contract: scheduled() and GET /api/alerts compute feedStatus summar
   };
 
   try {
-    // 1. All 11 scheduled feeds healthy (tides is map-only and excluded from cron feedStatus)
+    // 1. All 10 scheduled feeds healthy (tides is map-only and excluded from cron feedStatus)
     await worker.scheduled({ forcePoll: true }, env, {});
     const healthyRes = await worker.fetch(
       new Request("https://alerts.local/api/alerts", { headers: { "X-Admin-Key": "admin-secret" } }),
@@ -867,12 +863,12 @@ test("Server Contract: scheduled() and GET /api/alerts compute feedStatus summar
     const healthyData = await healthyRes.json();
     assert.ok(healthyData.feedStatus.lastRun);
     assert.equal(healthyData.feedStatus.summary, "Healthy");
-    assert.equal(healthyData.feedStatus.totalFeeds, 11);
-    assert.equal(healthyData.feedStatus.activeFeeds, 11);
-    assert.equal(Object.keys(healthyData.feedStatus.feeds).length, 11);
+    assert.equal(healthyData.feedStatus.totalFeeds, 10);
+    assert.equal(healthyData.feedStatus.activeFeeds, 10);
+    assert.equal(Object.keys(healthyData.feedStatus.feeds).length, 10);
     assert.equal(healthyData.feedStatus.feeds.tides, undefined);
 
-    // 2. One scheduled feed fails -> summary becomes Degraded and activeFeeds drops to 10
+    // 2. One scheduled feed fails -> summary becomes Degraded and activeFeeds drops to 9
     failUsgs = true;
     await worker.scheduled({ forcePoll: true }, env, {});
     const degradedRes = await worker.fetch(
@@ -882,8 +878,8 @@ test("Server Contract: scheduled() and GET /api/alerts compute feedStatus summar
     assert.equal(degradedRes.status, 200);
     const degradedData = await degradedRes.json();
     assert.equal(degradedData.feedStatus.summary, "Degraded");
-    assert.equal(degradedData.feedStatus.totalFeeds, 11);
-    assert.equal(degradedData.feedStatus.activeFeeds, 10);
+    assert.equal(degradedData.feedStatus.totalFeeds, 10);
+    assert.equal(degradedData.feedStatus.activeFeeds, 9);
     assert.equal(degradedData.feedStatus.feeds.usgs.ok, false);
   } finally {
     globalThis.fetch = origFetch;

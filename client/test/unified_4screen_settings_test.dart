@@ -53,9 +53,9 @@ void main() {
   });
 
   test(
-      'AlertingFeedSpec contains strictly the 12 alerting feeds and excludes map-only layers',
+      'AlertingFeedSpec contains strictly the 11 alerting feeds and excludes map-only layers',
       () {
-    expect(AlertingFeedSpec.all.length, 12);
+    expect(AlertingFeedSpec.all.length, 11);
     final ids = AlertingFeedSpec.all.map((f) => f.id).toSet();
     for (final excluded in [
       'rivers',
@@ -227,7 +227,7 @@ void main() {
     });
 
     test(
-        'CatalogGuideStore parses server feedCatalog entries and provides 12-feed fallbacks',
+        'CatalogGuideStore parses server feedCatalog entries and provides 11-feed fallbacks',
         () {
       final fallback = CatalogGuideStore.fallback();
       for (final feed in AlertingFeedSpec.all) {
