@@ -19,7 +19,7 @@ const WRANGLER_FILE = path.join(SERVER_DIR, "wrangler.toml");
 const WRANGLER_TEMPLATE_FILE = path.join(SERVER_DIR, "wrangler.example.toml");
 
 const DEFAULT_WRANGLER_TEMPLATE = `name = "region-alerts-worker"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2024-04-05"
 compatibility_flags = ["nodejs_compat"]
 
@@ -34,6 +34,14 @@ id = "HAZARD_KV_ID_PLACEHOLDER"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[[durable_objects.bindings]]
+name = "WEATHER_CHECK"
+class_name = "WeatherCheck"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WeatherCheck"]
 `;
 
 /**

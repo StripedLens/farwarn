@@ -16,7 +16,8 @@ export const IGNORED_ENV_KEYS = new Set([
   "HAZARD_KV",
   "HAZARD_STORAGE",
   "SQLITE_DB",
-  "RUNTIME_MODE"
+  "RUNTIME_MODE",
+  "WEATHER_CHECK"
 ]);
 
 const ENV_ACCESS_REGEX = /\b(?:process(?:\?\.|\.)env|env)(?:\?\.|\.)([A-Z][A-Z0-9_]*)\b/g;
