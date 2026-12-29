@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getAlertsCacheVersions } from "../src/alerts-cache.js";
 import worker, { WeatherCheck } from "../src/index.js";
 import { KvStorageAdapter } from "../src/storage/kv.js";
+import { MemoryStorageAdapter } from "../src/storage/memory.js";
 import { STUCK_CHECK_MS, startWeatherCheck, WeatherCheckObject } from "../src/weather-check.js";
 
 /** Minimal stand-in for a Durable Object namespace holding one instance. */
@@ -137,4 +139,47 @@ test("weather check: scheduled() hands the real check to the exported Durable Ob
   assert.equal(runs, 1);
   assert.equal(res.ranIn, "object");
   assert.equal(ns.calls.length, 1);
+});
+
+test("weather check: a manual refresh reports the object's result, clears cached answers, and is refused while busy", async (t) => {
+  const realNow = Date.now;
+  t.after(() => {
+    Date.now = realNow;
+  });
+  // Two minutes after a 5-minute mark, when manual refreshes are allowed
+  const offset = 120_000 - (realNow() % 300_000);
+  Date.now = () => realNow() + offset;
+
+  const storage = new MemoryStorageAdapter();
+  const old = { lastRun: "2026-01-01T00:00:00.000Z", feeds: { nws: { ok: false } } };
+  await storage.put("HAZARD_TELEMETRY", JSON.stringify({ alerts: [], feedStatus: old }));
+  const fresh = { lastRun: "2026-01-02T00:00:00.000Z", feeds: { nws: { ok: true, count: 0 } } };
+  const object = makeObject(async () => ({ feedStatus: fresh }));
+  const env = {
+    ADMIN_API_KEY: "test-admin-key",
+    HAZARD_STORAGE: storage,
+    WEATHER_CHECK: bind(object)
+  };
+  const poll = () =>
+    worker.fetch(
+      new Request("https://example.test/api/admin/feeds/poll", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-admin-key" }
+      }),
+      env,
+      {}
+    );
+
+  const before = getAlertsCacheVersions().telemetryRevision;
+  const ok = await poll();
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.polledAt, fresh.lastRun);
+  assert.equal(body.feedStatus.feeds.nws.ok, true);
+  assert.ok(getAlertsCacheVersions().telemetryRevision > before);
+
+  object.startedAt = Date.now();
+  const busy = await poll();
+  assert.equal(busy.status, 429);
+  assert.equal((await busy.json()).error, "sweep_in_progress");
 });

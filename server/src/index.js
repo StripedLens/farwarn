@@ -3067,6 +3067,8 @@ const worker = {
               { "Retry-After": "30" }
             );
           }
+          // The object can't clear this Worker's cached /api/alerts answers
+          bumpAlertsCacheTelemetryVersion();
           // KV can take a minute to show the object's save here, so prefer the status it returned
           const rawFeedStatus =
             check?.result?.feedStatus || (await storage.get(KV_KEYS.HAZARD_TELEMETRY, "json"))?.feedStatus;
