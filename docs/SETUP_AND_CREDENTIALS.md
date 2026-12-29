@@ -199,7 +199,7 @@ Required if routing end-to-end encrypted hazard notifications through a cloud-ho
 * **Signal-CLI Daemon > Public HTTPS Endpoint (`SIGNAL_API_URL` / `SIGNAL_CLI_REST_URL`)**: Network connectivity to `POST /v2/send` over `https:`. Outbound SSRF enforcement rejects `http://`, `localhost`, `*.localhost`, private/non-public IPv4/IPv6 ranges (including Node.js DNS resolution), and HTTP redirects (`redirect: "error"`). Self-hosted `signal-cli-rest-api` daemons must be fronted by a public-routable HTTPS endpoint with a valid TLS certificate (e.g., `https://signal.yourdomain.com`).
 
 #### EPA AirNow API Key (Optional)
-Required for ingesting real-time ground-level Air Quality Index (AQI) readings across US monitoring stations. Optional; if omitted, the EPA AirNow feed will gracefully sleep while the remaining 10 of 11 scheduled alerting feeds continue full real-time operations (alongside the 5 on-demand map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`).
+Required for ingesting real-time ground-level Air Quality Index (AQI) readings across US monitoring stations. Optional; if omitted, the EPA AirNow feed will gracefully sleep while the remaining 9 of 10 scheduled alerting feeds continue full real-time operations (alongside the 5 on-demand map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`).
 * **AirNow Gateway Developer Account > My Account > API Key**: Personal developer API key (Standard Tier: 500 requests/hour).
 * **AirNow Gateway > Current Observations API Access**: Read permissions for `/aq/observation/latLong/current/`.
 

@@ -9,6 +9,9 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 49 Node.js test suites (14 in `server/tests/` and 35 in `web/tests/`), and 20 Flutter test files.
 
+### Removed
+- Removed the local news source and its settings, labels, tests and docs, in every kind of install. News alerts from the last check disappear without an "all clear" notice. Installed phone apps list the source in their settings until the next Android release, but it does nothing.
+
 ### Changed
 - Merged 15 Stitch pull requests (#111-#125): failed phone and Signal sends are retried, admins get a silent notice when a feed goes down, marine alerts have a state-wide fallback, backup radar covers Alaska and Hawaii, admins can refresh all feeds on demand, the website loads less up front, and the website works better by keyboard and screen reader (labels, headings, focus, form errors, larger controls, and moving groups without dragging).
 - A forced feed refresh is refused close to each 5-minute mark, so it cannot overlap the scheduled check and send an alert twice.

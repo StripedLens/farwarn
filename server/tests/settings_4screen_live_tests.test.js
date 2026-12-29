@@ -945,8 +945,7 @@ test("POST /api/admin/feeds/poll runs forcePoll sweep, refreshes HAZARD_TELEMETR
         space: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       }
     })
   );

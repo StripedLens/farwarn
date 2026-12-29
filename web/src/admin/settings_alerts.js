@@ -83,8 +83,7 @@ export const POSTURE_PRESETS = Object.freeze({
       tsunami: "critical",
       airnow: "subtle",
       space: "subtle",
-      ipaws: "critical",
-      gdelt: "subtle"
+      ipaws: "critical"
     }
   },
   balanced: {
@@ -106,8 +105,7 @@ export const POSTURE_PRESETS = Object.freeze({
       tsunami: "critical",
       airnow: "subtle",
       space: "subtle",
-      ipaws: "critical",
-      gdelt: "subtle"
+      ipaws: "critical"
     }
   },
   emergency_only: {
@@ -129,8 +127,7 @@ export const POSTURE_PRESETS = Object.freeze({
       tsunami: "critical",
       airnow: "off",
       space: "off",
-      ipaws: "critical",
-      gdelt: "off"
+      ipaws: "critical"
     }
   }
 });

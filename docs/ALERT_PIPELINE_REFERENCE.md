@@ -6,13 +6,13 @@
 
 ## 1. High-Level Architectural Pipeline
 
-The Region Alerts Mission Control backend executes an automated, high-cadence monitoring loop (via Cloudflare Cron Triggers or Node.js Standalone Runner) that fetches live hazard alerts across **11 scheduled federal and scientific endpoints**, supplemented by **5 on-demand map-only browsable layers** (`iem` spaghetti models, `ndbc` ocean buoys, `rivers` USGS height gauges, `tides` NOAA CO-OPS coastal water levels, and `thermalHotspots` NASA/VIIRS 375m satellite thermal anomalies). 
+The Region Alerts Mission Control backend executes an automated, high-cadence monitoring loop (via Cloudflare Cron Triggers or Node.js Standalone Runner) that fetches live hazard alerts across **10 scheduled federal and scientific endpoints**, supplemented by **5 on-demand map-only browsable layers** (`iem` spaghetti models, `ndbc` ocean buoys, `rivers` USGS height gauges, `tides` NOAA CO-OPS coastal water levels, and `thermalHotspots` NASA/VIIRS 375m satellite thermal anomalies). 
 
 The lifecycle follows an 8-stage funnel from raw ingestion to the notification gateway:
 
 ```mermaid
 flowchart TD
-    A["11 Scheduled Alert Endpoints\n(NWS, USGS, NHC, NIFC, SPC, WPC, IPAWS, Space, Tsunami, AirNow, GDELT)"] -->|Union Ingestion + fetchWithTimeout + Bounded Pools| B["Stage 1: Parallel Ingestion & Unified processFeedResult Guard\n(Overlapped NIFC fetch; retains active alerts if feed degrades)"]
+    A["10 Scheduled Alert Endpoints\n(NWS, USGS, NHC, NIFC, SPC, WPC, IPAWS, Space, Tsunami, AirNow)"] -->|Union Ingestion + fetchWithTimeout + Bounded Pools| B["Stage 1: Parallel Ingestion & Unified processFeedResult Guard\n(Overlapped NIFC fetch; retains active alerts if feed degrades)"]
     B -->|Raw Feeds Payload| C["Stage 2: Spatial & Proximity Engine\n(Buffered BBox Fast-Reject + Ray-casting, Cluster BBoxes, UGC Zones, Radial Haversine)"]
     C -->|Impacted Facilities Identified| D["Stage 3: Parsing, Enrichment & Telemetry\n(Hail/Wind scale, Tornado Verified vs Radar, SPS 10 IEM IBW types, River Gauges)"]
     D -->|Enriched Alert Objects| E["Stage 4: Per-User Filtering & Tree Silence Gate\n(Owner/Admin Scope, silencedGroupIds Cascade, syncFeedToggles, Blacklists, Thresholds)"]
@@ -26,7 +26,7 @@ flowchart TD
 
 ## 1.1. Single Comprehensive Flowchart (Option 3)
 
-The complete end-to-end pipeline connecting all 11 scheduled alert endpoints (plus 5 on-demand map-only layers), spatial engines, classification layers, filtering gates, and lifecycle queues to their final notification types.
+The complete end-to-end pipeline connecting all 10 scheduled alert endpoints (plus 5 on-demand map-only layers), spatial engines, classification layers, filtering gates, and lifecycle queues to their final notification types.
 
 > [!TIP]
 > **Diagram Indicator Legend:**
@@ -38,7 +38,7 @@ The complete end-to-end pipeline connecting all 11 scheduled alert endpoints (pl
 flowchart TD
     classDef userControl stroke:#38bdf8,stroke-width:2px,stroke-dasharray:4 2;
 
-    subgraph S1["Stage 1: 11 Scheduled Alert Feeds + 5 On-Demand Map Layers"]
+    subgraph S1["Stage 1: 10 Scheduled Alert Feeds + 5 On-Demand Map Layers"]
         NWS["NWS Weather (api.weather.gov)"]
         SPC["SPC Convective (spc.noaa.gov)"]
         WPC["WPC Rain (mapservices.weather.noaa.gov)"]
@@ -49,13 +49,12 @@ flowchart TD
         AIR["EPA AirNow (airnowapi.org)"]
         SWPC["SWPC Space (services.swpc.noaa.gov)"]
         IPAW["FEMA IPAWS (Custom CAP-XML + OpenFEMA)"]
-        GDEL["GDELT + Local News RSS\n(api.gdeltproject.org + Google News)"]
         MAP_ONLY["Map-Only On-Demand Layers\n(IEM Spaghetti, NDBC Buoys, USGS Rivers, CO-OPS Tides, VIIRS Thermal)"]
     end
 
     subgraph S2["Stage 2: Spatial & Proximity Engine"]
         POLY["Polygon Ray-casting + Buffer\n(NWS, NHC, SPC, WPC, NIFC)"]
-        RAD["Physical Distance & Dynamic Radius\n(USGS, GDELT)"]
+        RAD["Physical Distance & Dynamic Radius\n(USGS)"]
         UGC["Zone UGC & EAS SAME Match\n(NWS fallback, IPAWS, Tsunami)"]
         ENT["Global / Enterprise\n(AirNow lat/lon, SWPC Space, USGS Global)"]
     end
@@ -94,7 +93,7 @@ flowchart TD
 
     NWS --> POLY & UGC
     SPC & WPC & NHC & NIFC --> POLY
-    USGS & GDEL --> RAD
+    USGS --> RAD
     IPAW & TSU --> UGC
     USGS & AIR & SWPC --> ENT
 
@@ -309,7 +308,7 @@ flowchart TD
     TSU_GATE -- Meets Threshold --> C_NEW
 ```
 
-### Sub-Chart D: Geophysical, Air Quality & Intelligence Pipeline (`usgs`, `airnow`, `space`, `ipaws`, `gdelt`)
+### Sub-Chart D: Geophysical, Air Quality & Civil Emergency Pipeline (`usgs`, `airnow`, `space`, `ipaws`)
 
 ```mermaid
 flowchart TD
@@ -320,7 +319,6 @@ flowchart TD
         AIR["EPA AirNow\n(AQI, Ozone, PM2.5, PM10)"]
         SWPC["NOAA SWPC\n(alerts.json: G3-G5, R3-R5, S3-S5)"]
         IPAW["FEMA IPAWS\n(Civil Emergency CAP-XML)"]
-        GDEL["GDELT + State RSS\n(Local Security & Utility Outages)"]
     end
 
     subgraph SPATIAL_D["2. Spatial Matching"]
@@ -328,7 +326,6 @@ flowchart TD
         AIR_POINT["Facility Lat/Lon Cluster Query (distance: 25mi)"]
         SWPC_ENT["Global / Enterprise-Wide Broadcast"]
         IPAW_SAME["Custom CAP-XML areaDesc Substring Match + OpenFEMA State/County"]
-        GDEL_RAD["Facility Radius (10mi) + City/County Title Match + State RSS"]
     end
 
     subgraph FILTERS_D["3. Filtering & Thresholds"]
@@ -336,7 +333,6 @@ flowchart TD
         AIR_THRE{"👤 [USER] Minimum AQI & Pollutant Filter\n(airnow.minAqi: 151, Ozone/PM2.5)"}:::userControl
         SWPC_GATE{"👤 [USER] Master Feed Toggle\n(feeds.space.enabled)"}:::userControl
         IPAW_GATE{"👤 [USER] Master Feed & OpenFEMA\n(feeds.ipaws.enabled)"}:::userControl
-        GDEL_KW{"👤 [USER] Operational Keywords List\n(custom explosion, chemical, shooter)"}:::userControl
     end
 
     subgraph NOTIFY_D["4. Notifications"]
@@ -349,14 +345,12 @@ flowchart TD
     AIR --> AIR_POINT --> AIR_THRE
     SWPC --> SWPC_ENT --> SWPC_GATE
     IPAW --> IPAW_SAME --> IPAW_GATE
-    GDEL --> GDEL_RAD --> GDEL_KW
 
     USGS_THRE -- Passes --> D_NEW
     AIR_THRE -- Passes --> D_NEW
     AIR_THRE -- Receded --> D_CLR
     SWPC_GATE -- Passes --> D_NEW
     IPAW_GATE -- Passes --> D_EMERG
-    GDEL_KW -- Matches --> D_NEW
 ```
 
 ---
@@ -377,7 +371,6 @@ flowchart TD
 | **8** | `space` | NOAA Space Weather Prediction Center (`services.swpc.noaa.gov/products/alerts.json`) | HTTPS / JSON (`G3-G5`, `R3-R5`, `S3-S5`) | 60 minutes | Enterprise / Global Space Environment |
 | **9** | `tsunami`| NOAA NTWC (`tsunami.gov/events/xml/PAAQAtom.xml`) & PTWC (`tsunami.gov/events/xml/PHEBAtom.xml`) | HTTPS / Atom XML (CAP-XML) | 15 minutes | Pacific, Atlantic, Gulf Coast, Caribbean (+50 mi default buffer) |
 | **10**| `airnow`| EPA AirNow API (`airnowapi.org/aq/observation/latLong/current/`) | HTTPS / JSON | 60 minutes | 0.1-degree Facility Coordinate Clusters (max 10 clusters/run) |
-| **11**| `gdelt` | GDELT GEO v2 + State-Batched Google News RSS | HTTPS / GeoJSON & RSS XML | 30 minutes | Facility Radius + City/County Headline Match |
 | **M1**| `iem` *(Map Only)* | Local Synthetic Track Generator (`/api/storms/spaghetti`, no external IEM/ATCF API calls) | Local GeoJSON (`/api/storms/spaghetti`) | On-Demand (Map Only) | 9 Synthesized Tracks from Active NHC Storm Waypoints |
 | **M2**| `ndbc` *(Map Only)* | NOAA National Data Buoy Center (`ndbc.noaa.gov/data/latest_obs/latest_obs.txt`) | HTTPS / GeoJSON (`/api/map/buoys`) | On-Demand (5m cache, Map Only) | US & Global Offshore Buoys in Map Viewport |
 | **M3**| `rivers` *(Map Only)* | USGS Water Services (`waterservices.usgs.gov/nwis/iv/`) | HTTPS / GeoJSON (`/api/map/rivers`) | On-Demand (3m cache, Zoom 7+, Map Only) | Active USGS River Height Gauges (`00065`) in Viewport (≤24 deg²) |
@@ -655,23 +648,7 @@ flowchart TD
 
 ---
 
-### 3.14. GDELT & State-Batched Local Utility News Intelligence (`gdelt`)
-* **URLs:**
-  * `https://api.gdeltproject.org/api/v2/geo/geo`
-  * `https://news.google.com/rss/search` (1 state-batched boolean RSS query per unique facility state)
-* **Cadence Optimization:** Gated by `config.feeds.gdelt.intervalMinutes` (default `30` min) inside `scheduled()` alongside all slow feeds (`intervalMinutes > 5`), retaining unexpired alerts between polling intervals without extra KV writes.
-* **Data Extracted:**
-  * Natural language incident headlines, geoparsed coordinates, publisher outlet metadata, clickable article URLs, and multi-outlet coalescing (`relatedArticles`).
-* **Spatial & Entity Matching Rules:**
-  * Geographic bounding circle around facility (`config.gdelt.maxRadiusMiles`, default 10 miles).
-  * City/County Headline Title Match (`cityCountyMatchEnabled: true`): matches facility `city` or cleaned `county` word boundaries in `<title>` (rejecting conflicting state mentions) so regional TV broadcasters 30+ miles away still trigger alerts.
-* **Sub-Alert Classification & Noise Filtering:**
-  * Combines Security/Hazmat keywords (`active shooter, lockdown, explosion, hazmat, chemical spill, evacuation order, bomb threat, train derailment`) and Utility/Infrastructure keywords (`boil water, water outage, water main break, water main, power outage, gas leak` when `utilityKeywordsEnabled: true`).
-  * Coalesces multi-outlet coverage per `(state, city/county, hazardTopic, UTC day)` into deterministic IDs (`gdelt:news:<state>:<loc>:<topic>:<YYYY-MM-DD>`).
-
----
-
-### 3.15. Tropical Spaghetti Model Tracks (`iem`)
+### 3.14. Tropical Spaghetti Model Tracks (`iem`)
 * **Endpoint:** Local synthetic GeoJSON generator at `GET /api/storms/spaghetti` (no external IEM or ATCF API calls).
 * **Data Synthesized:**
   * Reads active named tropical storms from `HAZARD_TELEMETRY.tropicalStorms` (falling back to `ACTIVE_TROPICAL_STORMS`) and locally synthesizes **9 model track projections**: `GFS`, `ECMWF`, `HAFS-A`, `HAFS-B`, `HWRF`, `UKMET`, `CMC`, `ICON`, and consensus `TVCA`.
@@ -700,8 +677,8 @@ flowchart LR
 ```
 
 ### 4.1. Master Feed Toggles (`config.feeds.<provider>.enabled`)
-* An administrator can turn off notifications for an entire scheduled alerting provider (e.g. `config.feeds.gdelt.enabled = false` or `config.feeds.airnow.enabled = false`).
-* **Dual-Path Normalization (`syncFeedToggles`):** `server/src/config.js` keeps `config.feeds.<provider>.enabled` and legacy provider-level `.enabled` flags (plus `gdelt.intervalMinutes`) synchronized via a pure helper so API saves and union ingestion never drift.
+* An administrator can turn off notifications for an entire scheduled alerting provider (e.g. `config.feeds.airnow.enabled = false`).
+* **Dual-Path Normalization (`syncFeedToggles`):** `server/src/config.js` keeps `config.feeds.<provider>.enabled` and legacy provider-level `.enabled` flags synchronized via a pure helper so API saves and union ingestion never drift.
 * **Behavior:** Suppresses all notification dispatches. Active hazards remain available via API for manual viewing on the Map.
 
 ### 4.2. Sub-Event & Alert Type Blacklist (`config.disabledAlertTypes.<provider>`)
@@ -755,12 +732,6 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | **EPA AirNow AQI** | `airnow.minAqi` | Integer | `151` | Minimum Air Quality Index to dispatch (`151` = Unhealthy). |
 | **EPA AirNow AQI** | `airnow.maxRadiusMiles` | Number | `25.0` mi | Config field default (`25.0` mi); `airnow.js` queries EPA AirNow with `distance=25` miles across 0.1-degree clusters (capped at 10 clusters/run). |
 | **EPA AirNow AQI** | `config.feeds.airnow.apiKey` | String | `""` | Admin-configured server-shared EPA AirNow Gateway API key (with `env.AIRNOW_API_KEY` fallback) for live air quality queries. |
-| **GDELT Intel** | `gdelt.maxRadiusMiles` | Number | `10` mi | Proximity search radius around facilities for localized incident news matching. |
-| **GDELT Intel** | `gdelt.timespanMinutes` | Integer | `180` min | News article lookback window (default 3 hours) and RSS age gate (`rssMaxAgeMinutes`). |
-| **GDELT Intel** | `gdelt.utilityKeywordsEnabled` | Boolean | `true` | Enables Infrastructure & Utilities alerts (`boil water`, `water outage`, `water main`, `power outage`, `gas leak`). |
-| **GDELT Intel** | `gdelt.localNewsRssEnabled` | Boolean | `true` | Enables state-batched Google News RSS queries per unique facility state (`extractFacilityStates`). |
-| **GDELT Intel** | `gdelt.cityCountyMatchEnabled` | Boolean | `true` | Matches facility `city`/`county` names in article titles even outside `maxRadiusMiles`. |
-| **GDELT Intel** | `gdelt.keywords` | String | *(see below)* | Comma-delimited operational incident keywords: `"active shooter, lockdown, explosion, hazmat, chemical spill, evacuation order, bomb threat, train derailment"`. |
 | **NOAA Tsunami** | `tsunami.bufferMiles` | Number | `50.0` mi | Coastal buffer distance to include inland facilities near surge-prone inlets and bays. |
 | **Facility Defaults** | `facilities.radiusMiles` | Number | `1.0` mi | Default geofence radius around facility coordinates if point-based. |
 | **System Resilience** | `feedStaleThresholdMinutes` | Integer | `20` min | Upstream endpoint outage threshold. Triggers degradation notification if any feed is unreachable for this duration. |
@@ -888,7 +859,7 @@ Region Alerts runs as a single shared instance supporting strictly two roles (`a
    * Client-facing alert data (`alerts`, `tropicalStorms`, `feedStatus`, `lastUpdated`) lives in `HAZARD_TELEMETRY`, served on `GET /api/alerts` via `conditionalCachedResponse` backed by the bounded in-isolate cache in `server/src/alerts-cache.js` with strong ETag / `If-None-Match` (`304 Not Modified`) support to eliminate redundant client downloads and rebuilds.
    * Shared server-only cron state (`feedState`, plus legacy `dispatchRecords` and `userDispatchRecords` retained solely for lazy per-user migration) is isolated in `HAZARD_DISPATCH_STATE`, while active per-user dispatch & lifecycle history is stored in isolated `USER_DISPATCH_STATE:<uid>` keys (written only when a user's records change or migrate) alongside 7-day delivery logs in `NOTIFICATION_HISTORY`, keeping client payloads small and minimizing KV write amplification.
 5. **4 Isolated KV Settings Slices & v2 Dispatch Architecture (`server/src/settings-store.js`, `server/src/config.js`, `server/src/dispatch/fcm.js`):**
-   * Settings are split across **4 isolated Cloudflare KV slices** to prevent concurrent overwrite races: `SYSTEM_FEEDS` (admin: 11 cron alerting feeds, write-only `config.feeds.airnow.apiKey`, outage threshold, and auth policy), `SYSTEM_DISPATCHERS` (admin: always-on FCM plus shared Email `SES`/`SMTP`/`Resend`/`SendGrid`/`Postmark`, Telegram, WhatsApp, and Signal gateways with write-only secrets and `nws.contactEmail`), `USER_ALERTS:<uid>` (per-user monitored places, `displayRollup`, v2 urgency levels, hazard rules, `quietHours`, `snooze`, and `allClear`), and `USER_CONTACTS:<uid>` (per-user delivery destinations, per-level channel checkboxes, and registered mobile FCM devices via `POST /api/devices/register`).
+   * Settings are split across **4 isolated Cloudflare KV slices** to prevent concurrent overwrite races: `SYSTEM_FEEDS` (admin: 10 cron alerting feeds, write-only `config.feeds.airnow.apiKey`, outage threshold, and auth policy), `SYSTEM_DISPATCHERS` (admin: always-on FCM plus shared Email `SES`/`SMTP`/`Resend`/`SendGrid`/`Postmark`, Telegram, WhatsApp, and Signal gateways with write-only secrets and `nws.contactEmail`), `USER_ALERTS:<uid>` (per-user monitored places, `displayRollup`, v2 urgency levels, hazard rules, `quietHours`, `snooze`, and `allClear`), and `USER_CONTACTS:<uid>` (per-user delivery destinations, per-level channel checkboxes, and registered mobile FCM devices via `POST /api/devices/register`).
    * **Unified Decision Evaluator (`resolveEffectiveNotificationDecision()`):** Shared deterministically by live cron dispatch and `POST /api/me/alerts/check`. Evaluates admin feed kill-switches, user thresholds and muted events, extension/All-Clear triggers, v2 urgency levels (`critical`, `urgent`, `standard`, `subtle`, `off`) via `resolveAlertMobileTier()` (exact event override → category default → `allClear` uniform `defaultLevel` or per-level `perLevel` mapping), temporary `snooze` (`untilIso` with `criticalBypass`, stepping down non-bypassed alerts to `subtle`), and `quietHours.bypassLevels` (default `["critical"]`, stepping down non-bypassed alerts to `subtle` and suppressing non-push contact methods while stepped down).
    * **Tier-Aware Mobile FCM v1 Dispatch (`server/src/dispatch/fcm.js`):** `off` skips mobile push; `subtle` and `silent` tiers route to the silent Android `Subtle` channel (`tier_subtle_none_none_0` with `PRIORITY_LOW` and `NORMAL` transport priority). Android `Notification`-mode tiers send hybrid `notification` + `android.notification.channel_id` payloads (surviving Samsung/OEM Deep Sleep) with consolidated FCM fields (`collapse_key`, `tag`, `icon`, `color`, and `facNames` in the data payload), while Android `Alarm`-mode tiers send high-priority data-only payloads so the Flutter background isolate triggers a `fullScreenIntent` + `FLAG_INSISTENT` looping alarm. iOS devices receive APNs `interruption-level` (`critical` / `time-sensitive` / `active`) with `apns-collapse-id` and bundled sound / critical volume. End-to-end verification is available via `POST /api/devices/test` (auto-prunes `UNREGISTERED` tokens). OAuth2 access tokens and imported RSA `CryptoKey` instances are deduplicated and cached in-memory to avoid redundant Google token exchanges across concurrent user dispatches.
 
@@ -948,7 +919,7 @@ Precomputed, machine-readable threat parameters:
 
 ## 7. Endpoint & Sub-Event Spatial Area Identification Matrix
 
-Each of the 11 scheduled alert endpoints and 5 on-demand map layers expose their spatial matching or browsing rules:
+Each of the 10 scheduled alert endpoints and 5 on-demand map layers expose their spatial matching or browsing rules:
 
 | Provider | Endpoint Spatial Identification Methods (Pills) | Sub-Event Specific Spatial Rules |
 | :--- | :--- | :--- |
@@ -966,7 +937,6 @@ Each of the 11 scheduled alert endpoints and 5 on-demand map layers expose their
 | **Rivers (`rivers`)** *(Map Only)* | `🗺️ On-Demand Viewport BBox (/api/map/rivers, Zoom 7+)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries USGS NWIS IV (`parameterCd=00065`) in viewport (≤24 deg²) on demand with 3-minute cache; displays live river height markers on the Map only. |
 | **Thermal Hotspots (`thermalHotspots`)** *(Map Only)* | `🛰️ On-Demand VIIRS 375m Viewport BBox (/api/map/thermal-hotspots)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries Esri/NASA FIRMS VIIRS 375m anomalies (24h/48h/7d) on demand with 5-minute cache; displays Fire Radiative Power markers on the Map only. |
 | **IPAWS (`ipaws`)** | `📋 Custom CAP-XML areaDesc Substring Match` · `📄 OpenFEMA Monitored-State Paging (1,000/page, up to 3 pages)` · `🏛️ OpenFEMA 5-Digit County FIPS Priority + designatedArea Fallback` · `⚠️ [County not confirmed] Unconfirmed Notice` | Optional SSRF-validated custom CAP-XML feed (`env.IPAWS_OPEN_URL` / `config.ipaws.feedUrl`) matches case-insensitive `areaDesc` substrings against facility state/county/name (all-facilities fallback); OpenFEMA queries only monitored US states (last 7 days, 1,000 rows per page up to 3 pages), matches facilities by normalized 5-digit county FIPS code before falling back to normalized `designatedArea` county names (with statewide / `"all counties"` whole-state matching), and emits separate `fema:dec:<number>:unconfirmed` notices prefixed with `[County not confirmed]` for facilities lacking county data across 12 civil emergency toggles. |
-| **GDELT (`gdelt`)** | `📍 Geoparsed Article Haversine Radius (mi)` · `🏙️ Facility City / County Headline Match` · `📰 State-Batched Local News RSS` · `🔍 Security & Infrastructure Keyword Match` | Matches geoparsed GDELT coordinates or state-batched Google News RSS headlines naming facility cities/counties across security and utility disruption keywords (`boil water`, `water outage`, `power outage`, `gas leak`). |
 | **IEM (`iem`)** | `🗺️ Global Command Map Polyline Overlay` · `🔇 Map-Only Guidance (Local Synthetic Tracks)` | Locally synthesizes 9 tropical spaghetti tracks (including `CMC`) with `windMph` from active NHC storm waypoints on `/api/storms/spaghetti` without external IEM/ATCF API calls or automated facility dispatches. |
 
 ---
@@ -987,8 +957,7 @@ Below is the complete list of system configuration keys controlling the alert pi
     "ipaws": { "enabled": true, "intervalMinutes": 5 },
     "space": { "enabled": true, "intervalMinutes": 60 },
     "tsunami": { "enabled": true, "intervalMinutes": 15 },
-    "airnow": { "enabled": true, "intervalMinutes": 60, "apiKey": "" },
-    "gdelt": { "enabled": true, "intervalMinutes": 30 }
+    "airnow": { "enabled": true, "intervalMinutes": 60, "apiKey": "" }
   },
   "disabledAlertTypes": {
     "nws": ["Lake Wind Advisory", "High Surf Advisory", "sps:Other Statements"],
@@ -1005,7 +974,6 @@ Below is the complete list of system configuration keys controlling the alert pi
   "wpc": { "minRiskLevel": 2 },
   "earthquakes": { "minMagnitude": 2.8, "maxRadiusMiles": 300, "global": { "enabled": false, "minMagnitude": 6.5 } },
   "airnow": { "minAqi": 151, "maxRadiusMiles": 25.0 },
-  "gdelt": { "maxRadiusMiles": 10, "intervalMinutes": 30, "utilityKeywordsEnabled": true, "localNewsRssEnabled": true, "cityCountyMatchEnabled": true },
   "nws": { "bufferMiles": 2.0 },
   "quietHours": { "enabled": true, "startTime": "20:00", "endTime": "08:00", "bypassLevels": ["critical"] },
   "snooze": { "untilIso": null, "criticalBypass": true },

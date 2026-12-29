@@ -592,8 +592,7 @@ function renderFeedDiagnosticsContent() {
     space: "NOAA Space Weather Prediction Center (K-index)",
     ipaws: "FEMA IPAWS-OPEN (Civil Emergency Declarations)",
     wpc: "NOAA Weather Prediction Center (Excessive Rainfall)",
-    tsunami: "NOAA / USGS Tsunami Warning Centers (NTWC & PTWC)",
-    gdelt: "GDELT Project (Localized Incident Intelligence)"
+    tsunami: "NOAA / USGS Tsunami Warning Centers (NTWC & PTWC)"
   };
 
   const feedbackHtml = renderFeedDiagnosticsFeedbackHtml();
@@ -1185,8 +1184,7 @@ function getAlertSourceLabel(source) {
     usgs: "USGS",
     nifc: "NIFC",
     airnow: "AIRNOW",
-    ipaws: "IPAWS",
-    gdelt: "GDELT"
+    ipaws: "IPAWS"
   };
   const k = String(source || "nws").toLowerCase();
   return map[k] || k.toUpperCase();

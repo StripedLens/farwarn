@@ -27,8 +27,6 @@ export const FETCH_TIMEOUTS = Object.freeze({
   tidesStations: 10000,
   tides: 8000,
   ndbc: 8000,
-  gdelt: 10000,
-  gdeltRss: 8000,
 
   // Retry-loop feeds (shorter per-attempt budget)
   wpc: 7000,

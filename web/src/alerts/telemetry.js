@@ -1,9 +1,9 @@
 // web/src/alerts/telemetry.js
-// Dedicated human-readable formatter for alert.telemetry payloads (NWS, WPC, GDELT, Tsunami).
+// Dedicated human-readable formatter for alert.telemetry payloads (NWS, WPC, Tsunami).
 
 import { escapeHtml, sanitizeHttpUrl } from "../core/utils.js";
 
-export const INTERNAL_TELEMETRY_KEYS = new Set(["vtec", "productId", "awipsId", "matchMethod", "sourceService"]);
+export const INTERNAL_TELEMETRY_KEYS = new Set(["vtec", "productId", "awipsId", "sourceService"]);
 
 export const TELEMETRY_LABELS = {
   // NWS
@@ -28,16 +28,6 @@ export const TELEMETRY_LABELS = {
   validTime: "Valid Time",
   issueTime: "Issue Time",
 
-  // GDELT
-  articleUrl: "Source Article",
-  domain: "Publisher",
-  pubTime: "Published",
-  matchedKeyword: "Matched Keyword",
-  matchedLocations: "Matched Locations",
-  distanceMiles: "Distance",
-  reportedCoordinates: "Reported Coordinates",
-  relatedArticles: "Related Articles",
-
   // Tsunami
   issuingCenter: "Issuing Center",
   areaDesc: "Affected Area",
@@ -46,11 +36,10 @@ export const TELEMETRY_LABELS = {
   vtec: "VTEC Code",
   productId: "Product ID",
   awipsId: "AWIPS ID",
-  matchMethod: "Match Method",
   sourceService: "Source Service"
 };
 
-const TIMESTAMP_KEYS = new Set(["pubTime", "validTime", "issueTime", "issued", "updated", "effective", "expires"]);
+const TIMESTAMP_KEYS = new Set(["validTime", "issueTime", "issued", "updated", "effective", "expires"]);
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 
 export function formatTelemetryLabel(key) {
@@ -96,10 +85,6 @@ export function formatTelemetryValue(key, value) {
 
   if (typeof value === "number") {
     if (!Number.isFinite(value)) return null;
-    if (key === "distanceMiles") {
-      const unit = value === 1 ? "mile" : "miles";
-      return { type: "text", text: `${value} ${unit}` };
-    }
     if (key === "day") {
       return { type: "text", text: `Day ${value}` };
     }
@@ -110,10 +95,10 @@ export function formatTelemetryValue(key, value) {
     const trimmed = value.trim();
     if (!trimmed) return null;
 
-    if (key === "articleUrl" || /url$/i.test(key) || /link$/i.test(key)) {
+    if (/url$/i.test(key) || /link$/i.test(key)) {
       const safeUrl = sanitizeHttpUrl(trimmed);
       if (!safeUrl) return null;
-      return { type: "link", href: safeUrl, text: "Open Article" };
+      return { type: "link", href: safeUrl, text: "Open Link" };
     }
 
     if (TIMESTAMP_KEYS.has(key) || ISO_DATETIME_RE.test(trimmed)) {
@@ -131,18 +116,6 @@ export function formatTelemetryValue(key, value) {
   if (Array.isArray(value)) {
     if (value.length === 0) return null;
 
-    if (
-      key === "reportedCoordinates" &&
-      value.length >= 2 &&
-      Number.isFinite(Number(value[0])) &&
-      Number.isFinite(Number(value[1]))
-    ) {
-      return {
-        type: "text",
-        text: `${Number(value[0]).toFixed(4)}, ${Number(value[1]).toFixed(4)}`
-      };
-    }
-
     const primitives = value
       .filter((item) => item !== null && item !== undefined && typeof item !== "object")
       .map((item) => String(item).trim())
@@ -158,44 +131,15 @@ export function formatTelemetryValue(key, value) {
   return null;
 }
 
-export function extractRelatedArticles(telemetry) {
-  if (!telemetry || !Array.isArray(telemetry.relatedArticles)) return [];
-  const articles = [];
-  const seen = new Set();
-
-  for (const raw of telemetry.relatedArticles) {
-    if (!raw || typeof raw !== "object") continue;
-    const title = typeof raw.title === "string" ? raw.title.trim() : "";
-    const publisher = typeof raw.publisher === "string" ? raw.publisher.trim() : "";
-    const safeUrl = sanitizeHttpUrl(raw.url);
-    if (!title && !safeUrl) continue;
-
-    const dedupeKey = safeUrl || `${title}|${publisher}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
-
-    articles.push({
-      title: title || safeUrl,
-      publisher,
-      url: safeUrl
-    });
-  }
-
-  return articles;
-}
-
 export function partitionAlertTelemetry(telemetry) {
   if (!telemetry || typeof telemetry !== "object") {
-    return { primary: [], relatedArticles: [], technical: [] };
+    return { primary: [], technical: [] };
   }
 
   const primary = [];
   const technical = [];
-  const relatedArticles = extractRelatedArticles(telemetry);
 
   for (const [key, rawValue] of Object.entries(telemetry)) {
-    if (key === "relatedArticles") continue;
-
     if (INTERNAL_TELEMETRY_KEYS.has(key)) {
       if (rawValue === null || rawValue === undefined) continue;
       const strVal = typeof rawValue === "object" ? "" : String(rawValue).trim();
@@ -217,11 +161,11 @@ export function partitionAlertTelemetry(telemetry) {
     });
   }
 
-  return { primary, relatedArticles, technical };
+  return { primary, technical };
 }
 
 export function renderTelemetrySectionsHtml(telemetry) {
-  const { primary, relatedArticles, technical } = partitionAlertTelemetry(telemetry);
+  const { primary, technical } = partitionAlertTelemetry(telemetry);
   const sections = [];
 
   if (primary.length > 0) {
@@ -239,34 +183,6 @@ export function renderTelemetrySectionsHtml(telemetry) {
                 <div class="alert-detail-telem-tile">
                   <span class="alert-detail-telem-k">${escapeHtml(item.label)}</span>
                   <span class="alert-detail-telem-v">${valueHtml}</span>
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      </div>
-    `);
-  }
-
-  if (relatedArticles.length > 0) {
-    sections.push(`
-      <div class="alert-detail-section">
-        <div class="alert-detail-section-label">Related Articles (${relatedArticles.length})</div>
-        <div class="alert-detail-articles-list">
-          ${relatedArticles
-            .map((article) => {
-              if (article.url) {
-                return `
-                  <a href="${escapeHtml(article.url)}" target="_blank" rel="noopener noreferrer" class="alert-detail-article-item">
-                    <span class="alert-detail-article-title">${escapeHtml(article.title)}</span>
-                    ${article.publisher ? `<span class="alert-detail-article-pub">${escapeHtml(article.publisher)}</span>` : ""}
-                  </a>
-                `;
-              }
-              return `
-                <div class="alert-detail-article-item is-static">
-                  <span class="alert-detail-article-title">${escapeHtml(article.title)}</span>
-                  ${article.publisher ? `<span class="alert-detail-article-pub">${escapeHtml(article.publisher)}</span>` : ""}
                 </div>
               `;
             })

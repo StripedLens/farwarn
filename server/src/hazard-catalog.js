@@ -1,5 +1,5 @@
 // server/src/hazard-catalog.js
-// Single canonical catalog for the 11 cron-ingested alerting feeds.
+// Single canonical catalog for the 10 cron-ingested alerting feeds.
 // Map-only layers (rivers, ndbc, tides, iem, flights, thermalHotspots) are intentionally excluded.
 
 export const ALERTING_FEED_IDS = Object.freeze([
@@ -12,8 +12,7 @@ export const ALERTING_FEED_IDS = Object.freeze([
   "space",
   "ipaws",
   "wpc",
-  "tsunami",
-  "gdelt"
+  "tsunami"
 ]);
 
 export const ACTIVE_URGENCY_LEVELS = Object.freeze(["critical", "urgent", "standard", "subtle"]);
@@ -1064,75 +1063,6 @@ export const HAZARD_CATALOG = Object.freeze([
         description: "FEMA public alert broadcasts and OpenFEMA disaster declarations.",
         helpText: "Matched to tracked locations by polygon, county, or state.",
         defaultLevel: "critical",
-        events: []
-      }
-    ]
-  },
-  {
-    id: "gdelt",
-    label: "Local Incident & Utility News",
-    plainLabel: "Local Incident & Utility News",
-    description:
-      "Regional news monitoring (powered by GDELT and local news feeds) for power outages, water advisories, road closures, and local incidents near your locations.",
-    helpText: "Polled every 30 minutes and filtered by proximity and utility/local news toggles.",
-    cadenceMinutes: 30,
-    requiresAdminConfig: false,
-    adminConfigFields: [],
-    defaultLevel: "subtle",
-    thresholds: [
-      {
-        key: "maxRadiusMiles",
-        path: "gdelt.maxRadiusMiles",
-        label: "Proximity Radius",
-        plainLabel: "Local News Distance",
-        description: "Maximum distance in miles from a tracked location to match geotagged local incident reports.",
-        helpText: "Default: 10 mi around each tracked location.",
-        type: "number",
-        min: 1,
-        max: 100,
-        step: 1,
-        default: 10,
-        unit: "mi"
-      },
-      {
-        key: "utilityKeywordsEnabled",
-        path: "gdelt.utilityKeywordsEnabled",
-        label: "Utilities & Infrastructure",
-        plainLabel: "Track Power, Water & Utility Outages",
-        description: "Include reports mentioning power outages, gas leaks, water main breaks, or telecom disruptions.",
-        helpText: "Enabled by default.",
-        type: "boolean",
-        default: true
-      },
-      {
-        key: "localNewsRssEnabled",
-        path: "gdelt.localNewsRssEnabled",
-        label: "Local News RSS",
-        plainLabel: "Include Local News Feeds",
-        description: "Supplement global news monitoring with local RSS news headlines near your tracked cities.",
-        helpText: "Enabled by default.",
-        type: "boolean",
-        default: true
-      },
-      {
-        key: "cityCountyMatchEnabled",
-        path: "gdelt.cityCountyMatchEnabled",
-        label: "City/County Title Match",
-        plainLabel: "Match City & County Names in Headlines",
-        description: "Match local news headlines that explicitly mention a tracked location's city or county name.",
-        helpText: "Enabled by default to improve local relevance.",
-        type: "boolean",
-        default: true
-      }
-    ],
-    categories: [
-      {
-        id: "gdelt",
-        label: "Regional Security & Local Utility News",
-        plainLabel: "Local Incident & Utility Reports",
-        description: "Local utility disruptions, infrastructure notices, and regional incident news.",
-        helpText: "Filtered by proximity radius and keyword toggles.",
-        defaultLevel: "subtle",
         events: []
       }
     ]

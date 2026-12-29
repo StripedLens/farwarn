@@ -1,6 +1,6 @@
 // web/tests/sidebar_triage_modal_telemetry.test.js
 // Unit and integration tests for sidebar triage controls, severity-first sorting,
-// readable modal telemetry formatting, related articles, technical reference disclosure,
+// readable modal telemetry formatting, technical reference disclosure,
 // and clickable impacted facility chips.
 
 import test from "node:test";
@@ -293,10 +293,10 @@ test("renderAlertSidebar sorts inland & marine alerts severity-first and filters
       affectedFacilityIds: ["fac-gvl"]
     },
     {
-      id: "a-severe-gdelt",
-      source: "gdelt",
-      event: "Local News: Substation Outage",
-      headline: "Power outage near Greenville HQ",
+      id: "a-severe-nws",
+      source: "nws",
+      event: "Severe Thunderstorm Warning",
+      headline: "Damaging winds near Greenville HQ",
       areaDesc: "Greenville, Mauldin, SC",
       severity: "Severe",
       effective: "2026-12-25T15:30:00Z",
@@ -332,7 +332,7 @@ test("renderAlertSidebar sorts inland & marine alerts severity-first and filters
   assert.deepEqual(keys, [
     "__header_inland__",
     "alert:a-extreme",
-    "alert:a-severe-gdelt",
+    "alert:a-severe-nws",
     "alert:a-minor",
     "__header_marine__",
     "marine:a-marine-ext",
@@ -373,7 +373,7 @@ test("renderAlertSidebar sorts inland & marine alerts severity-first and filters
   setAlertFacilityFilter("fac-spb");
   assert.deepEqual(
     listEl.children.map((c) => c.dataset.cardKey),
-    ["__header_inland__", "alert:a-severe-gdelt"]
+    ["__header_inland__", "alert:a-severe-nws"]
   );
   assert.equal(document.getElementById("alert-filter-summary").textContent, "Showing 1 of 5");
 
@@ -403,13 +403,12 @@ test("renderAlertSidebar sorts inland & marine alerts severity-first and filters
   assert.equal(listEl.children.length, 7);
 });
 
-test("telemetry formatter maps NWS/WPC/GDELT/Tsunami keys, hides nulls, formats booleans/timestamps, and tucks internal codes", () => {
+test("telemetry formatter maps NWS/WPC/Tsunami keys, hides nulls, formats booleans/timestamps, and tucks internal codes", () => {
   assert.equal(formatTelemetryLabel("maxHailSize"), "Max Hail Size");
   assert.equal(formatTelemetryLabel("tornadoClassification"), "Tornado Status");
   assert.equal(formatTelemetryLabel("flashFloodProbability"), "Flash Flood Probability");
   assert.equal(formatTelemetryValue("tornadoVerified", true)?.text, "Yes");
   assert.equal(formatTelemetryValue("tornadoVerified", false)?.text, "No");
-  assert.equal(formatTelemetryValue("distanceMiles", 1.4)?.text, "1.4 miles");
   assert.equal(formatTelemetryValue("validTime", null), null);
   assert.equal(formatTelemetryValue("issueTime", ""), null);
 
@@ -444,61 +443,40 @@ test("telemetry formatter maps NWS/WPC/GDELT/Tsunami keys, hides nulls, formats 
   assert.doesNotMatch(html, /\[object Object\]/);
 });
 
-test("showAlertDetailModal renders GDELT relatedArticles safely with zero [object Object] and clickable facility chips", () => {
+test("showAlertDetailModal renders unknown telemetry safely with zero [object Object], safe links, and clickable facility chips", () => {
   resetTestState();
-  const gdeltAlert = {
-    id: "gdelt-substation",
-    source: "gdelt",
-    event: "Local News: Substation Outage",
+  const alert = {
+    id: "nws-storm",
+    source: "nws",
+    event: "Severe Thunderstorm Warning",
     severity: "Severe",
     certainty: "Observed",
     urgency: "Immediate",
     areaDesc: "Greenville, Mauldin, SC",
-    headline: "[Greenville News] Substation outage reported",
+    headline: "Damaging winds reported",
     effective: "2026-12-25T14:15:00Z",
     expires: "2026-12-25T20:00:00Z",
     affectedFacilityIds: ["fac-gvl", "fac-spb"],
     telemetry: {
-      articleUrl: "https://greenvillenews.example/story/substation-fault",
-      domain: "Greenville News",
-      pubTime: "2026-12-25T14:15:00Z",
-      matchedKeyword: "Power Outage",
-      matchedLocations: ["Greenville", "Mauldin"],
-      distanceMiles: 1.4,
-      matchMethod: "local_news_rss",
-      relatedArticles: [
-        {
-          title: "Duke Energy Crews Responding to Laurens Rd Substation Fault",
-          publisher: "Greenville News",
-          url: "https://greenvillenews.example/story/substation-fault"
-        },
-        {
-          title: "Traffic Signals Affected Along I-385 Corridor",
-          publisher: "WYFF 4 Upstate",
-          url: "https://wyff4.example/article/i385-signals"
-        },
-        {
-          title: "Unsafe Protocol Injection Attempt",
-          publisher: "Bad Actor",
-          url: "javascript:alert(1)"
-        }
-      ]
+      windGust: "70 mph",
+      reportUrl: "https://reports.example/storm/42",
+      unsafeUrl: "javascript:alert(1)",
+      nested: [{ title: "Object entry" }],
+      awipsId: "SVRGSP"
     }
   };
-  state.currentAlerts = [gdeltAlert];
+  state.currentAlerts = [alert];
 
-  showAlertDetailModal("gdelt-substation");
+  showAlertDetailModal("nws-storm");
   const contentHtml = document.getElementById("alert-detail-content").innerHTML;
 
   assert.doesNotMatch(contentHtml, /\[object Object\]/);
   assert.match(contentHtml, /class="alert-tier-label severe">URGENT</);
   assert.match(contentHtml, /CAP Severity: <strong>Severe<\/strong>/);
-  assert.match(contentHtml, /Related Articles \(3\)/);
-  assert.match(contentHtml, /https:\/\/greenvillenews\.example\/story\/substation-fault/);
-  assert.match(contentHtml, /WYFF 4 Upstate/);
+  assert.match(contentHtml, /href="https:\/\/reports\.example\/storm\/42"/);
   assert.doesNotMatch(contentHtml, /javascript:alert/);
   assert.match(contentHtml, /Technical Reference \(1 internal field\)/);
-  assert.match(contentHtml, /local_news_rss/);
+  assert.match(contentHtml, /SVRGSP/);
   assert.match(contentHtml, /Greenville, Mauldin/);
 
   // Clickable impacted facility chips

@@ -28,7 +28,6 @@ test("server/src/ui.js: HTML_PAGE excludes removed legacy settings DOM and unmin
     !HTML_PAGE.includes("modal-settings-locked"),
     "Removed #modal-settings-locked must not appear in HTML_PAGE"
   );
-  assert.ok(!HTML_PAGE.includes("modal-gdelt-defaults"), "Removed #modal-gdelt-defaults must not appear in HTML_PAGE");
   assert.doesNotMatch(HTML_PAGE, /<!--(?!\[if\b)[\s\S]*?-->/, "HTML_PAGE must not contain unminified HTML comments");
   assert.ok(!HTML_PAGE.includes("\r\n"), "HTML_PAGE must normalize CRLF to LF");
 

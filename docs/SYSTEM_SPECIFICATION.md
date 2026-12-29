@@ -172,7 +172,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | Key Name | Value Type | TTL | Purpose |
 | :--- | :--- | :--- | :--- |
 | `SYSTEM_CONFIG` | JSON Object | None (Permanent) | Legacy monolithic config fallback read during lazy migration into the 4 isolated settings slices. |
-| `SYSTEM_FEEDS` | JSON Object | None (Permanent) | Admin-only 11-feed inbound settings (`enabled`, NWS email, write-only API keys, outage threshold, auth policy). |
+| `SYSTEM_FEEDS` | JSON Object | None (Permanent) | Admin-only 10-feed inbound settings (`enabled`, NWS email, write-only API keys, outage threshold, auth policy). |
 | `SYSTEM_DISPATCHERS` | JSON Object | None (Permanent) | Admin-only outbound gateway settings (`push`, `email`, `telegram`, `whatsapp`, `signal`) with write-only credentials. |
 | `GROUPS` | JSON Array | None (Permanent) | Hierarchical group tree (`id`, `name`, `parentId`, `ownerUid`) supporting up to 20 levels. |
 | `FACILITY_REGISTRY` | JSON Array | None (Permanent) | Array of registered facilities with coordinates, `groupId`, and resolved geocode/zone tags (`POST /api/facilities` strips contact fields on write). |
@@ -313,10 +313,10 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 
 * **Screen 1 — My Alerts (`GET/PUT /api/me/alerts`, `USER_ALERTS:<uid>`):**
   * **Monitored Places & Rollup:** Configure per-group silencing (`silencedGroupIds`), shared external groups (`enabledExternalGroupIds`), per-place overrides (`placeOverrides`), and `displayRollup`.
-  * **11-Feed `HAZARD_CATALOG` & Sensitivity Thresholds:** Enable/disable individual scheduled alerting feeds (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `ipaws`, `wpc`, `tsunami`, `gdelt`) and tune per-hazard thresholds:
+  * **10-Feed `HAZARD_CATALOG` & Sensitivity Thresholds:** Enable/disable individual scheduled alerting feeds (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `ipaws`, `wpc`, `tsunami`) and tune per-hazard thresholds:
     * *Earthquakes (USGS GMPE):* Dynamic attenuation toggle, minimum magnitude (default `2.8`), and `earthquakes.maxRadiusMiles` (default `300 mi`; `calculateEarthquakeFeltRadius` enforces a 15-mile floor for $M \ge 3.0$, 5-mile floor for $2.5 \le M < 3.0$, and a **500-mile** hard ceiling cap).
     * *Wildfires (NIFC):* Standard proximity buffer (range `1.0`–`25.0 mi`, default `5.0 mi`, minimum `1.0 mi` floor) and high-risk Red Flag / Fire Weather escalation buffer (default `15.0 mi`).
-    * *Tropical Cyclones (NHC), SPC/WPC Outlooks, AirNow AQI, Space Weather, IPAWS, Tsunami, and GDELT:* Feed-specific thresholds, risk levels, and proximity buffers.
+    * *Tropical Cyclones (NHC), SPC/WPC Outlooks, AirNow AQI, Space Weather, IPAWS, and Tsunami:* Feed-specific thresholds, risk levels, and proximity buffers.
   * **v2 Urgency Levels:** Assign every hazard type or preset to one of five urgency levels: `critical`, `urgent`, `standard`, `subtle`, or `off` (with bi-directional sync between `mobileAlertProfile.eventOverrides` and `disabledAlertTypes`).
   * **Quiet Hours & Snooze:** Configure `quietHours` (`enabled`, `startTime`, `endTime`, and `quietHours.bypassLevels`, default `["critical"]`) and temporary `snooze` (`untilIso`, `criticalBypass`).
   * **All-Clear Controls:** Configure `allClear` in either `uniform` mode (`defaultLevel`, default `"subtle"`) or `per_level` mode (`perLevel` overrides for `critical`, `urgent`, `standard`, and `subtle`) to deliver `"ALL-CLEAR"` / `"CANCELLED EARLY"` notices when hazards end.
@@ -325,7 +325,7 @@ Settings are partitioned across four focused screens backed by four isolated KV 
   * **Always-On Connected App (FCM):** Displays registered mobile/desktop devices (`devices`) linked via the Flutter app and OS notification health flags (server-managed; tokens are never blindly overwritten by contact saves).
   * **Personal Outbound Destinations:** Configure personal destinations (`email`, `telegram`, `whatsapp`, `signal`), select per-channel urgency-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`), and send per-channel verification tests.
 * **Screen 3 — Feed Endpoints (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `SYSTEM_FEEDS`):**
-  * Toggle any of the **11 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
+  * Toggle any of the **10 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
   * **Write-Only Secret Redaction:** The EPA AirNow API key is write-only; `GET` responses never return raw keys and instead return `{ configured: boolean, source: "env" | "saved" | null }`.
 * **Screen 4 — Dispatchers (Admin, `GET/PUT /api/admin/dispatchers`, `POST /api/admin/dispatchers/:channel/test`, `SYSTEM_DISPATCHERS`):**
   * Configure global outbound providers: Always-On FCM v1 push relay (`push`), Email (`ses`, `smtp`, `resend`, `sendgrid`, `postmark`), Telegram, WhatsApp Cloud API, and Signal REST Gateway.
@@ -372,7 +372,7 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 
 ### 4.1 Parallel Interval-Gated Ingestion Orchestration
 
-The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`](../server/src/index.js)) loads configuration, facilities, groups, user registry, `HAZARD_TELEMETRY`, and `HAZARD_DISPATCH_STATE` in parallel, computes the union ingestion configuration across approved users (`computeUnionIngestionConfig`), and executes all **11 active scheduled alert feeds** concurrently via `Promise.allSettled`:
+The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`](../server/src/index.js)) loads configuration, facilities, groups, user registry, `HAZARD_TELEMETRY`, and `HAZARD_DISPATCH_STATE` in parallel, computes the union ingestion configuration across approved users (`computeUnionIngestionConfig`), and executes all **10 active scheduled alert feeds** concurrently via `Promise.allSettled`:
 
 * **Enable & Interval Gating (`isFeedEnabled`, `isFeedDue`, `runFeedIfDue`):** Each feed checks `config.feeds[key].enabled !== false` and compares `Date.now() - initialFeedState[key].lastSuccessTime` against `(intervalMins * 60 * 1000) - 30000` (a 30-second jitter margin). Feeds with `intervalMinutes <= 5` (`nws`, `usgs`, `ipaws`) or invocations with `event?.forcePoll` run every cycle; skipped feeds return `{ skippedInterval: true }` or `{ skippedDisabled: true }`.
 * **Stale Alert Retention (`retainUnexpiredForFeed`):** When a scheduled feed is skipped by interval or temporarily unreachable, unexpired alerts from `HAZARD_TELEMETRY` are retained (and tagged `feedStale: true` on upstream failure) so coverage never flickers.
@@ -396,7 +396,7 @@ const runFeedIfDue = (key, fn) => {
   return fn();
 };
 
-const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes, gdeltRes] =
+const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes] =
   await Promise.allSettled([
     runFeedIfDue("nws", () => fetchNwsActiveAlerts(env, config, facilities)),
     runFeedIfDue("usgs", () => fetchUsgsEarthquakes(config, facilities)),
@@ -407,8 +407,7 @@ const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpc
     runFeedIfDue("space", () => fetchSpaceWeather(config)),
     runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
     runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
-    runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities)),
-    runFeedIfDue("gdelt", () => fetchGdeltIncidents(config, facilities))
+    runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities))
   ]);
 ```
 
@@ -421,7 +420,7 @@ Regardless of whether an alert originates from CAP XML, GeoJSON REST, or proprie
 ```typescript
 interface NormalizedHazardAlert {
   id: string;                     // Deterministic unique identifier: `${feed}:${externalId}`
-  source: string;                 // Source feed tag: 'nws' | 'usgs' | 'nhc' | 'nifc' | 'spc' | 'airnow' | 'space' | 'ipaws' | 'wpc' | 'tsunami' | 'gdelt'
+  source: string;                 // Source feed tag: 'nws' | 'usgs' | 'nhc' | 'nifc' | 'spc' | 'airnow' | 'space' | 'ipaws' | 'wpc' | 'tsunami'
   event: string;                  // Canonical alert event name (e.g. 'Tornado Warning', 'M 5.8 Earthquake')
   severity: string;               // Normalized severity: 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown'
   headline?: string;              // High-level operational summary (1–2 sentences)
@@ -1050,43 +1049,6 @@ interface NormalizedHazardAlert {
 
 ---
 
-#### Feed 14: GDELT Project Localized Incident Intelligence
-* **Ingestion Source:** `https://api.gdeltproject.org/api/v2/geo/geo?query={QUERY}&format=geojson&timespan={MINUTES}m`
-* **Format:** GeoJSON FeatureCollection (point coordinate incident clusters).
-* **Frequency:** Evaluated every 30 minutes (`DEFAULT_CONFIG.feeds.gdelt.intervalMinutes: 30`, rolling 120-minute lookback window).
-* **Geographic Scope:** Global geo-referenced public reporting, filtered dynamically to facility proximity radius (default: 10 miles).
-
-##### Safety & Civil Security Monitored Keywords:
-* `"active shooter"` — Active ballistic threat or armed assailant in public or corporate facilities.
-* `"lockdown"` — Shelter-in-place or facility perimeter lockdown order.
-* `"explosion"` — Industrial explosion, bomb detonation, or structural blast.
-* `"hazmat"` — Chemical, biological, or radioactive hazardous material incident.
-* `"chemical spill"` — Hazardous chemical release or pipeline rupture.
-* `"evacuation order"` — Local government mandatory evacuation directives.
-* `"bomb threat"` — Verified explosive threat requiring perimeter evacuation.
-* `"train derailment"` — Freight rail incident involving hazardous materials or transit corridor closure.
-
-##### GDELT Incident Feed Attached Data Fields:
-* `id` — Deterministic incident identifier hash (e.g. `gdelt:inc:8f9a2b1c4d:1727110`).
-* `source` — Fixed provider identifier: `"gdelt"`.
-* `category` — Fixed hazard category: `"Security"`.
-* `event` — Headline-derived incident title (e.g. `"Civil Incident: Active shooter lockdown reported near downtown university campus"`).
-* `severity` — Normalized severity: `"Severe"`.
-* `urgency` — Operational urgency: `"Immediate"`.
-* `certainty` — Confidence: `"Possible"` (real-time news intelligence).
-* `headline` — Media report headline.
-* `description` — Incident report details including reporting news domain, incident coordinates, and distance to impacted facilities.
-* `geometry` — GeoJSON Point at incident coordinates `[lon, lat]`.
-* `affectedFacilityIds` — Array of facility IDs within proximity radius of the incident.
-* `effective` — ISO-8601 detection timestamp.
-* `expires` — ISO-8601 auto-expiration timestamp (2 hours post-detection).
-* `telemetry.domain` — Reporting news domain name (e.g. `"reuters.com"`, `"apnews.com"`).
-* `telemetry.articleUrl` — Direct hyperlink to the source reporting article.
-* `telemetry.distanceMiles` — Distance in miles from incident coordinates to the facility.
-* `telemetry.nearestFacility` — Name and ID of the closest affected facility.
-
----
-
 # 5. Step-by-Step Installation & Deployment Walkthrough
 
 ### 5.1 Automated One-Click Deployment (Recommended)
@@ -1354,8 +1316,8 @@ Mission Control scales from 1 facility to 10,000+ facilities distributed across 
 
 # 6. Ingestion Roadmap & Candidate Feeds
 
-### 6.1 Active Integrated Multi-Hazard Ingestion Pipeline (11 Scheduled Alert Feeds + On-Demand Map Layers)
-The Region Alerts Mission Control engine ingests, deduplicates, and evaluates spatial hazard models across **11 active scheduled cron alert feeds** (with exact `DEFAULT_CONFIG.feeds` intervals from [`server/src/config.js`](../server/src/config.js)):
+### 6.1 Active Integrated Multi-Hazard Ingestion Pipeline (10 Scheduled Alert Feeds + On-Demand Map Layers)
+The Region Alerts Mission Control engine ingests, deduplicates, and evaluates spatial hazard models across **10 active scheduled cron alert feeds** (with exact `DEFAULT_CONFIG.feeds` intervals from [`server/src/config.js`](../server/src/config.js)):
 
 <!-- DOC_SYNC:FEED_SCHEDULE:START -->
 | # | Feed ID | Feed / System | Ingestion Source | Agency / Protocol | Interval (min) | Status |
@@ -1370,7 +1332,6 @@ The Region Alerts Mission Control engine ingests, deduplicates, and evaluates sp
 | **8** | `ipaws` | **FEMA IPAWS-OPEN / Declarations** | OpenFEMA & CAP Gateway | FEMA / Municipal 911 (CAP XML) | `5` | 🟢 Production |
 | **9** | `wpc` | **NOAA WPC Excessive Rainfall** | `mapservices.weather.noaa.gov` | NOAA WPC ERO (ArcGIS GeoJSON) | `180` | 🟢 Production |
 | **10** | `tsunami` | **NOAA / USGS Tsunami Centers** | `tsunami.gov` (NTWC & PTWC) | NOAA / USGS (Atom / CAP XML) | `15` | 🟢 Production |
-| **11** | `gdelt` | **GDELT Localized Incidents** | `api.gdeltproject.org` | GDELT Project News (GeoJSON) | `30` | 🟢 Production |
 <!-- DOC_SYNC:FEED_SCHEDULE:END -->
 
 *Note on NWEM:* Non-Weather Emergency Messages (`LEW`, `CEM`, `SPW`, `HMW`, `EVI`) broadcast via NOAA Weather Radio and EAS are ingested on par with standard NWS alerts and FEMA IPAWS feeds.
@@ -1446,7 +1407,7 @@ Mission Control ships a zero-dependency Node.js 22.5+ MCP server at [`mcp/server
 
 * **Runtime & Version Metadata:** Runs directly with `node <path-to-repo>/mcp/server.mjs` using Node.js built-ins only and reports `serverInfo.version` dynamically from [`version.json`](../version.json).
 * **Authentication & Targeting:** Reads `REGION_ALERTS_API_URL` (fallback `APP_URL`; required — fails closed if both are unset) and `REGION_ALERTS_API_KEY` (fallback `ADMIN_API_KEY`, sent via `X-Admin-Key`).
-* **Exposed Tools (12):** `get_active_alerts`, `get_facilities`, `add_facilities` (requires numeric `lat`/`lon` per facility; no server-side geocoding), `delete_facility`, `get_groups`, `save_group`, `get_past_tornadoes` (72-hour server default), `trigger_emergency_drill`, `send_alert_email`, `get_system_config` (secrets stripped with `has*` booleans), `update_system_config`, and `get_feed_diagnostics` (all 15 feed providers including `flights`, cached by default, Admin-only `live: true` -> `?live=true`, and overall `feedStatus` from `GET /api/alerts` when `provider` is omitted).
+* **Exposed Tools (12):** `get_active_alerts`, `get_facilities`, `add_facilities` (requires numeric `lat`/`lon` per facility; no server-side geocoding), `delete_facility`, `get_groups`, `save_group`, `get_past_tornadoes` (72-hour server default), `trigger_emergency_drill`, `send_alert_email`, `get_system_config` (secrets stripped with `has*` booleans), `update_system_config`, and `get_feed_diagnostics` (all 14 feed providers including `flights`, cached by default, Admin-only `live: true` -> `?live=true`, and overall `feedStatus` from `GET /api/alerts` when `provider` is omitted).
 * **Full Client Setup & Tool Reference:** See [AI Agent & MCP Integration Guide](AI_AGENT_API_GUIDE.md).
 
 

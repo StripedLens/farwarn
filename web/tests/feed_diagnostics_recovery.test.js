@@ -176,8 +176,8 @@ test("forcePollFeedsFromDiagnostics disables button while in flight, refreshes s
             tropicalStorms: [],
             feedStatus: {
               lastRun: "2026-12-26T14:50:00.000Z",
-              activeFeeds: 11,
-              totalFeeds: 11,
+              activeFeeds: 10,
+              totalFeeds: 10,
               feeds: { nws: { ok: true, count: 5 } }
             }
           }),
@@ -202,8 +202,8 @@ test("forcePollFeedsFromDiagnostics disables button while in flight, refreshes s
           polledAt: "2026-12-26T14:50:00.000Z",
           feedStatus: {
             lastRun: "2026-12-26T14:50:00.000Z",
-            activeFeeds: 11,
-            totalFeeds: 11,
+            activeFeeds: 10,
+            totalFeeds: 10,
             feeds: { nws: { ok: true, count: 5 } }
           }
         }),
@@ -345,8 +345,8 @@ test("renderFeedsScreen and s4ForcePollAllFeeds render Force Poll All Feeds, sho
             polledAt: "2026-12-26T14:52:00.000Z",
             feedStatus: {
               lastRun: "2026-12-26T14:52:00.000Z",
-              activeFeeds: 11,
-              totalFeeds: 11,
+              activeFeeds: 10,
+              totalFeeds: 10,
               feeds: { nws: { ok: true, count: 7, lastCheck: Date.now() } }
             }
           }),
@@ -375,7 +375,7 @@ test("renderFeedsScreen and s4ForcePollAllFeeds render Force Poll All Feeds, sho
     const ok = await s4ForcePollAllFeeds();
     assert.equal(ok, true);
     assert.equal(state.currentFeedStatus.feeds.nws.ok, true);
-    assert.match(root.innerHTML, /All feeds polled \(11\/11 operational\)/);
+    assert.match(root.innerHTML, /All feeds polled \(10\/10 operational\)/);
 
     // Rate-limit 429 response renders inline feedback with retryAfter seconds
     globalThis.fetch = async () =>

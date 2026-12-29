@@ -57,8 +57,6 @@ class FeedProviderStatus {
         return 'Tsunami';
       case 'ndbc':
         return 'NDBC (Buoys)';
-      case 'gdelt':
-        return 'GDELT (Intel)';
       default:
         return key.toUpperCase();
     }

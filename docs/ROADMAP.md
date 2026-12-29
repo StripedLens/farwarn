@@ -6,8 +6,8 @@
 
 ## Shipped Production Capabilities
 
-### Scheduled Cron Alert Feeds (11 Active Providers)
-The core engine polls 11 scheduled alert providers in parallel (`Promise.allSettled` + `isFeedDue`) under [`server/src/feeds/`](../server/src/feeds/):
+### Scheduled Cron Alert Feeds (10 Active Providers)
+The core engine polls 10 scheduled alert providers in parallel (`Promise.allSettled` + `isFeedDue`) under [`server/src/feeds/`](../server/src/feeds/):
 
 1. **NOAA NWS Active Alerts (`nws.js`, 5m)**: Unified weather alerts and civil Non-Weather Emergency Messages (`LEW`, `CEM`, `SPW`, `HMW`, `EVI`), enriched with shipped **Tornado Warning Discrimination** (`classifyTornadoDetection`) and **Severe Hail Threat Detection** (`classifyHailDamageThreat`, `parseHailAndWindTelemetry`).
 2. **USGS Earthquakes (`usgs.js`, 5m)**: Ground Motion Prediction Equations (GMPE) felt-radius physics.
@@ -19,7 +19,6 @@ The core engine polls 11 scheduled alert providers in parallel (`Promise.allSett
 8. **FEMA IPAWS-OPEN (`ipaws.js`, 5m)**: Civil emergencies and Federal Disaster Declarations.
 9. **NOAA WPC Excessive Rainfall (`wpc.js`, 180m)**: Day 1 flash flood probability polygons (`MRGL`, `SLGT`, `MDT`, `HIGH`).
 10. **NOAA / USGS Tsunami Warning Centers (`tsunami.js`, 15m)**: NTWC & PTWC coastal warnings and watches across Atlantic, Gulf, Pacific, AK, HI, and Caribbean.
-11. **GDELT Localized Incident Intelligence (`gdelt.js`, 30m)**: Geo-fenced security and civil news reports within facility proximity radius.
 
 ### On-Demand Map-Only Layers & Live Overlays (Never Polled by Cron)
 These 5 on-demand map-only layers (`rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`) plus live ADS-B flight tracking are fetched on demand for interactive Command Map browsing (`mapOnly: true` for diagnostics on `rivers`, `ndbc`, and `tides`) and do **not** run on cron or dispatch alerts:
