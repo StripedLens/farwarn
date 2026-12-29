@@ -88,7 +88,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'ipaws': ['ipaws'],
     'wpc': ['wpc_ero'],
     'tsunami': ['tsunami'],
-    'gdelt': ['gdelt'],
   };
 
   @override

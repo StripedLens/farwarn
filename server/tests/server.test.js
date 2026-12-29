@@ -117,16 +117,6 @@ import {
   parseTimeToMinutes
 } from "../src/engine/time.js";
 import { fetchAirNowAqi } from "../src/feeds/airnow.js";
-import {
-  buildFacilityLocationIndex,
-  buildGdeltQuery,
-  extractTitleStateContext,
-  fetchGdeltIncidents,
-  hasConflictingStateMention,
-  matchFacilitiesByTitle,
-  parseGoogleNewsRss,
-  resolveEffectiveGdeltKeywords
-} from "../src/feeds/gdelt.js";
 import { fetchIpawsAlerts, parseCapXmlAlerts } from "../src/feeds/ipaws.js";
 import { _resetNdbcMapCache, fetchNdbcMapBuoys, parseNdbcLatestObsTable } from "../src/feeds/ndbc.js";
 import { fetchNhcTropical, parseKmlDisturbances } from "../src/feeds/nhc.js";
@@ -2854,10 +2844,6 @@ test("Feed Toggles: Disabled feeds immediately short-circuit without network que
   // Verify Tsunami short-circuit
   const tsunamiRes = await fetchTsunamiAlerts({ feeds: { tsunami: { enabled: false } } }, facilities);
   assert.deepEqual(tsunamiRes, []);
-
-  // Verify GDELT short-circuit
-  const gdeltRes = await fetchGdeltIncidents({ feeds: { gdelt: { enabled: false } } }, facilities);
-  assert.deepEqual(gdeltRes, []);
 });
 
 test("Feeds: AirNow bounds cluster subrequests to maximum 10 to protect Cloudflare subrequest ceiling", async () => {
@@ -2919,34 +2905,29 @@ test("Feed Toggles: POST /api/config persists and synchronizes feed provider ena
   assert.equal(data.config.wpc.enabled, false); // Synced bi-directionally
 });
 
-test("Feed Toggles: syncFeedToggles is pure and enforces toggle and gdelt.intervalMinutes precedence", () => {
-  assert.deepEqual([...DUAL_PATH_FEED_KEYS], ["ipaws", "wpc", "tsunami", "gdelt", "airnow"]);
+test("Feed Toggles: syncFeedToggles is pure and enforces toggle precedence", () => {
+  assert.deepEqual([...DUAL_PATH_FEED_KEYS], ["ipaws", "wpc", "tsunami", "airnow"]);
 
   const base = {
     feeds: {
       ipaws: { enabled: true, intervalMinutes: 15 },
       wpc: { enabled: true, intervalMinutes: 180 },
-      airnow: { enabled: true, intervalMinutes: 60, apiKey: "live-key" },
-      gdelt: { enabled: true, intervalMinutes: 30 }
+      airnow: { enabled: true, intervalMinutes: 60, apiKey: "live-key" }
     },
     ipaws: { enabled: true },
     wpc: { minRiskLevel: 2 },
-    airnow: { enabled: true, maxRadiusMiles: 25 },
-    gdelt: { enabled: true, intervalMinutes: 30 }
+    airnow: { enabled: true, maxRadiusMiles: 25 }
   };
   const baseSnapshot = structuredClone(base);
 
-  // feeds.<key>.enabled wins over <key>.enabled when both are provided;
-  // gdelt.intervalMinutes wins over feeds.gdelt.intervalMinutes when both are provided.
+  // feeds.<key>.enabled wins over <key>.enabled when both are provided.
   const source = {
     feeds: {
-      ipaws: { enabled: false },
-      gdelt: { intervalMinutes: 45 }
+      ipaws: { enabled: false }
     },
     ipaws: { enabled: true },
     wpc: { enabled: false },
-    airnow: { enabled: false },
-    gdelt: { intervalMinutes: "15" }
+    airnow: { enabled: false }
   };
 
   const synced = syncFeedToggles(base, source);
@@ -2962,11 +2943,9 @@ test("Feed Toggles: syncFeedToggles is pure and enforces toggle and gdelt.interv
   assert.equal(synced.feeds.airnow.enabled, false);
   assert.equal(synced.feeds.airnow.apiKey, "live-key");
   assert.equal(synced.airnow.enabled, false);
-  assert.equal(synced.gdelt.intervalMinutes, 15);
-  assert.equal(synced.feeds.gdelt.intervalMinutes, 15);
 });
 
-test("Feed Toggles: getConfig synchronizes all eight dual-path feeds and gdelt.intervalMinutes in both directions", async () => {
+test("Feed Toggles: getConfig synchronizes every dual-path feed in both directions", async () => {
   for (const key of DUAL_PATH_FEED_KEYS) {
     // 1. feeds.<key>.enabled -> <key>.enabled
     const storageFromFeed = new MemoryStorageAdapter();
@@ -3010,33 +2989,9 @@ test("Feed Toggles: getConfig synchronizes all eight dual-path feeds and gdelt.i
       `isAlertDisabledByConfig should treat ${key} as disabled when ${key}.enabled is false`
     );
   }
-
-  // gdelt.intervalMinutes sync in both directions & precedence on read
-  const storageTopInterval = new MemoryStorageAdapter();
-  await storageTopInterval.put(
-    "SYSTEM_CONFIG",
-    JSON.stringify({
-      gdelt: { intervalMinutes: "20" },
-      feeds: { gdelt: { intervalMinutes: 90 } }
-    })
-  );
-  const cfgTopInterval = await getConfig(storageTopInterval);
-  assert.equal(cfgTopInterval.gdelt.intervalMinutes, 20);
-  assert.equal(cfgTopInterval.feeds.gdelt.intervalMinutes, 20);
-
-  const storageFeedInterval = new MemoryStorageAdapter();
-  await storageFeedInterval.put(
-    "SYSTEM_CONFIG",
-    JSON.stringify({
-      feeds: { gdelt: { intervalMinutes: "45" } }
-    })
-  );
-  const cfgFeedInterval = await getConfig(storageFeedInterval);
-  assert.equal(cfgFeedInterval.gdelt.intervalMinutes, 45);
-  assert.equal(cfgFeedInterval.feeds.gdelt.intervalMinutes, 45);
 });
 
-test("Feed Toggles: POST /api/config syncs wpc, airnow, and gdelt.intervalMinutes while preserving feeds.airnow.apiKey", async () => {
+test("Feed Toggles: POST /api/config syncs wpc and airnow while preserving feeds.airnow.apiKey", async () => {
   const storage = new MemoryStorageAdapter();
   await storage.put(
     "SYSTEM_CONFIG",
@@ -3066,12 +3021,11 @@ test("Feed Toggles: POST /api/config syncs wpc, airnow, and gdelt.intervalMinute
     return res.json();
   };
 
-  // Update via feeds.<key>.enabled with masked airnow apiKey and feeds.gdelt.intervalMinutes
+  // Update via feeds.<key>.enabled with masked airnow apiKey
   const res1 = await postConfig({
     feeds: {
       wpc: { enabled: false },
-      airnow: { enabled: false, apiKey: "••••••••" },
-      gdelt: { intervalMinutes: "45" }
+      airnow: { enabled: false, apiKey: "••••••••" }
     }
   });
   assert.equal(res1.config.feeds.wpc.enabled, false);
@@ -3081,18 +3035,14 @@ test("Feed Toggles: POST /api/config syncs wpc, airnow, and gdelt.intervalMinute
   assert.equal(res1.config.feeds.airnow.apiKey, undefined);
   assert.equal(res1.config.feeds.airnow.hasApiKey, true);
   assert.equal(JSON.parse(await storage.get("SYSTEM_CONFIG")).feeds.airnow.apiKey, "secret-airnow-key");
-  assert.equal(res1.config.feeds.gdelt.intervalMinutes, 45);
-  assert.equal(res1.config.gdelt.intervalMinutes, 45);
 
-  // Update back via top-level <key>.enabled and top-level gdelt.intervalMinutes, plus empty airnow apiKey
+  // Update back via top-level <key>.enabled, plus empty airnow apiKey
   const res2 = await postConfig({
     wpc: { enabled: true },
     airnow: { enabled: true },
     feeds: {
-      airnow: { apiKey: "" },
-      gdelt: { intervalMinutes: 90 }
-    },
-    gdelt: { intervalMinutes: "15" }
+      airnow: { apiKey: "" }
+    }
   });
   assert.equal(res2.config.feeds.wpc.enabled, true);
   assert.equal(res2.config.wpc.enabled, true);
@@ -3101,8 +3051,6 @@ test("Feed Toggles: POST /api/config syncs wpc, airnow, and gdelt.intervalMinute
   assert.equal(res2.config.feeds.airnow.apiKey, undefined);
   assert.equal(res2.config.feeds.airnow.hasApiKey, true);
   assert.equal(JSON.parse(await storage.get("SYSTEM_CONFIG")).feeds.airnow.apiKey, "secret-airnow-key");
-  assert.equal(res2.config.feeds.gdelt.intervalMinutes, 15);
-  assert.equal(res2.config.gdelt.intervalMinutes, 15);
 
   // Confirm persisted config read back via getConfig matches identically
   const persisted = await getConfig(storage);
@@ -3111,8 +3059,6 @@ test("Feed Toggles: POST /api/config syncs wpc, airnow, and gdelt.intervalMinute
   assert.equal(persisted.feeds.airnow.enabled, true);
   assert.equal(persisted.airnow.enabled, true);
   assert.equal(persisted.feeds.airnow.apiKey, "secret-airnow-key");
-  assert.equal(persisted.feeds.gdelt.intervalMinutes, 15);
-  assert.equal(persisted.gdelt.intervalMinutes, 15);
 });
 
 test("Feed Toggles: Scheduled cron reports disabled status and skips queries for disabled feeds", async () => {
@@ -3140,8 +3086,7 @@ test("Feed Toggles: Scheduled cron reports disabled status and skips queries for
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: false }
+        ndbc: { enabled: false }
       }
     })
   );
@@ -3381,65 +3326,6 @@ test("Map Layer (NDBC Buoys): parseNdbcLatestObsTable parses global latest_obs.t
   } finally {
     globalThis.fetch = origFetch;
     _resetNdbcMapCache();
-  }
-});
-
-test("GDELT Incidents: buildGdeltQuery formats OR clauses, fetchGdeltIncidents matches geo-located news reports within facility radius", async () => {
-  const query = buildGdeltQuery(["active shooter", "lockdown", "explosion"]);
-  assert.equal(query, '"active shooter" OR lockdown OR explosion');
-
-  const origFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async (url) => {
-      const urlStr = String(url);
-      if (urlStr.includes("api.gdeltproject.org")) {
-        return new Response(
-          JSON.stringify({
-            type: "FeatureCollection",
-            features: [
-              {
-                type: "Feature",
-                geometry: {
-                  type: "Point",
-                  coordinates: [-81.035, 34.001]
-                },
-                properties: {
-                  name: "Active shooter lockdown reported near downtown university campus",
-                  url: "https://news.example.com/incident-columbia-123",
-                  domain: "news.example.com"
-                }
-              },
-              {
-                type: "Feature",
-                geometry: {
-                  type: "Point",
-                  coordinates: [-118.2437, 34.0522]
-                },
-                properties: {
-                  name: "Explosion investigation continues in downtown warehouse",
-                  url: "https://la.example.com/incident-456",
-                  domain: "la.example.com"
-                }
-              }
-            ]
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
-      }
-      return new Response("Not found", { status: 404 });
-    };
-
-    const facilities = [{ id: "FAC-COLUMBIA", name: "Columbia Downtown Center", lat: 34.0007, lon: -81.0348 }];
-
-    const alerts = await fetchGdeltIncidents({ gdelt: { maxRadiusMiles: 10.0 } }, facilities);
-    assert.equal(alerts.length, 1);
-    assert.equal(alerts[0].source, "gdelt");
-    assert.ok(alerts[0].event.includes("Civil Incident:"));
-    assert.equal(alerts[0].severity, "Severe");
-    assert.deepEqual(alerts[0].affectedFacilityIds, ["FAC-COLUMBIA"]);
-    assert.ok(alerts[0].description.includes("Active shooter"));
-  } finally {
-    globalThis.fetch = origFetch;
   }
 });
 
@@ -4692,8 +4578,7 @@ test("Batch Dispatch: worker.scheduled batches active alerts into combined dispa
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -6577,8 +6462,7 @@ test("Resilience: upstream feed outage retains unexpired alerts with feedStale: 
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -6642,8 +6526,7 @@ test("Resilience: feed unreachable duration exceeding feedStaleThresholdMinutes 
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -6699,8 +6582,7 @@ test("Resilience: feed unreachable duration exceeding feedStaleThresholdMinutes 
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -6738,8 +6620,7 @@ test("Resilience (NHC): outage retains tropicalStorms with feedStale: true, repo
     ipaws: { enabled: false },
     wpc: { enabled: false },
     tsunami: { enabled: false },
-    ndbc: { enabled: false },
-    gdelt: { enabled: false }
+    ndbc: { enabled: false }
   };
 
   const seededStorms = [
@@ -6921,8 +6802,7 @@ test("Resilience (NIFC): outage retains unexpired wildfires with feedStale: true
     ipaws: { enabled: false },
     wpc: { enabled: false },
     tsunami: { enabled: false },
-    ndbc: { enabled: false },
-    gdelt: { enabled: false }
+    ndbc: { enabled: false }
   };
 
   const futureExpiry = new Date(Date.now() + 1800000).toISOString(); // +30m
@@ -7147,8 +7027,7 @@ test("Alert Lifecycle: classifies early drops as 'cancelled' vs natural drops as
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -7241,8 +7120,7 @@ test("Alert Lifecycle: notifyOnAlertEnded: false suppresses All-Clear dispatch w
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -7876,8 +7754,7 @@ test("Alert Lifecycle: suppresses false All-Clear when facility remains covered 
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -8005,8 +7882,7 @@ test("Alert Lifecycle: partial group all-clear only announces truly cleared faci
           ipaws: { enabled: false },
           wpc: { enabled: false },
           tsunami: { enabled: false },
-          ndbc: { enabled: false },
-          gdelt: { enabled: false }
+          ndbc: { enabled: false }
         }
       })
     );
@@ -9357,7 +9233,7 @@ test("UI Routing: GET /pipeline and /pipeline_explorer.html serve interactive pi
   assert.equal(res1.headers.get("content-type"), "text/html; charset=utf-8");
   const text1 = await res1.text();
   assert.ok(text1.includes("Alert Pipeline & Ingestion Explorer"));
-  assert.ok(text1.includes("11 ALERT FEEDS + 5 MAP LAYERS"));
+  assert.ok(text1.includes("10 ALERT FEEDS + 5 MAP LAYERS"));
 
   const req2 = new Request("http://localhost/pipeline_explorer.html", { method: "GET" });
   const res2 = await worker.fetch(req2, {}, {});
@@ -9746,163 +9622,10 @@ test("Global Earthquakes: isAlertDisabledByConfig correctly validates global ale
   assert.equal(isAlertDisabledByConfig(regAlert, cfg1), false);
 });
 
-test("Local Utility & News Intelligence: resolveEffectiveGdeltKeywords merges utility pack when enabled", () => {
-  const defaultMerged = resolveEffectiveGdeltKeywords({});
-  assert.ok(defaultMerged.includes("active shooter"));
-  assert.ok(defaultMerged.includes("boil water"));
-  assert.ok(defaultMerged.includes("water outage"));
-  assert.ok(defaultMerged.includes("power outage"));
-
-  const utilityOff = resolveEffectiveGdeltKeywords({ gdelt: { utilityKeywordsEnabled: false } });
-  assert.ok(utilityOff.includes("active shooter"));
-  assert.equal(utilityOff.includes("boil water"), false);
-});
-
-test("Local Utility & News Intelligence: State-batched Google News RSS catches Spartanburg Water outage and coalesces multi-outlet reports", async () => {
-  const origFetch = globalThis.fetch;
-  const nowRfc = new Date(Date.now() - 25 * 60 * 1000).toUTCString();
-  const staleRfc = new Date(Date.now() - 10 * 3600 * 1000).toUTCString();
-  let rssCalls = 0;
-
-  const mockRss = `<?xml version="1.0" encoding="UTF-8"?>
-  <rss version="2.0">
-    <channel>
-      <item>
-        <title>Everything we know about the Spartanburg Water outage and boil water advisory - FOX Carolina</title>
-        <link>https://www.foxcarolina.com/2026/11/18/spartanburg-water-outage</link>
-        <pubDate>${nowRfc}</pubDate>
-        <source url="https://www.foxcarolina.com">FOX Carolina</source>
-      </item>
-      <item>
-        <title>Spartanburg Water crews repair backup line; boil water advisory remains in effect - WSPA 7News</title>
-        <link>https://www.wspa.com/news/spartanburg-boil-water</link>
-        <pubDate>${nowRfc}</pubDate>
-        <source url="https://www.wspa.com">WSPA 7News</source>
-      </item>
-      <item>
-        <title>Spartanburg, North Carolina gas leak reported in unrelated town - NC Herald</title>
-        <link>https://www.example.com/nc-wrong-state</link>
-        <pubDate>${nowRfc}</pubDate>
-      </item>
-      <item>
-        <title>Old Spartanburg boil water notice from last week - Archive</title>
-        <link>https://www.example.com/old-article</link>
-        <pubDate>${staleRfc}</pubDate>
-      </item>
-    </channel>
-  </rss>`;
-
-  const parsedPreview = parseGoogleNewsRss(mockRss);
-  assert.equal(parsedPreview.length, 4);
-  assert.equal(parsedPreview[0].publisher, "FOX Carolina");
-
-  try {
-    globalThis.fetch = async (url) => {
-      const urlStr = String(url);
-      if (urlStr.includes("news.google.com/rss/search")) {
-        rssCalls++;
-        assert.ok(urlStr.includes("South%20Carolina"));
-        assert.ok(urlStr.includes("Spartanburg"));
-        return new Response(mockRss, { status: 200, headers: { "Content-Type": "application/rss+xml" } });
-      }
-      if (urlStr.includes("api.gdeltproject.org")) {
-        // Simulates FOX Carolina geoparsed in Greenville, SC (~30mi away from Spartanburg) reporting on Spartanburg!
-        return new Response(
-          JSON.stringify({
-            type: "FeatureCollection",
-            features: [
-              {
-                type: "Feature",
-                geometry: { type: "Point", coordinates: [-82.394, 34.852] },
-                properties: {
-                  name: "Power outage hits Spartanburg industrial corridor",
-                  url: "https://www.foxcarolina.com/power-outage-spartanburg",
-                  domain: "foxcarolina.com"
-                }
-              }
-            ]
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
-      }
-      return new Response("{}", { status: 404 });
-    };
-
-    const facilities = [
-      {
-        id: "FAC-SPB-1",
-        name: "Spartanburg Hub",
-        city: "Spartanburg",
-        county: "Spartanburg County",
-        state: "SC",
-        lat: 34.9496,
-        lon: -81.932
-      },
-      {
-        id: "FAC-SPB-2",
-        name: "Boiling Springs Annex",
-        city: "Spartanburg",
-        county: "Spartanburg County",
-        state: "SC",
-        lat: 35.01,
-        lon: -81.96
-      },
-      {
-        id: "FAC-CHA-1",
-        name: "Charleston Port",
-        city: "Charleston",
-        county: "Charleston County",
-        state: "SC",
-        lat: 32.7765,
-        lon: -79.9311
-      }
-    ];
-
-    const alerts = await fetchGdeltIncidents(
-      {
-        gdelt: {
-          maxRadiusMiles: 10,
-          utilityKeywordsEnabled: true,
-          localNewsRssEnabled: true,
-          cityCountyMatchEnabled: true,
-          rssMaxAgeMinutes: 180
-        }
-      },
-      facilities
-    );
-
-    assert.equal(rssCalls, 1, "Must batch all SC facilities into 1 single state RSS fetch");
-    assert.equal(
-      alerts.length,
-      2,
-      "Must return 1 coalesced water disruption alert (RSS) + 1 power outage alert (GDELT title match)"
-    );
-
-    const waterAlert = alerts.find((a) => a.event.includes("Water / Utility Disruption"));
-    assert.ok(waterAlert);
-    assert.deepEqual(waterAlert.affectedFacilityIds.sort(), ["FAC-SPB-1", "FAC-SPB-2"]);
-    assert.equal(
-      waterAlert.telemetry.relatedArticles.length,
-      2,
-      "FOX Carolina + WSPA must coalesce into 1 alert with 2 article links"
-    );
-    assert.equal(waterAlert.affectedFacilityIds.includes("FAC-CHA-1"), false);
-
-    const powerAlert = alerts.find((a) => a.event.includes("Power Grid Outage"));
-    assert.ok(
-      powerAlert,
-      "GDELT article geoparsed in Greenville (30mi away) must match Spartanburg via city title fallback"
-    );
-    assert.deepEqual(powerAlert.affectedFacilityIds.sort(), ["FAC-SPB-1", "FAC-SPB-2"]);
-  } finally {
-    globalThis.fetch = origFetch;
-  }
-});
-
 test("Scheduled Cron Optimization: enforces feed intervalMinutes and skips off-cadence HTTP fetches while retaining active alerts", async () => {
   const mem = new MemoryStorageAdapter();
   const futureExpiry = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
-  let gdeltFetchCount = 0;
+  let usgsFetchCount = 0;
 
   await mem.put(
     "FACILITY_REGISTRY",
@@ -9923,7 +9646,7 @@ test("Scheduled Cron Optimization: enforces feed intervalMinutes and skips off-c
     JSON.stringify({
       feeds: {
         nws: { enabled: true, intervalMinutes: 5 },
-        usgs: { enabled: false },
+        usgs: { enabled: true, intervalMinutes: 30 },
         nhc: { enabled: false },
         nifc: { enabled: false },
         spc: { enabled: false },
@@ -9934,8 +9657,7 @@ test("Scheduled Cron Optimization: enforces feed intervalMinutes and skips off-c
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: true, intervalMinutes: 30 }
+        ndbc: { enabled: false }
       }
     })
   );
@@ -9945,19 +9667,18 @@ test("Scheduled Cron Optimization: enforces feed intervalMinutes and skips off-c
       lastUpdated: Date.now() - 5 * 60 * 1000,
       alerts: [
         {
-          id: "gdelt:news:sc:spartanburg:water_disruption:2026-11-19",
-          source: "gdelt",
-          category: "Infrastructure Hazard",
-          event: "Water / Utility Disruption: Boil Water Advisory",
+          id: "usgs:us7000spb",
+          source: "usgs",
+          event: "M5.1 Earthquake",
           severity: "Severe",
           expires: futureExpiry,
           affectedFacilityIds: ["FAC-SPB"]
         }
       ],
-      feedStatus: { feeds: { gdelt: { ok: true, status: "active", count: 1, lastCheck: Date.now() - 5 * 60 * 1000 } } },
+      feedStatus: { feeds: { usgs: { ok: true, status: "active", count: 1, lastCheck: Date.now() - 5 * 60 * 1000 } } },
       feedState: {
         nws: { lastSuccessTime: Date.now() - 5 * 60 * 1000 },
-        gdelt: { lastSuccessTime: Date.now() - 5 * 60 * 1000 }
+        usgs: { lastSuccessTime: Date.now() - 5 * 60 * 1000 }
       }
     })
   );
@@ -9966,8 +9687,8 @@ test("Scheduled Cron Optimization: enforces feed intervalMinutes and skips off-c
   globalThis.fetch = async (url) => {
     const u = String(url);
     if (u.includes("api.weather.gov")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
-    if (u.includes("api.gdeltproject.org") || u.includes("news.google.com")) {
-      gdeltFetchCount++;
+    if (u.includes("earthquake.usgs.gov")) {
+      usgsFetchCount++;
       return new Response(JSON.stringify({ features: [] }), { status: 200 });
     }
     return new Response("{}", { status: 200 });
@@ -9975,16 +9696,12 @@ test("Scheduled Cron Optimization: enforces feed intervalMinutes and skips off-c
 
   try {
     await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
-    assert.equal(gdeltFetchCount, 0, "GDELT/RSS fetch MUST be skipped when 5m < 30m intervalMinutes");
+    assert.equal(usgsFetchCount, 0, "USGS fetch MUST be skipped when 5m < 30m intervalMinutes");
 
     const telemetry = await mem.get("HAZARD_TELEMETRY", "json");
-    assert.equal(
-      telemetry.alerts.length,
-      1,
-      "Unexpired GDELT utility alert must be retained while waiting for next interval"
-    );
-    assert.equal(telemetry.feedStatus.feeds.gdelt.status, "active");
-    assert.equal(telemetry.feedStatus.feeds.gdelt.intervalSkipped, true);
+    assert.equal(telemetry.alerts.length, 1, "Unexpired USGS alert must be retained while waiting for next interval");
+    assert.equal(telemetry.feedStatus.feeds.usgs.status, "active");
+    assert.equal(telemetry.feedStatus.feeds.usgs.intervalSkipped, true);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -10571,8 +10288,7 @@ test("Multi-User Scheduled Cron: Union ingestion polls once and fans out indepen
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: false }
+        ndbc: { enabled: false }
       },
       channels: {
         push: { enabled: false },
@@ -10739,8 +10455,7 @@ test("Multi-User Scheduled Cron: follow-up alert drop detects per-user cancellat
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: false }
+        ndbc: { enabled: false }
       },
       channels: {
         push: { enabled: false },
@@ -12914,7 +12629,7 @@ test("HTTP Timeout: fetchWithTimeout falls back to AbortController when AbortSig
   }
 });
 
-test("HTTP Timeout Regression: all 14 scheduled feeds and 5 HTTP dispatchers pass AbortSignal via fetchWithTimeout", async () => {
+test("HTTP Timeout Regression: all 10 scheduled feeds, 4 map layers, and 5 HTTP dispatchers pass AbortSignal via fetchWithTimeout", async () => {
   // Verify explicit configured budgets
   assert.ok(DEFAULT_FETCH_TIMEOUT_MS >= 10000 && DEFAULT_FETCH_TIMEOUT_MS <= 15000);
   assert.equal(FETCH_TIMEOUTS.dispatch, 15000, "HTTP dispatchers must match 15000ms SMTP timeout");
@@ -12936,11 +12651,7 @@ test("HTTP Timeout Regression: all 14 scheduled feeds and 5 HTTP dispatchers pas
     if (urlStr.includes("CurrentStorms.json")) {
       return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
     }
-    if (
-      urlStr.includes("tsunami.gov") ||
-      urlStr.includes("news.google.com") ||
-      urlStr.includes("nhc.noaa.gov/index-")
-    ) {
+    if (urlStr.includes("tsunami.gov") || urlStr.includes("nhc.noaa.gov/index-")) {
       return new Response("<feed></feed>", { status: 200 });
     }
     if (urlStr.includes("ndbc.noaa.gov")) {
@@ -12971,7 +12682,7 @@ test("HTTP Timeout Regression: all 14 scheduled feeds and 5 HTTP dispatchers pas
   ];
 
   try {
-    // Exercise all 11 scheduled feeds + 4 on-demand map layers
+    // Exercise all 10 scheduled feeds + 4 on-demand map layers
     _resetRiversMapCache();
     _resetNdbcMapCache();
     _resetTidesStationCache();
@@ -12989,7 +12700,6 @@ test("HTTP Timeout Regression: all 14 scheduled feeds and 5 HTTP dispatchers pas
     await fetchWpcOutlooks({}, coastalFacility);
     await fetchTsunamiAlerts({}, coastalFacility);
     await fetchNdbcMapBuoys(parseViewportBbox("-81,32,-79,34"));
-    await fetchGdeltIncidents({}, coastalFacility);
     await fetchNifcWildfires({}, {}, coastalFacility, []);
     await fetchThermalHotspotsMap(parseViewportBbox("-81,32,-79,34"), 24);
 
@@ -16029,8 +15739,7 @@ test("Multi-User Scheduled Cron Concurrency: stalled user does not block concurr
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: false }
+        ndbc: { enabled: false }
       },
       channels: {
         push: { enabled: false },
@@ -16218,8 +15927,7 @@ test("Legacy Single-Tenant Dispatch: prefetches missing ALERT_RECORD keys and fl
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: false }
+        ndbc: { enabled: false }
       },
       quietHours: { enabled: false },
       channels: {
@@ -16767,8 +16475,7 @@ test("KV Split & Legacy Migration: migrates monolithic HAZARD_TELEMETRY into HAZ
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: false }
+        ndbc: { enabled: false }
       }
     })
   );
@@ -17193,7 +16900,6 @@ test("Cron Isolation: scheduled() never polls map-only layers (rivers, ndbc, the
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        gdelt: { enabled: false },
         rivers: { enabled: true },
         ndbc: { enabled: true }
       }
@@ -17640,8 +17346,7 @@ test("Scheduled Cron Concurrency: batches 5 startup reads, overlaps NIFC with ma
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        ndbc: { enabled: false },
-        gdelt: { enabled: false }
+        ndbc: { enabled: false }
       }
     })
   );
@@ -17842,7 +17547,7 @@ test("Env Docs Drift Check: detects missing keys across env/process.env access p
   }
 });
 
-test("Provider Classification: getAlertProvider maps all 14 feed emitter shapes and legacy aliases to canonical feed keys", () => {
+test("Provider Classification: getAlertProvider maps every feed emitter shape and legacy aliases to canonical feed keys", () => {
   const emitterSamples = [
     { key: "nws", alert: { id: "urn:oid:2.49.0.1.840.0.nws-1", source: "nws", event: "Tornado Warning" } },
     { key: "usgs", alert: { id: "usgs:us7000abcd", source: "usgs", event: "Earthquake M5.2" } },
@@ -17869,8 +17574,7 @@ test("Provider Classification: getAlertProvider maps all 14 feed emitter shapes 
         event: "Tsunami Warning"
       }
     },
-    { key: "ndbc", alert: { id: "ndbc:buoy:41004", source: "ndbc_buoy", event: "High Seas Warning" } },
-    { key: "gdelt", alert: { id: "gdelt:inc-99", source: "gdelt", event: "Localized Incident" } }
+    { key: "ndbc", alert: { id: "ndbc:buoy:41004", source: "ndbc_buoy", event: "High Seas Warning" } }
   ];
 
   for (const { key, alert } of emitterSamples) {
@@ -17904,7 +17608,7 @@ test("Provider Classification: getAlertProvider maps all 14 feed emitter shapes 
   );
 });
 
-test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps canonical sourceFeed and retains all 14 feeds across skippedInterval runs", async () => {
+test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps canonical sourceFeed and retains all 10 feeds across skippedInterval runs", async () => {
   const origFetch = globalThis.fetch;
   const now = Date.now();
   const futureIso = new Date(now + 4 * 3600 * 1000).toISOString();
@@ -17930,7 +17634,6 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
           tides: { enabled: false },
           wpc: { enabled: false },
           ndbc: { enabled: false },
-          gdelt: { enabled: false },
           tsunami: { enabled: true, intervalMinutes: 15 },
           ipaws: { enabled: true, intervalMinutes: 15, includeOpenFema: true }
         }
@@ -17997,7 +17700,7 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
     globalThis.fetch = origFetch;
   }
 
-  // Part 2: Skipped-interval cron run retains legacy alerts (without sourceFeed) across all 14 feeds and stamps canonical sourceFeed
+  // Part 2: Skipped-interval cron run retains legacy alerts (without sourceFeed) across all 10 feeds and stamps canonical sourceFeed
   try {
     const storage = new MemoryStorageAdapter();
     const facilities = [
@@ -18011,7 +17714,7 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
         lon: -79.93
       }
     ];
-    const allFeedKeys = ["nws", "usgs", "nhc", "nifc", "spc", "airnow", "space", "ipaws", "wpc", "tsunami", "gdelt"];
+    const allFeedKeys = ["nws", "usgs", "nhc", "nifc", "spc", "airnow", "space", "ipaws", "wpc", "tsunami"];
     const feedsConfig = {};
     const feedState = {};
     for (const k of allFeedKeys) {
@@ -18117,14 +17820,6 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
         severity: "Moderate",
         expires: futureIso,
         affectedFacilityIds: ["FAC-SC"]
-      },
-      {
-        id: "gdelt:inc-ret",
-        source: "gdelt",
-        event: "Localized Incident",
-        severity: "Moderate",
-        expires: futureIso,
-        affectedFacilityIds: ["FAC-SC"]
       }
     ];
     const legacyStorms = [
@@ -18161,13 +17856,13 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
     const env = { HAZARD_STORAGE: storage };
     await worker.scheduled({}, env, {});
 
-    assert.equal(fetchCalls, 0, "All 14 feeds within their 15-minute interval should skip network fetches");
+    assert.equal(fetchCalls, 0, "All 10 feeds within their 15-minute interval should skip network fetches");
 
     const telemetry = await storage.get("HAZARD_TELEMETRY", "json");
     assert.equal(
       telemetry.alerts.length,
-      11,
-      "All 11 active cron feed alerts must survive skippedInterval retention (rivers/ndbc/tides are map-only)"
+      10,
+      "All 10 active cron feed alerts must survive skippedInterval retention (rivers/ndbc/tides are map-only)"
     );
 
     const expectedById = new Map([
@@ -18180,11 +17875,7 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
       ["swpc:K06W-ret", { sourceFeed: "space", source: "swpc" }],
       ["fema:dec:4799", { sourceFeed: "ipaws", source: "openfema" }],
       ["wpc:ero:day1:20260923:MDT", { sourceFeed: "wpc", source: "wpc_ero" }],
-      [
-        "https://www.tsunami.gov/events/PAAQ/2026/09/23/t777/1/WEAK51",
-        { sourceFeed: "tsunami", source: "tsunami_gov" }
-      ],
-      ["gdelt:inc-ret", { sourceFeed: "gdelt", source: "gdelt" }]
+      ["https://www.tsunami.gov/events/PAAQ/2026/09/23/t777/1/WEAK51", { sourceFeed: "tsunami", source: "tsunami_gov" }]
     ]);
 
     for (const [id, expected] of expectedById.entries()) {
@@ -18870,261 +18561,6 @@ test("Zone Resolution Proxy: tracks wall-clock I/O wait accurately for cloudflar
     globalThis.__countyNameCache = prevCountyCache;
     globalThis.__zoneInflight = prevZoneInflight;
     globalThis.__countyNameInflight = prevCountyInflight;
-  }
-});
-
-test("GDELT Matching: precompiled state matchers handle multi-word states, abbreviations, substring confirmation, and non-US codes", () => {
-  // Multi-word state matches longest-first: "West Virginia" resolves to WV without adding VA
-  const wvCtx = extractTitleStateContext("Water main break in Charleston, West Virginia");
-  assert.equal(wvCtx.mentionedStateCodes.has("WV"), true);
-  assert.equal(wvCtx.mentionedStateCodes.has("VA"), false);
-  assert.equal(hasConflictingStateMention(wvCtx, "WV"), false);
-  assert.equal(hasConflictingStateMention(wvCtx, "SC"), true);
-  // Preserves facStateFull substring confirmation for Virginia ("west virginia".includes("virginia"))
-  assert.equal(hasConflictingStateMention(wvCtx, "VA"), false);
-
-  // Other multi-word states conflict properly with neighboring states
-  assert.equal(hasConflictingStateMention("Gas leak reported in Charlotte, North Carolina", "SC"), true);
-  assert.equal(hasConflictingStateMention("Gas leak reported in Charlotte, North Carolina", "NC"), false);
-  assert.equal(hasConflictingStateMention("Power outage in District of Columbia", "VA"), true);
-  assert.equal(hasConflictingStateMention("Power outage in District of Columbia", "DC"), false);
-
-  // ", ST" abbreviations are case-sensitive and confirm/conflict accurately
-  assert.equal(hasConflictingStateMention("Boil water advisory in Charleston, SC", "SC"), false);
-  assert.equal(hasConflictingStateMention("Boil water advisory in Charleston, SC", "WV"), true);
-  assert.equal(hasConflictingStateMention("Boil water advisory in Charleston, sc", "WV"), false);
-
-  // Multi-state headlines confirm any explicitly mentioned state and conflict with others
-  assert.equal(hasConflictingStateMention("Power outage in Columbia, SC and Charlotte, NC", "SC"), false);
-  assert.equal(hasConflictingStateMention("Power outage in Columbia, SC and Charlotte, NC", "NC"), false);
-  assert.equal(hasConflictingStateMention("Power outage in Columbia, SC and Charlotte, NC", "GA"), true);
-
-  // Non-US two-letter abbreviations do not trigger false US-state conflicts and still confirm matching non-US facilities
-  assert.equal(hasConflictingStateMention("Power outage in London, UK", "SC"), false);
-  assert.equal(hasConflictingStateMention("Power outage in London, ON near Michigan", "ON"), false);
-  assert.equal(hasConflictingStateMention("Power outage in London, Michigan", "ON"), true);
-
-  // Empty/missing state code never conflicts
-  assert.equal(hasConflictingStateMention("Power outage in Austin, Texas", ""), false);
-  assert.equal(hasConflictingStateMention("Power outage in Austin, Texas", null), false);
-});
-
-test("GDELT Matching: buildFacilityLocationIndex strips county suffixes, deduplicates token regexes, and matches titles", () => {
-  const facilities = [
-    { id: "F1", city: "Columbia", county: "Richland County", state: "SC" },
-    { id: "F2", city: "Irmo", county: "SCC079", state: "SC" }, // SCC079 -> Richland via cleanCountyName
-    { id: "F3", city: "Ada", county: "Lee County", state: "SC" }, // both <4 chars -> skipped
-    { id: "F4", city: "columbia", county: "Columbia County", state: "SC" }, // duplicate city/county & shared lowercase key
-    { id: "F5", city: "Charleston", county: "Kanawha County", state: "WV" }
-  ];
-
-  const index = buildFacilityLocationIndex(facilities);
-  assert.equal(index.length, 4, "Facility with only <4 char city/county tokens must be excluded");
-
-  // F1 and F2 share the precompiled Richland regex instance; F1 and F4 share the precompiled Columbia regex instance
-  const f1Entry = index.find((e) => e.facility.id === "F1");
-  const f2Entry = index.find((e) => e.facility.id === "F2");
-  const f4Entry = index.find((e) => e.facility.id === "F4");
-  assert.deepEqual(f1Entry.tokens, ["Columbia", "Richland"]);
-  assert.deepEqual(f2Entry.tokens, ["Irmo", "Richland"]);
-  assert.deepEqual(f4Entry.tokens, ["columbia"]);
-  assert.strictEqual(
-    f1Entry.tokenMatchers.find((m) => m.token === "Richland").regex,
-    f2Entry.tokenMatchers.find((m) => m.token === "Richland").regex,
-    "Shared county tokens must reuse the same compiled RegExp instance"
-  );
-  assert.strictEqual(
-    f1Entry.tokenMatchers.find((m) => m.token === "Columbia").regex,
-    f4Entry.tokenMatchers.find((m) => m.token === "columbia").regex,
-    "Case-insensitive shared city tokens must reuse the same compiled RegExp instance"
-  );
-
-  // County suffix stripping allows matching "Richland" in headline for both F1 and F2
-  const countyMatch = matchFacilitiesByTitle("Boil water advisory issued across Richland after main break", index);
-  assert.deepEqual(countyMatch.matched.map((f) => f.id).sort(), ["F1", "F2"]);
-  assert.deepEqual(countyMatch.matchedTokens, ["Richland"]);
-
-  // State conflict filtering separates Charleston, WV from SC facilities
-  const wvMatch = matchFacilitiesByTitle("Power outage in Charleston, West Virginia", index);
-  assert.deepEqual(
-    wvMatch.matched.map((f) => f.id),
-    ["F5"]
-  );
-
-  // Parity between indexed and raw facility lists
-  const rawMatch = matchFacilitiesByTitle("Power outage in Charleston, West Virginia", facilities);
-  assert.deepEqual(
-    rawMatch.matched.map((f) => f.id),
-    wvMatch.matched.map((f) => f.id)
-  );
-  assert.deepEqual(rawMatch.matchedTokens, wvMatch.matchedTokens);
-});
-
-test("GDELT Matching: fetchGdeltIncidents bounds RegExp allocations across concurrent GEO fallback and multi-state RSS loops", async () => {
-  const origFetch = globalThis.fetch;
-  const OrigRegExp = globalThis.RegExp;
-  const nowRfc = new Date(Date.now() - 15 * 60 * 1000).toUTCString();
-
-  const facilities = [
-    {
-      id: "SC-1",
-      name: "Charleston Port",
-      city: "Charleston",
-      county: "Charleston County",
-      state: "SC",
-      lat: 32.7765,
-      lon: -79.9311
-    },
-    {
-      id: "SC-2",
-      name: "Columbia Hub",
-      city: "Columbia",
-      county: "Richland County",
-      state: "SC",
-      lat: 34.0007,
-      lon: -81.0348
-    },
-    {
-      id: "WV-1",
-      name: "Charleston Plant",
-      city: "Charleston",
-      county: "Kanawha County",
-      state: "WV",
-      lat: 38.3498,
-      lon: -81.6326
-    },
-    {
-      id: "NC-1",
-      name: "Charlotte Depot",
-      city: "Charlotte",
-      county: "Mecklenburg County",
-      state: "NC",
-      lat: 35.2271,
-      lon: -80.8431
-    }
-  ];
-
-  // 40 GEO fallback features (geoparsed far away) + 3 state RSS feeds with multiple headlines each
-  const geoFeatures = [
-    {
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [-120.0, 45.0] },
-      properties: {
-        name: "Power outage hits Charleston, West Virginia downtown grid",
-        url: "https://example.com/geo-wv",
-        domain: "example.com"
-      }
-    },
-    {
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [-120.0, 45.0] },
-      properties: {
-        name: "Gas leak reported across Richland industrial park",
-        url: "https://example.com/geo-richland",
-        domain: "example.com"
-      }
-    }
-  ];
-  for (let i = 0; i < 38; i++) {
-    geoFeatures.push({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [-120.0, 45.0] },
-      properties: {
-        name: `Water main break reported in UnrelatedTown${i}, California`,
-        url: `https://example.com/geo-${i}`,
-        domain: "example.com"
-      }
-    });
-  }
-
-  const scRss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
-    <item><title>Boil water advisory in Charleston, SC after main break - Live 5</title><link>https://example.com/rss-sc</link><pubDate>${nowRfc}</pubDate><source>Live 5</source></item>
-    <item><title>Boil water advisory in Charleston, West Virginia - WV News</title><link>https://example.com/rss-wv-conflict</link><pubDate>${nowRfc}</pubDate><source>WV News</source></item>
-  </channel></rss>`;
-
-  const wvRss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
-    <item><title>Boil water advisory in Kanawha after water main break - WV Metro</title><link>https://example.com/rss-kanawha</link><pubDate>${nowRfc}</pubDate><source>WV Metro</source></item>
-  </channel></rss>`;
-
-  const ncRss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
-    <item><title>Power outage hits Charlotte, NC corridor - WCNC</title><link>https://example.com/rss-nc</link><pubDate>${nowRfc}</pubDate><source>WCNC</source></item>
-  </channel></rss>`;
-
-  let regexAllocs = 0;
-  function CountingRegExp(...args) {
-    regexAllocs++;
-    return new OrigRegExp(...args);
-  }
-  CountingRegExp.prototype = OrigRegExp.prototype;
-  Object.setPrototypeOf(CountingRegExp, OrigRegExp);
-
-  try {
-    globalThis.fetch = async (url) => {
-      const urlStr = String(url);
-      if (urlStr.includes("api.gdeltproject.org")) {
-        return new Response(JSON.stringify({ type: "FeatureCollection", features: geoFeatures }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-      if (urlStr.includes("South%20Carolina")) {
-        return new Response(scRss, { status: 200, headers: { "Content-Type": "application/rss+xml" } });
-      }
-      if (urlStr.includes("West%20Virginia")) {
-        return new Response(wvRss, { status: 200, headers: { "Content-Type": "application/rss+xml" } });
-      }
-      if (urlStr.includes("North%20Carolina")) {
-        return new Response(ncRss, { status: 200, headers: { "Content-Type": "application/rss+xml" } });
-      }
-      return new Response("{}", { status: 404 });
-    };
-
-    globalThis.RegExp = CountingRegExp;
-    const alerts = await fetchGdeltIncidents(
-      {
-        gdelt: {
-          maxRadiusMiles: 10,
-          utilityKeywordsEnabled: true,
-          localNewsRssEnabled: true,
-          cityCountyMatchEnabled: true,
-          rssMaxAgeMinutes: 180
-        }
-      },
-      facilities
-    );
-    globalThis.RegExp = OrigRegExp;
-
-    // Only unique facility tokens (Charleston, Columbia, Richland, Kanawha, Charlotte, Mecklenburg = 6) should allocate RegExp
-    assert.ok(regexAllocs <= 10, `Expected bounded RegExp allocations (<=10) for 6 unique tokens, got ${regexAllocs}`);
-
-    // Verify GEO fallback matched WV-1 (not SC-1) for West Virginia and SC-2 via county "Richland"
-    const geoWv = alerts.find((a) => a.telemetry?.articleUrl === "https://example.com/geo-wv");
-    assert.ok(geoWv, "Expected GEO fallback alert for Charleston, West Virginia");
-    assert.deepEqual(geoWv.affectedFacilityIds, ["WV-1"]);
-
-    const geoRichland = alerts.find((a) => a.telemetry?.articleUrl === "https://example.com/geo-richland");
-    assert.ok(geoRichland, "Expected GEO fallback alert via county suffix stripping for Richland");
-    assert.deepEqual(geoRichland.affectedFacilityIds, ["SC-2"]);
-
-    // Verify RSS matched SC-1 (and rejected WV conflict), WV-1 via county Kanawha, and NC-1
-    const rssSc = alerts.find((a) => a.telemetry?.articleUrl === "https://example.com/rss-sc");
-    assert.ok(rssSc, "Expected SC RSS alert for Charleston, SC");
-    assert.deepEqual(rssSc.affectedFacilityIds, ["SC-1"]);
-    assert.equal(
-      alerts.some((a) => a.telemetry?.articleUrl === "https://example.com/rss-wv-conflict"),
-      false
-    );
-
-    const rssKanawha = alerts.find((a) => a.telemetry?.articleUrl === "https://example.com/rss-kanawha");
-    assert.ok(rssKanawha, "Expected WV RSS alert via county Kanawha");
-    assert.deepEqual(rssKanawha.affectedFacilityIds, ["WV-1"]);
-
-    const rssNc = alerts.find((a) => a.telemetry?.articleUrl === "https://example.com/rss-nc");
-    assert.ok(rssNc, "Expected NC RSS alert for Charlotte, NC");
-    assert.deepEqual(rssNc.affectedFacilityIds, ["NC-1"]);
-  } finally {
-    globalThis.RegExp = OrigRegExp;
-    globalThis.fetch = origFetch;
   }
 });
 
@@ -20131,7 +19567,7 @@ test("Bundle Isolation: web/app.js excludes lazy secondary tab and optional over
   }
 });
 
-test("Unified 4-Screen Settings API: 11-feed catalog, isolated KV slices, write-only secrets, and dry-run check", async () => {
+test("Unified 4-Screen Settings API: 10-feed catalog, isolated KV slices, write-only secrets, and dry-run check", async () => {
   const storage = new MemoryStorageAdapter();
   const env = {
     ALLOW_TEST_TOKENS: "true",
@@ -20145,7 +19581,7 @@ test("Unified 4-Screen Settings API: 11-feed catalog, isolated KV slices, write-
   const userHeaders = { Authorization: "Bearer test:u_s4:s4@test.com", "Content-Type": "application/json" };
   const adminHeaders = { "X-Admin-Key": "test-admin-key-4screen", "Content-Type": "application/json" };
 
-  // 1. Canonical hazard catalog has strictly 11 alerting feeds (no map-only layers)
+  // 1. Canonical hazard catalog has strictly 10 alerting feeds (no map-only layers)
   const catRes = await worker.fetch(
     new Request("http://localhost/api/catalog/hazards", { headers: userHeaders }),
     env,
@@ -20154,7 +19590,7 @@ test("Unified 4-Screen Settings API: 11-feed catalog, isolated KV slices, write-
   assert.equal(catRes.status, 200);
   const catJson = await catRes.json();
   const feedIds = catJson.feeds.map((f) => f.id);
-  assert.equal(feedIds.length, 11);
+  assert.equal(feedIds.length, 10);
   for (const excluded of ["rivers", "ndbc", "tides", "iem", "flights", "thermalHotspots"]) {
     assert.ok(!feedIds.includes(excluded), `Map-only layer ${excluded} must not appear in alerting catalog`);
   }
@@ -20312,91 +19748,6 @@ test("Security: sanitizeHttpUrl accepts only http/https URLs and rejects javascr
       "https://www.nhc.noaa.gov/gtwo.php?basin=atlc&x=1"
     );
     assert.equal(fn("  HTTP://example.com/news?a=1&b=2  "), "http://example.com/news?a=1&b=2");
-  }
-});
-
-test("Security: fetchGdeltIncidents strips non-http(s) articleUrl from GEO v2 and RSS feeds", async () => {
-  const INERT_URI = "javascript:void(0)";
-  const originalFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async (url) => {
-      const urlStr = String(url);
-      if (urlStr.includes("api.gdeltproject.org")) {
-        return new Response(
-          JSON.stringify({
-            type: "FeatureCollection",
-            features: [
-              {
-                type: "Feature",
-                geometry: { type: "Point", coordinates: [-80.0, 32.8] },
-                properties: {
-                  name: "Chemical spill reported near Charleston facility",
-                  url: INERT_URI,
-                  domain: "evil.example",
-                  urlpubtimedate: new Date().toISOString()
-                }
-              },
-              {
-                type: "Feature",
-                geometry: { type: "Point", coordinates: [-80.01, 32.81] },
-                properties: {
-                  name: "Evacuation order issued near Charleston port",
-                  url: "https://news.example.com/evacuation?id=42&src=gdelt",
-                  domain: "news.example.com",
-                  urlpubtimedate: new Date().toISOString()
-                }
-              }
-            ]
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
-      }
-      if (urlStr.includes("news.google.com/rss")) {
-        const pubDate = new Date().toUTCString();
-        const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
-          <rss version="2.0"><channel>
-            <item>
-              <title>Boil water advisory issued for Charleston SC - Local News</title>
-              <link>data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;</link>
-              <pubDate>${pubDate}</pubDate>
-              <source>Local News</source>
-            </item>
-            <item>
-              <title>Gas leak forces lockdown in Charleston SC - Trusted News</title>
-              <link>vbscript:msgbox(1)</link>
-              <pubDate>${pubDate}</pubDate>
-              <source>Trusted News</source>
-            </item>
-          </channel></rss>`;
-        return new Response(rssXml, { status: 200, headers: { "Content-Type": "application/rss+xml" } });
-      }
-      return new Response("Not Found", { status: 404 });
-    };
-
-    const facilities = [
-      { id: "fac-chs", name: "Charleston HQ", lat: 32.8, lon: -80.0, city: "Charleston", state: "SC" }
-    ];
-    const alerts = await fetchGdeltIncidents(
-      { gdelt: { enabled: true, localNewsRssEnabled: true, maxRadiusMiles: 15 } },
-      facilities
-    );
-    assert.ok(alerts.length >= 3, `Expected at least 3 matched alerts, got ${alerts.length}`);
-
-    const geoEvil = alerts.find((a) => a.event.includes("Chemical spill"));
-    assert.ok(geoEvil, "Expected GEO chemical spill alert");
-    assert.equal(geoEvil.telemetry.articleUrl, "");
-    assert.ok(!geoEvil.telemetry.articleUrl.toLowerCase().startsWith("javascript:"));
-
-    const geoSafe = alerts.find((a) => a.event.includes("Evacuation order"));
-    assert.ok(geoSafe, "Expected GEO evacuation alert");
-    assert.equal(geoSafe.telemetry.articleUrl, "https://news.example.com/evacuation?id=42&src=gdelt");
-
-    for (const rssAlert of alerts.filter((a) => a.telemetry.matchMethod === "local_news_rss")) {
-      assert.equal(rssAlert.telemetry.articleUrl, "");
-      assert.deepEqual(rssAlert.telemetry.relatedArticles, []);
-    }
-  } finally {
-    globalThis.fetch = originalFetch;
   }
 });
 
@@ -20631,19 +19982,19 @@ test("Security: Web SPA renderers reject javascript:/data:/vbscript: links in si
     // 2) showAlertDetailModal
     state.currentAlerts = [
       {
-        id: "gdelt:evil",
-        source: "gdelt",
+        id: "nws:evil",
+        source: "nws",
         event: "Incident Report",
         severity: "Severe",
         affectedFacilityIds: [],
         telemetry: {
-          articleUrl: INERT_URI,
+          reportUrl: INERT_URI,
           backupUrl: "vbscript:msgbox(1)",
           safeUrl: "https://news.example.com/story?a=1&b=2"
         }
       }
     ];
-    showAlertDetailModal("gdelt:evil");
+    showAlertDetailModal("nws:evil");
     const modalHtml = detailContent.innerHTML;
     assert.ok(!modalHtml.includes('href="javascript:void(0)"'), "Modal must not contain javascript: href");
     assert.ok(!modalHtml.includes('href="vbscript:'), "Modal must not contain vbscript: href");
@@ -21771,7 +21122,6 @@ test("Tenant Scoping: worker.scheduled records resolution ownership metadata and
           wpc: { enabled: false },
           tsunami: { enabled: false },
           ndbc: { enabled: false },
-          gdelt: { enabled: false },
           nifc: { enabled: false }
         }
       })
@@ -22100,8 +21450,8 @@ test("Mobile release endpoint: /api/mobile/version defaults to StripedLens/farwa
   }
 });
 
-test("Hazard catalog plain-language guides cover all 11 feeds, 41 sub-events, thresholds, and soundCatalog", async () => {
-  assert.equal(HAZARD_CATALOG.length, 11);
+test("Hazard catalog plain-language guides cover all 10 feeds, 41 sub-events, thresholds, and soundCatalog", async () => {
+  assert.equal(HAZARD_CATALOG.length, 10);
 
   let totalEvents = 0;
   let totalThresholds = 0;
@@ -22183,7 +21533,7 @@ test("Hazard catalog plain-language guides cover all 11 feeds, 41 sub-events, th
   );
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.feedCatalog.length, 11);
+  assert.equal(body.feedCatalog.length, 10);
   assert.ok(body.feedCatalog[0].description.length > 0);
   assert.ok(Array.isArray(body.soundCatalog) && body.soundCatalog.length >= 9);
 });
@@ -22215,8 +21565,7 @@ test("Cloudflare Queues Producer & Consumer: scheduled() enqueues per-user jobs 
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       }
     })
   );
@@ -22403,7 +21752,7 @@ test("Cloudflare Queues Producer & Consumer: scheduled() enqueues per-user jobs 
   }
 });
 
-test("Structured Feed Results: all 12 scheduled feeds report failed status or reject on HTTP 503 (100% fault propagation)", async () => {
+test("Structured Feed Results: all 10 scheduled feeds report failed status or reject on HTTP 503 (100% fault propagation)", async () => {
   const origFetch = globalThis.fetch;
   _resetTidesStationCache();
   globalThis.fetch = async () => new Response("Service Unavailable", { status: 503 });
@@ -22433,8 +21782,7 @@ test("Structured Feed Results: all 12 scheduled feeds report failed status or re
       tides: { enabled: true },
       ipaws: { enabled: true },
       wpc: { enabled: true },
-      tsunami: { enabled: true },
-      gdelt: { enabled: true }
+      tsunami: { enabled: true }
     }
   };
 
@@ -22448,8 +21796,7 @@ test("Structured Feed Results: all 12 scheduled feeds report failed status or re
     ["space", () => fetchSpaceWeather(config)],
     ["ipaws", () => fetchIpawsAlerts(env, config, facilities)],
     ["wpc", () => fetchWpcOutlooks(config, facilities)],
-    ["tsunami", () => fetchTsunamiAlerts(config, facilities)],
-    ["gdelt", () => fetchGdeltIncidents(config, facilities)]
+    ["tsunami", () => fetchTsunamiAlerts(config, facilities)]
   ];
 
   try {
@@ -22468,14 +21815,14 @@ test("Structured Feed Results: all 12 scheduled feeds report failed status or re
       assert.equal(propagated, true, `Scheduled feed "${name}" must report status:"failed" or reject on HTTP 503`);
       propagatedCount++;
     }
-    assert.equal(propagatedCount, 11);
+    assert.equal(propagatedCount, 10);
   } finally {
     globalThis.fetch = origFetch;
     _resetTidesStationCache();
   }
 });
 
-test("Structured Feed Results: full HTTP 503 outage across the 7 previously silent feeds retains unexpired alerts, marks stale, and suppresses false All-Clear", async () => {
+test("Structured Feed Results: full HTTP 503 outage across the previously silent feeds retains unexpired alerts, marks stale, and suppresses false All-Clear", async () => {
   const origFetch = globalThis.fetch;
   globalThis.__feedState = {};
   _resetTidesStationCache();
@@ -22551,15 +21898,6 @@ test("Structured Feed Results: full HTTP 503 outage across the 7 previously sile
       severity: "Extreme",
       expires: futureIso,
       affectedFacilityIds: ["FAC-CHS"]
-    },
-    {
-      id: "gdelt:3278:-7992:Chemical_Spill",
-      source: "gdelt",
-      sourceFeed: "gdelt",
-      event: "Hazmat Incident: Chemical Spill",
-      severity: "Severe",
-      expires: futureIso,
-      affectedFacilityIds: ["FAC-CHS"]
     }
   ];
 
@@ -22582,8 +21920,7 @@ test("Structured Feed Results: full HTTP 503 outage across the 7 previously sile
           airnow: { enabled: true },
           space: { enabled: true },
           ipaws: { enabled: true },
-          tsunami: { enabled: true },
-          gdelt: { enabled: true }
+          tsunami: { enabled: true }
         }
       })
     );
@@ -22603,7 +21940,6 @@ test("Structured Feed Results: full HTTP 503 outage across the 7 previously sile
     assert.deepEqual(activeIds, [
       "airnow:pm2_5:32.782:-79.925",
       "fema:dec:9999",
-      "gdelt:3278:-7992:Chemical_Spill",
       "nifc:fire-active",
       "swpc:G4-001",
       "tsunami:PAAQ-001"
@@ -22612,7 +21948,7 @@ test("Structured Feed Results: full HTTP 503 outage across the 7 previously sile
       assert.equal(alert.feedStale, true, `${alert.id} must be marked feedStale: true`);
     }
 
-    for (const key of ["nifc", "airnow", "space", "ipaws", "tsunami", "gdelt"]) {
+    for (const key of ["nifc", "airnow", "space", "ipaws", "tsunami"]) {
       assert.equal(updated.feedStatus.feeds[key].ok, false, `${key} ok must be false`);
       assert.equal(updated.feedStatus.feeds[key].status, "degraded", `${key} status must be degraded`);
     }
@@ -22647,8 +21983,7 @@ test("Partial Outage (NWS): FL HTTP 503 retains unexpired FL alerts marked stale
     tides: { enabled: false },
     ipaws: { enabled: false },
     wpc: { enabled: false },
-    tsunami: { enabled: false },
-    gdelt: { enabled: false }
+    tsunami: { enabled: false }
   };
 
   let failFlorida = true;
@@ -22821,8 +22156,7 @@ test("Cloudflare Queues Migration & KV Write Budget: lazily migrates HAZARD_DISP
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       }
     })
   );
@@ -23805,8 +23139,7 @@ test("Partial Outage (NHC): CurrentStorms.json HTTP 200 with TWO disturbance HTT
     tides: { enabled: false },
     ipaws: { enabled: false },
     wpc: { enabled: false },
-    tsunami: { enabled: false },
-    gdelt: { enabled: false }
+    tsunami: { enabled: false }
   };
 
   let failTwo = true;
@@ -23990,7 +23323,7 @@ test("Four-Slice Live Delivery (Single-Tenant): scheduled() honors SYSTEM_FEEDS,
     JSON.stringify([{ id: "FAC-1", name: "HQ Site", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 }])
   );
 
-  // 1. Save SYSTEM_FEEDS via PUT /api/admin/feeds (disable usgs/nhc/nifc/spc/space/tides/wpc/tsunami/gdelt, set nws contactEmail + airnow key + ipaws URL)
+  // 1. Save SYSTEM_FEEDS via PUT /api/admin/feeds (disable usgs/nhc/nifc/spc/space/tides/wpc/tsunami, set nws contactEmail + airnow key + ipaws URL)
   const feedsPut = await worker.fetch(
     new Request("https://alerts.example/api/admin/feeds", {
       method: "PUT",
@@ -24007,8 +23340,7 @@ test("Four-Slice Live Delivery (Single-Tenant): scheduled() honors SYSTEM_FEEDS,
           tides: { enabled: false },
           ipaws: { enabled: true },
           wpc: { enabled: false },
-          tsunami: { enabled: false },
-          gdelt: { enabled: false }
+          tsunami: { enabled: false }
         },
         nws: { contactEmail: "four-slice-admin@example.org" },
         airnow: { apiKey: { value: "airnow_live_secret_99" } },
@@ -24187,8 +23519,7 @@ test("Four-Slice Live Delivery (Multi-Tenant): snooze and per-channel gates in s
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       }
     })
   );
@@ -24340,7 +23671,7 @@ test("Four-Slice Live Delivery (Multi-Tenant): snooze and per-channel gates in s
   }
 });
 
-test("Partial Outage (Multi-Request Feeds): nifc, airnow, tsunami, ipaws, and gdelt report status:'partial' with failedPartitions when one sub-request returns HTTP 503", async () => {
+test("Partial Outage (Multi-Request Feeds): nifc, airnow, tsunami, and ipaws report status:'partial' with failedPartitions when one sub-request returns HTTP 503", async () => {
   const origFetch = globalThis.fetch;
 
   try {
@@ -24392,17 +23723,6 @@ test("Partial Outage (Multi-Request Feeds): nifc, airnow, tsunami, ipaws, and gd
     assert.equal(nifcRes.status, "partial");
     assert.equal(nifcRes.failedPartitions.length, 1);
     assert.ok(nifcRes.failedPartitions[0].startsWith("cluster:"));
-
-    // 6. GDELT: GEO returns 503, SC RSS returns 200
-    globalThis.fetch = async (url) => {
-      if (String(url).includes("api.gdeltproject.org")) return new Response("err", { status: 503 });
-      return new Response("<rss><channel></channel></rss>", { status: 200 });
-    };
-    const gdeltRes = await fetchGdeltIncidents({ gdelt: { enabled: true, localNewsRssEnabled: true } }, [
-      { id: "F-CHS", name: "Charleston Hub", city: "Charleston", state: "SC", lat: 32.78, lon: -79.92 }
-    ]);
-    assert.equal(gdeltRes.status, "partial");
-    assert.deepEqual(gdeltRes.failedPartitions, ["geo"]);
   } finally {
     globalThis.fetch = origFetch;
     _resetTidesStationCache();
@@ -27091,7 +26411,6 @@ test("USERS_REGISTRY decoupling: scheduled() hydrates updated USER:<uid> prefs e
   freshPrefs.feeds.ipaws.enabled = false;
   freshPrefs.feeds.wpc.enabled = false;
   freshPrefs.feeds.tsunami.enabled = false;
-  freshPrefs.feeds.gdelt.enabled = false;
   freshPrefs.channels.telegram = { enabled: true, chatId: "chat-fresh" };
   await saveUserRecord(storage, {
     uid: uidFresh,
@@ -27120,7 +26439,6 @@ test("USERS_REGISTRY decoupling: scheduled() hydrates updated USER:<uid> prefs e
   legacyPrefs.feeds.ipaws.enabled = false;
   legacyPrefs.feeds.wpc.enabled = false;
   legacyPrefs.feeds.tsunami.enabled = false;
-  legacyPrefs.feeds.gdelt.enabled = false;
   legacyPrefs.channels.telegram = { enabled: true, chatId: "chat-legacy" };
   const reg = await storage.get("USERS_REGISTRY", "json");
   assert.equal(reg[uidFresh].prefs, undefined, "Fresh user registry entry must remain compact");
@@ -27152,7 +26470,6 @@ test("USERS_REGISTRY decoupling: scheduled() hydrates updated USER:<uid> prefs e
         ipaws: { enabled: false },
         wpc: { enabled: false },
         tsunami: { enabled: false },
-        gdelt: { enabled: false },
         iem: { enabled: false }
       },
       channels: {
@@ -28221,9 +27538,10 @@ function countyWatch(office, ugc) {
 }
 
 const ONLY_NWS_FEEDS = Object.fromEntries(
-  ["usgs", "nhc", "nifc", "spc", "airnow", "rivers", "space", "tides", "ipaws", "wpc", "tsunami", "ndbc", "gdelt"].map(
-    (k) => [k, { enabled: false }]
-  )
+  ["usgs", "nhc", "nifc", "spc", "airnow", "rivers", "space", "tides", "ipaws", "wpc", "tsunami", "ndbc"].map((k) => [
+    k,
+    { enabled: false }
+  ])
 );
 
 test("Zone Codes: a location saved with only coordinates gets its codes and its tornado watch", async () => {
@@ -28462,8 +27780,7 @@ test("worker.scheduled (single-tenant): prunes stale (>24h) dispatchRecords from
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       },
       channels: {
         telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
@@ -28868,7 +28185,6 @@ function createDisabledFeedsConfigForCronKvTest(overrides = {}) {
       ipaws: { enabled: false },
       wpc: { enabled: false },
       tsunami: { enabled: false },
-      gdelt: { enabled: false },
       ...overrides
     }
   };
@@ -30187,8 +29503,7 @@ test("NWS Marine Fallback (Mixed AK + PKZ011): nationwide HTTP 503 queries only 
     tides: { enabled: false },
     ipaws: { enabled: false },
     wpc: { enabled: false },
-    tsunami: { enabled: false },
-    gdelt: { enabled: false }
+    tsunami: { enabled: false }
   };
 
   let nationwideMode = "503";
@@ -30392,8 +29707,7 @@ test("NWS Marine Fallback (Marine-Only PKZ011 + PHZ115): nationwide HTTP 503 or 
     tides: { enabled: false },
     ipaws: { enabled: false },
     wpc: { enabled: false },
-    tsunami: { enabled: false },
-    gdelt: { enabled: false }
+    tsunami: { enabled: false }
   };
 
   let mode = "503";
@@ -30562,7 +29876,6 @@ function outageRoutingFeedsDisabledExcept(enabledFeed, extra = {}) {
     wpc: { enabled: false },
     tsunami: { enabled: false },
     ndbc: { enabled: false },
-    gdelt: { enabled: false },
     [enabledFeed]: { enabled: true, ...extra }
   };
 }

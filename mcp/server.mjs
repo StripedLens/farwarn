@@ -300,7 +300,7 @@ export const TOOLS = [
   {
     name: "get_feed_diagnostics",
     description:
-      "Retrieve cached diagnostic status, last check timestamps, and telemetry data for feed providers, or overall feedStatus health across the 11 scheduled feeds from GET /api/alerts when provider is omitted. Note: 'rivers', 'ndbc', and 'tides' are map-only layers (returning mapOnly: true and data: [] instead of polled alert telemetry), and 'flights' is an on-demand ADS-B proxy. Set live=true (Admin only) to trigger a live upstream fetch for a polled provider.",
+      "Retrieve cached diagnostic status, last check timestamps, and telemetry data for feed providers, or overall feedStatus health across the 10 scheduled feeds from GET /api/alerts when provider is omitted. Note: 'rivers', 'ndbc', and 'tides' are map-only layers (returning mapOnly: true and data: [] instead of polled alert telemetry), and 'flights' is an on-demand ADS-B proxy. Set live=true (Admin only) to trigger a live upstream fetch for a polled provider.",
     inputSchema: {
       type: "object",
       properties: {
@@ -319,7 +319,6 @@ export const TOOLS = [
             "space",
             "tsunami",
             "ndbc",
-            "gdelt",
             "ipaws",
             "flights"
           ],

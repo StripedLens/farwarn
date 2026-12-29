@@ -64,11 +64,6 @@ const FEED_PROBE_DEFS = Object.freeze({
     url: "https://services.swpc.noaa.gov/products/alerts.json",
     method: "HEAD",
     host: "services.swpc.noaa.gov"
-  },
-  gdelt: {
-    url: "https://api.gdeltproject.org/api/v2/doc/doc?query=weather&mode=artlist&maxrecords=1&format=json",
-    method: "GET",
-    host: "api.gdeltproject.org"
   }
 });
 

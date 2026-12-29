@@ -155,7 +155,7 @@ export const STATE_CODE_TO_FIPS = Object.fromEntries(
   Object.entries(STATE_FIPS_TO_CODE).map(([fips, code]) => [code, fips])
 );
 
-export function escapeRegex(str) {
+function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

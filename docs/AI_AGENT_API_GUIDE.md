@@ -32,7 +32,7 @@ X-Admin-Key: <ADMIN_API_KEY>
 2. **Facility Audit**: Call `GET /api/facilities` to check monitored locations, coordinates, county/zone codes, and group assignments.
 3. **Emergency Drill**: Call `POST /api/admin/drill` (Admin) to test dispatching simulated alerts across all configured channels without false alarms.
 4. **Broadcast Notification**: Call `POST /api/email/send` (Admin) to distribute an operational Situational Report (SitRep).
-5. **Feed Inspection**: Call `GET /api/feeds/data/:provider` to diagnose individual ingest feeds (`nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `rivers`, `tides`, `space`, `tsunami`, `ndbc`, `gdelt`, `ipaws`, `flights`).
+5. **Feed Inspection**: Call `GET /api/feeds/data/:provider` to diagnose individual ingest feeds (`nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `rivers`, `tides`, `space`, `tsunami`, `ndbc`, `ipaws`, `flights`).
 
 ---
 
@@ -81,7 +81,7 @@ Add the following to your MCP client configuration (e.g. `claude_desktop_config.
 | `send_alert_email` | `subject` (required), `to`, `text`, `html` | Sends an emergency email notification via SES, SMTP, Resend, SendGrid, or Postmark (Admin). |
 | `get_system_config` | *(none)* | Returns system configuration, feed intervals, and thresholds (secrets stripped, replaced with `has*` booleans). |
 | `update_system_config` | `config` (required object) | Modifies feed thresholds, toggles, or disabled alert lists and returns the redacted config with secrets stripped and replaced with `has*` booleans (Admin). |
-| `get_feed_diagnostics` | `provider` (`nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `rivers`, `tides`, `space`, `tsunami`, `ndbc`, `gdelt`, `ipaws`, `flights`), `live` (boolean, Admin only) | Returns cached diagnostic status and telemetry for a provider, or overall `feedStatus` across the 11 scheduled feeds from `GET /api/alerts` when `provider` is omitted. Note: `rivers`, `ndbc`, and `tides` are map-only layers (`mapOnly: true`, `data: []`), and `flights` is an on-demand ADS-B proxy. Set `live: true` to append `?live=true` for a live upstream fetch on polled providers (Admin). |
+| `get_feed_diagnostics` | `provider` (`nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `rivers`, `tides`, `space`, `tsunami`, `ndbc`, `ipaws`, `flights`), `live` (boolean, Admin only) | Returns cached diagnostic status and telemetry for a provider, or overall `feedStatus` across the 10 scheduled feeds from `GET /api/alerts` when `provider` is omitted. Note: `rivers`, `ndbc`, and `tides` are map-only layers (`mapOnly: true`, `data: []`), and `flights` is an on-demand ADS-B proxy. Set `live: true` to append `?live=true` for a live upstream fetch on polled providers (Admin). |
 
 ---
 
@@ -351,8 +351,8 @@ Retrieves active unexpired hazard alerts (scoped to the caller's visible facilit
   "feedStatus": {
     "lastRun": "2026-10-10T19:00:00.000Z",
     "summary": "Healthy",
-    "activeFeeds": 12,
-    "totalFeeds": 12,
+    "activeFeeds": 10,
+    "totalFeeds": 10,
     "feeds": {
       "nws": {
         "ok": true,
@@ -375,7 +375,7 @@ Retrieves active unexpired hazard alerts (scoped to the caller's visible facilit
   "lastLoopTotalMs": 420
 }
 ```
-- **Scheduled `feedStatus` Coverage**: Tracks the **11 scheduled feeds** polled on cron (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `ipaws`, `wpc`, `tsunami`, `gdelt`). `summary` is `"Healthy"` when no scheduled feed has failed, `"Degraded"` when any feed has `ok: false` (or `status: "degraded"` / `"stale"`), and `"Unknown"` when no feed telemetry is recorded. Map-only layers (`rivers`, `ndbc`, `tides`) and on-demand `flights` are excluded from `feedStatus.feeds`.
+- **Scheduled `feedStatus` Coverage**: Tracks the **10 scheduled feeds** polled on cron (`nws`, `usgs`, `nhc`, `nifc`, `spc`, `airnow`, `space`, `ipaws`, `wpc`, `tsunami`). `summary` is `"Healthy"` when no scheduled feed has failed, `"Degraded"` when any feed has `ok: false` (or `status: "degraded"` / `"stale"`), and `"Unknown"` when no feed telemetry is recorded. Map-only layers (`rivers`, `ndbc`, `tides`) and on-demand `flights` are excluded from `feedStatus.feeds`.
 
 #### `GET /api/notifications/history`
 Retrieves the bounded 7-day notification delivery and alert resolution history (newest-first, up to 500 entries per scope). Non-admin users are scoped to their assigned visible facilities using `filterAlertsForUser`. Error messages are scrubbed of secrets, tokens, and recipient credentials.
@@ -645,7 +645,7 @@ Inspects cached (or live, Admin-only) telemetry and ingestion status for a feed 
 - **Auth**: `Authenticated` (`?live=true` or `?live=1` requires `Admin`, returning `403` for non-admins; cached responses for non-admins are scoped to their visible facilities)
 - **Query Parameters**:
   - `provider`: Provider key (default: `nws`).
-    - **11 scheduled alert feeds**: `nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `space`, `tsunami`, `gdelt`, `ipaws`.
+    - **10 scheduled alert feeds**: `nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `space`, `tsunami`, `ipaws`.
     - **Map-only layers (not polled on cron)**: `rivers`, `ndbc`, and `tides` always short-circuit (with or without `?live=true`) with `{"success": true, "provider": "...", "mapOnly": true, "status": "map-only", "ok": true, "recordCount": 0, "message": "...", "data": []}`. Use `GET /api/map/rivers`, `GET /api/map/buoys`, and `GET /api/map/tides` for live viewport features.
     - **On-demand airspace proxy**: `flights` is not polled on cron (cached calls return `data: []`; pass `?live=true` as Admin or call `GET /api/flights`).
   - `live`: Set to `true` or `1` (Admin only) to trigger a live upstream fetch instead of reading cached telemetry.
@@ -654,7 +654,7 @@ Inspects cached (or live, Admin-only) telemetry and ingestion status for a feed 
   - Live fetch error (`200`): `{"success": false, "provider": "nws", "lastCheck": 1791676800000, "lastCheckIso": "...", "status": "error", "ok": false, "recordCount": 0, "error": "...", "data": []}`
 
 #### `GET /api/feeds/data/:provider`
-Path-parameter form of `GET /api/feeds/data` targeting a specific provider (11 scheduled feeds: `nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `space`, `tsunami`, `gdelt`, `ipaws`; map-only layers: `rivers`, `ndbc`, `tides`; on-demand airspace: `flights`).
+Path-parameter form of `GET /api/feeds/data` targeting a specific provider (10 scheduled feeds: `nws`, `nhc`, `spc`, `wpc`, `usgs`, `nifc`, `airnow`, `space`, `tsunami`, `ipaws`; map-only layers: `rivers`, `ndbc`, `tides`; on-demand airspace: `flights`).
 - **Auth**: `Authenticated` (`?live=true` or `?live=1` requires `Admin`)
 - **Query Parameters**:
   - `live`: Set to `true` or `1` (Admin only) to execute a live upstream diagnostic fetch (ignored for map-only `rivers` and `ndbc`).
@@ -807,13 +807,13 @@ Revokes a pre-approved email invitation.
 ### 9. Unified 4-Screen Settings & Catalog Endpoints
 
 #### `GET /api/catalog/hazards`
-Returns the canonical 11-feed alerting hazard catalog (excludes the 5 hardcoded map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`, plus on-demand `flights`).
+Returns the canonical 10-feed alerting hazard catalog (excludes the 5 hardcoded map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`, plus on-demand `flights`).
 - **Auth**: `Authenticated`
 - **Response** (`200`):
 ```json
 {
   "feeds": [ ... ],
-  "alertingFeedIds": ["nws", "usgs", "nhc", "nifc", "spc", "airnow", "space", "ipaws", "wpc", "tsunami", "gdelt"],
+  "alertingFeedIds": ["nws", "usgs", "nhc", "nifc", "spc", "airnow", "space", "ipaws", "wpc", "tsunami"],
   "levels": ["critical", "urgent", "standard", "subtle", "off"]
 }
 ```
@@ -943,7 +943,7 @@ Sends a live end-to-end test notification to the caller's saved destination for 
   - `502`: `{"method": "<method>", "success": false, "status": "error", "latencyMs": 310, "checkedAt": "...", "message": "...", "error": "<sanitized error>"}` when live delivery fails upstream.
 
 #### `GET /api/admin/feeds`
-Returns the 11 cron-ingested alerting feed settings (`SYSTEM_FEEDS`) with write-only secret redaction (`{ configured, source: "env" | "saved" | null }`) alongside the hazard `catalog`.
+Returns the 10 cron-ingested alerting feed settings (`SYSTEM_FEEDS`) with write-only secret redaction (`{ configured, source: "env" | "saved" | null }`) alongside the hazard `catalog`.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Response** (`200`):
 ```json
@@ -969,7 +969,7 @@ Updates `SYSTEM_FEEDS` enabled flags, non-secret config, outage threshold, auth 
 - **Errors**: `403` (`{"error": "forbidden", "message": "Admin role required"}`).
 
 #### `POST /api/admin/feeds/:id/test`
-Runs a live upstream HTTP probe against one of the 11 alerting feeds (`ALERTING_FEED_IDS`) via `probeFeedEndpoint`. Verifies `ALERTING_FEED_IDS` membership, requires an AirNow API key (`SYSTEM_FEEDS` or `AIRNOW_API_KEY`) for `airnow`, enforces outbound URL pinning for custom `ipaws` endpoints, and returns measured upstream `latencyMs` and `checkedAt`.
+Runs a live upstream HTTP probe against one of the 10 alerting feeds (`ALERTING_FEED_IDS`) via `probeFeedEndpoint`. Verifies `ALERTING_FEED_IDS` membership, requires an AirNow API key (`SYSTEM_FEEDS` or `AIRNOW_API_KEY`) for `airnow`, enforces outbound URL pinning for custom `ipaws` endpoints, and returns measured upstream `latencyMs` and `checkedAt`.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Rate Limit**: 20 requests per 15 minutes per user (tracked under `FEED_TEST_RL:<userKey>`, returning `429` with `Retry-After` header and `retryAfter` seconds when exceeded).
 - **Request Body**: *(none required)*
@@ -1005,9 +1005,9 @@ Triggers an immediate on-demand sweep across all enabled alerting feeds (`schedu
   "success": true,
   "feedStatus": {
     "lastRun": "2026-10-10T19:06:00.000Z",
-    "summary": "11/11 operational",
-    "activeFeeds": 11,
-    "totalFeeds": 11,
+    "summary": "10/10 operational",
+    "activeFeeds": 10,
+    "totalFeeds": 10,
     "feeds": { ... }
   },
   "polledAt": "2026-10-10T19:06:00.000Z"

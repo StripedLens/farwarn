@@ -277,9 +277,9 @@ void main() {
         pointHazardIcon(_alertWithGeometry(
             id: '4',
             severity: 'Minor',
-            sourceFeed: 'gdelt',
-            event: 'Local Utility Outage')),
-        Icons.newspaper,
+            sourceFeed: 'space',
+            event: 'Geomagnetic Storm')),
+        Icons.crisis_alert,
       );
       expect(
         pointHazardIcon(_alertWithGeometry(
@@ -323,8 +323,8 @@ void main() {
       final pointMinorFar = _alertWithGeometry(
         id: 'pt-far',
         severity: 'Minor',
-        sourceFeed: 'gdelt',
-        event: 'Distant Outage',
+        sourceFeed: 'usgs',
+        event: 'Distant Quake',
         geometry: {
           'type': 'Point',
           'coordinates': [-85.0, 36.0],
@@ -680,10 +680,10 @@ void main() {
           },
         ),
         _alertWithGeometry(
-          id: 'gdelt-minor',
+          id: 'wildfire-minor',
           severity: 'Minor',
-          sourceFeed: 'gdelt',
-          event: 'Local Utility Outage',
+          sourceFeed: 'nifc',
+          event: 'Wildfire Incident',
           geometry: {
             'type': 'Point',
             'coordinates': [-81.4, 33.6]
@@ -733,7 +733,7 @@ void main() {
       // Verify category icons and severityColor() backgrounds render
       expect(find.byIcon(Icons.monitor_heart), findsOneWidget);
       expect(find.byIcon(Icons.tsunami), findsOneWidget);
-      expect(find.byIcon(Icons.newspaper), findsOneWidget);
+      expect(find.byIcon(Icons.local_fire_department), findsOneWidget);
 
       final extremeMarkerContainer = tester.widget<Container>(
         find.descendant(

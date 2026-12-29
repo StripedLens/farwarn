@@ -9,6 +9,7 @@ import {
   SUBSTANTIAL_EXTENSION_MS
 } from "../src/engine/lifecycle.js";
 import worker from "../src/index.js";
+import { FEED_ENDPOINTS } from "../src/pipeline-metadata.js";
 import { MemoryStorageAdapter } from "../src/storage/memory.js";
 
 const BASE_NOW = Date.parse("2026-10-09T14:00:00.000Z"); // 10:00 AM EDT (outside quiet hours)
@@ -431,8 +432,7 @@ test("worker.scheduled: merges ALERT_RECORD once per recordKey on simultaneous e
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       },
       notificationRules: {
         "nws:Tornado Warning": { extended: true },
@@ -1164,8 +1164,7 @@ test("worker.scheduled (single-tenant): total channel failure skips ALERT_RECORD
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       },
       channels: {
         telegram: { enabled: true, botToken: "tg_fail_token", chatId: "tg_fail_chat" }
@@ -1247,8 +1246,7 @@ test("worker.scheduled: simultaneous extension and expansion dispatches disjoint
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       },
       notificationRules: {
         "nws:Tornado Warning": { extended: true }
@@ -1365,8 +1363,7 @@ test("worker.scheduled: tsunami_gov official bulletin extension triggers EXTENDE
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: true },
-        gdelt: { enabled: false }
+        tsunami: { enabled: true }
       },
       notificationRules: {
         "tsunami:Tsunami Warning": { extended: true },
@@ -1504,8 +1501,7 @@ test("worker.scheduled: partial cancellation dispatches CANCELLED EARLY for cont
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       },
       quietHours: { enabled: false },
       channels: {
@@ -1711,8 +1707,7 @@ test("worker.scheduled: recurring SWPC WARK07 after All-Clear dispatches fresh a
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       },
       quietHours: { enabled: false },
       channels: {
@@ -1788,7 +1783,7 @@ test("worker.scheduled: recurring SWPC WARK07 after All-Clear dispatches fresh a
   }
 });
 
-test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All-Clear dispatch fresh notifications", async () => {
+test("worker.scheduled: recurring AirNow AQI and WPC same-day alerts after All-Clear dispatch fresh notifications", async () => {
   const storage = new MemoryStorageAdapter();
   const origFetch = globalThis.fetch;
 
@@ -1805,16 +1800,12 @@ test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All
         space: { enabled: false },
         tides: { enabled: false },
         ipaws: { enabled: false },
-        wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: true, intervalMinutes: 1, localNewsRssEnabled: true }
-      },
-      gdelt: {
-        localNewsRssEnabled: true,
-        rssMaxAgeMinutes: 180
+        wpc: { enabled: true, intervalMinutes: 1 },
+        tsunami: { enabled: false }
       },
       notificationRules: {
-        "airnow:High AQI: PM2.5 (185 - Unhealthy)": { ended: true }
+        "airnow:High AQI: PM2.5 (185 - Unhealthy)": { ended: true },
+        "wpc:WPC Excessive Rainfall: Moderate Risk (Level 3)": { ended: true }
       },
       quietHours: { enabled: false },
       channels: {
@@ -1838,18 +1829,24 @@ test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All
   );
 
   let airnowActive = true;
-  let gdeltActive = true;
+  let wpcActive = true;
   const sentTelegramMessages = [];
-  const pubDateRfc = new Date(Date.now() - 10 * 60 * 1000).toUTCString();
-  const gdeltRssXml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0"><channel>
-  <item>
-    <title>Mandatory evacuation ordered in Spartanburg after chemical plant fire - Local News</title>
-    <link>https://example.com/spartanburg-evac</link>
-    <pubDate>${pubDateRfc}</pubDate>
-    <source>Local News</source>
-  </item>
-</channel></rss>`;
+  const wpcOutlook = {
+    type: "Feature",
+    properties: { outlook: "Moderate", end_time: new Date(Date.now() + 12 * 3600 * 1000).toISOString() },
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [-83, 34],
+          [-81, 34],
+          [-81, 36],
+          [-83, 36],
+          [-83, 34]
+        ]
+      ]
+    }
+  };
 
   globalThis.fetch = async (url, opts) => {
     const u = String(url);
@@ -1867,17 +1864,8 @@ test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All
         : [];
       return new Response(JSON.stringify(payload), { status: 200 });
     }
-    if (u.includes("news.google.com/rss")) {
-      return new Response(
-        gdeltActive ? gdeltRssXml : '<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>',
-        {
-          status: 200,
-          headers: { "Content-Type": "application/xml" }
-        }
-      );
-    }
-    if (u.includes("api.gdeltproject.org")) {
-      return new Response(JSON.stringify({ articles: [] }), { status: 200 });
+    if (u === FEED_ENDPOINTS.wpc) {
+      return new Response(JSON.stringify({ features: wpcActive ? [wpcOutlook] : [] }), { status: 200 });
     }
     if (u.includes("api.telegram.org")) {
       sentTelegramMessages.push(JSON.parse(opts.body));
@@ -1896,16 +1884,16 @@ test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All
   };
 
   try {
-    // Poll 1: Initial AirNow + GDELT alerts
+    // Poll 1: Initial AirNow + WPC alerts
     await worker.scheduled({}, env, {});
     const poll1Text = sentTelegramMessages.map((m) => m.text).join("\n");
     assert.match(poll1Text, /High AQI: PM2\.5/);
-    assert.match(poll1Text, /Spartanburg/);
+    assert.match(poll1Text, /WPC Excessive Rainfall/);
 
     // Poll 2: Both alerts clear -> All-Clear dispatched and records marked resolved
     sentTelegramMessages.length = 0;
     airnowActive = false;
-    gdeltActive = false;
+    wpcActive = false;
     await worker.scheduled({}, env, {});
     const poll2Text = sentTelegramMessages.map((m) => m.text).join("\n");
     assert.match(poll2Text, /\[CANCELLED EARLY\]|\[ALL-CLEAR\]/);
@@ -1913,12 +1901,12 @@ test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All
     const resolvedEntries = Object.values(stateAfterClear?.dispatchRecords || {}).filter(
       (r) => r.status === "resolved"
     );
-    assert.ok(resolvedEntries.length >= 2, "Both AirNow and GDELT records must be marked resolved after All-Clear");
+    assert.ok(resolvedEntries.length >= 2, "Both AirNow and WPC records must be marked resolved after All-Clear");
 
-    // Poll 3: Same-day AirNow and GDELT alerts recur -> both must dispatch fresh alerts
+    // Poll 3: Same-day AirNow and WPC alerts recur -> both must dispatch fresh alerts
     sentTelegramMessages.length = 0;
     airnowActive = true;
-    gdeltActive = true;
+    wpcActive = true;
     await worker.scheduled({}, env, {});
     const poll3Text = sentTelegramMessages.map((m) => m.text).join("\n");
     assert.match(
@@ -1928,8 +1916,8 @@ test("worker.scheduled: recurring AirNow AQI and GDELT same-day alerts after All
     );
     assert.match(
       poll3Text,
-      /HAZARD ALERT.*Spartanburg/,
-      "Recurring same-day GDELT alert must dispatch after All-Clear"
+      /HAZARD ALERT.*WPC Excessive Rainfall/,
+      "Recurring same-day WPC alert must dispatch after All-Clear"
     );
   } finally {
     globalThis.fetch = origFetch;
@@ -1954,8 +1942,7 @@ test("worker.scheduled: partial polygon re-entry after All-Clear dispatches new 
         tides: { enabled: false },
         ipaws: { enabled: false },
         wpc: { enabled: false },
-        tsunami: { enabled: false },
-        gdelt: { enabled: false }
+        tsunami: { enabled: false }
       },
       channels: {
         telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" }
@@ -2204,6 +2191,90 @@ test("worker.queue: scopeFilterAlerts excludes resolved basin-wide records from 
       0,
       "Already-resolved basin-wide record must not trigger duplicate All-Clear in multi-tenant scopeFilterAlerts"
     );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.scheduled: saved alerts and outage state from a removed source disappear without any notice", async () => {
+  const origFetch = globalThis.fetch;
+
+  const runCheckWithSavedSource = async (sourceFeed) => {
+    const storage = new MemoryStorageAdapter();
+    const alertId = `${sourceFeed}:saved-1`;
+    const feeds = Object.fromEntries(Object.keys(FEED_ENDPOINTS).map((key) => [key, { enabled: false }]));
+    feeds.nws = { enabled: true, intervalMinutes: 1 };
+    feeds.usgs = { enabled: true, intervalMinutes: 1 };
+    await storage.put(
+      "SYSTEM_CONFIG",
+      JSON.stringify({
+        feeds,
+        quietHours: { enabled: false },
+        channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+      })
+    );
+    await storage.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+    );
+    await storage.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: Date.now() - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: alertId,
+            source: sourceFeed,
+            sourceFeed,
+            event: "Evacuation Warning",
+            severity: "Extreme",
+            expires: new Date(Date.now() + 3600 * 1000).toISOString(),
+            affectedFacilityIds: ["FAC-1"]
+          }
+        ]
+      })
+    );
+    await storage.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        dispatchRecords: {
+          [alertId]: { firstSentAt: Date.now() - 600000, status: "active", notifiedFacilityIds: ["FAC-1"] }
+        },
+        feedState:
+          sourceFeed === "usgs"
+            ? {}
+            : { [sourceFeed]: { consecutiveFailures: 9, firstFailureAt: Date.now() - 86400000, isStale: true } }
+      })
+    );
+
+    const messages = [];
+    globalThis.fetch = async (url, opts) => {
+      const u = String(url);
+      if (u.includes("api.telegram.org")) {
+        messages.push(JSON.parse(opts.body).text);
+        return new Response(JSON.stringify({ ok: true, result: { message_id: messages.length } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
+    };
+    await worker.scheduled({}, { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token" }, {});
+    return {
+      messages,
+      telemetry: await storage.get("HAZARD_TELEMETRY", "json"),
+      dispatchState: await storage.get("HAZARD_DISPATCH_STATE", "json")
+    };
+  };
+
+  try {
+    // Control: the same saved alert from a source that still exists does send an all-clear
+    const current = await runCheckWithSavedSource("usgs");
+    assert.equal(current.messages.length, 1);
+    assert.match(current.messages[0], /\[CANCELLED EARLY\]|\[ALL-CLEAR\]/);
+
+    const removed = await runCheckWithSavedSource("retiredsource");
+    assert.deepEqual(removed.messages, []);
+    assert.deepEqual(removed.telemetry.alerts, []);
+    assert.deepEqual(removed.telemetry.recentResolutions || [], []);
+    assert.equal(removed.dispatchState?.feedState?.retiredsource, undefined);
   } finally {
     globalThis.fetch = origFetch;
   }

@@ -227,7 +227,6 @@ export function isAlertDisabledOnMap(alert) {
   else if (src === "nhc") provider = "nhc";
   else if (src === "airnow") provider = "airnow";
   else if (src === "ipaws") provider = "ipaws";
-  else if (src === "gdelt") provider = "gdelt";
   else if (src === "tsunami") provider = "tsunami";
   else if (src === "space") provider = "space";
   else if (src === "nws" || !provider) provider = "nws";

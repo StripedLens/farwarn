@@ -1,5 +1,5 @@
 // client/lib/screens/admin_feeds_screen.dart
-// Screen 3: Feed Endpoints (Admin-only) — Strictly the 12 cron-ingested alerting feeds.
+// Screen 3: Feed Endpoints (Admin-only) — Strictly the 11 cron-ingested alerting feeds.
 // Map-only layers (rivers, ndbc, iem, flights, thermalHotspots) are excluded by design.
 
 // ignore: deprecated_member_use

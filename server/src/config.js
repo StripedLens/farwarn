@@ -75,8 +75,7 @@ export const DEFAULT_MOBILE_ALERT_PROFILE = {
     tsunami: "critical",
     airnow: "subtle",
     space: "subtle",
-    ipaws: "critical",
-    gdelt: "subtle"
+    ipaws: "critical"
   },
   eventOverrides: {
     "nws:Tornado Warning": "critical",
@@ -547,7 +546,6 @@ export const DEFAULT_CONFIG = {
     ipaws: { enabled: true, intervalMinutes: 5 },
     wpc: { enabled: true, intervalMinutes: 180, minRiskLevel: 2 },
     tsunami: { enabled: true, intervalMinutes: 15 },
-    gdelt: { enabled: true, intervalMinutes: 30, maxRadiusMiles: 10 },
     iem: { enabled: false, intervalMinutes: 360 }
   },
   nws: {
@@ -615,18 +613,6 @@ export const DEFAULT_CONFIG = {
     enabled: true,
     bufferMiles: 50.0
   },
-  gdelt: {
-    enabled: true,
-    intervalMinutes: 30,
-    maxRadiusMiles: 10,
-    timespanMinutes: 180,
-    rssMaxAgeMinutes: 180,
-    utilityKeywordsEnabled: true,
-    localNewsRssEnabled: true,
-    cityCountyMatchEnabled: true,
-    keywords:
-      "active shooter, lockdown, explosion, hazmat, chemical spill, evacuation order, bomb threat, train derailment"
-  },
   airnow: {
     enabled: true,
     maxRadiusMiles: FEED_DEFAULTS.airnow.configMaxRadiusMiles
@@ -669,16 +655,14 @@ export const DEFAULT_CONFIG = {
   timeZone: "America/New_York"
 };
 
-export const DUAL_PATH_FEED_KEYS = Object.freeze(["ipaws", "wpc", "tsunami", "gdelt", "airnow"]);
+export const DUAL_PATH_FEED_KEYS = Object.freeze(["ipaws", "wpc", "tsunami", "airnow"]);
 
 /**
  * Pure helper that bi-directionally synchronizes dual-path feed toggles
- * (`feeds.<key>.enabled` <-> `<key>.enabled`) and `gdelt.intervalMinutes`
- * using `source` to determine precedence without mutating inputs.
+ * (`feeds.<key>.enabled` <-> `<key>.enabled`) using `source` to determine precedence without mutating inputs.
  *
  * Precedence:
  * - Toggles: `source.feeds.<key>.enabled` wins over `source.<key>.enabled`.
- * - GDELT interval: `source.gdelt.intervalMinutes` wins over `source.feeds.gdelt.intervalMinutes`.
  */
 export function syncFeedToggles(config, source = config) {
   if (!config || typeof config !== "object") return config;
@@ -696,18 +680,6 @@ export function syncFeedToggles(config, source = config) {
       nextFeeds[key] = { ...(nextFeeds[key] || {}), enabled: topEnabled };
       nextConfig[key] = { ...(nextConfig[key] || {}), enabled: topEnabled };
     }
-  }
-
-  const topGdeltInterval = src.gdelt?.intervalMinutes;
-  const feedGdeltInterval = src.feeds?.gdelt?.intervalMinutes;
-  if (topGdeltInterval !== undefined) {
-    const interval = Number(topGdeltInterval);
-    nextFeeds.gdelt = { ...(nextFeeds.gdelt || {}), intervalMinutes: interval };
-    nextConfig.gdelt = { ...(nextConfig.gdelt || {}), intervalMinutes: interval };
-  } else if (feedGdeltInterval !== undefined) {
-    const interval = Number(feedGdeltInterval);
-    nextConfig.gdelt = { ...(nextConfig.gdelt || {}), intervalMinutes: interval };
-    nextFeeds.gdelt = { ...(nextFeeds.gdelt || {}), intervalMinutes: interval };
   }
 
   return nextConfig;
@@ -762,7 +734,6 @@ export async function getConfig(storage) {
     spc: { ...DEFAULT_CONFIG.spc, ...(custom.spc || {}) },
     wpc: { ...DEFAULT_CONFIG.wpc, ...(custom.wpc || {}) },
     tsunami: { ...DEFAULT_CONFIG.tsunami, ...(custom.tsunami || {}) },
-    gdelt: { ...DEFAULT_CONFIG.gdelt, ...(custom.gdelt || {}) },
     ipaws: { ...DEFAULT_CONFIG.ipaws, ...(custom.ipaws || {}) },
     airnow: { ...DEFAULT_CONFIG.airnow, ...(custom.airnow || {}) },
     iem: { ...DEFAULT_CONFIG.iem, ...(custom.iem || {}) },
@@ -821,7 +792,6 @@ export function getAlertProvider(alert) {
     (alert.id && (String(alert.id).startsWith("ipaws:") || String(alert.id).startsWith("fema:")))
   )
     return "ipaws";
-  if (src === "gdelt" || (alert.id && String(alert.id).startsWith("gdelt:"))) return "gdelt";
   if (src === "tsunami" || src === "tsunami_gov" || (alert.id && String(alert.id).startsWith("tsunami:")))
     return "tsunami";
   if (src === "space" || src === "swpc" || (alert.id && String(alert.id).startsWith("swpc:"))) return "space";
@@ -1002,31 +972,6 @@ export function isAlertDisabledByConfig(alert, config = {}, explicitProvider = n
         if (dt === "pm10") return fullText.includes("pm10") || fullText.includes("coarse particulate");
       }
 
-      if (provider === "gdelt") {
-        if (dt === "infrastructure hazard") {
-          return (
-            fullText.includes("infrastructure") ||
-            fullText.includes("water") ||
-            fullText.includes("power outage") ||
-            fullText.includes("blackout") ||
-            fullText.includes("gas leak") ||
-            fullText.includes("hazmat") ||
-            fullText.includes("chemical") ||
-            fullText.includes("derailment")
-          );
-        }
-        if (dt === "security incident") {
-          return (
-            fullText.includes("shooter") ||
-            fullText.includes("lockdown") ||
-            fullText.includes("bomb") ||
-            fullText.includes("explosion") ||
-            fullText.includes("evacuation") ||
-            fullText.includes("security")
-          );
-        }
-      }
-
       if (provider === "ipaws") {
         const eventUpper = String(alert.event || alert.name || "").toUpperCase();
         if (dt === "cem" && (eventUpper.includes("CIVIL EMERGENCY") || eventUpper.includes("CEM"))) return true;
@@ -1121,7 +1066,7 @@ export function isNotificationTriggerAllowed(alert, trigger, config = {}) {
   return true;
 }
 
-const FEED_KEYS = ["nws", "usgs", "nhc", "nifc", "spc", "airnow", "space", "ipaws", "wpc", "tsunami", "gdelt", "iem"];
+const FEED_KEYS = ["nws", "usgs", "nhc", "nifc", "spc", "airnow", "space", "ipaws", "wpc", "tsunami", "iem"];
 
 /**
  * Applies admin-managed SYSTEM_FEEDS master toggles and upstream endpoint settings
@@ -1329,32 +1274,6 @@ export function computeUnionIngestionConfig(systemConfig = DEFAULT_CONFIG, appro
     }
   };
 
-  // Merge GDELT keywords across users
-  const gdeltKeywordsSet = new Set();
-  for (const p of userSlices) {
-    const kw = p.gdelt?.keywords;
-    if (Array.isArray(kw)) {
-      for (const item of kw) {
-        if (typeof item === "string" && item.trim()) gdeltKeywordsSet.add(item.trim());
-        else if (item && typeof item === "object" && item.enabled !== false && item.keyword)
-          gdeltKeywordsSet.add(item.keyword.trim());
-      }
-    } else if (typeof kw === "string") {
-      for (const s of kw.split(",")) if (s.trim()) gdeltKeywordsSet.add(s.trim());
-    }
-  }
-  union.gdelt = {
-    ...(union.gdelt || {}),
-    maxRadiusMiles: numMax(
-      userSlices.map((p) => Number(p.gdelt?.maxRadiusMiles ?? 10)).filter((n) => !Number.isNaN(n)),
-      10
-    ),
-    utilityKeywordsEnabled: userSlices.some((p) => p.gdelt?.utilityKeywordsEnabled !== false),
-    localNewsRssEnabled: userSlices.some((p) => p.gdelt?.localNewsRssEnabled !== false),
-    cityCountyMatchEnabled: userSlices.some((p) => p.gdelt?.cityCountyMatchEnabled !== false),
-    ...(gdeltKeywordsSet.size > 0 ? { keywords: Array.from(gdeltKeywordsSet) } : {})
-  };
-
   union.ipaws = {
     ...(union.ipaws || {}),
     includeOpenFema:
@@ -1465,7 +1384,6 @@ export function buildUserEffectiveConfig(systemConfig = DEFAULT_CONFIG, user = n
     spc: { ...DEFAULT_CONFIG.spc, ...(p.spc || {}) },
     wpc: { ...DEFAULT_CONFIG.wpc, ...(p.wpc || {}) },
     tsunami: { ...DEFAULT_CONFIG.tsunami, ...(p.tsunami || {}) },
-    gdelt: { ...DEFAULT_CONFIG.gdelt, ...(p.gdelt || {}), enabled: mergedFeeds.gdelt.enabled },
     airnow: { ...DEFAULT_CONFIG.airnow, ...(p.airnow || {}), enabled: mergedFeeds.airnow.enabled },
     ipaws: {
       ...DEFAULT_CONFIG.ipaws,
@@ -1666,7 +1584,6 @@ export function buildFourSliceScopeConfig({
     spc: { ...DEFAULT_CONFIG.spc, ...(alerts.spc || {}) },
     wpc: { ...DEFAULT_CONFIG.wpc, ...(alerts.wpc || {}) },
     tsunami: { ...DEFAULT_CONFIG.tsunami, ...(alerts.tsunami || {}) },
-    gdelt: { ...DEFAULT_CONFIG.gdelt, ...(alerts.gdelt || {}), enabled: mergedFeeds.gdelt.enabled },
     airnow: { ...DEFAULT_CONFIG.airnow, ...(alerts.airnow || {}), enabled: mergedFeeds.airnow.enabled },
     ipaws: {
       ...DEFAULT_CONFIG.ipaws,

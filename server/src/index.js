@@ -59,7 +59,6 @@ import { getFacilityCoords } from "./engine/spatial.js";
 import { formatAbbreviatedTimeWindow, resolveSimulatedPeriodTimestamp } from "./engine/time.js";
 import { fetchAirNowAqi } from "./feeds/airnow.js";
 import { fetchAircraft, parseLookups } from "./feeds/flights.js";
-import { fetchGdeltIncidents, fetchRawGdeltArticles, resolveEffectiveGdeltKeywords } from "./feeds/gdelt.js";
 import { fetchIpawsAlerts } from "./feeds/ipaws.js";
 import { fetchNdbcMapBuoys } from "./feeds/ndbc.js";
 import { fetchNhcTropical } from "./feeds/nhc.js";
@@ -2653,7 +2652,6 @@ const worker = {
                 spc: { ...(currentConfig.spc || {}), ...(updates.spc || {}) },
                 wpc: { ...(currentConfig.wpc || {}), ...(updates.wpc || {}) },
                 tsunami: { ...(currentConfig.tsunami || {}), ...(updates.tsunami || {}) },
-                gdelt: { ...(currentConfig.gdelt || {}), ...(updates.gdelt || {}) },
                 ipaws: { ...(currentConfig.ipaws || {}), ...(updates.ipaws || {}) },
                 airnow: mergedTopAirnow,
                 channels: {
@@ -2746,7 +2744,7 @@ const worker = {
           }
         }
 
-        // --- CANONICAL 12-FEED HAZARD CATALOG (/api/catalog/hazards) ---
+        // --- CANONICAL 10-FEED HAZARD CATALOG (/api/catalog/hazards) ---
         if (path === "/api/catalog/hazards" && req.method === "GET") {
           return jsonResponse(
             {
@@ -2797,7 +2795,6 @@ const worker = {
                 tsunami: saved.tsunami,
                 airnow: saved.airnow,
                 ipaws: saved.ipaws,
-                gdelt: saved.gdelt,
                 timeZone: saved.timeZone,
                 quietHours: saved.quietHours,
                 snooze: saved.snooze,
@@ -3633,33 +3630,6 @@ const worker = {
               } else if (provider === "ipaws") {
                 const res = await fetchIpawsAlerts(env, config, facilities);
                 records = Array.isArray(res) ? res : res.items || [];
-              } else if (provider === "gdelt") {
-                const res = await fetchGdeltIncidents(config, facilities);
-                records = Array.isArray(res) ? res : res.items || [];
-                if (records.length === 0) {
-                  const kw = resolveEffectiveGdeltKeywords(config);
-                  const rawGdelt = await fetchRawGdeltArticles(kw, config?.gdelt?.timespanMinutes || 180);
-                  if (rawGdelt.articles && rawGdelt.articles.length > 0) {
-                    return jsonResponse(
-                      {
-                        success: true,
-                        provider: "gdelt",
-                        lastCheck: Date.now(),
-                        lastCheckIso: new Date().toISOString(),
-                        status: "active (0 facility threats; live articles matched)",
-                        ok: true,
-                        facilityThreats: 0,
-                        recordCount: rawGdelt.articles.length,
-                        notice:
-                          "0 facilities within 10-mile threat radius of active GDELT incidents. Showing live keyword match articles below to verify feed connectivity.",
-                        query: rawGdelt.query,
-                        data: rawGdelt.articles
-                      },
-                      200,
-                      env
-                    );
-                  }
-                }
               } else if (provider === "flights") {
                 let centerLat = 33.8,
                   centerLon = -81.0;
@@ -5392,6 +5362,10 @@ const worker = {
         globalThis.__feedState = globalThis.__feedState || {};
         feedState = globalThis.__feedState;
       }
+      // Forget outage state saved for sources that no longer exist, so they can't trigger a notice
+      for (const key of Object.keys(feedState)) {
+        if (!ALERTING_FEED_IDS.includes(key)) delete feedState[key];
+      }
       const initialDispatchRecords = currentTelemetry?.dispatchRecords ?? currentDispatchState?.dispatchRecords ?? {};
       const initialUserDispatchRecords =
         currentTelemetry?.userDispatchRecords ?? currentDispatchState?.userDispatchRecords ?? {};
@@ -5564,27 +5538,6 @@ const worker = {
           return false;
         }
 
-        if (key === "gdelt") {
-          const isRss =
-            alert.telemetry?.matchMethod === "local_news_rss" || String(alert.id || "").startsWith("gdelt:news:");
-          if (failedSet.has("geo") && !isRss) return true;
-          if (isRss) {
-            const lowerId = String(alert.id || "").toLowerCase();
-            for (const part of failedSet) {
-              if (part.startsWith("rss:")) {
-                const stateCode = part.slice(4).toUpperCase();
-                if (
-                  lowerId.startsWith(`gdelt:news:${stateCode.toLowerCase()}:`) ||
-                  affectedFacIds.some((fid) => (facMap.get(fid)?.state || "").toUpperCase() === stateCode)
-                ) {
-                  return true;
-                }
-              }
-            }
-          }
-          return false;
-        }
-
         return false;
       };
 
@@ -5606,7 +5559,7 @@ const worker = {
       };
 
       const netFetchStart = Date.now();
-      const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes, gdeltRes] =
+      const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes] =
         await Promise.allSettled([
           runFeedIfDue("nws", () => fetchNwsActiveAlerts(env, config, facilities)),
           runFeedIfDue("usgs", () => fetchUsgsEarthquakes(config, facilities)),
@@ -5617,8 +5570,7 @@ const worker = {
           runFeedIfDue("space", () => fetchSpaceWeather(config)),
           runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
           runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
-          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env)),
-          runFeedIfDue("gdelt", () => fetchGdeltIncidents(config, facilities))
+          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env))
         ]);
       const netFetchDuration = Date.now() - netFetchStart;
 
@@ -6009,10 +5961,7 @@ const worker = {
       // 10. Tsunami Warning Centers
       activeAlerts.push(...processFeedResult("tsunami", tsunamiRes));
 
-      // 11. GDELT Localized Incidents
-      activeAlerts.push(...processFeedResult("gdelt", gdeltRes));
-
-      // Compute aggregate feedStatus summary metrics across all 11 scheduled feeds
+      // Compute aggregate feedStatus summary metrics across all 10 scheduled feeds
       Object.assign(feedHealth, summarizeFeedHealth(feedHealth.feeds));
 
       // Collect all delivery and resolution history entries during this cycle
@@ -6103,7 +6052,10 @@ const worker = {
 
       // --- ALERT LIFECYCLE RESOLUTION DETECTION (Cancellation vs Expiration) ---
       const now = Date.now();
-      const prevAlerts = currentTelemetry?.alerts || [];
+      // Saved alerts from a source that no longer exists are dropped quietly, not reported as ended
+      const prevAlerts = (currentTelemetry?.alerts || []).filter(
+        (a) => !a?.sourceFeed || ALERTING_FEED_IDS.includes(a.sourceFeed)
+      );
       const { endedAlerts, activeHazardsByFacility } = detectEndedAlerts(prevAlerts, activeAlerts, config, now);
 
       const prevResolutions = (currentTelemetry?.recentResolutions || []).filter(

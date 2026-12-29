@@ -40,8 +40,6 @@ IconData resolveFeedMaterialIcon(String feedId) {
       return Icons.grain;
     case 'tsunami':
       return Icons.tsunami;
-    case 'gdelt':
-      return Icons.newspaper_outlined;
     default:
       return Icons.notifications_outlined;
   }

@@ -17,7 +17,7 @@ class HazardAlert {
   final DateTime expires;
   final List<String> affectedFacilityIds;
   final String
-      sourceFeed; // nws, usgs, nhc, nifc, spc, airnow, rivers, space, tides, ipaws, wpc, tsunami, ndbc, gdelt
+      sourceFeed; // nws, usgs, nhc, nifc, spc, airnow, rivers, space, tides, ipaws, wpc, tsunami, ndbc
   final String dispatchType; // new, expansion, reminder, all_clear
   final String? riskCode;
   final Map<String, dynamic>? geometry;

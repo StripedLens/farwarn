@@ -190,8 +190,7 @@ export const SCHEDULED_FEED_CADENCES = Object.freeze({
   space: 60,
   ipaws: 5,
   wpc: 180,
-  tsunami: 15,
-  gdelt: 30
+  tsunami: 15
 });
 
 export const MAP_ONLY_PROVIDERS = Object.freeze(["rivers", "ndbc", "tides", "iem", "thermalHotspots"]);

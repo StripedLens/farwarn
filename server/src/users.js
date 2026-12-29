@@ -39,7 +39,6 @@ export function createDefaultUserPrefs(systemConfig = DEFAULT_CONFIG, user = nul
       ipaws: { enabled: src.feeds?.ipaws?.enabled !== false },
       wpc: { enabled: src.feeds?.wpc?.enabled !== false },
       tsunami: { enabled: src.feeds?.tsunami?.enabled !== false },
-      gdelt: { enabled: src.feeds?.gdelt?.enabled !== false },
       iem: { enabled: Boolean(src.feeds?.iem?.enabled) }
     },
     earthquakes: clone(src.earthquakes || DEFAULT_CONFIG.earthquakes),
@@ -48,7 +47,6 @@ export function createDefaultUserPrefs(systemConfig = DEFAULT_CONFIG, user = nul
     spc: clone(src.spc || DEFAULT_CONFIG.spc),
     wpc: clone(src.wpc || DEFAULT_CONFIG.wpc),
     tsunami: clone(src.tsunami || DEFAULT_CONFIG.tsunami),
-    gdelt: clone(src.gdelt || DEFAULT_CONFIG.gdelt),
     airnow: {
       enabled: src.feeds?.airnow?.enabled !== false,
       maxRadiusMiles: Number(src.airnow?.maxRadiusMiles ?? 25.0),

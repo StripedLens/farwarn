@@ -1392,7 +1392,7 @@
       </div>
 
       <div class="sidebar-section">
-        <span class="badge-live">11 ALERT FEEDS + 5 MAP LAYERS</span>
+        <span class="badge-live">10 ALERT FEEDS + 5 MAP LAYERS</span>
         <span class="badge-user-control"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>USER INPUTS &amp; TOGGLES INDICATED</span></span>
       </div>
 
@@ -1596,15 +1596,7 @@
         dispatch: "🚨 HAZARD ALERT: Space Weather Storm (G4 Severe Geomagnetic)",
         desc: "Solar geomagnetic storms (G3-G5), radiation storms (S3-S5), and high-frequency radio blackouts (R3-R5)." },
 
-      { id: "e_gdelt", col: 0, row: 13, type: "endpoint", isUserControlled: true, label: "GDELT & Local Utility News", sub: "api.gdeltproject.org + RSS", color: "#3b82f6",
-        userHelp: "User Settings: Master Toggle (feeds.gdelt.enabled), Polling Cadence (gdelt.intervalMinutes: 30m), Facility Radius (gdelt.maxRadiusMiles: 10mi), Infrastructure Utilities Pack (gdelt.utilityKeywordsEnabled: true for boil water/water outage/water main/power outage/gas leak), State-Batched Local News RSS (gdelt.localNewsRssEnabled: true), City/County Title Match (gdelt.cityCountyMatchEnabled: true), and Keywords Whitelist (gdelt.keywords).",
-        source: "GDELT Project GEO API v2 + State-Batched Google News RSS",
-        spatial: "Facility radial distance (10mi) OR Facility City/County word-boundary title match with state validation",
-        rules: "gdelt.intervalMinutes (30), gdelt.utilityKeywordsEnabled (true), gdelt.localNewsRssEnabled (true), gdelt.cityCountyMatchEnabled (true), gdelt.maxRadiusMiles (10), gdelt.rssMaxAgeMinutes (180)",
-        dispatch: "💧 WATER / UTILITY DISRUPTION: Boil Water Advisory / Water Main Break | 🚨 CIVIL INCIDENT: Industrial Explosion / Hazmat",
-        desc: "Unified local security and utility infrastructure monitor combining GDELT GEO proximity with state-batched Google News RSS and multi-outlet coalescing." },
-
-      { id: "e_iem", col: 0, row: 14, type: "endpoint", isUserControlled: false, label: "IEM Spaghetti (Map Only)", sub: "/api/storms/spaghetti", color: "#64748b",
+      { id: "e_iem", col: 0, row: 13, type: "endpoint", isUserControlled: false, label: "IEM Spaghetti (Map Only)", sub: "/api/storms/spaghetti", color: "#64748b",
         userHelp: "Map Layer Dock: Map-only overlay (feeds.iem.enabled = false). Locally synthesizes 9 tropical track projections (GFS, ECMWF, HAFS-A, HAFS-B, HWRF, UKMET, CMC, ICON, TVCA) with windMph from active NHC storm waypoints with no external IEM or ATCF API calls.",
         source: "Local synthetic track generator (/api/storms/spaghetti) from active NHC storm waypoints in HAZARD_TELEMETRY (no external IEM or ATCF API calls)",
         spatial: "9 locally synthesized tropical cyclone tracks (GFS, ECMWF, HAFS-A, HAFS-B, HWRF, UKMET, CMC, ICON, TVCA) with windMph",
@@ -1612,7 +1604,7 @@
         dispatch: "🗺️ MAP LAYER: 9 Locally Synthesized Tropical Spaghetti Tracks",
         desc: "Locally synthesized 9-model tropical track ensemble (including CMC) with windMph projected from active NHC storm waypoints; no external IEM or ATCF API queries." },
 
-      { id: "e_thermal", col: 0, row: 15, type: "endpoint", isUserControlled: false, label: "VIIRS Thermal Hotspots (Map Only)", sub: "/api/map/thermal-hotspots", color: "#64748b",
+      { id: "e_thermal", col: 0, row: 14, type: "endpoint", isUserControlled: false, label: "VIIRS Thermal Hotspots (Map Only)", sub: "/api/map/thermal-hotspots", color: "#64748b",
         userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches alerts (NIFC alerting uses WFIGS wildfire perimeters only).",
         source: "Esri / NASA FIRMS VIIRS 375m FeatureServer (24h / 48h / 7d window, 5m in-memory cache, zero API key)",
         spatial: "On-demand Leaflet viewport bBox (/api/map/thermal-hotspots, top 500 by FRP)",
@@ -1704,7 +1696,6 @@
       { from: "e_nifc", to: "p_poly" },
       { from: "e_usgs", to: "p_radial" },
       { from: "e_usgs", to: "p_grid" },
-      { from: "e_gdelt", to: "p_radial" },
       { from: "e_airnow", to: "p_radial" },
       { from: "e_ipaws", to: "p_grid" },
       { from: "e_tsunami", to: "p_grid" },

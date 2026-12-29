@@ -2,7 +2,7 @@
 // Data models for the unified 4-Screen Settings architecture:
 //   1. User Alerts (/api/me/alerts)
 //   2. User Contact Methods (/api/me/contacts)
-//   3. Admin Feed Endpoints (/api/admin/feeds) — strictly 12 alerting feeds
+//   3. Admin Feed Endpoints (/api/admin/feeds) — strictly 11 alerting feeds
 //   4. Admin Dispatchers (/api/admin/dispatchers)
 
 import 'alert_tier.dart';
@@ -30,7 +30,7 @@ class SecretStatus {
   }
 }
 
-/// Strictly the 12 cron-ingested alerting feeds (map-only layers excluded by design).
+/// Strictly the 11 cron-ingested alerting feeds (map-only layers excluded by design).
 class AlertingFeedSpec {
   final String id;
   final String label;
@@ -100,11 +100,6 @@ class AlertingFeedSpec {
         label: 'NOAA Tsunami Alerts',
         cadenceMinutes: 15,
         defaultLevel: AlertTierKey.critical),
-    AlertingFeedSpec(
-        id: 'gdelt',
-        label: 'Local News & Utility Alerts',
-        cadenceMinutes: 60,
-        defaultLevel: AlertTierKey.subtle),
   ];
 }
 
@@ -438,7 +433,7 @@ class CatalogGuideEntry {
 }
 
 /// Stores server-provided `feedCatalog` plain-language descriptions with offline fallbacks
-/// for all 12 alerting feeds and event categories.
+/// for all 11 alerting feeds and event categories.
 class CatalogGuideStore {
   final Map<String, CatalogGuideEntry> feeds;
   final Map<String, CatalogGuideEntry> eventsByKey;
@@ -546,15 +541,6 @@ class CatalogGuideStore {
       description:
           'Official tsunami warnings, advisories, and watches issued by NOAA tsunami warning centers for coastal areas.',
       helpText: 'Monitored continuously for tracked coastal locations.',
-    ),
-    'gdelt': CatalogGuideEntry(
-      id: 'gdelt',
-      label: 'Local News & Utility Alerts',
-      plainLabel: 'Local Utility & News Reports',
-      description:
-          'Automated local news summaries covering power outages, water advisories, and local disruptions near your tracked areas.',
-      helpText:
-          'Helpful for spotting local utility or transit disruptions not covered by weather feeds.',
     ),
   };
 
