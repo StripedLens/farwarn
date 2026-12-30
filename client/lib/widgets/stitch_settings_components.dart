@@ -3,8 +3,7 @@
 // unified 4-screen mobile settings: status pills, soft-tinted severity pickers,
 // monospace parameter tiles, and write-only secret indicators.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../design_tokens.g.dart';
 import '../models/alert_tier.dart';
 import '../models/unified_settings.dart';

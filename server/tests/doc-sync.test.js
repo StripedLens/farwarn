@@ -1292,7 +1292,7 @@ export function validatePipelineExplorerHtml(
     }
   }
 
-  // 2. Spaghetti / IEM node: local synthetic tracks, all 9 models including CMC, windMph
+  // 2. Spaghetti / IEM node: real NHC model tracks, every model, windMph
   const iemNode = byId.get("e_iem");
   if (!iemNode) {
     errors.push(`Missing node "e_iem" in ${fileLabel}`);
@@ -1304,8 +1304,8 @@ export function validatePipelineExplorerHtml(
     if (!text.includes(spaghettiMetadata.windUnitField)) {
       errors.push(`Mismatch in ${fileLabel} (node e_iem): missing wind field "${spaghettiMetadata.windUnitField}"`);
     }
-    if (!/synthe/i.test(text)) {
-      errors.push(`Mismatch in ${fileLabel} (node e_iem): must describe locally synthesized tracks`);
+    if (!text.includes(feedEndpoints.stormModels) || /synthe/i.test(text)) {
+      errors.push(`Mismatch in ${fileLabel} (node e_iem): must describe real tracks from ${feedEndpoints.stormModels}`);
     }
     for (const model of spaghettiMetadata.models) {
       if (!text.includes(model)) {
@@ -2422,7 +2422,7 @@ test("Doc-Sync (Negative): injecting stale tokens into docs/pipeline_explorer.ht
     .replace("Custom CAP-XML + OpenFEMA", "tds.fema.gov")
     .replace("🟢 [ALL-CLEAR]", "✅ [ALL-CLEAR]")
     .replace(
-      "Local synthetic track generator (/api/storms/spaghetti)",
+      "National Hurricane Center ATCF model files",
       "Iowa Environmental Mesonet (IEM) / NOAA ATCF Guidance REST API"
     );
 

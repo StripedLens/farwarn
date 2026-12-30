@@ -260,9 +260,7 @@ test("CSP connect-src parity: every direct external fetch() origin in web/src/ i
     "https://photon.komoot.io",
     "https://api.rainviewer.com",
     "https://geocoding.geo.census.gov",
-    "https://nominatim.openstreetmap.org",
-    "https://api.adsb.lol",
-    "https://opendata.adsb.fi"
+    "https://nominatim.openstreetmap.org"
   ]) {
     assert.ok(
       discoveredOriginSet.has(expectedOrigin),

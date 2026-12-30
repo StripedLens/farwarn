@@ -42,6 +42,31 @@ const failedRadarPreloads = new WeakSet();
 let pendingRadarFrame = null; // { layer, onLoad, since } while a requested frame loads behind the visible one
 const RADAR_CROSSFADE_MS = 250; // Matches .radar-frame-layer in style.css
 const RADAR_FRAME_MAX_WAIT_MS = 8000;
+const RADAR_TILE_SIZE = 512;
+/** RainViewer allows 100 requests a minute. Playback slows down before that, which leaves room for moving the map. */
+const RADAR_REQUESTS_PER_MINUTE = 80;
+let radarTileRequests = []; // times of the last minute's requests
+let radarMoveListenerMap = null;
+
+/** Whether a frame that isn't loaded yet can be loaded for playback without going over the limit. */
+function canLoadRadarFrame(frame) {
+  if (radarFrameLayers.has(radarFrameKey(frame, state.radarHost))) return true;
+  const now = Date.now();
+  radarTileRequests = radarTileRequests.filter((at) => now - at < 60_000);
+  const size = state.mapInstance?.getSize?.() || { x: 0, y: 0 };
+  const tiles = (Math.ceil(size.x / RADAR_TILE_SIZE) + 1) * (Math.ceil(size.y / RADAR_TILE_SIZE) + 1);
+  // A quiet minute always allows one frame, however large the screen is
+  return radarTileRequests.length === 0 || radarTileRequests.length + tiles <= RADAR_REQUESTS_PER_MINUTE;
+}
+
+/** Hidden frames would each load tiles for the new view, so they're dropped and loaded again when needed. */
+function dropHiddenRadarFrames() {
+  for (const [key, layer] of radarFrameLayers.entries()) {
+    if (layer === state.radarLayer || layer === pendingRadarFrame?.layer) continue;
+    radarFrameLayers.delete(key);
+    removeRadarLayerFromMap(layer);
+  }
+}
 
 function normalizeLongitude(lng) {
   return ((((lng + 180) % 360) + 360) % 360) - 180;
@@ -437,14 +462,23 @@ function getOrCreateRadarFrameLayer(frame, hostUrl) {
   const key = radarFrameKey(frame, hostUrl);
   let layer = radarFrameLayers.get(key);
   if (!layer) {
-    layer = L.tileLayer(`${key}/256/{z}/{x}/{y}/2/1_1.png`, {
+    layer = L.tileLayer(`${key}/${RADAR_TILE_SIZE}/{z}/{x}/{y}/2/1_1.png`, {
+      // Each tile covers four usual ones, so the feed's last level (7) is the map's level 8
+      tileSize: RADAR_TILE_SIZE,
+      zoomOffset: -1,
+      minNativeZoom: 1,
       opacity: 0,
       zIndex: 200,
-      maxNativeZoom: 7,
+      maxNativeZoom: 8,
       maxZoom: 19,
       attribution: "Radar: RainViewer",
       className: "radar-frame-layer"
     });
+    layer.on?.("tileloadstart", () => radarTileRequests.push(Date.now()));
+    if (radarMoveListenerMap !== state.mapInstance) {
+      radarMoveListenerMap = state.mapInstance;
+      radarMoveListenerMap?.on?.("movestart", dropHiddenRadarFrames);
+    }
     radarFrameLayers.set(key, layer);
     if (grp && typeof grp.addLayer === "function") {
       grp.addLayer(layer);
@@ -461,7 +495,7 @@ function getOrCreateRadarFrameLayer(frame, hostUrl) {
 function preloadNextRadarFrame() {
   if (!state.radarIsPlaying || state.radarFrames.length < 2) return;
   const frame = state.radarFrames[(state.radarFrameIndex + 1) % state.radarFrames.length];
-  if (radarFrameLayers.has(radarFrameKey(frame, state.radarHost))) return;
+  if (radarFrameLayers.has(radarFrameKey(frame, state.radarHost)) || !canLoadRadarFrame(frame)) return;
   const layer = getOrCreateRadarFrameLayer(frame, state.radarHost);
   layer.on?.("tileerror", () => {
     // Shown frames have their own error tracking; one that failed while hidden is loaded afresh when shown.
@@ -533,11 +567,20 @@ export function showRadarFrame(index, hostUrl = state.radarHost || "https://tile
   layer.on("load", onLoad);
 }
 
-/** One playback tick: waits for the frame still loading, but skips it after RADAR_FRAME_MAX_WAIT_MS. */
+/**
+ * One playback tick: waits for the frame still loading, but skips it after RADAR_FRAME_MAX_WAIT_MS. Frames that would
+ * go over the feed's request limit are left out until there is room, so playback keeps moving with the loaded ones.
+ */
 export function advanceRadarPlayback() {
   if (pendingRadarFrame && Date.now() - pendingRadarFrame.since < RADAR_FRAME_MAX_WAIT_MS) return;
-  state.radarFrameIndex = (state.radarFrameIndex + 1) % state.radarFrames.length;
-  showRadarFrame(state.radarFrameIndex);
+  const count = state.radarFrames.length;
+  for (let step = 1; step < count; step++) {
+    const next = (state.radarFrameIndex + step) % count;
+    if (!canLoadRadarFrame(state.radarFrames[next])) continue;
+    state.radarFrameIndex = next;
+    showRadarFrame(next);
+    return;
+  }
 }
 
 export function initIemFallbackRadar(reason = "") {

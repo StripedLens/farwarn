@@ -5,8 +5,7 @@
 // Note: Strictly omits any "Acknowledge" button or acknowledgment tracking.
 
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import '../models/alert.dart';
 import '../models/facility.dart';

@@ -131,49 +131,6 @@ function getInterpolatedAircraftPose(kin, nowMs) {
   };
 }
 
-export function normalizeBrowserAdsbRecord(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const lat = Number(raw.lat ?? raw.rr_lat);
-  const lon = Number(raw.lon ?? raw.rr_lon);
-  const hex = String(raw.hex || "")
-    .trim()
-    .toUpperCase();
-  if (!hex || Number.isNaN(lat) || Number.isNaN(lon)) return null;
-  const altRaw = raw.alt_baro ?? raw.alt_geom ?? raw.altitude;
-  const onGround = altRaw === "ground" || Boolean(raw.gnd) || Number(altRaw) === 0;
-  const altitude = onGround ? 0 : Number.isFinite(Number(altRaw)) ? Number(altRaw) : 0;
-  const speedKts = Number.isFinite(Number(raw.gs ?? raw.tas ?? raw.ias))
-    ? Math.round(Number(raw.gs ?? raw.tas ?? raw.ias))
-    : null;
-  const track = Number.isFinite(Number(raw.track ?? raw.mag_heading ?? raw.true_heading))
-    ? Math.round(Number(raw.track ?? raw.mag_heading ?? raw.true_heading))
-    : 0;
-  const vRate = Number.isFinite(Number(raw.baro_rate ?? raw.geom_rate))
-    ? Math.round(Number(raw.baro_rate ?? raw.geom_rate))
-    : 0;
-  const squawk = raw.squawk ? String(raw.squawk).trim() : "";
-  const emergency = ["7500", "7600", "7700"].includes(squawk) || (raw.emergency && raw.emergency !== "none");
-  const military = (Number(raw.dbFlags) & 1) === 1;
-  return {
-    hex,
-    callsign: String(raw.flight || raw.r || hex).trim(),
-    registration: String(raw.r || "")
-      .trim()
-      .toUpperCase(),
-    type: String(raw.t || "").trim(),
-    lat,
-    lon,
-    altitude,
-    onGround,
-    speedKts,
-    track,
-    verticalRate: vRate,
-    squawk,
-    emergency: Boolean(emergency),
-    military: Boolean(military)
-  };
-}
-
 let FlightCanvasLayer = null;
 
 function getFlightCanvasLayerClass() {
@@ -875,29 +832,6 @@ export function setFlightSort(val) {
   updateFlightPanelUI();
 }
 
-async function tryDirectBrowserAdsbFetch(lat, lon, radius) {
-  const candidates = [
-    `https://api.adsb.lol/v2/point/${lat}/${lon}/${radius}`,
-    `https://opendata.adsb.fi/api/v2/lat/${lat}/lon/${lon}/dist/${radius}`
-  ];
-  for (const url of candidates) {
-    try {
-      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
-      const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
-      if (timer) clearTimeout(timer);
-      if (!res.ok) continue;
-      const json = await res.json();
-      const rawList = Array.isArray(json?.ac) ? json.ac : Array.isArray(json?.aircraft) ? json.aircraft : null;
-      if (!rawList) continue;
-      return rawList.map(normalizeBrowserAdsbRecord).filter(Boolean);
-    } catch {
-      // Try next public ADS-B endpoint or fall back to 0-KV Worker proxy
-    }
-  }
-  return null;
-}
-
 function computeCourseBearing(lat1, lon1, lat2, lon2) {
   const toRad = (d) => (d * Math.PI) / 180;
   const dLon = toRad(lon2 - lon1);
@@ -993,24 +927,18 @@ export async function fetchLiveFlights() {
     }
     const lookupParam = lookupParts.slice(0, 10).join(",");
 
-    let aircraftList = null;
-    if (!lookupParam) {
-      aircraftList = await tryDirectBrowserAdsbFetch(lat, lon, radius);
+    // The public flight services don't answer browsers directly, so the server asks them
+    let path = `/api/flights?lat=${lat}&lon=${lon}&radius=${radius}`;
+    if (lookupParam) {
+      path += `&lookup=${lookupParam}`;
     }
 
-    if (!aircraftList) {
-      let path = `/api/flights?lat=${lat}&lon=${lon}&radius=${radius}`;
-      if (lookupParam) {
-        path += `&lookup=${lookupParam}`;
-      }
+    const headers = {};
+    const adminKey = localStorage.getItem("admin_key") || localStorage.getItem("admin_api_key") || "";
+    if (adminKey) headers["X-Admin-Key"] = adminKey;
 
-      const headers = {};
-      const adminKey = localStorage.getItem("admin_key") || localStorage.getItem("admin_api_key") || "";
-      if (adminKey) headers["X-Admin-Key"] = adminKey;
-
-      const data = await apiRequest(path, { headers });
-      aircraftList = Array.isArray(data?.aircraft) ? data.aircraft : [];
-    }
+    const data = await apiRequest(path, { headers });
+    const aircraftList = Array.isArray(data?.aircraft) ? data.aircraft : [];
 
     fState.error = null;
     clearMapLayerError("flights");

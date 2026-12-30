@@ -7,23 +7,34 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 56 Node.js test suites (20 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 21 Flutter test files.
 
 ### Added
+- The phone app's map has six new layers: weather radar, river gauges, ocean buoys, coastal tides, satellite fire hotspots and tornado warnings of the last 72 hours. They start off, and the app remembers what you turn on. Weather warnings, heavy rain, wildfires and earthquakes can each be hidden on the map; notifications don't change.
+- Those layers come straight from their public sources, not through FarWarn's server. They load only while the map can be seen: not on other tabs, under another page, or with the app in the background. The sources see the phone's internet address and the area on screen, but no account or saved locations.
+- Hurricane model tracks on the website are real now. The server reads the National Hurricane Center's public model files every 30 minutes while a named storm is active (`server/src/feeds/storm-models.js`). Each line shows its model and run time, and runs older than 12 hours are hidden.
 - The phone app's map groups locations whose pins would overlap and shows how many there are. Tapping a group zooms in, or lists the locations when they share a spot (`client/lib/utils/facility_clusters.dart`).
 - People can name their devices on the website (Settings > Contacts, or "My devices" in the account menu) and in the phone app. The registered name stays visible underneath, and clearing the name brings it back. `PATCH /api/devices/:token` takes `name`, `enabled` or both.
 - The phone app refreshes saved locations when opened, at most every 15 minutes, so changes made on the website arrive by themselves. If the server refuses the sign-in, the app renews it and tries once more before asking to sign in again.
 - Location details in the phone app show the county, forecast zone and fire zone codes, the weather office and the radar station. The whole sheet now scrolls.
 
 ### Changed
+- The phone app's Layers button opens a half-height sheet with the map visible above it, or a panel beside the map on tablets and sideways phones.
+- River gauges use the new USGS Water Data API on the website and in the app. The old service is planned to close on February 22, 2027.
+- The website's radar uses larger tiles and stays below RainViewer's limit of 100 requests a minute.
+- The phone app uses the separate `material_ui` package, because Flutter is retiring its built-in copy. This also removed 41 ignored analyzer warnings.
+- The phone app's map library is updated (`flutter_map` 8) and keeps up to 100 MB of map pictures on the phone, which saves data.
 - Alert levels have new colors on the website, in the phone app and in notifications: Urgent is yellow-orange, Standard is blue, Subtle is grey-green and Off is grey. Critical stays red. They are separate `level*` colors in `shared/design-tokens.json`.
 - The phone app's account, devices, syncing and server settings are now one box, collapsed at first (`client/lib/widgets/account_sync_card.dart`).
 - Map locations in the phone app join a group once they overlap by about a tenth, instead of when they get close.
 
 ### Removed
+- The website's made-up hurricane model lines. They were the official forecast moved by fixed amounts and labeled GFS, ECMWF and so on. ECMWF and ICON are left out, because the Hurricane Center's public files don't include them.
+- The website no longer tries to get flights directly from adsb.fi and adsb.lol, which browsers block. They come from the server as before, without the wait.
 - The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
 
 ### Fixed
+- Fire hotspots from the server had a detection time that was hours off.
 - Saving or syncing in the phone app's settings could put back an old sign-in after the app had renewed it, so syncing failed until the next renewal.
 - A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.
 - Asking for a page that doesn't exist without signing in now answers "not found" instead of a server error. Bots looking for other software set off "Website Errors" notices this way.

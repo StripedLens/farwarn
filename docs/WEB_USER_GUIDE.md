@@ -67,14 +67,14 @@ At the top right of the **Active Hazard Feed** header, use the split-action **Si
   * **Alert & Event Types (`flyout-alert-filters`)**: Filter displayed alert categories per provider (saved locally in your browser; click **↺ Reset** to restore your saved Settings defaults).
   * **Doppler Radar Controls (`flyout-radar`)**: Toggle animated RainViewer Doppler radar (with automatic static IEM fallback), play/pause timeline scrubbing, and adjust radar opacity (`10%`–`100%`).
   * **Facility Markers & Spotlight (`flyout-facilities`)**: Toggle facility pins, adjust marker dot size (`3px`–`20px`), and enable the **Asset Spotlight Mask** with configurable radius (`0.5`–`20 mi`) and opacity (`10%`–`100%`).
-  * **On-Demand Map-Only Layers**: Browse **Thermal Hotspots** (`flyout-thermalHotspots`, VIIRS 375m with 24h/48h/7d windows), **River Gauges** (`flyout-rivers`, USGS NWIS stream heights when zoomed in), **Coastal Tides** (`flyout-tides`, NOAA CO-OPS stations), **USGS Seismic Hazards** (`flyout-earthquakes`), and **Past Tornadoes** (`flyout-pastTornadoes`). Map-only layers are for visual situational awareness and do not trigger automated alert dispatches.
+  * **On-Demand Map-Only Layers**: Browse **Thermal Hotspots** (`flyout-thermalHotspots`, VIIRS 375m with 24h/48h/7d windows), **River Gauges** (`flyout-rivers`, USGS stream heights when zoomed in), **Coastal Tides** (`flyout-tides`, NOAA CO-OPS stations), **USGS Seismic Hazards** (`flyout-earthquakes`), and **Past Tornadoes** (`flyout-pastTornadoes`). Map-only layers are for visual situational awareness and do not trigger automated alert dispatches.
 
-### Tropical Track & Spaghetti Model Toggles (`flyout-tropical`)
+### Tropical Track & Model Track Toggles (`flyout-tropical`)
 To monitor active tropical cyclones, forecast tracks, and ensemble models on the map:
 
 1. Open the map layer dock and select **Tropical Track Options** (`flyout-tropical`).
 2. Toggle the master **Tropical** switch in the flyout header to display active NHC storm tracks, forecast cones, and disturbances.
-3. Toggle **Spaghetti Models** to overlay **ATCF ensemble tracks (IEM)** alongside the official forecast track.
+3. Toggle **Model Tracks (Spaghetti)** to overlay each model's own forecast from the National Hurricane Center. Single models are often wrong, so rely on the official forecast track and cone.
 4. Toggle **Past Track Positions** to display historical storm track positions, and drag the **History Window** slider (`1`–`9 Days`, or `10` for **ALL (Full History)**) to control how far back past positions are plotted.
 5. Click **Filter alert types** at the bottom of the flyout to jump straight to NHC alert-type filters in `flyout-alert-filters`.
 

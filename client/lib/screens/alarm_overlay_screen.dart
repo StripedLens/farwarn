@@ -2,8 +2,7 @@
 // High-contrast full-screen emergency alarm overlay for Alarm-mode tiers.
 
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/alert.dart';
 import '../models/facility.dart';
 import '../services/alert_store.dart';

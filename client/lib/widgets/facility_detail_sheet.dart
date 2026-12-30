@@ -1,8 +1,7 @@
 // client/lib/widgets/facility_detail_sheet.dart
 // Shared scrollable facility detail bottom sheet used by FacilityListScreen and MapScreen.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/alert.dart';
 import '../models/facility.dart';

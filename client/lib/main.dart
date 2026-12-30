@@ -3,8 +3,7 @@
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'screens/map_screen.dart';
 import 'screens/facility_list_screen.dart';

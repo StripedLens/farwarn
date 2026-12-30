@@ -2,8 +2,7 @@
 // Unit and widget tests for first-run onboarding, auth gate, OAuth error feedback,
 // MapScreen facility camera framing, FacilityListScreen empty state, and SettingsScreen layout.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';

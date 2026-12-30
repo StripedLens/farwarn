@@ -7,8 +7,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../design_tokens.g.dart';
 import '../models/alert_tier.dart';
 import '../models/unified_settings.dart';
@@ -1437,7 +1436,9 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
                       divisions: 9,
                       label: '${(displayVolume * 100).round()}%',
                       onChanged: (v) => setState(() => _draftVolumes[key] = v),
-                      onChangeEnd: (v) async {
+                      onChangeEnd: (value) async {
+                        // Whole percents, without the slider's rounding errors
+                        final v = (value * 100).round() / 100;
                         setState(() => _draftVolumes[key] = v);
                         await _saveTier(key, tier.copyWith(overrideVolume: v));
                         if (mounted && _draftVolumes[key] == v) {

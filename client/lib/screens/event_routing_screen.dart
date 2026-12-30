@@ -1,8 +1,7 @@
 // client/lib/screens/event_routing_screen.dart
 // Per-category default tiers and per-event overrides across all hazard feeds.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../design_tokens.g.dart';
 import '../models/alert_tier.dart';
 import '../services/alert_profile_service.dart';

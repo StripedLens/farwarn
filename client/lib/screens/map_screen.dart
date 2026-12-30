@@ -5,8 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -22,6 +21,10 @@ import '../services/alert_store.dart';
 import '../services/auth_service.dart';
 import '../services/facility_store.dart';
 import '../services/api_service.dart';
+import '../services/map_layers/map_layer_controller.dart';
+import '../services/map_layers/map_layer_http.dart';
+import '../services/map_layers/map_layer_models.dart';
+import '../services/map_layers/map_layer_sources.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
 import '../utils/alert_navigation.dart';
@@ -30,17 +33,14 @@ import '../utils/tile_error_tracker.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
 import '../widgets/location_form_sheet.dart';
+import '../widgets/map_item_card.dart';
+import '../widgets/map_layers_panel.dart';
+import '../widgets/map_points_layer.dart';
 import '../widgets/monitoring_setup_sheet.dart';
+import '../widgets/radar_bar.dart';
 import 'settings_screen.dart';
 
-enum MapBasemap {
-  darkCanvas('Dark Canvas'),
-  street('Street'),
-  satelliteTopo('Satellite/Topo');
-
-  final String label;
-  const MapBasemap(this.label);
-}
+export '../widgets/map_layers_panel.dart' show MapBasemap;
 
 class MapScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
@@ -56,6 +56,10 @@ class MapScreen extends StatefulWidget {
   @visibleForTesting
   final DateTime Function()? tileErrorClock;
 
+  /// Only tests pass one. Otherwise the screen makes and disposes its own.
+  @visibleForTesting
+  final MapLayerController? layerController;
+
   const MapScreen({
     super.key,
     this.onOpenSettings,
@@ -68,6 +72,7 @@ class MapScreen extends StatefulWidget {
     this.onViewAlertOnMap,
     this.onViewFacilityOnMap,
     this.tileErrorClock,
+    this.layerController,
   });
 
   static MapBasemap defaultBasemapForBrightness(Brightness brightness) {
@@ -80,7 +85,7 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   static const double _minZoom = 3.0;
   static const double _maxZoom = 18.0;
   static const int _darkCanvasMaxNativeZoom = 16;
@@ -114,6 +119,7 @@ class _MapScreenState extends State<MapScreen> {
   bool _cachedPolygonShowExtreme = true;
   bool _cachedPolygonShowSevere = true;
   bool _cachedPolygonShowModerateOther = true;
+  Set<MapAlertType> _cachedPolygonHiddenTypes = const {};
   String? _cachedPolygonSelectedAlertId;
   List<Polygon> _cachedPolygons = const [];
 
@@ -164,6 +170,21 @@ class _MapScreenState extends State<MapScreen> {
   Expando<DateTime> _observedCleanTileLoads =
       Expando<DateTime>('observedCleanTileLoads');
 
+  // Layers that load their own data
+  late final MapLayerController _layers =
+      widget.layerController ?? MapLayerController();
+  Set<MapAlertType> _hiddenAlertTypes = const {};
+  double _radarOpacity = 0.7;
+  bool _sidePanelOpen = false;
+  int _radarGeneration = 0;
+  RadarFrame? _lastRadarFrame;
+  String? _radarTiles;
+  final TileErrorTracker _radarErrors = TileErrorTracker();
+
+  /// What the last build drew, so a tap finds the same things.
+  List<MapItem> _shownPoints = const [];
+  List<MapItem> _shownOutlines = const [];
+
   // Map choices saved on this phone only. An empty list means the defaults.
   static const String _prefMapChoicesKey = 'map_choices_v1';
   bool _mapChoicesTouched = false;
@@ -185,6 +206,25 @@ class _MapScreenState extends State<MapScreen> {
         _showSevereAlerts = !saved.contains('hide:severe');
         _showModerateOtherAlerts = !saved.contains('hide:moderateOther');
         _threatenedFacilitiesOnly = saved.contains('threatenedOnly');
+        _hiddenAlertTypes = {
+          for (final type in MapAlertType.values)
+            if (saved.contains('hideType:${type.name}')) type,
+        };
+        for (final choice in saved) {
+          final value = choice.substring(choice.indexOf(':') + 1);
+          if (choice.startsWith('radarOpacity:')) {
+            _radarOpacity =
+                (double.tryParse(value) ?? 0.7).clamp(0.2, 1.0).toDouble();
+          } else if (choice.startsWith('hotspotHours:')) {
+            final hours = int.tryParse(value);
+            if (HotspotSource.windows.contains(hours)) {
+              _layers.setHotspotHours(hours!);
+            }
+          }
+        }
+        for (final id in MapLayerId.values) {
+          if (saved.contains('layer:${id.name}')) _layers.setOn(id, true);
+        }
       });
     } catch (_) {}
   }
@@ -197,6 +237,12 @@ class _MapScreenState extends State<MapScreen> {
       if (!_showSevereAlerts) 'hide:severe',
       if (!_showModerateOtherAlerts) 'hide:moderateOther',
       if (_threatenedFacilitiesOnly) 'threatenedOnly',
+      for (final type in _hiddenAlertTypes) 'hideType:${type.name}',
+      for (final id in MapLayerId.values)
+        if (_layers.isOn(id)) 'layer:${id.name}',
+      if (_radarOpacity != 0.7)
+        'radarOpacity:${_radarOpacity.toStringAsFixed(2)}',
+      if (_layers.hotspotHours != 24) 'hotspotHours:${_layers.hotspotHours}',
     ];
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -235,12 +281,15 @@ class _MapScreenState extends State<MapScreen> {
       !_showSevereAlerts ||
       !_showModerateOtherAlerts ||
       _threatenedFacilitiesOnly ||
+      _hiddenAlertTypes.isNotEmpty ||
       _selectedBasemap !=
           defaultBasemapForBrightness(_lastThemeBrightness ?? Brightness.dark);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _layers.addListener(_onLayersChanged);
     unawaited(_restoreMapChoices());
     _tileErrorTracker = TileErrorTracker(
       now: () => (widget.tileErrorClock ?? DateTime.now)(),
@@ -274,6 +323,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _updateLayersRunning();
     final brightness = Theme.of(context).brightness;
     if (_lastThemeBrightness != brightness) {
       _lastThemeBrightness = brightness;
@@ -286,6 +336,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void didUpdateWidget(covariant MapScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _updateLayersRunning();
     if (oldWidget.focusRequestListenable != widget.focusRequestListenable) {
       oldWidget.focusRequestListenable?.removeListener(_onFocusRequestChanged);
       widget.focusRequestListenable?.addListener(_onFocusRequestChanged);
@@ -301,7 +352,46 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _updateLayersRunning(state);
+
+  /// Map layers load only while the map can be seen. A page over the map switches its tickers off, while a sheet, which
+  /// leaves the map visible, doesn't.
+  void _updateLayersRunning([AppLifecycleState? state]) {
+    final app = state ?? WidgetsBinding.instance.lifecycleState;
+    _layers.setRunning(widget.isActive &&
+        TickerMode.valuesOf(context).enabled &&
+        (app == null || app == AppLifecycleState.resumed));
+  }
+
+  /// Pulling down the notification shade only pauses the radar, so it doesn't blink. When the map can't be seen, the
+  /// pictures are dropped, which stops any that are still loading.
+  RadarFrame? _radarFrameToDraw() {
+    if (_layers.running) return _lastRadarFrame = _layers.radarFrame;
+    final paused = widget.isActive &&
+        TickerMode.valuesOf(context).enabled &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive;
+    return paused && _layers.isOn(MapLayerId.radar) ? _lastRadarFrame : null;
+  }
+
+  void _onLayersChanged() {
+    if (mounted && widget.isActive) setState(() {});
+  }
+
+  void _updateLayersView() {
+    final camera = _mapController.camera;
+    _layers.setView(_areaOf(camera.visibleBounds), camera.zoom);
+  }
+
+  static GeoArea _areaOf(LatLngBounds b) => b.west > b.east
+      ? GeoArea(-180, b.south, 180, b.north)
+      : GeoArea(b.west, b.south, b.east, b.north);
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _layers.removeListener(_onLayersChanged);
+    if (widget.layerController == null) _layers.dispose();
     _cullThrottleTimer?.cancel();
     _cullThrottleTimer = null;
     _alertStore.removeListener(_onAlertStoreChanged);
@@ -475,7 +565,10 @@ class _MapScreenState extends State<MapScreen> {
     double top = mediaPadding.top + 12.0 + statusBarClearance + 24.0;
     double bottom = mediaPadding.bottom + 56.0;
     double left = mediaPadding.left + 36.0;
-    double right = mediaPadding.right + 76.0;
+    final sidePanelWidth = _sidePanelOpen && _usesSidePanel(viewportSize)
+        ? math.min(340.0, viewportSize.width * 0.5)
+        : 0.0;
+    double right = mediaPadding.right + 76.0 + sidePanelWidth;
 
     // Guard against over-constraining CameraFit.bounds on very short/narrow viewports
     final maxVertical = viewportSize.height * 0.65;
@@ -720,6 +813,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _loadData() async {
+    _layers.refresh();
     _resetTileErrorTracking();
     if (_basemapTileError && mounted) {
       setState(() {
@@ -820,6 +914,9 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   bool _matchesAlertFilter(HazardAlert alert) {
+    if (_hiddenAlertTypes.contains(MapAlertType.of(alert.sourceFeed))) {
+      return false;
+    }
     switch (alert.severity.trim().toLowerCase()) {
       case 'extreme':
         return _showExtremeAlerts;
@@ -850,7 +947,7 @@ class _MapScreenState extends State<MapScreen> {
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             maxNativeZoom: _darkCanvasMaxNativeZoom,
-            tileProvider: widget.tileProvider,
+            tileProvider: widget.tileProvider ?? basemapTileProvider(),
             tileBuilder: onBuildTile,
             errorTileCallback: onError,
           ),
@@ -860,7 +957,7 @@ class _MapScreenState extends State<MapScreen> {
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             maxNativeZoom: _darkCanvasMaxNativeZoom,
-            tileProvider: widget.tileProvider,
+            tileProvider: widget.tileProvider ?? basemapTileProvider(),
             tileBuilder: onBuildTile,
             errorTileCallback: onError,
           ),
@@ -873,7 +970,7 @@ class _MapScreenState extends State<MapScreen> {
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             maxNativeZoom: _defaultMaxNativeZoom,
-            tileProvider: widget.tileProvider,
+            tileProvider: widget.tileProvider ?? basemapTileProvider(),
             tileBuilder: onBuildTile,
             errorTileCallback: onError,
           ),
@@ -886,7 +983,7 @@ class _MapScreenState extends State<MapScreen> {
                 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             maxNativeZoom: _defaultMaxNativeZoom,
-            tileProvider: widget.tileProvider,
+            tileProvider: widget.tileProvider ?? basemapTileProvider(),
             tileBuilder: onBuildTile,
             errorTileCallback: onError,
           ),
@@ -896,7 +993,7 @@ class _MapScreenState extends State<MapScreen> {
                 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
             userAgentPackageName: 'com.stripedlens.farwarn',
             maxNativeZoom: _defaultMaxNativeZoom,
-            tileProvider: widget.tileProvider,
+            tileProvider: widget.tileProvider ?? basemapTileProvider(),
             tileBuilder: onBuildTile,
             errorTileCallback: onError,
           ),
@@ -910,6 +1007,7 @@ class _MapScreenState extends State<MapScreen> {
         _cachedPolygonShowExtreme == _showExtremeAlerts &&
         _cachedPolygonShowSevere == _showSevereAlerts &&
         _cachedPolygonShowModerateOther == _showModerateOtherAlerts &&
+        identical(_cachedPolygonHiddenTypes, _hiddenAlertTypes) &&
         _cachedPolygonSelectedAlertId == _selectedAlertId) {
       return _cachedPolygons;
     }
@@ -940,6 +1038,7 @@ class _MapScreenState extends State<MapScreen> {
     _cachedPolygonShowExtreme = _showExtremeAlerts;
     _cachedPolygonShowSevere = _showSevereAlerts;
     _cachedPolygonShowModerateOther = _showModerateOtherAlerts;
+    _cachedPolygonHiddenTypes = _hiddenAlertTypes;
     _cachedPolygonSelectedAlertId = _selectedAlertId;
     _cachedPolygons = polygons;
     return _cachedPolygons;
@@ -1269,6 +1368,25 @@ class _MapScreenState extends State<MapScreen> {
     final List<Marker> pointHazardMarkers =
         _buildPointHazardMarkers(cullBounds);
 
+    final layerBounds =
+        cullBounds == null ? GeoArea.world : _areaOf(cullBounds);
+    _shownOutlines = _layers.itemsIn(MapLayerId.pastTornadoes, layerBounds);
+    _shownPoints = [
+      for (final id in const [
+        MapLayerId.hotspots,
+        // Many tide stations also report as buoys, so the few tides go on top
+        MapLayerId.tides,
+        MapLayerId.buoys,
+        MapLayerId.rivers,
+      ])
+        ..._layers.itemsIn(id, layerBounds),
+    ];
+    final radarFrame = _radarFrameToDraw();
+    final bool radarOn = _layers.isOn(MapLayerId.radar);
+    final bool sidePanel = _sidePanelOpen && _usesSidePanel(viewportSize);
+    final double panelInset =
+        sidePanel ? math.min(340, viewportSize.width * 0.5) : 0;
+
     // Calculate map center
     LatLng center = const LatLng(33.8361, -81.1637); // Default SC/US center
     if (_facilities.isNotEmpty) {
@@ -1280,131 +1398,141 @@ class _MapScreenState extends State<MapScreen> {
             : (isCompactLandscape ? 36.0 : 52.0)) +
         24.0;
 
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: isNarrowAppBar ? 12 : null,
-        title: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: isNarrowAppBar ? "FARWARN " : "🌐 FARWARN ",
-                style: isNarrowAppBar
-                    ? const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)
-                    : null,
-              ),
-              TextSpan(
-                text: "COMMAND MAP",
-                style: TextStyle(
-                  color: palette.accentBlue,
-                  fontSize: isNarrowAppBar ? 11 : 13,
-                  fontWeight: FontWeight.bold,
+    return PopScope(
+      canPop: !(sidePanel && widget.isActive),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _sidePanelOpen = false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: isNarrowAppBar ? 12 : null,
+          title: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: isNarrowAppBar ? "FARWARN " : "🌐 FARWARN ",
+                  style: isNarrowAppBar
+                      ? const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w700)
+                      : null,
                 ),
-              ),
-            ],
+                TextSpan(
+                  text: "COMMAND MAP",
+                  style: TextStyle(
+                    color: palette.accentBlue,
+                    fontSize: isNarrowAppBar ? 11 : 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
           ),
-          overflow: TextOverflow.ellipsis,
-          maxLines: 1,
+          actions: [
+            ValueListenableBuilder<bool>(
+              valueListenable: NotificationService.instance.isSirenPlaying,
+              builder: (context, isPlaying, _) {
+                if (!isPlaying) return const SizedBox.shrink();
+                return Padding(
+                  padding: EdgeInsets.only(right: isNarrowAppBar ? 4 : 8),
+                  child: ElevatedButton.icon(
+                    key: const Key('map_silence_siren_button'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: palette.alertRed,
+                      foregroundColor: palette.onAccent,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isNarrowAppBar ? 8 : 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: isNarrowAppBar ? const Size(0, 32) : null,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon:
+                        Icon(Icons.volume_off, size: isNarrowAppBar ? 14 : 16),
+                    label: Text(
+                      isNarrowAppBar ? "SILENCE" : "SILENCE SIREN",
+                      style: TextStyle(
+                        fontSize: isNarrowAppBar ? 10 : 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    onPressed: () {
+                      NotificationService.instance.stopAudio();
+                    },
+                  ),
+                );
+              },
+            ),
+            IconButton(
+              key: const Key('map_refresh_button'),
+              icon: isRefreshing
+                  ? SizedBox(
+                      key: const Key('map_refresh_spinner'),
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: palette.accentBlue,
+                      ),
+                    )
+                  : const Icon(Icons.refresh, size: 20),
+              tooltip: isRefreshing
+                  ? "Refreshing Hazard Feeds..."
+                  : "Refresh Hazard Feeds",
+              onPressed: isRefreshing ? null : _loadData,
+            ),
+          ],
         ),
-        actions: [
-          ValueListenableBuilder<bool>(
-            valueListenable: NotificationService.instance.isSirenPlaying,
-            builder: (context, isPlaying, _) {
-              if (!isPlaying) return const SizedBox.shrink();
-              return Padding(
-                padding: EdgeInsets.only(right: isNarrowAppBar ? 4 : 8),
-                child: ElevatedButton.icon(
-                  key: const Key('map_silence_siren_button'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: palette.alertRed,
-                    foregroundColor: palette.onAccent,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isNarrowAppBar ? 8 : 10,
-                      vertical: 4,
-                    ),
-                    minimumSize: isNarrowAppBar ? const Size(0, 32) : null,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  icon: Icon(Icons.volume_off, size: isNarrowAppBar ? 14 : 16),
-                  label: Text(
-                    isNarrowAppBar ? "SILENCE" : "SILENCE SIREN",
-                    style: TextStyle(
-                      fontSize: isNarrowAppBar ? 10 : 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  onPressed: () {
-                    NotificationService.instance.stopAudio();
-                  },
-                ),
-              );
-            },
-          ),
-          IconButton(
-            key: const Key('map_refresh_button'),
-            icon: isRefreshing
-                ? SizedBox(
-                    key: const Key('map_refresh_spinner'),
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: palette.accentBlue,
-                    ),
-                  )
-                : const Icon(Icons.refresh, size: 20),
-            tooltip: isRefreshing
-                ? "Refreshing Hazard Feeds..."
-                : "Refresh Hazard Feeds",
-            onPressed: isRefreshing ? null : _loadData,
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: center,
-              initialZoom: 7.0,
-              minZoom: _minZoom,
-              maxZoom: _maxZoom,
-              onMapReady: () {
-                _mapReady = true;
-                if (_pendingFocusRequest != null) {
-                  _applyFocusRequest(_pendingFocusRequest!);
-                } else if ((_pendingFrame || !_hasFramedFacilities) &&
-                    !_userMovedCamera &&
-                    _facilities.isNotEmpty) {
-                  _frameFacilities(_facilities);
-                }
-                try {
-                  _updateClusterZoom(_mapController.camera.zoom);
-                  _applyBufferedCullBounds(_mapController.camera.visibleBounds);
-                } catch (_) {}
-              },
-              onMapEvent: (event) {
-                final nextRotation = event.camera.rotation;
-                if ((nextRotation - _mapRotation).abs() > 0.1) {
-                  if (mounted) {
-                    setState(() => _mapRotation = nextRotation);
-                  } else {
-                    _mapRotation = nextRotation;
+        body: Stack(
+          children: [
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: center,
+                initialZoom: 7.0,
+                minZoom: _minZoom,
+                maxZoom: _maxZoom,
+                onMapReady: () {
+                  _mapReady = true;
+                  if (_pendingFocusRequest != null) {
+                    _applyFocusRequest(_pendingFocusRequest!);
+                  } else if ((_pendingFrame || !_hasFramedFacilities) &&
+                      !_userMovedCamera &&
+                      _facilities.isNotEmpty) {
+                    _frameFacilities(_facilities);
                   }
-                }
-              },
-              onPositionChanged: (position, hasGesture) {
-                _updateClusterZoom(position.zoom);
-                double nextRotation = _mapRotation;
-                try {
-                  nextRotation = _mapController.camera.rotation;
-                } catch (_) {}
+                  try {
+                    _updateClusterZoom(_mapController.camera.zoom);
+                    _applyBufferedCullBounds(
+                        _mapController.camera.visibleBounds);
+                    _updateLayersView();
+                  } catch (_) {}
+                },
+                onMapEvent: (event) {
+                  final nextRotation = event.camera.rotation;
+                  if ((nextRotation - _mapRotation).abs() > 0.1) {
+                    if (mounted) {
+                      setState(() => _mapRotation = nextRotation);
+                    } else {
+                      _mapRotation = nextRotation;
+                    }
+                  }
+                },
+                onPositionChanged: (position, hasGesture) {
+                  _updateClusterZoom(position.zoom);
+                  _layers.setView(
+                      _areaOf(position.visibleBounds), position.zoom);
+                  double nextRotation = _mapRotation;
+                  try {
+                    nextRotation = _mapController.camera.rotation;
+                  } catch (_) {}
 
-                final bool rotationChanged =
-                    (nextRotation - _mapRotation).abs() > 0.1;
-                final bool movedNow = hasGesture && !_userMovedCamera;
-                final LatLngBounds? nextBounds = position.bounds;
+                  final bool rotationChanged =
+                      (nextRotation - _mapRotation).abs() > 0.1;
+                  final bool movedNow = hasGesture && !_userMovedCamera;
+                  final LatLngBounds nextBounds = position.visibleBounds;
 
-                if (nextBounds != null) {
                   if (hasGesture) {
                     _scheduleThrottledCullUpdate(nextBounds);
                   } else {
@@ -1413,198 +1541,290 @@ class _MapScreenState extends State<MapScreen> {
                       triggerSetState: !(rotationChanged || movedNow),
                     );
                   }
-                }
 
-                if (rotationChanged || movedNow) {
-                  if (mounted) {
-                    setState(() {
+                  if (rotationChanged || movedNow) {
+                    if (mounted) {
+                      setState(() {
+                        if (rotationChanged) _mapRotation = nextRotation;
+                        if (movedNow) _userMovedCamera = true;
+                      });
+                    } else {
                       if (rotationChanged) _mapRotation = nextRotation;
                       if (movedNow) _userMovedCamera = true;
-                    });
-                  } else {
-                    if (rotationChanged) _mapRotation = nextRotation;
-                    if (movedNow) _userMovedCamera = true;
+                    }
                   }
-                }
-              },
-              onTap: (tapPosition, latLng) => _handleMapTap(latLng),
-            ),
-            children: [
-              ..._buildTileLayers(),
-              PolygonLayer(polygons: _buildPolygons()),
-              if (pointHazardMarkers.isNotEmpty)
-                MarkerLayer(
-                  key: const Key('map_point_hazard_layer'),
-                  markers: pointHazardMarkers,
-                ),
-              MarkerLayer(
-                key: const Key('map_facility_layer'),
-                markers: _buildFacilityMarkers(visibleClusters, affectedIds),
+                },
+                onTap: (tapPosition, latLng) => _handleMapTap(latLng),
               ),
-            ],
-          ),
+              children: [
+                ..._buildTileLayers(),
+                if (radarFrame != null) _buildRadarLayer(radarFrame),
+                if (_shownOutlines.isNotEmpty)
+                  PolygonLayer(
+                    key: const Key('map_past_tornado_layer'),
+                    polygons: _buildOutlines(),
+                  ),
+                PolygonLayer(polygons: _buildPolygons()),
+                if (_shownPoints.isNotEmpty)
+                  MapPointsLayer(items: _shownPoints),
+                if (pointHazardMarkers.isNotEmpty)
+                  MarkerLayer(
+                    key: const Key('map_point_hazard_layer'),
+                    markers: pointHazardMarkers,
+                  ),
+                MarkerLayer(
+                  key: const Key('map_facility_layer'),
+                  markers: _buildFacilityMarkers(visibleClusters, affectedIds),
+                ),
+              ],
+            ),
 
-          // Top Status Bar (SafeArea + width-constrained on wide viewports + compact pill on short landscape)
-          Positioned(
-            top: 12,
-            left: 12,
-            right: 12,
-            child: SafeArea(
-              bottom: false,
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  key: const Key('map_status_bar_constraints'),
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      KeyedSubtree(
-                        key: _statusBarKey,
-                        child: _buildTopStatusBar(
-                            isCompactLandscape: isCompactLandscape),
-                      ),
-                      if (_basemapTileError) ...[
-                        const SizedBox(height: 6),
-                        Container(
-                          key: const Key('map_basemap_error_notice'),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: palette.surface.withValues(alpha: 0.94),
-                            borderRadius:
-                                BorderRadius.circular(AppThemeTokens.radiusLg),
-                            border: Border.all(
-                              color: palette.alertAmber.withValues(alpha: 0.75),
+            // Top Status Bar (SafeArea + width-constrained on wide viewports + compact pill on short landscape)
+            Positioned(
+              top: 12,
+              left: 12,
+              right: 12 + panelInset,
+              child: SafeArea(
+                bottom: false,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    key: const Key('map_status_bar_constraints'),
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        KeyedSubtree(
+                          key: _statusBarKey,
+                          child: _buildTopStatusBar(
+                              isCompactLandscape: isCompactLandscape),
+                        ),
+                        if (_basemapTileError) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            key: const Key('map_basemap_error_notice'),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: palette.surface.withValues(alpha: 0.94),
+                              borderRadius: BorderRadius.circular(
+                                  AppThemeTokens.radiusLg),
+                              border: Border.all(
+                                color:
+                                    palette.alertAmber.withValues(alpha: 0.75),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.layers_clear,
+                                  size: 14,
+                                  color: palette.alertAmber,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Basemap tiles unavailable',
+                                    style: TextStyle(
+                                      fontSize: AppThemeTokens.fontSizeXs,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.textPrimary,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  key: const Key('map_basemap_retry_button'),
+                                  onPressed: _retryBasemapTiles,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: palette.primary,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    minimumSize: const Size(0, 28),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text(
+                                    'Retry',
+                                    style: TextStyle(
+                                        fontSize: AppThemeTokens.fontSizeXs,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.layers_clear,
-                                size: 14,
-                                color: palette.alertAmber,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Basemap tiles unavailable',
-                                  style: TextStyle(
-                                    fontSize: AppThemeTokens.fontSizeXs,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.textPrimary,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              TextButton(
-                                key: const Key('map_basemap_retry_button'),
-                                onPressed: _retryBasemapTiles,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: palette.primary,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 2),
-                                  minimumSize: const Size(0, 28),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: const Text(
-                                  'Retry',
-                                  style: TextStyle(
-                                      fontSize: AppThemeTokens.fontSizeXs,
-                                      fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        ],
                       ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Trailing-edge vertical control rail (Compass, Zoom +/-, Layers & Filters)
-          Positioned(
-            right: 12,
-            top: controlsTopOffset,
-            child: SafeArea(
-              left: false,
-              bottom: false,
-              child: _buildTrailingControls(),
-            ),
-          ),
-
-          // Re-center floating action control when user has panned/moved away
-          if (_userMovedCamera && _facilities.isNotEmpty)
-            Positioned(
-              right: 16,
-              bottom: 20,
-              child: SafeArea(
-                top: false,
-                left: false,
-                child: FloatingActionButton.extended(
-                  key: const Key('map_recenter_button'),
-                  heroTag: 'map_recenter_fab',
-                  backgroundColor: palette.surface,
-                  foregroundColor: palette.textPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(AppThemeTokens.radiusXxl),
-                    side: BorderSide(color: palette.primary),
-                  ),
-                  icon: Icon(
-                    Icons.my_location,
-                    size: 18,
-                    color: palette.primary,
-                  ),
-                  label: const Text(
-                    'Re-center',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  onPressed: _recenterCamera,
-                ),
-              ),
-            ),
-
-          // Docked collapsible MonitoringSetupSheet when zero facilities are monitored
-          if (_readiness.requiresSetup && !_isModalSheetOpen)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: SafeArea(
-                top: false,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: MonitoringSetupSheet(
-                      readiness: _readiness,
-                      isCollapsed:
-                          _setupSheetCollapsedOverride ?? isCompactLandscape,
-                      isSyncing: _isSyncingCatalog,
-                      onToggleCollapsed: () {
-                        final current =
-                            _setupSheetCollapsedOverride ?? isCompactLandscape;
-                        setState(() => _setupSheetCollapsedOverride = !current);
-                      },
-                      onAddLocation: _openLocationFormFromSetupSheet,
-                      onSyncCatalog: _syncCatalogFromSetupSheet,
-                      onSignInWithGoogle: () =>
-                          AuthService.instance.signInWithGoogle(),
                     ),
                   ),
                 ),
               ),
             ),
-        ],
+
+            // Trailing-edge vertical control rail (Compass, Zoom +/-, Layers & Filters)
+            Positioned(
+              right: 12 + panelInset,
+              top: controlsTopOffset,
+              child: SafeArea(
+                left: false,
+                bottom: false,
+                child: _buildTrailingControls(),
+              ),
+            ),
+
+            // Re-center floating action control when user has panned/moved away
+            if (_userMovedCamera && _facilities.isNotEmpty)
+              Positioned(
+                right: 16 + panelInset,
+                bottom: radarOn
+                    ? 32 + MediaQuery.textScalerOf(context).scale(40)
+                    : 20,
+                child: SafeArea(
+                  top: false,
+                  left: false,
+                  child: FloatingActionButton.extended(
+                    key: const Key('map_recenter_button'),
+                    heroTag: 'map_recenter_fab',
+                    backgroundColor: palette.surface,
+                    foregroundColor: palette.textPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusXxl),
+                      side: BorderSide(color: palette.primary),
+                    ),
+                    icon: Icon(
+                      Icons.my_location,
+                      size: 18,
+                      color: palette.primary,
+                    ),
+                    label: const Text(
+                      'Re-center',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: _recenterCamera,
+                  ),
+                ),
+              ),
+
+            // Docked collapsible MonitoringSetupSheet when zero facilities are monitored
+            if (_readiness.requiresSetup && !_isModalSheetOpen && !sidePanel)
+              Positioned(
+                left: 12,
+                right: 12 + panelInset,
+                bottom: 12,
+                child: SafeArea(
+                  top: false,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: MonitoringSetupSheet(
+                        readiness: _readiness,
+                        isCollapsed:
+                            _setupSheetCollapsedOverride ?? isCompactLandscape,
+                        isSyncing: _isSyncingCatalog,
+                        onToggleCollapsed: () {
+                          final current = _setupSheetCollapsedOverride ??
+                              isCompactLandscape;
+                          setState(
+                              () => _setupSheetCollapsedOverride = !current);
+                        },
+                        onAddLocation: _openLocationFormFromSetupSheet,
+                        onSyncCatalog: _syncCatalogFromSetupSheet,
+                        onSignInWithGoogle: () =>
+                            AuthService.instance.signInWithGoogle(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // The setup card needs the space, and the panel shows the time too
+            if (radarOn && !_readiness.requiresSetup)
+              Positioned(
+                left: 12,
+                right: 12 + panelInset,
+                bottom: 12,
+                child: SafeArea(
+                  top: false,
+                  child: Center(child: RadarBar(controller: _layers)),
+                ),
+              ),
+
+            if (sidePanel)
+              Positioned(
+                top: 0,
+                right: 0,
+                bottom: 0,
+                width: panelInset,
+                child: Material(
+                  key: const Key('map_layers_side_panel'),
+                  color: palette.surface,
+                  shape: Border(left: BorderSide(color: palette.borderStrong)),
+                  child: SafeArea(
+                    left: false,
+                    child: _buildLayersPanel(
+                      onClose: () => setState(() => _sidePanelOpen = false),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _buildRadarLayer(RadarFrame frame) {
+    if (_radarTiles != frame.tiles) {
+      _radarTiles = frame.tiles;
+      _radarGeneration++;
+      _radarErrors.reset();
+    }
+    final generation = _radarGeneration;
+    final backup = _layers.usingBackupRadar;
+    return Opacity(
+      key: Key('map_radar_${backup ? 'backup' : 'main'}'),
+      opacity: _radarOpacity,
+      child: TileLayer(
+        urlTemplate: frame.tiles,
+        userAgentPackageName: mapUserAgent,
+        // Each picture covers four usual ones, which needs far fewer requests
+        tileDimension: backup ? 256 : 512,
+        zoomOffset: backup ? 0 : -1,
+        maxNativeZoom: 8,
+        panBuffer: 0,
+        tileProvider: widget.tileProvider ?? radarTileProvider(),
+        errorTileCallback: (_, __, ___) {
+          if (!mounted || backup || generation != _radarGeneration) return;
+          if (_radarErrors.recordError()) _layers.radarTilesFailed();
+        },
+      ),
+    );
+  }
+
+  List<Polygon> _buildOutlines() {
+    final palette = context.palette;
+    return [
+      // Confirmed ones last, on top
+      for (final strong in const [false, true])
+        for (final item in _shownOutlines)
+          if (item.strong == strong)
+            for (final p in item.polygons)
+              Polygon(
+                points: p.outerRing,
+                color: (strong ? palette.alertOrange : palette.alertAmber)
+                    .withValues(alpha: 0.12),
+                borderColor: strong ? palette.alertOrange : palette.alertAmber,
+                borderStrokeWidth: strong ? 2.5 : 1.5,
+                // Dashed, so they don't look like current warnings
+                pattern: StrokePattern.dashed(segments: const [8, 5]),
+              ),
+    ];
   }
 
   Widget _buildTrailingControls() {
@@ -1673,7 +1893,7 @@ class _MapScreenState extends State<MapScreen> {
           key: const Key('map_layers_button'),
           tooltip: 'Layers & Filters',
           isHighlighted: _hasActiveFilters,
-          onPressed: _showLayersAndFiltersSheet,
+          onPressed: _toggleLayersPanel,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -1683,7 +1903,35 @@ class _MapScreenState extends State<MapScreen> {
                 color:
                     _hasActiveFilters ? palette.primary : palette.textPrimary,
               ),
-              if (_hasActiveFilters)
+              if (_layers.activeCount > 0)
+                Positioned(
+                  top: -9,
+                  right: -11,
+                  child: Container(
+                    key: const Key('map_layers_count'),
+                    constraints: const BoxConstraints(minWidth: 17),
+                    height: 17,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: palette.primary,
+                      borderRadius:
+                          BorderRadius.circular(AppThemeTokens.radiusPill),
+                    ),
+                    child: Text(
+                      '${_layers.activeCount}',
+                      textScaler: TextScaler.noScaling,
+                      semanticsLabel: '${_layers.activeCount} layers on',
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1,
+                        fontWeight: FontWeight.bold,
+                        color: palette.surface,
+                      ),
+                    ),
+                  ),
+                )
+              else if (_hasActiveFilters)
                 Positioned(
                   top: -2,
                   right: -2,
@@ -1976,7 +2224,71 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Future<void> _showLayersAndFiltersSheet() async {
+  /// Phones held upright get a sheet with the map visible above it. Wider screens get a panel beside the map.
+  bool _usesSidePanel(Size size) =>
+      size.width >= 600 || size.width > size.height;
+
+  void _toggleLayersPanel() {
+    if (_usesSidePanel(MediaQuery.sizeOf(context))) {
+      setState(() => _sidePanelOpen = !_sidePanelOpen);
+      return;
+    }
+    unawaited(_showLayersSheet());
+  }
+
+  Widget _buildLayersPanel({
+    ScrollController? scrollController,
+    VoidCallback? onClose,
+    VoidCallback? onChanged,
+  }) {
+    void update(VoidCallback change) {
+      setState(change);
+      onChanged?.call();
+      unawaited(_saveMapChoices());
+    }
+
+    return MapLayersPanel(
+      scrollController: scrollController,
+      onClose: onClose,
+      layers: _layers,
+      onLayerChanged: (id, on) => update(() => _layers.setOn(id, on)),
+      onHotspotHours: (hours) => update(() => _layers.setHotspotHours(hours)),
+      radarOpacity: _radarOpacity,
+      onRadarOpacity: (value) => update(() => _radarOpacity = value),
+      hiddenAlertTypes: _hiddenAlertTypes,
+      onAlertType: (type, visible) => update(() => _hiddenAlertTypes = {
+            ..._hiddenAlertTypes.where((t) => t != type),
+            if (!visible) type,
+          }),
+      basemap: _selectedBasemap,
+      onBasemap: (basemap) => update(() {
+        _basemapPinnedByUser = true;
+        _applyBasemapChange(basemap);
+      }),
+      showExtreme: _showExtremeAlerts,
+      showSevere: _showSevereAlerts,
+      showModerateOther: _showModerateOtherAlerts,
+      onShowExtreme: (v) => update(() => _showExtremeAlerts = v),
+      onShowSevere: (v) => update(() => _showSevereAlerts = v),
+      onShowModerateOther: (v) => update(() => _showModerateOtherAlerts = v),
+      threatenedOnly: _threatenedFacilitiesOnly,
+      onThreatenedOnly: (v) => update(() => _threatenedFacilitiesOnly = v),
+      onReset: _hasActiveFilters
+          ? () => update(() {
+                _basemapPinnedByUser = false;
+                _applyBasemapChange(
+                    defaultBasemapForBrightness(Theme.of(context).brightness));
+                _showExtremeAlerts = true;
+                _showSevereAlerts = true;
+                _showModerateOtherAlerts = true;
+                _threatenedFacilitiesOnly = false;
+                _hiddenAlertTypes = const {};
+              })
+          : null,
+    );
+  }
+
+  Future<void> _showLayersSheet() async {
     if (_isModalSheetOpen) return;
     final palette = context.palette;
     setState(() => _isModalSheetOpen = true);
@@ -1985,264 +2297,33 @@ class _MapScreenState extends State<MapScreen> {
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
+        // Clear, so changes can be seen on the map right away
+        barrierColor: Colors.transparent,
         backgroundColor: palette.surface,
         shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
           side: BorderSide(color: palette.borderStrong),
         ),
-        builder: (sheetContext) {
-          return StatefulBuilder(
-            builder: (sheetContext, setSheetState) {
-              final sheetPalette = MissionControlTheme.paletteOf(sheetContext);
-              void updateMapState(VoidCallback fn) {
-                setState(fn);
-                setSheetState(() {});
-                unawaited(_saveMapChoices());
-              }
-
-              return SafeArea(
-                top: false,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 14),
-                          decoration: BoxDecoration(
-                            color: sheetPalette.borderStrong,
-                            borderRadius:
-                                BorderRadius.circular(AppThemeTokens.radiusXs),
-                          ),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Map Layers & Filters',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: sheetPalette.textPrimary,
-                              ),
-                            ),
-                          ),
-                          if (_hasActiveFilters)
-                            TextButton(
-                              key: const Key('map_filters_reset_button'),
-                              onPressed: () => updateMapState(() {
-                                _basemapPinnedByUser = false;
-                                _applyBasemapChange(defaultBasemapForBrightness(
-                                    Theme.of(sheetContext).brightness));
-                                _showExtremeAlerts = true;
-                                _showSevereAlerts = true;
-                                _showModerateOtherAlerts = true;
-                                _threatenedFacilitiesOnly = false;
-                              }),
-                              child: const Text('Reset',
-                                  style: TextStyle(fontSize: 12)),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'BASEMAP',
-                        style: TextStyle(
-                          fontSize: AppThemeTokens.fontSizeXs,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          color: sheetPalette.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ChoiceChip(
-                            key: const Key('basemap_dark_canvas'),
-                            label: Text(MapBasemap.darkCanvas.label),
-                            selected: _selectedBasemap == MapBasemap.darkCanvas,
-                            onSelected: (_) => updateMapState(() {
-                              _basemapPinnedByUser = true;
-                              _applyBasemapChange(MapBasemap.darkCanvas);
-                            }),
-                          ),
-                          ChoiceChip(
-                            key: const Key('basemap_street'),
-                            label: Text(MapBasemap.street.label),
-                            selected: _selectedBasemap == MapBasemap.street,
-                            onSelected: (_) => updateMapState(() {
-                              _basemapPinnedByUser = true;
-                              _applyBasemapChange(MapBasemap.street);
-                            }),
-                          ),
-                          ChoiceChip(
-                            key: const Key('basemap_satellite_topo'),
-                            label: Text(MapBasemap.satelliteTopo.label),
-                            selected:
-                                _selectedBasemap == MapBasemap.satelliteTopo,
-                            onSelected: (_) => updateMapState(() {
-                              _basemapPinnedByUser = true;
-                              _applyBasemapChange(MapBasemap.satelliteTopo);
-                            }),
-                          ),
-                        ],
-                      ),
-                      Divider(color: sheetPalette.borderStrong, height: 24),
-                      Text(
-                        'HAZARD SEVERITY FILTERS',
-                        style: TextStyle(
-                          fontSize: AppThemeTokens.fontSizeXs,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          color: sheetPalette.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          FilterChip(
-                            key: const Key('map_filter_extreme'),
-                            label: const Text('Extreme'),
-                            selected: _showExtremeAlerts,
-                            selectedColor: sheetPalette.urgencyExtreme
-                                .withValues(alpha: 0.25),
-                            checkmarkColor: sheetPalette.urgencyExtreme,
-                            onSelected: (val) =>
-                                updateMapState(() => _showExtremeAlerts = val),
-                          ),
-                          FilterChip(
-                            key: const Key('map_filter_severe'),
-                            label: const Text('Severe'),
-                            selected: _showSevereAlerts,
-                            selectedColor: sheetPalette.urgencyHigh
-                                .withValues(alpha: 0.25),
-                            checkmarkColor: sheetPalette.urgencyHigh,
-                            onSelected: (val) =>
-                                updateMapState(() => _showSevereAlerts = val),
-                          ),
-                          FilterChip(
-                            key: const Key('map_filter_moderate_other'),
-                            label: const Text('Moderate / Other'),
-                            selected: _showModerateOtherAlerts,
-                            selectedColor: sheetPalette.urgencyMedium
-                                .withValues(alpha: 0.25),
-                            checkmarkColor: sheetPalette.urgencyMedium,
-                            onSelected: (val) => updateMapState(
-                                () => _showModerateOtherAlerts = val),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SwitchListTile(
-                        key: const Key('map_filter_threatened_only'),
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(
-                          'Threatened facilities only',
-                          style: TextStyle(
-                              fontSize: 13, color: sheetPalette.textPrimary),
-                        ),
-                        subtitle: Text(
-                          'Hide nominal facilities without active alerts',
-                          style: TextStyle(
-                              fontSize: AppThemeTokens.fontSizeXs,
-                              color: sheetPalette.textSecondary),
-                        ),
-                        value: _threatenedFacilitiesOnly,
-                        onChanged: (val) => updateMapState(
-                            () => _threatenedFacilitiesOnly = val),
-                      ),
-                      Divider(color: sheetPalette.borderStrong, height: 24),
-                      Text(
-                        'COLOR LEGEND',
-                        style: TextStyle(
-                          fontSize: AppThemeTokens.fontSizeXs,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          color: sheetPalette.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        key: const Key('map_color_legend'),
-                        spacing: 14,
-                        runSpacing: 8,
-                        children: [
-                          _buildLegendItem(
-                            sheetPalette.urgencyExtreme,
-                            'Extreme / Threatened',
-                            textColor: sheetPalette.textPrimary,
-                          ),
-                          _buildLegendItem(
-                            sheetPalette.urgencyHigh,
-                            'Severe',
-                            textColor: sheetPalette.textPrimary,
-                          ),
-                          _buildLegendItem(
-                            sheetPalette.urgencyMedium,
-                            'Moderate / Other',
-                            textColor: sheetPalette.textPrimary,
-                          ),
-                          _buildLegendItem(
-                            sheetPalette.safeGreen,
-                            'Nominal Facility',
-                            textColor: sheetPalette.textPrimary,
-                          ),
-                          _buildLegendItem(
-                            sheetPalette.alertAmber,
-                            'Unverified Status',
-                            textColor: sheetPalette.textPrimary,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
+        builder: (sheetContext) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.5,
+          minChildSize: 0.25,
+          maxChildSize: 0.95,
+          snap: true,
+          snapSizes: const [0.5],
+          builder: (_, scrollController) => StatefulBuilder(
+            builder: (_, setSheetState) => _buildLayersPanel(
+              scrollController: scrollController,
+              onChanged: () => setSheetState(() {}),
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
         setState(() => _isModalSheetOpen = false);
       }
     }
-  }
-
-  Widget _buildLegendItem(
-    Color color,
-    String label, {
-    required Color textColor,
-  }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style:
-              TextStyle(fontSize: AppThemeTokens.fontSizeXs, color: textColor),
-        ),
-      ],
-    );
   }
 
   void _openAlertDetail(HazardAlert alert) {
@@ -2289,18 +2370,32 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _handleMapTap(LatLng point) {
-    final matched = findAlertsAtPoint(point, _visibleAlerts);
-    if (matched.isEmpty) return;
+    final alerts = findAlertsAtPoint(point, _visibleAlerts);
+    final camera = _mapController.camera;
+    final items = [
+      ...mapItemsNear(camera.latLngToScreenOffset(point), _shownPoints, camera),
+      ..._shownOutlines.where((i) =>
+          i.polygons.any((p) => isPointInPolygon(point, p.outerRing, p.holes))),
+    ];
+    if (alerts.isEmpty && items.isEmpty) return;
 
-    if (matched.length == 1) {
-      _openAlertDetail(matched.first);
+    if (alerts.length + items.length == 1) {
+      if (alerts.isEmpty) {
+        _openMapItem(items.first);
+      } else {
+        _openAlertDetail(alerts.first);
+      }
       return;
     }
 
-    _showPolygonAlertsPicker(matched);
+    _showPolygonAlertsPicker(alerts, items);
   }
 
-  void _showPolygonAlertsPicker(List<HazardAlert> matchedAlerts) {
+  void _openMapItem(MapItem item) =>
+      unawaited(showMapItemCard(context, item, titleFor: _layers.titleFor));
+
+  void _showPolygonAlertsPicker(List<HazardAlert> matchedAlerts,
+      [List<MapItem> items = const []]) {
     final palette = MissionControlTheme.paletteOf(context);
     showModalBottomSheet<void>(
       context: context,
@@ -2337,7 +2432,9 @@ class _MapScreenState extends State<MapScreen> {
                     ),
                   ),
                   Text(
-                    'Overlapping Hazard Alerts (${matchedAlerts.length})',
+                    items.isEmpty
+                        ? 'Overlapping Hazard Alerts (${matchedAlerts.length})'
+                        : 'At this spot (${matchedAlerts.length + items.length})',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -2346,7 +2443,9 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Select a hazard to inspect full details and guidance.',
+                    items.isEmpty
+                        ? 'Select a hazard to inspect full details and guidance.'
+                        : 'Choose one to see its details.',
                     style: TextStyle(
                         fontSize: 12, color: sheetPalette.textSecondary),
                   ),
@@ -2355,41 +2454,77 @@ class _MapScreenState extends State<MapScreen> {
                     child: SingleChildScrollView(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        children: matchedAlerts.map((alert) {
-                          final color = severityColor(alert.severity);
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 4),
-                              leading: Icon(
-                                alert.isSevere
-                                    ? Icons.warning_rounded
-                                    : Icons.info_outline,
-                                color: color,
+                        children: [
+                          ...matchedAlerts.map((alert) {
+                            final color = severityColor(alert.severity);
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
+                                leading: Icon(
+                                  alert.isSevere
+                                      ? Icons.warning_rounded
+                                      : Icons.info_outline,
+                                  color: color,
+                                ),
+                                title: Text(
+                                  alert.event,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: sheetPalette.textPrimary),
+                                ),
+                                subtitle: Text(
+                                  '${alert.sourceFeed.toUpperCase()} • ${formatExpirationCountdown(alert.expires)}',
+                                  style: TextStyle(
+                                      fontSize: AppThemeTokens.fontSizeXs,
+                                      color: sheetPalette.textSecondary),
+                                ),
+                                trailing: Icon(Icons.chevron_right,
+                                    color: sheetPalette.textDim),
+                                onTap: () {
+                                  Navigator.of(sheetContext).pop();
+                                  _openAlertDetail(alert);
+                                },
                               ),
-                              title: Text(
-                                alert.event,
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: sheetPalette.textPrimary),
+                            );
+                          }),
+                          for (final item in items)
+                            Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
+                                leading: Icon(
+                                  item.layer.icon,
+                                  color:
+                                      mapLayerColor(item.layer, sheetPalette),
+                                ),
+                                title: Text(
+                                  item.title,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: sheetPalette.textPrimary),
+                                ),
+                                subtitle: item.facts.isEmpty
+                                    ? null
+                                    : Text(
+                                        '${item.facts.first.$1}: ${item.facts.first.$2}',
+                                        style: TextStyle(
+                                            fontSize: AppThemeTokens.fontSizeXs,
+                                            color: sheetPalette.textSecondary),
+                                      ),
+                                trailing: Icon(Icons.chevron_right,
+                                    color: sheetPalette.textDim),
+                                onTap: () {
+                                  Navigator.of(sheetContext).pop();
+                                  _openMapItem(item);
+                                },
                               ),
-                              subtitle: Text(
-                                '${alert.sourceFeed.toUpperCase()} • ${formatExpirationCountdown(alert.expires)}',
-                                style: TextStyle(
-                                    fontSize: AppThemeTokens.fontSizeXs,
-                                    color: sheetPalette.textSecondary),
-                              ),
-                              trailing: Icon(Icons.chevron_right,
-                                  color: sheetPalette.textDim),
-                              onTap: () {
-                                Navigator.of(sheetContext).pop();
-                                _openAlertDetail(alert);
-                              },
                             ),
-                          );
-                        }).toList(),
+                        ],
                       ),
                     ),
                   ),

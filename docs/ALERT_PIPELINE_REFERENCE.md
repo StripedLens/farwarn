@@ -6,7 +6,7 @@
 
 ## 1. High-Level Architectural Pipeline
 
-The Region Alerts Mission Control backend executes an automated, high-cadence monitoring loop (via Cloudflare Cron Triggers or Node.js Standalone Runner) that fetches live hazard alerts across **10 scheduled federal and scientific endpoints**, supplemented by **5 on-demand map-only browsable layers** (`iem` spaghetti models, `ndbc` ocean buoys, `rivers` USGS height gauges, `tides` NOAA CO-OPS coastal water levels, and `thermalHotspots` NASA/VIIRS 375m satellite thermal anomalies). 
+The Region Alerts Mission Control backend executes an automated, high-cadence monitoring loop (via Cloudflare Cron Triggers or Node.js Standalone Runner) that fetches live hazard alerts across **10 scheduled federal and scientific endpoints**, supplemented by **5 on-demand map-only browsable layers** (`iem` hurricane model tracks, `ndbc` ocean buoys, `rivers` USGS height gauges, `tides` NOAA CO-OPS coastal water levels, and `thermalHotspots` NASA/VIIRS 375m satellite thermal anomalies). 
 
 The lifecycle follows an 8-stage funnel from raw ingestion to the notification gateway:
 
@@ -49,7 +49,7 @@ flowchart TD
         AIR["EPA AirNow (airnowapi.org)"]
         SWPC["SWPC Space (services.swpc.noaa.gov)"]
         IPAW["FEMA IPAWS (Custom CAP-XML + OpenFEMA)"]
-        MAP_ONLY["Map-Only On-Demand Layers\n(IEM Spaghetti, NDBC Buoys, USGS Rivers, CO-OPS Tides, VIIRS Thermal)"]
+        MAP_ONLY["Map-Only On-Demand Layers\n(Hurricane Model Tracks, NDBC Buoys, USGS Rivers, CO-OPS Tides, VIIRS Thermal)"]
     end
 
     subgraph S2["Stage 2: Spatial & Proximity Engine"]
@@ -283,7 +283,7 @@ flowchart TD
     subgraph INGEST_C["1. Scheduled Coastal Feed + On-Demand Map Layers"]
         TSU["NTWC & PTWC Tsunami\n(CAP Atom XML)"]
         TID["NOAA CO-OPS Coastal Tides\n(Map-Only: /api/map/tides)"]
-        RIV["USGS NWIS IV River Gauges\n(Map-Only: /api/map/rivers)"]
+        RIV["USGS River Gauges\n(Map-Only: /api/map/rivers)"]
         NDBC["NOAA NDBC Buoys\n(Map-Only: /api/map/buoys)"]
         VIIRS["NASA/Esri VIIRS Thermal Hotspots\n(Map-Only: /api/map/thermal-hotspots)"]
     end
@@ -371,9 +371,9 @@ flowchart TD
 | **8** | `space` | NOAA Space Weather Prediction Center (`services.swpc.noaa.gov/products/alerts.json`) | HTTPS / JSON (`G3-G5`, `R3-R5`, `S3-S5`) | 5 minutes | Enterprise / Global Space Environment |
 | **9** | `tsunami`| NOAA NTWC (`tsunami.gov/events/xml/PAAQAtom.xml`) & PTWC (`tsunami.gov/events/xml/PHEBAtom.xml`) | HTTPS / Atom XML (CAP-XML) | 5 minutes | Pacific, Atlantic, Gulf Coast, Caribbean (+50 mi default buffer) |
 | **10**| `airnow`| EPA AirNow API (`airnowapi.org/aq/observation/latLong/current/`) | HTTPS / JSON | 60 minutes | 0.1-degree Facility Coordinate Clusters (max 10 clusters/run) |
-| **M1**| `iem` *(Map Only)* | Local Synthetic Track Generator (`/api/storms/spaghetti`, no external IEM/ATCF API calls) | Local GeoJSON (`/api/storms/spaghetti`) | On-Demand (Map Only) | 9 Synthesized Tracks from Active NHC Storm Waypoints |
+| **M1**| `iem` *(Map Only)* | National Hurricane Center ATCF model files (`ftp.nhc.noaa.gov/atcf/aid_public/`) | Gzipped ATCF text, served as GeoJSON (`/api/storms/spaghetti`) | 30 min while a named storm is active (Map Only) | Real Tracks of up to 11 Models, Runs from the Last 12 Hours |
 | **M2**| `ndbc` *(Map Only)* | NOAA National Data Buoy Center (`ndbc.noaa.gov/data/latest_obs/latest_obs.txt`) | HTTPS / GeoJSON (`/api/map/buoys`) | On-Demand (5m cache, Map Only) | US & Global Offshore Buoys in Map Viewport |
-| **M3**| `rivers` *(Map Only)* | USGS Water Services (`waterservices.usgs.gov/nwis/iv/`) | HTTPS / GeoJSON (`/api/map/rivers`) | On-Demand (3m cache, Zoom 7+, Map Only) | Active USGS River Height Gauges (`00065`) in Viewport (≤24 deg²) |
+| **M3**| `rivers` *(Map Only)* | USGS Water Data API (`api.waterdata.usgs.gov/ogcapi/v1`) | HTTPS / GeoJSON (`/api/map/rivers`) | On-Demand (3m cache, Zoom 7+, Map Only) | Active USGS River Height Gauges (`00065`) in Viewport (≤24 deg²) |
 | **M4**| `thermalHotspots` *(Map Only)* | Esri / NASA FIRMS VIIRS 375m (`Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0`) | HTTPS / GeoJSON (`/api/map/thermal-hotspots`) | On-Demand (5m cache, Map Only) | Global VIIRS 375m Thermal Anomalies in Viewport (24h/48h/7d) |
 | **M5**| `tides` *(Map Only)* | NOAA CO-OPS Coastal Tides (`api.tidesandcurrents.noaa.gov/api/prod/datagetter`) | HTTPS / GeoJSON (`/api/map/tides`, MLLW) | On-Demand (5m cache, Map Only) | US Coastal & Great Lakes Stations in Viewport (max 24 stations) |
 
@@ -544,7 +544,7 @@ flowchart TD
 ---
 
 ### 3.7. USGS River Height Gauges (`rivers` — Map-Only On-Demand Layer)
-* **Route / Upstream URL:** `GET /api/map/rivers?bbox=w,s,e,n` → `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox=<w,s,e,n>&parameterCd=00065&siteStatus=active`
+* **Route / Upstream URL:** `GET /api/map/rivers?bbox=w,s,e,n` → `https://api.waterdata.usgs.gov/ogcapi/v1/collections/latest-continuous/items?bbox=<w,s,e,n>&parameter_code=00065&time=<24 hours ago>/..`, with site names from the `monitoring-locations` collection
 * **Behavior:** Strictly an **on-demand browsable map layer** (default OFF in the Map Layer Dock, Zoom 7+). Never polled by the backend cron and never dispatches user alerts.
 * **Data Extracted:** Live gauge height in feet (`00065`), site code, station name, observation timestamp, and direct USGS hydrograph link.
 * **Guards & Caching:** Enforces USGS's 25 deg² bounding-box area limit (`maxBboxAreaDeg2: 24.0`), returns up to `300` gauges per viewport, and caches per rounded bbox in memory for 3 minutes.
@@ -648,10 +648,10 @@ flowchart TD
 
 ---
 
-### 3.14. Tropical Spaghetti Model Tracks (`iem`)
-* **Endpoint:** Local synthetic GeoJSON generator at `GET /api/storms/spaghetti` (no external IEM or ATCF API calls).
-* **Data Synthesized:**
-  * Reads active named tropical storms from `HAZARD_TELEMETRY.tropicalStorms` (falling back to `ACTIVE_TROPICAL_STORMS`) and locally synthesizes **9 model track projections**: `GFS`, `ECMWF`, `HAFS-A`, `HAFS-B`, `HWRF`, `UKMET`, `CMC`, `ICON`, and consensus `TVCA`.
+### 3.14. Hurricane Model Tracks (`iem`)
+* **Endpoint:** `GET /api/storms/spaghetti`, from the National Hurricane Center's ATCF model file of each active named storm (`server/src/feeds/storm-models.js`).
+* **Data:**
+  * The weather check reads the files last, at most every 30 minutes, two per check, and only when they changed. It saves the newest run of **11 models** (`GFS`, `HAFS-A`, `HAFS-B`, `HWRF`, `HMON`, `UKMET`, `CMC`, `NAVGEM`, `GEFS`, `TVCN`, `HCCA`) in `STORM_MODELS`. Runs older than 12 hours are not sent, and positions are never estimated. ECMWF is not in the public files. A Worker without the Durable Object skips this, as the files need more processing than a free request allows.
   * Projects each model's `LineString` coordinates and forecast points (`tau`, `lat`, `lon`, `windMph`) from active NHC storm waypoints (or a default 0h–120h centerline) using deterministic per-model drift and wind modifiers.
 * **Spatial & Visualization Rules:**
   * Curated model forecast lines mapped across antimeridian wraps (`lonOffsets: [0, -360, 360]`) with model identity tooltips.
@@ -745,7 +745,7 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | `endpoints.nhc` | `https://www.nhc.noaa.gov/CurrentStorms.json` | NOAA NHC active storms JSON |
 | `endpoints.spc` | `https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson` | NOAA SPC Day 1 convective outlook GeoJSON |
 | `endpoints.wpc` | `https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/0/query?where=1%3D1&outFields=*&f=geojson` | NOAA WPC Day 1 Excessive Rainfall Outlook GeoJSON |
-| `endpoints.rivers` | `https://waterservices.usgs.gov/nwis/iv/` | USGS NWIS Instantaneous Values base URL (Map-Only `/api/map/rivers`) |
+| `endpoints.rivers` | `https://api.waterdata.usgs.gov/ogcapi/v1/collections/` | USGS Water Data API base URL (Map-Only `/api/map/rivers`) |
 | `endpoints.ndbcLatestObs` | `https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt` | NOAA NDBC latest buoy observations table (Map-Only `/api/map/buoys`) |
 | `endpoints.thermalHotspots` | `https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0/query` | Esri / NASA FIRMS VIIRS 375m Thermal Hotspots (Map-Only `/api/map/thermal-hotspots`) |
 | `endpoints.tidesStations` | `https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=waterlevels` | NOAA CO-OPS station metadata discovery (Map-Only `/api/map/tides`) |
@@ -758,7 +758,7 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | `usgs.globalMinMagnitude` | `6.5` | Default global earthquake minimum magnitude |
 | `nhc.proximityRadiusMiles` | `500` | Flat Haversine storm proximity radius (miles, fallback to all facilities) |
 | `nhc.bufferMiles` | `25` | Default NHC config buffer (miles) |
-| `rivers.maxBboxAreaDeg2` | `24` | Max viewport bBox area (deg²) for on-demand USGS NWIS IV queries (under USGS 25 deg² cap) |
+| `rivers.maxBboxAreaDeg2` | `24` | Max viewport bBox area (deg²) for on-demand river gauge queries |
 | `rivers.minZoom` | `7` | Minimum Leaflet map zoom required to query river height gauges on demand |
 | `rivers.maxFeatures` | `300` | Maximum river gauge markers returned per viewport |
 | `ndbc.maxFeatures` | `300` | Maximum NDBC buoy markers returned per viewport |
@@ -935,10 +935,10 @@ Each of the 10 scheduled alert endpoints and 5 on-demand map layers expose their
 | **USGS (`usgs`)** | `🌐 Global Enterprise-Wide Broadcast (M6.5+)` · `📐 Depth-Aware GMPE Felt-Radius Physics` · `📍 Epicenter Haversine Distance (mi)` · `📏 15–500 mi Felt Radius Bounds` · `📊 Minimum Magnitude Gate (2.8)` | Depth-aware GMPE felt radius $10^{(0.43 M - 0.003 \text{depth} - 0.75)}\text{ mi}$ (15-mile floor for M3.0+, 5-mile floor for M2.5–2.9, 500-mile cap) from `all_day.geojson`, plus optional Global Earthquake Surveillance (`minMagnitude: 6.5` default). |
 | **NIFC (`nifc`)** | `🎯 Active Fire Perimeter Geometry (WFIGS)` · `📏 Standard Perimeter Buffer (5.0 mi)` · `🔥 Escalated Red Flag Buffer (15.0 mi)` | Queries `attr_UniqueFireIdentifier`, `attr_IncidentName`, `attr_IncidentSize`, and `poly_GISAcres` from WFIGS; evaluates `pointNearGeometry` using standard (`5.0` mi) or Red Flag / Fire Weather Watch escalated (`15.0` mi) buffer. |
 | **AirNow (`airnow`)** | `📍 0.1-Degree Facility Coordinate Cluster Query` · `📏 Sensor Query Distance (25 mi)` · `🛡️ 10-Cluster Cap per Run` · `💨 EPA AQI ≥ 151 Breakpoint Gate` | Queries EPA AirNow observations (`distance=25` miles, 0.1-degree clustering, max 10 clusters/run) using `config.feeds.airnow.apiKey` (or `env.AIRNOW_API_KEY`) with default `minAqi: 151` (Unhealthy). |
-| **Rivers (`rivers`)** *(Map Only)* | `🗺️ On-Demand Viewport BBox (/api/map/rivers, Zoom 7+)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries USGS NWIS IV (`parameterCd=00065`) in viewport (≤24 deg²) on demand with 3-minute cache; displays live river height markers on the Map only. |
+| **Rivers (`rivers`)** *(Map Only)* | `🗺️ On-Demand Viewport BBox (/api/map/rivers, Zoom 7+)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries the USGS Water Data API (`parameter_code=00065`) in viewport (≤24 deg²) on demand with 3-minute cache; displays live river height markers on the Map only. |
 | **Thermal Hotspots (`thermalHotspots`)** *(Map Only)* | `🛰️ On-Demand VIIRS 375m Viewport BBox (/api/map/thermal-hotspots)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries Esri/NASA FIRMS VIIRS 375m anomalies (24h/48h/7d) on demand with 5-minute cache; displays Fire Radiative Power markers on the Map only. |
 | **IPAWS (`ipaws`)** | `📋 Custom CAP-XML areaDesc Substring Match` · `📄 OpenFEMA Monitored-State Paging (1,000/page, up to 3 pages)` · `🏛️ OpenFEMA 5-Digit County FIPS Priority + designatedArea Fallback` · `⚠️ [County not confirmed] Unconfirmed Notice` | Optional SSRF-validated custom CAP-XML feed (`env.IPAWS_OPEN_URL` / `config.ipaws.feedUrl`) matches case-insensitive `areaDesc` substrings against facility state/county/name (all-facilities fallback); OpenFEMA queries only monitored US states (last 7 days, 1,000 rows per page up to 3 pages), matches facilities by normalized 5-digit county FIPS code before falling back to normalized `designatedArea` county names (with statewide / `"all counties"` whole-state matching), and emits separate `fema:dec:<number>:unconfirmed` notices prefixed with `[County not confirmed]` for facilities lacking county data across 12 civil emergency toggles. |
-| **IEM (`iem`)** | `🗺️ Global Command Map Polyline Overlay` · `🔇 Map-Only Guidance (Local Synthetic Tracks)` | Locally synthesizes 9 tropical spaghetti tracks (including `CMC`) with `windMph` from active NHC storm waypoints on `/api/storms/spaghetti` without external IEM/ATCF API calls or automated facility dispatches. |
+| **IEM (`iem`)** | `🗺️ Global Command Map Polyline Overlay` · `🔇 Map-Only Guidance` | Real tracks of up to 11 models with `windMph` on `/api/storms/spaghetti`, from the National Hurricane Center's public model files. Never sends alerts. |
 
 ---
 

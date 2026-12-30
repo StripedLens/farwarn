@@ -1411,7 +1411,7 @@
       </svg>
         <div>
           <h1>Alert Pipeline & Ingestion Explorer</h1>
-          <div class="header-subtitle">FarWarn Mission Control <span class="version-badge" id="pipeline-version-badge">v2.128</span> • Interactive Architecture Canvas</div>
+          <div class="header-subtitle">FarWarn Mission Control <span class="version-badge" id="pipeline-version-badge">v2.129</span> • Interactive Architecture Canvas</div>
         </div>
       </div>
     </div>
@@ -1565,8 +1565,8 @@
         desc: "Active hurricanes, tropical storms, wind radii swaths, forecast cones, and enterprise-wide oceanic disturbances routed through the unified processFeedResult health guard." },
 
       { id: "e_rivers", col: 0, row: 3, type: "endpoint", isUserControlled: false, label: "USGS River Gauges (Map Only)", sub: "/api/map/rivers (Zoom 7+)", color: "#64748b",
-        userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches user alerts. Queries USGS NWIS IV gauges in viewport at Zoom 7+ (≤24 deg²).",
-        source: "https://waterservices.usgs.gov/nwis/iv/ (parameterCd=00065, viewport bBox query, 3m in-memory cache)",
+        userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches user alerts. Queries USGS gauges in viewport at Zoom 7+ (≤24 deg²).",
+        source: "https://api.waterdata.usgs.gov/ogcapi/v1/collections/ (latest-continuous, parameter_code=00065, viewport bBox query, 3m in-memory cache)",
         spatial: "On-demand Leaflet viewport bBox (/api/map/rivers, Zoom 7+, max 300 gauges)",
         rules: "Map-Only Layer (no cron polling, no alert dispatch)",
         dispatch: "🗺️ MAP LAYER: Live USGS River Height Gauges (ft)",
@@ -1644,13 +1644,13 @@
         dispatch: "🚨 HAZARD ALERT: Space Weather Storm (G4 Severe Geomagnetic)",
         desc: "Solar geomagnetic storms (G3-G5), radiation storms (S3-S5), and high-frequency radio blackouts (R3-R5)." },
 
-      { id: "e_iem", col: 0, row: 13, type: "endpoint", isUserControlled: false, label: "IEM Spaghetti (Map Only)", sub: "/api/storms/spaghetti", color: "#64748b",
-        userHelp: "Map Layer Dock: Map-only overlay (feeds.iem.enabled = false). Locally synthesizes 9 tropical track projections (GFS, ECMWF, HAFS-A, HAFS-B, HWRF, UKMET, CMC, ICON, TVCA) with windMph from active NHC storm waypoints with no external IEM or ATCF API calls.",
-        source: "Local synthetic track generator (/api/storms/spaghetti) from active NHC storm waypoints in HAZARD_TELEMETRY (no external IEM or ATCF API calls)",
-        spatial: "9 locally synthesized tropical cyclone tracks (GFS, ECMWF, HAFS-A, HAFS-B, HWRF, UKMET, CMC, ICON, TVCA) with windMph",
-        rules: "feeds.iem.enabled = false (Map Guidance Only; local synthetic tracks, alerts muted)",
-        dispatch: "🗺️ MAP LAYER: 9 Locally Synthesized Tropical Spaghetti Tracks",
-        desc: "Locally synthesized 9-model tropical track ensemble (including CMC) with windMph projected from active NHC storm waypoints; no external IEM or ATCF API queries." },
+      { id: "e_iem", col: 0, row: 13, type: "endpoint", isUserControlled: false, label: "Hurricane Models (Map Only)", sub: "/api/storms/spaghetti", color: "#64748b",
+        userHelp: "Map Layer Dock: Map-only overlay (feeds.iem.enabled = false). Shows each model's real forecast track with windMph while a named storm is active. Rely on the official track and cone, as single models are often wrong.",
+        source: "National Hurricane Center ATCF model files (https://ftp.nhc.noaa.gov/atcf/aid_public/), read by the weather check at most every 30 minutes and sent by /api/storms/spaghetti",
+        spatial: "Up to 11 real model tracks per storm (GFS, HAFS-A, HAFS-B, HWRF, HMON, UKMET, CMC, NAVGEM, GEFS, TVCN, HCCA) with windMph",
+        rules: "feeds.iem.enabled = false (Map Guidance Only, no alerts). Runs older than 12 hours are left out, and positions are never estimated.",
+        dispatch: "🗺️ MAP LAYER: Real Hurricane Model Tracks",
+        desc: "Real forecast tracks of up to 11 hurricane models with windMph, from the National Hurricane Center." },
 
       { id: "e_thermal", col: 0, row: 14, type: "endpoint", isUserControlled: false, label: "VIIRS Thermal Hotspots (Map Only)", sub: "/api/map/thermal-hotspots", color: "#64748b",
         userHelp: "Map Layer Dock: On-demand browsable map layer (default OFF). Never polled by backend cron and never dispatches alerts (NIFC alerting uses WFIGS wildfire perimeters only).",

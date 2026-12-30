@@ -556,7 +556,7 @@ test("Unchanged 60-second polls skip rebuilds and update only sync timestamp", a
   await loadActiveAlerts();
   assert.equal(groups.severe.getLayers().length, 3, "3 world copies added for alert1");
   assert.equal(groups.tropicalDisturbances.getLayers().length, 9, "3 polygons + 3 dots + 3 badges for dist1");
-  assert.equal(spaghettiFetchCount, 1, "spaghetti fetched once on initial storm load");
+  assert.equal(spaghettiFetchCount, 0, "model tracks are not requested without a named storm");
 
   const alertListEl = document.getElementById("alert-list");
   const feedBarEl = document.getElementById("feed-status-bar");
@@ -576,7 +576,7 @@ test("Unchanged 60-second polls skip rebuilds and update only sync timestamp", a
     assert.equal(g.addCount, 0, `${g.name} should have 0 addLayer calls`);
     assert.equal(g.removeCount, 0, `${g.name} should have 0 removeLayer calls`);
   }
-  assert.equal(spaghettiFetchCount, 1, "spaghetti must not be refetched on unchanged poll");
+  assert.equal(spaghettiFetchCount, 0, "model tracks must not be requested on unchanged poll");
   assert.equal(alertListEl.children.length, initialNodes.length);
   for (let i = 0; i < initialNodes.length; i++) {
     assert.strictEqual(alertListEl.children[i], initialNodes[i], `card node ${i} must be exact same DOM instance`);
@@ -684,7 +684,9 @@ test("Tropical layer diffing adds, updates, removes 3 world copies and gates spa
   const d1 = makeDisturbance("dist-1", { p48: 20, p7d: 40 });
   const d2 = makeDisturbance("dist-2", { p48: 60, p7d: 80, lat: 15, lon: -50 });
 
-  renderTropicalOnMap([d1, d2]);
+  const storm = { id: "nhc:al092026", name: "Test", isDisturbance: false, position: { lat: 24, lon: -85 } };
+
+  renderTropicalOnMap([d1, d2, storm]);
   assert.equal(groups.tropicalDisturbances.clearCount, 0);
   assert.equal(groups.tropicalDisturbances.getLayers().length, 18, "9 layers per disturbance x 2");
   assert.equal(spaghettiFetches, 1);
@@ -693,7 +695,7 @@ test("Tropical layer diffing adds, updates, removes 3 world copies and gates spa
   groups.tropicalDisturbances.resetStats();
 
   // Unchanged re-render: zero mutations, zero spaghetti refetch
-  renderTropicalOnMap([d1, d2]);
+  renderTropicalOnMap([d1, d2, storm]);
   assert.equal(groups.tropicalDisturbances.addCount, 0);
   assert.equal(groups.tropicalDisturbances.removeCount, 0);
   assert.equal(spaghettiFetches, 1);

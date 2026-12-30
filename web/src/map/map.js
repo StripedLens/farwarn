@@ -107,7 +107,7 @@ export const MAP_LAYERS = {
     default: true
   },
   spaghetti: {
-    name: "Spaghetti Models (IEM ATCF)",
+    name: "Hurricane Model Tracks (NHC)",
     icon: "waypoints",
     group: () => state.layerGroups.spaghetti,
     category: "tropical",
@@ -801,9 +801,11 @@ export function toggleMapLayer(key, forceState) {
     }
   }
 
-  if (key === "spaghetti" && nextState) {
-    if (typeof window.fetchAndRenderSpaghettiModels === "function") {
-      window.fetchAndRenderSpaghettiModels();
+  if (key === "spaghetti") {
+    if (nextState) {
+      window.fetchAndRenderSpaghettiModels?.();
+    } else {
+      window.stopSpaghettiModels?.();
     }
   }
 
@@ -1700,12 +1702,12 @@ export function renderLayerDock() {
       <div style="display: flex; flex-direction: column; gap: 10px;">
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 2px 0;">
           <div>
-            <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🍝 Spaghetti Models:</div>
-            <div style="font-size: var(--font-size-xs); color: var(--text-muted);">ATCF ensemble tracks (IEM)</div>
+            <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🍝 Model Tracks (Spaghetti):</div>
+            <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Single models are often wrong. Rely on the official track and cone.</div>
           </div>
           ${renderSwitchToggle({
             id: "flyout-toggle-spaghetti",
-            label: "Toggle Spaghetti Models layer",
+            label: "Toggle Hurricane Model Tracks layer",
             checked: isLayerActive("spaghetti"),
             stopPropagation: true,
             attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "spaghetti" }

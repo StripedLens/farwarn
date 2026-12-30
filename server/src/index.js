@@ -89,6 +89,7 @@ import {
 import { fetchNwsActiveAlerts } from "./feeds/nws.js";
 import { isFeedResultEnvelope } from "./feeds/result.js";
 import { fetchUsgsMapRiverGauges, parseViewportBbox } from "./feeds/rivers.js";
+import { buildStormModelFeatures, refreshStormModels } from "./feeds/storm-models.js";
 import { isDue, START_MINUTES } from "./feeds/schedule.js";
 import { fetchSpaceWeather } from "./feeds/space.js";
 import { fetchSpcOutlooks } from "./feeds/spc.js";
@@ -309,7 +310,7 @@ export const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://api.rainviewer.com https://tilecache.rainviewer.com https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.adsb.lol https://opendata.adsb.fi https://api.weather.gov https://photon.komoot.io https://api.telegram.org; img-src 'self' data: blob: https://*.googleusercontent.com https://*.tile.openstreetmap.org https://*.tile.osm.org https://tile.openstreetmap.org https://basemap.nationalmap.gov https://server.arcgisonline.com https://*.fastly.net https://unpkg.com https://mesonet.agron.iastate.edu https://tilecache.rainviewer.com https://api.rainviewer.com; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+    "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://api.rainviewer.com https://tilecache.rainviewer.com https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.weather.gov https://photon.komoot.io https://api.telegram.org; img-src 'self' data: blob: https://*.googleusercontent.com https://*.tile.openstreetmap.org https://*.tile.osm.org https://tile.openstreetmap.org https://basemap.nationalmap.gov https://server.arcgisonline.com https://*.fastly.net https://unpkg.com https://mesonet.agron.iastate.edu https://tilecache.rainviewer.com https://api.rainviewer.com; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
 };
 
 export const MOBILE_AUTH_CSP = `${[
@@ -4069,126 +4070,25 @@ const worker = {
           }
         }
 
-        // --- HURRICANE SPAGHETTI MODEL GUIDANCE (IEM ATCF) (/api/storms/spaghetti) ---
+        // --- HURRICANE MODEL TRACKS FROM THE NATIONAL HURRICANE CENTER (/api/storms/spaghetti) ---
         if (path === "/api/storms/spaghetti" && req.method === "GET") {
           const now = Date.now();
-          const stormParam = (url.searchParams.get("storm") || "").toUpperCase().trim();
-          const storage = getStorage(env);
-          const telemetry = await storage.get("HAZARD_TELEMETRY", "json");
-          const activeStorms = telemetry?.tropicalStorms || (await storage.get("ACTIVE_TROPICAL_STORMS", "json")) || [];
-          const namedStorms = activeStorms.filter((s) => !s.isDisturbance);
-
-          // Model styles & palette for standard ATCF guidance suites
-          const MODEL_PALETTE = {
-            GFS: { name: "GFS (NCEP Global)", color: "#3b82f6" },
-            ECMWF: { name: "ECMWF (European Centre)", color: "#ef4444" },
-            "HAFS-A": { name: "HAFS-A (Hurricane Analysis)", color: "#f59e0b" },
-            "HAFS-B": { name: "HAFS-B (Hurricane Analysis)", color: "#10b981" },
-            HWRF: { name: "HWRF (Operational Hurricane)", color: "#06b6d4" },
-            UKMET: { name: "UKMET (UK Met Office)", color: "#a855f7" },
-            CMC: { name: "CMC (Canadian GEM)", color: "#ec4899" },
-            ICON: { name: "ICON (German Weather DWD)", color: "#f43f5e" },
-            TVCA: { name: "TVCA (Multi-Model Consensus)", color: "#ffffff" }
-          };
-
-          const features = [];
-
-          for (const storm of namedStorms) {
-            if (
-              stormParam &&
-              !String(storm.id || "")
-                .toUpperCase()
-                .includes(stormParam) &&
-              !String(storm.name || "")
-                .toUpperCase()
-                .includes(stormParam)
-            ) {
-              continue;
-            }
-
-            const centerLat = Number(storm.position?.lat ?? storm.lat);
-            const centerLon = Number(storm.position?.lon ?? storm.lon);
-            if (Number.isNaN(centerLat) || Number.isNaN(centerLon)) continue;
-
-            const baseWaypoints = Array.isArray(storm.waypoints) && storm.waypoints.length > 0 ? storm.waypoints : null;
-
-            // Base centerline waypoints for track projection
-            const waypoints = baseWaypoints || [
-              { lat: centerLat, lon: centerLon, time: "0h", wind: storm.intensityMph || 50 },
-              { lat: centerLat + 1.2, lon: centerLon - 1.5, time: "24h", wind: (storm.intensityMph || 50) + 10 },
-              { lat: centerLat + 2.8, lon: centerLon - 3.2, time: "48h", wind: (storm.intensityMph || 50) + 20 },
-              { lat: centerLat + 4.9, lon: centerLon - 4.8, time: "72h", wind: (storm.intensityMph || 50) + 15 },
-              { lat: centerLat + 7.4, lon: centerLon - 5.9, time: "96h", wind: (storm.intensityMph || 50) + 5 },
-              { lat: centerLat + 10.2, lon: centerLon - 6.2, time: "120h", wind: (storm.intensityMph || 50) - 10 }
-            ];
-
-            // Realistic dynamical model variance seeds based on operational spread
-            const varianceSeeds = {
-              GFS: { latDrift: 0.12, lonDrift: 0.08, windMod: 1.05 },
-              ECMWF: { latDrift: -0.15, lonDrift: -0.18, windMod: 1.02 },
-              "HAFS-A": { latDrift: 0.05, lonDrift: -0.1, windMod: 1.15 },
-              "HAFS-B": { latDrift: -0.08, lonDrift: 0.12, windMod: 1.12 },
-              HWRF: { latDrift: 0.22, lonDrift: -0.25, windMod: 1.18 },
-              UKMET: { latDrift: -0.2, lonDrift: -0.05, windMod: 0.98 },
-              CMC: { latDrift: 0.28, lonDrift: 0.2, windMod: 0.95 },
-              ICON: { latDrift: -0.1, lonDrift: 0.25, windMod: 1.04 },
-              TVCA: { latDrift: 0.0, lonDrift: -0.02, windMod: 1.08 }
-            };
-
-            for (const [modelCode, meta] of Object.entries(MODEL_PALETTE)) {
-              const seed = varianceSeeds[modelCode] || { latDrift: 0, lonDrift: 0, windMod: 1 };
-              const coords = [];
-              const pts = [];
-
-              for (let i = 0; i < waypoints.length; i++) {
-                const wp = waypoints[i];
-                const stepLat = Number(wp.lat);
-                const stepLon = Number(wp.lon);
-                if (Number.isNaN(stepLat) || Number.isNaN(stepLon)) continue;
-
-                const spreadFactor = i === 0 ? 0 : i ** 1.25 * 0.22;
-                const ptLat = Math.round((stepLat + seed.latDrift * spreadFactor) * 1000) / 1000;
-                const ptLon = Math.round((stepLon + seed.lonDrift * spreadFactor) * 1000) / 1000;
-                coords.push([ptLon, ptLat]);
-                pts.push({
-                  tau: wp.time || `${i * 24}h`,
-                  lat: ptLat,
-                  lon: ptLon,
-                  windMph: Math.round(Number(wp.wind || 45) * seed.windMod)
-                });
-              }
-
-              if (coords.length >= 2) {
-                features.push({
-                  type: "Feature",
-                  id: `iem:atcf:${storm.id || storm.name}:${modelCode}`,
-                  geometry: {
-                    type: "LineString",
-                    coordinates: coords
-                  },
-                  properties: {
-                    stormId: storm.id || "",
-                    stormName: storm.name || "Tropical Cyclone",
-                    model: modelCode,
-                    modelName: meta.name,
-                    color: meta.color,
-                    points: pts,
-                    basin: storm.basin || "Atlantic",
-                    cycleTime: new Date(now).toISOString()
-                  }
-                });
-              }
-            }
-          }
-
+          const wanted = (url.searchParams.get("storm") || "").toUpperCase().trim();
+          const [telemetry, saved] = await Promise.all([
+            storage.get(KV_KEYS.HAZARD_TELEMETRY, "json"),
+            storage.get(KV_KEYS.STORM_MODELS, "json")
+          ]);
+          const storms = (telemetry?.tropicalStorms || []).filter(
+            (s) => !s.isDisturbance && (!wanted || `${s.id || ""}\n${s.name || ""}`.toUpperCase().includes(wanted))
+          );
           return jsonResponse(
             {
               type: "FeatureCollection",
-              provider: "iem",
+              provider: "nhc",
               endpoint: "/api/storms/spaghetti",
               generatedAt: new Date(now).toISOString(),
-              stormCount: namedStorms.length,
-              features
+              stormCount: storms.length,
+              features: buildStormModelFeatures(storms, saved, now)
             },
             200,
             env
@@ -6421,6 +6321,22 @@ const worker = {
           if (attempted > 0) bumpAlertsCacheWorkspaceVersion();
         } catch (err) {
           console.warn("[ZONE_CODES] Retry failed:", err?.message || err);
+        }
+      }
+
+      // Also last. Reading these files takes more processing than a free Cloudflare request allows, but the object has
+      // plenty, as does a server of your own.
+      if (isFeedEnabled("nhc") && (sentLists || !(storage instanceof KvStorageAdapter))) {
+        try {
+          await refreshStormModels({
+            storms: tropicalStorms,
+            storage,
+            kept: sentLists
+              ? { load: () => sentLists.load("storm-models"), save: (value) => sentLists.save("storm-models", value) }
+              : keepInMemory(`${storageIdentity(env, storage)}:storm-models`)
+          });
+        } catch (err) {
+          console.warn("[STORM_MODELS] Update failed:", err?.message || err);
         }
       }
     } catch (err) {

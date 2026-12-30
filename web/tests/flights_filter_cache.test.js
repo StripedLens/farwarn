@@ -16,7 +16,6 @@ installFlightsTestGlobals();
 
 const { state } = await import("../src/core/state.js");
 const {
-  normalizeBrowserAdsbRecord,
   createFlightCanvasLayer,
   shouldPollLiveFlights,
   enableFlightTrackingLayer,
@@ -356,28 +355,13 @@ test("memoized getFilteredFlights preserves cached array identity across steady-
 });
 
 // ---------------------------------------------------------------------------
-// 7. normalizeBrowserAdsbRecord registration alignment & defensive matching
+// 7. Registration matching
 // ---------------------------------------------------------------------------
-test("normalizeBrowserAdsbRecord sets uppercase registration and matches reg/any filters", () => {
-  const normalized = normalizeBrowserAdsbRecord({
-    hex: "a1b2c3",
-    flight: "DAL123 ",
-    r: " n123dl ",
-    t: "B738",
-    lat: 33.64,
-    lon: -84.42,
-    alt_baro: 34000,
-    gs: 450,
-    track: 90,
-    squawk: "1200"
-  });
-
-  assert.ok(normalized);
-  assert.equal(normalized.registration, "N123DL");
-  assert.equal(normalized.reg, undefined);
-  assert.equal(matchAircraftField(normalized, "reg", "N123DL"), true);
-  assert.equal(matchAircraftField(normalized, "reg", "n123*"), true);
-  assert.equal(matchAircraftField(normalized, "any", "N123DL"), true);
+test("matchAircraftField matches registrations with reg and any filters", () => {
+  const aircraft = { hex: "A1B2C3", callsign: "DAL123", registration: "N123DL" };
+  assert.equal(matchAircraftField(aircraft, "reg", "N123DL"), true);
+  assert.equal(matchAircraftField(aircraft, "reg", "n123*"), true);
+  assert.equal(matchAircraftField(aircraft, "any", "N123DL"), true);
 
   // Defensive fallback for legacy objects that still carry `reg` instead of `registration`
   const legacyAc = { hex: "A99999", callsign: "UAL1", reg: "N999UA" };
@@ -467,7 +451,9 @@ test("wide-zoom polling skips automatic fetches and resumes when showAll or a fi
       ok: true,
       async json() {
         return {
-          ac: [{ hex: "a10001", flight: "DAL123", r: "n123dl", lat: 33.64, lon: -84.42, alt_baro: 30000 }]
+          aircraft: [
+            { hex: "a10001", callsign: "DAL123", registration: "N123DL", lat: 33.64, lon: -84.42, altitude: 30000 }
+          ]
         };
       }
     };
@@ -567,9 +553,9 @@ test("zoom-in restores showAll after wide-zoom enable or zoom-out, respects expl
       ok: true,
       async json() {
         return {
-          ac: [
-            { hex: "a10001", flight: "DAL123", r: "n123dl", lat: 33.64, lon: -84.42, alt_baro: 30000 },
-            { hex: "a20002", flight: "UAL456", r: "n456ua", lat: 33.7, lon: -84.3, alt_baro: 25000 }
+          aircraft: [
+            { hex: "a10001", callsign: "DAL123", registration: "N123DL", lat: 33.64, lon: -84.42, altitude: 30000 },
+            { hex: "a20002", callsign: "UAL456", registration: "N456UA", lat: 33.7, lon: -84.3, altitude: 25000 }
           ]
         };
       }

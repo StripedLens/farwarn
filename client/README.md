@@ -47,9 +47,9 @@ client/lib/
 ├── theme.dart            # Shared dark Mission Control Material 3 color palette and typography tokens
 ├── models/               # Immutable domain models (alert, alert_fetch_result, alert_tier, catalog, facility, feed_status, group, monitoring_readiness, notification_history, unified_settings)
 ├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
-├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart)
+├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart) and `map_layers/` (map_layer_controller.dart, map_layer_http.dart, map_layer_models.dart, map_layer_sources.dart)
 ├── utils/                # Shared helper utilities (alert_navigation.dart, facility_clusters.dart, iana_timezones.dart, notification_formatter.dart, tile_error_tracker.dart, triage_helpers.dart)
-└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, monitoring_setup_sheet.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
+└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, map_item_card.dart, map_layers_panel.dart, map_points_layer.dart, monitoring_setup_sheet.dart, radar_bar.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```
 
 ---
@@ -57,7 +57,7 @@ client/lib/
 ## 🚀 Getting Started
 
 ### 1. Prerequisites
-Ensure you have the Flutter SDK matching the pinned version in `client/.fvmrc` (used by CI and Android releases via `.github/actions/setup-flutter`; compatible with `pubspec.yaml` bounds `>=3.16.0`, Dart `>=3.2.0`). You can use a direct Flutter installation or optionally manage the SDK with FVM (`fvm use`):
+Ensure you have the Flutter SDK matching the pinned version in `client/.fvmrc` (used by CI and Android releases via `.github/actions/setup-flutter`; the packages need at least Flutter 3.47). You can use a direct Flutter installation or optionally manage the SDK with FVM (`fvm use`):
 ```bash
 flutter --version
 ```
@@ -111,6 +111,21 @@ flutter pub get
 
 ---
 
+## Map layers
+
+`lib/services/map_layers/` loads the layers that aren't alerts. `MapLayerController` owns every timer and request, and runs only while the Map tab is open, the app is in front and no page covers the map. Otherwise it stops its timers and cancels requests.
+
+| Layer | Source | Asked again while visible | From zoom |
+| :--- | :--- | :--- | :--- |
+| Radar | RainViewer, with Iowa State University as the backup | 5 min | any |
+| Past tornado warnings | api.weather.gov | 10 min | any |
+| Fire hotspots | Esri's public VIIRS map service | 30 min | any |
+| Rivers | USGS Water Data API | 15 min | 7 |
+| Buoys | NOAA NDBC | 10 min | any |
+| Tides | NOAA CO-OPS, nearest 12 stations | 10 min | 6 |
+
+None of them uses FarWarn's server. A new layer needs a `MapLayerSource`, a `MapLayerId` and a row in `widgets/map_layers_panel.dart`.
+
 ## 🧪 Testing
 
 Run the local CI parity checks (`flutter --version`, `flutter pub get`, strict `flutter analyze`, and `flutter test`) from the `client/` directory:
@@ -122,7 +137,7 @@ flutter analyze
 flutter test
 ```
 
-`client/test/` currently contains **20 test files**:
+`client/test/` currently contains **21 test files**:
 - `alarm_overlay_test.dart`: Full-screen alarm overlay briefing card, small-viewport overflow checks, silence/dismiss, and detail handoff.
 - `alert_store_and_deep_links_test.dart`: Central alert store freshness, telemetry unification, and deep-link navigation.
 - `alert_tier_test.dart`: 4-level alert profile models (`critical`/`urgent`/`standard`/`subtle`/`off`), per-event routing defaults, scoped resets, and slider/filter sync.
@@ -130,6 +145,7 @@ flutter test
 - `json_compute_workers_test.dart`: Top-level `compute()` catalog/alert JSON workers, pre-serialized SQLite row reuse, deterministic SHA-256 digests, and `AlertStore` O(1) digest equality.
 - `location_management_test.dart`: Mobile location management sheet, CRUD flows, and empty-state CTA.
 - `map_screen_polygons_test.dart`: GeoJSON `Polygon` / `MultiPolygon` rendering and command map framing.
+- `map_layers_test.dart`: Map layers load only while the map can be seen, read saved real replies, keep old data when a source fails, and fit screens from 320 to 1280 px at normal and double text size.
 - `alert_telemetry_parity_test.dart`: Unified alert telemetry parsing, SQLite v4 -> v5 migration, timezone formatting, tornado verification badges, stale-feed caveats, and collapsible Recent All-Clear Resolutions.
 - `mobile_triage_upgrade_test.dart`: Mobile alert triage workflows, severity sorting, and quick actions.
 - `monitoring_readiness_test.dart`: Unified `MonitoringReadiness` state model/resolver invariants, docked collapsible `MonitoringSetupSheet` on `MapScreen`, cross-tab readiness parity, and onboarding handoff.

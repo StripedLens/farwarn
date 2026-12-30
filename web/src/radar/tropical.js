@@ -5,9 +5,11 @@ import { state } from "../core/state.js";
 import { apiRequest } from "../core/api.js";
 import { escapeHtml, smoothGeoJsonGeometry, cloneGeometryWithLonOffset, formatWaypointTimeTag } from "../core/utils.js";
 import { registerTropicalModule } from "../core/lazy.js";
+import { createManagedInterval } from "../core/polling.js";
 import { parseTropicalDisturbanceProbabilities, getTropicalPctTier } from "../core/tropical_format.js";
 import { isTropicalDisabledOnMap, isLayerActive } from "../map/map.js";
 import { handleMapPointClick, unregisterHazardLayer } from "../map/polygons.js";
+import { clearMapLayerStatus, reportMapLayerStatus } from "../map/resilience.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
 
@@ -15,6 +17,9 @@ export const tropicalLayerRegistry = new Map();
 const smoothedGeometryCache = new Map();
 const spaghettiLayerRegistry = new Map();
 let lastSpaghettiStormsSignature = null;
+const MODEL_TRACKS_REFRESH_MS = 30 * 60 * 1000;
+let namedStormCount = 0;
+let modelTracksRefresh = null;
 
 export function resetTropicalLayerRegistry() {
   for (const entry of tropicalLayerRegistry.values()) {
@@ -766,7 +771,8 @@ export function renderTropicalOnMap(storms) {
     changed = true;
   }
 
-  // Trigger Spaghetti Models rendering only when storm data changed or spaghetti has not yet been synced
+  // Model tracks load when storm data changes. They also refresh by themselves while a storm is active.
+  namedStormCount = activeStormSigs.length;
   const stormsSig = activeStormSigs.join("|");
   if (typeof isLayerActive === "function" && isLayerActive("spaghetti")) {
     if (changed || lastSpaghettiStormsSignature !== stormsSig) {
@@ -776,15 +782,43 @@ export function renderTropicalOnMap(storms) {
   }
 }
 
+/** Model tracks change a few times a day, so while a storm is active and the layer is on they're asked for again. */
+function keepModelTracksFresh() {
+  modelTracksRefresh ??= createManagedInterval(() => fetchAndRenderSpaghettiModels(), MODEL_TRACKS_REFRESH_MS, {
+    shouldRun: () => namedStormCount > 0 && isLayerActive("spaghetti")
+  });
+  modelTracksRefresh.start();
+}
+
+function reportModelTracks(available) {
+  if (available) {
+    clearMapLayerStatus("spaghetti");
+  } else {
+    reportMapLayerStatus("spaghetti", { label: "Hurricane model tracks", statusText: "Unavailable" });
+  }
+}
+
+export function stopSpaghettiModels() {
+  modelTracksRefresh?.stop();
+  clearMapLayerStatus("spaghetti");
+}
+
 export async function fetchAndRenderSpaghettiModels() {
   if (typeof L === "undefined") return;
   const spGroup = state.layerGroups.spaghetti;
   if (!spGroup) return;
 
   try {
-    const data = await apiRequest("/api/storms/spaghetti", { logErrors: false });
+    // Without a named storm there is nothing to ask for
+    const data = namedStormCount > 0 ? await apiRequest("/api/storms/spaghetti", { logErrors: false }) : {};
     if (!data) return;
     const features = data?.features || [];
+    if (namedStormCount > 0) {
+      reportModelTracks(features.length > 0);
+      keepModelTracksFresh();
+    } else {
+      stopSpaghettiModels();
+    }
     const desired = new Map();
 
     if (Array.isArray(features)) {
@@ -797,8 +831,12 @@ export async function fetchAndRenderSpaghettiModels() {
         const modelName = props.modelName || model;
         const stormName = props.stormName || "Storm";
         const key = `${stormName}|${model}|${props.stormId || i}`;
-        const signature = JSON.stringify([color, model, modelName, stormName, feat.geometry]);
-        desired.set(key, { feat, color, model, modelName, stormName, signature });
+        const runAt = new Date(props.cycleTime);
+        const runTime = Number.isNaN(runAt.getTime())
+          ? "time unknown"
+          : runAt.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+        const signature = JSON.stringify([color, model, modelName, stormName, runTime, feat.geometry]);
+        desired.set(key, { feat, color, model, modelName, stormName, runTime, signature });
       }
     }
 
@@ -844,7 +882,7 @@ export async function fetchAndRenderSpaghettiModels() {
         }).addTo(spGroup);
 
         layer.bindTooltip(
-          `<strong>🍝 ${escapeHtml(spec.model)} Model</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: var(--font-size-xs); color: var(--text-muted);">${escapeHtml(spec.modelName)} &bull; IEM / NOAA ATCF</span>`,
+          `<strong>🍝 ${escapeHtml(spec.modelName)}</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: var(--font-size-xs); color: var(--text-muted);">Run ${escapeHtml(spec.runTime)} &bull; National Hurricane Center</span>`,
           { sticky: true }
         );
         layers.push(layer);
@@ -857,7 +895,9 @@ export async function fetchAndRenderSpaghettiModels() {
       });
     }
   } catch (err) {
-    console.warn("Failed to load spaghetti models:", err);
+    console.warn("Failed to load hurricane model tracks:", err);
+    reportModelTracks(spaghettiLayerRegistry.size > 0);
+    keepModelTracksFresh();
   }
 }
 
@@ -865,6 +905,7 @@ registerTropicalModule({
   focusTropicalSystem,
   renderTropicalOnMap,
   fetchAndRenderSpaghettiModels,
+  stopSpaghettiModels,
   resetTropicalLayerRegistry
 });
 
@@ -872,4 +913,5 @@ if (typeof window !== "undefined") {
   window.focusTropicalSystem = focusTropicalSystem;
   window.renderTropicalOnMap = renderTropicalOnMap;
   window.fetchAndRenderSpaghettiModels = fetchAndRenderSpaghettiModels;
+  window.stopSpaghettiModels = stopSpaghettiModels;
 }

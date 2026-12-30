@@ -23,6 +23,7 @@ export const FETCH_TIMEOUTS = Object.freeze({
   // Multi-request / fanout / sub-resource hazard feeds
   nhc: 12000,
   nhcAsset: 8000,
+  stormModels: 20000,
   airnow: 8000,
   rivers: 8000,
   tidesStations: 10000,
