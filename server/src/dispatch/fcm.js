@@ -213,6 +213,13 @@ function pemToBinary(pem) {
   return bytes.buffer;
 }
 
+/** Whether an error means Google refused FarWarn's messaging key, not one phone and not a passing outage. */
+export function isKeyRejection(message) {
+  const text = String(message || "");
+  if (/SENDER_ID_MISMATCH/.test(text)) return false;
+  return /token exchange failed HTTP 40[013]|dispatch error HTTP 40[13]\b|Invalid service account/.test(text);
+}
+
 /**
  * Generates an OAuth2 access token for Google Cloud APIs using a Service Account private key.
  */

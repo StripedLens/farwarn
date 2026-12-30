@@ -294,6 +294,9 @@ export function resolveAlertMobileTier(
     }
   }
 
+  // Notices about FarWarn itself aren't a weather category
+  if (!tierKey && dispatchType === "system") tierKey = "standard";
+
   if (!tierKey) {
     const cat = classifyAlertMobileCategory(alert);
     const catTier = effective.categoryDefaults?.[cat];

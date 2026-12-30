@@ -1,6 +1,7 @@
 // server/src/http.js
 // Ponytail: Shared zero-dependency HTTP timeout helper with AbortSignal.timeout and AbortController fallback.
 
+import { countUse } from "./issues.js";
 import { isIpLiteral, stripIpv6Brackets } from "./security/outbound.js";
 
 const NATIVE_FETCH = typeof globalThis.fetch === "function" ? globalThis.fetch : null;
@@ -169,6 +170,7 @@ async function executeFetchWithRetry(
     : DISPATCH_RETRY_DEFAULTS.maxRetryAfterMs;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) countUse("retries");
     try {
       const res = await fetchFn(url, options, timeoutMs);
       if (res.ok || !isRetryableHttpStatus(res.status) || attempt === maxRetries) {
@@ -220,6 +222,7 @@ export async function fetchPinnedWithRetry(url, options = {}, timeoutMs = FETCH_
  * as "manual" and refused here, so the redirect target is never contacted.
  */
 export async function fetchRefusingRedirects(url, init = {}, fetchImpl = fetch) {
+  countUse("webRequests");
   if (init?.redirect !== "error") return await fetchImpl(url, init);
   const res = await fetchImpl(url, { ...init, redirect: "manual" });
   if (REDIRECT_STATUS_CODES.has(res.status) || res.type === "opaqueredirect") {

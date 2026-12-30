@@ -1221,8 +1221,9 @@ test("worker.scheduled (single-tenant): total channel failure skips ALERT_RECORD
     );
 
     const history = await queryNotificationHistory(storage, { limit: 10 });
-    assert.equal(history.items.length, 1, "Failed dispatch history must still be flushed in single-tenant scheduled()");
-    assert.equal(history.items[0].status, "failed");
+    const alertItems = history.items.filter((i) => i.dispatchType !== "system");
+    assert.equal(alertItems.length, 1, "Failed dispatch history must still be flushed in single-tenant scheduled()");
+    assert.equal(alertItems[0].status, "failed");
   } finally {
     globalThis.fetch = origFetch;
   }

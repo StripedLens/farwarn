@@ -1216,6 +1216,7 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
     matchedAlerts,
     facilityAlertMap,
     items: matchedAlerts,
+    seen: alertsGeojsonList.reduce((sum, list) => sum + (list.data?.features?.length || 0), 0),
     status,
     failedPartitions,
     errors,

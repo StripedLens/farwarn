@@ -918,3 +918,19 @@ export function filterTropicalStormsForVisibleFacilities(storms = [], visibleSet
     return sanitized;
   });
 }
+
+/** Combines a person's list entry with their full saved record. */
+export async function hydrateUserFromStorage(storage, registryEntry) {
+  if (!registryEntry?.uid) return registryEntry;
+  const fullRecord = await storage.get(`${KV_KEYS.USER_PREFIX}${registryEntry.uid}`, "json");
+  if (fullRecord && typeof fullRecord === "object") {
+    return {
+      ...registryEntry,
+      ...fullRecord,
+      role: normalizeUserRole(fullRecord.role ?? registryEntry.role),
+      status: fullRecord.status ?? registryEntry.status,
+      prefs: fullRecord.prefs ?? registryEntry.prefs
+    };
+  }
+  return registryEntry;
+}

@@ -11,6 +11,7 @@ import {
   getCachedAlertsEntry,
   setCachedAlertsEntry
 } from "./alerts-cache.js";
+import { sendAdminNotices } from "./admin-notices.js";
 import { AUTH_ERROR_MESSAGES, authenticateAndAuthorize, constantTimeCompare } from "./auth/gate.js";
 import { parseConcurrencyLimit, runWithConcurrency } from "./concurrency.js";
 import {
@@ -23,7 +24,6 @@ import {
   getConfig,
   getFacilities,
   getGroups,
-  isAdminUser,
   isAlertDisabledByConfig,
   isNotificationTriggerAllowed,
   redactConfigSecrets,
@@ -39,7 +39,7 @@ import {
   formatAlertThreatAndHeadline
 } from "./dispatch/dispatcher.js";
 import { dispatchEmail } from "./dispatch/email.js";
-import { parseFirebaseServiceAccount, sendFcmTieredDeviceNotification } from "./dispatch/fcm.js";
+import { isKeyRejection, parseFirebaseServiceAccount, sendFcmTieredDeviceNotification } from "./dispatch/fcm.js";
 import {
   appendNotificationHistory,
   buildResolutionHistoryEntry,
@@ -78,7 +78,9 @@ import { fetchTsunamiAlerts } from "./feeds/tsunami.js";
 import { fetchUsgsEarthquakes } from "./feeds/usgs.js";
 import { fetchWpcOutlooks } from "./feeds/wpc.js";
 import { ALERT_SOUND_CATALOG, ALERTING_FEED_IDS, HAZARD_CATALOG } from "./hazard-catalog.js";
+import { addToInbox, appStore, buildNotice, objectStore, recordCheck } from "./health.js";
 import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
+import { collectInto, newCollector, noteLeadTime, reportFixed, reportIssue } from "./issues.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSyntax } from "./security/outbound.js";
 import {
@@ -99,7 +101,12 @@ import { probeFeedEndpoint, testDispatcherGateway, testUserContactMethod } from 
 import { KvStorageAdapter } from "./storage/kv.js";
 import { MemoryStorageAdapter } from "./storage/memory.js";
 import { getSqliteStorageAdapter, SqliteStorageAdapter } from "./storage/sqlite.js";
-import { cloudflareMetrics, fetchLiveCloudflareUsage, getTelemetrySnapshot } from "./telemetry.js";
+import {
+  cloudflareMetrics,
+  fetchCloudflareAllowances,
+  fetchLiveCloudflareUsage,
+  getTelemetrySnapshot
+} from "./telemetry.js";
 import {
   CSS_PAGE,
   CSS_PAGE_ETAG,
@@ -123,13 +130,14 @@ import {
   getDefaultGroupIdForUser,
   getRootGroupIdForUser,
   getUsersRegistry,
+  hydrateUserFromStorage,
   getVisibleFacilitiesForUser,
   isGroupEffectivelySilenced,
   normalizeUserRole,
   sanitizeIncomingUserPrefs,
   saveUserRecord
 } from "./users.js";
-import { startWeatherCheck, WeatherCheckObject } from "./weather-check.js";
+import { hasWeatherCheckObject, startWeatherCheck, tellObject, WeatherCheckObject } from "./weather-check.js";
 import {
   applyZoneLookup,
   buildNwsUserAgent,
@@ -253,21 +261,6 @@ function stripEphemeralAuthFlags(user) {
   if (!user || typeof user !== "object") return user;
   const { isSysAdmin: _ignoredSysAdmin, ...rest } = user;
   return rest;
-}
-
-async function hydrateUserFromStorage(storage, registryEntry) {
-  if (!registryEntry?.uid) return registryEntry;
-  const fullRecord = await storage.get(`${KV_KEYS.USER_PREFIX}${registryEntry.uid}`, "json");
-  if (fullRecord && typeof fullRecord === "object") {
-    return {
-      ...registryEntry,
-      ...fullRecord,
-      role: normalizeUserRole(fullRecord.role ?? registryEntry.role),
-      status: fullRecord.status ?? registryEntry.status,
-      prefs: fullRecord.prefs ?? registryEntry.prefs
-    };
-  }
-  return registryEntry;
 }
 
 const HSTS_HEADER_VALUE = "max-age=31536000; includeSubDomains";
@@ -1080,6 +1073,7 @@ async function runScopeLifecycleAndDispatch({
       locationNames: dispatchLocNames,
       now
     });
+    await noteDelivery(scopeUid, activeOutcomes);
     const activeSummary = classifyDispatchOutcomes(activeOutcomes);
     if (activeSummary.isTotalFailure) {
       throw new DispatchTotalFailureError(
@@ -1094,6 +1088,9 @@ async function runScopeLifecycleAndDispatch({
       );
     }
     didDispatch = true;
+    if (activeSummary.succeededCount > 0) {
+      for (const item of alertsToDispatch) if (item.dispatchType === "new") noteLeadTime(item.alert.sent);
+    }
 
     const mergedRecordWrites = new Map();
     for (const [k, rec] of suppressedRecordWrites.entries()) {
@@ -1218,6 +1215,7 @@ async function runScopeLifecycleAndDispatch({
           locationNames: allClearLocNames,
           now
         });
+        await noteDelivery(scopeUid, allClearOutcomes);
         const allClearSummary = classifyDispatchOutcomes(allClearOutcomes);
         if (allClearSummary.isTotalFailure) {
           throw new DispatchTotalFailureError(
@@ -1253,11 +1251,42 @@ async function runScopeLifecycleAndDispatch({
           throw err;
         }
         console.error("Failed to dispatch All-Clear notifications:", err);
+        reportIssue("alert_not_delivered", { subject: scopeUid || "", detail: err?.message });
       }
     }
   }
 
   return { didDispatch, recordsMutated };
+}
+
+/** Identifies someone's set of phones without keeping the phone tokens, so a replaced phone can be noticed. */
+async function phonesMark(devices) {
+  const tokens = (devices || [])
+    .filter((d) => d?.token && d.enabled !== false)
+    .map((d) => d.token)
+    .sort();
+  if (tokens.length === 0) return "";
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tokens.join("\n")));
+  return Array.from(new Uint8Array(hash).slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Reports what a send says about someone's phones and about the messaging key. */
+async function noteDelivery(uid, outcomes) {
+  const pushes = (outcomes || []).filter((o) => o?.channel === "fcm" && !o.skipped);
+  // People without a phone get a message on a shared channel no phone listens to, which says nothing about phones
+  const phones = pushes.flatMap((o) => o.results || []);
+  if (phones.some((r) => r.success)) reportFixed("last_phone_lost", uid || "");
+  if (phones.length > 0 && phones.every((r) => r.invalidToken)) {
+    reportIssue("last_phone_lost", { subject: uid || "", mark: await phonesMark(phones) });
+    return;
+  }
+  const results = pushes.flatMap((o) => o.results || [o]);
+  if (results.some((r) => r.success)) {
+    reportFixed("push_key_rejected");
+    return;
+  }
+  const refusal = results.map((r) => String(r.error || "")).find(isKeyRejection);
+  if (refusal) reportIssue("push_key_rejected", { detail: refusal });
 }
 
 async function processUserDispatch({
@@ -1425,6 +1454,15 @@ async function processUserDispatch({
 const worker = {
   async fetch(req, rawEnv, ctx) {
     const env = rawEnv || {};
+    const collector = newCollector();
+    try {
+      return await collectInto(collector, () => worker.answerRequest(req, env, ctx));
+    } finally {
+      passOnIssues(env, collector.issues, ctx);
+    }
+  },
+
+  async answerRequest(req, env, ctx) {
     let parsedUrl = null;
     const res = await (async () => {
       try {
@@ -3862,6 +3900,7 @@ const worker = {
             );
           } catch (err) {
             console.error("Failed to fetch past tornado warnings:", err);
+            reportIssue("map_error", { detail: err?.message });
             if (pastTornadoesCache.data) {
               return jsonResponse(pastTornadoesCache.data, 200, env);
             }
@@ -4003,6 +4042,7 @@ const worker = {
             return jsonResponse({ success: true, ...payload }, 200, env);
           } catch (err) {
             console.error("Failed to fetch NDBC map buoys:", err);
+            reportIssue("map_error", { detail: err?.message });
             return jsonResponse(
               { success: false, provider: "ndbc", mapOnly: true, error: err.message, features: [] },
               502,
@@ -4019,6 +4059,7 @@ const worker = {
             return jsonResponse({ success: true, ...payload }, 200, env);
           } catch (err) {
             console.error("Failed to fetch USGS map river gauges:", err);
+            reportIssue("map_error", { detail: err?.message });
             return jsonResponse(
               { success: false, provider: "rivers", mapOnly: true, error: err.message, features: [] },
               502,
@@ -4035,6 +4076,7 @@ const worker = {
             return jsonResponse({ success: true, ...payload }, 200, env);
           } catch (err) {
             console.error("Failed to fetch NOAA CO-OPS map tides:", err);
+            reportIssue("map_error", { detail: err?.message });
             return jsonResponse(
               { success: false, provider: "tides", mapOnly: true, error: err.message, features: [] },
               502,
@@ -4052,6 +4094,7 @@ const worker = {
             return jsonResponse({ success: true, ...payload }, 200, env);
           } catch (err) {
             console.error("Failed to fetch VIIRS thermal hotspots:", err);
+            reportIssue("map_error", { detail: err?.message });
             return jsonResponse(
               { success: false, provider: "thermal_hotspots", mapOnly: true, error: err.message, features: [] },
               502,
@@ -5264,6 +5307,7 @@ const worker = {
         return jsonResponse({ error: "not_found", path }, 404, env);
       } catch (err) {
         console.error("[Worker Unhandled Fetch Error]", err);
+        reportIssue("site_error", { detail: err?.message });
         const isQuota = /429|quota|rate limit|limit exceeded/i.test(err?.message || "");
         return jsonResponse(
           {
@@ -5281,12 +5325,14 @@ const worker = {
 
   // --- CRON ORCHESTRATOR (Every 5 minutes) ---
   async scheduled(event, env, _ctx) {
-    return startWeatherCheck(event, env, worker.runWeatherCheck);
+    return startWeatherCheck(event, env, runCheckInWorker);
   },
 
   // The check itself, called by the Durable Object or directly by scheduled()
-  async runWeatherCheck(event, env) {
+  async runWeatherCheck(event, env, checkup = newCollector()) {
     const loopStartTime = Date.now();
+    // Kept outside the try block so messages already sent are counted even if the check fails later
+    const pendingHistoryEntries = [];
     try {
       const storage = getStorage(env);
       const [runtime, rawFacilities, rawGroups, usersRegistry, currentTelemetry, currentDispatchState] =
@@ -5440,7 +5486,30 @@ const worker = {
       const runFeedIfDue = (key, fn) => {
         if (!isFeedEnabled(key)) return Promise.resolve({ skippedDisabled: true });
         if (!isFeedDue(key)) return Promise.resolve({ skippedInterval: true });
-        return fn();
+        const startedAt = Date.now();
+        return fn().finally(() => {
+          checkup.sources[key] = { ms: Date.now() - startedAt };
+        });
+      };
+
+      // Notes how a source did. How long it may be down before administrators hear about it depends on the source.
+      const reportSource = (key, state, { since = 0, detail = "" } = {}) => {
+        checkup.sources[key] = { ...checkup.sources[key], state };
+        if (state === "ok" || state === "off") {
+          reportFixed("source_down", key, state === "off");
+          reportFixed("source_partial", key, state === "off");
+          return;
+        }
+        const everyMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5) || 5;
+        const setting = Number(config.feedStaleThresholdMinutes || 20);
+        const limit = state === "partial" ? 30 : key === "nws" ? Math.min(10, setting) : setting;
+        if (state === "partial") reportFixed("source_down", key);
+        reportIssue(state === "partial" ? "source_partial" : "source_down", {
+          subject: key,
+          since,
+          after: Math.max(limit, everyMins) * 60000,
+          detail
+        });
       };
 
       const isAlertIgnored = (alert, provider) => isAlertDisabledByConfig(alert, config, provider);
@@ -5623,140 +5692,6 @@ const worker = {
         return { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, staleThreshold, isStale };
       };
 
-      const hasEnabledSystemOutageChannel = (scopeConfig) => {
-        const ch = scopeConfig?.channels || {};
-        if (
-          (ch.telegram?.enabled === true && env.TELEGRAM_BOT_TOKEN) ||
-          (ch.telegram?.botToken && ch.telegram?.chatId) ||
-          (ch.telegram?.allowEnvRecipientFallback !== false &&
-            ch.telegram?.allowEnvRecipientsFallback !== false &&
-            env.TELEGRAM_CHAT_ID)
-        ) {
-          return true;
-        }
-        if (
-          (ch.email?.enabled === true && ch.email?.recipients) ||
-          (ch.email?.allowEnvRecipientsFallback !== false && env.EMAIL_RECIPIENTS)
-        ) {
-          return true;
-        }
-        if (
-          (ch.whatsapp?.enabled === true && env.WHATSAPP_TOKEN) ||
-          env.WHATSAPP_SYSTEM_USER_TOKEN ||
-          ch.whatsapp?.systemUserToken ||
-          (ch.whatsapp?.accessToken && env.WHATSAPP_PHONE_NUMBER_ID) ||
-          (ch.whatsapp?.phoneNumberId && ch.whatsapp?.recipientPhone)
-        ) {
-          return true;
-        }
-        if (
-          (ch.signal?.enabled === true && env.SIGNAL_API_URL) ||
-          (ch.signal?.apiUrl && env.SIGNAL_NUMBER) ||
-          (ch.signal?.senderNumber && ch.signal?.recipientNumber) ||
-          (ch.signal?.allowEnvRecipientFallback !== false &&
-            ch.signal?.allowEnvRecipientsFallback !== false &&
-            env.SIGNAL_RECIPIENT)
-        ) {
-          return true;
-        }
-        if (ch.push?.enabled !== false) {
-          const serviceAccount = parseFirebaseServiceAccount(ch.push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT);
-          if (serviceAccount) {
-            const registeredDevices = Array.isArray(ch.push?.devices) ? ch.push.devices.filter((d) => d?.token) : [];
-            if (registeredDevices.length > 0) {
-              if (registeredDevices.some((d) => d.enabled !== false)) return true;
-            } else {
-              const hasExplicitTopic = Boolean(ch.push && Object.hasOwn(ch.push, "topic"));
-              const topic = hasExplicitTopic ? String(ch.push.topic || "").trim() : "alerts-all";
-              if (topic) return true;
-            }
-          }
-        }
-        return false;
-      };
-
-      const resolveSystemOutageTargetScopes = async () => {
-        if (approvedUsers.length === 0) {
-          return [{ scopeUid: "system_admin", scopeConfig: singleTenantScopeConfig || config }];
-        }
-
-        const adminUsers = approvedUsers.filter((u) => isAdminUser(u));
-        const adminScopeResults = await runWithConcurrency(adminUsers, userHydrateConcurrency, async (adminUser) => {
-          const adminContacts = await getUserContacts(storage, adminUser.uid, adminUser, env, systemConfig);
-          const scopeConfig = buildFourSliceScopeConfig({
-            systemConfig,
-            systemFeeds,
-            systemDispatchers,
-            adaptedChannels,
-            userAlerts: userAlertsByUid[adminUser.uid] || adminUser.prefs || systemConfig,
-            userContacts: adminContacts,
-            user: adminUser,
-            isSingleTenant: false
-          });
-          return { scopeUid: adminUser.uid, scopeConfig };
-        });
-
-        const enabledAdminScopes = [];
-        for (let i = 0; i < adminScopeResults.length; i++) {
-          const res = adminScopeResults[i];
-          if (res?.status === "fulfilled" && res.value?.scopeConfig) {
-            if (hasEnabledSystemOutageChannel(res.value.scopeConfig)) {
-              enabledAdminScopes.push(res.value);
-            }
-          } else if (res?.status === "rejected") {
-            console.warn(`[Worker Scheduled Admin Outage Scope Error] uid=${adminUsers[i]?.uid}:`, res.reason);
-          }
-        }
-
-        if (enabledAdminScopes.length > 0) {
-          return enabledAdminScopes;
-        }
-
-        const [fallbackAlerts, fallbackContacts] = await Promise.all([
-          getUserAlerts(storage, "system_admin", systemConfig),
-          getUserContacts(storage, "system_admin", null, env, systemConfig)
-        ]);
-        const fallbackScopeConfig = buildFourSliceScopeConfig({
-          systemConfig,
-          systemFeeds,
-          systemDispatchers,
-          adaptedChannels,
-          userAlerts: fallbackAlerts,
-          userContacts: fallbackContacts,
-          isSingleTenant: true
-        });
-        return [{ scopeUid: "system_admin", scopeConfig: fallbackScopeConfig }];
-      };
-
-      const dispatchSystemNoticeToScopes = async (targetScopes, payload, errorLabel) => {
-        const dispatchConcurrency = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 4);
-        const settled = await runWithConcurrency(targetScopes, dispatchConcurrency, (target) =>
-          dispatchMultiChannel(env, target.scopeConfig, payload, {
-            collector: pendingHistoryEntries,
-            dispatchType: "system",
-            isEnterpriseWide: true,
-            scopeUid: target.scopeUid
-          })
-        );
-        const aggregatedOutcomes = [];
-        let hadDispatchError = false;
-        for (let i = 0; i < settled.length; i++) {
-          const res = settled[i];
-          if (res?.status === "fulfilled" && Array.isArray(res.value)) {
-            aggregatedOutcomes.push(...res.value);
-          } else if (res?.status === "rejected") {
-            hadDispatchError = true;
-            console.error(`${errorLabel} (scope=${targetScopes[i]?.scopeUid || "system_admin"}):`, res.reason);
-          }
-        }
-        const summary = classifyDispatchOutcomes(aggregatedOutcomes);
-        return {
-          summary,
-          hadDispatchError,
-          shouldPersistState: !summary.isTotalFailure && !(hadDispatchError && summary.succeededCount === 0)
-        };
-      };
-
       const processFeedResult = (
         key,
         res,
@@ -5765,6 +5700,7 @@ const worker = {
           retainUnexpiredForFeed(key, markStale, unreachableMins, failedPartitions)
       ) => {
         if (res.status === "fulfilled" && res.value?.skippedDisabled) {
+          reportSource(key, "off");
           feedHealth.feeds[key] = {
             ok: true,
             count: 0,
@@ -5820,9 +5756,9 @@ const worker = {
             firstFailureAt: null,
             lastError: null,
             isStale: false,
-            unreachableMins: 0,
-            outageNotifiedAt: feedState[key]?.outageNotifiedAt || null
+            unreachableMins: 0
           };
+          reportSource(key, "ok");
           return items;
         }
 
@@ -5847,8 +5783,10 @@ const worker = {
             lastSuccessTime: prevSuccessTime,
             isStale,
             unreachableMins,
-            failedPartitions
+            failedPartitions,
+            downSince: null
           };
+          reportSource(key, "partial", { since: firstFailureAt, detail: errMsg });
 
           const rawFresh = parseItemsFn ? parseItemsFn(res.value) : res.value.items;
           const freshItems = stampSourceFeed(rawFresh, key);
@@ -5901,6 +5839,8 @@ const worker = {
 
         const { nowTs, prevSuccessTime, failures, firstFailureAt, unreachableMins, isStale } =
           computeFeedFailureStaleness(key, feedState[key]);
+        // Time spent giving only part of its data doesn't count as being down
+        const downSince = feedState[key]?.downSince || (feedState[key]?.failedPartitions ? nowTs : firstFailureAt);
 
         feedState[key] = {
           ...feedState[key],
@@ -5909,8 +5849,10 @@ const worker = {
           lastError: errMsg,
           lastSuccessTime: prevSuccessTime,
           isStale,
-          unreachableMins
+          unreachableMins,
+          downSince
         };
+        reportSource(key, "down", { since: downSince, detail: errMsg });
 
         // Smart Retention: Retain active alerts from this feed whose scheduled expiration has NOT passed
         const retained = stampSourceFeed(retainFn(true, unreachableMins, null), key);
@@ -5989,98 +5931,23 @@ const worker = {
       // Compute aggregate feedStatus summary metrics across all 10 scheduled feeds
       Object.assign(feedHealth, summarizeFeedHealth(feedHealth.feeds));
 
-      // Collect all delivery and resolution history entries during this cycle
-      // and flush them in a single batched write at the end to respect KV limits.
-      const pendingHistoryEntries = [];
-
-      // --- UPSTREAM FEED DEGRADATION & RECOVERY NOTIFICATIONS ---
-      const staleFeedsToNotify = [];
-      const restoredFeedsToNotify = [];
-      for (const [key, state] of Object.entries(feedState)) {
-        if (state.isStale && !state.outageNotifiedAt) {
-          staleFeedsToNotify.push({ key, state });
-        } else if (
-          state.outageNotifiedAt &&
-          feedHealth.feeds[key]?.ok &&
-          feedHealth.feeds[key]?.status === "active" &&
-          !feedHealth.feeds[key]?.intervalSkipped
-        ) {
-          restoredFeedsToNotify.push({ key, state });
-        }
-      }
-
-      const systemOutageTargetScopes =
-        staleFeedsToNotify.length > 0 || restoredFeedsToNotify.length > 0
-          ? await resolveSystemOutageTargetScopes()
-          : [];
-
-      if (staleFeedsToNotify.length > 0) {
-        const feedNames = staleFeedsToNotify.map((f) => f.key.toUpperCase()).join(", ");
-        const title = `⚠️ [FEED DEGRADED] Upstream Endpoint Unreachable (${feedNames})`;
-        const summaryText =
-          `The following hazard monitoring endpoint(s) have been unreachable for over ${config.feedStaleThresholdMinutes || 20} minutes:\n\n` +
-          staleFeedsToNotify
-            .map((f) => `• ${f.key.toUpperCase()}: unreachable for ${f.state.unreachableMins}m (${f.state.lastError})`)
-            .join("\n") +
-          `\n\nActive alerts from affected feeds remain cached on the Command Map until their scheduled expiration. Notice data may be stale.`;
-
-        const { shouldPersistState } = await dispatchSystemNoticeToScopes(
-          systemOutageTargetScopes,
-          {
-            title,
-            summaryText,
-            deepLinkUrl: env.APP_URL || env.ORIGIN || "",
-            dataTokens: {
-              alertId: `feed-outage-${Date.now()}`,
-              event: "Feed Degraded",
-              severity: "Moderate"
-            }
-          },
-          "Failed to dispatch feed degradation notice"
-        );
-        if (shouldPersistState) {
-          const notifiedAt = Date.now();
-          for (const { state } of staleFeedsToNotify) {
-            state.outageNotifiedAt = notifiedAt;
-          }
-        }
-      }
-
-      if (restoredFeedsToNotify.length > 0) {
-        const feedNames = restoredFeedsToNotify.map((f) => f.key.toUpperCase()).join(", ");
-        const title = `✅ [FEED RESTORED] Upstream Endpoint Reconnected (${feedNames})`;
-        const summaryText =
-          `The following monitoring endpoint(s) have re-established connection:\n\n` +
-          restoredFeedsToNotify.map((f) => `• ${f.key.toUpperCase()}: connection restored`).join("\n") +
-          `\n\nActive hazards and radar telemetry refreshed.`;
-
-        const { shouldPersistState } = await dispatchSystemNoticeToScopes(
-          systemOutageTargetScopes,
-          {
-            title,
-            summaryText,
-            deepLinkUrl: env.APP_URL || env.ORIGIN || "",
-            dataTokens: {
-              alertId: `feed-restored-${Date.now()}`,
-              event: "Feed Restored",
-              severity: "Minor"
-            }
-          },
-          "Failed to dispatch feed recovery notice"
-        );
-        if (shouldPersistState) {
-          for (const { state } of restoredFeedsToNotify) {
-            state.outageNotifiedAt = null;
-          }
-        }
-      }
-
       // --- ALERT LIFECYCLE RESOLUTION DETECTION (Cancellation vs Expiration) ---
       const now = Date.now();
       // Saved alerts from a source that no longer exists are dropped quietly, not reported as ended
       const prevAlerts = (currentTelemetry?.alerts || []).filter(
         (a) => !a?.sourceFeed || ALERTING_FEED_IDS.includes(a.sourceFeed)
       );
+      const knownIds = new Set(prevAlerts.map((a) => a?.id));
+      checkup.seen = Number(nwsRes.value?.seen) || 0;
+      checkup.active = activeAlerts.length;
+      checkup.newAlerts = activeAlerts
+        .filter((a) => a?.id && !knownIds.has(a.id))
+        .map((a) => ({ event: a.event || "Unknown", places: a.affectedFacilityIds || [] }));
+      const strongest = activeAlerts.reduce(
+        (top, a) => (Number(a?.magnitude) > (Number(top?.magnitude) || 0) ? a : top),
+        null
+      );
+      if (strongest) checkup.quake = { magnitude: Number(strongest.magnitude), place: String(strongest.place || "") };
       const { endedAlerts, activeHazardsByFacility } = detectEndedAlerts(prevAlerts, activeAlerts, config, now);
 
       const prevResolutions = (currentTelemetry?.recentResolutions || []).filter(
@@ -6186,7 +6053,7 @@ const worker = {
           .map(([k, v]) => {
             const intervalMins = Number(config.feeds?.[k]?.intervalMinutes ?? config[k]?.intervalMinutes ?? 5);
             const trackSuccessTime = intervalMins > 5 ? v?.lastSuccessTime || 0 : 0;
-            return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.outageNotifiedAt || 0}:${v?.lastError || ""}:${trackSuccessTime}`;
+            return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.lastError || ""}:${trackSuccessTime}`;
           })
           .sort()
           .join(";");
@@ -6252,6 +6119,7 @@ const worker = {
         } catch (err) {
           if (err?.retryable) {
             console.error("[Worker Scheduled Single-Tenant Dispatch Error]", err);
+            reportIssue("alert_not_delivered", { detail: err?.message });
           } else {
             throw err;
           }
@@ -6326,6 +6194,7 @@ const worker = {
             const res = userResults[i];
             if (res.status === "rejected") {
               console.error(`[Worker Scheduled Multi-User Dispatch Error] uid=${approvedUsers[i]?.uid}:`, res.reason);
+              reportIssue("alert_not_delivered", { subject: approvedUsers[i]?.uid, detail: res.reason?.message });
             }
           }
         }
@@ -6333,6 +6202,12 @@ const worker = {
 
       if (pendingHistoryEntries.length > 0) {
         await appendNotificationHistory(storage, pendingHistoryEntries, { now });
+      }
+
+      for (const f of facilities) {
+        if (getFacilityCoords(f) && getFacilityZoneStatus(f) === "pending") {
+          reportIssue("zone_missing", { subject: f.id });
+        }
       }
 
       // Runs last so a slow lookup never delays alerts; found codes apply from the next poll
@@ -6348,12 +6223,27 @@ const worker = {
       }
     } catch (err) {
       console.error("[Worker Scheduled Cron Error]", err);
+      checkup.error = err?.message || String(err);
     }
+    checkup.sends = pendingHistoryEntries
+      .filter((e) => e?.type === "dispatch")
+      .map((e) => ({ notice: e.dispatchType === "system", channels: e.channels }));
+    checkup.startedAt = loopStartTime;
+    checkup.ms = Date.now() - loopStartTime;
   },
 
   // --- CLOUDFLARE QUEUES CONSUMER (Per-User Isolated Dispatch) ---
-  async queue(batch, rawEnv, _ctx) {
+  async queue(batch, rawEnv, ctx) {
     const env = rawEnv || {};
+    const collector = newCollector();
+    try {
+      await collectInto(collector, () => worker.sendQueuedAlerts(batch, env));
+    } finally {
+      passOnIssues(env, collector.issues, ctx);
+    }
+  },
+
+  async sendQueuedAlerts(batch, env) {
     const messages = Array.isArray(batch?.messages) ? batch.messages : [];
     if (messages.length === 0) return;
 
@@ -6462,6 +6352,7 @@ const worker = {
             message?.ack?.();
           } catch (err) {
             console.error(`[Worker Queue Dispatch Error] uid=${uid} msg=${message?.id || "unknown"}:`, err);
+            reportIssue("alert_not_delivered", { subject: uid, detail: err?.message });
             message?.retry?.();
           }
         }
@@ -6474,13 +6365,169 @@ const worker = {
   }
 };
 
+/** Runs a check while collecting everything it reports. Never throws. */
+async function runCollectedCheck(event, env, extra) {
+  const checkup = newCollector({ sources: {}, newAlerts: [], sends: [], ...extra });
+  await collectInto(checkup, () => worker.runWeatherCheck(event, env, checkup));
+  return checkup;
+}
+
+/** Decides what a finished check means and tells administrators. A failure here is logged and never affects alerts. */
+async function finishCheck(env, checkup, store, options = {}) {
+  const storage = getStorage(env);
+  try {
+    // Reports made while sending notices belong to the next check
+    const later = newCollector();
+    await collectInto(later, () =>
+      recordCheck({
+        checkup,
+        store,
+        checkEveryMs: Number(env.CRON_INTERVAL_MS) || undefined,
+        readAllowances: () => fetchCloudflareAllowances(env),
+        stillApplies: async (problem) => {
+          if (problem.kind !== "last_phone_lost") return true;
+          const contacts = await getUserContacts(storage, problem.subject || "system_admin", null, env);
+          const mark = await phonesMark(contacts?.devices);
+          return !mark || mark === problem.mark;
+        },
+        sendNotices: async (due) => {
+          const [registry, facilities] = await Promise.all([getUsersRegistry(storage), getFacilities(storage)]);
+          const nameOf = ({ kind, subject }) =>
+            kind === "zone_missing" ? facilities.find((f) => f.id === subject)?.name : registry[subject]?.name;
+          const groups = ["started", "fixed"].filter((g) => due[g].length > 0);
+          const told = await sendAdminNotices(
+            env,
+            storage,
+            groups.map((g) => buildNotice(due[g], nameOf, g === "fixed")),
+            noteDelivery
+          );
+          return Object.fromEntries(groups.map((g, i) => [g, told[i]]));
+        },
+        ...options
+      })
+    );
+    return later.issues;
+  } catch (err) {
+    console.error("[HEALTH] Couldn't record a check:", err?.message || err);
+    return [];
+  }
+}
+
+const waitingIssues = new WeakMap();
+const PASS_ON_EVERY_MS = 10 * 1000;
+
+function waitingFor(env) {
+  const key = env.WEATHER_CHECK || env.HAZARD_KV || getStorage(env);
+  if (!waitingIssues.has(key)) waitingIssues.set(key, { issues: [], sentAt: 0 });
+  return waitingIssues.get(key);
+}
+
+/** Keeps issues from website requests for the next check, in the object when there is one. */
+function passOnIssues(env, issues, ctx) {
+  if (issues.length === 0) return;
+  try {
+    const waiting = waitingFor(env);
+    waiting.issues = addToInbox(waiting.issues, issues);
+    // One request at most every 10 seconds, so a flood of failures can't use up the object's allowance
+    if (!hasWeatherCheckObject(env) || Date.now() - waiting.sentAt < PASS_ON_EVERY_MS) return;
+    const batch = waiting.issues;
+    waiting.issues = [];
+    waiting.sentAt = Date.now();
+    const sending = tellObject(env, "issues", batch).catch(() => {
+      waiting.issues = addToInbox(waiting.issues, batch);
+    });
+    ctx?.waitUntil?.(sending);
+  } catch (err) {
+    console.warn("[HEALTH] Couldn't keep an issue:", err?.message || err);
+  }
+}
+
+/** Runs the check here when there is no object, or as the backup when the object failed. */
+async function runCheckInWorker(event, env, objectError = "") {
+  const checkup = await runCollectedCheck(event, env, { ranIn: "worker", objectError });
+  if (objectError) {
+    try {
+      await tellObject(env, "record", checkup);
+      return;
+    } catch (err) {
+      console.warn("[HEALTH] The object couldn't take the check's record:", err?.message || err);
+    }
+  }
+  const waiting = waitingFor(env);
+  checkup.issues.push(...waiting.issues.splice(0));
+  const storage = getStorage(env);
+  const isKv = storage instanceof KvStorageAdapter;
+  const later = await finishCheck(env, checkup, appStore(storage, { isKv }), { key: env.HAZARD_KV || storage });
+  waiting.issues = addToInbox(waiting.issues, later);
+}
+
 /** Cloudflare Durable Object that runs the weather check (binding WEATHER_CHECK in wrangler.toml). */
 export class WeatherCheck extends WeatherCheckObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.store = objectStore(ctx.storage);
+    this.recording = Promise.resolve();
+  }
+
   async runCheck(event, env) {
-    await worker.runWeatherCheck(event, env);
+    const cutOff = await this.wasCutOff();
+    await this.quietly(() => this.store.save("running", Date.now()));
+    const checkup = await runCollectedCheck(event, env, { ranIn: "object", cutOff });
+    await this.record(checkup);
+    await this.quietly(() => this.store.remove("running"));
     if (!event?.forcePoll) return null;
     const telemetry = await getStorage(env).get(KV_KEYS.HAZARD_TELEMETRY, "json");
     return { feedStatus: telemetry?.feedStatus || null };
+  }
+
+  /** A mark left by an earlier check means it was stopped before it finished. */
+  async wasCutOff() {
+    return Boolean(await this.quietly(() => this.store.load("running")));
+  }
+
+  async quietly(fn) {
+    try {
+      return await fn();
+    } catch (err) {
+      console.warn("[HEALTH] Storage problem:", err?.message || err);
+      return null;
+    }
+  }
+
+  /** Records one at a time, so two can't overwrite each other. */
+  record(checkup) {
+    this.recording = this.recording.then(async () => {
+      const inbox = (await this.quietly(() => this.store.load("inbox"))) || [];
+      if (inbox.length > 0) await this.quietly(() => this.store.remove("inbox"));
+      checkup.issues.push(...inbox);
+      if (checkup.cutOff) checkup.issues.push({ kind: "check_cut_off", subject: "", count: 1, at: Date.now() });
+      const later = await finishCheck(this.env, checkup, this.store, { leftBehind: appStore(getStorage(this.env)) });
+      if (later.length > 0) await this.keepForLater(later);
+    });
+    return this.recording;
+  }
+
+  async keepForLater(issues) {
+    await this.quietly(async () => this.store.save("inbox", addToInbox(await this.store.load("inbox"), issues)));
+  }
+
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path === "/issues") {
+      await this.keepForLater(await request.json());
+      return Response.json({ ok: true });
+    }
+    if (path === "/record") {
+      const checkup = await request.json();
+      // The mark belongs to the check that failed, unless one is running now
+      if (!this.startedAt && (await this.wasCutOff())) {
+        checkup.cutOff = true;
+        await this.quietly(() => this.store.remove("running"));
+      }
+      await this.record(checkup);
+      return Response.json({ ok: true });
+    }
+    return super.fetch(request);
   }
 }
 

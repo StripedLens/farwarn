@@ -734,7 +734,7 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | **EPA AirNow AQI** | `config.feeds.airnow.apiKey` | String | `""` | Admin-configured server-shared EPA AirNow Gateway API key (with `env.AIRNOW_API_KEY` fallback) for live air quality queries. |
 | **NOAA Tsunami** | `tsunami.bufferMiles` | Number | `50.0` mi | Coastal buffer distance to include inland facilities near surge-prone inlets and bays. |
 | **Facility Defaults** | `facilities.radiusMiles` | Number | `1.0` mi | Default geofence radius around facility coordinates if point-based. |
-| **System Resilience** | `feedStaleThresholdMinutes` | Integer | `20` min | Upstream endpoint outage threshold. Triggers degradation notification if any feed is unreachable for this duration. |
+| **System Resilience** | `feedStaleThresholdMinutes` | Integer | `20` min | How long a source can be unreachable before administrators are told. National Weather Service alerts use 10 minutes, or this value if it is lower. |
 
 #### Canonical Runtime Metadata Manifest (Verified by `server/tests/doc-sync.test.js`)
 

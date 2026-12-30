@@ -2040,11 +2040,11 @@ test("Drill: POST /api/admin/drill dispatches with custom scenario and title", a
 test("Optimization: scheduled delta-writing consolidates HAZARD_TELEMETRY and skips redundant KV writes", async () => {
   let putCount = 0;
   const rawStorage = new MemoryStorageAdapter();
-  // Wrap storage to count put calls
+  // Wrap storage to count put calls. Health totals have their own tests in health.test.js.
   const storage = {
     get: (k, t) => rawStorage.get(k, t),
     put: async (k, v, o) => {
-      putCount++;
+      if (!k.startsWith("HEALTH:")) putCount++;
       return rawStorage.put(k, v, o);
     },
     delete: (k) => rawStorage.delete(k),
@@ -29880,7 +29880,7 @@ function outageRoutingFeedsDisabledExcept(enabledFeed, extra = {}) {
   };
 }
 
-test("Outage routing (multi-tenant): delivers [FEED DEGRADED] and [FEED RESTORED] only to approved admins with enabled channels", async () => {
+test("Outage routing (multi-tenant): delivers source down and fixed notices only to approved admins with enabled channels", async () => {
   const origFetch = globalThis.fetch;
   globalThis.__feedState = {};
   const sentTelegram = [];
@@ -29962,8 +29962,7 @@ test("Outage routing (multi-tenant): delivers [FEED DEGRADED] and [FEED RESTORED
             lastSuccessTime: now - 25 * 60 * 1000,
             firstFailureAt: now - 25 * 60 * 1000,
             consecutiveFailures: 5,
-            isStale: false,
-            outageNotifiedAt: null
+            isStale: false
           }
         },
         dispatchRecords: {},
@@ -29974,12 +29973,12 @@ test("Outage routing (multi-tenant): delivers [FEED DEGRADED] and [FEED RESTORED
     const env = { HAZARD_STORAGE: mem };
     await worker.scheduled({}, env, {});
 
-    assert.equal(sentTelegram.length, 2, "Must deliver [FEED DEGRADED] to both approved admins");
+    assert.equal(sentTelegram.length, 2, "Must deliver the source down notice to both approved admins");
     const degradedTargets = sentTelegram.map((m) => m.chatId).sort();
     assert.deepEqual(degradedTargets, ["chat-admin-1", "chat-admin-2"]);
     assert.ok(
-      sentTelegram.every((m) => m.text.includes("[FEED DEGRADED]") && m.text.includes("NWS")),
-      "All notices must be [FEED DEGRADED] for NWS"
+      sentTelegram.every((m) => m.text.includes("⚠️ Weather Source Down: NWS")),
+      "All notices must be the source down notice for NWS"
     );
     assert.equal(
       sentTelegram.some((m) => m.chatId === "chat-member-1"),
@@ -29987,8 +29986,9 @@ test("Outage routing (multi-tenant): delivers [FEED DEGRADED] and [FEED RESTORED
       "Non-admin users must receive zero outage notices"
     );
 
-    const afterDegradedState = await mem.get("HAZARD_DISPATCH_STATE", "json");
-    assert.ok(afterDegradedState.feedState.nws.outageNotifiedAt, "outageNotifiedAt must be set after delivery");
+    const afterDown = (await mem.get("HEALTH:state", "json")).problems;
+    assert.equal(afterDown.length, 1);
+    assert.ok(afterDown[0].sentAt, "the notice must be marked as sent after delivery");
 
     // Verify per-admin scoped history entries
     const admin1History = await queryNotificationHistory(mem, { user: admin1, limit: 20 });
@@ -30008,16 +30008,16 @@ test("Outage routing (multi-tenant): delivers [FEED DEGRADED] and [FEED RESTORED
     nwsShouldFail = false;
     await worker.scheduled({}, env, {});
 
-    assert.equal(sentTelegram.length, 2, "Must deliver [FEED RESTORED] to both approved admins");
+    assert.equal(sentTelegram.length, 2, "Must deliver the fixed notice to both approved admins");
     const restoredTargets = sentTelegram.map((m) => m.chatId).sort();
     assert.deepEqual(restoredTargets, ["chat-admin-1", "chat-admin-2"]);
     assert.ok(
-      sentTelegram.every((m) => m.text.includes("[FEED RESTORED]") && m.text.includes("NWS")),
-      "All recovery notices must be [FEED RESTORED] for NWS"
+      sentTelegram.every((m) => m.text.includes("✅ Fixed: Weather Source Down: NWS")),
+      "All recovery notices must be the fixed notice for NWS"
     );
 
-    const afterRestoredState = await mem.get("HAZARD_DISPATCH_STATE", "json");
-    assert.equal(afterRestoredState.feedState.nws.outageNotifiedAt, null, "outageNotifiedAt must clear on recovery");
+    const afterFixed = (await mem.get("HEALTH:state", "json")).problems;
+    assert.ok(afterFixed[0].closedAt && afterFixed[0].fixSentAt, "the problem must be closed on recovery");
   } finally {
     globalThis.fetch = origFetch;
     globalThis.__feedState = {};
@@ -30088,8 +30088,7 @@ test("Outage routing (multi-tenant fallback): falls back to system_admin four-sl
             lastSuccessTime: now - 30 * 60 * 1000,
             firstFailureAt: now - 30 * 60 * 1000,
             consecutiveFailures: 6,
-            isStale: false,
-            outageNotifiedAt: null
+            isStale: false
           }
         },
         dispatchRecords: {},
@@ -30101,14 +30100,14 @@ test("Outage routing (multi-tenant fallback): falls back to system_admin four-sl
 
     assert.equal(sentTelegram.length, 1);
     assert.equal(sentTelegram[0].chatId, "chat-system-admin-fallback");
-    assert.ok(sentTelegram[0].text.includes("[FEED DEGRADED]"));
+    assert.ok(sentTelegram[0].text.includes("Weather Source Down: NWS"));
   } finally {
     globalThis.fetch = origFetch;
     globalThis.__feedState = {};
   }
 });
 
-test("Outage routing (retry): leaves outageNotifiedAt unset on total delivery failure and retries on next cron cycle", async () => {
+test("Outage routing (retry): keeps the notice unsent on total delivery failure and retries on next cron cycle", async () => {
   const origFetch = globalThis.fetch;
   globalThis.__feedState = {};
   let telegramFail = true;
@@ -30154,8 +30153,7 @@ test("Outage routing (retry): leaves outageNotifiedAt unset on total delivery fa
             lastSuccessTime: now - 30 * 60 * 1000,
             firstFailureAt: now - 30 * 60 * 1000,
             consecutiveFailures: 6,
-            isStale: false,
-            outageNotifiedAt: null
+            isStale: false
           }
         },
         dispatchRecords: {},
@@ -30163,24 +30161,21 @@ test("Outage routing (retry): leaves outageNotifiedAt unset on total delivery fa
       })
     );
 
-    // Cycle 1: Telegram fails -> outageNotifiedAt must remain unset
+    // Cycle 1: Telegram fails -> the notice must stay unsent
     await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
     assert.ok(telegramAttempts >= 1, "Must attempt Telegram delivery on cycle 1");
     const stateAfterFail = await mem.get("HAZARD_DISPATCH_STATE", "json");
     assert.equal(stateAfterFail.feedState.nws.isStale, true);
-    assert.equal(
-      stateAfterFail.feedState.nws.outageNotifiedAt,
-      null,
-      "outageNotifiedAt must remain unset when all channels fail"
-    );
+    const problemAfterFail = (await mem.get("HEALTH:state", "json")).problems[0];
+    assert.equal(problemAfterFail.sentAt, undefined, "the notice must stay unsent when all channels fail");
 
-    // Cycle 2: Telegram recovers -> retry succeeds and sets outageNotifiedAt
+    // Cycle 2: Telegram recovers -> retry succeeds
     const attemptsBeforeCycle2 = telegramAttempts;
     telegramFail = false;
     await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
     assert.ok(telegramAttempts > attemptsBeforeCycle2, "Must retry Telegram delivery on cycle 2");
-    const stateAfterSuccess = await mem.get("HAZARD_DISPATCH_STATE", "json");
-    assert.ok(stateAfterSuccess.feedState.nws.outageNotifiedAt, "outageNotifiedAt must be set after retry succeeds");
+    const problemAfterSuccess = (await mem.get("HEALTH:state", "json")).problems[0];
+    assert.ok(problemAfterSuccess.sentAt, "the notice must be marked as sent after the retry succeeds");
   } finally {
     globalThis.fetch = origFetch;
     globalThis.__feedState = {};
@@ -30283,8 +30278,7 @@ test("Staleness unification: 60-minute feed first partial failure sets firstFail
             lastSuccessTime: now - 65 * 60 * 1000,
             consecutiveFailures: 0,
             firstFailureAt: null,
-            isStale: false,
-            outageNotifiedAt: null
+            isStale: false
           }
         },
         dispatchRecords: {},
@@ -30310,7 +30304,7 @@ test("Staleness unification: 60-minute feed first partial failure sets firstFail
         dispatchState.feedState.nws.firstFailureAt >= now - 5000,
       "firstFailureAt must be recorded on first partial failure"
     );
-    assert.equal(sentTelegram.length, 0, "Must not send [FEED DEGRADED] on first partial failure");
+    assert.equal(sentTelegram.length, 0, "Must not send the source down notice on first partial failure");
 
     // Now simulate persistent partial failure 65 minutes after firstFailureAt (>= 60m clamped threshold)
     await mem.put(
@@ -30321,8 +30315,7 @@ test("Staleness unification: 60-minute feed first partial failure sets firstFail
             lastSuccessTime: now - 130 * 60 * 1000,
             firstFailureAt: now - 65 * 60 * 1000,
             consecutiveFailures: 2,
-            isStale: false,
-            outageNotifiedAt: null
+            isStale: false
           }
         },
         dispatchRecords: {},
@@ -30339,7 +30332,7 @@ test("Staleness unification: 60-minute feed first partial failure sets firstFail
     assert.equal(
       sentTelegram.length,
       1,
-      "Must send [FEED DEGRADED] once partial failure exceeds 60m clamped threshold"
+      "Must send the source down notice once partial failure exceeds 60m clamped threshold"
     );
   } finally {
     globalThis.fetch = origFetch;
@@ -30347,7 +30340,7 @@ test("Staleness unification: 60-minute feed first partial failure sets firstFail
   }
 });
 
-test("Outage routing (single-tenant): continues routing [FEED DEGRADED] and [FEED RESTORED] via singleTenantScopeConfig", async () => {
+test("Outage routing (single-tenant): continues routing source down and fixed notices via singleTenantScopeConfig", async () => {
   const origFetch = globalThis.fetch;
   globalThis.__feedState = {};
   const sentTelegram = [];
@@ -30391,8 +30384,7 @@ test("Outage routing (single-tenant): continues routing [FEED DEGRADED] and [FEE
             lastSuccessTime: now - 25 * 60 * 1000,
             firstFailureAt: now - 25 * 60 * 1000,
             consecutiveFailures: 5,
-            isStale: false,
-            outageNotifiedAt: null
+            isStale: false
           }
         },
         dispatchRecords: {},
@@ -30403,14 +30395,14 @@ test("Outage routing (single-tenant): continues routing [FEED DEGRADED] and [FEE
     await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
     assert.equal(sentTelegram.length, 1);
     assert.equal(sentTelegram[0].chatId, "chat-single-tenant");
-    assert.ok(sentTelegram[0].text.includes("[FEED DEGRADED]"));
+    assert.ok(sentTelegram[0].text.includes("Weather Source Down: NWS"));
 
     sentTelegram.length = 0;
     nwsShouldFail = false;
     await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
     assert.equal(sentTelegram.length, 1);
     assert.equal(sentTelegram[0].chatId, "chat-single-tenant");
-    assert.ok(sentTelegram[0].text.includes("[FEED RESTORED]"));
+    assert.ok(sentTelegram[0].text.includes("Fixed: Weather Source Down: NWS"));
   } finally {
     globalThis.fetch = origFetch;
     globalThis.__feedState = {};

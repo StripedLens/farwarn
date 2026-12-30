@@ -196,10 +196,11 @@ The system requires zero runtime external dependencies and supports deployment a
 | `DISPATCH_SNAPSHOT:<snapshotId>` | JSON Object | 1 Hour (3600s) | Short-lived alert snapshot (`activeAlerts`, `prevAlerts`, `now`) referenced by Cloudflare Queue per-user dispatch jobs. |
 | `NOTIFICATION_HISTORY` | JSON Object | 7 Days (604800s) | Bounded 7-day notification delivery and resolution history ring buffer (up to 500 entries, credentials scrubbed). |
 | `ALERT_RECORD:<alertId>` | JSON Object | 24 Hours (86400s) | Legacy single-tenant per-alert lifecycle & deduplication record. |
+| `HEALTH:<part>` | JSON Object | None (Dynamic) | Problems (`state`) and check totals (`log`), used when no Durable Object is bound or it can't be reached. Checks are kept 2 days, hours 14 days, days 1 year, and the last 200 problems. |
 <!-- DOC_SYNC:KV_SCHEMA:END -->
 
 #### Weather Check Durable Object (`WEATHER_CHECK`)
-When `WEATHER_CHECK` is bound in `server/wrangler.toml`, `scheduled()` and `POST /api/admin/feeds/poll` run the check in the single `WeatherCheck` Durable Object ([`server/src/weather-check.js`](../server/src/weather-check.js)) instead of the Worker. A second check is refused while one is running. If the object fails or doesn't answer within 2 minutes, it is asked once more, then the check runs in the Worker. The object stores nothing itself: all records above stay in `HAZARD_KV`. Standalone Node.js and Docker deployments always run the check directly.
+When `WEATHER_CHECK` is bound in `server/wrangler.toml`, `scheduled()` and `POST /api/admin/feeds/poll` run the check in the single `WeatherCheck` Durable Object ([`server/src/weather-check.js`](../server/src/weather-check.js)) instead of the Worker. A second check is refused while one is running. If the object fails or doesn't answer within 2 minutes, it is asked once more, then the check runs in the Worker. The object stores only problems and check totals (the same data as `HEALTH:<part>`); all other records above stay in `HAZARD_KV`. Standalone Node.js and Docker deployments always run the check directly.
 
 #### Optional Cloudflare Queues Dispatch Pipeline (`DISPATCH_QUEUE`)
 When the optional `DISPATCH_QUEUE` binding is configured in `server/wrangler.toml` (template in [`server/wrangler.example.toml`](../server/wrangler.example.toml)), the Worker offloads per-user alert evaluation and notification delivery from the 5-minute cron trigger to Cloudflare Queues:
