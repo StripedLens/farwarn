@@ -3,6 +3,7 @@
 // and AlertTiersScreen / EventRoutingScreen UI.
 
 import 'dart:convert';
+import 'package:firebase_messaging/firebase_messaging.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -815,6 +816,41 @@ void main() {
       expect(recorded[2].tier, AlertTierKey.off);
       expect(recorded[2].forced, AlertTierKey.off);
       expect(recorded[2].fromBg, false);
+    });
+
+    test('a background message Android already showed is not shown twice',
+        () async {
+      final shown = <String>[];
+      NotificationService.instance.onNotificationResolvedForTesting = (
+        alert,
+        resolved, {
+        forcedTier,
+        required fromBackground,
+        required facilityNames,
+      }) {
+        shown.add(alert.id);
+      };
+      SharedPreferences.setMockInitialValues({
+        'seen_alert_ids_v1': <String>['old'],
+      });
+
+      await handleBackgroundPush(const RemoteMessage(
+        notification: RemoteNotification(title: 'Flood Watch'),
+        data: {'aid': 'nws:shown', 'ev': 'Flood Watch', 'tier': 'standard'},
+      ));
+      expect(shown, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('seen_alert_ids_v1'), contains('nws:shown'));
+
+      // Alarms carry no notification of their own, so the app must show them.
+      await handleBackgroundPush(const RemoteMessage(
+        data: {
+          'aid': 'nws:alarm',
+          'ev': 'Tornado Warning',
+          'tier': 'critical',
+        },
+      ));
+      expect(shown, ['nws:alarm']);
     });
 
     test(

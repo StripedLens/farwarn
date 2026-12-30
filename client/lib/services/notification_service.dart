@@ -794,10 +794,11 @@ class NotificationService {
   }
 
   /// Decodes compact FCM push data tokens, marks alert ID seen to prevent polling duplicate,
-  /// and triggers consolidated tier-aware local alert/alarm.
+  /// and triggers consolidated tier-aware local alert/alarm, unless the phone already showed it.
   Future<void> handleCompactPushMessage(
     Map<String, dynamic> data, {
     bool fromBackground = false,
+    bool shownBySystem = false,
   }) async {
     final alert = buildCompactAlertFromPushData(data);
     final forcedTier = AlertTierKeyX.tryParseWire(data['tier']?.toString());
@@ -819,6 +820,7 @@ class NotificationService {
     if (!fromBackground) {
       foregroundPushRefreshSignal.value++;
     }
+    if (shownBySystem) return;
     await showAlertNotification(
       alert,
       forcedTier: forcedTier,
