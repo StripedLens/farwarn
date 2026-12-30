@@ -141,11 +141,11 @@ export function buildHealthView({
       .filter((p) => p.kind === "last_phone_lost")
       .map((p) => p.subject || "system_admin")
   );
-  const shownPeople = people.map(({ uid, name, role, ways, phones }) => {
+  const shownPeople = people.map(({ uid, name, role, ways, phones, phonesOff = 0, waiting = 0 }) => {
     const otherWays = ways.filter((w) => w !== "phone");
-    const phoneLost = lost.has(uid) && phones > 0;
+    const phoneLost = phones > 0 && (lost.has(uid) || phonesOff === phones);
     const reach = otherWays.length > 0 || (ways.includes("phone") && !phoneLost) ? "ok" : phoneLost ? "lost" : "none";
-    return { name, role, ways, phones, phoneLost, reach, lastSentAt: lastSent[uid] || null };
+    return { name, role, ways, phones, phonesOff, waiting, phoneLost, reach, lastSentAt: lastSent[uid] || null };
   });
 
   const nameOf = ({ kind, subject }) =>

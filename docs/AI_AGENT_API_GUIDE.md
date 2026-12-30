@@ -290,7 +290,7 @@ Registers an FCM push notification token for the current user, retaining up to t
 }
 ```
 *`platform` accepts `"android"` (default) or `"ios"`. `deviceName` is truncated to 64 characters.*
-- **Response** (`200`): `{"success": true, "device": { "token": "...", "platform": "android", "deviceName": "...", "updatedAt": "..." }, "count": 1}`
+- **Response** (`200`): `{"success": true, "device": { "token": "...", "platform": "android", "deviceName": "...", "updatedAt": "..." }, "count": 1, "refused": false}`. `refused` is `true` when Google had refused this token, so the app should ask for a new one. A device with the same `platform` and `deviceName` that was refused is replaced.
 
 #### `POST /api/devices/test`
 Sends an end-to-end FCM v1 test push notification to all devices registered to the caller's account and automatically prunes any `UNREGISTERED` stale tokens.

@@ -23,8 +23,8 @@ async function post(namespace, path, body) {
 }
 
 /** Gives the object something to keep: "issues" from the website, or the "record" of a check the Worker ran. */
-export function tellObject(env, path, body) {
-  return withTimeout(post(env.WEATHER_CHECK, path, body), TELL_TIMEOUT_MS);
+export function tellObject(env, path, body, timeoutMs = TELL_TIMEOUT_MS) {
+  return withTimeout(post(env.WEATHER_CHECK, path, body), timeoutMs);
 }
 
 async function withTimeout(work, timeoutMs) {

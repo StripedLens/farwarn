@@ -78,6 +78,22 @@ test("page: before the first check it says counting hasn't started instead of sh
   assert.doesNotMatch(html, /NaN|undefined|Infinity|0 ms/);
 });
 
+test("page: refused phones aren't counted as working, and waiting alerts are shown", () => {
+  const people = [
+    { uid: "a", name: "One Of Two", role: "user", ways: ["phone"], phones: 2, phonesOff: 1, waiting: 0 },
+    { uid: "b", name: "None Left", role: "user", ways: [], phones: 1, phonesOff: 1, waiting: 3 }
+  ];
+  const view = buildHealthView({ now: NOW, pushReady: true, people });
+  assert.deepEqual(
+    view.people.map((p) => p.reach),
+    ["ok", "lost"]
+  );
+  const html = buildHealthHtml(view);
+  assert.match(html, /1 phone not receiving/);
+  assert.match(html, /Phone stopped receiving/);
+  assert.match(html, /3 alerts waiting for a phone/);
+});
+
 test("page: names and reasons from outside are escaped", () => {
   const bad = `<img src=x onerror="x">`;
   const html = buildHealthHtml(

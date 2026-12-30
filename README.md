@@ -81,12 +81,12 @@ The Web Command Center is authored as **46 modular ES modules** under [`web/src/
 | `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across authored JS/ESM files |
 | `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode across authored JS/ESM files |
 | `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts |
-| `npm test` | Runs `scripts/run-tests.mjs` to automatically discover and execute all 55 Node.js test suites (19 in `server/tests/` and 36 Node-native frontend suites in `web/tests/`, including `web/tests/incremental_render.test.js`) via `node --test` |
+| `npm test` | Runs `scripts/run-tests.mjs` to automatically discover and execute all 56 Node.js test suites (20 in `server/tests/` and 36 Node-native frontend suites in `web/tests/`, including `web/tests/incremental_render.test.js`) via `node --test` |
 | `npm run test:bench` | Runs `scripts/run-tests.mjs --benchmarks` to execute `*.bench.js` microbenchmarks serially |
 | `npm run build:ui` | Runs `scripts/sync-ui.mjs` (design tokens + esbuild ESM code-splitting bundle + `web/assets/` chunks + pipeline explorer sync + CSS minification + inline `server/src/ui.js` with SHA-256 ETags and `UI_JS_CHUNKS`) |
 | `npm run check:ui` | Runs `scripts/sync-ui.mjs --check` (non-mutating check verifying all generated UI outputs plus `web/assets/` chunks are in sync) |
 | `npm run version:bump` | Increments version in `version.json` via `scripts/bump-version.mjs` |
-| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, non-mutating UI sync check, UI wiring & accessibility label audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 55 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
+| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, non-mutating UI sync check, UI wiring & accessibility label audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 56 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
 | `npm run check` | Alias for `scripts/verify.mjs` |
 | `npm run audit:api-docs` | Audits `/api/*` route documentation coverage and link hygiene via `scripts/audit-api-docs.mjs` |
 | `npm run check:config` | Validates `.env` and deployment readiness via `scripts/check-config.mjs` |
@@ -109,14 +109,14 @@ The Web Command Center is authored as **46 modular ES modules** under [`web/src/
 ├── server/                     # Cloudflare Worker & standalone Node.js backend
 │   ├── src/
 │   │   ├── auth/               # Approval gate (gate.js) & RS256 JWKS verifier (jwt.js)
-│   │   ├── dispatch/           # dispatcher.js, email.js, fcm.js, history.js, signal.js, telegram.js, whatsapp.js
+│   │   ├── dispatch/           # dispatcher.js, email.js, fcm.js, held-alerts.js, history.js, signal.js, telegram.js, whatsapp.js
 │   │   ├── engine/             # county.js, lifecycle.js, physics.js, rollup.js, spatial.js, states.js, time.js
 │   │   ├── feeds/              # 14 feed modules (airnow, flights, ipaws, ndbc, nhc, nifc, nws,
 │   │   │                       #   rivers, space, spc, tides, tsunami, usgs, wpc) + result.js, schedule.js
 │   │   ├── security/           # Outbound URL / SSRF protection (outbound.js)
 │   │   ├── storage/            # Cloudflare KV (kv.js), SQLite (sqlite.js), Memory (memory.js)
 │   │   └── *.js                # admin-notices.js, alerts-cache.js, concurrency.js, config.js, hazard-catalog.js, health.js, health-page.js, http.js, index.js, issues.js, mobile-release.js, pipeline-metadata.js, sent-lists.js, settings-store.js, settings-tests.js, standalone.js, telemetry.js, ui-fonts.js, ui.js, users.js, weather-check.js, worker.js, zones.js
-│   ├── tests/                  # Native node:test suites (19 files: server, csp-connect-src, jwt, doc-sync, audit-scripts, verify-scripts, backup-scripts, mcp-contract, web-auth-polling, standalone-config, notification-history, lifecycle, settings_4screen_live_tests, tornado-warning-normalization, weather-check, health, health-page, sent-lists, web-requests)
+│   ├── tests/                  # Native node:test suites (20 files: server, csp-connect-src, jwt, doc-sync, audit-scripts, verify-scripts, backup-scripts, mcp-contract, web-auth-polling, standalone-config, notification-history, lifecycle, settings_4screen_live_tests, tornado-warning-normalization, weather-check, health, health-page, sent-lists, web-requests, held-alerts)
 │   └── wrangler.example.toml   # Cloudflare Worker template (bootstrapped to gitignored wrangler.toml)
 ├── web/                        # Web Command Center (see web/README.md)
 │   ├── src/                    # 46 client ES modules (admin, alerts, auth, core, map, radar, constants.js, main.js)

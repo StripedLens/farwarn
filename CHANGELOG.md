@@ -7,12 +7,14 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 55 Node.js test suites (19 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 56 Node.js test suites (20 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
 
 ### Removed
 - Removed the local news source and its settings, labels, tests and docs, in every kind of install. News alerts from the last check disappear without an "all clear" notice. Installed phone apps list the source in their settings until the next Android release, but it does nothing.
 
 ### Changed
+- Alerts are no longer lost while someone has no working phone. When Google says a phone's registration is gone, FarWarn stops sending to it, tries it again once a day, and holds that person's alerts if nothing else delivered them. Once a phone connects, active alerts go out at the next check, followed by one silent message listing those that ended. Settings shows "Not receiving", History shows "Waiting for a phone", and the Health page counts waiting alerts (`server/src/dispatch/held-alerts.js`).
+- Alerts are no longer sent to the built-in `alerts-all` and `alerts-user-*` topics, which the app never listened to. A custom topic still works.
 - On Cloudflare, the 5-minute weather check can now run in a Durable Object (`WEATHER_CHECK`), which has a higher processing limit and never runs two checks at once. If the object doesn't answer, the Worker runs the check itself. Existing installs keep working as before until the new blocks from `server/wrangler.example.toml` are added to `server/wrangler.toml`.
 - Merged 15 Stitch pull requests (#111-#125): failed phone and Signal sends are retried, admins get a silent notice when a feed goes down, marine alerts have a state-wide fallback, backup radar covers Alaska and Hawaii, admins can refresh all feeds on demand, the website loads less up front, and the website works better by keyboard and screen reader (labels, headings, focus, form errors, larger controls, and moving groups without dragging).
 - A check makes about half as many web requests. Tsunami warnings, space weather and active storms are read at every check; storm, rainfall and tropical outlooks and wildfire areas every 15 minutes; FEMA declarations and air quality hourly. Up to 5 states share one weather request, and storm map files are fetched only when an advisory changes, at most 12 per check.

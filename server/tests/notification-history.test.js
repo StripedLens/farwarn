@@ -164,7 +164,7 @@ test("dispatchMultiChannel and dispatchBatchMultiChannel record sent, failed, an
         eventOverrides: {}
       },
       channels: {
-        push: { enabled: true, serviceAccount: fakeServiceAccount, topic: "alerts-all", levels: ["critical"] },
+        push: { enabled: true, serviceAccount: fakeServiceAccount, topic: "alerts-ops", levels: ["critical"] },
         telegram: { enabled: true, levels: ["standard", "critical"] },
         email: {
           enabled: true,

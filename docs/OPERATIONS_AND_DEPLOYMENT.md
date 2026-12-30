@@ -291,12 +291,12 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **55** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **56** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
 
-* **Server & Tooling Suites (`server/tests/`, 19 files)**:
+* **Server & Tooling Suites (`server/tests/`, 20 files)**:
   * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
   * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
   * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
@@ -307,6 +307,7 @@ npm test
   * [`server/tests/health-page.test.js`](../server/tests/health-page.test.js): The Health page numbers, the public status, and who may see them.
   * [`server/tests/sent-lists.test.js`](../server/tests/sent-lists.test.js): Alerts and endings are sent once when KV is out of saves, after an update, after the Worker takes over, and with broken object storage.
   * [`server/tests/web-requests.test.js`](../server/tests/web-requests.test.js): How often each source is fetched, how many web requests a check makes with many storms, and the remembered app version.
+  * [`server/tests/held-alerts.test.js`](../server/tests/held-alerts.test.js): Phones Google refuses, alerts held until a phone reconnects, and the catch-up message.
   * [`server/tests/jwt.test.js`](../server/tests/jwt.test.js): Firebase RS256 JWKS verification, `kid` rotation handling, and per-`kid` `CryptoKey` caching.
   * [`server/tests/lifecycle.test.js`](../server/tests/lifecycle.test.js): Extracted alert lifecycle evaluator, VTEC/seriesKey deduplication, escalation, extension, expansion, and All-Clear resolution guards.
   * [`server/tests/notification-history.test.js`](../server/tests/notification-history.test.js): Bounded 7-day `NOTIFICATION_HISTORY` ring buffer, secret scrubbing, tenant filtering, and cursor pagination.
@@ -339,7 +340,7 @@ npm run verify
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **55** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **56** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 ### Standalone Script Usage Guide (`scripts/`)

@@ -265,10 +265,18 @@ function peopleSection({ people, now }) {
       : p.reach === "lost"
         ? "✕ Phone stopped receiving"
         : "✕ Can't be reached";
+  const notes = (p) =>
+    [
+      p.phonesOff > 0 && p.phonesOff < p.phones && `${plural(p.phonesOff, "phone")} not receiving`,
+      p.waiting > 0 && `${plural(p.waiting, "alert")} waiting for a phone`
+    ]
+      .filter(Boolean)
+      .map((note) => `<br><span class="health-note">${note}</span>`)
+      .join("");
   const rows = people.map((p) => [
     escapeHtml(p.name),
-    status(p),
-    p.ways.map((w) => (w === "phone" ? plural(p.phones, "phone") : WAYS[w])).join(", ") || "None",
+    status(p) + notes(p),
+    p.ways.map((w) => (w === "phone" ? plural(p.phones - (p.phonesOff || 0), "phone") : WAYS[w])).join(", ") || "None",
     p.lastSentAt ? ago(p.lastSentAt, now) : "Not in the last 7 days"
   ]);
   const body = rows.length

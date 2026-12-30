@@ -14,6 +14,7 @@ import { KvStorageAdapter } from "../storage/kv.js";
 import { getSqliteStorageAdapter } from "../storage/sqlite.js";
 import { dispatchEmail } from "./email.js";
 import { parseFirebaseServiceAccount, sendFcmCompactNotification, sendFcmTieredDeviceNotification } from "./fcm.js";
+import { WAITING_REASON } from "./held-alerts.js";
 import { appendNotificationHistory, buildDispatchHistoryEntry } from "./history.js";
 import { sendSignalMessage } from "./signal.js";
 import { sendTelegramMessage } from "./telegram.js";
@@ -82,10 +83,15 @@ export function classifyDispatchOutcomes(outcomes) {
   let succeededCount = 0;
   let failedCount = 0;
   let skippedOrSuppressedCount = 0;
+  let waitingCount = 0;
   const failedChannels = [];
 
   for (const outcome of list) {
     if (!outcome || typeof outcome !== "object") continue;
+    if (outcome.waiting === true) {
+      waitingCount++;
+      continue;
+    }
     if (outcome.skipped === true || outcome.suppressed === true || outcome.status === "suppressed") {
       skippedOrSuppressedCount++;
       continue;
@@ -102,6 +108,8 @@ export function classifyDispatchOutcomes(outcomes) {
   let state = "suppressed";
   if (attemptedCount > 0) {
     state = succeededCount > 0 ? "delivered" : "total_failure";
+  } else if (waitingCount > 0) {
+    state = "waiting";
   }
 
   return {
@@ -110,8 +118,9 @@ export function classifyDispatchOutcomes(outcomes) {
     succeededCount,
     failedCount,
     skippedOrSuppressedCount,
+    waitingCount,
     failedChannels,
-    shouldPersist: state !== "total_failure",
+    shouldPersist: state !== "total_failure" && state !== "waiting",
     isTotalFailure: state === "total_failure"
   };
 }
@@ -140,6 +149,11 @@ function buildSuppressedFcmOutcome() {
     reason: "Suppressed by active mobile alert profile (tier off)",
     durationMs: 0
   };
+}
+
+/** Nobody has a phone that could receive this. It is neither sent nor failed. */
+function buildWaitingFcmOutcome() {
+  return { channel: "fcm", success: false, waiting: true, status: "suppressed", reason: WAITING_REASON };
 }
 
 async function settleDispatchTasks(tasks, suppressedHistoryOutcomes = []) {
@@ -376,10 +390,12 @@ export function formatAlertThreatAndHeadline(alert, options = {}) {
 function createFcmDispatchTask(serviceAccount, pushChannel, notification, dataTokens, tierRes) {
   const registeredDevices = Array.isArray(pushChannel?.devices) ? pushChannel.devices.filter((d) => d?.token) : [];
   if (registeredDevices.length > 0) {
-    const enabledDevices = registeredDevices.filter((d) => d.enabled !== false);
-    if (enabledDevices.length === 0) {
+    const unmutedDevices = registeredDevices.filter((d) => d.enabled !== false);
+    if (unmutedDevices.length === 0) {
       return Promise.resolve({ channel: "fcm", success: false, skipped: true, reason: "all_devices_muted" });
     }
+    const enabledDevices = unmutedDevices.filter((d) => !d.notReceiving);
+    if (enabledDevices.length === 0) return Promise.resolve(buildWaitingFcmOutcome());
     return dispatchFcmDevices(
       serviceAccount,
       enabledDevices,
@@ -393,8 +409,9 @@ function createFcmDispatchTask(serviceAccount, pushChannel, notification, dataTo
   const hasExplicitTopic = Boolean(pushChannel && Object.hasOwn(pushChannel, "topic"));
   const topic = hasExplicitTopic ? String(pushChannel.topic || "").trim() : "alerts-all";
 
-  if (!topic) {
-    return Promise.resolve({ channel: "fcm", success: false, skipped: true, reason: "missing_topic" });
+  // The app never listens to the built-in topics, so only one that somebody set up can reach a phone
+  if (!topic || topic === "alerts-all" || topic.startsWith("alerts-user-")) {
+    return Promise.resolve(buildWaitingFcmOutcome());
   }
 
   return sendFcmCompactNotification(serviceAccount, topic, notification, dataTokens)

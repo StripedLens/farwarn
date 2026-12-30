@@ -5,6 +5,7 @@
 
 import { reportIssue } from "../issues.js";
 import { filterAlertsForUser, getVisibleFacilitiesForUser, normalizeUserRole } from "../users.js";
+import { WAITING_REASON } from "./held-alerts.js";
 
 export const NOTIFICATION_HISTORY_KEY = "NOTIFICATION_HISTORY";
 export const HISTORY_RETENTION_DAYS = 7;
@@ -149,12 +150,13 @@ export function computeDispatchStatus(channels = []) {
   for (const ch of channels) {
     if (ch.status === "sent") sentCount++;
     else if (ch.status === "failed") failedCount++;
-    else if (ch.status === "suppressed") suppressedCount++;
+    // Waiting for a phone doesn't matter once another method has delivered it
+    else if (ch.status === "suppressed" && ch.reason !== WAITING_REASON) suppressedCount++;
   }
 
   if (failedCount > 0 && sentCount > 0) return "partial";
   if (failedCount > 0) return "failed";
-  if (suppressedCount > 0) return "suppressed";
+  if (suppressedCount > 0 || sentCount === 0) return "suppressed";
   return "sent";
 }
 
