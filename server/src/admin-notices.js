@@ -148,7 +148,7 @@ export async function listReach(env, storage, phones = null) {
  * Sends notices to every administrator and adds them to the sending history.
  *
  * @param {Array<{ event: string, title: string, summaryText: string, headline: string }>} notices
- * @param {(uid: string, outcomes: object[], phones: object[]) => void} [onOutcomes] - Told how each administrator's
+ * @param {(uid: string, outcomes: object[], phones: object[]) => void|Promise<void>} [onOutcomes] - Told how each administrator's
  *   messages went, and which phones they have.
  * @param {object} [phones] - What is known about each person's phones (see held-alerts.js).
  * @returns {Promise<boolean[]>} For each notice, false when it reached nobody and should be tried again.
@@ -182,15 +182,15 @@ export async function sendAdminNotices(env, storage, notices, onOutcomes = () =>
     );
     const outcomes = [];
     let hadError = false;
-    settled.forEach((r, i) => {
+    for (const [i, r] of settled.entries()) {
       if (r.status === "fulfilled") {
         outcomes.push(...r.value);
-        onOutcomes(targets[i].scopeUid, r.value, targets[i].scopeConfig.channels?.push?.devices);
+        await onOutcomes(targets[i].scopeUid, r.value, targets[i].scopeConfig.channels?.push?.devices);
       } else {
         hadError = true;
         console.error("[HEALTH] Notice failed:", r.reason?.message || r.reason);
       }
-    });
+    }
     const { state, isTotalFailure, succeededCount } = classifyDispatchOutcomes(outcomes);
     delivered.push(!isTotalFailure && state !== "waiting" && !(hadError && succeededCount === 0));
     // One that waits for a phone is tried at every check, so it isn't history yet
