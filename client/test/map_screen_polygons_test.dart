@@ -16,6 +16,7 @@ import 'package:region_alerts_client/screens/map_screen.dart';
 import 'package:region_alerts_client/services/api_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/theme.dart';
+import 'package:region_alerts_client/utils/facility_clusters.dart';
 import 'package:region_alerts_client/utils/triage_helpers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -850,6 +851,111 @@ void main() {
         expect(marker.width, 44.0);
         expect(marker.height, 44.0);
       }
+    });
+
+    group('location groups', () {
+      Facility at(String id, double lat, double lon) =>
+          Facility(id: id, name: 'Site $id', lat: lat, lon: lon, state: 'SC');
+      List<Marker> pins(WidgetTester tester) => tester
+          .widget<MarkerLayer>(find.byKey(const Key('map_facility_layer')))
+          .markers;
+
+      test('overlapping pins join, distant ones stay apart, none are lost', () {
+        final sites = [
+          at('a', 33.80, -81.10),
+          at('b', 33.81, -81.11),
+          at('far', 40.0, -75.0),
+          at('bad', double.nan, -81.1),
+        ];
+        final wide = clusterFacilities(sites, 7);
+        expect(wide.map((c) => c.facilities.map((f) => f.id).toList()), [
+          ['a', 'b'],
+          ['far'],
+        ]);
+        expect(clusterFacilities(sites, 15).length, 3);
+        expect(clusterFacilities(const [], 7), isEmpty);
+      });
+
+      test('groups thousands of locations quickly and keeps every one', () {
+        final sites = [
+          for (var i = 0; i < 10000; i++)
+            at('$i', 25 + (i % 100) * 0.2, -120 + (i ~/ 100) * 0.5),
+        ];
+        final watch = Stopwatch()..start();
+        final groups = clusterFacilities(sites, 5);
+        expect(watch.elapsedMilliseconds, lessThan(2000));
+        expect(groups.length, lessThan(5000));
+        expect(groups.expand((g) => g.facilities).map((f) => f.id).toSet(),
+            hasLength(10000));
+      });
+
+      testWidgets('a group shows its count and separates when tapped',
+          (tester) async {
+        final controller = MapController();
+        await _pumpMap(
+          tester,
+          [
+            _alertWithGeometry(
+              id: 'threat',
+              severity: 'Extreme',
+              affectedFacilityIds: const ['b'],
+              geometry: null,
+            ),
+          ],
+          mapController: controller,
+          facilities: [at('a', 33.80, -81.10), at('b', 33.801, -81.101)],
+        );
+        controller.move(const LatLng(33.80, -81.10), 9);
+        await tester.pumpAndSettle();
+        expect(pins(tester), hasLength(1));
+        expect(find.bySemanticsLabel('2 locations, 1 with alerts'),
+            findsOneWidget);
+        final before = controller.camera.zoom;
+
+        await tester.tap(find.byKey(const Key('facility_cluster_a')));
+        await tester.pumpAndSettle();
+        expect(controller.camera.zoom, greaterThan(before));
+        expect(pins(tester), hasLength(2));
+
+        controller.move(const LatLng(33.80, -81.10), 9);
+        await tester.pumpAndSettle();
+        expect(pins(tester), hasLength(1));
+      });
+
+      testWidgets('locations at one address are listed when tapped',
+          (tester) async {
+        final controller = MapController();
+        await _pumpMap(
+          tester,
+          const [],
+          mapController: controller,
+          facilities: [at('a', 33.80, -81.10), at('b', 33.80, -81.10)],
+        );
+        controller.move(const LatLng(33.80, -81.10), 18);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('facility_cluster_a')));
+        await tester.pumpAndSettle();
+        expect(find.text('2 locations here'), findsOneWidget);
+        await tester.tap(find.text('Site b'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('facility_sheet_codes')), findsOneWidget);
+      });
+
+      testWidgets('the selected location stays out of groups', (tester) async {
+        final focus = ValueNotifier<MapFocusRequest?>(null);
+        addTearDown(focus.dispose);
+        final controller = MapController();
+        final a = at('a', 33.80, -81.10);
+        await _pumpMap(tester, const [],
+            mapController: controller,
+            focusNotifier: focus,
+            facilities: [a, at('b', 33.80, -81.10), at('c', 33.80, -81.10)]);
+        focus.value = MapFocusRequest(id: 1, facility: a);
+        await tester.pumpAndSettle();
+        expect(
+            find.byKey(const Key('selected_facility_halo_a')), findsOneWidget);
+        expect(pins(tester), hasLength(2));
+      });
     });
 
     testWidgets(

@@ -9,6 +9,10 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 56 Node.js test suites (20 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
 
+### Added
+- The phone app's map groups locations whose pins would overlap and shows how many there are. Tapping a group zooms in, or lists the locations when they share a spot (`client/lib/utils/facility_clusters.dart`).
+- Location details in the phone app show the county, forecast zone and fire zone codes, the weather office and the radar station. The whole sheet now scrolls.
+
 ### Fixed
 - A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.
 

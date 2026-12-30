@@ -51,7 +51,8 @@ Future<void> showFacilityDetailSheet({
         top: false,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
-          child: Padding(
+          child: SingleChildScrollView(
+            key: const Key('facility_sheet_alerts_scroll'),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -125,6 +126,8 @@ Future<void> showFacilityDetailSheet({
                   style: TextStyle(
                       fontSize: 12, color: sheetPalette.textSecondary),
                 ),
+                const SizedBox(height: 6),
+                _LocationCodes(facility: facility),
                 if (facility.zoneCodesWarning != null) ...[
                   const SizedBox(height: 6),
                   Text(
@@ -214,50 +217,39 @@ Future<void> showFacilityDetailSheet({
                   ),
                 ),
                 const SizedBox(height: 8),
-                Flexible(
-                  child: sortedAlerts.isEmpty
-                      ? SingleChildScrollView(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              isLiveSync
-                                  ? 'No active weather, seismic, or fire alerts for this facility.'
-                                  : 'Live alert telemetry is currently unverified for this facility.',
-                              style: TextStyle(
-                                color: sheetPalette.textDim,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        )
-                      : SingleChildScrollView(
-                          key: const Key('facility_sheet_alerts_scroll'),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: sortedAlerts.map((alert) {
-                              return StitchConsolidatedAlertCard(
-                                alert: alert,
-                                facilities: allFacilities,
-                                margin: const EdgeInsets.only(bottom: 8),
-                                onTap: () {
-                                  Navigator.of(sheetContext).pop();
-                                  if (onAlertTap != null) {
-                                    onAlertTap(alert);
-                                  } else {
-                                    openAlertDetail(
-                                      context: context,
-                                      alert: alert,
-                                      facilities: allFacilities,
-                                      onViewAlertOnMap: onViewAlertOnMap,
-                                      onViewFacilityOnMap: onViewFacilityOnMap,
-                                    );
-                                  }
-                                },
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                ),
+                if (sortedAlerts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      isLiveSync
+                          ? 'No active weather, seismic, or fire alerts for this facility.'
+                          : 'Live alert telemetry is currently unverified for this facility.',
+                      style: TextStyle(
+                        color: sheetPalette.textDim,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                for (final alert in sortedAlerts)
+                  StitchConsolidatedAlertCard(
+                    alert: alert,
+                    facilities: allFacilities,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      if (onAlertTap != null) {
+                        onAlertTap(alert);
+                      } else {
+                        openAlertDetail(
+                          context: context,
+                          alert: alert,
+                          facilities: allFacilities,
+                          onViewAlertOnMap: onViewAlertOnMap,
+                          onViewFacilityOnMap: onViewFacilityOnMap,
+                        );
+                      }
+                    },
+                  ),
               ],
             ),
           ),
@@ -265,4 +257,35 @@ Future<void> showFacilityDetailSheet({
       );
     },
   );
+}
+
+/// The codes alerts are matched by, shown even when missing.
+class _LocationCodes extends StatelessWidget {
+  final Facility facility;
+
+  const _LocationCodes({required this.facility});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
+    final codes = {
+      'County code': facility.countyFips,
+      'Forecast zone': facility.zoneUgc,
+      'Fire zone': facility.fireZone,
+      'Weather office': facility.wfo,
+      'Radar': facility.radarStation,
+    };
+    return Wrap(
+      key: const Key('facility_sheet_codes'),
+      spacing: 16,
+      runSpacing: 4,
+      children: [
+        for (final MapEntry(key: label, value: code) in codes.entries)
+          Text(
+            '$label: ${code == null || code.trim().isEmpty ? 'none' : code.trim()}',
+            style: TextStyle(fontSize: 12, color: palette.textSecondary),
+          ),
+      ],
+    );
+  }
 }

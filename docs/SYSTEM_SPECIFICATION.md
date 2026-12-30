@@ -357,6 +357,7 @@ Settings are partitioned across four focused screens backed by four isolated KV 
   * 🟢 **Green Pin:** Normal conditions (or amber ⚠️ *Unverified* when upstream feeds are degraded).
   * 🔴 **Pulsing Red / Orange / Yellow Pin:** Facility is inside an active hazard zone (`Extreme` / `Severe` / `Moderate`). Clicking a pin or cluster opens a detail popup displaying active warnings, expiration times, and assigned contact details.
   * Nearby pins at zoom levels `< 13` aggregate automatically via shipped `O(F)` pixel-space spatial hash grid clustering (`clusterFacilityItems`) with signature-based incremental Leaflet layer diffing (`facilityMarkerRegistry`).
+  * The phone app groups pins closer than 44 px at any zoom, regrouping at each half zoom step (`client/lib/utils/facility_clusters.dart`). A group turns red when any location in it has an alert.
 
 #### Section 2: Active Hazards Feed & Facility Threat Grid
 * Filterable sidebar and responsive card-table views showing active alerts grouped by facility scope (**All Threats**, **Inland**, **Marine & Tropical**), search query, severity chips (**All**, **Critical**, **Urgent**, **Standard**, **Notice**), tracked facility dropdown, and collapsible **Recent All-Clear Resolutions**, updated via payload fingerprinting (`computeAlertsFingerprint`) and keyed DOM reconciliation (`reconcileSidebarNodes` in `web/src/alerts/alerts.js`) to preserve scroll position and avoid full redraws during polling.
