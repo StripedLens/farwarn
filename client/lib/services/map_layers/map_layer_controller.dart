@@ -8,9 +8,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../models/tropical_system.dart';
+import '../api_service.dart';
 import 'map_layer_http.dart';
 import 'map_layer_models.dart';
 import 'map_layer_sources.dart';
+import 'radar_player.dart';
 
 class _LayerState {
   LayerData? data;
@@ -44,12 +47,18 @@ class MapLayerController extends ChangeNotifier {
   static const int maxShown = 300;
   static const Duration moveDelay = Duration(milliseconds: 500);
 
+  /// Hurricane data older than this isn't shown.
+  static const Duration stormMaxAge = Duration(hours: 12);
+
   final DateTime Function() _now;
   final http.Client _client;
   final bool _ownsClient;
   late final HotspotSource _hotspots = HotspotSource(now: _now);
+  final Future<Map<String, dynamic>?> Function(String path) _ownServer;
   late final Map<MapLayerId, MapLayerSource> _sources = {
     for (final s in <MapLayerSource>[
+      AreaAlertSource(now: _now),
+      StormModelSource(_ownServer),
       PastTornadoSource(now: _now),
       _hotspots,
       RiverSource(now: _now),
@@ -72,13 +81,21 @@ class MapLayerController extends ChangeNotifier {
   Timer? _timer;
   Timer? _moveTimer;
   List<RadarFrame> _frames = const [];
+  final RadarPlayer player = RadarPlayer();
+  List<TropicalSystem> _tropical = const [];
+  DateTime? _tropicalAt;
   bool _radarTilesFailed = false;
 
   /// Changes with the data, so the map knows when to redraw.
   int revision = 0;
 
-  MapLayerController({http.Client? client, DateTime Function()? now})
-      : _client = client ?? http.Client(),
+  /// [ownServer] asks FarWarn's server. Only the model tracks use it.
+  MapLayerController(
+      {http.Client? client,
+      DateTime Function()? now,
+      Future<Map<String, dynamic>?> Function(String path)? ownServer})
+      : _ownServer = ownServer ?? ApiService.getJson,
+        _client = client ?? http.Client(),
         _ownsClient = client == null,
         _now = now ?? DateTime.now;
 
@@ -96,6 +113,7 @@ class MapLayerController extends ChangeNotifier {
       _timer?.cancel();
       _moveTimer?.cancel();
       _moveTimer = null;
+      player.stop();
       for (final state in _states.values) {
         state.stop();
       }
@@ -106,12 +124,19 @@ class MapLayerController extends ChangeNotifier {
 
   void setOn(MapLayerId id, bool value) {
     if (value ? !_on.add(id) : !_on.remove(id)) return;
+    revision++;
     if (!value) {
       _states[id]!.forget();
       if (id == MapLayerId.radar) {
         _frames = const [];
         _radarTilesFailed = false;
+        player.setFrames(const []);
       }
+    }
+    // Model tracks are only shown with the official forecast
+    if (id == MapLayerId.stormModels && value) setOn(MapLayerId.storms, true);
+    if (id == MapLayerId.storms && !value) {
+      setOn(MapLayerId.stormModels, false);
     }
     _sync();
     _changed();
@@ -124,6 +149,33 @@ class MapLayerController extends ChangeNotifier {
     _sync();
     _changed();
   }
+
+  /// Hurricanes come with the alerts, so they need no requests of their own.
+  void setTropical(List<TropicalSystem> systems, DateTime? at) {
+    if (identical(systems, _tropical) && at == _tropicalAt) return;
+    final before = _hasStorm;
+    _tropical = systems;
+    _tropicalAt = at;
+    revision++;
+    if (before != _hasStorm) {
+      if (!_hasStorm) _states[MapLayerId.stormModels]!.forget();
+      _sync();
+    }
+    _changed();
+  }
+
+  bool get _tropicalFresh =>
+      _tropicalAt != null && _now().difference(_tropicalAt!) < stormMaxAge;
+
+  bool get _hasStorm =>
+      _tropicalFresh && _tropical.any((s) => !s.isDisturbance);
+
+  /// Layers that need no data of their own, or none right now.
+  bool _nothingToLoad(MapLayerId id) => switch (id) {
+        MapLayerId.storms || MapLayerId.outlooks => true,
+        MapLayerId.stormModels => !_hasStorm,
+        _ => false,
+      };
 
   /// Called while the map moves. Requests wait until it has been still for a moment.
   void setView(GeoArea view, double zoom) {
@@ -184,6 +236,7 @@ class MapLayerController extends ChangeNotifier {
     if (_moveTimer != null) return;
     DateTime? next;
     for (final id in _on) {
+      if (_nothingToLoad(id)) continue;
       final state = _states[id]!;
       final source = _sources[id];
       if (source != null && _tooFarOut(source)) {
@@ -237,10 +290,14 @@ class MapLayerController extends ChangeNotifier {
       if (frames != null) {
         _frames = frames;
         _radarTilesFailed = false;
+        player.setFrames(_recentRadar ? frames : const []);
       }
       revision++;
     } else {
       state.failures++;
+      if (id == MapLayerId.radar && usingBackupRadar) {
+        player.setFrames(const []);
+      }
       final wait = error is LayerRequestException && error.retryAfter != null
           ? error.retryAfter!
           : Duration(seconds: 30 * (1 << math.min(state.failures - 1, 5)));
@@ -272,17 +329,32 @@ class MapLayerController extends ChangeNotifier {
     if (!isOn(id) || source == null || data == null || _view == null) {
       return const [];
     }
-    if (_tooFarOut(source)) return const [];
+    if (_tooFarOut(source) || _nothingToLoad(id)) return const [];
     return data.items
-        .where((i) => i.polygons.isNotEmpty || bounds.containsPoint(i.point))
+        .where((i) =>
+            i.polygons.isNotEmpty ||
+            i.line.isNotEmpty && !_oldRun(i) ||
+            i.line.isEmpty && bounds.containsPoint(i.point))
         .take(maxShown)
         .toList(growable: false);
   }
 
-  Future<String?> titleFor(MapItem item) async {
+  bool _oldRun(MapItem track) =>
+      _now().difference(track.time!) > StormModelSource.maxAge;
+
+  /// Hurricanes, or areas where one may form, if their layer is on.
+  List<TropicalSystem> get tropicalShown => !_tropicalFresh
+      ? const []
+      : [
+          for (final s in _tropical)
+            if (isOn(s.isDisturbance ? MapLayerId.outlooks : MapLayerId.storms))
+              s,
+        ];
+
+  Future<MapItemDetails?> detailsFor(MapItem item) async {
     try {
-      return await _sources[item.layer]!
-          .titleFor(item, LayerRequest(_client, Completer<void>().future));
+      return await _sources[item.layer]
+          ?.detailsFor(item, LayerRequest(_client, Completer<void>().future));
     } catch (_) {
       return null;
     }
@@ -307,13 +379,14 @@ class MapLayerController extends ChangeNotifier {
     if (usingBackupRadar) {
       return RadarFrame(_now(), RadarSource.backupTiles(_view!.center, _now()));
     }
-    return _frames.isEmpty ? null : _frames.last;
+    return player.shown ?? (_frames.isEmpty ? null : _frames.last);
   }
 
   /// Several pictures in a row didn't load. The backup is used until the next good list.
   void radarTilesFailed() {
     if (_radarTilesFailed || !isOn(MapLayerId.radar)) return;
     _radarTilesFailed = true;
+    player.setFrames(const []);
     _changed();
   }
 
@@ -322,7 +395,33 @@ class MapLayerController extends ChangeNotifier {
   bool isLoading(MapLayerId id) => _states[id]!.loading != null;
   bool hasFailed(MapLayerId id) => _states[id]!.failures > 0;
 
+  /// The model tracks that are recent enough to show.
+  List<MapItem> get modelTracks =>
+      itemsIn(MapLayerId.stormModels, GeoArea.world);
+
+  String _tropicalStatus(MapLayerId id) {
+    final at = _tropicalAt;
+    if (at == null) return 'Waiting for the next alert check';
+    final age = timeAgo(at, _now());
+    if (!_tropicalFresh) return 'Unavailable. Last updated $age.';
+    final areas = id == MapLayerId.outlooks;
+    final n = _tropical.where((s) => s.isDisturbance == areas).length;
+    if (n == 0) return areas ? 'None right now' : 'No named storms right now';
+    return areas
+        ? '$n ${n == 1 ? 'area' : 'areas'}. Updated $age.'
+        : '$n ${n == 1 ? 'storm' : 'storms'}. Updated $age.';
+  }
+
   String statusOf(MapLayerId id) {
+    if (id == MapLayerId.storms || id == MapLayerId.outlooks) {
+      return _tropicalStatus(id);
+    }
+    if (id == MapLayerId.stormModels) {
+      if (_nothingToLoad(id)) return 'No named storms right now';
+      final n = modelTracks.length;
+      if (n > 0) return '$n tracks from different models';
+      return isLoading(id) ? 'Loading…' : 'Model tracks unavailable';
+    }
     final state = _states[id]!;
     final source = _sources[id];
     if (source != null && _view != null && _tooFarOut(source)) {
@@ -365,6 +464,7 @@ class MapLayerController extends ChangeNotifier {
     _disposed = true;
     _timer?.cancel();
     _moveTimer?.cancel();
+    player.dispose();
     for (final state in _states.values) {
       state.stop();
     }

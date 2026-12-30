@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/alert.dart';
+import '../models/tropical_system.dart';
 import 'api_service.dart';
 import 'database_service.dart';
 
@@ -24,6 +25,8 @@ class AlertStore extends ChangeNotifier {
   AlertFetchResult? _fetchResult;
   List<HazardAlert> _activeAlerts = const [];
   List<AlertResolution> _recentResolutions = const [];
+  List<TropicalSystem> _tropicalSystems = const [];
+  DateTime? _tropicalSyncedAt;
   final List<HazardAlert> _recentlyExpiredAlerts = [];
   int _dataRevision = 0;
   bool _isLoading = true;
@@ -53,6 +56,10 @@ class AlertStore extends ChangeNotifier {
       List<HazardAlert>.unmodifiable(_activeAlerts);
   List<AlertResolution> get recentResolutions =>
       List<AlertResolution>.unmodifiable(_recentResolutions);
+
+  /// Hurricanes from the last successful check, kept while the server can't be reached.
+  List<TropicalSystem> get tropicalSystems => _tropicalSystems;
+  DateTime? get tropicalSyncedAt => _tropicalSyncedAt;
   List<HazardAlert> get recentlyExpiredAlerts =>
       List<HazardAlert>.unmodifiable(_recentlyExpiredAlerts);
   int get dataRevision => _dataRevision;
@@ -184,6 +191,10 @@ class AlertStore extends ChangeNotifier {
     }
     _recentResolutions =
         List<AlertResolution>.from(rawResult.recentResolutions);
+    if (rawResult.isLive) {
+      _tropicalSystems = rawResult.tropicalSystems;
+      _tropicalSyncedAt = currentTime;
+    }
     _fetchResult = AlertFetchResult(
       alerts: _activeAlerts,
       source: rawResult.source,
@@ -193,6 +204,7 @@ class AlertStore extends ChangeNotifier {
       statusCode: rawResult.statusCode,
       feedStatus: rawResult.feedStatus,
       recentResolutions: _recentResolutions,
+      tropicalSystems: _tropicalSystems,
     );
     _isLoading = false;
     _isRefreshing = false;
@@ -235,6 +247,7 @@ class AlertStore extends ChangeNotifier {
         statusCode: current.statusCode,
         feedStatus: current.feedStatus,
         recentResolutions: current.recentResolutions,
+        tropicalSystems: current.tropicalSystems,
       );
     }
     notifyListeners();

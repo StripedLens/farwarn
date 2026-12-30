@@ -10,6 +10,7 @@ import '../services/map_layers/map_layer_models.dart';
 import '../services/map_layers/map_layer_sources.dart';
 import '../theme.dart';
 import 'map_points_layer.dart';
+import 'map_storm_layers.dart';
 
 enum MapBasemap {
   darkCanvas('Dark Canvas'),
@@ -72,6 +73,10 @@ class MapLayersPanel extends StatelessWidget {
 
   static const Map<MapLayerId, String> _about = {
     MapLayerId.radar: 'Rain and snow, updated every few minutes',
+    MapLayerId.areaAlerts: 'Everywhere on the map, not only your locations',
+    MapLayerId.storms: 'Official track, cone, winds and past path',
+    MapLayerId.stormModels: 'Where each computer model sends the storm',
+    MapLayerId.outlooks: 'Areas to watch in the next 7 days',
     MapLayerId.pastTornadoes: 'From the last 72 hours',
     MapLayerId.hotspots: 'Heat seen from space',
     MapLayerId.rivers: 'Water levels',
@@ -88,7 +93,8 @@ class MapLayersPanel extends StatelessWidget {
     ('Rivers: USGS', 'https://waterdata.usgs.gov/'),
     ('Buoys: NOAA NDBC', 'https://www.ndbc.noaa.gov/'),
     ('Tides: NOAA CO-OPS', 'https://tidesandcurrents.noaa.gov/'),
-    ('Tornado warnings: National Weather Service', 'https://www.weather.gov/'),
+    ('Alerts: National Weather Service', 'https://www.weather.gov/'),
+    ('Hurricanes: National Hurricane Center', 'https://www.nhc.noaa.gov/'),
     (
       'Hotspots: NASA VIIRS, Esri',
       'https://www.earthdata.nasa.gov/data/tools/firms'
@@ -175,6 +181,11 @@ class MapLayersPanel extends StatelessWidget {
             _heading(palette, 'STORMS & WARNINGS'),
             _alertType(palette, MapAlertType.severe),
             _alertType(palette, MapAlertType.heavyRain),
+            _layer(palette, MapLayerId.areaAlerts),
+            _layer(palette, MapLayerId.storms),
+            _layer(palette, MapLayerId.stormModels),
+            if (layers.modelTracks.isNotEmpty) _modelLegend(palette),
+            _layer(palette, MapLayerId.outlooks),
             _layer(palette, MapLayerId.pastTornadoes),
             _heading(palette, 'FIRE & QUAKES'),
             _alertType(palette, MapAlertType.wildfires),
@@ -395,6 +406,36 @@ class MapLayersPanel extends StatelessWidget {
                     ],
                   )),
             ],
+          ],
+        ),
+      );
+
+  Widget _modelLegend(MissionControlPalette palette) => Padding(
+        padding: const EdgeInsets.only(left: 36, bottom: 8),
+        child: Column(
+          key: const Key('map_model_legend'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'One model by itself is often wrong. Follow the official '
+              'forecast, the thick line.',
+              style: TextStyle(
+                  fontSize: AppThemeTokens.fontSizeXs,
+                  color: palette.textSecondary),
+            ),
+            for (final (storm, model, time, color) in {
+              for (final m in layers.modelTracks)
+                (
+                  m.facts.first.$2,
+                  m.title,
+                  timeAgo(m.time!, layers.now),
+                  modelTrackColor(m, palette)
+                ),
+            })
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: _legend(palette, color, '$storm: $model, run $time'),
+              ),
           ],
         ),
       );

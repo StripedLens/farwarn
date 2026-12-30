@@ -6,11 +6,15 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../utils/triage_helpers.dart';
+import '../../utils/geo_shapes.dart';
 
 /// Layers that load their own data. The saved choices use these names.
 enum MapLayerId {
   radar('Weather radar', Icons.radar),
+  areaAlerts('All alerts in view', Icons.campaign),
+  storms('Hurricanes and their forecast', Icons.cyclone),
+  stormModels('Hurricane model tracks', Icons.timeline),
+  outlooks('Where storms may form', Icons.blur_circular),
   pastTornadoes('Past tornado warnings', Icons.tornado),
   hotspots('Satellite fire hotspots', Icons.satellite_alt),
   rivers('River gauges', Icons.water),
@@ -95,7 +99,7 @@ class GeoArea {
   int get hashCode => Object.hash(west, south, east, north);
 }
 
-/// One thing on a map layer, such as a gauge, or an outline when it has [polygons].
+/// One thing on a map layer: a point such as a gauge, an outline when it has [polygons], or a [line].
 @immutable
 class MapItem {
   final String id;
@@ -109,12 +113,25 @@ class MapItem {
   /// Name and value pairs for the card.
   final List<(String, String)> facts;
   final DateTime? time;
+
+  /// What [time] is, for the card.
+  final String timeLabel;
   final String? note;
   final Uri? link;
 
   /// Drawn stronger, such as a confirmed tornado or a very hot fire.
   final bool strong;
-  final List<AlertPolygonData> polygons;
+  final List<MapArea> polygons;
+  final List<LatLng> line;
+
+  /// How serious an alert is, from 0 to 3.
+  final int level;
+
+  /// The same for one alert here and among the app's own alerts.
+  final String? eventKey;
+
+  /// The color of a model track, the same as on the website.
+  final int? color;
 
   const MapItem({
     required this.id,
@@ -124,10 +141,15 @@ class MapItem {
     this.label,
     this.facts = const [],
     this.time,
+    this.timeLabel = 'Measured',
     this.note,
     this.link,
     this.strong = false,
     this.polygons = const [],
+    this.line = const [],
+    this.level = 0,
+    this.eventKey,
+    this.color,
   });
 }
 

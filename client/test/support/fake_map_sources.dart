@@ -53,6 +53,9 @@ class FakeSources extends http.BaseClient {
     if (url.contains('datagetter')) {
       return (200, '{"data":[{"t":"2026-12-30 21:36","v":"0.992"}]}');
     }
+    if (url.contains('watch_warn_adv')) {
+      return (200, _file('map_area_alerts.json'));
+    }
     if (url.contains('arcgis')) {
       return (200, _file('map_hotspots.json'));
     }

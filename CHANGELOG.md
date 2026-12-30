@@ -7,9 +7,12 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 21 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 22 Flutter test files.
 
 ### Added
+- The phone app's map shows hurricanes with the official forecast, cone, winds and past path, areas where a storm may form, and real model tracks. Turning on model tracks also turns on the official forecast.
+- The phone app's map can show every weather alert in view, not only those for your locations. Tapping one shows its full text.
+- The phone app's radar can play the last hour. It starts as a still picture and loads the rest only when played.
 - The phone app's map has six new layers: weather radar, river gauges, ocean buoys, coastal tides, satellite fire hotspots and tornado warnings of the last 72 hours. They start off, and the app remembers what you turn on. Weather warnings, heavy rain, wildfires and earthquakes can each be hidden on the map; notifications don't change.
 - Those layers come straight from their public sources, not through FarWarn's server. They load only while the map can be seen: not on other tabs, under another page, or with the app in the background. The sources see the phone's internet address and the area on screen, but no account or saved locations.
 - Hurricane model tracks on the website are real now. The server reads the National Hurricane Center's public model files every 30 minutes while a named storm is active (`server/src/feeds/storm-models.js`). Each line shows its model and run time, and runs older than 12 hours are hidden.

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/map_layers/map_layer_models.dart';
+import '../services/map_layers/map_layer_sources.dart';
 import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../utils/triage_helpers.dart';
@@ -13,10 +14,10 @@ import 'map_points_layer.dart';
 Future<void> showMapItemCard(
   BuildContext context,
   MapItem item, {
-  Future<String?> Function(MapItem item)? titleFor,
+  Future<MapItemDetails?> Function(MapItem item)? detailsFor,
 }) {
   final palette = MissionControlTheme.paletteOf(context);
-  final title = titleFor?.call(item);
+  final details = detailsFor?.call(item);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -29,14 +30,14 @@ Future<void> showMapItemCard(
           top: Radius.circular(AppThemeTokens.radiusXxl)),
       side: BorderSide(color: palette.borderStrong),
     ),
-    builder: (sheetContext) => _MapItemCard(item: item, title: title),
+    builder: (sheetContext) => _MapItemCard(item: item, details: details),
   );
 }
 
 class _MapItemCard extends StatelessWidget {
   final MapItem item;
-  final Future<String?>? title;
-  const _MapItemCard({required this.item, required this.title});
+  final Future<MapItemDetails?>? details;
+  const _MapItemCard({required this.item, required this.details});
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +47,7 @@ class _MapItemCard extends StatelessWidget {
       ...item.facts,
       if (time != null)
         (
-          item.polygons.isEmpty ? 'Measured' : 'Issued',
+          item.timeLabel,
           '${timeAgo(time, DateTime.now())} (${formatDateTimeWithZone(time)})'
         ),
     ];
@@ -68,10 +69,10 @@ class _MapItemCard extends StatelessWidget {
                       color: mapLayerColor(item.layer, palette)),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: FutureBuilder<String?>(
-                      future: title,
+                    child: FutureBuilder<MapItemDetails?>(
+                      future: details,
                       builder: (context, found) => Text(
-                        found.data ?? item.title,
+                        found.data?.title ?? item.title,
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -104,6 +105,21 @@ class _MapItemCard extends StatelessWidget {
                     ]),
                     style: const TextStyle(fontSize: 14),
                   ),
+                ),
+              if (details != null)
+                FutureBuilder<MapItemDetails?>(
+                  future: details,
+                  builder: (context, found) => found.data?.text == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            found.data!.text!,
+                            key: const Key('map_item_text'),
+                            style: TextStyle(
+                                fontSize: 14, color: palette.textPrimary),
+                          ),
+                        ),
                 ),
               if (item.note != null) ...[
                 const SizedBox(height: 8),

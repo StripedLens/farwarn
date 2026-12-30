@@ -321,7 +321,7 @@ npm test
 * **Web Command Center Suites (`web/tests/`, 36 files)**:
   * `incremental_render.test.js`, `geocoder.test.js`, `batch_zone_enrichment.test.js`, `design_tokens.test.js`, `flights_filter_cache.test.js`, `polling.test.js`, `modal_controller.test.js`, `layer_dock.test.js`, `legacy_settings_payload.test.js`, `map_resilience.test.js`, `on_demand_map_layers.test.js`, `admin_groups_tree.test.js`, `api_request.test.js`, and `settings_4screen.test.js` (plus additional UI/map suites auto-discovered by `scripts/run-tests.mjs`).
 
-* **Flutter Client Suite (`client/test/`, 21 files)**:
+* **Flutter Client Suite (`client/test/`, 22 files)**:
   ```bash
   cd client && flutter test
   ```
