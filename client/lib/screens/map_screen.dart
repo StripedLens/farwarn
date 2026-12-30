@@ -1374,8 +1374,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _shownPoints = [
       for (final id in const [
         MapLayerId.hotspots,
-        MapLayerId.buoys,
+        // Many tide stations also report as buoys, so the few tides go on top
         MapLayerId.tides,
+        MapLayerId.buoys,
         MapLayerId.rivers,
       ])
         ..._layers.itemsIn(id, layerBounds),

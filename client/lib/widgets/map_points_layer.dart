@@ -121,14 +121,22 @@ class _PointsPainter extends CustomPainter {
         ..drawCircle(at, _radius, edge);
       final icon = _text('', 14, palette.surface, icon: item.layer.icon);
       icon.paint(canvas, at - Offset(icon.width / 2, icon.height / 2));
-      if (labels && item.label != null) {
-        final text = _text(item.label!, fontSize, palette.textPrimary);
-        final box = Rect.fromLTWH(at.dx + _radius + 2,
-            at.dy - text.height / 2 - 2, text.width + 8, text.height + 4);
-        canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(4)),
-            fill..color = palette.surface.withValues(alpha: 0.88));
-        text.paint(canvas, box.topLeft + const Offset(4, 2));
-      }
+    }
+    if (!labels) return;
+    // Text that would cover other text is left out. It comes back when zoomed in, and tapping always shows it.
+    final used = <Rect>[];
+    for (final (at, item) in shown) {
+      if (item.label == null) continue;
+      final text = _text(item.label!, fontSize, palette.textPrimary);
+      final box = Rect.fromLTWH(at.dx + _radius + 2,
+          at.dy - text.height / 2 - 2, text.width + 8, text.height + 4);
+      if (used.any(box.overlaps)) continue;
+      used.add(box);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              box, const Radius.circular(AppThemeTokens.radiusSm)),
+          fill..color = palette.surface.withValues(alpha: 0.88));
+      text.paint(canvas, box.topLeft + const Offset(4, 2));
     }
   }
 
