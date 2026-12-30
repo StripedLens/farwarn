@@ -82,6 +82,7 @@ class MapLayersPanel extends StatelessWidget {
     MapLayerId.rivers: 'Water levels',
     MapLayerId.buoys: 'Waves, wind and temperature',
     MapLayerId.tides: 'Water levels along the coast',
+    MapLayerId.flights: 'Aircraft in the air right now',
   };
 
   static const List<(String, String)> _credits = [
@@ -99,6 +100,8 @@ class MapLayersPanel extends StatelessWidget {
       'Hotspots: NASA VIIRS, Esri',
       'https://www.earthdata.nasa.gov/data/tools/firms'
     ),
+    ('Flights: adsb.fi', 'https://adsb.fi/'),
+    ('Backup flights: adsb.lol', 'https://www.adsb.lol/'),
     ('Maps: Esri', 'https://www.esri.com/'),
   ];
 
@@ -196,6 +199,8 @@ class MapLayersPanel extends StatelessWidget {
             _layer(palette, MapLayerId.rivers),
             _layer(palette, MapLayerId.buoys),
             _layer(palette, MapLayerId.tides),
+            _heading(palette, 'FLIGHTS'),
+            _layer(palette, MapLayerId.flights),
             _heading(palette, 'BASEMAP'),
             Wrap(
               spacing: 8,

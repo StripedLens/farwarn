@@ -64,6 +64,7 @@ class MapLayerController extends ChangeNotifier {
       RiverSource(now: _now),
       BuoySource(),
       TideSource(now: _now),
+      FlightSource(now: _now),
     ])
       s.id: s,
   };
@@ -329,7 +330,9 @@ class MapLayerController extends ChangeNotifier {
     if (!isOn(id) || source == null || data == null || _view == null) {
       return const [];
     }
-    if (_tooFarOut(source) || _nothingToLoad(id)) return const [];
+    if (_tooFarOut(source) || _nothingToLoad(id) || _tooOld(id)) {
+      return const [];
+    }
     return data.items
         .where((i) =>
             i.polygons.isNotEmpty ||
@@ -337,6 +340,12 @@ class MapLayerController extends ChangeNotifier {
             i.line.isEmpty && bounds.containsPoint(i.point))
         .take(maxShown)
         .toList(growable: false);
+  }
+
+  bool _tooOld(MapLayerId id) {
+    final limit = _sources[id]?.hideAfter;
+    final at = _states[id]!.loadedAt;
+    return limit != null && at != null && _now().difference(at) > limit;
   }
 
   bool _oldRun(MapItem track) =>
@@ -433,7 +442,7 @@ class MapLayerController extends ChangeNotifier {
       if (id == MapLayerId.radar && usingBackupRadar) {
         return 'Using the backup picture, US only';
       }
-      return age == null
+      return age == null || _tooOld(id)
           ? 'Can\'t load right now. Trying again soon.'
           : 'Can\'t update. Showing data from $age.';
     }

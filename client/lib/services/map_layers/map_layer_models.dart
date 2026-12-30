@@ -19,7 +19,8 @@ enum MapLayerId {
   hotspots('Satellite fire hotspots', Icons.satellite_alt),
   rivers('River gauges', Icons.water),
   buoys('Ocean buoys', Icons.sailing),
-  tides('Coastal tides', Icons.waves);
+  tides('Coastal tides', Icons.waves),
+  flights('Live flights', Icons.flight);
 
   final String label;
   final IconData icon;
@@ -130,6 +131,9 @@ class MapItem {
   /// The same for one alert here and among the app's own alerts.
   final String? eventKey;
 
+  /// The way something is moving, in degrees from north.
+  final double? heading;
+
   /// The color of a model track, the same as on the website.
   final int? color;
 
@@ -149,6 +153,7 @@ class MapItem {
     this.line = const [],
     this.level = 0,
     this.eventKey,
+    this.heading,
     this.color,
   });
 }

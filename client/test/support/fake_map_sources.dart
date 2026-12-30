@@ -59,6 +59,9 @@ class FakeSources extends http.BaseClient {
     if (url.contains('arcgis')) {
       return (200, _file('map_hotspots.json'));
     }
+    if (url.contains('adsb')) {
+      return (200, _file('map_flights.json'));
+    }
     if (url.contains('api.weather.gov')) {
       return (200, '{"features":[]}');
     }

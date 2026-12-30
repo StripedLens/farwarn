@@ -3,8 +3,10 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +20,9 @@ abstract class MapLayerSource {
 
   /// How often it's asked again while the map is visible.
   Duration get every;
+
+  /// Data older than this isn't shown, even if nothing newer can be had.
+  Duration? get hideAfter => null;
 
   /// Further out than this, nothing is asked.
   double get minZoom => 0;
@@ -783,6 +788,150 @@ class StormModelSource extends MapLayerSource {
     return LayerData(items);
   }
 }
+
+// --- Live flights: adsb.fi, with adsb.lol as the backup ---
+
+class FlightSource extends MapLayerSource {
+  /// The services answer for a circle, at most this wide (nautical miles from the middle).
+  static const int _maxRadius = 250;
+  static const Duration _mainPause = Duration(minutes: 5);
+
+  final DateTime Function() now;
+
+  /// adsb.fi allows one request a second.
+  final RequestLimiter _limiter;
+  DateTime? _backupUntil;
+  FlightSource({this.now = DateTime.now})
+      : _limiter = RequestLimiter(1,
+            window: const Duration(milliseconds: 1200), now: now);
+
+  bool get _onBackup => _backupUntil != null && now().isBefore(_backupUntil!);
+
+  @override
+  MapLayerId get id => MapLayerId.flights;
+
+  /// adsb.lol allows 500 requests a day, so it's asked less often.
+  @override
+  Duration get every =>
+      _onBackup ? const Duration(minutes: 1) : const Duration(seconds: 15);
+  @override
+  Duration get hideAfter => const Duration(minutes: 2);
+  @override
+  double get minZoom => 7;
+  @override
+  GeoArea areaFor(GeoArea view) => view.withMargin(0.1);
+
+  static int _radiusOf(GeoArea area) {
+    const distance = Distance();
+    final corners = [
+      LatLng(area.north, area.west),
+      LatLng(area.south, area.west),
+    ].map((c) => distance.as(LengthUnit.Meter, area.center, c));
+    return (corners.reduce(math.max) / 1852).ceil();
+  }
+
+  @override
+  Future<LayerData> load(
+      GeoArea area, GeoArea view, LayerRequest request) async {
+    final needed = _radiusOf(area);
+    final radius = math.max(1, math.min(needed, _maxRadius));
+    final lat = area.center.latitude.toStringAsFixed(2);
+    final lon = area.center.longitude.toStringAsFixed(2);
+    Future<LayerData> ask(String base) async => parse(
+        await request.get(Uri.parse('$base/lat/$lat/lon/$lon/dist/$radius'),
+            timeout: const Duration(seconds: 8)),
+        truncated: needed > _maxRadius);
+
+    if (!_onBackup) {
+      try {
+        if (!await _limiter.take(request.aborted)) {
+          throw http.RequestAbortedException();
+        }
+        return await ask('https://opendata.adsb.fi/api/v3');
+      } on http.RequestAbortedException {
+        rethrow;
+      } catch (_) {
+        _backupUntil = now().add(_mainPause);
+      }
+    }
+    return ask('https://api.adsb.lol/v2');
+  }
+
+  static LayerData parse(String body, {bool truncated = false}) {
+    final data = jsonDecode(body);
+    final list = data is Map ? data['ac'] ?? data['aircraft'] : null;
+    if (list is! List) throw const FormatException('Not a flight list');
+    final items = <String, MapItem>{};
+    for (final a in list) {
+      if (a is! Map) continue;
+      String text(String key) => '${a[key] ?? ''}'.trim();
+      final id = text('hex');
+      final point = _position(a['lat'], a['lon']);
+      final feet = _number(a['alt_baro']) ?? _number(a['alt_geom']);
+      final age = _number(a['seen_pos']) ?? 0;
+      // Parked aircraft would hide everything else around airports
+      if (id.isEmpty ||
+          point == null ||
+          age > 60 ||
+          text('alt_baro') == 'ground') {
+        continue;
+      }
+      final flight = text('flight');
+      final registration = text('r');
+      final knots = _number(a['gs']);
+      final climb = _number(a['baro_rate']);
+      final track = _number(a['track']);
+      final trouble = switch (text('squawk')) {
+        '7500' => 'Hijacking code 7500',
+        '7600' => 'Radio failure code 7600',
+        '7700' => 'Emergency code 7700',
+        _ => null,
+      };
+      final name = flight.isNotEmpty
+          ? flight
+          : registration.isNotEmpty
+              ? registration
+              : id.toUpperCase();
+      items[id] = MapItem(
+        id: id,
+        layer: MapLayerId.flights,
+        point: point,
+        title: 'Flight $name',
+        label: name,
+        facts: [
+          if (trouble != null) ('Signals', trouble),
+          if (text('desc').isNotEmpty || text('t').isNotEmpty)
+            ('Aircraft', text('desc').isNotEmpty ? text('desc') : text('t')),
+          if (feet != null) ('Altitude', '${_thousands(feet)} ft'),
+          if (climb != null && climb.abs() >= 200)
+            (
+              climb > 0 ? 'Climbing' : 'Descending',
+              '${_thousands(climb.abs())} ft a minute'
+            ),
+          if (knots != null) ('Speed', '${(knots * 1.150779).round()} mph'),
+          if (track != null) ('Heading', compass(track)),
+          if (registration.isNotEmpty) ('Registration', registration),
+        ],
+        note:
+            'Received from aircraft by volunteers. Some aircraft are missing, '
+            'and positions can be a minute old.',
+        link: Uri.https('globe.adsb.fi', '/', {'icao': id}),
+        strong: trouble != null,
+        heading: track,
+      );
+    }
+    final mixed = _mixed(items.values.toList());
+    return LayerData([
+      ...mixed.where((i) => i.strong),
+      ...mixed.where((i) => !i.strong),
+    ], truncated: truncated);
+  }
+}
+
+String _thousands(double n) => n
+    .round()
+    .toString()
+    .replaceAllMapped(RegExp(r'(?<=\d)(?=(\d{3})+$)'), (_) => ',');
 
 // --- Radar: RainViewer, with Iowa State University as the backup ---
 
