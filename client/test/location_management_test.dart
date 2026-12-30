@@ -712,6 +712,15 @@ void main() {
       // Open detail sheet and tap Edit
       await tester.tap(find.text('Savannah Port Terminal'));
       await tester.pumpAndSettle();
+      for (final code in [
+        'County code: GAC051',
+        'Forecast zone: GAZ119',
+        'Fire zone: none',
+        'Weather office: CHS',
+        'Radar: none',
+      ]) {
+        expect(find.text(code), findsOneWidget);
+      }
       expect(
           find.byKey(const Key('facility_sheet_edit_button')), findsOneWidget);
       expect(find.byKey(const Key('facility_sheet_delete_button')),

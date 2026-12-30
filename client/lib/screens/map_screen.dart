@@ -25,6 +25,7 @@ import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
 import '../utils/alert_navigation.dart';
+import '../utils/facility_clusters.dart';
 import '../utils/tile_error_tracker.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
@@ -135,6 +136,15 @@ class _MapScreenState extends State<MapScreen> {
   bool _isModalSheetOpen = false;
   bool _hasToken = false;
   bool _isSyncingCatalog = false;
+
+  // Location grouping. Kept until the zoom step or the locations change.
+  double _clusterZoom = 7.0;
+  List<FacilityCluster> _cachedClusters = const [];
+  ({
+    double zoom,
+    String? selectedId,
+    List<Facility> facilities
+  })? _cachedClusterInputs;
 
   // Selection highlight state
   String? _selectedFacilityId;
@@ -379,6 +389,23 @@ class _MapScreenState extends State<MapScreen> {
       });
     } else {
       setState(() => _bufferedCullBounds = expanded);
+    }
+  }
+
+  /// Regroups locations when the zoom passes a half step.
+  void _updateClusterZoom(double? zoom) {
+    if (zoom == null) return;
+    final next = facilityClusterZoom(zoom);
+    if (next == _clusterZoom) return;
+    _clusterZoom = next;
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
     }
   }
 
@@ -976,23 +1003,183 @@ class _MapScreenState extends State<MapScreen> {
     return markers;
   }
 
+  /// The selected location stays out of groups, so it can always be seen.
+  List<FacilityCluster> _clustersFor(List<Facility> facilities) {
+    final old = _cachedClusterInputs;
+    if (old != null &&
+        old.zoom == _clusterZoom &&
+        old.selectedId == _selectedFacilityId &&
+        listEquals(old.facilities, facilities)) {
+      return _cachedClusters;
+    }
+    _cachedClusterInputs = (
+      zoom: _clusterZoom,
+      selectedId: _selectedFacilityId,
+      facilities: facilities,
+    );
+    return _cachedClusters = [
+      ...clusterFacilities(
+          facilities.where((f) => f.id != _selectedFacilityId), _clusterZoom),
+      for (final f in facilities)
+        if (f.id == _selectedFacilityId)
+          FacilityCluster([f], LatLng(f.lat, f.lon)),
+    ];
+  }
+
+  /// Zooms in until the group separates, or lists it when it never would.
+  void _openCluster(FacilityCluster cluster) {
+    if (clusterFacilities(cluster.facilities, _maxZoom).length == 1) {
+      _showClusterList(cluster);
+      return;
+    }
+    setState(() => _userMovedCamera = true);
+    final camera = _mapController.camera;
+    final fitted = CameraFit.coordinates(
+      coordinates: [
+        for (final f in cluster.facilities) LatLng(f.lat, f.lon),
+      ],
+      padding: _computeCameraFitPadding(),
+      maxZoom: _maxZoom,
+    ).fit(camera);
+    // On a small screen the fit alone may not zoom in at all
+    final closer = math.min(camera.zoom + 1, _maxZoom);
+    if (fitted.zoom >= closer) {
+      _mapController.move(fitted.center, fitted.zoom);
+    } else {
+      _mapController.move(cluster.center, closer);
+    }
+  }
+
+  void _showClusterList(FacilityCluster cluster) {
+    final palette = MissionControlTheme.paletteOf(context);
+    final affected = _cachedAffectedFacilityIds;
+    final facilities = [...cluster.facilities]..sort((a, b) {
+        final byAlert = (affected.contains(b.id) ? 1 : 0) -
+            (affected.contains(a.id) ? 1 : 0);
+        return byAlert != 0
+            ? byAlert
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: palette.surface,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72),
+          child: ListView(
+            key: const Key('facility_cluster_list'),
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Text(
+                  '${facilities.length} locations here',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              for (final f in facilities)
+                ListTile(
+                  leading: Icon(
+                    affected.contains(f.id)
+                        ? Icons.warning_amber_rounded
+                        : Icons.business,
+                    color: affected.contains(f.id)
+                        ? palette.alertRed
+                        : palette.textMuted,
+                  ),
+                  title: Text(f.name,
+                      style: TextStyle(color: palette.textPrimary)),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _showFacilityDetails(f);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Marker _buildClusterMarker(FacilityCluster cluster, int alerted) {
+    final palette = context.palette;
+    final count = cluster.facilities.length;
+    final color = alerted > 0
+        ? palette.alertRed
+        : (_isFullyHealthy ? palette.safeGreen : palette.alertAmber);
+    return Marker(
+      point: cluster.center,
+      width: 48.0,
+      height: 48.0,
+      child: Semantics(
+        button: true,
+        excludeSemantics: true,
+        label: '$count locations${alerted > 0 ? ', $alerted with alerts' : ''}',
+        onTap: () => _openCluster(cluster),
+        child: GestureDetector(
+          key: Key('facility_cluster_${cluster.facilities.first.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _openCluster(cluster),
+          child: Center(
+            child: Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: palette.onAccent, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.5),
+                    blurRadius: 8,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Text(
+                count > 999 ? '999+' : '$count',
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  color: palette.onAccent,
+                  fontSize: count > 99 ? 12 : 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   List<Marker> _buildFacilityMarkers(
-    List<Facility> visibleFacilities,
+    List<FacilityCluster> visibleClusters,
     Set<String> affectedIds,
   ) {
     final palette = context.palette;
-    final nominal = <Facility>[];
-    final threatened = <Facility>[];
-    for (final f in visibleFacilities) {
-      if (affectedIds.contains(f.id)) {
-        threatened.add(f);
-      } else {
-        nominal.add(f);
-      }
-    }
-    final orderedFacilities = [...nominal, ...threatened];
+    int alertedIn(FacilityCluster c) =>
+        c.facilities.where((f) => affectedIds.contains(f.id)).length;
+    // Alerts are drawn last, on top
+    final ordered = [
+      ...visibleClusters.where((c) => alertedIn(c) == 0),
+      ...visibleClusters.where((c) => alertedIn(c) > 0),
+    ];
 
-    return orderedFacilities.map((f) {
+    return ordered.map((cluster) {
+      if (!cluster.isSingle) {
+        return _buildClusterMarker(cluster, alertedIn(cluster));
+      }
+      final f = cluster.facilities.first;
       final isThreatened = affectedIds.contains(f.id);
       final isSelected = _selectedFacilityId == f.id;
       final Color markerColor = isThreatened
@@ -1071,10 +1258,12 @@ class _MapScreenState extends State<MapScreen> {
         ? _facilities.where((f) => affectedIds.contains(f.id))
         : _facilities;
     final cullBounds = _mapReady ? _bufferedCullBounds : null;
-    final List<Facility> visibleFacilities = cullBounds == null
-        ? filteredFacilities.toList(growable: false)
-        : filteredFacilities
-            .where((f) => isPointInBufferedBounds(f.lat, f.lon, cullBounds))
+    final clusters = _clustersFor(filteredFacilities.toList(growable: false));
+    final List<FacilityCluster> visibleClusters = cullBounds == null
+        ? clusters
+        : clusters
+            .where((c) => isPointInBufferedBounds(
+                c.center.latitude, c.center.longitude, cullBounds))
             .toList(growable: false);
 
     final List<Marker> pointHazardMarkers =
@@ -1189,6 +1378,7 @@ class _MapScreenState extends State<MapScreen> {
                   _frameFacilities(_facilities);
                 }
                 try {
+                  _updateClusterZoom(_mapController.camera.zoom);
                   _applyBufferedCullBounds(_mapController.camera.visibleBounds);
                 } catch (_) {}
               },
@@ -1203,6 +1393,7 @@ class _MapScreenState extends State<MapScreen> {
                 }
               },
               onPositionChanged: (position, hasGesture) {
+                _updateClusterZoom(position.zoom);
                 double nextRotation = _mapRotation;
                 try {
                   nextRotation = _mapController.camera.rotation;
@@ -1248,7 +1439,7 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               MarkerLayer(
                 key: const Key('map_facility_layer'),
-                markers: _buildFacilityMarkers(visibleFacilities, affectedIds),
+                markers: _buildFacilityMarkers(visibleClusters, affectedIds),
               ),
             ],
           ),
