@@ -56,6 +56,7 @@ import {
   holdAlerts,
   markRefused,
   noteRefusals,
+  phoneMark,
   phoneState,
   phoneSummary,
   releaseAlerts,
@@ -3292,11 +3293,15 @@ const worker = {
           const uid = currentUser.uid || "system_admin";
           const entry = { token, platform, deviceName, updatedAt: new Date().toISOString() };
           const contacts = await getUserContacts(storage, uid, currentUser);
-          const { devices: existing = [] } = await showRefused(env, uid, contacts);
+          const everRefused = (await loadPhones(env))?.[uid]?.refused;
+          const existing = await markRefused(contacts.devices, everRefused);
+          const marks = new Map();
+          for (const d of existing) if (d?.token) marks.set(d.token, await phoneMark(d.token));
           // The app can ask Google for a new registration when this one was refused
           const refused = existing.some((d) => d?.token === token && d.notReceiving);
-          // A phone that comes back with a new registration replaces its old entry
-          const isOldEntry = (d) => d.notReceiving && d.platform === platform && d.deviceName === deviceName;
+          // A phone that comes back with a new registration replaces its old entry, even one it just registered again
+          const isOldEntry = (d) =>
+            everRefused?.[marks.get(d.token)] && d.platform === platform && d.deviceName === deviceName;
           const filtered = existing
             .filter((d) => d && d.token !== token && !isOldEntry(d))
             .map(({ notReceiving: _shownOnly, ...d }) => d);

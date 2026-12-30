@@ -327,6 +327,8 @@ test("held alerts: the app is told when its registration was refused", async (t)
   assert.equal((await world.connect(OLD)).refused, true);
   const saved = JSON.parse(world.kv.get("USER_CONTACTS:u1")).devices;
   assert.equal(JSON.stringify(saved).includes("notReceiving"), false, "refusals aren't saved in contact settings");
+  const answer = await world.connect(NEW);
+  assert.deepEqual([answer.count, answer.refused], [1, false], "its new registration replaces the refused one");
 });
 
 test("held alerts: only a refusal of the phone itself counts", async (t) => {
