@@ -42,7 +42,7 @@ async function serviceAccount() {
 }
 
 /** One person with a location, checks run in the object, and a Google that can refuse phones. */
-async function setUp(t, { email = false } = {}) {
+async function setUp(t, { email = false, role = "user" } = {}) {
   const kv = new Map();
   const values = new Map();
   const world = {
@@ -76,7 +76,7 @@ async function setUp(t, { email = false } = {}) {
   const user = {
     uid: "u1",
     email: "p@example.com",
-    role: "user",
+    role,
     status: "approved",
     prefs: { quietHours: { enabled: false }, feeds: { nws: { enabled: true } }, channels }
   };
@@ -329,6 +329,21 @@ test("held alerts: the app is told when its registration was refused", async (t)
   assert.equal(JSON.stringify(saved).includes("notReceiving"), false, "refusals aren't saved in contact settings");
   const answer = await world.connect(NEW);
   assert.deepEqual([answer.count, answer.refused], [1, false], "its new registration replaces the refused one");
+});
+
+test("held alerts: a phone that refuses an administrator notice isn't tried again", async (t) => {
+  const world = await setUp(t, { role: "admin" });
+  await world.connect(PHONE_A, "Phone A");
+  await world.connect(PHONE_B, "Phone B");
+  await world.check([]);
+  world.refuse.add(PHONE_A);
+  world.values.set("health:running", 1);
+  assert.deepEqual(await world.check([]), ["Weather Check Cut Off"]);
+  assert.deepEqual(world.tries.sort(), [PHONE_A, PHONE_B].sort());
+  const off = (await world.phones()).filter((d) => d.notReceiving).map((d) => d.deviceName);
+  assert.deepEqual(off, ["Phone A"]);
+  assert.equal((await world.check([1])).length, 1);
+  assert.deepEqual(world.tries, [PHONE_B]);
 });
 
 test("held alerts: only a refusal of the phone itself counts", async (t) => {

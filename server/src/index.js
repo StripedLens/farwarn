@@ -6556,9 +6556,30 @@ async function savePhones(store, latest) {
   }
 }
 
+/** Adds phones that refused an administrator notice to what each person's next weather alert goes by. */
+async function keepNoticeRefusals(storage, sentLists, store, phones, refusedBy) {
+  for (const [uid, refused] of Object.entries(refusedBy)) {
+    const single = uid === "system_admin";
+    const name = single ? "everyone" : `user:${uid}`;
+    const key = single ? KV_KEYS.HAZARD_DISPATCH_STATE : getUserDispatchStateKey(uid);
+    const saved = newerList(await sentLists?.load(name), await storage.get(key, "json"));
+    if (!saved?.phones) continue;
+    const next = {
+      ...saved,
+      phones: { ...saved.phones, refused: { ...saved.phones.refused, ...refused } },
+      lastUpdated: Date.now()
+    };
+    if (sentLists) await sentLists.save(name, next);
+    else await storage.put(key, JSON.stringify(next));
+    phones = { ...phones, [uid]: phoneSummary(phoneState(next.phones)) };
+  }
+  await savePhones(store, phones);
+}
+
 /** Decides what a finished check means and tells administrators. A failure here is logged and never affects alerts. */
-async function finishCheck(env, checkup, store, options = {}) {
+async function finishCheck(env, checkup, store, { sentLists = null, ...options } = {}) {
   const storage = getStorage(env);
+  const refusedBy = {};
   try {
     // Reports made while sending notices belong to the next check
     const later = newCollector();
@@ -6584,7 +6605,16 @@ async function finishCheck(env, checkup, store, options = {}) {
             env,
             storage,
             groups.map((g) => buildNotice(due[g], nameOf, g === "fixed")),
-            noteDelivery,
+            async (uid, outcomes, devices) => {
+              const found = { refused: {} };
+              const tokens = (devices || []).map((d) => d.token);
+              const marks = new Map(await Promise.all(tokens.map(async (token) => [token, await phoneMark(token)])));
+              noteRefusals(found, outcomes, marks, Date.now());
+              if (Object.keys(found.refused).length > 0) {
+                refusedBy[uid] = { ...refusedBy[uid], ...found.refused };
+              }
+              await noteDelivery(uid, outcomes, devices);
+            },
             phones
           );
           return Object.fromEntries(groups.map((g, i) => [g, told[i]]));
@@ -6592,6 +6622,11 @@ async function finishCheck(env, checkup, store, options = {}) {
         ...options
       })
     );
+    if (Object.keys(refusedBy).length > 0) {
+      await keepNoticeRefusals(storage, sentLists, store, phones, refusedBy).catch((err) =>
+        console.warn("[PHONES] Couldn't save which phones refused a notice:", err?.message || err)
+      );
+    }
     return later.issues;
   } catch (err) {
     console.error("[HEALTH] Couldn't record a check:", err?.message || err);
@@ -6760,7 +6795,10 @@ export class WeatherCheck extends WeatherCheckObject {
       if (inbox.length > 0) await this.quietly(() => this.store.remove("inbox"));
       checkup.issues.push(...inbox);
       if (checkup.cutOff) checkup.issues.push({ kind: "check_cut_off", subject: "", count: 1, at: Date.now() });
-      const later = await finishCheck(this.env, checkup, this.store, { leftBehind: appStore(getStorage(this.env)) });
+      const later = await finishCheck(this.env, checkup, this.store, {
+        leftBehind: appStore(getStorage(this.env)),
+        sentLists: this.sentLists
+      });
       if (later.length > 0) await this.keepForLater(later);
     });
     return this.recording;

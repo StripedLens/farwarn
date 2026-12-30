@@ -9,6 +9,9 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 56 Node.js test suites (20 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
 
+### Fixed
+- A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.
+
 ## [v2.127] - 2026-12-29
 
 ### Removed
