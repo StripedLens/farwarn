@@ -128,6 +128,10 @@ export function populateHistoryLocationFilter() {
   select.value = sorted.some((f) => f.id === currentVal) ? currentVal : "all";
 }
 
+/** The server's reason when nobody's phone could get an alert. It is sent once a phone works again. */
+const WAITING_REASON = "Waiting for a phone";
+const isWaiting = (ch) => ch.status === "suppressed" && ch.reason === WAITING_REASON;
+
 function renderChannelPill(ch) {
   const shortName = formatChannelShort(ch.channel);
   if (ch.status === "sent") {
@@ -136,7 +140,7 @@ function renderChannelPill(ch) {
   if (ch.status === "failed") {
     return `<span class="history-badge history-badge-failed"><span class="history-dot"></span>${escapeHtml(shortName)} Failed</span>`;
   }
-  return `<span class="history-badge history-badge-suppressed"><span class="history-dot"></span>${escapeHtml(shortName)} Suppressed</span>`;
+  return `<span class="history-badge history-badge-suppressed"><span class="history-dot"></span>${escapeHtml(shortName)} ${isWaiting(ch) ? "Waiting" : "Suppressed"}</span>`;
 }
 
 function renderOutcomeBadge(entry) {
@@ -153,7 +157,8 @@ function renderOutcomeBadge(entry) {
   if (entry.status === "failed") {
     return `<span class="history-badge history-badge-failed"><span class="history-dot"></span>Failed</span>`;
   }
-  return `<span class="history-badge history-badge-suppressed"><span class="history-dot"></span>Suppressed (Mobile Tier Off)</span>`;
+  const label = entry.channels?.some(isWaiting) ? WAITING_REASON : "Suppressed (Mobile Tier Off)";
+  return `<span class="history-badge history-badge-suppressed"><span class="history-dot"></span>${label}</span>`;
 }
 
 export function renderSeverityTag(severity) {
@@ -216,16 +221,19 @@ function renderExpandedDrawer(entry) {
       }
 
       if (ch.status === "suppressed") {
-        const reason = ch.reason || "Suppressed by active mobile alert profile (tier off)";
+        const waiting = isWaiting(ch);
+        const reason = waiting
+          ? "Sent once a phone is connected"
+          : ch.reason || "Suppressed by active mobile alert profile (tier off)";
         return `
         <div class="history-channel-line history-channel-line-suppressed">
           <div class="history-channel-line-left">
             <span class="history-dot history-dot-suppressed"></span>
             <span class="history-channel-name">${escapeHtml(fullName)}</span>
-            <span class="history-channel-status-suppressed">Suppressed</span>
+            <span class="history-channel-status-suppressed">${waiting ? WAITING_REASON : "Suppressed"}</span>
             <span class="history-reason-chip history-mono">${escapeHtml(reason)}</span>
           </div>
-          <span class="history-status-code history-status-code-suppressed history-mono">TIER OFF</span>
+          <span class="history-status-code history-status-code-suppressed history-mono">${waiting ? "WAITING" : "TIER OFF"}</span>
         </div>
       `;
       }

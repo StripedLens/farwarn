@@ -397,6 +397,30 @@ function createInteractiveMockDom() {
   return { elements, makeButtonMock };
 }
 
+test("history shows an alert held for a phone as waiting, not turned off", () => {
+  const origDoc = globalThis.document;
+  try {
+    resetHistoryStateForTesting();
+    const { elements } = createInteractiveMockDom();
+    const push = { channel: "push", status: "suppressed" };
+    historyState.items = [
+      { id: "held", type: "dispatch", status: "suppressed", channels: [{ ...push, reason: "Waiting for a phone" }] },
+      { id: "off", type: "dispatch", status: "suppressed", channels: [push] }
+    ];
+    historyState.total = 2;
+    historyState.expandedIds.add("held");
+    renderNotificationHistory();
+    const html = elements.get("history-table-body").innerHTML;
+    assert.match(html, /Waiting for a phone/);
+    assert.match(html, /Sent once a phone is connected/);
+    assert.equal(html.split("Suppressed (Mobile Tier Off)").length, 2);
+    assert.doesNotMatch(html, /TIER OFF/);
+  } finally {
+    resetHistoryStateForTesting();
+    globalThis.document = origDoc;
+  }
+});
+
 test("history rows render native keyboard toggle buttons with ARIA disclosure attributes and restore focus on toggle", () => {
   const origDoc = globalThis.document;
   try {

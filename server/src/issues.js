@@ -8,7 +8,7 @@ const MAX_ISSUES = 200;
 const running = new AsyncLocalStorage();
 
 export function newCollector(extra = {}) {
-  return { issues: [], fixed: [], webRequests: 0, retries: 0, saves: 0, reads: 0, leadMs: [], ...extra };
+  return { issues: [], fixed: [], webRequests: 0, retries: 0, saves: 0, reads: 0, leadMs: [], phones: null, ...extra };
 }
 
 /** Runs `fn` with everything it reports going into `collector`. */
@@ -48,6 +48,12 @@ export function reportFixed(kind, subject = "", quietly = false) {
 export function countUse(name, amount = 1) {
   const collector = running.getStore();
   if (collector) collector[name] += amount;
+}
+
+/** Records which of someone's phones were refused and how many alerts wait for one. */
+export function notePhones(uid, summary) {
+  const collector = running.getStore();
+  if (collector) collector.phones = { ...collector.phones, [uid || "system_admin"]: summary };
 }
 
 /** Records how long after the weather service issued an alert its messages went out. */

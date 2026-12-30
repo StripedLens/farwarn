@@ -85,6 +85,23 @@ test("renderAlertsScreen omits summary and dry-run while keeping preset and leve
   );
 });
 
+test("renderContactsScreen shows which phones stopped receiving", () => {
+  const html = renderContactsScreen({
+    userContacts: {
+      devices: [
+        { token: "a", deviceName: "Phone A", platform: "android", notReceiving: true },
+        { token: "b", deviceName: "Phone B", platform: "android" }
+      ]
+    },
+    dispatcherAvailability: { push: { enabled: true, configured: true } }
+  });
+  const [, first, second] = html.split('class="s4-device-row"');
+  assert.match(first, /Not receiving/);
+  assert.match(first, /Open FarWarn on this phone to reconnect it/);
+  assert.match(second, />Ready</);
+  assert.doesNotMatch(second, /Not receiving/);
+});
+
 test("renderContactsScreen pins Always On Connected App, moves Monitored Places, and collapses disabled channels", () => {
   const html = renderContactsScreen({
     userContacts: { email: { enabled: true, destination: "ops@example.com", levels: ["critical"] }, devices: [] },

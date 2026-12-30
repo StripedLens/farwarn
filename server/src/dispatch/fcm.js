@@ -397,6 +397,7 @@ export async function sendFcmTieredDeviceNotification(
             : rawTierKey;
   const tierCfg = tierResolution?.tierConfig || {};
   const platform = String(device?.platform || "android").toLowerCase();
+  const ttlSeconds = tierResolution?.ttlSeconds || 300;
 
   const dataPayload = buildFcmBaseDataPayload(dataTokens, {
     hd: String(dataTokens.headline || notification?.body || "").slice(0, 240),
@@ -468,7 +469,7 @@ export async function sendFcmTieredDeviceNotification(
       message.android = {
         priority: tierKey === "subtle" ? "NORMAL" : "HIGH",
         collapse_key: dataPayload.tag,
-        ttl: "300s",
+        ttl: `${ttlSeconds}s`,
         notification: {
           channel_id: channelId,
           tag: dataPayload.tag,
@@ -493,7 +494,9 @@ export async function sendFcmTieredDeviceNotification(
       );
     const invalidToken = res.status === 404 || errBody.includes("UNREGISTERED") || isInvalidTokenArg;
     if (invalidToken) {
-      return { success: false, invalidToken: true, token: device.token, error: errBody };
+      // A 404 alone can also mean a wrong project setting, which says nothing about this phone
+      const unregistered = errBody.includes("UNREGISTERED") || isInvalidTokenArg;
+      return { success: false, invalidToken: true, unregistered, token: device.token, error: errBody };
     }
     if (errBody.includes("INVALID_ARGUMENT")) {
       return { success: false, invalidToken: false, token: device.token, error: errBody };

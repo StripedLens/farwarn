@@ -78,11 +78,11 @@ export function renderContactsScreen({
             <span class="s4-device-platform-icon">${getPlatformIcon(d.platform)}</span>
             <div class="s4-device-text">
               <strong class="s4-device-name">${escapeHtml(d.deviceName || "Connected Device")}${d.platform ? ` · ${escapeHtml(d.platform)}` : ""}</strong>
-              <span class="s4-device-seen">${escapeHtml(formatDeviceLastSeen(d))}</span>
+              <span class="s4-device-seen">${d.notReceiving ? "Open FarWarn on this phone to reconnect it" : escapeHtml(formatDeviceLastSeen(d))}</span>
             </div>
           </div>
           <div class="s4-row-actions-inline">
-            <span class="s4-status-pill ${fcmReady ? "ok" : "warn"}">${fcmReady ? "Ready" : "Push Needs Setup"}</span>
+            <span class="s4-status-pill ${fcmReady && !d.notReceiving ? "ok" : "warn"}">${d.notReceiving ? "Not receiving" : fcmReady ? "Ready" : "Push Needs Setup"}</span>
             <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="s4TestContactMethod" data-action-arg="push">Test</button>
           </div>
         </div>

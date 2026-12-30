@@ -2,6 +2,7 @@
 // Decides which issues are real problems, which administrators should be told about, and keeps the totals behind the
 // Health page. Runs after each weather check, so nothing here can delay or stop an alert.
 
+import { WAITING_REASON } from "./dispatch/held-alerts.js";
 import { sanitizeHistoryError } from "./dispatch/history.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 
@@ -383,8 +384,10 @@ export function addSends(t, sends = []) {
       m.notices += 1;
       continue;
     }
-    m.wanted += 1;
     const tried = s.channels.filter((c) => c.status !== "suppressed");
+    // One that waits for a phone is counted when it is sent
+    if (tried.length === 0 && s.channels.some((c) => c.reason === WAITING_REASON)) continue;
+    m.wanted += 1;
     if (tried.length === 0) m.blocked += 1;
     for (const c of tried) {
       add(m, c.status === "sent" ? "sent" : "failed");

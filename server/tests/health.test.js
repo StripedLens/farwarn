@@ -641,7 +641,8 @@ async function checkWithPhone(reply, { token = "t".repeat(40), quietHours = { en
 test("phones: a dead last phone, a rejected key and a Google outage are told apart", async () => {
   const dead = () => new Response("UNREGISTERED", { status: 404 });
   const lost = await checkWithPhone({ send: dead }, { storage: fakeObjectStorage() });
-  assert.deepEqual(lost.kinds.sort(), ["alert_not_delivered", "last_phone_lost"]);
+  // The alert is held until a phone works again, so it isn't also reported as undelivered
+  assert.deepEqual(lost.kinds, ["last_phone_lost"]);
   assert.doesNotMatch(JSON.stringify([...lost.saved]), /tttttttt|sam@example/);
 
   const refused = { token: () => new Response("invalid_grant", { status: 400 }), send: dead };

@@ -43,10 +43,26 @@ import { dispatchEmail } from "./dispatch/email.js";
 import { isKeyRejection, parseFirebaseServiceAccount, sendFcmTieredDeviceNotification } from "./dispatch/fcm.js";
 import {
   appendNotificationHistory,
+  buildDispatchHistoryEntry,
   buildResolutionHistoryEntry,
   queryNotificationHistory,
   readNotificationHistoryEntries
 } from "./dispatch/history.js";
+import {
+  catchUpMessage,
+  choosePhones,
+  clearCaughtUp,
+  hasNoPhone,
+  holdAlerts,
+  markRefused,
+  noteRefusals,
+  phoneMark,
+  phoneState,
+  phoneSummary,
+  releaseAlerts,
+  settleHeld,
+  WAITING_REASON
+} from "./dispatch/held-alerts.js";
 import { sendTelegramMessage } from "./dispatch/telegram.js";
 import { cleanCountyName, isCountyCode, lookupCountyNameFromCode } from "./engine/county.js";
 import { evaluateAlertLifecycle, mergeAlertRecords } from "./engine/lifecycle.js";
@@ -84,7 +100,7 @@ import { ALERT_SOUND_CATALOG, ALERTING_FEED_IDS, HAZARD_CATALOG } from "./hazard
 import { addToInbox, appStore, buildNotice, KV_SAVE_EVERY_MS, objectStore, readHealth, recordCheck } from "./health.js";
 import { buildHealthView, publicStatus } from "./health-page.js";
 import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
-import { collectInto, newCollector, noteLeadTime, reportFixed, reportIssue } from "./issues.js";
+import { collectInto, newCollector, noteLeadTime, notePhones, reportFixed, reportIssue } from "./issues.js";
 import { latestAppRelease } from "./mobile-release.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 import { newerList, objectSentLists } from "./sent-lists.js";
@@ -859,10 +875,17 @@ async function runScopeLifecycleAndDispatch({
   recordsMap,
   persistRecordsToKv,
   saveRecordsToKv = persistRecordsToKv,
+  phones = phoneState(),
   scopeUid = null
 }) {
   const urgentItems = [];
   const localEndedAlerts = [...scopeEndedAlerts];
+  const chosen = await choosePhones(phones, scopeConfig.channels?.push?.devices, now);
+  if (chosen.devices.length > 0) {
+    const push = { ...scopeConfig.channels.push, devices: chosen.devices };
+    scopeConfig = { ...scopeConfig, channels: { ...scopeConfig.channels, push } };
+  }
+  settleHeld(phones, scopeAlerts, scopeConfig, scopeFacilityMap, now);
   const storageConcurrency = parseConcurrencyLimit(env.DISPATCH_STORAGE_CONCURRENCY, 5);
 
   const prefetchedRecords = new Map();
@@ -1085,32 +1108,71 @@ async function runScopeLifecycleAndDispatch({
   let didDispatch = false;
   let recordsMutated = false;
 
-  if (alertsToDispatch.length > 0) {
-    const dispatchLocIds = Array.from(new Set(alertsToDispatch.flatMap((i) => i.affectedFacilityIds || [])));
-    const dispatchLocNames = dispatchLocIds.map((id) => scopeFacilityMap.get(id)?.name || id);
-    const activeOutcomes = await dispatchBatchMultiChannel(env, scopeConfig, alertsToDispatch, deepLinkUrl, {
-      collector: pendingHistoryEntries,
+  /** Sends a batch. When nobody's phone could get it, holds it for later. */
+  const sendOrHold = async (items, batchType) => {
+    const locationIds = Array.from(new Set(items.flatMap((i) => i.affectedFacilityIds || [])));
+    const entries = [];
+    const outcomes = await dispatchBatchMultiChannel(env, scopeConfig, items, deepLinkUrl, {
+      collector: entries,
       scopeUid,
-      locationIds: dispatchLocIds,
-      locationNames: dispatchLocNames,
+      locationIds,
+      locationNames: locationIds.map((id) => scopeFacilityMap.get(id)?.name || id),
       now
     });
-    await noteDelivery(scopeUid, activeOutcomes);
-    const activeSummary = classifyDispatchOutcomes(activeOutcomes);
-    if (activeSummary.isTotalFailure) {
+    noteRefusals(phones, outcomes, chosen.marks, now);
+    await noteDelivery(scopeUid, outcomes, chosen.devices);
+    const summary = classifyDispatchOutcomes(outcomes);
+    const waiting = hasNoPhone(outcomes);
+    const othersFailed = summary.failedChannels.some((channel) => channel !== "fcm");
+    if (waiting) {
+      const added = new Set(holdAlerts(phones, items, scopeFacilityMap, now));
+      if (!othersFailed) {
+        for (const { alert, dispatchType, affectedFacilityIds } of items.filter((i) => added.has(i.alert.id))) {
+          pendingHistoryEntries.push(
+            buildDispatchHistoryEntry({
+              channelResults: [{ channel: "fcm", status: "suppressed", reason: WAITING_REASON }],
+              alertId: alert.id,
+              event: alert.event,
+              severity: alert.severity,
+              source: alert.source || alert.sourceFeed,
+              dispatchType,
+              locationIds: affectedFacilityIds,
+              locationNames: (affectedFacilityIds || []).map((id) => scopeFacilityMap.get(id)?.name || id),
+              areaDesc: alert.areaDesc,
+              scopeUid,
+              timestamp: now
+            })
+          );
+        }
+        return { held: true, summary };
+      }
+    }
+    pendingHistoryEntries.push(...entries);
+    if (summary.isTotalFailure) {
       throw new DispatchTotalFailureError(
-        `All ${activeSummary.attemptedCount} attempted notification channel(s) failed for active alert batch` +
-          (activeSummary.failedChannels.length > 0 ? ` (${activeSummary.failedChannels.join(", ")})` : ""),
+        `All ${summary.attemptedCount} attempted notification channel(s) failed for ${batchType} batch` +
+          (summary.failedChannels.length > 0 ? ` (${summary.failedChannels.join(", ")})` : ""),
         {
-          batchType: "active",
-          attemptedCount: activeSummary.attemptedCount,
-          failedChannels: activeSummary.failedChannels,
+          batchType: batchType === "all-clear" ? "all-clear" : "active",
+          attemptedCount: summary.attemptedCount,
+          failedChannels: summary.failedChannels,
           scopeUid
         }
       );
     }
+    releaseAlerts(phones, items);
+    return { held: false, summary };
+  };
+
+  const sentActive = alertsToDispatch.length > 0 ? await sendOrHold(alertsToDispatch, "active alert") : null;
+  if (sentActive?.held) {
+    // Tried again at the next check, with whatever has changed by then
+    for (const item of alertsToDispatch) suppressedRecordWrites.delete(item.recordKey);
+  }
+
+  if (sentActive && !sentActive.held) {
     didDispatch = true;
-    if (activeSummary.succeededCount > 0) {
+    if (sentActive.summary.succeededCount > 0) {
       for (const item of alertsToDispatch) if (item.dispatchType === "new") noteLeadTime(item.alert.sent);
     }
 
@@ -1178,6 +1240,8 @@ async function runScopeLifecycleAndDispatch({
       if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
       if (!isNotificationTriggerAllowed(alert, "ended", scopeConfig)) continue;
       if (isCompletelyOngoing) continue;
+      // Never sent, so it belongs in the catch-up message
+      if (phones.held[alert.id]) continue;
 
       const hazardKey = normalizeHazardType(alert);
       const safeSubsidedFacilityIds = (affectedFacilityIds || []).filter(
@@ -1228,29 +1292,7 @@ async function runScopeLifecycleAndDispatch({
 
     if (allClearDispatches.length > 0) {
       try {
-        const allClearLocIds = Array.from(new Set(allClearDispatches.flatMap((i) => i.affectedFacilityIds || [])));
-        const allClearLocNames = allClearLocIds.map((id) => scopeFacilityMap.get(id)?.name || id);
-        const allClearOutcomes = await dispatchBatchMultiChannel(env, scopeConfig, allClearDispatches, deepLinkUrl, {
-          collector: pendingHistoryEntries,
-          scopeUid,
-          locationIds: allClearLocIds,
-          locationNames: allClearLocNames,
-          now
-        });
-        await noteDelivery(scopeUid, allClearOutcomes);
-        const allClearSummary = classifyDispatchOutcomes(allClearOutcomes);
-        if (allClearSummary.isTotalFailure) {
-          throw new DispatchTotalFailureError(
-            `All ${allClearSummary.attemptedCount} attempted notification channel(s) failed for all-clear batch` +
-              (allClearSummary.failedChannels.length > 0 ? ` (${allClearSummary.failedChannels.join(", ")})` : ""),
-            {
-              batchType: "all-clear",
-              attemptedCount: allClearSummary.attemptedCount,
-              failedChannels: allClearSummary.failedChannels,
-              scopeUid
-            }
-          );
-        }
+        await sendOrHold(allClearDispatches, "all-clear");
         didDispatch = true;
         if (saveRecordsToKv) {
           const putResults = await runWithConcurrency(allClearDispatches, storageConcurrency, (item) =>
@@ -1278,7 +1320,60 @@ async function runScopeLifecycleAndDispatch({
     }
   }
 
+  await sendCatchUp({ env, scopeConfig, phones, chosen, pendingHistoryEntries, scopeUid, now });
   return { didDispatch, recordsMutated };
+}
+
+/** Tells someone whose phone is back what they missed: one quiet message, after any alerts that are still active. */
+async function sendCatchUp({ env, scopeConfig, phones, chosen, pendingHistoryEntries, scopeUid, now }) {
+  const push = scopeConfig.channels?.push;
+  const devices = chosen.devices.filter((d) => d.enabled !== false && !d.notReceiving);
+  if (devices.length === 0 || push?.enabled === false) return;
+  const message = catchUpMessage(phones, scopeConfig.timeZone);
+  const serviceAccount = parseFirebaseServiceAccount(push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT);
+  if (!message || !serviceAccount) return;
+  const dataTokens = {
+    alertId: `catch-up-${now}`,
+    event: message.title,
+    headline: message.body,
+    severity: "Minor",
+    source: "system",
+    // Installed apps keep "ended" messages quiet while they are open
+    dispatchType: "ended",
+    tag: "catch_up"
+  };
+  // Low-priority messages wait until a sleeping phone wakes, so this one lasts a day
+  const tier = {
+    tierKey: "subtle",
+    tierConfig: { mode: "silent", soundType: "none" },
+    ttlSeconds: 24 * 60 * 60
+  };
+  const settled = await runWithConcurrency(devices, 5, (device) =>
+    sendFcmTieredDeviceNotification(serviceAccount, device, message, dataTokens, tier)
+  );
+  const results = settled.map((r, i) =>
+    r.status === "fulfilled" ? r.value : { success: false, token: devices[i].token, error: String(r.reason) }
+  );
+  const outcome = { channel: "fcm", success: results.some((r) => r.success), results };
+  noteRefusals(phones, [outcome], chosen.marks, now);
+  await noteDelivery(scopeUid, [outcome], chosen.devices);
+  // Tried again at the next check
+  if (!outcome.success) return;
+  clearCaughtUp(phones);
+  pendingHistoryEntries.push(
+    buildDispatchHistoryEntry({
+      channelResults: [outcome],
+      alertId: dataTokens.alertId,
+      event: message.title,
+      severity: "Minor",
+      source: "system",
+      dispatchType: "catch-up",
+      locationIds: message.facilityIds,
+      batchCount: message.count,
+      scopeUid,
+      timestamp: now
+    })
+  );
 }
 
 /** Identifies someone's set of phones without keeping the phone tokens, so a replaced phone can be noticed. */
@@ -1293,13 +1388,13 @@ async function phonesMark(devices) {
 }
 
 /** Reports what a send says about someone's phones and about the messaging key. */
-async function noteDelivery(uid, outcomes) {
-  const pushes = (outcomes || []).filter((o) => o?.channel === "fcm" && !o.skipped);
-  // People without a phone get a message on a shared channel no phone listens to, which says nothing about phones
+async function noteDelivery(uid, outcomes, devices = null) {
+  const pushes = (outcomes || []).filter((o) => o?.channel === "fcm" && !o.skipped && !o.waiting);
+  // A message to a topic says nothing about phones
   const phones = pushes.flatMap((o) => o.results || []);
   if (phones.some((r) => r.success)) reportFixed("last_phone_lost", uid || "");
   if (phones.length > 0 && phones.every((r) => r.invalidToken)) {
-    reportIssue("last_phone_lost", { subject: uid || "", mark: await phonesMark(phones) });
+    reportIssue("last_phone_lost", { subject: uid || "", mark: await phonesMark(devices || phones) });
     return;
   }
   const results = pushes.flatMap((o) => o.results || [o]);
@@ -1396,6 +1491,8 @@ async function processUserDispatch({
 
   const initialRecordsSnapshot = JSON.stringify(initialUserRecords);
   const userRecords = structuredClone(initialUserRecords);
+  const phones = phoneState(storedUserState?.phones);
+  const phonesBefore = JSON.stringify(phones);
 
   const scopeFilterAlerts = (list, filterByPreviousRecords = false) => {
     const out = [];
@@ -1447,20 +1544,24 @@ async function processUserDispatch({
       scopeFacilityMap: userFacMap,
       recordsMap: userRecords,
       persistRecordsToKv: false,
+      phones,
       scopeUid: user.uid
     });
   } catch (err) {
     if (!err?.retryable) throw err;
     dispatchError = err;
+  } finally {
+    notePhones(user.uid, phoneSummary(phones));
   }
 
   // Prune records expired >24h to keep per-user dispatch state compact
   const pruned = pruneDispatchRecords(userRecords, now);
 
   const recordsChanged = JSON.stringify(pruned) !== initialRecordsSnapshot;
-  const wroteState = migratedFromLegacy || userRes.didDispatch || recordsChanged;
+  const phonesChanged = JSON.stringify(phones) !== phonesBefore;
+  const wroteState = migratedFromLegacy || userRes.didDispatch || recordsChanged || phonesChanged;
   if (wroteState) {
-    const state = { records: pruned, lastUpdated: now };
+    const state = { records: pruned, phones, lastUpdated: now };
     if (sentLists) await sentLists.save(`user:${user.uid}`, state);
     else await storage.put(userStateKey, JSON.stringify(state));
   }
@@ -2921,12 +3022,16 @@ const worker = {
             signal: { enabled: redactedDispatchers.signal.enabled, configured: redactedDispatchers.signal.configured }
           };
           if (req.method === "GET") {
-            return jsonResponse({ contacts, dispatcherAvailability }, 200, env);
+            return jsonResponse({ contacts: await showRefused(env, uid, contacts), dispatcherAvailability }, 200, env);
           }
           if (req.method === "PUT" || req.method === "POST") {
             const body = await req.json().catch(() => ({}));
             const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser);
-            return jsonResponse({ success: true, contacts: saved, dispatcherAvailability }, 200, env);
+            return jsonResponse(
+              { success: true, contacts: await showRefused(env, uid, saved), dispatcherAvailability },
+              200,
+              env
+            );
           }
         }
 
@@ -3188,14 +3293,24 @@ const worker = {
           const uid = currentUser.uid || "system_admin";
           const entry = { token, platform, deviceName, updatedAt: new Date().toISOString() };
           const contacts = await getUserContacts(storage, uid, currentUser);
-          const existing = Array.isArray(contacts.devices) ? contacts.devices : [];
-          const filtered = existing.filter((d) => d && d.token !== token);
+          const everRefused = (await loadPhones(env))?.[uid]?.refused;
+          const existing = await markRefused(contacts.devices, everRefused);
+          const marks = new Map();
+          for (const d of existing) if (d?.token) marks.set(d.token, await phoneMark(d.token));
+          // The app can ask Google for a new registration when this one was refused
+          const refused = existing.some((d) => d?.token === token && d.notReceiving);
+          // A phone that comes back with a new registration replaces its old entry, even one it just registered again
+          const isOldEntry = (d) =>
+            everRefused?.[marks.get(d.token)] && d.platform === platform && d.deviceName === deviceName;
+          const filtered = existing
+            .filter((d) => d && d.token !== token && !isOldEntry(d))
+            .map(({ notReceiving: _shownOnly, ...d }) => d);
           filtered.unshift(entry);
           const nextDevices = filtered.slice(0, 15);
           const saved = await saveUserContacts(storage, uid, { ...contacts, devices: nextDevices }, currentUser, {
             allowDevicesUpdate: true
           });
-          return jsonResponse({ success: true, device: entry, count: saved.devices.length }, 200, env);
+          return jsonResponse({ success: true, device: entry, count: saved.devices.length, refused }, 200, env);
         }
 
         if (path === "/api/devices/test" && req.method === "POST") {
@@ -3360,6 +3475,19 @@ const worker = {
                 await saveUserRecord(storage, updatedUserRec, { syncRegistry: false });
               }
             }
+          }
+
+          // A refused phone that got the test works again, so alerts needn't wait for tomorrow's try
+          const worked = new Set(devices.filter((_, i) => results[i].success).map((d) => d.token));
+          const shown = await showRefused(env, uid, { devices });
+          if (shown.devices.some((d) => d.notReceiving && worked.has(d.token))) {
+            const updatedAt = new Date().toISOString();
+            const nextDevices = devices
+              .filter((d) => d && !invalidTokens.has(d.token))
+              .map((d) => (worked.has(d.token) ? { ...d, updatedAt } : d));
+            await saveUserContacts(storage, uid, { ...contacts, devices: nextDevices }, currentUser, {
+              allowDevicesUpdate: true
+            });
           }
 
           const delivered = results.filter((r) => r.success).length;
@@ -6032,10 +6160,13 @@ const worker = {
         lastUpdated: now
       };
 
+      const everyonePhones = phoneState(newerList(objectRecords, currentDispatchState)?.phones);
+      const everyonePhonesBefore = JSON.stringify(everyonePhones);
       const dispatchStatePayload = {
         feedState,
         dispatchRecords: { ...initialDispatchRecords },
         userDispatchRecords: { ...initialUserDispatchRecords },
+        phones: everyonePhones,
         lastUpdated: now
       };
 
@@ -6139,7 +6270,8 @@ const worker = {
             scopeFacilityMap: facilityMap,
             recordsMap: dispatchStatePayload.dispatchRecords,
             persistRecordsToKv: true,
-            saveRecordsToKv: !sentLists
+            saveRecordsToKv: !sentLists,
+            phones: everyonePhones
           });
           if (scopeRes.didDispatch || scopeRes.recordsMutated) {
             dispatchRecordsChanged = true;
@@ -6153,6 +6285,9 @@ const worker = {
           }
         }
 
+        notePhones("system_admin", phoneSummary(everyonePhones));
+        if (JSON.stringify(everyonePhones) !== everyonePhonesBefore) dispatchRecordsChanged = true;
+
         const beforePruneCount = Object.keys(dispatchStatePayload.dispatchRecords).length;
         dispatchStatePayload.dispatchRecords = pruneDispatchRecords(dispatchStatePayload.dispatchRecords, now);
         if (Object.keys(dispatchStatePayload.dispatchRecords).length !== beforePruneCount) {
@@ -6160,7 +6295,11 @@ const worker = {
         }
 
         if (sentLists && dispatchRecordsChanged) {
-          await sentLists.save("everyone", { records: dispatchStatePayload.dispatchRecords, lastUpdated: now });
+          await sentLists.save("everyone", {
+            records: dispatchStatePayload.dispatchRecords,
+            phones: everyonePhones,
+            lastUpdated: now
+          });
           dispatchRecordsChanged = false;
         }
         if (!currentDispatchState || hasLegacyDispatchFields || saveFeedStateToKv || dispatchRecordsChanged) {
@@ -6405,12 +6544,25 @@ async function runCollectedCheck(event, env, extra, sentLists) {
   return checkup;
 }
 
+/** Keeps what the check learned about each person's phones, for the website. */
+async function savePhones(store, latest) {
+  try {
+    const known = await store.load("phones");
+    if (latest && JSON.stringify(latest) !== JSON.stringify(known)) await store.save("phones", latest);
+    return latest || known;
+  } catch (err) {
+    console.warn("[PHONES] Couldn't save which phones are receiving:", err?.message || err);
+    return latest;
+  }
+}
+
 /** Decides what a finished check means and tells administrators. A failure here is logged and never affects alerts. */
 async function finishCheck(env, checkup, store, options = {}) {
   const storage = getStorage(env);
   try {
     // Reports made while sending notices belong to the next check
     const later = newCollector();
+    const phones = await savePhones(store, checkup.phones);
     await collectInto(later, () =>
       recordCheck({
         checkup,
@@ -6432,7 +6584,8 @@ async function finishCheck(env, checkup, store, options = {}) {
             env,
             storage,
             groups.map((g) => buildNotice(due[g], nameOf, g === "fixed")),
-            noteDelivery
+            noteDelivery,
+            phones
           );
           return Object.fromEntries(groups.map((g, i) => [g, told[i]]));
         },
@@ -6490,6 +6643,23 @@ async function loadHealth(env) {
   return { ...(await readHealth(appStore(storage, { isKv }), env.HAZARD_KV || storage)), saveDelayMs };
 }
 
+/** What is known about each person's phones, or null if it can't be read. A phone never waits long for this. */
+async function loadPhones(env) {
+  try {
+    if (hasWeatherCheckObject(env)) return await tellObject(env, "phones", {}, 5000);
+    return await appStore(getStorage(env)).load("phones");
+  } catch (err) {
+    console.warn("[PHONES] Couldn't read which phones are receiving:", err?.message || err);
+    return null;
+  }
+}
+
+async function showRefused(env, uid, contacts) {
+  if (!contacts?.devices?.length) return contacts;
+  const phones = await loadPhones(env);
+  return { ...contacts, devices: await markRefused(contacts.devices, phones?.[uid]?.refused) };
+}
+
 /** Keeps an answer for a while, so page views and outside monitors can't use up the daily allowances. */
 function keepFor(ms, load) {
   const kept = new WeakMap();
@@ -6513,7 +6683,7 @@ const getPublicStatus = keepFor(60 * 1000, async (env) => {
 const getHealthDetails = keepFor(5 * 60 * 1000, async (env) => {
   const storage = getStorage(env);
   const [reach, facilities, history] = await Promise.all([
-    listReach(env, storage),
+    loadPhones(env).then((phones) => listReach(env, storage, phones)),
     getFacilities(storage),
     readNotificationHistoryEntries(storage)
   ]);
@@ -6607,6 +6777,7 @@ export class WeatherCheck extends WeatherCheckObject {
       return Response.json({ ok: true });
     }
     if (path === "/health") return Response.json(await readHealth(this.store));
+    if (path === "/phones") return Response.json(await this.store.load("phones"));
     if (path === "/record") {
       const checkup = await request.json();
       // The mark belongs to the check that failed, unless one is running now

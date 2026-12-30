@@ -5,6 +5,7 @@ import { parseConcurrencyLimit, runWithConcurrency } from "./concurrency.js";
 import { buildFourSliceScopeConfig, getAvailableTransports, isAdminUser } from "./config.js";
 import { classifyDispatchOutcomes, dispatchMultiChannel } from "./dispatch/dispatcher.js";
 import { parseFirebaseServiceAccount } from "./dispatch/fcm.js";
+import { markRefused } from "./dispatch/held-alerts.js";
 import { appendNotificationHistory } from "./dispatch/history.js";
 import { getUserAlerts, getUserContacts, loadRuntimeSystemConfig } from "./settings-store.js";
 import { getUsersRegistry, hydrateUserFromStorage } from "./users.js";
@@ -49,14 +50,22 @@ function canBeReached(scopeConfig, env) {
     const serviceAccount = parseFirebaseServiceAccount(ch.push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT);
     if (serviceAccount) {
       const devices = Array.isArray(ch.push?.devices) ? ch.push.devices : [];
-      if (devices.some((d) => d?.token && d.enabled !== false)) return true;
+      if (devices.some((d) => d?.token && d.enabled !== false && !d.notReceiving)) return true;
     }
   }
   return false;
 }
 
+/** Marks the phones that stopped receiving, so they aren't counted or used. */
+async function withoutRefused(scopeConfig, saved) {
+  const push = scopeConfig.channels?.push;
+  if (!push?.devices?.length || !saved?.refused) return scopeConfig;
+  const devices = await markRefused(push.devices, saved.refused);
+  return { ...scopeConfig, channels: { ...scopeConfig.channels, push: { ...push, devices } } };
+}
+
 /** Everyone who is approved, or only administrators, with the settings used to send to them. */
-async function findPeople(env, storage, { onlyAdministrators = false } = {}) {
+async function findPeople(env, storage, { onlyAdministrators = false, phones = null } = {}) {
   const [runtime, registry] = await Promise.all([loadRuntimeSystemConfig(storage, env), getUsersRegistry(storage)]);
   const { systemConfig, systemFeeds, systemDispatchers, adaptedChannels } = runtime;
   const shared = { systemConfig, systemFeeds, systemDispatchers, adaptedChannels };
@@ -70,28 +79,23 @@ async function findPeople(env, storage, { onlyAdministrators = false } = {}) {
       getUserAlerts(storage, user.uid, user.prefs || systemConfig),
       getUserContacts(storage, user.uid, user, env, systemConfig)
     ]);
-    return {
-      user,
-      scopeUid: user.uid,
-      scopeConfig: buildFourSliceScopeConfig({ ...shared, userAlerts, userContacts, user, isSingleTenant: false })
-    };
+    const scopeConfig = buildFourSliceScopeConfig({ ...shared, userAlerts, userContacts, user, isSingleTenant: false });
+    return { user, scopeUid: user.uid, scopeConfig: await withoutRefused(scopeConfig, phones?.[user.uid]) };
   });
   const systemContact = async () => {
     const [userAlerts, userContacts] = await Promise.all([
       getUserAlerts(storage, "system_admin", systemConfig),
       getUserContacts(storage, "system_admin", null, env, systemConfig)
     ]);
-    return {
-      scopeUid: "system_admin",
-      scopeConfig: buildFourSliceScopeConfig({ ...shared, userAlerts, userContacts, isSingleTenant: true })
-    };
+    const scopeConfig = buildFourSliceScopeConfig({ ...shared, userAlerts, userContacts, isSingleTenant: true });
+    return { scopeUid: "system_admin", scopeConfig: await withoutRefused(scopeConfig, phones?.system_admin) };
   };
   return { shared, registry, results, systemContact };
 }
 
 /** Everyone who should hear about a problem. Without approved users, or a reachable administrator, it's the system contact. */
-async function findAdministrators(env, storage) {
-  const { results, systemContact } = await findPeople(env, storage, { onlyAdministrators: true });
+async function findAdministrators(env, storage, phones) {
+  const { results, systemContact } = await findPeople(env, storage, { onlyAdministrators: true, phones });
   const reachable = results
     .map((r) => (r.status === "fulfilled" ? r.value : null))
     .filter((target) => target && canBeReached(target.scopeConfig, env));
@@ -102,20 +106,25 @@ async function findAdministrators(env, storage) {
 function waysToReach(scopeConfig, ready) {
   const ch = scopeConfig?.channels || {};
   const devices = ch.push?.enabled !== false && Array.isArray(ch.push?.devices) ? ch.push.devices : [];
-  const phones = devices.filter((d) => d?.token && d.enabled !== false).length;
+  const on = devices.filter((d) => d?.token && d.enabled !== false);
+  const working = on.filter((d) => !d.notReceiving).length;
   const ways = [
-    ["phone", ready.push && phones > 0],
+    ["phone", ready.push && working > 0],
     ["email", ready.email && ch.email?.enabled === true && ch.email.recipients],
     ["telegram", ready.telegram && ch.telegram?.enabled === true && ch.telegram.chatId],
     ["whatsapp", ready.whatsapp && ch.whatsapp?.enabled === true && ch.whatsapp.recipientPhone],
     ["signal", ready.signal && ch.signal?.enabled === true && ch.signal.recipientNumber]
   ];
-  return { phones, ways: ways.filter(([, works]) => works).map(([way]) => way) };
+  return {
+    phones: on.length,
+    phonesOff: on.length - working,
+    ways: ways.filter(([, works]) => works).map(([way]) => way)
+  };
 }
 
 /** Who gets alerts and how, for the Health page. Holds no addresses, phone numbers or phone tokens. */
-export async function listReach(env, storage) {
-  const { shared, registry, results, systemContact } = await findPeople(env, storage);
+export async function listReach(env, storage, phones = null) {
+  const { shared, registry, results, systemContact } = await findPeople(env, storage, { phones });
   const ready = getAvailableTransports({ ...shared.systemConfig, channels: shared.adaptedChannels }, env);
   const key = shared.adaptedChannels?.push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT;
   ready.push = Boolean(parseFirebaseServiceAccount(key));
@@ -129,6 +138,7 @@ export async function listReach(env, storage) {
       uid: scopeUid,
       name: user ? user.name || user.email || "Unnamed person" : "FarWarn administrator",
       role: !user || isAdminUser(user) ? "admin" : "user",
+      waiting: phones?.[scopeUid]?.waiting || 0,
       ...waysToReach(scopeConfig, ready)
     }))
   };
@@ -138,11 +148,13 @@ export async function listReach(env, storage) {
  * Sends notices to every administrator and adds them to the sending history.
  *
  * @param {Array<{ event: string, title: string, summaryText: string, headline: string }>} notices
- * @param {(uid: string, outcomes: object[]) => void} [onOutcomes] - Told how each administrator's messages went.
+ * @param {(uid: string, outcomes: object[], phones: object[]) => void} [onOutcomes] - Told how each administrator's
+ *   messages went, and which phones they have.
+ * @param {object} [phones] - What is known about each person's phones (see held-alerts.js).
  * @returns {Promise<boolean[]>} For each notice, false when it reached nobody and should be tried again.
  */
-export async function sendAdminNotices(env, storage, notices, onOutcomes = () => {}) {
-  const targets = await findAdministrators(env, storage);
+export async function sendAdminNotices(env, storage, notices, onOutcomes = () => {}, phones = null) {
+  const targets = await findAdministrators(env, storage, phones);
   const history = [];
   const limit = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 4);
   const delivered = [];
@@ -159,9 +171,10 @@ export async function sendAdminNotices(env, storage, notices, onOutcomes = () =>
         source: "system"
       }
     };
+    const entries = [];
     const settled = await runWithConcurrency(targets, limit, (target) =>
       dispatchMultiChannel(env, target.scopeConfig, payload, {
-        collector: history,
+        collector: entries,
         dispatchType: "system",
         isEnterpriseWide: true,
         scopeUid: target.scopeUid
@@ -172,14 +185,16 @@ export async function sendAdminNotices(env, storage, notices, onOutcomes = () =>
     settled.forEach((r, i) => {
       if (r.status === "fulfilled") {
         outcomes.push(...r.value);
-        onOutcomes(targets[i].scopeUid, r.value);
+        onOutcomes(targets[i].scopeUid, r.value, targets[i].scopeConfig.channels?.push?.devices);
       } else {
         hadError = true;
         console.error("[HEALTH] Notice failed:", r.reason?.message || r.reason);
       }
     });
-    const { isTotalFailure, succeededCount } = classifyDispatchOutcomes(outcomes);
-    delivered.push(!isTotalFailure && !(hadError && succeededCount === 0));
+    const { state, isTotalFailure, succeededCount } = classifyDispatchOutcomes(outcomes);
+    delivered.push(!isTotalFailure && state !== "waiting" && !(hadError && succeededCount === 0));
+    // One that waits for a phone is tried at every check, so it isn't history yet
+    if (state !== "waiting") history.push(...entries);
   }
   if (history.length > 0) await appendNotificationHistory(storage, history);
   return delivered;

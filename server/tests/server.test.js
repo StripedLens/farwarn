@@ -4466,7 +4466,7 @@ test("Batch Dispatch: dispatchBatchMultiChannel shares classification across pus
     };
     const config = {
       channels: {
-        push: { enabled: true },
+        push: { enabled: true, topic: "alerts-ops" },
         telegram: { enabled: true },
         email: { enabled: true, recipients: ["ops@example.com"], provider: "ses" }
       }
@@ -10219,7 +10219,7 @@ test("Security: non-admin push topics and email recipients are pinned server-sid
     });
     const fcmRes = dispatchRes.find((r) => r.channel === "fcm");
     const emailRes = dispatchRes.find((r) => r.channel === "email");
-    assert.equal(fcmRes?.skipped, true, "FCM topic dispatch must be skipped when topic is empty");
+    assert.equal(fcmRes?.waiting, true, "FCM topic dispatch must be skipped when topic is empty");
     assert.equal(
       emailRes?.success,
       false,
