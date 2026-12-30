@@ -11,37 +11,46 @@ export const OBJECT_TIMEOUT_MS = 2 * 60 * 1000;
 /** A check still marked as running after this long is stuck, so the object restarts itself. */
 export const STUCK_CHECK_MS = 4 * 60 * 1000;
 
+async function askObject(namespace, event, timeoutMs) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${timeoutMs / 1000}s`)), timeoutMs);
+  });
+  const ask = async () => {
+    // The weather services are in the US, so the object is created there
+    const stub = namespace.get(namespace.idFromName(OBJECT_NAME), { locationHint: "enam" });
+    const res = await stub.fetch(OBJECT_URL, {
+      method: "POST",
+      body: JSON.stringify({ forcePoll: event?.forcePoll === true })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  };
+  try {
+    return await Promise.race([ask(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Starts a weather check, falling back to `runCheck` if the object doesn't answer: a possible repeat alert is better
- * than a missed one.
+ * Starts a weather check. If the object fails it is asked once more: a fresh copy starts in the same place, so it sees
+ * what was just saved, and one that is still working answers "busy". After that `runCheck` runs here, because a
+ * possible repeat alert is better than a missed one.
  *
  * @returns {Promise<{ status: "done" | "busy", ranIn: "object" | "worker", result?: any }>}
  */
 export async function startWeatherCheck(event, env, runCheck, { timeoutMs = OBJECT_TIMEOUT_MS } = {}) {
   const namespace = env?.WEATHER_CHECK;
   if (namespace && typeof namespace.idFromName === "function") {
-    let timer;
-    try {
-      const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`no answer after ${timeoutMs / 1000}s`)), timeoutMs);
-      });
-      const ask = async () => {
-        // The weather services are in the US, so the object is created there
-        const stub = namespace.get(namespace.idFromName(OBJECT_NAME), { locationHint: "enam" });
-        const res = await stub.fetch(OBJECT_URL, {
-          method: "POST",
-          body: JSON.stringify({ forcePoll: event?.forcePoll === true })
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      };
-      const answer = await Promise.race([ask(), timeout]);
-      if (answer.status === "busy") console.warn("[WEATHER_CHECK] Skipped: another check is still running");
-      return { ...answer, ranIn: "object" };
-    } catch (err) {
-      console.error("[WEATHER_CHECK] Durable Object failed, running the check in the Worker:", err?.message || err);
-    } finally {
-      clearTimeout(timer);
+    for (const next of ["trying it again", "running the check in the Worker"]) {
+      try {
+        const answer = await askObject(namespace, event, timeoutMs);
+        if (answer.status === "busy") console.warn("[WEATHER_CHECK] Skipped: another check is still running");
+        return { ...answer, ranIn: "object" };
+      } catch (err) {
+        console.error(`[WEATHER_CHECK] Durable Object failed, ${next}:`, err?.message || err);
+      }
     }
   }
   return { status: "done", ranIn: "worker", result: await runCheck(event, env) };

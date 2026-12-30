@@ -98,17 +98,40 @@ test("weather check: falls back to the Worker when the object throws, returns an
   }
 });
 
-test("weather check: a stuck object restarts itself and the Worker takes over", async () => {
-  let aborted = 0;
-  const object = makeObject(never, { abort: () => aborted++ });
-  object.startedAt = Date.now() - STUCK_CHECK_MS - 1;
+test("weather check: a stuck object restarts itself and its fresh copy does the check", async () => {
   let runs = 0;
-  const res = await startWeatherCheck({}, { WEATHER_CHECK: bind(object) }, async () => {
-    runs++;
-  });
-  assert.equal(aborted, 1);
+  const object = makeObject(
+    async () => {
+      runs++;
+    },
+    {
+      abort: () => {
+        object.startedAt = 0;
+      }
+    }
+  );
+  object.startedAt = Date.now() - STUCK_CHECK_MS - 1;
+  const res = await startWeatherCheck({}, { WEATHER_CHECK: bind(object) }, never);
   assert.equal(runs, 1);
-  assert.equal(res.ranIn, "worker");
+  assert.equal(res.ranIn, "object");
+});
+
+test("weather check: one failure is retried in the object, and a slow check isn't started twice", async () => {
+  let calls = 0;
+  const flaky = makeObject(async () => {
+    if (++calls === 1) throw new Error("reset");
+  });
+  assert.equal((await startWeatherCheck({}, { WEATHER_CHECK: bind(flaky) }, never)).ranIn, "object");
+  assert.equal(calls, 2);
+
+  let starts = 0;
+  const slow = makeObject(() => {
+    starts++;
+    return new Promise(() => {});
+  });
+  const res = await startWeatherCheck({}, { WEATHER_CHECK: bind(slow) }, never, { timeoutMs: 20 });
+  assert.equal(res.status, "busy");
+  assert.equal(starts, 1);
 });
 
 test("weather check: the object saves again after the website changed the same record", async () => {

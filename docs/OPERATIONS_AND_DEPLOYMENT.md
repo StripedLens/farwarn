@@ -137,7 +137,7 @@ For larger multi-user Cloudflare Workers deployments, you can offload per-user a
 
 #### Weather Check Durable Object (`WEATHER_CHECK`)
 The 5-minute timer (`scheduled()`) hands the weather check to one Durable Object, `WeatherCheck` ([`server/src/weather-check.js`](../server/src/weather-check.js)). A Durable Object has a higher processing limit than a cron trigger, and because there is only one, a manual refresh and a scheduled check cannot overlap. The website, API and all saved data stay in the Worker and `HAZARD_KV`.
-* **Fallback:** If the object fails or doesn't answer within 2 minutes, the Worker runs the check itself and logs `[WEATHER_CHECK] Durable Object failed`. In rare cases this can repeat an alert that was already sent.
+* **Fallback:** If the object fails or doesn't answer within 2 minutes, it is asked once more. After that the Worker runs the check itself and logs `[WEATHER_CHECK] Durable Object failed`. In rare cases this can repeat an alert that was already sent.
 * **Upgrading an existing install:** In your local `server/wrangler.toml`, set `main = "src/worker.js"` and copy in the `[[durable_objects.bindings]]` and `[[migrations]]` blocks from [`server/wrangler.example.toml`](../server/wrangler.example.toml), then run `npm run deploy`. Without them, checks run in the Worker as before.
 * **Switching it off:** Remove only the `[[durable_objects.bindings]]` block and redeploy. Keep `[[migrations]]`.
 * **Rollbacks:** Cloudflare can't roll back to a version from before the object was added. Switch it off instead.
