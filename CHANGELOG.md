@@ -15,6 +15,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 
 ### Fixed
 - A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.
+- Asking for a page that doesn't exist without signing in now answers "not found" instead of a server error. Bots looking for other software set off "Website Errors" notices this way.
 - The phone app no longer shows a second copy of a notification that Android already showed while the app was in the background. Alarms were not affected.
 
 ## [v2.127] - 2026-12-29

@@ -167,6 +167,7 @@ import worker, {
   ZONE_CACHE_MAX_ENTRIES,
   ZONE_CACHE_TTL_MS
 } from "../src/index.js";
+import { collectInto, newCollector } from "../src/issues.js";
 import {
   createPinnedLookup,
   isBlockedIpv4,
@@ -19473,6 +19474,21 @@ test("Static UI Assets: GET /assets/*.js serves ESM chunks with ETag, 304, secur
     const res404 = await worker.fetch(new Request(`https://alerts.local${unknownPath}`, { method: "GET" }), {}, {});
     assert.equal(res404.status, 404, `Expected 404 for ${unknownPath}`);
   }
+});
+
+test("Unknown pages answer 404 without signing in and don't count as website errors", async () => {
+  const collector = newCollector();
+  await collectInto(collector, async () => {
+    for (const path of ["/wp-login.php", "/.env", "/robots.txt", "/api", "/no/such/page"]) {
+      for (const method of ["GET", "POST"]) {
+        const res = await worker.fetch(new Request(`https://alerts.local${path}`, { method }), {}, {});
+        assert.equal(res.status, 404, `Expected 404 for ${method} ${path}`);
+      }
+    }
+    const api = await worker.fetch(new Request("https://alerts.local/api/no-such-route"), {}, {});
+    assert.equal(api.status, 401, "Unknown API routes still require signing in");
+  });
+  assert.deepEqual(collector.issues, []);
 });
 
 test("Static UI Assets: GET / includes preconnect, deferred Leaflet before app.js, and modulepreload hints for all static chunks", async () => {
