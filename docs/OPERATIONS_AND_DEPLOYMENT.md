@@ -138,6 +138,7 @@ For larger multi-user Cloudflare Workers deployments, you can offload per-user a
 #### Weather Check Durable Object (`WEATHER_CHECK`)
 The 5-minute timer (`scheduled()`) hands the weather check to one Durable Object, `WeatherCheck` ([`server/src/weather-check.js`](../server/src/weather-check.js)). A Durable Object has a higher processing limit than a cron trigger, and because there is only one, a manual refresh and a scheduled check cannot overlap. The website, API and all saved data stay in the Worker and `HAZARD_KV`.
 * **Fallback:** If the object fails or doesn't answer within 2 minutes, it is asked once more. After that the Worker runs the check itself and logs `[WEATHER_CHECK] Durable Object failed`. In rare cases this can repeat an alert that was already sent.
+* **Sent alerts:** The object keeps what each person has been sent, and what the last check found (active alerts, storms and how each source did), in its own storage, not in KV. Alerts and endings therefore don't repeat when KV runs out of saves for the day. Lists saved in KV by an earlier version, or by the Worker while the object was down, are still used when they are newer. The Worker can't see the object's lists, so its first check after the object fails can repeat active alerts once.
 * **Upgrading an existing install:** In your local `server/wrangler.toml`, set `main = "src/worker.js"` and copy in the `[[durable_objects.bindings]]` and `[[migrations]]` blocks from [`server/wrangler.example.toml`](../server/wrangler.example.toml), then run `npm run deploy`. Without them, checks run in the Worker as before.
 * **Switching it off:** Remove only the `[[durable_objects.bindings]]` block and redeploy. Keep `[[migrations]]`.
 * **Rollbacks:** Cloudflare can't roll back to a version from before the object was added. Switch it off instead.
@@ -290,12 +291,12 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **53** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **54** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
 
-* **Server & Tooling Suites (`server/tests/`, 17 files)**:
+* **Server & Tooling Suites (`server/tests/`, 18 files)**:
   * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
   * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
   * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
@@ -304,6 +305,7 @@ npm test
   * [`server/tests/weather-check.test.js`](../server/tests/weather-check.test.js): The `WeatherCheck` Durable Object: overlapping checks, a stuck object, and falling back to the Worker.
   * [`server/tests/health.test.js`](../server/tests/health.test.js): When each problem notice is sent and ended, what is saved, privacy, and that alerts still go out when health storage is broken.
   * [`server/tests/health-page.test.js`](../server/tests/health-page.test.js): The Health page numbers, the public status, and who may see them.
+  * [`server/tests/sent-lists.test.js`](../server/tests/sent-lists.test.js): Alerts and endings are sent once when KV is out of saves, after an update, after the Worker takes over, and with broken object storage.
   * [`server/tests/jwt.test.js`](../server/tests/jwt.test.js): Firebase RS256 JWKS verification, `kid` rotation handling, and per-`kid` `CryptoKey` caching.
   * [`server/tests/lifecycle.test.js`](../server/tests/lifecycle.test.js): Extracted alert lifecycle evaluator, VTEC/seriesKey deduplication, escalation, extension, expansion, and All-Clear resolution guards.
   * [`server/tests/notification-history.test.js`](../server/tests/notification-history.test.js): Bounded 7-day `NOTIFICATION_HISTORY` ring buffer, secret scrubbing, tenant filtering, and cursor pagination.
@@ -336,7 +338,7 @@ npm run verify
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **53** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **54** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 ### Standalone Script Usage Guide (`scripts/`)
