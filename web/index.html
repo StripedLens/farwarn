@@ -37,6 +37,7 @@
         <button type="button" class="nav-tab" data-view="view-groups"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span>Locations</span></button>
         <button type="button" class="nav-tab" data-view="view-users"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Users</span></button>
         <button type="button" class="nav-tab" data-view="view-history"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>History</span></button>
+        <button type="button" class="nav-tab admin-only" data-view="view-health" style="display: none;"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Health</span></button>
         <button type="button" class="nav-tab" data-view="view-settings"><svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></button>
       </nav>
       <span class="nav-scroll-cue nav-scroll-cue-right" id="nav-scroll-cue-right" aria-hidden="true">
@@ -113,6 +114,10 @@
       <button type="button" class="mobile-nav-item" data-view="view-history">
         <svg class="mobile-nav-item-icon mobile-nav-icon-history" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         <span>History</span>
+      </button>
+      <button type="button" class="mobile-nav-item admin-only" data-view="view-health" style="display: none;">
+        <svg class="mobile-nav-item-icon mobile-nav-icon-health" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>Health</span>
       </button>
       <button type="button" class="mobile-nav-item" data-view="view-settings">
         <svg class="mobile-nav-item-icon mobile-nav-icon-settings" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -542,6 +547,17 @@
       </div>
     </div>
 
+    <!-- Administrator Health page, drawn by web/src/admin/health.js -->
+    <div id="view-health" class="view-panel admin-only" style="display: none;">
+      <div class="console-container">
+        <div class="history-header">
+          <h1 class="history-title">Health</h1>
+          <p class="health-status" id="health-status" role="status"></p>
+        </div>
+        <div class="health-content" id="health-content"></div>
+      </div>
+    </div>
+
     <!-- View 5: Unified 4-Screen Settings (Alerts, Dispatch, Feed Endpoints, Dispatchers) -->
     <div id="view-settings" class="view-panel">
       <div id="settings-4screen-root" class="console-container"></div>
@@ -891,7 +907,7 @@
           <span id="diag-kv-writes" class="diag-telemetry-card" title="Cloudflare KV Writes today (1,000/day free limit)">📝 Writes: 0/1,000 (0%)</span>
           <span id="diag-kv-deletes" class="diag-telemetry-card" title="Cloudflare KV Deletes / TTL prunes today (1,000/day free limit)">🗑️ Deletes: 0/1,000 (0%)</span>
           <span id="diag-kv-reads" class="diag-telemetry-card" title="Cloudflare KV Reads today (100,000/day free limit)">📖 Reads: 0/100,000 (0%)</span>
-          <span id="diag-worker-runtime" class="diag-telemetry-card" title="Cloudflare Worker CPU compute time per request (10ms free plan limit). External I/O subrequests pause the CPU timer.">⚡ CPU Time: ~0ms / 10ms</span>
+          <span id="diag-worker-runtime" class="diag-telemetry-card" title="Weather checks and website requests Cloudflare stopped early, from its own records. The Health page has more.">⚡ Cut off (24 h): not known</span>
         </div>
         <!-- Filter bar -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">

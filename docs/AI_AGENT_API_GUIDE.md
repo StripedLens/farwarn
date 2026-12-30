@@ -96,8 +96,18 @@ Zero-cost heartbeat endpoint.
 - **Auth**: `Public`
 - **Response** (`200`): `{"status": "healthy", "timestamp": "2026-10-10T19:00:00.000Z"}`
 
+#### `GET /api/health/status`
+Whether FarWarn is working, for outside monitors. `status` is `"problem"` when no weather check has finished for 20 minutes or alerts can't be delivered. The answer is reused for a minute. Without the Durable Object, Cloudflare installs save every 30 minutes, so a stop shows after 50.
+- **Auth**: `Public`
+- **Response** (`200`): `{"status": "ok", "minutesSinceLastCheck": 3}`
+
+#### `GET /api/admin/health`
+Everything on the Health page: the delivery answer (`verdict`), `problems`, `people`, `checks`, totals by period (`ranges`), `sources`, `limits`, and `records`. Holds no addresses, phone numbers or phone tokens.
+- **Auth**: `Admin` (`403` for non-admin callers)
+- **Response** (`200`): Health page JSON object.
+
 #### `GET /api/telemetry/stats`
-Returns real-time execution duration, Cloudflare KV quota counters (`reads`, `writes`, `deletes`), live Cloudflare GraphQL usage (when configured), and active `storageMode` (`"kv"`, `"sqlite"`, or `"memory"`).
+Returns real-time execution duration, Cloudflare KV quota counters (`reads`, `writes`, `deletes`), live Cloudflare GraphQL usage (when configured), runs Cloudflare cut off in the last 24 hours (`cutOff`, `null` when unknown), and active `storageMode` (`"kv"`, `"sqlite"`, or `"memory"`).
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Response** (`200`): Telemetry snapshot JSON object.
 

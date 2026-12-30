@@ -2,7 +2,7 @@
 // Sends messages about FarWarn itself to its administrators, through whichever ways of being reached each one uses.
 
 import { parseConcurrencyLimit, runWithConcurrency } from "./concurrency.js";
-import { buildFourSliceScopeConfig, isAdminUser } from "./config.js";
+import { buildFourSliceScopeConfig, getAvailableTransports, isAdminUser } from "./config.js";
 import { classifyDispatchOutcomes, dispatchMultiChannel } from "./dispatch/dispatcher.js";
 import { parseFirebaseServiceAccount } from "./dispatch/fcm.js";
 import { appendNotificationHistory } from "./dispatch/history.js";
@@ -55,8 +55,8 @@ function canBeReached(scopeConfig, env) {
   return false;
 }
 
-/** Everyone who should hear about a problem. Without approved users, or a reachable administrator, it's the system contact. */
-async function findAdministrators(env, storage) {
+/** Everyone who is approved, or only administrators, with the settings used to send to them. */
+async function findPeople(env, storage, { onlyAdministrators = false } = {}) {
   const [runtime, registry] = await Promise.all([loadRuntimeSystemConfig(storage, env), getUsersRegistry(storage)]);
   const { systemConfig, systemFeeds, systemDispatchers, adaptedChannels } = runtime;
   const shared = { systemConfig, systemFeeds, systemDispatchers, adaptedChannels };
@@ -65,31 +65,73 @@ async function findAdministrators(env, storage) {
   const limit = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 8);
   const results = await runWithConcurrency(approved, limit, async (entry) => {
     const user = await hydrateUserFromStorage(storage, entry);
-    if (!isAdminUser(user)) return null;
+    if (onlyAdministrators && !isAdminUser(user)) return null;
     const [userAlerts, userContacts] = await Promise.all([
       getUserAlerts(storage, user.uid, user.prefs || systemConfig),
       getUserContacts(storage, user.uid, user, env, systemConfig)
     ]);
     return {
+      user,
       scopeUid: user.uid,
       scopeConfig: buildFourSliceScopeConfig({ ...shared, userAlerts, userContacts, user, isSingleTenant: false })
     };
   });
+  const systemContact = async () => {
+    const [userAlerts, userContacts] = await Promise.all([
+      getUserAlerts(storage, "system_admin", systemConfig),
+      getUserContacts(storage, "system_admin", null, env, systemConfig)
+    ]);
+    return {
+      scopeUid: "system_admin",
+      scopeConfig: buildFourSliceScopeConfig({ ...shared, userAlerts, userContacts, isSingleTenant: true })
+    };
+  };
+  return { shared, registry, results, systemContact };
+}
+
+/** Everyone who should hear about a problem. Without approved users, or a reachable administrator, it's the system contact. */
+async function findAdministrators(env, storage) {
+  const { results, systemContact } = await findPeople(env, storage, { onlyAdministrators: true });
   const reachable = results
     .map((r) => (r.status === "fulfilled" ? r.value : null))
     .filter((target) => target && canBeReached(target.scopeConfig, env));
-  if (reachable.length > 0) return reachable;
+  return reachable.length > 0 ? reachable : [await systemContact()];
+}
 
-  const [userAlerts, userContacts] = await Promise.all([
-    getUserAlerts(storage, "system_admin", systemConfig),
-    getUserContacts(storage, "system_admin", null, env, systemConfig)
-  ]);
-  return [
-    {
-      scopeUid: "system_admin",
-      scopeConfig: buildFourSliceScopeConfig({ ...shared, userAlerts, userContacts, isSingleTenant: true })
-    }
+/** The ways one person really gets alerts, counting only those they turned on and FarWarn is set up to use. */
+function waysToReach(scopeConfig, ready) {
+  const ch = scopeConfig?.channels || {};
+  const devices = ch.push?.enabled !== false && Array.isArray(ch.push?.devices) ? ch.push.devices : [];
+  const phones = devices.filter((d) => d?.token && d.enabled !== false).length;
+  const ways = [
+    ["phone", ready.push && phones > 0],
+    ["email", ready.email && ch.email?.enabled === true && ch.email.recipients],
+    ["telegram", ready.telegram && ch.telegram?.enabled === true && ch.telegram.chatId],
+    ["whatsapp", ready.whatsapp && ch.whatsapp?.enabled === true && ch.whatsapp.recipientPhone],
+    ["signal", ready.signal && ch.signal?.enabled === true && ch.signal.recipientNumber]
   ];
+  return { phones, ways: ways.filter(([, works]) => works).map(([way]) => way) };
+}
+
+/** Who gets alerts and how, for the Health page. Holds no addresses, phone numbers or phone tokens. */
+export async function listReach(env, storage) {
+  const { shared, registry, results, systemContact } = await findPeople(env, storage);
+  const ready = getAvailableTransports({ ...shared.systemConfig, channels: shared.adaptedChannels }, env);
+  const key = shared.adaptedChannels?.push?.serviceAccount || env.FIREBASE_SERVICE_ACCOUNT;
+  ready.push = Boolean(parseFirebaseServiceAccount(key));
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
+  const targets = results.length > 0 ? results.map((r) => r.value) : [await systemContact()];
+  return {
+    pushReady: ready.push,
+    names: Object.fromEntries(Object.values(registry).map((u) => [u.uid, u.name || u.email || "Unnamed person"])),
+    people: targets.map(({ user, scopeUid, scopeConfig }) => ({
+      uid: scopeUid,
+      name: user ? user.name || user.email || "Unnamed person" : "FarWarn administrator",
+      role: !user || isAdminUser(user) ? "admin" : "user",
+      ...waysToReach(scopeConfig, ready)
+    }))
+  };
 }
 
 /**

@@ -181,6 +181,71 @@ export async function fetchCloudflareAllowances(env, now = Date.now()) {
   ];
 }
 
+const RUNS_FOR_MS = 5 * 60 * 1000;
+let cachedRuns = { at: 0, value: null };
+
+/**
+ * How FarWarn's runs went over the last 24 hours, from Cloudflare's own records: real processing time, and runs that
+ * Cloudflare cut off. Returns null when they can't be read.
+ *
+ * @returns {Promise<{ checks: number, checkMs: number, checksCutOff: number, siteRuns: number, siteMs: number,
+ *   siteCutOff: number }|null>}
+ */
+export async function fetchCloudflareRuns(env, now = Date.now()) {
+  const token = env?.CLOUDFLARE_API_TOKEN;
+  const accountId = env?.CLOUDFLARE_ACCOUNT_ID;
+  if (!token || !accountId) return null;
+  if (now - cachedRuns.at < RUNS_FOR_MS) return cachedRuns.value;
+  cachedRuns = { at: now, value: cachedRuns.value };
+  const since = `datetime_geq: "${new Date(now - 24 * 60 * 60 * 1000).toISOString()}"`;
+  const query = `query { viewer { accounts(filter: { accountTag: "${accountId}" }) {
+    object: durableObjectsPeriodicGroups(filter: { ${since} }, limit: 100) {
+      sum { cpuTime exceededCpuErrors exceededMemoryErrors } }
+    timer: workersInvocationsScheduled(filter: { ${since} }, limit: 1000) { scriptName status }
+    worker: workersInvocationsAdaptive(filter: { ${since} }, limit: 100) {
+      sum { requests } quantiles { cpuTimeP50 } dimensions { scriptName status } }
+  } } }`;
+  try {
+    const res = await fetchWithTimeout(
+      "https://api.cloudflare.com/client/v4/graphql",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query })
+      },
+      FETCH_TIMEOUTS.cloudflareTelemetry
+    );
+    const json = res.ok ? await res.json() : null;
+    const account = json?.data?.viewer?.accounts?.[0];
+    if (!account) {
+      console.warn("[Telemetry] Couldn't read Cloudflare's run records:", json?.errors?.[0]?.message || res.status);
+      return cachedRuns.value;
+    }
+    const ours = (name) => String(name || "").includes("region-alerts");
+    const total = (groups, field) => (groups || []).reduce((sum, g) => sum + (Number(g.sum?.[field]) || 0), 0);
+    const site = (account.worker || []).filter((g) => ours(g.dimensions?.scriptName));
+    const finished = site.filter((g) => g.dimensions?.status === "success");
+    cachedRuns.value = {
+      checks: (account.timer || []).filter((r) => ours(r.scriptName)).length,
+      checkMs: total(account.object, "cpuTime") / 1000,
+      checksCutOff: total(account.object, "exceededCpuErrors") + total(account.object, "exceededMemoryErrors"),
+      siteRuns: total(site, "requests"),
+      siteMs: Math.max(0, ...finished.map((g) => (Number(g.quantiles?.cpuTimeP50) || 0) / 1000)),
+      siteCutOff: total(
+        site.filter((g) => String(g.dimensions?.status).startsWith("exceeded")),
+        "requests"
+      )
+    };
+  } catch (err) {
+    console.warn("[Telemetry] Couldn't read Cloudflare's run records:", err?.message || err);
+  }
+  return cachedRuns.value;
+}
+
+export function resetCloudflareRunsCache() {
+  cachedRuns = { at: 0, value: null };
+}
+
 export function checkDayRollover() {
   const currentDay = new Date().toISOString().slice(0, 10);
   if (currentDay !== cloudflareMetrics.lastResetDay) {
@@ -241,6 +306,7 @@ export function getTelemetrySnapshot(liveStats = null, options = {}) {
     runtimeMs,
     loopTotalMs: cloudflareMetrics.lastLoopTotalMs || 0,
     runtimeLimitMs: cloudflareMetrics.runtimeLimitMs,
+    cutOff: options?.runs ? options.runs.checksCutOff + options.runs.siteCutOff : null,
     isLiveCloudflare: Boolean(effectiveLive?.isLiveCloudflare),
     storageMode,
     day: cloudflareMetrics.lastResetDay,

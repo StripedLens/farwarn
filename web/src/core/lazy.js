@@ -56,6 +56,10 @@ export function getLoadedSettingsUnifiedModule() {
   return loadedModules.get("settings_unified") || null;
 }
 
+export function loadHealthModule() {
+  return loadChunk("health", "Health", () => import("../admin/health.js"));
+}
+
 export function loadHistoryModule() {
   return loadChunk("history", "Notification History", () => import("../alerts/history.js"));
 }

@@ -68,9 +68,9 @@ Configure via `REGION_ALERTS_API_URL` and `REGION_ALERTS_API_KEY` (or `ADMIN_API
 
 ## 🔧 Frontend Bundling, Scripts & Tooling
 
-The Web Command Center is authored as **45 modular ES modules** under [`web/src/`](web/src/) (see [`web/README.md`](web/README.md) and the [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md)) and compiled via **esbuild**:
-1. [`scripts/build-ui.mjs`](scripts/build-ui.mjs) bundles and minifies (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`, ES2022) into generated `web/app.js` plus 15 lazy JavaScript chunks under `web/assets/` (with a top-of-file do-not-edit banner — **do not edit `web/app.js` or `web/assets/` directly**). Sourcemaps are opt-in via `DEBUG_SOURCEMAPS=1|true|yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled.
-2. [`scripts/sync-ui.mjs`](scripts/sync-ui.mjs) (`npm run build:ui`) runs `build-ui.mjs`, minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, minified `web/style.css`, `web/app.js`, all 15 generated `web/assets/` chunks, and [`docs/pipeline_explorer.html`](docs/pipeline_explorer.html) (served live at `/pipeline`) into generated [`server/src/ui.js`](server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`).
+The Web Command Center is authored as **46 modular ES modules** under [`web/src/`](web/src/) (see [`web/README.md`](web/README.md) and the [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md)) and compiled via **esbuild**:
+1. [`scripts/build-ui.mjs`](scripts/build-ui.mjs) bundles and minifies (`minify: true`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`, ES2022) into generated `web/app.js` plus 17 lazy JavaScript chunks under `web/assets/` (with a top-of-file do-not-edit banner — **do not edit `web/app.js` or `web/assets/` directly**). Sourcemaps are opt-in via `DEBUG_SOURCEMAPS=1|true|yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled.
+2. [`scripts/sync-ui.mjs`](scripts/sync-ui.mjs) (`npm run build:ui`) runs `build-ui.mjs`, minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, minified `web/style.css`, `web/app.js`, all 17 generated `web/assets/` chunks, and [`docs/pipeline_explorer.html`](docs/pipeline_explorer.html) (served live at `/pipeline`) into generated [`server/src/ui.js`](server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`).
 3. [`version.json`](version.json) tracks the deployment version (incremented by `scripts/bump-version.mjs`), and Windows operators can use [`setup.bat`](setup.bat), [`start.bat`](start.bat), and [`deploy.bat`](deploy.bat).
 
 ### Root `package.json` Scripts (18)
@@ -81,12 +81,12 @@ The Web Command Center is authored as **45 modular ES modules** under [`web/src/
 | `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across authored JS/ESM files |
 | `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode across authored JS/ESM files |
 | `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts |
-| `npm test` | Runs `scripts/run-tests.mjs` to automatically discover and execute all 51 Node.js test suites (16 in `server/tests/` and 35 Node-native frontend suites in `web/tests/`, including `web/tests/incremental_render.test.js`) via `node --test` |
+| `npm test` | Runs `scripts/run-tests.mjs` to automatically discover and execute all 53 Node.js test suites (17 in `server/tests/` and 36 Node-native frontend suites in `web/tests/`, including `web/tests/incremental_render.test.js`) via `node --test` |
 | `npm run test:bench` | Runs `scripts/run-tests.mjs --benchmarks` to execute `*.bench.js` microbenchmarks serially |
 | `npm run build:ui` | Runs `scripts/sync-ui.mjs` (design tokens + esbuild ESM code-splitting bundle + `web/assets/` chunks + pipeline explorer sync + CSS minification + inline `server/src/ui.js` with SHA-256 ETags and `UI_JS_CHUNKS`) |
 | `npm run check:ui` | Runs `scripts/sync-ui.mjs --check` (non-mutating check verifying all generated UI outputs plus `web/assets/` chunks are in sync) |
 | `npm run version:bump` | Increments version in `version.json` via `scripts/bump-version.mjs` |
-| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, non-mutating UI sync check, UI wiring & accessibility label audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 51 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
+| `npm run verify` | Runs all steps in `scripts/verify.mjs` (Biome strict lint & format checks, non-mutating UI sync check, UI wiring & accessibility label audits, API docs audit, env docs parity check, hygiene & secret audit, automatic discovery of all 53 Node.js test suites via `scripts/run-tests.mjs`, and optional local `graft/` graph rebuild on demand when the `graft` CLI is installed; `graft/` is gitignored and not checked into git) |
 | `npm run check` | Alias for `scripts/verify.mjs` |
 | `npm run audit:api-docs` | Audits `/api/*` route documentation coverage and link hygiene via `scripts/audit-api-docs.mjs` |
 | `npm run check:config` | Validates `.env` and deployment readiness via `scripts/check-config.mjs` |
@@ -115,13 +115,13 @@ The Web Command Center is authored as **45 modular ES modules** under [`web/src/
 │   │   │                       #   rivers, space, spc, tides, tsunami, usgs, wpc) + result.js
 │   │   ├── security/           # Outbound URL / SSRF protection (outbound.js)
 │   │   ├── storage/            # Cloudflare KV (kv.js), SQLite (sqlite.js), Memory (memory.js)
-│   │   └── *.js                # admin-notices.js, alerts-cache.js, concurrency.js, config.js, hazard-catalog.js, health.js, http.js, index.js, issues.js, pipeline-metadata.js, settings-store.js, settings-tests.js, standalone.js, telemetry.js, ui-fonts.js, ui.js, users.js, weather-check.js, worker.js, zones.js
-│   ├── tests/                  # Native node:test suites (16 files: server, csp-connect-src, jwt, doc-sync, audit-scripts, verify-scripts, backup-scripts, mcp-contract, web-auth-polling, standalone-config, notification-history, lifecycle, settings_4screen_live_tests, tornado-warning-normalization, weather-check, health)
+│   │   └── *.js                # admin-notices.js, alerts-cache.js, concurrency.js, config.js, hazard-catalog.js, health.js, health-page.js, http.js, index.js, issues.js, pipeline-metadata.js, settings-store.js, settings-tests.js, standalone.js, telemetry.js, ui-fonts.js, ui.js, users.js, weather-check.js, worker.js, zones.js
+│   ├── tests/                  # Native node:test suites (17 files: server, csp-connect-src, jwt, doc-sync, audit-scripts, verify-scripts, backup-scripts, mcp-contract, web-auth-polling, standalone-config, notification-history, lifecycle, settings_4screen_live_tests, tornado-warning-normalization, weather-check, health, health-page)
 │   └── wrangler.example.toml   # Cloudflare Worker template (bootstrapped to gitignored wrangler.toml)
 ├── web/                        # Web Command Center (see web/README.md)
-│   ├── src/                    # 45 client ES modules (admin, alerts, auth, core, map, radar, constants.js, main.js)
-│   ├── tests/                  # 35 Node-native frontend test suites (a11y_controls, admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, contrast_regression, delegated_handlers_xss, design_tokens, facilities_api, facilities_grid_perf, feed_diagnostics_recovery, form_validation, icons, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, semantic_controls, settings_4screen, viewport_alerts_render, theme, etc.)
-│   ├── assets/                 # 15 generated lazy ESM chunks — DO NOT EDIT (rebuild via npm run build:ui)
+│   ├── src/                    # 46 client ES modules (admin, alerts, auth, core, map, radar, constants.js, main.js)
+│   ├── tests/                  # 36 Node-native frontend test suites (a11y_controls, admin_groups_tree, alert_telemetry_parity, api_request, batch_zone_enrichment, contrast_regression, delegated_handlers_xss, design_tokens, facilities_api, facilities_grid_perf, feed_diagnostics_recovery, form_validation, health_page, icons, incremental_render, layer_dock, legacy_settings_payload, map_pin_facility_modal, modal_controller, notification_history, semantic_controls, settings_4screen, viewport_alerts_render, theme, etc.)
+│   ├── assets/                 # 17 generated lazy ESM chunks — DO NOT EDIT (rebuild via npm run build:ui)
 │   ├── index.html / style.css  # SPA shell and styles
 │   └── app.js                  # Generated esbuild ESM entry bundle — DO NOT EDIT (rebuild via npm run build:ui)
 ├── mcp/                        # 12-tool Model Context Protocol stdio server (server.mjs)
@@ -143,12 +143,12 @@ For full per-file specifications, schemas, and environment variable matrices, se
 
 | Guide | Purpose |
 | :--- | :--- |
-| [Web Command Center User Guide](docs/WEB_USER_GUIDE.md) | Task-focused operator guide for all 5 web tabs (`Map`, `Locations`, `Users`, `History`, `Settings`), hazard triage, SitRep, ADS-B flights, tropical tracks & drills |
+| [Web Command Center User Guide](docs/WEB_USER_GUIDE.md) | Task-focused operator guide for every web tab (`Map`, `Locations`, `Users`, `History`, `Settings`, and `Health` for administrators), hazard triage, SitRep, ADS-B flights, tropical tracks & drills |
 | [Setup & Credentials Guide](docs/SETUP_AND_CREDENTIALS.md) | Required & optional API keys, Cloudflare/Firebase/Email setup, `npm run setup` walkthrough |
 | [Operations & Deployment Guide](docs/OPERATIONS_AND_DEPLOYMENT.md) | All 14 feeds & physics models, 20-level rollup, dispatch, RBAC, Docker/Node/Cloudflare/Flutter ops & testing |
 | [Roadmap & Backlog](docs/ROADMAP.md) | Shipped capabilities summary and unbuilt future candidate backlog |
 | [System Specification](docs/SYSTEM_SPECIFICATION.md) | Complete system architecture, schemas, env/secret matrix, and UI specification |
-| [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md) | 45-module `web/src/` layout, split-ESM `esbuild` pipeline, shared `core/` primitives, clustering, reconciliation & tests |
+| [Frontend Architecture Guide](docs/FRONTEND_ARCHITECTURE.md) | 46-module `web/src/` layout, split-ESM `esbuild` pipeline, shared `core/` primitives, clustering, reconciliation & tests |
 | [AI Agent & MCP Guide](docs/AI_AGENT_API_GUIDE.md) | 12-tool MCP server configuration and REST API reference for AI agents |
 | [Alert Pipeline Reference](docs/ALERT_PIPELINE_REFERENCE.md) | End-to-end 8-stage ingestion, filtering, classification, and dispatch reference |
 | [Interactive Pipeline Explorer](docs/pipeline_explorer.html) | Visual HTML explorer of the alert pipeline (served live at `/pipeline`) |

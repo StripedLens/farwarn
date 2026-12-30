@@ -14,7 +14,7 @@ const KEEP_CHECKS_MS = 2 * DAY;
 const KEEP_HOURS_MS = 14 * DAY;
 const KEEP_DAYS_MS = 366 * DAY;
 const KEEP_PROBLEMS = 200;
-const KV_SAVE_EVERY_MS = 30 * MINUTE;
+export const KV_SAVE_EVERY_MS = 30 * MINUTE;
 const MAX_INBOX = 100;
 const MAX_NAMES_PER_TOTAL = 20;
 
@@ -371,8 +371,14 @@ export function totalsFor(checkup) {
     add(t.hazards, a.event.slice(0, 40));
     for (const id of a.places) add(t.places, id.slice(0, 40));
   }
+  addSends(t, checkup.sends);
+  return t;
+}
+
+/** Adds how messages went to `t.messages`, and why any failed to `t.reasons`. */
+export function addSends(t, sends = []) {
   const m = { wanted: 0, blocked: 0, sent: 0, failed: 0, notices: 0, channels: {} };
-  for (const s of checkup.sends || []) {
+  for (const s of sends) {
     if (s.notice) {
       m.notices += 1;
       continue;
@@ -387,16 +393,15 @@ export function totalsFor(checkup) {
     }
   }
   t.messages = m;
-  return t;
 }
 
-/** Hours only need the numbers that are charted by hour. */
+/** Hours older than two days only need the numbers that are charted by hour. */
 function hourly({ hazards: _h, places: _p, reasons: _r, lead: _l, ...rest }) {
   return rest;
 }
 
-const hourKey = (ms) => new Date(ms).toISOString().slice(0, 13);
-const dayKey = (ms) => new Date(ms).toISOString().slice(0, 10);
+export const hourKey = (ms) => new Date(ms).toISOString().slice(0, 13);
+export const dayKey = (ms) => new Date(ms).toISOString().slice(0, 10);
 const emptyLog = () => ({ checks: [], hours: {}, days: {} });
 
 export function addToLog(log, checkup, now) {
@@ -414,7 +419,7 @@ export function addToLog(log, checkup, now) {
       sent: totals.messages.sent
     });
   }
-  log.hours[hourKey(now)] = mergeTotals(log.hours[hourKey(now)], hourly(totals));
+  log.hours[hourKey(now)] = mergeTotals(log.hours[hourKey(now)], totals);
   log.days[dayKey(now)] = mergeTotals(log.days[dayKey(now)], totals);
 }
 
@@ -425,17 +430,26 @@ function mergeLogs(a, b, now) {
     for (const [k, v] of Object.entries(y)) out[k] = mergeTotals(out[k], v);
     return out;
   };
+  const detailed = hourKey(now - KEEP_CHECKS_MS);
+  const hours = newer(both(a?.hours, b?.hours), hourKey(now - KEEP_HOURS_MS));
+  for (const key of Object.keys(hours)) if (key < detailed) hours[key] = hourly(hours[key]);
   return {
     checks: [...(a?.checks || []), ...(b?.checks || [])]
       .filter((c) => now - c.at < KEEP_CHECKS_MS)
       .sort((x, y) => x.at - y.at),
-    hours: newer(both(a?.hours, b?.hours), hourKey(now - KEEP_HOURS_MS)),
+    hours,
     days: newer(both(a?.days, b?.days), dayKey(now - KEEP_DAYS_MS))
   };
 }
 
 function updateRecords(state, checkup, now) {
   const r = state.records;
+  state.sources ||= {};
+  for (const [key, { state: result }] of Object.entries(checkup.sources || {})) {
+    if (!result) continue;
+    const answered = result === "ok" || result === "partial";
+    state.sources[key] = { state: result, okAt: answered ? now : state.sources[key]?.okAt || 0 };
+  }
   if (checkup.active > (r.mostActive?.n || 0)) r.mostActive = { n: checkup.active, at: now };
   if (checkup.quake && checkup.quake.magnitude > (r.strongestQuake?.magnitude || 0)) {
     r.strongestQuake = { ...checkup.quake, at: now };
@@ -481,6 +495,14 @@ export function appStore(storage, { isKv = false } = {}) {
 
 // What has happened since the last save, for each installation without cheap storage
 const unsaved = new WeakMap();
+
+/** The latest records, including any not saved yet. */
+export async function readHealth(store, key = store, now = Date.now()) {
+  const [saved, log] = await Promise.all([store.load("state"), store.load("log")]);
+  const memory = unsaved.get(key);
+  if (!memory || memory.state.savedAt < (saved?.savedAt || 0)) return { state: saved, log: log || emptyLog() };
+  return { state: memory.state, log: mergeLogs(log, memory.log, now) };
+}
 
 /** Takes over anything the Worker had to save while the object couldn't be reached. */
 async function takeOver(state, log, from, now) {

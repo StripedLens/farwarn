@@ -2,7 +2,7 @@
 
 > **Task-focused operator and administrator handbook for the FarWarn Mission Control Web Command Center (`/`)**
 
-This guide covers every shipped workflow across all five navigation views in the Web Command Center: **Map**, **Locations**, **Users**, **History**, and **Settings**.
+This guide covers every shipped workflow across every view in the Web Command Center: **Map**, **Locations**, **Users**, **History**, **Settings**, and, for administrators, **Health**.
 
 For deployment, backend architecture, and credential setup, see the [Setup & Credentials Guide](SETUP_AND_CREDENTIALS.md) and [Operations & Deployment Guide](OPERATIONS_AND_DEPLOYMENT.md).
 
@@ -22,13 +22,14 @@ Open your Mission Control URL (for example `https://your-worker.workers.dev` or 
 If your organization uses **Domain Allowlist** or **Open Registration** and your account has not yet been approved, Mission Control displays the **Access Pending Administrator Authorization** screen. No facility coordinates or active alerts are visible until an administrator approves your account. Use **Check Status (Refresh)** after approval or **Sign Out / Switch Account** to switch accounts.
 
 ### Navigation, Theme & Footer Utilities
-* **Desktop Navigation Bar**: Switch between the five shipped views at the top of the screen:
+* **Desktop Navigation Bar**: Switch between the views at the top of the screen:
   1. **Map** — Live interactive hazard map, layer dock, ADS-B flights, tropical tracks, and Active Hazard Feed.
   2. **Locations** — Hierarchical alert groups (up to 20 levels) and registered facility directory.
   3. **Users** — Registration policy (Admin), pre-approved email invites (Admin), and user directory.
   4. **History** — 7-day notification delivery and resolved alert history.
+  * **Health** (administrators only) — whether alerts would reach people, open problems, and totals.
   5. **Settings** — Unified 4-screen personal and system configuration plus simulated alert drills.
-* **Mobile Navigation (`<= 900px`)**: Open the slide-over navigation drawer from the header button to access all five views. In the **Map** view, use the top segmented switcher (**Map** / **Hazard Feed**) to toggle between the map canvas and alert feed.
+* **Mobile Navigation (`<= 900px`)**: Open the slide-over navigation drawer from the header button to access every view. In the **Map** view, use the top segmented switcher (**Map** / **Hazard Feed**) to toggle between the map canvas and alert feed.
 * **Theme Switcher**: Click the theme icon in the top-right header to switch between **System**, **Dark**, and **Light** appearance modes.
 * **Application Footer**: Displays the live version badge, server UTC time, a **Pipelines** link opening the [Interactive Pipeline Explorer](pipeline_explorer.html) at `/pipeline`, and a **Logs** button for viewing system activity and diagnostic logs.
 
@@ -200,3 +201,17 @@ The **Settings** view uses a unified four-screen architecture where each screen 
   3. Confirm the **Dispatch Emergency Drill** dialog (`This will send '⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness' across all enabled notification channels. Proceed?`) by clicking **Dispatch Drill**.
   4. The Web Command Center sends a single `POST /api/admin/drill` request with the fixed `custom` scenario across all currently enabled notification channels and confirms delivery with a toast notification.
   * *Note*: Custom drill titles, scenarios, or targeted API automation can be triggered programmatically via `POST /api/admin/drill` or the `trigger_emergency_drill` MCP tool—see the [AI Agent & MCP Guide](AI_AGENT_API_GUIDE.md).
+
+---
+
+## 7. Health View (Administrators Only)
+
+The **Health** view answers "Would an alert reach people right now?" with Yes, Yes, but not everything, or No, and says why. It refreshes every minute while it is open.
+
+* **Open problems** lists what administrators were told about, with past problems below it.
+* **People and phones** shows how each person gets alerts and who can't be reached.
+* **Weather checks** has one mark for each check in the last 24 hours. Point at a mark, tap it, or use the arrow keys to read it. **Show as a table** gives the same numbers by hour.
+* **24 hours / 7 days / 30 days** changes the totals below it: the path from weather event to phone, speed, messages, weather sources, and common hazards and locations.
+* **Limits** shows today's free Cloudflare allowances, with processing time and cut-offs from Cloudflare's own records.
+
+Counting starts with the first check after this version is installed. Message totals also include the sending history from before that, up to 7 days.

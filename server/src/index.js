@@ -1,6 +1,7 @@
 // server/src/index.js
 // Ponytail: Cloudflare Worker Entrypoint & API Router with embedded UI & WhatsApp Webhook.
 
+import { listReach, sendAdminNotices } from "./admin-notices.js";
 import {
   bumpAlertsCacheTelemetryVersion,
   bumpAlertsCacheWorkspaceVersion,
@@ -11,7 +12,6 @@ import {
   getCachedAlertsEntry,
   setCachedAlertsEntry
 } from "./alerts-cache.js";
-import { sendAdminNotices } from "./admin-notices.js";
 import { AUTH_ERROR_MESSAGES, authenticateAndAuthorize, constantTimeCompare } from "./auth/gate.js";
 import { parseConcurrencyLimit, runWithConcurrency } from "./concurrency.js";
 import {
@@ -43,7 +43,8 @@ import { isKeyRejection, parseFirebaseServiceAccount, sendFcmTieredDeviceNotific
 import {
   appendNotificationHistory,
   buildResolutionHistoryEntry,
-  queryNotificationHistory
+  queryNotificationHistory,
+  readNotificationHistoryEntries
 } from "./dispatch/history.js";
 import { sendTelegramMessage } from "./dispatch/telegram.js";
 import { cleanCountyName, isCountyCode, lookupCountyNameFromCode } from "./engine/county.js";
@@ -78,7 +79,8 @@ import { fetchTsunamiAlerts } from "./feeds/tsunami.js";
 import { fetchUsgsEarthquakes } from "./feeds/usgs.js";
 import { fetchWpcOutlooks } from "./feeds/wpc.js";
 import { ALERT_SOUND_CATALOG, ALERTING_FEED_IDS, HAZARD_CATALOG } from "./hazard-catalog.js";
-import { addToInbox, appStore, buildNotice, objectStore, recordCheck } from "./health.js";
+import { addToInbox, appStore, buildNotice, KV_SAVE_EVERY_MS, objectStore, readHealth, recordCheck } from "./health.js";
+import { buildHealthView, publicStatus } from "./health-page.js";
 import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
 import { collectInto, newCollector, noteLeadTime, reportFixed, reportIssue } from "./issues.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
@@ -104,6 +106,7 @@ import { getSqliteStorageAdapter, SqliteStorageAdapter } from "./storage/sqlite.
 import {
   cloudflareMetrics,
   fetchCloudflareAllowances,
+  fetchCloudflareRuns,
   fetchLiveCloudflareUsage,
   getTelemetrySnapshot
 } from "./telemetry.js";
@@ -130,8 +133,8 @@ import {
   getDefaultGroupIdForUser,
   getRootGroupIdForUser,
   getUsersRegistry,
-  hydrateUserFromStorage,
   getVisibleFacilitiesForUser,
+  hydrateUserFromStorage,
   isGroupEffectivelySilenced,
   normalizeUserRole,
   sanitizeIncomingUserPrefs,
@@ -1571,6 +1574,11 @@ const worker = {
           return jsonResponse({ status: "healthy", timestamp: new Date().toISOString() }, 200, env);
         }
 
+        // --- PUBLIC STATUS FOR OUTSIDE MONITORS (/api/health/status) ---
+        if (path === "/api/health/status" && req.method === "GET") {
+          return jsonResponse(await getPublicStatus(env), 200, env, { "Cache-Control": "public, max-age=60" });
+        }
+
         // --- MOBILE APP UPDATE CHECK (/api/mobile/version) ---
         if (path === "/api/mobile/version" && req.method === "GET") {
           const cfg = await getConfig(storage);
@@ -2269,15 +2277,23 @@ const worker = {
           );
         }
 
+        // --- ADMINISTRATOR HEALTH PAGE (/api/admin/health) ---
+        if (path === "/api/admin/health" && req.method === "GET") {
+          if (currentUser.role !== "admin") {
+            return jsonResponse({ error: "forbidden", message: "Admin access required." }, 403, env);
+          }
+          return jsonResponse(await getHealthPage(env), 200, env, { "Cache-Control": "no-store" });
+        }
+
         // --- TELEMETRY STATS & CLOUDFLARE METERED LIMITS (/api/telemetry/stats) ---
         if (path === "/api/telemetry/stats" && req.method === "GET") {
           if (currentUser.role !== "admin") {
             return jsonResponse({ error: "forbidden", message: "Admin access required." }, 403, env);
           }
-          const liveUsage = await fetchLiveCloudflareUsage(env);
+          const [liveUsage, runs] = await Promise.all([fetchLiveCloudflareUsage(env), fetchCloudflareRuns(env)]);
           const storageMode =
             storage instanceof SqliteStorageAdapter ? "sqlite" : storage instanceof KvStorageAdapter ? "kv" : "memory";
-          return jsonResponse(getTelemetrySnapshot(liveUsage, { storageMode }), 200, env);
+          return jsonResponse(getTelemetrySnapshot(liveUsage, { storageMode, runs }), 200, env);
         }
 
         // --- ISSUE SINGLE-USE MOBILE PKCE AUTHORIZATION CODE (/api/auth/mobile/code) ---
@@ -6442,6 +6458,61 @@ function passOnIssues(env, issues, ctx) {
   }
 }
 
+/** The saved check records, from the object when there is one. */
+async function loadHealth(env) {
+  const storage = getStorage(env);
+  const isKv = storage instanceof KvStorageAdapter;
+  const saveDelayMs = isKv && !hasWeatherCheckObject(env) ? KV_SAVE_EVERY_MS : 0;
+  if (hasWeatherCheckObject(env)) {
+    try {
+      return { ...(await tellObject(env, "health", {})), saveDelayMs };
+    } catch (err) {
+      console.warn("[HEALTH] The object didn't answer, using the backup records:", err?.message || err);
+    }
+  }
+  return { ...(await readHealth(appStore(storage, { isKv }), env.HAZARD_KV || storage)), saveDelayMs };
+}
+
+/** Keeps an answer for a while, so page views and outside monitors can't use up the daily allowances. */
+function keepFor(ms, load) {
+  const kept = new WeakMap();
+  return (env) => {
+    const key = env.WEATHER_CHECK || env.HAZARD_KV || getStorage(env);
+    const last = kept.get(key);
+    if (last && Date.now() - last.at < ms) return last.answer;
+    const answer = load(env);
+    kept.set(key, { at: Date.now(), answer });
+    answer.catch(() => kept.delete(key));
+    return answer;
+  };
+}
+
+const getPublicStatus = keepFor(60 * 1000, async (env) => {
+  const { state, saveDelayMs } = await loadHealth(env);
+  return publicStatus(state, { saveDelayMs });
+});
+
+/** The parts of the Health page that need many reads and change slowly. */
+const getHealthDetails = keepFor(5 * 60 * 1000, async (env) => {
+  const storage = getStorage(env);
+  const [reach, facilities, history] = await Promise.all([
+    listReach(env, storage),
+    getFacilities(storage),
+    readNotificationHistoryEntries(storage)
+  ]);
+  return {
+    people: reach.people,
+    pushReady: reach.pushReady,
+    names: { people: reach.names, places: Object.fromEntries(facilities.map((f) => [f.id, f.name || f.id])) },
+    history
+  };
+});
+
+async function getHealthPage(env) {
+  const [health, details, runs] = await Promise.all([loadHealth(env), getHealthDetails(env), fetchCloudflareRuns(env)]);
+  return buildHealthView({ ...health, ...details, runs, checkEveryMs: Number(env.CRON_INTERVAL_MS) || undefined });
+}
+
 /** Runs the check here when there is no object, or as the backup when the object failed. */
 async function runCheckInWorker(event, env, objectError = "") {
   const checkup = await runCollectedCheck(event, env, { ranIn: "worker", objectError });
@@ -6517,6 +6588,7 @@ export class WeatherCheck extends WeatherCheckObject {
       await this.keepForLater(await request.json());
       return Response.json({ ok: true });
     }
+    if (path === "/health") return Response.json(await readHealth(this.store));
     if (path === "/record") {
       const checkup = await request.json();
       // The mark belongs to the check that failed, unless one is running now
