@@ -197,10 +197,11 @@ The system requires zero runtime external dependencies and supports deployment a
 | `NOTIFICATION_HISTORY` | JSON Object | 7 Days (604800s) | Bounded 7-day notification delivery and resolution history ring buffer (up to 500 entries, credentials scrubbed). |
 | `ALERT_RECORD:<alertId>` | JSON Object | 24 Hours (86400s) | Legacy single-tenant per-alert lifecycle & deduplication record. |
 | `HEALTH:<part>` | JSON Object | None (Dynamic) | Problems (`state`) and check totals (`log`), used when no Durable Object is bound or it can't be reached. Checks are kept 2 days, hours 14 days, days 1 year, and the last 200 problems. |
+| `MOBILE_RELEASE` | JSON Object | None (Dynamic) | The newest published Android app GitHub reported (`repo`, `release`), used when GitHub refuses a lookup. Saved only when it changes. |
 <!-- DOC_SYNC:KV_SCHEMA:END -->
 
 #### Weather Check Durable Object (`WEATHER_CHECK`)
-When `WEATHER_CHECK` is bound in `server/wrangler.toml`, `scheduled()` and `POST /api/admin/feeds/poll` run the check in the single `WeatherCheck` Durable Object ([`server/src/weather-check.js`](../server/src/weather-check.js)) instead of the Worker. A second check is refused while one is running. If the object fails or doesn't answer within 2 minutes, it is asked once more, then the check runs in the Worker. The object stores only problems and check totals (the same data as `HEALTH:<part>`); all other records above stay in `HAZARD_KV`. Standalone Node.js and Docker deployments always run the check directly.
+When `WEATHER_CHECK` is bound in `server/wrangler.toml`, `scheduled()` and `POST /api/admin/feeds/poll` run the check in the single `WeatherCheck` Durable Object ([`server/src/weather-check.js`](../server/src/weather-check.js)) instead of the Worker. A second check is refused while one is running. If the object fails or doesn't answer within 2 minutes, it is asked once more, then the check runs in the Worker. The object stores only problems and check totals (the same data as `HEALTH:<part>`), sent lists and the last check's results ([`server/src/sent-lists.js`](../server/src/sent-lists.js)), and storm map data; all other records above stay in `HAZARD_KV`. Standalone Node.js and Docker deployments always run the check directly.
 
 #### Optional Cloudflare Queues Dispatch Pipeline (`DISPATCH_QUEUE`)
 When the optional `DISPATCH_QUEUE` binding is configured in `server/wrangler.toml` (template in [`server/wrangler.example.toml`](../server/wrangler.example.toml)), the Worker offloads per-user alert evaluation and notification delivery from the 5-minute cron trigger to Cloudflare Queues:
@@ -378,7 +379,8 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 
 The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`](../server/src/index.js)) loads configuration, facilities, groups, user registry, `HAZARD_TELEMETRY`, and `HAZARD_DISPATCH_STATE` in parallel, computes the union ingestion configuration across approved users (`computeUnionIngestionConfig`), and executes all **10 active scheduled alert feeds** concurrently via `Promise.allSettled`:
 
-* **Enable & Interval Gating (`isFeedEnabled`, `isFeedDue`, `runFeedIfDue`):** Each feed checks `config.feeds[key].enabled !== false` and compares `Date.now() - initialFeedState[key].lastSuccessTime` against `(intervalMins * 60 * 1000) - 30000` (a 30-second jitter margin). Feeds with `intervalMinutes <= 5` (`nws`, `usgs`, `ipaws`) or invocations with `event?.forcePoll` run every cycle; skipped feeds return `{ skippedInterval: true }` or `{ skippedDisabled: true }`.
+* **Enable & Interval Gating (`isFeedEnabled`, `isFeedDue`, `runFeedIfDue`):** Each feed checks `config.feeds[key].enabled !== false` and compares `Date.now() - initialFeedState[key].lastSuccessTime` against `(intervalMins * 60 * 1000) - 30000` (a 30-second jitter margin). Feeds with `intervalMinutes <= 5` (`nws`, `usgs`, `nhc`, `space`, `tsunami`, and `ipaws` with a custom feed), feeds whose last fetch failed, or invocations with `event?.forcePoll` run every cycle; skipped feeds return `{ skippedInterval: true }` or `{ skippedDisabled: true }`. Settings that save only on/off keep these default times.
+* **Fewer Web Requests:** Cloudflare's free plan allows 50 outside requests per check. Feeds with a 15-minute interval start at different minutes ([`server/src/feeds/schedule.js`](../server/src/feeds/schedule.js)), up to 5 states share one NWS request (with separate requests if that fails), and storm map files are fetched only when their advisory changes or after an hour, at most 12 per check. Until then the previous copy is shown, for up to 12 hours.
 * **Stale Alert Retention (`retainUnexpiredForFeed`):** When a scheduled feed is skipped by interval or temporarily unreachable, unexpired alerts from `HAZARD_TELEMETRY` are retained (and tagged `feedStale: true` on upstream failure) so coverage never flickers.
 * **Map-Only Exclusion:** On-demand map-only layers (`rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots` — 5 map-only layers) and live ADS-B aircraft queries (`flights`) are **never** polled inside `scheduled()`.
 
@@ -387,11 +389,11 @@ The 5-minute cron runner (`scheduled(event, env, ctx)` in [`server/src/index.js`
 const isFeedDue = (key) => {
   if (!isFeedEnabled(key)) return false;
   if (event?.forcePoll) return true;
-  const intervalMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5);
+  const intervalMins = feedMinutes(key);
   if (intervalMins <= 5) return true;
-  const lastOk = Number(initialFeedState?.[key]?.lastSuccessTime || 0);
-  if (!lastOk) return true;
-  return (Date.now() - lastOk) >= (intervalMins * 60 * 1000) - 30000;
+  const last = initialFeedState?.[key];
+  if (Number(last?.consecutiveFailures) > 0) return true;
+  return isDue(last?.lastSuccessTime, intervalMins, START_MINUTES[key]);
 };
 
 const runFeedIfDue = (key, fn) => {
@@ -666,7 +668,7 @@ interface NormalizedHazardAlert {
 #### Feed 3: NOAA National Hurricane Center (NHC Storms & Cones)
 * **Ingestion Source:** `https://www.nhc.noaa.gov/CurrentStorms.json` & forecast shapefiles
 * **Format:** JSON / GeoJSON
-* **Frequency:** Evaluated every 30 minutes
+* **Frequency:** Active storms every 5 minutes; outlook areas every 15 minutes; storm map files when an advisory changes
 * **Proximity Matching (`server/src/feeds/nhc.js`):** Evaluates active storms against facilities using a flat **500-mile** Haversine distance radius (`dist <= 500`), falling back to all facilities when none are within 500 miles. *(The helper `calculateStormApproachTrajectory` in `server/src/engine/physics.js` computes $\Delta\theta = |\theta_{\text{storm}} - \theta_{\text{fac}}|$ into $\le 25^\circ$ red, $26^\circ - 50^\circ$ yellow, and $> 50^\circ$ green, but is not currently invoked by `nhc.js` during ingestion.)*
 
 ##### Supported Tropical Classifications & Threat Levels:
@@ -711,7 +713,7 @@ interface NormalizedHazardAlert {
 #### Feed 4: National Interagency Fire Center (NIFC Wildfires / WFIGS)
 * **Ingestion Source:** ArcGIS REST: `WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query`
 * **Format:** GeoJSON FeatureCollection
-* **Frequency:** Evaluated every 2 hours
+* **Frequency:** Evaluated every 15 minutes
 * **Proximity Buffer Model:** Evaluates a standard 5.0-mile buffer (with an absolute 1.0-mile floor). Automatically expands the buffer to **15.0 miles** if the facility's county is under an active NWS Red Flag Warning.
 
 ##### Supported Incident Types & Operational Tiers:
@@ -744,7 +746,7 @@ interface NormalizedHazardAlert {
 #### Feed 5: NOAA Storm Prediction Center (NOAA SPC Convective Outlooks)
 * **Ingestion Source:** `https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson`
 * **Format:** GeoJSON FeatureCollection
-* **Frequency:** Evaluated every 360 minutes (6 hours, `DEFAULT_CONFIG.feeds.spc.intervalMinutes: 360`) via `isFeedDue`
+* **Frequency:** Evaluated every 15 minutes (`DEFAULT_CONFIG.feeds.spc.intervalMinutes: 15`) via `isFeedDue`
 
 ##### Supported Categorical Risk Levels & Probabilistic Hazards:
 1. `Categorical Severe Weather Tiers:`
@@ -845,7 +847,7 @@ interface NormalizedHazardAlert {
 #### Feed 8: NOAA Space Weather Prediction Center (SWPC)
 * **Ingestion Source:** `https://services.swpc.noaa.gov/products/alerts.json`
 * **Format:** JSON Array
-* **Frequency:** Evaluated every 60 minutes (`feeds.space.intervalMinutes: 60`)
+* **Frequency:** Evaluated every 5 minutes (`feeds.space.intervalMinutes: 5`)
 * **Operational Scope:** Enterprise-wide (`isBasinWide = true`) parsing only high-impact `WARNING`, `WATCH`, or `ALERT` bulletins issued within the last **4 hours** for **G3–G5** (Geomagnetic Storm), **R3–R5** (Radio Blackout), and **S3–S5** (Solar Radiation Storm). Lower tiers (`G1–G2`, `R1–R2`, `S1–S2`) and raw `Kp >= 5` thresholds are not triggered.
 
 ##### Supported NOAA Space Weather Scales:
@@ -890,7 +892,7 @@ interface NormalizedHazardAlert {
 #### Feed 10: FEMA IPAWS-OPEN (Integrated Public Alert and Warning System)
 * **Ingestion Source:** OpenFEMA Disaster Declarations & CAP v1.2 Gateway
 * **Format:** OASIS Common Alerting Protocol (CAP) v1.2 XML & JSON
-* **Frequency:** Evaluated every 5 minutes
+* **Frequency:** Evaluated every 60 minutes, or every 5 minutes with a custom CAP feed
 * **Matching Engine:** Namespace-tolerant XML parser matching against county FIPS, EAS SAME, and `areaDesc` strings.
 
 ##### Supported CAP Event Categories & Non-Weather Codes:
@@ -949,7 +951,7 @@ interface NormalizedHazardAlert {
 #### Feed 11: NOAA Weather Prediction Center (WPC) Excessive Rainfall Outlook (ERO)
 * **Ingestion Source:** `https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/0/query?where=1%3D1&outFields=*&f=geojson`
 * **Format:** GeoJSON FeatureCollection (MultiPolygon hazard risk contours)
-* **Frequency:** Evaluated every 3 hours (**Day 1** outlook cycle only)
+* **Frequency:** Evaluated every 15 minutes (**Day 1** outlook cycle only)
 * **Geographic Scope:** Contiguous United States (CONUS)
 * **Spatial Matching:** MultiPolygon ray-casting point-in-geometry with AABB bounding box pre-filtering and `5.0`-mile default buffer (`config.wpc.bufferMiles`) against facility coordinates.
 
@@ -986,7 +988,7 @@ interface NormalizedHazardAlert {
   * National Tsunami Warning Center (NTWC): `https://www.tsunami.gov/events/xml/PAAQAtom.xml` (US East Coast / Atlantic Seaboard, Gulf Coast, US West Coast, Alaska, and Canada).
   * Pacific Tsunami Warning Center (PTWC): `https://www.tsunami.gov/events/xml/PHEBAtom.xml` (Hawaii, Puerto Rico, US Virgin Islands, Guam, Northern Mariana Islands, American Samoa, and Pacific Basin).
 * **Format:** Atom 1.0 XML with OASIS Common Alerting Protocol (CAP) v1.2 emergency namespace.
-* **Frequency:** Evaluated every 15 minutes.
+* **Frequency:** Evaluated every 5 minutes.
 * **Spatial Matching:** Multi-stage polygon ray-casting and coastal state/territory proximity matching.
 
 ##### Supported Tsunami Bulletin Categories:
@@ -1328,14 +1330,14 @@ The Region Alerts Mission Control engine ingests, deduplicates, and evaluates sp
 | :- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | `nws` | **NOAA NWS Active Alerts** | `api.weather.gov/alerts/active` | NOAA NWS (GeoJSON CAP; includes Tornado Discrimination & Severe Hail classifiers) | `5` | 🟢 Production |
 | **2** | `usgs` | **USGS Real-Time Earthquakes** | `earthquake.usgs.gov` | USGS GMPE Model (GeoJSON) | `5` | 🟢 Production |
-| **3** | `nhc` | **NOAA NHC Tropical Cyclones** | `nhc.noaa.gov/CurrentStorms.json` | NOAA NHC Track Vectors (GeoJSON / KMZ) | `30` | 🟢 Production |
-| **4** | `nifc` | **NIFC Wildfire Perimeters** | `services3.arcgis.com` | NIFC Active Perimeters (GeoJSON) | `120` | 🟢 Production |
-| **5** | `spc` | **NOAA SPC Convective Outlooks** | `spc.noaa.gov` | NOAA SPC Severe T-Storm (GeoJSON) | `360` | 🟢 Production |
+| **3** | `nhc` | **NOAA NHC Tropical Cyclones** | `nhc.noaa.gov/CurrentStorms.json` | NOAA NHC Track Vectors (GeoJSON / KMZ) | `5` | 🟢 Production |
+| **4** | `nifc` | **NIFC Wildfire Perimeters** | `services3.arcgis.com` | NIFC Active Perimeters (GeoJSON) | `15` | 🟢 Production |
+| **5** | `spc` | **NOAA SPC Convective Outlooks** | `spc.noaa.gov` | NOAA SPC Severe T-Storm (GeoJSON) | `15` | 🟢 Production |
 | **6** | `airnow` | **EPA AirNow Air Quality** | `airnowapi.org` | EPA AQI Observations (REST JSON) | `60` | 🟢 Production |
-| **7** | `space` | **NOAA Space Weather (SWPC)** | `services.swpc.noaa.gov` | NOAA SWPC Alerts (JSON) | `60` | 🟢 Production |
-| **8** | `ipaws` | **FEMA IPAWS-OPEN / Declarations** | OpenFEMA & CAP Gateway | FEMA / Municipal 911 (CAP XML) | `5` | 🟢 Production |
-| **9** | `wpc` | **NOAA WPC Excessive Rainfall** | `mapservices.weather.noaa.gov` | NOAA WPC ERO (ArcGIS GeoJSON) | `180` | 🟢 Production |
-| **10** | `tsunami` | **NOAA / USGS Tsunami Centers** | `tsunami.gov` (NTWC & PTWC) | NOAA / USGS (Atom / CAP XML) | `15` | 🟢 Production |
+| **7** | `space` | **NOAA Space Weather (SWPC)** | `services.swpc.noaa.gov` | NOAA SWPC Alerts (JSON) | `5` | 🟢 Production |
+| **8** | `ipaws` | **FEMA IPAWS-OPEN / Declarations** | OpenFEMA & CAP Gateway | FEMA / Municipal 911 (CAP XML) | `60` | 🟢 Production |
+| **9** | `wpc` | **NOAA WPC Excessive Rainfall** | `mapservices.weather.noaa.gov` | NOAA WPC ERO (ArcGIS GeoJSON) | `15` | 🟢 Production |
+| **10** | `tsunami` | **NOAA / USGS Tsunami Centers** | `tsunami.gov` (NTWC & PTWC) | NOAA / USGS (Atom / CAP XML) | `5` | 🟢 Production |
 <!-- DOC_SYNC:FEED_SCHEDULE:END -->
 
 *Note on NWEM:* Non-Weather Emergency Messages (`LEW`, `CEM`, `SPW`, `HMW`, `EVI`) broadcast via NOAA Weather Radio and EAS are ingested on par with standard NWS alerts and FEMA IPAWS feeds.

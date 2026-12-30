@@ -140,7 +140,8 @@ export const KV_KEYS = Object.freeze({
   USER_ALERTS_PREFIX: "USER_ALERTS:",
   USER_CONTACTS_PREFIX: "USER_CONTACTS:",
   ALERT_RECORD_PREFIX: "ALERT_RECORD:",
-  HEALTH_PREFIX: "HEALTH:"
+  HEALTH_PREFIX: "HEALTH:",
+  MOBILE_RELEASE: "MOBILE_RELEASE"
 });
 
 export const ACTIVE_KV_SCHEMA_KEYS = Object.freeze([
@@ -169,7 +170,8 @@ export const ACTIVE_KV_SCHEMA_KEYS = Object.freeze([
   `${KV_KEYS.DISPATCH_SNAPSHOT_PREFIX}<snapshotId>`,
   KV_KEYS.NOTIFICATION_HISTORY,
   `${KV_KEYS.ALERT_RECORD_PREFIX}<alertId>`,
-  `${KV_KEYS.HEALTH_PREFIX}<part>`
+  `${KV_KEYS.HEALTH_PREFIX}<part>`,
+  KV_KEYS.MOBILE_RELEASE
 ]);
 
 export const AUTH_POLICY = Object.freeze({
@@ -185,14 +187,14 @@ export const AUTH_POLICY = Object.freeze({
 export const SCHEDULED_FEED_CADENCES = Object.freeze({
   nws: 5,
   usgs: 5,
-  nhc: 30,
-  nifc: 120,
-  spc: 360,
+  nhc: 5,
+  nifc: 15,
+  spc: 15,
   airnow: 60,
-  space: 60,
-  ipaws: 5,
-  wpc: 180,
-  tsunami: 15
+  space: 5,
+  ipaws: 60,
+  wpc: 15,
+  tsunami: 5
 });
 
 export const MAP_ONLY_PROVIDERS = Object.freeze(["rivers", "ndbc", "tides", "iem", "thermalHotspots"]);

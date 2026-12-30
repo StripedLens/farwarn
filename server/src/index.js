@@ -18,6 +18,7 @@ import {
   buildFourSliceScopeConfig,
   buildUserEffectiveConfig,
   computeUnionIngestionConfig,
+  DEFAULT_CONFIG,
   DEFAULT_MOBILE_ALERT_PROFILE,
   getAlertProvider,
   getAvailableTransports,
@@ -72,6 +73,7 @@ import {
 import { fetchNwsActiveAlerts } from "./feeds/nws.js";
 import { isFeedResultEnvelope } from "./feeds/result.js";
 import { fetchUsgsMapRiverGauges, parseViewportBbox } from "./feeds/rivers.js";
+import { isDue, START_MINUTES } from "./feeds/schedule.js";
 import { fetchSpaceWeather } from "./feeds/space.js";
 import { fetchSpcOutlooks } from "./feeds/spc.js";
 import { fetchCoOpsMapTides } from "./feeds/tides.js";
@@ -83,6 +85,7 @@ import { addToInbox, appStore, buildNotice, KV_SAVE_EVERY_MS, objectStore, readH
 import { buildHealthView, publicStatus } from "./health-page.js";
 import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
 import { collectInto, newCollector, noteLeadTime, reportFixed, reportIssue } from "./issues.js";
+import { latestAppRelease } from "./mobile-release.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 import { newerList, objectSentLists } from "./sent-lists.js";
 import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSyntax } from "./security/outbound.js";
@@ -259,6 +262,20 @@ function getStorage(env) {
     globalThis.__memStorage = new MemoryStorageAdapter();
   }
   return globalThis.__memStorage;
+}
+
+/** Stays the same between requests, unlike the adapter made for each one. */
+function storageIdentity(env, storage) {
+  return [env.HAZARD_STORAGE, env.DB, env.SQLITE_DB, env.HAZARD_KV].find((s) => s && typeof s === "object") || storage;
+}
+
+/** Storm map data kept between checks when there is no object to hold it. */
+const keptInMemory = new WeakMap();
+function keepInMemory(identity) {
+  return {
+    load: async () => JSON.parse(keptInMemory.get(identity) || "null"),
+    save: async (value) => void keptInMemory.set(identity, JSON.stringify(value))
+  };
 }
 
 function stripEphemeralAuthFlags(user) {
@@ -1602,52 +1619,15 @@ const worker = {
               env
             );
           }
-          // Fallback: check latest public GitHub Release for an .apk asset
-          try {
-            const ghRepo = env.GITHUB_REPO || "StripedLens/farwarn";
-            const ghHeaders = {
-              "User-Agent": "RegionAlertsMissionControl/2.0",
-              Accept: "application/vnd.github+json"
-            };
-            const ghRes = await fetchWithTimeout(
-              `https://api.github.com/repos/${ghRepo}/releases/latest`,
-              { headers: ghHeaders },
-              FETCH_TIMEOUTS.githubApi
-            );
-            if (ghRes.ok) {
-              const rel = await ghRes.json();
-              const apkAsset = (rel.assets || []).find((a) =>
-                String(a.name || "")
-                  .toLowerCase()
-                  .endsWith(".apk")
-              );
-              const rawTag = String(rel.tag_name || "").replace(/^v/i, "");
-              if (rawTag && apkAsset) {
-                return jsonResponse(
-                  {
-                    version: rawTag,
-                    buildNumber: 0,
-                    downloadUrl: apkAsset.browser_download_url,
-                    releaseNotes: String(rel.body || rel.name || "").slice(0, 600),
-                    publishedAt: rel.published_at || null
-                  },
-                  200,
-                  env
-                );
-              }
-            }
-          } catch {}
-          return jsonResponse(
-            {
-              version: "2.0.2",
-              buildNumber: 3,
-              downloadUrl: "",
-              releaseNotes: "No published APK release found yet.",
-              publishedAt: null
-            },
-            200,
-            env
+          const found = await latestAppRelease(
+            storage,
+            storageIdentity(env, storage),
+            env.GITHUB_REPO || "StripedLens/farwarn"
           );
+          if (found.release) return jsonResponse(found.release, 200, env);
+          return found.failed
+            ? jsonResponse({ error: "release_lookup_failed", message: "GitHub can't be reached right now." }, 503, env)
+            : jsonResponse({ error: "no_release", message: "No published APK release found yet." }, 404, env);
         }
 
         // --- PUBLIC AUTH CONFIGURATION ---
@@ -5499,20 +5479,32 @@ const worker = {
       let nwsAlerts = [];
       let tropicalStorms = [];
 
+      const stormMaps = sentLists
+        ? { load: () => sentLists.load("storm-maps"), save: (value) => sentLists.save("storm-maps", value) }
+        : keepInMemory(storageIdentity(env, storage));
+
       const isFeedEnabled = (name) => {
         if (config.feeds?.[name]?.enabled === false) return false;
         if (config[name]?.enabled === false) return false;
         return true;
       };
 
+      const feedMinutes = (key) => {
+        // Declarations change slowly, but an alert feed someone added must be read at every check
+        if (key === "ipaws" && (env.IPAWS_OPEN_URL || config.ipaws?.feedUrl)) return 5;
+        return Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5) || 5;
+      };
+
       const isFeedDue = (key) => {
         if (!isFeedEnabled(key)) return false;
         if (event?.forcePoll) return true;
-        const intervalMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5);
+        const intervalMins = feedMinutes(key);
         if (intervalMins <= 5) return true;
-        const lastOk = Number(initialFeedState?.[key]?.lastSuccessTime || 0);
-        if (!lastOk) return true;
-        return Date.now() - lastOk >= intervalMins * 60 * 1000 - 30000;
+        const last = initialFeedState?.[key];
+        if (Number(last?.consecutiveFailures) > 0) return true;
+        const lastOk = Number(last?.lastSuccessTime || 0);
+        const usual = intervalMins === DEFAULT_CONFIG.feeds[key]?.intervalMinutes;
+        return isDue(lastOk, intervalMins, usual ? (START_MINUTES[key] ?? null) : null);
       };
 
       const runFeedIfDue = (key, fn) => {
@@ -5532,7 +5524,7 @@ const worker = {
           reportFixed("source_partial", key, state === "off");
           return;
         }
-        const everyMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5) || 5;
+        const everyMins = feedMinutes(key);
         const setting = Number(config.feedStaleThresholdMinutes || 20);
         const limit = state === "partial" ? 30 : key === "nws" ? Math.min(10, setting) : setting;
         if (state === "partial") reportFixed("source_down", key);
@@ -5689,7 +5681,9 @@ const worker = {
         await Promise.allSettled([
           runFeedIfDue("nws", () => fetchNwsActiveAlerts(env, config, facilities)),
           runFeedIfDue("usgs", () => fetchUsgsEarthquakes(config, facilities)),
-          runFeedIfDue("nhc", () => fetchNhcTropical(config, facilities)),
+          runFeedIfDue("nhc", () =>
+            fetchNhcTropical(config, facilities, { kept: stormMaps, forceOutlooks: Boolean(event?.forcePoll) })
+          ),
           runFeedIfDue("nifc", () => fetchNifcWildfireFeatures(env, config, facilities)),
           runFeedIfDue("spc", () => fetchSpcOutlooks(config, facilities)),
           runFeedIfDue("airnow", () => fetchAirNowAqi(env, config, facilities)),
@@ -5715,7 +5709,7 @@ const worker = {
         const firstFailureAt = prevState?.firstFailureAt || (prevFailures > 0 ? prevSuccessTime : nowTs);
         const unreachableMins = Math.max(0, Math.round((nowTs - firstFailureAt) / 60000));
         const baseStaleThreshold = Number(config.feedStaleThresholdMinutes || 20);
-        const feedIntervalMins = Number(config.feeds?.[key]?.intervalMinutes ?? config[key]?.intervalMinutes ?? 5);
+        const feedIntervalMins = feedMinutes(key);
         const staleThreshold = Math.max(
           baseStaleThreshold,
           Number.isFinite(feedIntervalMins) && feedIntervalMins > 0 ? feedIntervalMins : 5
@@ -6081,7 +6075,7 @@ const worker = {
         if (!fs || typeof fs !== "object") return "";
         return Object.entries(fs)
           .map(([k, v]) => {
-            const intervalMins = Number(config.feeds?.[k]?.intervalMinutes ?? config[k]?.intervalMinutes ?? 5);
+            const intervalMins = feedMinutes(k);
             const trackSuccessTime = intervalMins > 5 ? v?.lastSuccessTime || 0 : 0;
             return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.lastError || ""}:${trackSuccessTime}`;
           })

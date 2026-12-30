@@ -625,6 +625,23 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
     }
   }
 
+  // One request covers up to 5 states. If it fails, each state is asked separately below.
+  if (validStates.length > 1 && states.length <= 5 && !hasMarineOrTerritoryZones) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://api.weather.gov/alerts/active?area=${validStates.join(",")}&status=actual&message_type=alert,update`,
+        { headers: { "User-Agent": userAgent, Accept: "application/geo+json" } },
+        FETCH_TIMEOUTS.nws
+      );
+      if (!res.ok) throw new Error(`NWS API error HTTP ${res.status} for ${validStates.join(", ")}`);
+      alertsGeojsonList = [{ partition: "states", data: await res.json() }];
+      succeededCount = 1;
+    } catch (e) {
+      errors.push(e?.message || "NWS API request failed");
+      console.warn("Combined NWS query failed, falling back to state queries:", e?.message);
+    }
+  }
+
   if (alertsGeojsonList.length === 0) {
     if (validStates.length === 0) {
       failedPartitions.push("nationwide");

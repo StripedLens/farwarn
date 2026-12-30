@@ -7,6 +7,7 @@ import { runWithConcurrency } from "../concurrency.js";
 import { FEED_ENDPOINTS, FEED_DEFAULTS } from "../pipeline-metadata.js";
 import { sanitizeHttpUrl } from "../security/outbound.js";
 import { createFeedResult, summarizePartitionedResult } from "./result.js";
+import { isDue, START_MINUTES } from "./schedule.js";
 
 const DEFAULT_NHC_STORM_CONCURRENCY = 2;
 
@@ -458,62 +459,92 @@ const NHC_STORM_KMZ_ASSETS = [
   {
     key: "coneGeometry",
     label: "Cone",
-    getUrl: (storm) => storm.trackCone?.kmzFile,
+    getSource: (storm) => storm.trackCone,
     parse: parseConeKml,
     defaultValue: () => null
   },
   {
     key: "trackData",
     label: "Forecast track",
-    getUrl: (storm) => storm.forecastTrack?.kmzFile,
+    getSource: (storm) => storm.forecastTrack,
     parse: parseForecastTrackKml,
     defaultValue: () => null
   },
   {
     key: "bestData",
     label: "Best track",
-    getUrl: (storm) => storm.bestTrackGIS?.kmzFile,
+    getSource: (storm) => storm.bestTrackGIS,
     parse: parseBestTrackKml,
     defaultValue: () => null
   },
   {
     key: "windData",
     label: "Wind radii",
-    getUrl: (storm) => storm.initialWindExtent?.kmzFile,
+    getSource: (storm) => storm.initialWindExtent,
     parse: parseWindRadiiKml,
     defaultValue: () => []
   }
 ];
 
-async function fetchStormKmzAssets(storm, headers) {
-  const results = Object.fromEntries(NHC_STORM_KMZ_ASSETS.map((asset) => [asset.key, asset.defaultValue()]));
+/** A storm's map files are fetched again when its advisory changes, or after an hour in case that wasn't noticed. */
+const STORM_FILE_REFRESH_MINUTES = 60;
+/** The last copy of a file that can't be fetched is shown for this long. */
+const STORM_FILE_KEEP_MS = 12 * 3_600_000;
+/** Cloudflare allows 50 web requests per check, and 8 storms have 32 files. The rest follow on the next checks. */
+const STORM_FILES_PER_CHECK = 12;
+const OUTLOOK_REFRESH_MINUTES = 15;
 
-  try {
-    const settled = await Promise.allSettled(
-      NHC_STORM_KMZ_ASSETS.map((asset) => {
-        const url = asset.getUrl(storm);
-        return url
-          ? fetchWithTimeout(url, { headers }, FETCH_TIMEOUTS.nhcAsset).then((r) => (r.ok ? r.arrayBuffer() : null))
-          : null;
-      })
-    );
+const stormFileKey = (storm, asset) => `${storm.id}:${asset.key}`;
+/** Changes with each advisory, even for files that keep the same address. */
+const stormFileVersion = (source) => JSON.stringify(source);
 
-    for (let i = 0; i < NHC_STORM_KMZ_ASSETS.length; i++) {
-      const asset = NHC_STORM_KMZ_ASSETS[i];
-      const res = settled[i];
-      if (res.status === "fulfilled" && res.value) {
+/** The files to fetch now: missing ones first, then the nearest storms'. Files that keep failing wait behind others. */
+function chooseStormFiles(storms, files) {
+  const due = [];
+  for (const { storm, distance } of storms) {
+    for (const asset of NHC_STORM_KMZ_ASSETS) {
+      const source = asset.getSource(storm);
+      if (!source?.kmzFile) continue;
+      const key = stormFileKey(storm, asset);
+      const file = files[key];
+      if (file?.at && file.version === stormFileVersion(source) && !isDue(file.at, STORM_FILE_REFRESH_MINUTES))
+        continue;
+      due.push({ key, failures: file?.failures || 0, missing: file?.at ? 0 : 1, distance });
+    }
+  }
+  due.sort((a, b) => a.failures - b.failures || b.missing - a.missing || a.distance - b.distance);
+  return new Set(due.slice(0, STORM_FILES_PER_CHECK).map(({ key }) => key));
+}
+
+/**
+ * A storm's map data. With `files`, only the `chosen` ones are fetched, and the others use their last copy.
+ */
+async function fetchStormKmzAssets(storm, headers, files = null, chosen = null) {
+  const results = {};
+  await Promise.all(
+    NHC_STORM_KMZ_ASSETS.map(async (asset) => {
+      results[asset.key] = asset.defaultValue();
+      const source = asset.getSource(storm);
+      if (!source?.kmzFile) return;
+      const key = stormFileKey(storm, asset);
+      if (!files || chosen.has(key)) {
         try {
-          const kml = await extractKmlFromKmz(res.value);
+          const res = await fetchWithTimeout(source.kmzFile, { headers }, FETCH_TIMEOUTS.nhcAsset);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const kml = await extractKmlFromKmz(await res.arrayBuffer());
+          if (kml === null) throw new Error("not a map file");
           results[asset.key] = asset.parse(kml);
+          if (files) files[key] = { version: stormFileVersion(source), at: Date.now(), data: results[asset.key] };
+          return;
         } catch (e) {
-          console.warn(`[NHC] ${asset.label} parsing error for ${storm.id}:`, e.message);
+          console.warn(`[NHC] ${asset.label} problem for ${storm.id}:`, e?.message || e);
+          if (files) files[key] = { ...files[key], failures: (files[key]?.failures || 0) + 1 };
         }
       }
-    }
-  } catch {
-    // Graceful fallback: core storm object still populates even if KMZ batch fails
-  }
-
+      const last = files?.[key];
+      if (last?.at && Date.now() - last.at < STORM_FILE_KEEP_MS) results[asset.key] = last.data ?? asset.defaultValue();
+    })
+  );
   return results;
 }
 
@@ -558,12 +589,19 @@ function getNhcHeaders(config) {
   };
 }
 
-export async function fetchNhcTropical(config, facilities = []) {
+/**
+ * Active storms and outlook areas. `kept` holds map data between checks, so it isn't downloaded every time;
+ * `forceOutlooks` fetches the outlooks even if they are recent.
+ */
+export async function fetchNhcTropical(config, facilities = [], { kept = null, forceOutlooks = false } = {}) {
   if (config?.feeds?.nhc?.enabled === false) return createFeedResult([], { status: "ok" });
   const NHC_HEADERS = getNhcHeaders(config);
   const trackAtlantic = config?.nhc?.trackAtlantic !== false;
   const trackEasternPacific = config?.nhc?.trackEasternPacific !== false;
   const trackCentralPacific = config?.nhc?.trackCentralPacific !== false;
+
+  const memo = kept ? { files: {}, outlooks: {}, ...(await kept.load()) } : null;
+  const memoBefore = memo && JSON.stringify(memo);
 
   const url = FEED_ENDPOINTS.nhc;
   const currentStormsPromise = fetchWithTimeout(
@@ -574,6 +612,7 @@ export async function fetchNhcTropical(config, facilities = []) {
 
   // Ingest Tropical Weather Outlooks (TWO) for disturbances & potential cyclone formations concurrently
   const twoPromise = (async () => {
+    const outlookMemo = memo?.outlooks;
     const outlooks = [];
     const twoFailedPartitions = [];
     const twoErrors = [];
@@ -587,6 +626,10 @@ export async function fetchNhcTropical(config, facilities = []) {
 
     const twoResults = await Promise.allSettled(
       twoBasins.map(async (b) => {
+        const last = outlookMemo?.[b.code];
+        if (last && !forceOutlooks && !isDue(last.at, OUTLOOK_REFRESH_MINUTES, START_MINUTES.nhcOutlooks)) {
+          return last.items;
+        }
         let kmzError = null;
         // 1. Ingest official NOAA GTWO KMZ vector shapefile with 100% precision
         try {
@@ -599,7 +642,9 @@ export async function fetchNhcTropical(config, facilities = []) {
             const buf = await kmzRes.arrayBuffer();
             const kml = await extractKmlFromKmz(buf);
             if (kml !== null) {
-              return parseKmlDisturbances(kml, b.code, b.name);
+              const items = parseKmlDisturbances(kml, b.code, b.name);
+              if (outlookMemo) outlookMemo[b.code] = { at: Date.now(), items };
+              return items;
             }
             kmzError = `NHC GTWO KMZ missing valid KML (${b.code})`;
           } else {
@@ -778,8 +823,21 @@ export async function fetchNhcTropical(config, facilities = []) {
     if (Number.isNaN(stormLat) || Number.isNaN(stormLon)) continue;
 
     const basin = isAtlantic ? "Atlantic" : upperId.startsWith("CP") ? "Central Pacific" : "Eastern Pacific";
-    eligibleStorms.push({ storm, stormId, stormLat, stormLon, basin });
+    const distance = Math.min(
+      ...facilities.map((f) => {
+        const coords = getFacilityCoords(f);
+        return coords ? haversineDistance(stormLat, stormLon, coords.lat, coords.lon) : Infinity;
+      })
+    );
+    eligibleStorms.push({ storm, stormId, stormLat, stormLon, basin, distance });
   }
+
+  const files = memo?.files;
+  if (files) {
+    const current = new Set(eligibleStorms.map(({ stormId }) => stormId));
+    for (const key of Object.keys(files)) if (!current.has(key.split(":")[0])) delete files[key];
+  }
+  const chosen = files && chooseStormFiles(eligibleStorms, files);
 
   const stormsPromise = runWithConcurrency(
     eligibleStorms,
@@ -805,7 +863,12 @@ export async function fetchNhcTropical(config, facilities = []) {
       }
 
       // Ingest rich NOAA KMZ GIS layers (5-day cone, forecast track, past track, wind radii) in parallel
-      const { coneGeometry, trackData, bestData, windData } = await fetchStormKmzAssets(storm, NHC_HEADERS);
+      const { coneGeometry, trackData, bestData, windData } = await fetchStormKmzAssets(
+        storm,
+        NHC_HEADERS,
+        files,
+        chosen
+      );
 
       const stormName = storm.name || "Tropical System";
       const classification = storm.classification || "Tropical Cyclone";
@@ -858,6 +921,7 @@ export async function fetchNhcTropical(config, facilities = []) {
     }
   }
   evaluatedStorms.push(...twoOutcome.outlooks);
+  if (memo && JSON.stringify(memo) !== memoBefore) await kept.save(memo);
 
   const disabledNhcTypes = config?.nhc?.disabledEventTypes || config?.disabledAlertTypes?.nhc || [];
   if (Array.isArray(disabledNhcTypes) && disabledNhcTypes.length > 0) {

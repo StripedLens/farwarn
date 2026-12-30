@@ -201,7 +201,7 @@ Exchanges a single-use PKCE authorization code issued by `POST /api/auth/mobile/
 - **Errors**: `400` (`bad_request`, `invalid_grant`, `expired_code`, or `invalid_state`).
 
 #### `GET /api/mobile/version`
-Checks the latest available mobile APK release metadata. Checks `config.mobileRelease` first, then falls back to the latest public GitHub Release containing an `.apk` asset, and finally returns a default fallback payload.
+Checks the latest available mobile APK release metadata. Checks `config.mobileRelease` first, then the latest public GitHub Release containing an `.apk` asset, asked at most every 10 minutes. If GitHub refuses, the last good answer is returned. Returns `503` (`release_lookup_failed`) if there has never been one, and `404` (`no_release`) if no app has been published.
 - **Auth**: `Public`
 - **Response** (`200`):
 ```json
