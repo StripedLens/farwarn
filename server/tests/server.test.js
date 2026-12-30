@@ -8028,15 +8028,11 @@ test("NWS Feeds: fetchNwsActiveAlerts passes status=actual and message_type=aler
     ];
     await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities);
 
-    assert.equal(requestedUrls.length, 2);
-    for (const state of ["SC", "GA"]) {
-      const matchingUrl = requestedUrls.find((u) => u.includes(`area=${state}`));
-      assert.ok(matchingUrl, `Expected state query URL for ${state}`);
-      const parsed = new URL(matchingUrl);
-      assert.equal(parsed.searchParams.get("area"), state);
-      assert.equal(parsed.searchParams.get("status"), "actual");
-      assert.equal(parsed.searchParams.get("message_type"), "alert,update");
-    }
+    assert.equal(requestedUrls.length, 1);
+    const parsed = new URL(requestedUrls[0]);
+    assert.deepEqual(parsed.searchParams.get("area").split(",").sort(), ["GA", "SC"]);
+    assert.equal(parsed.searchParams.get("status"), "actual");
+    assert.equal(parsed.searchParams.get("message_type"), "alert,update");
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -24253,13 +24249,11 @@ test("Outbound timeouts: FETCH_TIMEOUTS defines proportionate budgets and /api/m
     _resetPastTornadoesCache();
     resetLiveCloudflareUsageCache();
 
-    // 1. GET /api/mobile/version: stalled GitHub release fetch times out cleanly and returns fallback payload
+    // 1. GET /api/mobile/version: stalled GitHub release fetch times out cleanly and says so
     globalThis.fetch = hangingFetch;
     const versionRes = await worker.fetch(new Request("https://alerts.local/api/mobile/version"), env);
-    assert.equal(versionRes.status, 200);
-    const versionBody = await versionRes.json();
-    assert.equal(versionBody.downloadUrl, "");
-    assert.match(versionBody.releaseNotes, /No published APK release/i);
+    assert.equal(versionRes.status, 503);
+    assert.equal((await versionRes.json()).error, "release_lookup_failed");
 
     // 2. POST /api/geocode/batch: stalled US Census fetch returns 502 geocode_failed with timeout message
     const geocodeRes = await worker.fetch(
@@ -30240,8 +30234,8 @@ test("Staleness unification: 60-minute feed first partial failure sets firstFail
         sentTelegram.push(body);
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
-      // NWS queries per-state: TX succeeds, FL fails -> envelope status: "partial"
-      if (urlStr.includes("area=FL")) {
+      // The combined query fails, then TX succeeds and FL fails -> envelope status: "partial"
+      if (/area=(\w\w,)*FL/.test(urlStr)) {
         return new Response("Internal Server Error", { status: 500 });
       }
       return new Response(JSON.stringify({ features: [] }), { status: 200 });

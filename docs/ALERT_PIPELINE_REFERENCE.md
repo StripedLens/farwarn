@@ -363,13 +363,13 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | `nws` | NOAA National Weather Service (`api.weather.gov/alerts/active`) | HTTPS / GeoJSON (CAP 1.2) | 5 minutes | Statewide (facilities states) or Nationwide batch (>5 states) |
 | **2** | `usgs` | USGS Earthquake Hazards Program (`earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson`) | HTTPS / GeoJSON | 5 minutes | Global / US Proximity |
-| **3** | `nhc` | NOAA National Hurricane Center (`nhc.noaa.gov/CurrentStorms.json` & KMZ) | HTTPS / JSON & KMZ | 30 minutes | Atlantic, Eastern & Central Pacific Basins |
-| **4** | `nifc` | National Interagency Fire Center (`services3.arcgis.com/.../FeatureServer/0/query`) | HTTPS / Esri FeatureServer GeoJSON | 120 minutes | Contiguous US & Alaska |
-| **5** | `spc` | NOAA Storm Prediction Center (`spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson`) | HTTPS / GeoJSON (Day 1) | 360 minutes (6 hrs) | Continental US (CONUS) |
-| **6** | `wpc` | NOAA Weather Prediction Center (`mapservices.weather.noaa.gov/.../wpc_precip_hazards/MapServer/0/query`) | HTTPS / GeoJSON (Day 1) | 180 minutes (3 hrs) | Continental US (CONUS) |
-| **7** | `ipaws` | Optional Custom CAP-XML (`env.IPAWS_OPEN_URL` / `config.ipaws.feedUrl`) + OpenFEMA Disaster Declarations | HTTPS / CAP-XML & JSON | 5 minutes | Custom CAP `areaDesc` substring match + OpenFEMA state/county |
-| **8** | `space` | NOAA Space Weather Prediction Center (`services.swpc.noaa.gov/products/alerts.json`) | HTTPS / JSON (`G3-G5`, `R3-R5`, `S3-S5`) | 60 minutes | Enterprise / Global Space Environment |
-| **9** | `tsunami`| NOAA NTWC (`tsunami.gov/events/xml/PAAQAtom.xml`) & PTWC (`tsunami.gov/events/xml/PHEBAtom.xml`) | HTTPS / Atom XML (CAP-XML) | 15 minutes | Pacific, Atlantic, Gulf Coast, Caribbean (+50 mi default buffer) |
+| **3** | `nhc` | NOAA National Hurricane Center (`nhc.noaa.gov/CurrentStorms.json` & KMZ) | HTTPS / JSON & KMZ | 5 minutes (outlooks 15; storm map files when an advisory changes) | Atlantic, Eastern & Central Pacific Basins |
+| **4** | `nifc` | National Interagency Fire Center (`services3.arcgis.com/.../FeatureServer/0/query`) | HTTPS / Esri FeatureServer GeoJSON | 15 minutes | Contiguous US & Alaska |
+| **5** | `spc` | NOAA Storm Prediction Center (`spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson`) | HTTPS / GeoJSON (Day 1) | 15 minutes | Continental US (CONUS) |
+| **6** | `wpc` | NOAA Weather Prediction Center (`mapservices.weather.noaa.gov/.../wpc_precip_hazards/MapServer/0/query`) | HTTPS / GeoJSON (Day 1) | 15 minutes | Continental US (CONUS) |
+| **7** | `ipaws` | Optional Custom CAP-XML (`env.IPAWS_OPEN_URL` / `config.ipaws.feedUrl`) + OpenFEMA Disaster Declarations | HTTPS / CAP-XML & JSON | 60 minutes (5 with a custom feed) | Custom CAP `areaDesc` substring match + OpenFEMA state/county |
+| **8** | `space` | NOAA Space Weather Prediction Center (`services.swpc.noaa.gov/products/alerts.json`) | HTTPS / JSON (`G3-G5`, `R3-R5`, `S3-S5`) | 5 minutes | Enterprise / Global Space Environment |
+| **9** | `tsunami`| NOAA NTWC (`tsunami.gov/events/xml/PAAQAtom.xml`) & PTWC (`tsunami.gov/events/xml/PHEBAtom.xml`) | HTTPS / Atom XML (CAP-XML) | 5 minutes | Pacific, Atlantic, Gulf Coast, Caribbean (+50 mi default buffer) |
 | **10**| `airnow`| EPA AirNow API (`airnowapi.org/aq/observation/latLong/current/`) | HTTPS / JSON | 60 minutes | 0.1-degree Facility Coordinate Clusters (max 10 clusters/run) |
 | **M1**| `iem` *(Map Only)* | Local Synthetic Track Generator (`/api/storms/spaghetti`, no external IEM/ATCF API calls) | Local GeoJSON (`/api/storms/spaghetti`) | On-Demand (Map Only) | 9 Synthesized Tracks from Active NHC Storm Waypoints |
 | **M2**| `ndbc` *(Map Only)* | NOAA National Data Buoy Center (`ndbc.noaa.gov/data/latest_obs/latest_obs.txt`) | HTTPS / GeoJSON (`/api/map/buoys`) | On-Demand (5m cache, Map Only) | US & Global Offshore Buoys in Map Viewport |
@@ -950,13 +950,13 @@ Below is the complete list of system configuration keys controlling the alert pi
   "feeds": {
     "nws": { "enabled": true, "intervalMinutes": 5 },
     "usgs": { "enabled": true, "intervalMinutes": 5 },
-    "nhc": { "enabled": true, "intervalMinutes": 30 },
-    "nifc": { "enabled": true, "intervalMinutes": 120 },
-    "spc": { "enabled": true, "intervalMinutes": 360 },
-    "wpc": { "enabled": true, "intervalMinutes": 180 },
-    "ipaws": { "enabled": true, "intervalMinutes": 5 },
-    "space": { "enabled": true, "intervalMinutes": 60 },
-    "tsunami": { "enabled": true, "intervalMinutes": 15 },
+    "nhc": { "enabled": true, "intervalMinutes": 5 },
+    "nifc": { "enabled": true, "intervalMinutes": 15 },
+    "spc": { "enabled": true, "intervalMinutes": 15 },
+    "wpc": { "enabled": true, "intervalMinutes": 15 },
+    "ipaws": { "enabled": true, "intervalMinutes": 60 },
+    "space": { "enabled": true, "intervalMinutes": 5 },
+    "tsunami": { "enabled": true, "intervalMinutes": 5 },
     "airnow": { "enabled": true, "intervalMinutes": 60, "apiKey": "" }
   },
   "disabledAlertTypes": {

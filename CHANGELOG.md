@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 54 Node.js test suites (18 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 55 Node.js test suites (19 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
 
 ### Removed
 - Removed the local news source and its settings, labels, tests and docs, in every kind of install. News alerts from the last check disappear without an "all clear" notice. Installed phone apps list the source in their settings until the next Android release, but it does nothing.
@@ -15,6 +15,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 ### Changed
 - On Cloudflare, the 5-minute weather check can now run in a Durable Object (`WEATHER_CHECK`), which has a higher processing limit and never runs two checks at once. If the object doesn't answer, the Worker runs the check itself. Existing installs keep working as before until the new blocks from `server/wrangler.example.toml` are added to `server/wrangler.toml`.
 - Merged 15 Stitch pull requests (#111-#125): failed phone and Signal sends are retried, admins get a silent notice when a feed goes down, marine alerts have a state-wide fallback, backup radar covers Alaska and Hawaii, admins can refresh all feeds on demand, the website loads less up front, and the website works better by keyboard and screen reader (labels, headings, focus, form errors, larger controls, and moving groups without dragging).
+- A check makes about half as many web requests. Tsunami warnings, space weather and active storms are read at every check; storm, rainfall and tropical outlooks and wildfire areas every 15 minutes; FEMA declarations and air quality hourly. Up to 5 states share one weather request, and storm map files are fetched only when an advisory changes, at most 12 per check.
 - A forced feed refresh is refused close to each 5-minute mark, so it cannot overlap the scheduled check and send an alert twice.
 - Enforced WCAG 2.2 SC 2.5.8 minimum 24x24 CSS pixel pointer targets across all 7 shared web control classes (`.sitrep-split-toggle`, `.rail-split-action`, `.switch-toggle`, `.sidebar-search-clear`, desktop `.map-top-search-clear`, `.address-clear-btn`, and `.group-menu-btn`) with `--control-min-pointer-target` token, adjacent input padding clearance, coarse-pointer scaling, unit tests, and Playwright + axe-core CI regression checks (`scripts/audit-target-size.mjs`).
 - Merged 56 maintenance pull requests (#54-#82, #84-#110): light and dark themes in the phone app, more sign-in providers for mobile, US region map controls, faster alert and location handling, clearer save and error feedback, stronger contrast, and updated docs and build checks.
@@ -25,6 +26,8 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 
 ### Fixed
 - Alerts and "alert ended" messages no longer repeat every 5 minutes when Cloudflare's daily KV saves run out, and an alert that starts and ends in that time still gets its ending. The weather check object now keeps the sent lists in its own storage (`server/src/sent-lists.js`).
+- The phone app no longer says "Up to date" when GitHub refuses to look up the newest version. FarWarn remembers the last good answer, and returns an error if there has never been one (`server/src/mobile-release.js`).
+- Sources whose settings save only on/off keep their usual checking times. They were fetched at every check.
 
 ### Added
 - A Health page for administrators: whether an alert would reach people right now, open and past problems, people and phones, every check of the last 24 hours, speed, messages, weather sources and limits. Processing time and cut-offs come from Cloudflare's records, replacing the estimated "CPU Time" in Diagnostics.

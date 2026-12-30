@@ -541,14 +541,14 @@ export const DEFAULT_CONFIG = {
   feeds: {
     nws: { enabled: true, intervalMinutes: 5 },
     usgs: { enabled: true, intervalMinutes: 5 },
-    nhc: { enabled: true, intervalMinutes: 30 },
-    nifc: { enabled: true, intervalMinutes: 120 },
-    spc: { enabled: true, intervalMinutes: 360 },
+    nhc: { enabled: true, intervalMinutes: 5 },
+    nifc: { enabled: true, intervalMinutes: 15 },
+    spc: { enabled: true, intervalMinutes: 15 },
     airnow: { enabled: true, intervalMinutes: 60, apiKey: "" },
-    space: { enabled: true, intervalMinutes: 60 },
-    ipaws: { enabled: true, intervalMinutes: 5 },
-    wpc: { enabled: true, intervalMinutes: 180, minRiskLevel: 2 },
-    tsunami: { enabled: true, intervalMinutes: 15 },
+    space: { enabled: true, intervalMinutes: 5 },
+    ipaws: { enabled: true, intervalMinutes: 60 },
+    wpc: { enabled: true, intervalMinutes: 15, minRiskLevel: 2 },
+    tsunami: { enabled: true, intervalMinutes: 5 },
     iem: { enabled: false, intervalMinutes: 360 }
   },
   nws: {
@@ -693,6 +693,10 @@ export async function getConfig(storage) {
   if (!custom) return DEFAULT_CONFIG;
 
   const mergedFeeds = { ...DEFAULT_CONFIG.feeds, ...(custom.feeds || {}) };
+  // Settings often save only whether a source is on, so its other defaults still apply
+  for (const [key, defaults] of Object.entries(DEFAULT_CONFIG.feeds)) {
+    mergedFeeds[key] = { ...defaults, ...(custom.feeds?.[key] || {}) };
+  }
   delete mergedFeeds.tides;
 
   const merged = {
