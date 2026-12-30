@@ -35,6 +35,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 class PushService {
   static final PushService instance = PushService._internal();
   static const Duration getTokenTimeout = Duration(seconds: 10);
+  static const Duration registrationCheckInterval = Duration(hours: 1);
   static const String _prefDevicePushEnabled = 'push_this_device_enabled_v1';
   static const String _prefDeviceLabel = 'push_device_label_v1';
 
@@ -50,6 +51,7 @@ class PushService {
   bool _prefsLoaded = false;
   Future<void>? _initFuture;
   Future<bool>? _registerFuture;
+  DateTime? _registeredAt;
 
   @visibleForTesting
   bool Function()? isMobilePlatformOverride;
@@ -85,7 +87,11 @@ class PushService {
   Future<String?> Function()? getTokenOverride;
 
   @visibleForTesting
-  Future<bool> Function(String token, String platform, String deviceName)?
+  Future<void> Function()? deleteTokenOverride;
+
+  @visibleForTesting
+  Future<PushRegistration> Function(
+          String token, String platform, String deviceName)?
       registerDeviceTokenOverride;
 
   @visibleForTesting
@@ -113,6 +119,7 @@ class PushService {
     _prefsLoaded = false;
     _initFuture = null;
     _registerFuture = null;
+    _registeredAt = null;
     fcmToken.value = null;
     statusMessage.value = 'Not configured';
     devicePushEnabled.value = true;
@@ -127,6 +134,7 @@ class PushService {
     getInitialMessageDataOverride = null;
     requestPermissionOverride = null;
     getTokenOverride = null;
+    deleteTokenOverride = null;
     registerDeviceTokenOverride = null;
     unregisterDeviceTokenOverride = null;
     deviceModelOverride = null;
@@ -392,6 +400,39 @@ class PushService {
     return _enqueueRegisterCurrentToken();
   }
 
+  /// Checks this phone's registration when the app is opened, at most once an
+  /// hour, so a phone that stopped receiving alerts reconnects by itself.
+  Future<void> checkRegistration({DateTime? now}) async {
+    if (!_initialized || !_isMobilePlatform()) return;
+    final last = _registeredAt;
+    if (last != null &&
+        (now ?? DateTime.now()).difference(last) < registrationCheckInterval) {
+      return;
+    }
+    await registerCurrentToken();
+  }
+
+  /// Asks Google for a new token in place of one it refused.
+  Future<String?> _replaceToken() async {
+    try {
+      final deleted = deleteTokenOverride != null
+          ? deleteTokenOverride!()
+          : FirebaseMessaging.instance.deleteToken();
+      await deleted.timeout(getTokenTimeout);
+    } catch (e) {
+      debugPrint('PushService notice: FCM deleteToken() failed: $e');
+      return null;
+    }
+    return _getTokenWithTimeout();
+  }
+
+  Future<PushRegistration> _sendToken(
+      String token, String platform, String label) {
+    return registerDeviceTokenOverride != null
+        ? registerDeviceTokenOverride!(token, platform, label)
+        : ApiService.registerDevicePushToken(token, platform, label);
+  }
+
   Future<bool> _enqueueRegisterCurrentToken() {
     return _registerFuture ??= _registerCurrentTokenInternal().whenComplete(() {
       _registerFuture = null;
@@ -416,9 +457,18 @@ class PushService {
     final label = deviceLabel.value.trim().isNotEmpty
         ? deviceLabel.value.trim()
         : defaultOsDeviceLabel(platformOverride: platform);
-    final ok = registerDeviceTokenOverride != null
-        ? await registerDeviceTokenOverride!(token, platform, label)
-        : await ApiService.registerDevicePushToken(token, platform, label);
+    var result = await _sendToken(token, platform, label);
+    if (result == PushRegistration.refused) {
+      final replacement = await _replaceToken();
+      if (replacement != null &&
+          replacement.isNotEmpty &&
+          replacement != token) {
+        fcmToken.value = replacement;
+        result = await _sendToken(replacement, platform, label);
+      }
+    }
+    final ok = result != PushRegistration.failed;
+    if (ok) _registeredAt = DateTime.now();
     statusMessage.value =
         ok ? 'Registered ($platform)' : 'Token ready (sign in to register)';
     return ok;

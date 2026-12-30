@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:region_alerts_client/main.dart';
 import 'package:region_alerts_client/screens/onboarding_screen.dart';
+import 'package:region_alerts_client/services/api_service.dart';
 import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/services/notification_service.dart';
@@ -250,7 +251,8 @@ void main() {
       push.getInitialMessageDataOverride = () async => null;
       push.requestPermissionOverride = () async {};
       push.getTokenOverride = () async => 'fcm-token-123';
-      push.registerDeviceTokenOverride = (token, platform, name) async => true;
+      push.registerDeviceTokenOverride =
+          (token, platform, name) async => PushRegistration.saved;
 
       final f1 = push.initialize();
       final f2 = push.initialize();
@@ -289,7 +291,7 @@ void main() {
       };
       push.registerDeviceTokenOverride = (token, platform, name) async {
         events.add('registerDeviceToken');
-        return true;
+        return PushRegistration.saved;
       };
 
       await push.initialize();
@@ -326,7 +328,8 @@ void main() {
           () async => {'aid': 'alert-offline-tap'};
       push.requestPermissionOverride = () async {};
       push.getTokenOverride = () => neverCompletes.future;
-      push.registerDeviceTokenOverride = (_, __, ___) async => true;
+      push.registerDeviceTokenOverride =
+          (_, __, ___) async => PushRegistration.saved;
 
       unawaited(push.initialize().then((_) => initCompleted = true));
 
@@ -348,7 +351,7 @@ void main() {
         'registerCurrentToken waits for in-flight initialize and deduplicates concurrent registrations',
         () async {
       final firebaseCompleter = Completer<void>();
-      final registerCompleter = Completer<bool>();
+      final registerCompleter = Completer<PushRegistration>();
       int registerCalls = 0;
 
       final push = PushService.instance;
@@ -364,7 +367,7 @@ void main() {
       push.getTokenOverride = () async => 'ios-token-1';
       push.registerDeviceTokenOverride = (token, platform, name) {
         registerCalls++;
-        if (registerCalls == 1) return Future.value(true);
+        if (registerCalls == 1) return Future.value(PushRegistration.saved);
         return registerCompleter.future;
       };
 
@@ -383,9 +386,90 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(registerCalls, equals(2));
 
-      registerCompleter.complete(true);
+      registerCompleter.complete(PushRegistration.saved);
       final results = await Future.wait([reg1, reg2]);
       expect(results, equals([true, true]));
+    });
+
+    group('checkRegistration', () {
+      late List<String> sent;
+      late Set<String> refused;
+      late String token;
+      late int deletes;
+
+      Future<PushService> start() async {
+        sent = [];
+        refused = {};
+        token = 'token-old';
+        deletes = 0;
+        final push = PushService.instance;
+        push.isMobilePlatformOverride = () => true;
+        push.platformNameOverride = () => 'android';
+        push.initializeFirebaseOverride = () async {};
+        push.registerBackgroundHandlerOverride = () {};
+        push.listenTokenRefreshOverride = (_) {};
+        push.listenOnMessageOverride = (_) {};
+        push.listenOnMessageOpenedAppOverride = (_) {};
+        push.getInitialMessageDataOverride = () async => null;
+        push.requestPermissionOverride = () async {};
+        push.getTokenOverride = () async => token;
+        push.deleteTokenOverride = () async {
+          deletes++;
+          token = 'token-new';
+        };
+        push.registerDeviceTokenOverride = (t, _, __) async {
+          sent.add(t);
+          return refused.contains(t)
+              ? PushRegistration.refused
+              : PushRegistration.saved;
+        };
+        await push.initialize();
+        return push;
+      }
+
+      test('runs at most once an hour', () async {
+        final push = await start();
+        await push.checkRegistration();
+        expect(sent, ['token-old']);
+        final later = DateTime.now().add(const Duration(minutes: 61));
+        await push.checkRegistration(now: later);
+        expect(sent, ['token-old', 'token-old']);
+        expect(deletes, 0);
+      });
+
+      test('tries again on the next opening when the server was unreachable',
+          () async {
+        final push = await start();
+        final later = DateTime.now().add(const Duration(minutes: 61));
+        push.registerDeviceTokenOverride = (t, _, __) async {
+          sent.add(t);
+          return PushRegistration.failed;
+        };
+        await push.checkRegistration(now: later);
+        await push.checkRegistration(now: later);
+        expect(sent.length, 3);
+      });
+
+      test('gets a new token when Google refused the old one', () async {
+        final push = await start();
+        refused.add('token-old');
+        final later = DateTime.now().add(const Duration(minutes: 61));
+        await push.checkRegistration(now: later);
+        expect(deletes, 1);
+        expect(sent.last, 'token-new');
+        expect(push.fcmToken.value, 'token-new');
+        expect(push.statusMessage.value, 'Registered (android)');
+      });
+
+      test('keeps the old token when a new one cannot be fetched', () async {
+        final push = await start();
+        refused.add('token-old');
+        push.deleteTokenOverride = () async => throw StateError('offline');
+        final later = DateTime.now().add(const Duration(minutes: 61));
+        await push.checkRegistration(now: later);
+        expect(push.fcmToken.value, 'token-old');
+        expect(sent.length, 2);
+      });
     });
 
     test('falls back gracefully when Firebase config is missing', () async {
