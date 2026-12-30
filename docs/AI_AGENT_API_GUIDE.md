@@ -451,11 +451,11 @@ Retrieves past 1 to 72 hours of National Weather Service tornado warning polygon
 ```
 
 #### `GET /api/storms/spaghetti`
-Generates **synthetic** tropical cyclone track projections across 9 named model suites (`GFS`, `ECMWF`, `HAFS-A`, `HAFS-B`, `HWRF`, `UKMET`, `CMC`, `ICON`, `TVCA`) for currently active named tropical storms using deterministic hardcoded drift offsets from stored NHC storm positions/waypoints. This endpoint makes **no upstream ATCF network requests** and should be treated as illustrative visualization geometry rather than live dynamical model guidance.
+Returns the real forecast tracks of up to 11 models (`GFS`, `HAFS-A`, `HAFS-B`, `HWRF`, `HMON`, `UKMET`, `CMC`, `NAVGEM`, `GEFS`, `TVCN`, `HCCA`) for active named storms, from the National Hurricane Center's public ATCF model files. The weather check reads the files at most every 30 minutes and only when they changed; this endpoint itself makes **no upstream requests**. A model without a run from the last 12 hours is left out, and positions are never estimated, so `features` is empty when nothing is available. ECMWF is not in the public files. Single models are often wrong: rely on the official NHC track and cone.
 - **Auth**: `Authenticated`
 - **Query Parameters**:
   - `storm`: Optional case-insensitive substring filter matching storm `id` or `name`.
-- **Response** (`200`): GeoJSON `FeatureCollection` of `LineString` features (`type`, `provider: "iem"`, `endpoint`, `generatedAt`, `stormCount`, `features`).
+- **Response** (`200`): GeoJSON `FeatureCollection` of `LineString` features (`type`, `provider: "nhc"`, `endpoint`, `generatedAt`, `stormCount`, `features`). Each feature's `properties` has `stormId`, `stormName`, `model`, `modelName`, `color`, `cycleTime` (when the model ran) and `points` (`tau`, `lat`, `lon`, `windMph`).
 
 #### `GET /api/map/buoys`
 On-demand map-only browsable layer returning live NOAA NDBC ocean buoy observations parsed from `latest_obs.txt` (cached 5 minutes in memory; never polled on cron or used for alerting).
@@ -465,7 +465,7 @@ On-demand map-only browsable layer returning live NOAA NDBC ocean buoy observati
 - **Response** (`200`): GeoJSON `FeatureCollection` (`success`, `provider: "ndbc"`, `mapOnly: true`, `generatedAt`, `totalInViewport`, `count`, `truncated`, `features` capped at 300).
 
 #### `GET /api/map/rivers`
-On-demand map-only browsable layer returning live USGS NWIS river stage height gauges (`parameterCd=00065`) in the requested viewport (cached 3 minutes per rounded bbox; never polled on cron or used for alerting).
+On-demand map-only browsable layer returning live river stage height gauges (`parameter_code=00065`, readings from the last 24 hours) from the USGS Water Data API in the requested viewport (cached 3 minutes per rounded bbox; never polled on cron or used for alerting).
 - **Auth**: `Authenticated`
 - **Query Parameters**:
   - `bbox`: Required viewport `west,south,east,north` with area ≤ 24.0 deg² (returns `zoomRequired: true` with empty `features` if omitted or too large).

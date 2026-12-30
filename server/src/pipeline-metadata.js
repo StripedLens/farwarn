@@ -25,11 +25,12 @@ export const USGS_SEVERITY_TIERS = Object.freeze({
 export const FEED_ENDPOINTS = Object.freeze({
   usgs: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
   nhc: "https://www.nhc.noaa.gov/CurrentStorms.json",
+  stormModels: "https://ftp.nhc.noaa.gov/atcf/aid_public/",
   nifcPerimeters:
     "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query",
   spc: "https://www.spc.noaa.gov/products/outlook/day1otlk_cat.lyr.geojson",
   wpc: "https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/0/query?where=1%3D1&outFields=*&f=geojson",
-  rivers: "https://waterservices.usgs.gov/nwis/iv/",
+  rivers: "https://api.waterdata.usgs.gov/ogcapi/v1/collections/",
   ndbcLatestObs: "https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt",
   thermalHotspots:
     "https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0/query",
@@ -141,7 +142,8 @@ export const KV_KEYS = Object.freeze({
   USER_CONTACTS_PREFIX: "USER_CONTACTS:",
   ALERT_RECORD_PREFIX: "ALERT_RECORD:",
   HEALTH_PREFIX: "HEALTH:",
-  MOBILE_RELEASE: "MOBILE_RELEASE"
+  MOBILE_RELEASE: "MOBILE_RELEASE",
+  STORM_MODELS: "STORM_MODELS"
 });
 
 export const ACTIVE_KV_SCHEMA_KEYS = Object.freeze([
@@ -171,7 +173,8 @@ export const ACTIVE_KV_SCHEMA_KEYS = Object.freeze([
   KV_KEYS.NOTIFICATION_HISTORY,
   `${KV_KEYS.ALERT_RECORD_PREFIX}<alertId>`,
   `${KV_KEYS.HEALTH_PREFIX}<part>`,
-  KV_KEYS.MOBILE_RELEASE
+  KV_KEYS.MOBILE_RELEASE,
+  KV_KEYS.STORM_MODELS
 ]);
 
 export const AUTH_POLICY = Object.freeze({
@@ -201,7 +204,7 @@ export const MAP_ONLY_PROVIDERS = Object.freeze(["rivers", "ndbc", "tides", "iem
 
 export const SPAGHETTI_TRACK_METADATA = Object.freeze({
   route: "/api/storms/spaghetti",
-  models: Object.freeze(["GFS", "ECMWF", "HAFS-A", "HAFS-B", "HWRF", "UKMET", "CMC", "ICON", "TVCA"]),
+  models: Object.freeze(["GFS", "HAFS-A", "HAFS-B", "HWRF", "HMON", "UKMET", "CMC", "NAVGEM", "GEFS", "TVCN", "HCCA"]),
   windUnitField: "windMph"
 });
 

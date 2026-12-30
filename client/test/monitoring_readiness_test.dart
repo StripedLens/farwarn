@@ -509,6 +509,10 @@ void main() {
     testWidgets(
         'keeps MonitoringSetupSheet mutually exclusive with Layers sheet and Add Location sheet',
         (tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 915)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await ApiService.setAuthToken('valid-token');
       DatabaseService.getFacilitiesOverride = () async => const [];
       DatabaseService.getGroupsOverride = () async => const [];

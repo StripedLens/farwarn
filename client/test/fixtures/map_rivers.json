@@ -1,0 +1,647 @@
+{
+"type": "FeatureCollection",
+"features": [
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-0219897993",
+"value": "-0.25",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "003887ab-39a9-4605-974c-deacd3a32997",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.0069444444444,
+32.1030555555556
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02097464",
+"value": "2.28",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "005affa8-e404-4bbc-899a-0717c8060a80",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.115,
+35.9236111111111
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02187910",
+"value": "6.22",
+"time": "2026-12-30T22:00:00+00:00"
+},
+"id": "00668208-7bad-4287-bd83-8ac41c647d78",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.5773520302339,
+34.383163943214
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02171850",
+"value": "9.45",
+"time": "2026-12-30T21:15:00+00:00"
+},
+"id": "00f41a4c-4c5c-40a3-aab4-4115d119e623",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.4058928725173,
+33.1840564980375
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021108125",
+"value": "5.67",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "0122c1e3-09aa-496c-b5af-2968ea994612",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.1269866731203,
+33.5065572406567
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02160390",
+"value": "1.83",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "0166cf2f-cc80-4d3b-9bfa-2e6d529dd930",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.0398229476295,
+34.6834581510317
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02157470",
+"value": "7.60",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "023fb166-34f6-482a-bd3d-a4c926ab55c3",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.217822,
+35.038525
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02146670",
+"value": "3.89",
+"time": "2026-12-30T22:25:00+00:00"
+},
+"id": "02440ff9-de50-4068-9f0b-389b90b18805",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-80.8225,
+35.0769444444445
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-03446000",
+"value": "2.58",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "026b1294-adfa-4ec3-80d1-cf6847fa9a8d",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.595,
+35.3980555555556
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02138816",
+"value": "1.67",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "026dcd6b-33f0-4eff-bf76-87dec2375d9c",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.887375,
+35.7344861111111
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021720677",
+"value": "9.72",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "03a86a5d-d140-444a-aaa9-4cefa6600d5b",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.9628644787644,
+32.8904522816671
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02176702",
+"value": "-0.24",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "03dec822-3131-4c3f-9cc5-1938edecd520",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-80.78841666666666,
+32.228500000000004
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021652801",
+"value": "6.34",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "03ea5d54-112a-4bf0-bb07-ac5f7db4ec19",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.1383333333333,
+34.525
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021720825",
+"value": "9.19",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "04c19007-6d6e-4f37-b3fb-982066eb60b0",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-80.1516666666667,
+32.9258333333333
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02112000",
+"value": "3.75",
+"time": "2026-12-30T22:00:00+00:00"
+},
+"id": "05be3046-da73-49dd-8023-335f8a4b1852",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.1455555555556,
+36.1525
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-0214643820",
+"value": "0.78",
+"time": "2026-12-30T22:25:00+00:00"
+},
+"id": "05ddff1c-0b22-4ece-8a28-d4b4f0efc472",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-80.7722222222222,
+35.2033333333333
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-03532000",
+"value": "3.25",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "05fcfc78-a6b5-4b5c-a3a2-c8f4cd7f3c5d",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-83.63002943382385,
+36.54252190067783
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02153590",
+"value": "2.77",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "0623fedd-9cd1-4fce-a5e8-e00fc0ff3785",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.4364757818047,
+35.1184649807037
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02207400",
+"value": "1.43",
+"time": "2026-12-30T22:00:00+00:00"
+},
+"id": "071390eb-12ec-4b17-b067-d685dccf390d",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-83.9425,
+33.8213888888889
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021564493",
+"value": "5.76",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "071a42d3-9762-4b9e-88ae-f70113825138",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.4472222222222,
+34.6630555555556
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02133500",
+"value": "4.93",
+"time": "2026-12-30T22:00:00+00:00"
+},
+"id": "082caa48-7310-4b6b-9bc9-24fc06236065",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.4938888888889,
+35.0611111111111
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02167000",
+"value": "4.14",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "0855ac60-74a6-4ba6-95d0-8da9bcf71e33",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.8640019707237,
+34.1745761870762
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-0344632850",
+"value": "6.52",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "08566009-9a1e-4f97-815d-3846117ce64a",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.4636111111111,
+35.335
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02147801",
+"value": "13.01",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "08963289-c5d7-4b0e-8209-cfe1cfc29cb7",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-80.69842699322045,
+34.33207981234299
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02217643",
+"value": "3.43",
+"time": "2026-12-30T22:00:00+00:00"
+},
+"id": "0a37c758-0704-4b1b-8cd9-82e5de1df546",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-83.5250944444444,
+34.1620583333333
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-03456500",
+"value": "0.88",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "0ab3c00b-5125-4f8e-890f-55d20d849245",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.8697222222222,
+35.4616666666667
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02196485",
+"value": "4.99",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "0b940800-d8b9-4966-ab54-b35adc41cf7c",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.0371388888889,
+33.5491666666667
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02111180",
+"value": "1.44",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "0cdb227e-8ebe-48c5-a1cf-8a124ba62278",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.4030555555556,
+36.0713888888889
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-0210166029",
+"value": "1.87",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "0db0c43e-b298-4384-9214-4e25ca77416d",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.5275,
+35.8069444444444
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02152100",
+"value": "1.04",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "0e5356c8-bdca-4cac-8821-e17f4ec47882",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.68227777777778,
+35.49297222222222
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02129375",
+"value": "6.27",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "1026c858-73c2-4836-a413-1a1bec5ddbca",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.878925,
+34.8662583333333
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02160000",
+"value": "2.54",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "103a5501-51f6-4cbc-a9e6-f59eb70b9e6c",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.6863611111111,
+34.6818333333333
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02213500",
+"value": "1.78",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "10418977-0ebc-42da-b3f7-13f2118858c0",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-83.7583333333333,
+32.8088888888889
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02136270",
+"value": "16.23",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "10a946de-0fe8-4923-b80a-65fd7987e46a",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-79.36033333333333,
+33.54858333333333
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021989792",
+"value": "1.29",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "114266bf-9f9a-469e-8f5c-6dae1280a5ff",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.13,
+32.1658333333333
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021926980",
+"value": "6.59",
+"time": "2026-12-30T21:45:00+00:00"
+},
+"id": "1260c27a-dd0e-451c-a97b-7b2b89cca3e0",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.30172222222222,
+34.24
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02153551",
+"value": "26.79",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "126cda0d-b905-423e-a719-5f3b7999c56b",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.4925910726832,
+35.0312419044405
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02160300",
+"value": "9.91",
+"time": "2026-12-30T22:15:00+00:00"
+},
+"id": "12f3d5ac-6ce5-4c0c-96f9-89cda745a5ec",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-82.242728,
+34.87175
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-021677090",
+"value": "64.36",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "14856fef-7727-429e-a3f4-d451aa0ef0c3",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-81.71975,
+34.072611111111115
+]
+}
+},
+{
+"type": "Feature",
+"properties": {
+"monitoring_location_id": "USGS-02217475",
+"value": "3.41",
+"time": "2026-12-30T21:30:00+00:00"
+},
+"id": "151a19cd-f039-4ec8-b875-d10344a455b2",
+"geometry": {
+"type": "Point",
+"coordinates": [
+-83.5630833333333,
+34.0318055555556
+]
+}
+}
+],
+"numberReturned": 578,
+"timeStamp": "2026-12-30T22:32:50.808033Z"
+}

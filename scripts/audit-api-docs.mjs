@@ -427,10 +427,14 @@ export function auditContractParity({
     issues.push("docs/AI_AGENT_API_GUIDE.md must document secret redaction on GET /api/system/export.");
   }
 
-  // 5. GET /api/storms/spaghetti synthetic track documentation
-  if (!/#### `GET \/api\/storms\/spaghetti`[\s\S]{0,600}synthetic[\s\S]{0,600}no upstream ATCF/i.test(guideSource)) {
+  // 5. GET /api/storms/spaghetti documentation
+  if (
+    !/#### `GET \/api\/storms\/spaghetti`[\s\S]{0,600}National Hurricane Center[\s\S]{0,600}never estimated/i.test(
+      guideSource
+    )
+  ) {
     issues.push(
-      "docs/AI_AGENT_API_GUIDE.md must document GET /api/storms/spaghetti as synthetic projections without upstream ATCF requests."
+      "docs/AI_AGENT_API_GUIDE.md must document GET /api/storms/spaghetti as real National Hurricane Center model tracks whose positions are never estimated."
     );
   }
 

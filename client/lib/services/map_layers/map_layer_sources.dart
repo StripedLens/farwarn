@@ -1,0 +1,632 @@
+// client/lib/services/map_layers/map_layer_sources.dart
+// Where each map layer gets its data, and how to read it. Missing or impossible values are left out, never guessed.
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../models/alert.dart';
+import '../../utils/triage_helpers.dart';
+import 'map_layer_http.dart';
+import 'map_layer_models.dart';
+
+abstract class MapLayerSource {
+  MapLayerId get id;
+
+  /// How often it's asked again while the map is visible.
+  Duration get every;
+
+  /// Further out than this, nothing is asked.
+  double get minZoom => 0;
+
+  /// The largest area to ask for, in square degrees.
+  double get maxArea => double.infinity;
+
+  /// The area to load for what's on screen.
+  GeoArea areaFor(GeoArea view) => GeoArea.world;
+
+  Future<LayerData> load(GeoArea area, GeoArea view, LayerRequest request);
+
+  /// A better title for an item, looked up when it's tapped.
+  Future<String?> titleFor(MapItem item, LayerRequest request) async => null;
+}
+
+double? _number(Object? value) {
+  final n = value is num ? value.toDouble() : double.tryParse('$value');
+  return n != null && n.isFinite ? n : null;
+}
+
+LatLng? _position(Object? lat, Object? lon) {
+  final y = _number(lat);
+  final x = _number(lon);
+  if (y == null || x == null || y.abs() > 90 || x.abs() > 180) return null;
+  return LatLng(y, x);
+}
+
+LatLng? _geoJsonPoint(Object? geometry) {
+  final c = geometry is Map ? geometry['coordinates'] : null;
+  return c is List && c.length >= 2 ? _position(c[1], c[0]) : null;
+}
+
+List<dynamic> _features(String body) {
+  final data = jsonDecode(body);
+  final features = data is Map ? data['features'] : null;
+  if (features is! List) throw const FormatException('No features');
+  return features;
+}
+
+/// An even mix from everywhere, so a crowded map doesn't show one corner only. Always the same for the same items.
+List<MapItem> _mixed(List<MapItem> items) {
+  int hash(String s) {
+    var h = 0x811c9dc5;
+    for (final c in s.codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    // Similar names, such as numbered stations, must not end up together
+    h = ((h ^ (h >> 15)) * 0x2c1b3c6d) & 0xffffffff;
+    h = ((h ^ (h >> 12)) * 0x297a2d39) & 0xffffffff;
+    return h ^ (h >> 15);
+  }
+
+  final keyed = [for (final i in items) (hash(i.id), i)]
+    ..sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final k in keyed) k.$2];
+}
+
+// --- Rivers: USGS Water Data API ---
+
+class RiverSource extends MapLayerSource {
+  static const String _base =
+      'https://api.waterdata.usgs.gov/ogcapi/v1/collections';
+  static const int _limit = 2000;
+  static const Duration _maxAge = Duration(hours: 24);
+
+  final DateTime Function() now;
+  final Map<String, String> _names = {};
+  RiverSource({this.now = DateTime.now});
+
+  @override
+  MapLayerId get id => MapLayerId.rivers;
+  @override
+  Duration get every => const Duration(minutes: 15);
+  @override
+  double get minZoom => 7;
+  @override
+  double get maxArea => 120;
+  @override
+  GeoArea areaFor(GeoArea view) => view.withMargin(0.25);
+
+  @override
+  Future<LayerData> load(
+      GeoArea area, GeoArea view, LayerRequest request) async {
+    final since = now().toUtc().subtract(_maxAge).toIso8601String();
+    final body =
+        await request.get(Uri.parse('$_base/latest-continuous/items').replace(
+      queryParameters: {
+        'f': 'json',
+        'parameter_code': '00065',
+        'bbox': '${area.west},${area.south},${area.east},${area.north}',
+        'time': '${since.substring(0, 19)}Z/..',
+        'properties': 'monitoring_location_id,value,time',
+        'limit': '$_limit',
+      },
+    ));
+    return parse(body, now());
+  }
+
+  static LayerData parse(String body, DateTime now) {
+    final features = _features(body);
+    final newest = <String, MapItem>{};
+    for (final f in features) {
+      final p = f is Map ? f['properties'] : null;
+      if (p is! Map) continue;
+      final site = p['monitoring_location_id']?.toString() ?? '';
+      final feet = _number(p['value']);
+      final time = DateTime.tryParse('${p['time']}');
+      final point = _geoJsonPoint(f['geometry']);
+      if (site.isEmpty || feet == null || time == null || point == null) {
+        continue;
+      }
+      // Impossible heights stand for a broken sensor
+      if (feet < -100 || now.difference(time) > _maxAge) continue;
+      final old = newest[site];
+      if (old != null && !old.time!.isBefore(time)) continue;
+      newest[site] = MapItem(
+        id: site,
+        layer: MapLayerId.rivers,
+        point: point,
+        title: 'River gauge',
+        label: '${feet.toStringAsFixed(1)} ft',
+        facts: [
+          ('Water level', '${feet.toStringAsFixed(2)} ft'),
+          ('Station', site.replaceFirst('USGS-', '')),
+        ],
+        time: time,
+        note: 'Each gauge measures from its own zero, so levels can\'t be '
+            'compared between gauges and don\'t show flooding by themselves.',
+        link: Uri.https('waterdata.usgs.gov', '/monitoring-location/$site/'),
+      );
+    }
+    return LayerData(_mixed(newest.values.toList()),
+        truncated: features.length >= _limit);
+  }
+
+  @override
+  Future<String?> titleFor(MapItem item, LayerRequest request) async {
+    final known = _names[item.id];
+    if (known != null) return known;
+    final features = _features(await request
+        .get(Uri.parse('$_base/monitoring-locations/items').replace(
+      queryParameters: {
+        'f': 'json',
+        'id': item.id,
+        'properties': 'monitoring_location_name',
+        'skipGeometry': 'true',
+      },
+    )));
+    if (features.isEmpty) return null;
+    final name =
+        '${features.first['properties']?['monitoring_location_name'] ?? ''}'
+            .trim();
+    return name.isEmpty ? null : _names[item.id] = name;
+  }
+}
+
+// --- Ocean buoys: one small NOAA file for all of them ---
+
+class BuoySource extends MapLayerSource {
+  @override
+  MapLayerId get id => MapLayerId.buoys;
+  @override
+  Duration get every => const Duration(minutes: 10);
+
+  @override
+  Future<LayerData> load(
+          GeoArea area, GeoArea view, LayerRequest request) async =>
+      parse(await request.get(
+        Uri.parse('https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt'),
+        accept: 'text/plain',
+      ));
+
+  static LayerData parse(String body) {
+    final lines = const LineSplitter().convert(body);
+    if (lines.isEmpty || !lines.first.startsWith('#STN')) {
+      throw const FormatException('Not a buoy file');
+    }
+    final names = lines.first.substring(1).trim().split(RegExp(r'\s+'));
+    final items = <MapItem>[];
+    for (final line in lines.skip(1)) {
+      if (line.startsWith('#') || line.trim().isEmpty) continue;
+      final cells = line.trim().split(RegExp(r'\s+'));
+      if (cells.length != names.length) continue;
+      String cell(String name) {
+        final i = names.indexOf(name);
+        return i < 0 ? 'MM' : cells[i];
+      }
+
+      // MM means missing
+      double? value(String name) => _number(cell(name));
+      final point = _position(cell('LAT'), cell('LON'));
+      final time = DateTime.tryParse('${cell('YYYY')}-${cell('MM')}-'
+          '${cell('DD')}T${cell('hh')}:${cell('mm')}:00Z');
+      if (point == null || time == null) continue;
+
+      final waves = value('WVHT');
+      final period = value('DPD');
+      final wind = value('WSPD');
+      final gust = value('GST');
+      final from = value('WDIR');
+      final pressure = value('PRES');
+      String f(double c) => '${(c * 9 / 5 + 32).round()}°F';
+      String mph(double ms) => '${(ms * 2.23694).round()} mph';
+      final feet = waves == null ? null : waves * 3.28084;
+      final facts = [
+        if (feet != null)
+          (
+            'Waves',
+            '${feet.toStringAsFixed(1)} ft'
+                '${period == null || period <= 0 ? '' : ' every ${period.round()} s'}'
+          ),
+        if (wind != null)
+          (
+            'Wind',
+            '${mph(wind)}${from == null ? '' : ' from ${compass(from)}'}'
+                '${gust == null ? '' : ', gusts ${mph(gust)}'}'
+          ),
+        if (value('WTMP') case final t?) ('Water', f(t)),
+        if (value('ATMP') case final t?) ('Air', f(t)),
+        if (pressure != null) ('Pressure', '${pressure.toStringAsFixed(1)} mb'),
+      ];
+      if (facts.isEmpty) continue;
+      final station = cells.first;
+      items.add(MapItem(
+        id: station,
+        layer: MapLayerId.buoys,
+        point: point,
+        title: 'Weather station $station',
+        label: feet != null
+            ? '${feet.toStringAsFixed(1)} ft'
+            : wind != null
+                ? mph(wind)
+                : null,
+        facts: facts,
+        time: time,
+        link: Uri.https(
+            'www.ndbc.noaa.gov', '/station_page.php', {'station': station}),
+      ));
+    }
+    return LayerData(_mixed(items));
+  }
+}
+
+String compass(double degrees) => const [
+      'N',
+      'NE',
+      'E',
+      'SE',
+      'S',
+      'SW',
+      'W',
+      'NW',
+    ][((degrees % 360) / 45).round() % 8];
+
+// --- Coastal tides: NOAA CO-OPS, one request per station ---
+
+typedef TideStation = ({String id, String name, LatLng point});
+
+class TideSource extends MapLayerSource {
+  static const int maxStations = 12;
+  static const String _prefStations = 'map_tide_stations_v1';
+  static const Duration _listAge = Duration(days: 30);
+
+  final DateTime Function() now;
+  List<TideStation>? _stations;
+  final Map<String, ({DateTime loaded, MapItem? item})> _levels = {};
+  TideSource({this.now = DateTime.now});
+
+  @override
+  MapLayerId get id => MapLayerId.tides;
+  @override
+  Duration get every => const Duration(minutes: 10);
+  @override
+  double get minZoom => 6;
+  @override
+  GeoArea areaFor(GeoArea view) => view.withMargin(0.25);
+
+  static List<TideStation> parseStations(String body) {
+    final data = jsonDecode(body);
+    final list = data is Map ? data['stations'] : null;
+    if (list is! List) throw const FormatException('No stations');
+    return [
+      for (final s in list)
+        if (s is Map)
+          if (_position(s['lat'], s['lng']) case final point?)
+            if ('${s['id'] ?? ''}'.isNotEmpty)
+              (id: '${s['id']}', name: '${s['name'] ?? ''}', point: point),
+    ];
+  }
+
+  /// The list rarely changes, so it's kept on the phone for a month.
+  Future<List<TideStation>> _loadStations(LayerRequest request) async {
+    if (_stations != null) return _stations!;
+    final prefs = await SharedPreferences.getInstance();
+    List<TideStation>? saved;
+    try {
+      final data = jsonDecode(prefs.getString(_prefStations) ?? '') as Map;
+      saved = parseStations(jsonEncode(data));
+      final at = DateTime.fromMillisecondsSinceEpoch(data['savedAt'] as int);
+      if (saved.isNotEmpty && now().difference(at) < _listAge) {
+        return _stations = saved;
+      }
+    } catch (_) {}
+    try {
+      final fresh = parseStations(await request.get(Uri.parse(
+          'https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=waterlevels')));
+      if (fresh.isEmpty) throw const FormatException('No stations');
+      await prefs.setString(
+          _prefStations,
+          jsonEncode({
+            'savedAt': now().millisecondsSinceEpoch,
+            'stations': [
+              for (final s in fresh)
+                {
+                  'id': s.id,
+                  'name': s.name,
+                  'lat': s.point.latitude,
+                  'lng': s.point.longitude,
+                },
+            ],
+          }));
+      return _stations = fresh;
+    } catch (_) {
+      if (saved == null || saved.isEmpty) rethrow;
+      return saved;
+    }
+  }
+
+  @override
+  Future<LayerData> load(
+      GeoArea area, GeoArea view, LayerRequest request) async {
+    const distance = Distance();
+    final all = (await _loadStations(request))
+        .where((s) => area.containsPoint(s.point))
+        .toList()
+      ..sort((a, b) => distance(a.point, view.center)
+          .compareTo(distance(b.point, view.center)));
+    final chosen = all.take(maxStations).toList();
+    final waiting = [
+      for (final s in chosen)
+        if (_levels[s.id] == null ||
+            now().difference(_levels[s.id]!.loaded) >=
+                every - const Duration(seconds: 30))
+          s,
+    ];
+    Object? error;
+    var answered = 0;
+    Future<void> worker() async {
+      while (waiting.isNotEmpty) {
+        final s = waiting.removeLast();
+        try {
+          final body = await request.get(Uri.https(
+              'api.tidesandcurrents.noaa.gov', '/api/prod/datagetter', {
+            'date': 'latest',
+            'station': s.id,
+            'product': 'water_level',
+            'datum': 'MLLW',
+            'units': 'english',
+            'time_zone': 'gmt',
+            'format': 'json',
+            'application': mapUserAgent,
+          }));
+          _levels[s.id] = (loaded: now(), item: parseLevel(body, s));
+          answered++;
+        } catch (e) {
+          error = e;
+        }
+      }
+    }
+
+    final asked = waiting.length;
+    // The service is slow and sometimes busy, so only a few at a time
+    await Future.wait([worker(), worker(), worker()]);
+    if (asked > 0 && answered == 0) throw error!;
+    return LayerData(
+      [
+        for (final s in chosen)
+          if (_levels[s.id]?.item case final item?) item,
+      ],
+      truncated: all.length > chosen.length,
+    );
+  }
+
+  /// Null when the station has no level right now.
+  static MapItem? parseLevel(String body, TideStation station) {
+    final data = jsonDecode(body);
+    if (data is! Map) throw const FormatException('Not a tide reading');
+    final rows = data['data'];
+    final row = rows is List && rows.isNotEmpty ? rows.last : null;
+    if (row is! Map) return null;
+    final feet = _number(row['v']);
+    final time = DateTime.tryParse('${'${row['t']}'.replaceFirst(' ', 'T')}Z');
+    if (feet == null || time == null) return null;
+    return MapItem(
+      id: station.id,
+      layer: MapLayerId.tides,
+      point: station.point,
+      title: station.name.isEmpty ? 'Tide station' : station.name,
+      label: '${feet.toStringAsFixed(1)} ft',
+      facts: [
+        ('Water level', '${feet.toStringAsFixed(1)} ft'),
+        ('Station', station.id),
+      ],
+      time: time,
+      note: 'Measured above the average low tide (MLLW).',
+      link: Uri.https(
+          'tidesandcurrents.noaa.gov', '/stationhome.html', {'id': station.id}),
+    );
+  }
+}
+
+// --- Fire hotspots: satellite detections from a public map service ---
+
+class HotspotSource extends MapLayerSource {
+  static const List<int> windows = [24, 48, 168];
+  static const int _limit = 1000;
+
+  final DateTime Function() now;
+  int hours = 24;
+  HotspotSource({this.now = DateTime.now});
+
+  @override
+  MapLayerId get id => MapLayerId.hotspots;
+  @override
+  Duration get every => const Duration(minutes: 30);
+  @override
+  GeoArea areaFor(GeoArea view) => view.withMargin(0.25);
+
+  @override
+  Future<LayerData> load(
+      GeoArea area, GeoArea view, LayerRequest request) async {
+    final body = await request.get(Uri.https(
+        'services9.arcgis.com',
+        '/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0/query',
+        {
+          'where': 'hours_old<=$hours',
+          'outFields': 'OBJECTID,frp,confidence,acq_time',
+          'orderByFields': 'frp DESC',
+          'resultRecordCount': '$_limit',
+          'geometry': '${area.west},${area.south},${area.east},${area.north}',
+          'geometryType': 'esriGeometryEnvelope',
+          'inSR': '4326',
+          'spatialRel': 'esriSpatialRelIntersects',
+          'f': 'geojson',
+        }));
+    return parse(body);
+  }
+
+  static LayerData parse(String body) {
+    final features = _features(body);
+    final items = <MapItem>[];
+    for (final f in features) {
+      final p = f is Map ? f['properties'] : null;
+      final point = f is Map ? _geoJsonPoint(f['geometry']) : null;
+      if (p is! Map || point == null) continue;
+      final power = _number(p['frp']);
+      // The service's esritimeutc is hours off, this one isn't
+      final time = _number(p['acq_time']);
+      final confidence = '${p['confidence'] ?? ''}'.toLowerCase();
+      items.add(MapItem(
+        id: '${p['OBJECTID'] ?? '${point.latitude},${point.longitude}'}',
+        layer: MapLayerId.hotspots,
+        point: point,
+        title: 'Satellite fire hotspot',
+        facts: [
+          if (power != null) ('Heat', '${power.toStringAsFixed(1)} MW'),
+          if (confidence.isNotEmpty) ('Confidence', confidence),
+        ],
+        time: time == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(time.toInt(), isUtc: true),
+        note: 'Heat seen from space. It can be a wildfire, a planned burn or '
+            'a hot industrial site.',
+        strong: (power ?? 0) >= 100,
+      ));
+    }
+    return LayerData(items, truncated: features.length >= _limit);
+  }
+}
+
+// --- Past tornado warnings: National Weather Service ---
+
+class PastTornadoSource extends MapLayerSource {
+  static const Duration past = Duration(hours: 72);
+  final DateTime Function() now;
+  PastTornadoSource({this.now = DateTime.now});
+
+  @override
+  MapLayerId get id => MapLayerId.pastTornadoes;
+  @override
+  Duration get every => const Duration(minutes: 10);
+
+  @override
+  Future<LayerData> load(
+      GeoArea area, GeoArea view, LayerRequest request) async {
+    final start = now().toUtc().subtract(past).toIso8601String();
+    final body = await request.get(
+      Uri.https('api.weather.gov', '/alerts', {
+        'event': 'Tornado Warning',
+        'start': '${start.substring(0, 19)}Z',
+        'limit': '500',
+      }),
+      accept: 'application/geo+json',
+    );
+    // A large outbreak is several megabytes, which would make the map stutter
+    return body.length > 200000 ? await compute(parse, body) : parse(body);
+  }
+
+  static final RegExp _confirmed = RegExp(
+    r'TORNADO\.\.\.OBSERVED|CONFIRMED\s+TORNADO|TORNADO\s+CONFIRMED|'
+    r'SPOTTED\s+(ON\s+THE\s+GROUND|ON\s+GROUND)|SPOTTER\s+CONFIRMED|'
+    r'OBSERVED\s+BY\s+(TRAINED|LAW|SPOTTERS|PUBLIC)|TORNADO\s+EMERGENCY|'
+    r'LARGE\s+AND\s+EXTREMELY\s+DANGEROUS\s+TORNADO',
+    caseSensitive: false,
+  );
+
+  static LayerData parse(String body) {
+    final features = _features(body);
+    final items = <String, MapItem>{};
+    for (final f in features) {
+      final p = f is Map ? f['properties'] : null;
+      if (p is! Map || f['geometry'] is! Map) continue;
+      final alert = HazardAlert.fromJson({
+        ...p.cast<String, dynamic>(),
+        'geometry': (f['geometry'] as Map).cast<String, dynamic>(),
+      });
+      final polygons = extractPolygonsForAlert(alert);
+      if (polygons.isEmpty) continue;
+      final parameters = p['parameters'];
+      final tag = parameters is Map
+          ? '${parameters['tornadoDetection'] ?? ''}'.toUpperCase()
+          : '';
+      final confirmed = tag.contains('OBSERVED') ||
+          tag.contains('CONFIRMED') ||
+          _confirmed.hasMatch(
+              '${p['description']} ${p['headline']} ${p['instruction']}');
+      final id = '${p['id'] ?? f['id']}';
+      items[id] = MapItem(
+        id: id,
+        layer: MapLayerId.pastTornadoes,
+        point: polygons.first.outerRing.first,
+        title: 'Past tornado warning',
+        facts: [
+          ('Seen by', confirmed ? 'Confirmed tornado' : 'Radar only'),
+          if ('${p['areaDesc'] ?? ''}'.isNotEmpty) ('Area', '${p['areaDesc']}'),
+        ],
+        time: DateTime.tryParse('${p['effective'] ?? p['sent']}'),
+        note: 'This is from the last 72 hours. Current warnings are shown as '
+            'alerts.',
+        strong: confirmed,
+        polygons: polygons,
+      );
+    }
+    return LayerData(items.values.toList(), truncated: features.length >= 500);
+  }
+}
+
+// --- Radar: RainViewer, with Iowa State University as the backup ---
+
+@immutable
+class RadarFrame {
+  final DateTime time;
+
+  /// Address with {z}, {x} and {y}.
+  final String tiles;
+  const RadarFrame(this.time, this.tiles);
+}
+
+class RadarSource {
+  static const Duration every = Duration(minutes: 5);
+
+  Future<List<RadarFrame>> load(LayerRequest request) async =>
+      parse(await request.get(
+          Uri.parse('https://api.rainviewer.com/public/weather-maps.json')));
+
+  /// The pictures of the last two hours, oldest first.
+  static List<RadarFrame> parse(String body) {
+    final data = jsonDecode(body);
+    final host = data is Map ? Uri.tryParse('${data['host']}') : null;
+    final radar = data is Map ? data['radar'] : null;
+    final past = radar is Map ? radar['past'] : null;
+    if (host == null ||
+        host.scheme != 'https' ||
+        !host.host.endsWith('rainviewer.com') ||
+        past is! List) {
+      throw const FormatException('Not a radar list');
+    }
+    final frames = [
+      for (final f in past)
+        if (f is Map && f['time'] is int && '${f['path']}'.startsWith('/'))
+          RadarFrame(
+            DateTime.fromMillisecondsSinceEpoch((f['time'] as int) * 1000,
+                isUtc: true),
+            '$host${f['path']}/512/{z}/{x}/{y}/2/1_1.png',
+          ),
+    ]..sort((a, b) => a.time.compareTo(b.time));
+    if (frames.isEmpty) throw const FormatException('No radar pictures');
+    return frames;
+  }
+
+  /// A still picture for the part of the US on screen. The time only makes the phone ask for a new one.
+  static String backupTiles(LatLng center, DateTime now) {
+    final name = center.latitude > 50
+        ? 'ridge::AKCOMP-N0Q-0'
+        : center.longitude < -140
+            ? 'ridge::HICOMP-N0Q-0'
+            : 'nexrad-n0q-900913';
+    final turn = now.millisecondsSinceEpoch ~/ every.inMilliseconds;
+    return 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/$name/{z}/{x}/{y}.png?t=$turn';
+  }
+}

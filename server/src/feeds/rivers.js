@@ -1,5 +1,5 @@
 // server/src/feeds/rivers.js
-// On-demand USGS National Water Information System (NWIS) river height gauge map layer.
+// On-demand river height gauge map layer from the USGS Water Data API, which replaces WaterServices (off in 2027).
 // Map-only browsable layer — never polled by cron or used for alerting.
 
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
@@ -7,9 +7,47 @@ import { FEED_ENDPOINTS, FEED_DEFAULTS } from "../pipeline-metadata.js";
 
 const riversMapCache = new Map(); // cacheKey -> { timestamp, payload }
 const MAX_CACHE_ENTRIES = 40;
+/** The service also lists sensors that stopped years ago. */
+const MAX_READING_AGE_MS = 24 * 3_600_000;
+const siteNames = new Map(); // site id -> name. Names don't change.
+const MAX_SITE_NAMES = 5000;
+
+async function fetchUsgs(path) {
+  const res = await fetchWithTimeout(
+    `${FEED_ENDPOINTS.rivers}${path}`,
+    { headers: { Accept: "application/json" } },
+    FETCH_TIMEOUTS.rivers
+  );
+  if (!res.ok) throw new Error(`USGS Water Data API error HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Looks up names that aren't known yet. Gauges are still shown if this fails. */
+async function loadSiteNames(siteIds) {
+  const missing = siteIds.filter((id) => !siteNames.has(id));
+  if (missing.length === 0) return;
+  try {
+    const query = new URLSearchParams({
+      f: "json",
+      id: missing.join(","),
+      properties: "monitoring_location_name",
+      skipGeometry: "true",
+      limit: String(missing.length)
+    });
+    const data = await fetchUsgs(`monitoring-locations/items?${query}`);
+    if (siteNames.size + missing.length > MAX_SITE_NAMES) siteNames.clear();
+    for (const site of data?.features || []) {
+      const name = String(site?.properties?.monitoring_location_name || "").trim();
+      if (name) siteNames.set(site.id, name);
+    }
+  } catch (err) {
+    console.warn("[RIVERS] Names unavailable:", err?.message || err);
+  }
+}
 
 export function _resetRiversMapCache() {
   riversMapCache.clear();
+  siteNames.clear();
 }
 
 /**
@@ -85,53 +123,54 @@ export async function fetchUsgsMapRiverGauges(bbox) {
     return cached.payload;
   }
 
-  const url = `${FEED_ENDPOINTS.rivers}?format=json&bBox=${qW},${qS},${qE},${qN}&parameterCd=00065&siteStatus=active`;
-  const res = await fetchWithTimeout(url, { headers: { Accept: "application/json" } }, FETCH_TIMEOUTS.rivers);
-  if (!res.ok) {
+  const since = new Date(now - MAX_READING_AGE_MS).toISOString().slice(0, 19);
+  const query = new URLSearchParams({
+    f: "json",
+    parameter_code: "00065",
+    bbox: `${qW},${qS},${qE},${qN}`,
+    time: `${since}Z/..`,
+    properties: "monitoring_location_id,value,time",
+    limit: "2000"
+  });
+  let data;
+  try {
+    data = await fetchUsgs(`latest-continuous/items?${query}`);
+  } catch (err) {
     if (cached) return cached.payload;
-    throw new Error(`USGS NWIS IV error HTTP ${res.status}`);
+    throw err;
   }
 
-  const data = await res.json();
-  const timeSeries = data?.value?.timeSeries || [];
-  const seenSites = new Map();
-
-  for (const series of timeSeries) {
-    const sourceInfo = series.sourceInfo || {};
-    const siteCode = sourceInfo.siteCode?.[0]?.value || "";
-    const siteName = sourceInfo.siteName || "USGS River Gauge";
-    const geo = sourceInfo.geoLocation?.geogLocation || {};
-    const lat = Number(geo.latitude);
-    const lon = Number(geo.longitude);
-    if (!siteCode || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-
-    const latestVal = series.values?.[0]?.value?.slice(-1)[0];
-    const gaugeHeightFt = Number(latestVal?.value);
-    if (!Number.isFinite(gaugeHeightFt) || gaugeHeightFt < -100 || gaugeHeightFt <= -99999) continue;
-
-    const observedAt = latestVal?.dateTime ? new Date(latestVal.dateTime).toISOString() : null;
-    if (!seenSites.has(siteCode)) {
-      seenSites.set(siteCode, {
-        type: "Feature",
-        id: `usgs:gauge:${siteCode}`,
-        geometry: {
-          type: "Point",
-          coordinates: [lon, lat]
-        },
-        properties: {
-          siteCode,
-          siteName,
-          gaugeHeightFt: Number(gaugeHeightFt.toFixed(2)),
-          observedAt,
-          usgsUrl: `https://waterdata.usgs.gov/monitoring-location/${encodeURIComponent(siteCode)}/`
-        }
-      });
+  const newest = new Map(); // site id -> its newest reading, as a site can have more than one sensor
+  for (const feature of Array.isArray(data?.features) ? data.features : []) {
+    const { monitoring_location_id: siteId, value, time } = feature?.properties || {};
+    const [lon, lat] = feature?.geometry?.coordinates || [];
+    const gaugeHeightFt = value === null || value === "" ? Number.NaN : Number(value);
+    const observed = Date.parse(time);
+    if (!siteId || !Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(gaugeHeightFt)) continue;
+    if (gaugeHeightFt < -100 || !(now - observed <= MAX_READING_AGE_MS)) continue;
+    if (!newest.has(siteId) || newest.get(siteId).observed < observed) {
+      newest.set(siteId, { lat, lon, gaugeHeightFt, observed });
     }
   }
 
-  const allFeatures = Array.from(seenSites.values());
   const maxFeatures = FEED_DEFAULTS.rivers.maxFeatures;
-  const features = allFeatures.length > maxFeatures ? allFeatures.slice(0, maxFeatures) : allFeatures;
+  const shown = [...newest].slice(0, maxFeatures);
+  await loadSiteNames(shown.map(([siteId]) => siteId));
+  const features = shown.map(([siteId, { lat, lon, gaugeHeightFt, observed }]) => {
+    const siteCode = siteId.replace(/^USGS-/, "");
+    return {
+      type: "Feature",
+      id: `usgs:gauge:${siteCode}`,
+      geometry: { type: "Point", coordinates: [lon, lat] },
+      properties: {
+        siteCode,
+        siteName: siteNames.get(siteId) || "USGS River Gauge",
+        gaugeHeightFt: Number(gaugeHeightFt.toFixed(2)),
+        observedAt: new Date(observed).toISOString(),
+        usgsUrl: `https://waterdata.usgs.gov/monitoring-location/${encodeURIComponent(siteId)}/`
+      }
+    };
+  });
 
   const payload = {
     type: "FeatureCollection",
@@ -139,9 +178,9 @@ export async function fetchUsgsMapRiverGauges(bbox) {
     mapOnly: true,
     zoomRequired: false,
     generatedAt: new Date(now).toISOString(),
-    totalInViewport: allFeatures.length,
+    totalInViewport: newest.size,
     count: features.length,
-    truncated: allFeatures.length > maxFeatures,
+    truncated: newest.size > maxFeatures,
     features
   };
 

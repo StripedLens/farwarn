@@ -941,17 +941,18 @@ test("attachRadarTileResilience detaches tile listeners from the previous layer 
 
     await initAnimatedRadar();
     const layer2 = state.radarLayer;
-    assert.equal(layer2.listenerCount(), 4, "active frame layer should have 4 tile tracker listeners");
+    // Every frame also keeps one listener that counts requests
+    assert.equal(layer2.listenerCount(), 5, "active frame layer should have 4 tile tracker listeners");
 
     showRadarFrame(0);
     const layer1 = state.radarLayer;
-    assert.equal(layer2.listenerCount(), 0, "previous frame layer must have all tile listeners detached");
-    assert.equal(layer1.listenerCount(), 4, "new active frame layer should have 4 tile tracker listeners");
+    assert.equal(layer2.listenerCount(), 1, "previous frame layer must have all tile listeners detached");
+    assert.equal(layer1.listenerCount(), 5, "new active frame layer should have 4 tile tracker listeners");
 
     // Transition to IEM fallback must detach listeners and remove all buffered RainViewer layers
     initIemFallbackRadar();
     const iemLayer = state.radarLayer;
-    assert.equal(layer1.listenerCount(), 0, "RainViewer layer listeners must be detached on IEM fallback");
+    assert.equal(layer1.listenerCount(), 1, "RainViewer layer listeners must be detached on IEM fallback");
     assert.equal(state.layerGroups.radar.hasLayer(layer1), false);
     assert.equal(state.layerGroups.radar.hasLayer(layer2), false);
     assert.equal(state.layerGroups.radar.hasLayer(iemLayer), true);

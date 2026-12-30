@@ -27,11 +27,11 @@ The backend runs **10 scheduled cron alert feeds** in parallel (`Promise.allSett
 
 ### On-Demand Map-Only Layers & Live Overlays (Never Polled by Cron)
 
-* **USGS River Gauges ([`server/src/feeds/rivers.js`](../server/src/feeds/rivers.js), `mapOnly: true`)**: On-demand map-only browsable layer (`GET /api/map/rivers?bbox=w,s,e,n`, zoom $\ge 7$, $\le 24\text{ deg}^2$ viewport, 3-minute cache) querying USGS NWIS Instantaneous Values (`parameterCd=00065`). Never polled by cron or used for alerting (calibrated NOAA NWPS flood stage alerting remains on the roadmap).
+* **USGS River Gauges ([`server/src/feeds/rivers.js`](../server/src/feeds/rivers.js), `mapOnly: true`)**: On-demand map-only browsable layer (`GET /api/map/rivers?bbox=w,s,e,n`, zoom $\ge 7$, $\le 24\text{ deg}^2$ viewport, 3-minute cache) querying the USGS Water Data API (`parameter_code=00065`). Never polled by cron or used for alerting (calibrated NOAA NWPS flood stage alerting remains on the roadmap).
 * **NOAA NDBC Marine Buoys ([`server/src/feeds/ndbc.js`](../server/src/feeds/ndbc.js), `mapOnly: true`)**: On-demand map-only browsable layer (`GET /api/map/buoys?bbox=w,s,e,n`, 5-minute cache) parsing `https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt` for live offshore wave height, wind, pressure, and temperature observations. Never polled by cron or used for alerting.
 * **NOAA CO-OPS Coastal Tides ([`server/src/feeds/tides.js`](../server/src/feeds/tides.js), `mapOnly: true`)**: On-demand map-only browsable layer (`GET /api/map/tides?bbox=w,s,e,n`, 5-minute cache, `datum=MLLW`, up to 24 stations) querying NOAA CO-OPS water level observations. Never polled by cron or used for alerting.
 * **NASA / Esri VIIRS 375m Thermal Hotspots ([`server/src/feeds/nifc.js`](../server/src/feeds/nifc.js), `mapOnly: true`)**: Shipped on-demand satellite thermal anomaly map layer (`GET /api/map/thermal-hotspots?bbox=w,s,e,n&hours=24`, 5-minute cache, 24h/48h/7d lookback). Automated VIIRS alerting remains planned on the roadmap.
-* **IEM Tropical Spaghetti Models (`iem`, disabled in cron)**: On-demand local synthetic track generator (`/api/storms/spaghetti`) synthesizing 9 model tracks (`GFS`, `ECMWF`, `HAFS-A`, `HAFS-B`, `HWRF`, `UKMET`, `CMC`, `ICON`, `TVCA`) from active NHC storm waypoints with zero external IEM or ATCF requests.
+* **Hurricane Model Tracks (`iem`, disabled in cron)**: Real tracks of up to 11 models (`GFS`, `HAFS-A`, `HAFS-B`, `HWRF`, `HMON`, `UKMET`, `CMC`, `NAVGEM`, `GEFS`, `TVCN`, `HCCA`) at `/api/storms/spaghetti`, from the National Hurricane Center's public ATCF model files. The weather check reads them at most every 30 minutes while a named storm is active.
 * **Live ADS-B Flight & Aircraft Tracking ([`server/src/feeds/flights.js`](../server/src/feeds/flights.js), `GET /api/flights`, [`web/src/radar/flights.js`](../web/src/radar/flights.js))**: Multi-provider zero-API-key ADS-B aircraft ingestion (OpenSky Network, Flightradar24, adsb.lol, adsb.fi) with validated callsign/registration/hex/squawk/type/airline lookups, emergency squawk detection (`7500`, `7600`, `7700`), and a dedicated live radar flight overlay on the Command Map.
 
 ---
@@ -275,7 +275,7 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### 7. Daily Operations, Airspace/Tropical Monitoring & SitRep Sharing
 * In the **Map** tab, monitor facility status pins and triage alerts in the **Active Hazard Feed** using scope pills (**All Threats**, **Inland**, **Marine & Tropical**), search, severity chips (**Critical**, **Urgent**, **Standard**, **Notice**), tracked facility filtering, and **Recent All-Clear Resolutions**.
-* Open **Tropical Track Options** (`flyout-tropical`) in the map layer dock to toggle active NHC tropical tracks, **Spaghetti Models** (ATCF ensemble tracks), and **Past Track Positions** with a configurable history window.
+* Open **Tropical Track Options** (`flyout-tropical`) in the map layer dock to toggle active NHC tropical tracks, **Model Tracks (Spaghetti)** (the forecast track of each model), and **Past Track Positions** with a configurable history window.
 * Enable the **Flights** layer to filter live ADS-B aircraft using wildcard chips (`callsign`, `reg`, `hex`, `squawk`, `type`, `airline`, `any`), `OR`/`AND` matching, and quick status pills (**Emergency**, **Military**, **Airborne**, **Ground**).
 * Click **Copy SitRep** in the Active Hazard Feed header to copy a formatted summary for Slack, Teams, or leadership briefings (Administrators can open the split menu `▾` and click **Email SitRep**).
 * Review the last 7 days of dispatches and resolved alerts in the **History** tab, and inspect interactive pipeline diagnostics at `/pipeline` ([`docs/pipeline_explorer.html`](pipeline_explorer.html)).
@@ -291,12 +291,12 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **56** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **57** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
 
-* **Server & Tooling Suites (`server/tests/`, 20 files)**:
+* **Server & Tooling Suites (`server/tests/`, 21 files)**:
   * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
   * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
   * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
@@ -308,6 +308,7 @@ npm test
   * [`server/tests/sent-lists.test.js`](../server/tests/sent-lists.test.js): Alerts and endings are sent once when KV is out of saves, after an update, after the Worker takes over, and with broken object storage.
   * [`server/tests/web-requests.test.js`](../server/tests/web-requests.test.js): How often each source is fetched, how many web requests a check makes with many storms, and the remembered app version.
   * [`server/tests/held-alerts.test.js`](../server/tests/held-alerts.test.js): Phones Google refuses, alerts held until a phone reconnects, and the catch-up message.
+  * [`server/tests/storm-models.test.js`](../server/tests/storm-models.test.js): Hurricane model tracks are exactly what the National Hurricane Center's files say, or absent.
   * [`server/tests/jwt.test.js`](../server/tests/jwt.test.js): Firebase RS256 JWKS verification, `kid` rotation handling, and per-`kid` `CryptoKey` caching.
   * [`server/tests/lifecycle.test.js`](../server/tests/lifecycle.test.js): Extracted alert lifecycle evaluator, VTEC/seriesKey deduplication, escalation, extension, expansion, and All-Clear resolution guards.
   * [`server/tests/notification-history.test.js`](../server/tests/notification-history.test.js): Bounded 7-day `NOTIFICATION_HISTORY` ring buffer, secret scrubbing, tenant filtering, and cursor pagination.
@@ -320,7 +321,7 @@ npm test
 * **Web Command Center Suites (`web/tests/`, 36 files)**:
   * `incremental_render.test.js`, `geocoder.test.js`, `batch_zone_enrichment.test.js`, `design_tokens.test.js`, `flights_filter_cache.test.js`, `polling.test.js`, `modal_controller.test.js`, `layer_dock.test.js`, `legacy_settings_payload.test.js`, `map_resilience.test.js`, `on_demand_map_layers.test.js`, `admin_groups_tree.test.js`, `api_request.test.js`, and `settings_4screen.test.js` (plus additional UI/map suites auto-discovered by `scripts/run-tests.mjs`).
 
-* **Flutter Client Suite (`client/test/`, 20 files)**:
+* **Flutter Client Suite (`client/test/`, 21 files)**:
   ```bash
   cd client && flutter test
   ```
@@ -340,7 +341,7 @@ npm run verify
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **56** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **57** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 ### Standalone Script Usage Guide (`scripts/`)

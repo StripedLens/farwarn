@@ -48,7 +48,7 @@ This section details every external account, credential, and API used by the sys
 | **NIFC Wildfires** | National Interagency Fire Center | Free ($0) | **No** | ArcGIS REST: `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query` |
 | **USGS Earthquakes** | US Geological Survey | Free ($0) | **No** | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson` |
 | **EPA AirNow AQI** | EPA / AirNow | Free ($0) | **Yes (Free API Key)** | `https://www.airnowapi.org/aq/observation/latLong/current/?format=application/json&API_KEY={KEY}` |
-| **USGS River Gauges** *(Map Only)* | USGS Water Services (NWIS) | Free ($0) | **No** | `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox={W,S,E,N}&parameterCd=00065&siteStatus=active` (On-demand `/api/map/rivers`) |
+| **USGS River Gauges** *(Map Only)* | USGS Water Data API | Free ($0) | **No** | `https://api.waterdata.usgs.gov/ogcapi/v1/collections/latest-continuous/items?bbox={W,S,E,N}&parameter_code=00065` (On-demand `/api/map/rivers`) |
 | **NOAA Space Weather** | Space Weather Prediction Center | Free ($0) | **No** | `https://services.swpc.noaa.gov/products/alerts.json` |
 | **NOAA CO-OPS Tides** *(Map Only)* | Center for Operational Oceanographic Products | Free ($0) | **No** | `https://api.tidesandcurrents.noaa.gov/api/prod/datagetter` (On-demand `/api/map/tides`) |
 | **FEMA IPAWS-OPEN** | Federal Emergency Management Agency | Free ($0) | **No** | `https://www.fema.gov/api/open/v2/DisasterDeclarationsSummaries` |
@@ -198,6 +198,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | `ALERT_RECORD:<alertId>` | JSON Object | 24 Hours (86400s) | Legacy single-tenant per-alert lifecycle & deduplication record. |
 | `HEALTH:<part>` | JSON Object | None (Dynamic) | Problems (`state`), check totals (`log`), and refused phones and how many alerts wait for one (`phones`), used when no Durable Object is bound or it can't be reached. Checks are kept 2 days, hours 14 days, days 1 year, and the last 200 problems. |
 | `MOBILE_RELEASE` | JSON Object | None (Dynamic) | The newest published Android app GitHub reported (`repo`, `release`), used when GitHub refuses a lookup. Saved only when it changes. |
+| `STORM_MODELS` | JSON Object | None (Dynamic) | The newest hurricane model tracks for each active named storm, read by `/api/storms/spaghetti`. Saved only when they change. |
 <!-- DOC_SYNC:KV_SCHEMA:END -->
 
 #### Weather Check Durable Object (`WEATHER_CHECK`)
@@ -815,8 +816,8 @@ interface NormalizedHazardAlert {
 
 ---
 
-#### Layer 7 (Map-Only): USGS River Gauges (NWIS Instantaneous Values)
-* **Ingestion Source:** `https://waterservices.usgs.gov/nwis/iv/?format=json&bBox=<w,s,e,n>&parameterCd=00065&siteStatus=active` via `GET /api/map/rivers?bbox=w,s,e,n`
+#### Layer 7 (Map-Only): USGS River Gauges (Water Data API)
+* **Ingestion Source:** `https://api.waterdata.usgs.gov/ogcapi/v1/collections/latest-continuous/items?bbox=<w,s,e,n>&parameter_code=00065&time=<24 hours ago>/..` via `GET /api/map/rivers?bbox=w,s,e,n`
 * **Format:** WaterML JSON normalized to GeoJSON map features (`maxFeatures: 300`)
 * **Execution Mode:** **On-Demand Map-Only Layer (`mapOnly: true`)** — never polled by cron and never dispatches alerts (diagnostics return `mapOnly: true`).
 * **Viewport & Cache Guardrails:** Requires Leaflet zoom $\ge 7$ and bounding-box area $\le 24\text{ deg}^2$ with a 3-minute (`180000 ms`) in-memory cache. Calibrated NOAA NWPS per-gauge flood-stage alerting remains a future roadmap item.
@@ -1349,10 +1350,10 @@ The following map layers are fetched on demand for interactive Command Map brows
 <!-- DOC_SYNC:MAP_ONLY_LAYERS:START -->
 | Provider ID | Layer / System | Route / Upstream Source | Execution Mode | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `rivers` | **USGS River & Stream Gauges** | `GET /api/map/rivers` → `waterservices.usgs.gov/nwis/iv/` | On-Demand Map-Only (`mapOnly: true`, 3m cache, Zoom 7+) | 🟢 Production (Map Only) |
+| `rivers` | **USGS River & Stream Gauges** | `GET /api/map/rivers` → `api.waterdata.usgs.gov/ogcapi/v1` | On-Demand Map-Only (`mapOnly: true`, 3m cache, Zoom 7+) | 🟢 Production (Map Only) |
 | `ndbc` | **NOAA NDBC Marine Buoys** | `GET /api/map/buoys` → `ndbc.noaa.gov/data/latest_obs/latest_obs.txt` | On-Demand Map-Only (`mapOnly: true`, 5m cache) | 🟢 Production (Map Only) |
 | `tides` | **NOAA CO-OPS Coastal Tides** | `GET /api/map/tides` → `api.tidesandcurrents.noaa.gov` | On-Demand Map-Only (`mapOnly: true`, 5m cache, MLLW) | 🟢 Production (Map Only) |
-| `iem` | **IEM Tropical Spaghetti Models** | `GET /api/storms/spaghetti` → Local synthetic track generator (zero external IEM/ATCF requests) | On-Demand Map Guidance (`feeds.iem.enabled: false`) | 🟢 Production (Map Only) |
+| `iem` | **Hurricane Model Tracks** | `GET /api/storms/spaghetti` → National Hurricane Center ATCF model files (`ftp.nhc.noaa.gov/atcf/aid_public/`), read by the weather check | On-Demand Map Guidance (`feeds.iem.enabled: false`) | 🟢 Production (Map Only) |
 | `thermalHotspots` | **NASA / Esri VIIRS 375m Thermal Hotspots** | `GET /api/map/thermal-hotspots` → Esri / NASA FIRMS VIIRS FeatureServer | On-Demand Map-Only (`mapOnly: true`, 5m cache, 24h/48h/7d) | 🟢 Production (Map Only) |
 <!-- DOC_SYNC:MAP_ONLY_LAYERS:END -->
 

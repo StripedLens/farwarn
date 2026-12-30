@@ -23,11 +23,11 @@ The core engine polls 10 scheduled alert providers in parallel (`Promise.allSett
 ### On-Demand Map-Only Layers & Live Overlays (Never Polled by Cron)
 These 5 on-demand map-only layers (`rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`) plus live ADS-B flight tracking are fetched on demand for interactive Command Map browsing (`mapOnly: true` for diagnostics on `rivers`, `ndbc`, and `tides`) and do **not** run on cron or dispatch alerts:
 
-* **USGS River & Stream Gauges (`rivers.js`, `mapOnly: true`)**: On-demand viewport layer (`GET /api/map/rivers`, zoom $\ge 7$, $\le 24\text{ deg}^2$ bbox, 3-minute cache) displaying live USGS NWIS (`parameterCd=00065`) gauge heights.
+* **USGS River & Stream Gauges (`rivers.js`, `mapOnly: true`)**: On-demand viewport layer (`GET /api/map/rivers`, zoom $\ge 7$, $\le 24\text{ deg}^2$ bbox, 3-minute cache) displaying live USGS Water Data API (`parameter_code=00065`) gauge heights.
 * **NOAA NDBC Marine Buoys (`ndbc.js`, `mapOnly: true`)**: On-demand viewport layer (`GET /api/map/buoys`, 5-minute cache) parsing `https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt` for live offshore wave, wind, pressure, and temperature observations.
 * **NOAA CO-OPS Coastal Tides (`tides.js`, `mapOnly: true`)**: On-demand viewport layer (`GET /api/map/tides`, 5-minute cache, `datum=MLLW`, up to 24 stations) displaying live coastal water levels. Never polled by cron or used for alerting.
 * **NASA / Esri VIIRS 375m Thermal Hotspots (`nifc.js` / `fetchThermalHotspotsMap`, `mapOnly: true`)**: Shipped on-demand satellite thermal anomaly map layer (`GET /api/map/thermal-hotspots`, 24h/48h/7d lookback, 5-minute cache). Automated VIIRS alerting remains on the unbuilt backlog below.
-* **IEM Tropical Spaghetti Models (`iem`, `enabled: false` in cron)**: On-demand local synthetic track generator (`/api/storms/spaghetti`) synthesizing 9 model tracks (`GFS`, `ECMWF`, `HAFS-A`, `HAFS-B`, `HWRF`, `UKMET`, `CMC`, `ICON`, `TVCA`) from active NHC storm waypoints with zero external IEM or ATCF requests.
+* **Hurricane Model Tracks (`iem`, `enabled: false` in cron)**: Real tracks of up to 11 models (`GFS`, `HAFS-A`, `HAFS-B`, `HWRF`, `HMON`, `UKMET`, `CMC`, `NAVGEM`, `GEFS`, `TVCN`, `HCCA`) at `/api/storms/spaghetti`, from the National Hurricane Center's public ATCF model files. The weather check reads them at most every 30 minutes while a named storm is active.
 * **Live ADS-B Flight & Aircraft Tracking (`flights.js`)**: Multi-provider zero-API-key ADS-B state vectors (`GET /api/flights`, [`web/src/radar/flights.js`](../web/src/radar/flights.js)) with callsign/registration/hex/squawk/type/airline lookups and emergency squawk detection (`7500`, `7600`, `7700`).
 
 ---

@@ -59,7 +59,7 @@ export async function fetchThermalHotspotsMap(bbox = null, hoursParam = 24) {
 
   const params = new URLSearchParams({
     where: `hours_old<=${hours}`,
-    outFields: "OBJECTID,latitude,longitude,bright_ti4,frp,confidence,satellite,daynight,esritimeutc,hours_old",
+    outFields: "OBJECTID,latitude,longitude,bright_ti4,frp,confidence,satellite,daynight,acq_time,hours_old",
     orderByFields: "frp DESC",
     resultRecordCount: String(FEED_DEFAULTS.thermalHotspots.maxFeatures),
     f: "geojson"
@@ -97,7 +97,8 @@ export async function fetchThermalHotspotsMap(bbox = null, hoursParam = 24) {
     const brightTi4K =
       props.bright_ti4 !== undefined && props.bright_ti4 !== null ? Number(Number(props.bright_ti4).toFixed(1)) : null;
     const brightTi4F = brightTi4K !== null ? Number((((brightTi4K - 273.15) * 9) / 5 + 32).toFixed(0)) : null;
-    const detectedAt = props.esritimeutc ? new Date(props.esritimeutc).toISOString() : null;
+    // The service also has esritimeutc, but that is hours off
+    const detectedAt = props.acq_time ? new Date(props.acq_time).toISOString() : null;
     const hoursOld = props.hours_old !== undefined && props.hours_old !== null ? Number(props.hours_old) : null;
     const confRaw = String(props.confidence || "nominal")
       .toLowerCase()

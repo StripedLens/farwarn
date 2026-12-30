@@ -1858,33 +1858,32 @@ test("Map Layer (Rivers): fetchUsgsMapRiverGauges queries viewport bBox on deman
   _resetRiversMapCache();
   const origFetch = globalThis.fetch;
   let fetchCalls = 0;
-  const mockRiverResponse = {
-    value: {
-      timeSeries: [
-        {
-          sourceInfo: {
-            siteName: "Savannah River Border Gauge",
-            siteCode: [{ value: "02197000" }],
-            geoLocation: { geogLocation: { latitude: "33.5", longitude: "-82.0" } }
-          },
-          values: [{ value: [{ value: "12.45", dateTime: "2026-10-01T12:00:00Z" }] }]
-        },
-        {
-          sourceInfo: {
-            siteName: "Savannah River Border Gauge",
-            siteCode: [{ value: "02197000" }],
-            geoLocation: { geogLocation: { latitude: "33.5", longitude: "-82.0" } }
-          },
-          values: [{ value: [{ value: "12.45", dateTime: "2026-10-01T12:00:00Z" }] }]
-        }
-      ]
+  const urls = [];
+  const reading = (id, value, minutesAgo, coordinates = [-82.0, 33.5]) => ({
+    geometry: { type: "Point", coordinates },
+    properties: {
+      monitoring_location_id: id,
+      value,
+      time: new Date(Date.now() - minutesAgo * 60_000).toISOString()
     }
-  };
+  });
+  const readings = [
+    reading("USGS-02197000", "11.90", 75),
+    reading("USGS-02197000", "12.45", 15),
+    reading("USGS-02197001", null, 15),
+    reading("USGS-02197002", "", 15),
+    reading("USGS-02197003", "-999999", 15),
+    reading("USGS-02197004", "3.1", 60 * 24 * 365 * 20),
+    reading("USGS-02197005", "4.2", 15, [-82.1, 33.6])
+  ];
 
   globalThis.fetch = async (url) => {
     fetchCalls++;
-    assert.ok(String(url).includes("bBox="), "Must query USGS NWIS IV using bBox parameter");
-    return new Response(JSON.stringify(mockRiverResponse), { status: 200 });
+    urls.push(new URL(String(url)));
+    const features = String(url).includes("/monitoring-locations/")
+      ? [{ id: "USGS-02197000", properties: { monitoring_location_name: "Savannah River Border Gauge" } }]
+      : readings;
+    return new Response(JSON.stringify({ features }), { status: 200 });
   };
 
   try {
@@ -1900,16 +1899,21 @@ test("Map Layer (Rivers): fetchUsgsMapRiverGauges queries viewport bBox on deman
     const res1 = await fetchUsgsMapRiverGauges(localBbox);
     assert.equal(res1.mapOnly, true);
     assert.equal(res1.zoomRequired, false);
-    assert.equal(res1.features.length, 1);
+    assert.equal(res1.features.length, 2, "Empty, impossible and years-old readings are left out");
     assert.equal(res1.features[0].id, "usgs:gauge:02197000");
+    assert.equal(res1.features[0].properties.siteName, "Savannah River Border Gauge");
+    assert.equal(res1.features[1].properties.siteName, "USGS River Gauge", "A gauge without a name is still shown");
+    assert.equal(urls[0].searchParams.get("bbox"), "-82.5,33.0,-81.5,34.0");
+    assert.equal(urls[0].searchParams.get("parameter_code"), "00065");
+    assert.equal(urls[1].searchParams.get("id"), "USGS-02197000,USGS-02197005");
     assert.equal(res1.features[0].properties.gaugeHeightFt, 12.45);
     assert.deepEqual(res1.features[0].geometry.coordinates, [-82.0, 33.5]);
-    assert.equal(fetchCalls, 1);
+    assert.equal(fetchCalls, 2, "Readings, then the names of gauges not seen before");
 
     // Second call inside same rounded bbox hits in-memory cache
     const res2 = await fetchUsgsMapRiverGauges(localBbox);
-    assert.equal(res2.features.length, 1);
-    assert.equal(fetchCalls, 1);
+    assert.equal(res2.features.length, 2);
+    assert.equal(fetchCalls, 2);
   } finally {
     globalThis.fetch = origFetch;
     _resetRiversMapCache();
@@ -2078,8 +2082,8 @@ test("Optimization: scheduled delta-writing consolidates HAZARD_TELEMETRY and sk
     if (urlStr.includes("CurrentStorms")) return new Response(JSON.stringify({ activeStorms: [] }), { status: 200 });
     if (urlStr.includes("WFIGS")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
     if (urlStr.includes("day1otlk")) return new Response(JSON.stringify({ features: [] }), { status: 200 });
-    if (urlStr.includes("waterservices"))
-      return new Response(JSON.stringify({ value: { timeSeries: [] } }), { status: 200 });
+    if (urlStr.includes("api.waterdata.usgs.gov"))
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
     if (urlStr.includes("swpc")) return new Response(JSON.stringify([]), { status: 200 });
     return new Response("{}", { status: 200 });
   };
@@ -6646,7 +6650,7 @@ test("Resilience (NHC): outage retains tropicalStorms with feedStale: true, repo
   try {
     globalThis.fetch = async (url) => {
       const urlStr = String(url);
-      if (urlStr.includes("nhc.noaa.gov")) {
+      if (urlStr.includes("www.nhc.noaa.gov")) {
         nhcFetchCount++;
         throw new Error("HTTP 503 NHC Unavailable");
       }
@@ -9153,44 +9157,6 @@ test("NWS PRODUCT_ID: fetchNwsActiveAlerts deduplicates multi-segment / CCA non-
   } finally {
     globalThis.fetch = origFetch;
   }
-});
-
-test("IEM Spaghetti: GET /api/storms/spaghetti returns FeatureCollection for active tropical storms", async () => {
-  const memStorage = new MemoryStorageAdapter();
-  const env = {
-    HAZARD_STORAGE: memStorage,
-    ADMIN_API_KEY: "test_admin_key"
-  };
-  const storm = {
-    id: "AL092026",
-    name: "Helene",
-    isDisturbance: false,
-    position: { lat: 24.5, lon: -85.2 },
-    intensityMph: 120,
-    headingDeg: 15,
-    speedMph: 14,
-    waypoints: [
-      { lat: 24.5, lon: -85.2, timeTag: "Wed 2 PM", speedKnots: 105, pressureMb: 955 },
-      { lat: 26.2, lon: -84.8, timeTag: "Thu 2 AM", speedKnots: 115, pressureMb: 945 },
-      { lat: 28.5, lon: -84.1, timeTag: "Thu 2 PM", speedKnots: 125, pressureMb: 935 }
-    ]
-  };
-  await memStorage.put("ACTIVE_TROPICAL_STORMS", JSON.stringify([storm]));
-
-  const req = new Request("http://localhost/api/storms/spaghetti", {
-    method: "GET",
-    headers: { "x-admin-key": "test_admin_key" }
-  });
-  const res = await worker.fetch(req, env, {});
-  assert.equal(res.status, 200);
-  const data = await res.json();
-  assert.equal(data.type, "FeatureCollection");
-  assert.ok(Array.isArray(data.features));
-  assert.ok(data.features.length >= 8, "Must generate ensemble model tracks (GFS, ECMWF, HAFS-A, etc.)");
-  const gfs = data.features.find((f) => f.properties.model === "GFS");
-  assert.ok(gfs, "Must contain GFS model line");
-  assert.equal(gfs.geometry.type, "LineString");
-  assert.equal(gfs.properties.stormName, "Helene");
 });
 
 test("Tropical Change Detection: computeStormsSig detects updates to discussion summary", () => {
@@ -12654,8 +12620,8 @@ test("HTTP Timeout Regression: all 10 scheduled feeds, 4 map layers, and 5 HTTP 
     if (urlStr.includes("ndbc.noaa.gov")) {
       return new Response("#YY MM DD hh mm\n#yr mo dy hr mn\n", { status: 200 });
     }
-    if (urlStr.includes("waterservices.usgs.gov")) {
-      return new Response(JSON.stringify({ value: { timeSeries: [] } }), { status: 200 });
+    if (urlStr.includes("api.waterdata.usgs.gov")) {
+      return new Response(JSON.stringify({ features: [] }), { status: 200 });
     }
     if (urlStr.includes("tidesandcurrents.noaa.gov")) {
       return new Response(JSON.stringify({ stations: [], data: [] }), { status: 200 });
@@ -12838,8 +12804,8 @@ test("HTTP Timeout E2E: stalled USGS socket aborts within budget, triggers stale
     if (urlStr.includes("CurrentStorms.json")) {
       return Promise.resolve(new Response(JSON.stringify({ activeStorms: [] }), { status: 200 }));
     }
-    if (urlStr.includes("waterservices.usgs.gov")) {
-      return Promise.resolve(new Response(JSON.stringify({ value: { timeSeries: [] } }), { status: 200 }));
+    if (urlStr.includes("api.waterdata.usgs.gov")) {
+      return Promise.resolve(new Response(JSON.stringify({ features: [] }), { status: 200 }));
     }
     if (urlStr.includes("swpc.noaa.gov")) {
       return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
@@ -15409,7 +15375,7 @@ test("Map Layer (Thermal Hotspots): /api/map/thermal-hotspots fetches VIIRS 375m
               confidence: "h",
               satellite: "N20",
               daynight: "D",
-              esritimeutc: 1760000000000,
+              acq_time: 1760000000000,
               hours_old: 3
             }
           }
@@ -16913,7 +16879,7 @@ test("Cron Isolation: scheduled() never polls map-only layers (rivers, ndbc, the
   try {
     await worker.scheduled({ forcePoll: true }, { HAZARD_STORAGE: storage }, {});
     assert.equal(
-      calledUrls.some((u) => u.includes("waterservices.usgs.gov")),
+      calledUrls.some((u) => u.includes("api.waterdata.usgs.gov")),
       false,
       "Cron must never poll USGS rivers"
     );
@@ -17436,9 +17402,9 @@ test("Scheduled Cron Concurrency: batches 5 startup reads, overlaps NIFC with ma
         { status: 200 }
       );
     }
-    if (u.includes("waterservices.usgs.gov") || u.includes("airnowapi.org")) {
+    if (u.includes("api.waterdata.usgs.gov") || u.includes("airnowapi.org")) {
       await sleep(30);
-      return new Response(JSON.stringify(u.includes("airnowapi.org") ? [] : { value: { timeSeries: [] } }), {
+      return new Response(JSON.stringify(u.includes("airnowapi.org") ? [] : { features: [] }), {
         status: 200
       });
     }
@@ -17846,6 +17812,8 @@ test("Feed Ingestion & Skipped-Interval Retention: processFeedResult stamps cano
 
     let fetchCalls = 0;
     globalThis.fetch = async (url) => {
+      // Hurricane model files have their own schedule
+      if (String(url).startsWith(FEED_ENDPOINTS.stormModels)) return new Response("", { status: 404 });
       fetchCalls++;
       throw new Error(`Unexpected network fetch during skippedInterval run: ${url}`);
     };

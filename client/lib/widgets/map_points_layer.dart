@@ -1,0 +1,141 @@
+// client/lib/widgets/map_points_layer.dart
+// Draws the points of all map layers in one go, which stays smooth with hundreds of them. Each has its layer's icon, so
+// color isn't the only difference.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+
+import '../services/map_layers/map_layer_models.dart';
+import '../design_tokens.g.dart';
+import '../theme.dart';
+
+Color mapLayerColor(MapLayerId id, MissionControlPalette palette) =>
+    switch (id) {
+      MapLayerId.radar => palette.primary,
+      MapLayerId.pastTornadoes => palette.alertAmber,
+      MapLayerId.hotspots => palette.alertOrange,
+      MapLayerId.rivers => palette.primary,
+      MapLayerId.buoys => palette.accentCyan,
+      MapLayerId.tides => palette.safeGreen,
+    };
+
+const double _radius = 11;
+
+/// How far from a point a tap still counts.
+const double mapPointTapRadius = 24;
+
+/// The points close to [tap], nearest first.
+List<MapItem> mapItemsNear(
+    Offset tap, Iterable<MapItem> items, MapCamera camera) {
+  final near = <(double, MapItem)>[];
+  for (final item in items) {
+    final d = (camera.latLngToScreenOffset(item.point) - tap).distance;
+    if (d <= mapPointTapRadius) near.add((d, item));
+  }
+  near.sort((a, b) => a.$1.compareTo(b.$1));
+  return [for (final n in near) n.$2];
+}
+
+class MapPointsLayer extends StatelessWidget {
+  final List<MapItem> items;
+
+  /// Text is shown from this zoom on, if there aren't too many points.
+  static const double labelZoom = 9;
+  static const int maxLabels = 80;
+
+  const MapPointsLayer({super.key, required this.items});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: RepaintBoundary(
+          child: SizedBox.expand(
+            child: CustomPaint(
+              painter: _PointsPainter(
+                items,
+                MapCamera.of(context),
+                MissionControlTheme.paletteOf(context),
+                MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: 1.4)
+                    .scale(12),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _PointsPainter extends CustomPainter {
+  final List<MapItem> items;
+  final MapCamera camera;
+  final MissionControlPalette palette;
+  final double fontSize;
+
+  _PointsPainter(this.items, this.camera, this.palette, this.fontSize);
+
+  static final Map<(String, double, Color), TextPainter> _texts = {};
+
+  static TextPainter _text(String text, double size, Color color,
+      {IconData? icon}) {
+    final key = ('${icon?.codePoint ?? ''}$text', size, color);
+    final known = _texts[key];
+    if (known != null) return known;
+    if (_texts.length > 1000) _texts.clear();
+    return _texts[key] = TextPainter(
+      textDirection: TextDirection.ltr,
+      text: TextSpan(
+        text: icon == null ? text : String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          color: color,
+          fontSize: size,
+          height: 1,
+          fontWeight: icon == null ? FontWeight.w600 : null,
+          fontFamily: icon?.fontFamily ?? AppThemeTokens.fontFamily,
+          package: icon?.fontPackage,
+        ),
+      ),
+    )..layout();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final screen = (Offset.zero & size).inflate(_radius);
+    final shown = <(Offset, MapItem)>[];
+    for (final item in items) {
+      final at = camera.latLngToScreenOffset(item.point);
+      if (screen.contains(at)) shown.add((at, item));
+    }
+    final labels = camera.zoom >= MapPointsLayer.labelZoom &&
+        shown.length <= MapPointsLayer.maxLabels;
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = palette.surface;
+    final fill = Paint();
+    // The most important come first in the list, so they are drawn last
+    for (final (at, item) in shown.reversed) {
+      final color = item.layer == MapLayerId.hotspots && item.strong
+          ? palette.alertRed
+          : mapLayerColor(item.layer, palette);
+      canvas
+        ..drawCircle(at, _radius, fill..color = color)
+        ..drawCircle(at, _radius, edge);
+      final icon = _text('', 14, palette.surface, icon: item.layer.icon);
+      icon.paint(canvas, at - Offset(icon.width / 2, icon.height / 2));
+      if (labels && item.label != null) {
+        final text = _text(item.label!, fontSize, palette.textPrimary);
+        final box = Rect.fromLTWH(at.dx + _radius + 2,
+            at.dy - text.height / 2 - 2, text.width + 8, text.height + 4);
+        canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(4)),
+            fill..color = palette.surface.withValues(alpha: 0.88));
+        text.paint(canvas, box.topLeft + const Offset(4, 2));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PointsPainter old) =>
+      old.items != items ||
+      old.camera != camera ||
+      old.palette != palette ||
+      old.fontSize != fontSize;
+}

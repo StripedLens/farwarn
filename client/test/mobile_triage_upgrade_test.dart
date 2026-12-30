@@ -1193,6 +1193,10 @@ void main() {
     testWidgets(
         'configures per-layer maxNativeZoom across Dark Canvas, Street, and Satellite/Topo',
         (tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 915)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
 
@@ -1236,6 +1240,7 @@ void main() {
       // Switch to Street: maxNativeZoom 18
       await tester.tap(find.byKey(const Key('map_layers_button')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('basemap_street')));
       await tester.tap(find.byKey(const Key('basemap_street')));
       await tester.pumpAndSettle();
 
@@ -1246,6 +1251,8 @@ void main() {
       expect(streetLayers[0].maxNativeZoom, 18);
 
       // Switch to Satellite/Topo: Imagery + Boundaries both maxNativeZoom 18
+      await tester
+          .ensureVisible(find.byKey(const Key('basemap_satellite_topo')));
       await tester.tap(find.byKey(const Key('basemap_satellite_topo')));
       await tester.pumpAndSettle();
 
@@ -1382,13 +1389,14 @@ void main() {
       tileProvider.shouldFail = false;
       await tester.tap(find.byKey(const Key('map_layers_button')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('basemap_street')));
       await tester.tap(find.byKey(const Key('basemap_street')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
 
-      // Dismiss bottom sheet
-      Navigator.of(tester.element(find.text('Map Layers & Filters'))).pop();
+      // Close the side panel
+      await tester.tap(find.byKey(const Key('map_layers_close_button')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
@@ -1411,7 +1419,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
 
-      Navigator.of(tester.element(find.text('Map Layers & Filters'))).pop();
+      await tester.tap(find.byKey(const Key('map_layers_close_button')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
@@ -1746,6 +1754,10 @@ void main() {
     testWidgets(
         'zoom buttons step smoothly within bounds and Layers & Filters sheet filters polygons, markers, and basemaps',
         (tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 915)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
 
@@ -1832,6 +1844,7 @@ void main() {
       expect(find.byKey(const Key('map_color_legend')), findsOneWidget);
 
       // Filter out Extreme alerts -> only Moderate polygon remains
+      await tester.ensureVisible(find.byKey(const Key('map_filter_extreme')));
       await tester.tap(find.byKey(const Key('map_filter_extreme')));
       await tester.pumpAndSettle();
       expect(
@@ -1842,6 +1855,8 @@ void main() {
           1);
 
       // Enable Threatened facilities only -> only 1 marker remains
+      await tester
+          .ensureVisible(find.byKey(const Key('map_filter_threatened_only')));
       await tester.tap(find.byKey(const Key('map_filter_threatened_only')));
       await tester.pumpAndSettle();
       expect(
@@ -1849,6 +1864,7 @@ void main() {
           1);
 
       // Switch basemap to Street -> TileLayer updates
+      await tester.ensureVisible(find.byKey(const Key('basemap_street')));
       await tester.tap(find.byKey(const Key('basemap_street')));
       await tester.pumpAndSettle();
       expect(
@@ -1857,6 +1873,8 @@ void main() {
       );
 
       // Switch basemap to Satellite/Topo -> TileLayer updates
+      await tester
+          .ensureVisible(find.byKey(const Key('basemap_satellite_topo')));
       await tester.tap(find.byKey(const Key('basemap_satellite_topo')));
       await tester.pumpAndSettle();
       expect(
@@ -1920,10 +1938,10 @@ void main() {
       final statusBarRect =
           tester.getRect(find.byKey(const Key('map_status_bar_constraints')));
       final northScreenPt =
-          controller.camera.latLngToScreenPoint(const LatLng(35.0, -81.0));
+          controller.camera.latLngToScreenOffset(const LatLng(35.0, -81.0));
       final mapTopLeft = tester.getTopLeft(find.byType(FlutterMap));
       expect(
-          mapTopLeft.dy + northScreenPt.y, greaterThan(statusBarRect.bottom));
+          mapTopLeft.dy + northScreenPt.dy, greaterThan(statusBarRect.bottom));
 
       // Focus facility -> selection halo renders
       focusNotifier.value = const MapFocusRequest(id: 1, facility: facNorth);

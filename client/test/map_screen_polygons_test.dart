@@ -908,14 +908,14 @@ void main() {
           final spots = [
             for (final g in groups)
               (
-                const Epsg3857().latLngToPoint(g.center, zoom),
+                const Epsg3857().latLngToOffset(g.center, zoom),
                 g.isSingle ? facilityPinSize : facilityGroupSize,
               ),
           ];
           for (var i = 0; i < spots.length; i++) {
             for (var j = 0; j < i; j++) {
               final limit = (spots[i].$2 + spots[j].$2) / 2 * 0.9;
-              expect(spots[i].$1.distanceTo(spots[j].$1),
+              expect((spots[i].$1 - spots[j].$1).distance,
                   greaterThan(limit - 0.01),
                   reason: 'zoom $zoom');
             }
@@ -1275,6 +1275,10 @@ void main() {
       testWidgets(
           'uses active palette for Layers & Filters bottom sheet in ${entry.label}',
           (tester) async {
+        tester.view
+          ..physicalSize = const Size(412, 915)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         final palette = entry.palette;
 
         ApiService.fetchAlertsOverride = () async => AlertFetchResult(
