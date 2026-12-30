@@ -9,6 +9,11 @@ const memoryFallback = new Map();
 // Tracks values confirmed persisted in Cloudflare KV so failed writes are retried
 const persistedKvValues = new Map();
 
+/** Forget which values were saved from here, so the next save isn't skipped after another process changed the key. */
+export function forgetPersistedKvValues() {
+  persistedKvValues.clear();
+}
+
 export class KvStorageAdapter {
   constructor(kvBinding) {
     this.kv = kvBinding;

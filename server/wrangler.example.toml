@@ -1,5 +1,5 @@
 name = "region-alerts-worker"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2024-04-05"
 compatibility_flags = ["nodejs_compat"]
 
@@ -16,6 +16,17 @@ id = "HAZARD_KV_ID_PLACEHOLDER"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+# Runs the 5-minute weather check in a Durable Object, which has a higher processing limit than a cron trigger and
+# never runs two checks at once. To run checks in the Worker again, remove only the [[durable_objects.bindings]] block.
+# Keep [[migrations]]: Cloudflare needs it once the object exists.
+[[durable_objects.bindings]]
+name = "WEATHER_CHECK"
+class_name = "WeatherCheck"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WeatherCheck"]
 
 # Optional: Cloudflare Queues for offloading per-user alert dispatch from cron.
 # When omitted, the Worker automatically falls back to inline per-user dispatch.

@@ -129,6 +129,7 @@ import {
   sanitizeIncomingUserPrefs,
   saveUserRecord
 } from "./users.js";
+import { startWeatherCheck, WeatherCheckObject } from "./weather-check.js";
 import {
   applyZoneLookup,
   buildNwsUserAgent,
@@ -3046,13 +3047,32 @@ const worker = {
             );
           }
           forcedSweepRunning = true;
+          let check;
           try {
-            await worker.scheduled({ forcePoll: true }, env, ctx);
+            check = await worker.scheduled({ forcePoll: true }, env, ctx);
           } finally {
             forcedSweepRunning = false;
           }
-          const telemetry = await storage.get(KV_KEYS.HAZARD_TELEMETRY, "json");
-          const feedStatus = normalizeFeedStatus(telemetry?.feedStatus || null);
+          if (check?.status === "busy") {
+            return jsonResponse(
+              {
+                success: false,
+                status: "error",
+                error: "sweep_in_progress",
+                message: "A feed check is already running. Try again in 30s.",
+                retryAfter: 30
+              },
+              429,
+              env,
+              { "Retry-After": "30" }
+            );
+          }
+          // The object can't clear this Worker's cached /api/alerts answers
+          bumpAlertsCacheTelemetryVersion();
+          // KV can take a minute to show the object's save here, so prefer the status it returned
+          const rawFeedStatus =
+            check?.result?.feedStatus || (await storage.get(KV_KEYS.HAZARD_TELEMETRY, "json"))?.feedStatus;
+          const feedStatus = normalizeFeedStatus(rawFeedStatus || null);
           const polledAt = feedStatus?.lastRun || new Date().toISOString();
           return jsonResponse({ success: true, feedStatus, polledAt }, 200, env);
         }
@@ -5261,6 +5281,11 @@ const worker = {
 
   // --- CRON ORCHESTRATOR (Every 5 minutes) ---
   async scheduled(event, env, _ctx) {
+    return startWeatherCheck(event, env, worker.runWeatherCheck);
+  },
+
+  // The check itself, called by the Durable Object or directly by scheduled()
+  async runWeatherCheck(event, env) {
     const loopStartTime = Date.now();
     try {
       const storage = getStorage(env);
@@ -6448,5 +6473,15 @@ const worker = {
     }
   }
 };
+
+/** Cloudflare Durable Object that runs the weather check (binding WEATHER_CHECK in wrangler.toml). */
+export class WeatherCheck extends WeatherCheckObject {
+  async runCheck(event, env) {
+    await worker.runWeatherCheck(event, env);
+    if (!event?.forcePoll) return null;
+    const telemetry = await getStorage(env).get(KV_KEYS.HAZARD_TELEMETRY, "json");
+    return { feedStatus: telemetry?.feedStatus || null };
+  }
+}
 
 export default worker;

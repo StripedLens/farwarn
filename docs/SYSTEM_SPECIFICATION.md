@@ -198,6 +198,9 @@ The system requires zero runtime external dependencies and supports deployment a
 | `ALERT_RECORD:<alertId>` | JSON Object | 24 Hours (86400s) | Legacy single-tenant per-alert lifecycle & deduplication record. |
 <!-- DOC_SYNC:KV_SCHEMA:END -->
 
+#### Weather Check Durable Object (`WEATHER_CHECK`)
+When `WEATHER_CHECK` is bound in `server/wrangler.toml`, `scheduled()` and `POST /api/admin/feeds/poll` run the check in the single `WeatherCheck` Durable Object ([`server/src/weather-check.js`](../server/src/weather-check.js)) instead of the Worker. A second check is refused while one is running. If the object fails or doesn't answer within 2 minutes, it is asked once more, then the check runs in the Worker. The object stores nothing itself: all records above stay in `HAZARD_KV`. Standalone Node.js and Docker deployments always run the check directly.
+
 #### Optional Cloudflare Queues Dispatch Pipeline (`DISPATCH_QUEUE`)
 When the optional `DISPATCH_QUEUE` binding is configured in `server/wrangler.toml` (template in [`server/wrangler.example.toml`](../server/wrangler.example.toml)), the Worker offloads per-user alert evaluation and notification delivery from the 5-minute cron trigger to Cloudflare Queues:
 * **Producer (`enqueueUserDispatchJobs` in [`server/src/index.js`](../server/src/index.js)):** Writes a short-lived `DISPATCH_SNAPSHOT:<snapshotId>` record to storage with a **3600-second (1-hour) TTL** (`DISPATCH_SNAPSHOT_TTL_SECONDS`) containing `activeAlerts`, `prevAlerts`, and `now`, then enqueues one `user_dispatch` message per approved user to `region-alerts-dispatch` (in batches of up to 100 messages).

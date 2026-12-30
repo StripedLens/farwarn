@@ -135,6 +135,13 @@ For larger multi-user Cloudflare Workers deployments, you can offload per-user a
    ```
 3. Redeploy (`npm run deploy`). During each cron run, `scheduled()` writes a short-lived `DISPATCH_SNAPSHOT:<snapshotId>` (3600-second / 1-hour TTL) and calls `enqueueUserDispatchJobs` to enqueue isolated per-user jobs processed by the Worker's `queue()` consumer (failing messages retry up to 3 times before routing to `region-alerts-dispatch-dlq`). When `DISPATCH_QUEUE` is omitted/unbound, the Worker automatically falls back to inline per-user dispatch bounded by `DISPATCH_USER_CONCURRENCY` (default `4`).
 
+#### Weather Check Durable Object (`WEATHER_CHECK`)
+The 5-minute timer (`scheduled()`) hands the weather check to one Durable Object, `WeatherCheck` ([`server/src/weather-check.js`](../server/src/weather-check.js)). A Durable Object has a higher processing limit than a cron trigger, and because there is only one, a manual refresh and a scheduled check cannot overlap. The website, API and all saved data stay in the Worker and `HAZARD_KV`.
+* **Fallback:** If the object fails or doesn't answer within 2 minutes, it is asked once more. After that the Worker runs the check itself and logs `[WEATHER_CHECK] Durable Object failed`. In rare cases this can repeat an alert that was already sent.
+* **Upgrading an existing install:** In your local `server/wrangler.toml`, set `main = "src/worker.js"` and copy in the `[[durable_objects.bindings]]` and `[[migrations]]` blocks from [`server/wrangler.example.toml`](../server/wrangler.example.toml), then run `npm run deploy`. Without them, checks run in the Worker as before.
+* **Switching it off:** Remove only the `[[durable_objects.bindings]]` block and redeploy. Keep `[[migrations]]`.
+* **Rollbacks:** Cloudflare can't roll back to a version from before the object was added. Switch it off instead.
+
 ### Option B: Headless Docker Container (On-Premise / Air-Gapped)
 Deploy anywhere with Docker and Docker Compose using the included [`Dockerfile`](../Dockerfile) and [`docker-compose.yml`](../docker-compose.yml):
 ```bash
@@ -256,17 +263,18 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **49** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **50** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
 
-* **Server & Tooling Suites (`server/tests/`, 14 files)**:
+* **Server & Tooling Suites (`server/tests/`, 15 files)**:
   * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
   * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
   * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
   * [`server/tests/audit-scripts.test.js`](../server/tests/audit-scripts.test.js): Unit tests for consolidated inline-handler and audit utilities.
   * [`server/tests/verify-scripts.test.js`](../server/tests/verify-scripts.test.js): End-to-end fixture tests for `audit-handlers.mjs`, `audit-dom-ids.mjs`, and `verify.mjs` (including Graft CLI detection/skip/failure behavior).
+  * [`server/tests/weather-check.test.js`](../server/tests/weather-check.test.js): The `WeatherCheck` Durable Object: overlapping checks, a stuck object, and falling back to the Worker.
   * [`server/tests/jwt.test.js`](../server/tests/jwt.test.js): Firebase RS256 JWKS verification, `kid` rotation handling, and per-`kid` `CryptoKey` caching.
   * [`server/tests/lifecycle.test.js`](../server/tests/lifecycle.test.js): Extracted alert lifecycle evaluator, VTEC/seriesKey deduplication, escalation, extension, expansion, and All-Clear resolution guards.
   * [`server/tests/notification-history.test.js`](../server/tests/notification-history.test.js): Bounded 7-day `NOTIFICATION_HISTORY` ring buffer, secret scrubbing, tenant filtering, and cursor pagination.
@@ -299,7 +307,7 @@ npm run verify
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **49** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **50** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 ### Standalone Script Usage Guide (`scripts/`)
