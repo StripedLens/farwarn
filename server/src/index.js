@@ -2247,14 +2247,17 @@ const worker = {
           }
         }
 
+        // Every page and file was answered above, so anything else outside /api/ doesn't exist. Bots often ask for these.
+        if (!path.startsWith("/api/")) {
+          return jsonResponse({ error: "not_found" }, 404, env);
+        }
+
         // --- AUTHENTICATION & APPROVAL GATE ---
         const authResult = await authenticateAndAuthorize(req, env, storage, ctx);
 
         // If unauthorized or pending approval, block all data endpoints
-        if (path.startsWith("/api/")) {
-          if (!authResult.ok) {
-            return jsonResponse({ error: authResult.error, message: authResult.message }, authResult.status, env);
-          }
+        if (!authResult.ok) {
+          return jsonResponse({ error: authResult.error, message: authResult.message }, authResult.status, env);
         }
 
         const currentUser = {
