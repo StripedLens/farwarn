@@ -92,7 +92,11 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
     ["urgencyHighSoftFg", "urgencyHighSoft"],
     ["urgencyMediumSoftFg", "urgencyMediumSoft"],
     ["urgencyLowSoftFg", "urgencyLowSoft"],
-    ["urgencySubtleSoftFg", "urgencySubtleSoft"]
+    ["urgencySubtleSoftFg", "urgencySubtleSoft"],
+    ["levelUrgentSoftFg", "levelUrgentSoft"],
+    ["levelStandardSoftFg", "levelStandardSoft"],
+    ["levelSubtleSoftFg", "levelSubtleSoft"],
+    ["levelOffSoftFg", "levelOffSoft"]
   ];
 
   for (const themeName of ["dark", "light"]) {
@@ -121,6 +125,14 @@ test("design tokens: dark and light themes meet WCAG 2.2 AA (>= 4.5:1) contrast 
           ratio >= 4.5,
           `[${themeName}] Expected ${fgKey} (${palette[fgKey].value}) on ${bgKey} (${palette[bgKey].value}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
         );
+      }
+    }
+
+    // Dots and borders: WCAG asks 3:1 of anything that isn't text
+    for (const fgKey of ["levelUrgent", "levelStandard", "levelSubtle", "levelOff"]) {
+      for (const bgKey of surfaces) {
+        const ratio = contrastRatio(palette[fgKey].value, palette[bgKey].value);
+        assert.ok(ratio >= 3, `[${themeName}] Expected ${fgKey} on ${bgKey} >= 3:1, got ${ratio.toFixed(2)}:1`);
       }
     }
 

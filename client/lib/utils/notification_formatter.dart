@@ -199,13 +199,13 @@ Color resolveLevelAccentColor(AlertTierKey level, String dispatchType) {
     case AlertTierKey.critical:
       return AppThemeTokens.alertRed; // Critical Crimson
     case AlertTierKey.urgent:
-      return AppThemeTokens.urgencyHigh; // Urgent Orange
+      return AppThemeTokens.levelUrgent; // Yellow-orange
     case AlertTierKey.standard:
-      return AppThemeTokens.alertYellow; // Standard Amber
+      return AppThemeTokens.levelStandard; // Blue
     case AlertTierKey.subtle:
-      return AppThemeTokens.urgencySubtle; // Subtle Slate
+      return AppThemeTokens.levelSubtle; // Grey-green
     case AlertTierKey.off:
-      return AppThemeTokens.urgencyOff;
+      return AppThemeTokens.levelOff;
   }
 }
 

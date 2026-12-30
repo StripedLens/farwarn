@@ -120,6 +120,13 @@ class ApiService {
   /// Incremented whenever catalog sync completes so all tabs reload facilities/alerts immediately.
   static final ValueNotifier<int> catalogRevision = ValueNotifier<int>(0);
 
+  /// The server didn't accept the saved sign-in, even after renewing it.
+  static final ValueNotifier<bool> signInRefused = ValueNotifier<bool>(false);
+
+  /// Locations refresh by themselves at most this often.
+  static const Duration catalogRefreshInterval = Duration(minutes: 15);
+  static Future<bool>? _catalogRefresh;
+
   static http.Client? _sharedHttpClient;
   static String? _alertsEtag;
   static String? _alertsEtagBaseUrl;
@@ -361,6 +368,7 @@ class ApiService {
 
   static Future<void> setAuthToken(String token) async {
     await SecureTokenStorage.instance.write(prefTokenKey, token);
+    signInRefused.value = false;
     clearAlertsCache();
   }
 
@@ -405,6 +413,7 @@ class ApiService {
       final requestFuture = switch (method) {
         'GET' => httpClient.get(uri, headers: headers),
         'POST' => httpClient.post(uri, headers: headers, body: encodedBody),
+        'PATCH' => httpClient.patch(uri, headers: headers, body: encodedBody),
         'PUT' => httpClient.put(uri, headers: headers, body: encodedBody),
         'DELETE' => httpClient.delete(uri, headers: headers, body: encodedBody),
         _ => throw ArgumentError.value(
@@ -426,6 +435,7 @@ class ApiService {
       List<Map<String, dynamic>>? facilityRows,
       List<Map<String, dynamic>>? groupRows,
     })? saveCatalog,
+    Future<String?> Function()? renewSignIn,
     Duration timeout = const Duration(seconds: 15),
   }) async {
     if (syncCatalogOverride != null) {
@@ -436,14 +446,21 @@ class ApiService {
       return synced;
     }
     try {
-      final res = await _sendRequest(
-        'GET',
-        '/api/sync/catalog',
-        client: client,
-        headersBuilder: headersBuilder,
-        baseUrlOverride: baseUrlOverride,
-        timeout: timeout,
-      );
+      Future<http.Response> send() => _sendRequest(
+            'GET',
+            '/api/sync/catalog',
+            client: client,
+            headersBuilder: headersBuilder,
+            baseUrlOverride: baseUrlOverride,
+            timeout: timeout,
+          );
+      var res = await send();
+      if (res.statusCode == 401) {
+        final renewed = await (renewSignIn?.call() ??
+            AuthService.instance.refreshIdTokenIfNeeded(force: true));
+        if (renewed != null) res = await send();
+      }
+      signInRefused.value = res.statusCode == 401;
       if (res.statusCode == 200) {
         final prepared = await compute(parseCatalogSyncPayload, res.body);
         await (saveCatalog ?? DatabaseService.instance.saveCatalog)(
@@ -458,6 +475,26 @@ class ApiService {
     } catch (e) {
       return false;
     }
+  }
+
+  /// Refreshes the saved locations if they are older than [catalogRefreshInterval],
+  /// so changes made on the website arrive without asking. Null when not needed.
+  static Future<bool?> refreshCatalogIfStale({
+    DateTime? now,
+    Future<String?> Function()? readLastSync,
+  }) async {
+    final inFlight = _catalogRefresh;
+    if (inFlight != null) return inFlight;
+    final saved = DateTime.tryParse(await (readLastSync?.call() ??
+            DatabaseService.instance.getMetaValue('last_sync_time')) ??
+        '');
+    if (saved != null) {
+      final age = (now ?? DateTime.now()).difference(saved);
+      // A negative age means the phone's clock was changed
+      if (!age.isNegative && age < catalogRefreshInterval) return null;
+    }
+    return _catalogRefresh ??=
+        syncCatalog().whenComplete(() => _catalogRefresh = null);
   }
 
   /// Checks whether the client currently has an authenticated user or stored auth token.
@@ -1031,22 +1068,71 @@ class ApiService {
   }
 
   /// Registers this device's FCM token for per-user tiered push delivery
+  /// [name] is the person's own name for it. [onSavedName] receives the one the
+  /// server kept, as it may have been changed or cleared on the website.
   static Future<PushRegistration> registerDevicePushToken(
-      String token, String platform, String deviceName) async {
+    String token,
+    String platform,
+    String deviceName, {
+    String name = '',
+    void Function(String name)? onSavedName,
+    http.Client? client,
+    Future<Map<String, String>> Function()? headersBuilder,
+    String? baseUrlOverride,
+  }) async {
     try {
       final res = await _sendRequest(
         'POST',
         '/api/devices/register',
-        body: {'token': token, 'platform': platform, 'deviceName': deviceName},
+        body: {
+          'token': token,
+          'platform': platform,
+          'deviceName': deviceName,
+          'name': name,
+        },
+        client: client,
+        headersBuilder: headersBuilder,
+        baseUrlOverride: baseUrlOverride,
         timeout: const Duration(seconds: 10),
       );
       if (res.statusCode != 200) return PushRegistration.failed;
       final body = jsonDecode(res.body);
+      final device = body is Map ? body['device'] : null;
+      if (device is Map && device['name'] is String) {
+        onSavedName?.call(device['name'] as String);
+      }
       return body is Map && body['refused'] == true
           ? PushRegistration.refused
           : PushRegistration.saved;
     } catch (_) {
       return PushRegistration.failed;
+    }
+  }
+
+  @visibleForTesting
+  static Future<({int status, String name})> Function(
+      String token, String name)? renameDeviceOverride;
+
+  /// Changes the person's own name for one of their devices. An empty name
+  /// clears it. Status 0 means the server couldn't be reached.
+  static Future<({int status, String name})> renameDevice(
+      String token, String name) async {
+    if (renameDeviceOverride != null) return renameDeviceOverride!(token, name);
+    try {
+      final res = await _sendRequest(
+        'PATCH',
+        '/api/devices/${Uri.encodeComponent(token)}',
+        body: {'name': name},
+        timeout: const Duration(seconds: 10),
+      );
+      final body = jsonDecode(res.body);
+      final device = body is Map ? body['device'] : null;
+      return (
+        status: res.statusCode,
+        name: device is Map ? device['name']?.toString() ?? '' : '',
+      );
+    } catch (_) {
+      return (status: 0, name: '');
     }
   }
 
@@ -1067,34 +1153,6 @@ class ApiService {
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
       return false;
-    }
-  }
-
-  /// Triggers an end-to-end FCM v1 test push from the backend to this user's registered device(s)
-  static Future<Map<String, dynamic>> sendTestPush(
-      {String tier = 'high'}) async {
-    try {
-      final res = await _sendRequest(
-        'POST',
-        '/api/devices/test',
-        body: {'tier': tier},
-        timeout: const Duration(seconds: 15),
-      );
-
-      final data = jsonDecode(res.body);
-      if (data is Map<String, dynamic>) return data;
-      return {'success': res.statusCode == 200, 'status': res.statusCode};
-    } on TimeoutException {
-      return {
-        'success': false,
-        'message': 'Request timed out while sending test push.'
-      };
-    } catch (_) {
-      return {
-        'success': false,
-        'message':
-            'Network error while sending test push. Check your connection and server URL.',
-      };
     }
   }
 

@@ -2,6 +2,7 @@
 // Unit and widget tests for GeoJSON Polygon, MultiPolygon, Point hazard markers,
 // severity color parity, z-ordering, tap handling, and 44dp facility markers in MapScreen.
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 // ignore: deprecated_member_use
@@ -874,6 +875,60 @@ void main() {
         ]);
         expect(clusterFacilities(sites, 15).length, 3);
         expect(clusterFacilities(const [], 7), isEmpty);
+      });
+
+      test('pins join only once they overlap by about a tenth', () {
+        // At zoom 10 on the equator, one pixel is this many degrees
+        const px = 360 / (256 * 1024);
+        List<int> sizes(List<double> pixels) => [
+              for (final c in clusterFacilities([
+                for (final (i, x) in pixels.indexed) at('$i', 0, x * px),
+              ], 10))
+                c.facilities.length
+            ];
+        expect(sizes([0, 44]), [1, 1], reason: 'apart');
+        expect(sizes([0, 36]), [1, 1], reason: 'touching');
+        expect(sizes([0, 33]), [1, 1], reason: 'barely overlapping');
+        expect(sizes([0, 32]), [2]);
+        expect(sizes([0, 0]), [2]);
+        // The bubble of the first two is wider, and its center is at 10
+        expect(sizes([0, 20, 46]), [2, 1]);
+        expect(sizes([0, 20, 44]), [3]);
+      });
+
+      test('nothing left on the map overlaps by more than a tenth', () {
+        final random = math.Random(7);
+        final sites = [
+          for (var i = 0; i < 1500; i++)
+            at('$i', 33 + random.nextDouble() * 3,
+                -82 + random.nextDouble() * 3),
+        ];
+        for (var zoom = 5.0; zoom <= 12; zoom += 0.25) {
+          final groups = clusterFacilities(sites, zoom);
+          final spots = [
+            for (final g in groups)
+              (
+                const Epsg3857().latLngToPoint(g.center, zoom),
+                g.isSingle ? facilityPinSize : facilityGroupSize,
+              ),
+          ];
+          for (var i = 0; i < spots.length; i++) {
+            for (var j = 0; j < i; j++) {
+              final limit = (spots[i].$2 + spots[j].$2) / 2 * 0.9;
+              expect(spots[i].$1.distanceTo(spots[j].$1),
+                  greaterThan(limit - 0.01),
+                  reason: 'zoom $zoom');
+            }
+          }
+          expect(groups.expand((g) => g.facilities).toSet(), hasLength(1500));
+        }
+      });
+
+      test('regroups at the nearest quarter zoom', () {
+        expect(facilityClusterZoom(7.1), 7.0);
+        expect(facilityClusterZoom(7.13), 7.25);
+        expect(facilityClusterZoom(7.4), 7.5);
+        expect(facilityClusterZoom(18), 18.0);
       });
 
       test('groups thousands of locations quickly and keeps every one', () {

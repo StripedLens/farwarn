@@ -286,11 +286,12 @@ Registers an FCM push notification token for the current user, retaining up to t
 {
   "token": "<FCM device token (min 10 chars)>",
   "platform": "android",
-  "deviceName": "Pixel 9 Ops"
+  "deviceName": "Google Pixel 9",
+  "name": "Ops phone"
 }
 ```
-*`platform` accepts `"android"` (default) or `"ios"`. `deviceName` is truncated to 64 characters.*
-- **Response** (`200`): `{"success": true, "device": { "token": "...", "platform": "android", "deviceName": "...", "updatedAt": "..." }, "count": 1, "refused": false}`. `refused` is `true` when Google had refused this token, so the app should ask for a new one. A device with the same `platform` and `deviceName` that was refused is replaced.
+*`platform` accepts `"android"` (default) or `"ios"`. `deviceName` is the phone's model and `name` (optional) the name chosen for it; both are truncated to 64 characters. Registering again keeps the saved `name` and `enabled`, so `name` only counts for a new device.*
+- **Response** (`200`): `{"success": true, "device": { "token": "...", "platform": "android", "deviceName": "...", "name": "...", "updatedAt": "..." }, "count": 1, "refused": false}`. `name` is the one the server kept, empty when there is none. `refused` is `true` when Google had refused this token, so the app should ask for a new one. A device with the same `platform` and `deviceName` that was refused is replaced.
 
 #### `POST /api/devices/test`
 Sends an end-to-end FCM v1 test push notification to all devices registered to the caller's account and automatically prunes any `UNREGISTERED` stale tokens.
@@ -317,15 +318,17 @@ Sends an end-to-end FCM v1 test push notification to all devices registered to t
 ```
 
 #### `PATCH /api/devices/:token`
-Toggles push notification delivery (`enabled: true | false`) for a specific registered device token belonging to the caller's account (or `SYSTEM_CONFIG` for `system_admin`), keeping `USER_CONTACTS:<uid>.devices` synchronized.
+Renames (`name`) or toggles push notification delivery (`enabled: true | false`) for a specific registered device token belonging to the caller's account (or `SYSTEM_CONFIG` for `system_admin`), keeping `USER_CONTACTS:<uid>.devices` synchronized.
 - **Auth**: `Authenticated`
 - **Request Body**:
 ```json
 {
-  "enabled": false
+  "enabled": false,
+  "name": "Ops phone"
 }
 ```
-- **Response** (`200`): `{"success": true, "device": { "token": "...", "platform": "android", "deviceName": "...", "enabled": false, "updatedAt": "..." }, "devices": [ ... ]}`
+*Send either field or both. An empty `name` removes it, so the device shows its `deviceName` again.*
+- **Response** (`200`): `{"success": true, "device": { "token": "...", "platform": "android", "deviceName": "...", "name": "Ops phone", "enabled": false, "updatedAt": "..." }, "devices": [ ... ]}`
 
 #### `DELETE /api/devices/:token`
 Unregisters a previously registered FCM push token for the current user (or `SYSTEM_CONFIG` for `system_admin`).

@@ -160,11 +160,11 @@ async function setUp(t, { email = false, role = "user" } = {}) {
     })
   };
 
-  world.request = async (method, path, body) => {
+  world.request = async (method, path, body, status = 200) => {
     const headers = { Authorization: "Bearer test:u1:p@example.com", "Content-Type": "application/json" };
     const init = { method, headers, body: body && JSON.stringify(body) };
     const res = await worker.fetch(new Request(`https://alerts.example.com${path}`, init), env, { waitUntil() {} });
-    assert.equal(res.status, 200, `${method} ${path}`);
+    assert.equal(res.status, status, `${method} ${path}`);
     return res.json();
   };
   world.connect = (token, deviceName = "Pixel") =>
@@ -202,6 +202,66 @@ test("held alerts: a refused phone isn't sent to, and gets every active alert wh
   assert.equal(world.sent.length, 1);
   assert.match(JSON.stringify(world.sent[0]), /TEST1.*TEST2|Tornado.*Flood/);
   assert.deepEqual(await world.check([1, 2]), [], "and they are sent once");
+});
+
+test("device names: a chosen name is kept apart from the registered one", async (t) => {
+  const world = await setUp(t);
+  const register = (token, deviceName, name) =>
+    world.request("POST", "/api/devices/register", { token, platform: "android", deviceName, name });
+  const patch = (token, body, status) =>
+    world.request("PATCH", `/api/devices/${encodeURIComponent(token)}`, body, status);
+  const only = async () => (await world.phones())[0];
+
+  await register(PHONE_A, "samsung SM-S918U");
+  const { updatedAt } = await only();
+  t.mock.timers.setTime(START + MINUTE);
+  assert.equal((await patch(PHONE_A, { name: "  Truck\n phone " })).device.name, "Truck phone");
+  assert.deepEqual(await only(), {
+    token: PHONE_A,
+    platform: "android",
+    deviceName: "samsung SM-S918U",
+    name: "Truck phone",
+    enabled: true,
+    updatedAt
+  });
+
+  // Connecting again, from an old or new app version, keeps the name and a muted phone stays muted
+  await patch(PHONE_A, { enabled: false });
+  await register(PHONE_A, "samsung SM-S918U");
+  await register(PHONE_A, "samsung SM-S918U", "Name still on the phone");
+  assert.equal((await only()).name, "Truck phone");
+  assert.equal((await only()).enabled, false);
+
+  assert.equal((await patch(PHONE_A, { name: "x".repeat(80), enabled: true })).device.name.length, 64);
+  assert.equal((await only()).enabled, true);
+  await patch(PHONE_A, { name: " " });
+  assert.equal("name" in (await only()), false);
+  await register(PHONE_A, "samsung SM-S918U", "Name still on the phone");
+  assert.equal("name" in (await only()), false, "a name cleared on the website stays cleared");
+
+  assert.equal((await patch(PHONE_A, {}, 400)).error, "invalid_payload");
+  assert.equal((await patch(PHONE_A, { name: 5 }, 400)).error, "invalid_payload");
+  assert.equal((await patch(PHONE_B, { name: "Someone else's" }, 404)).error, "device_not_found");
+});
+
+test("device names: a name set in an older app version carries over once, and to a new registration", async (t) => {
+  const world = await setUp(t);
+  const register = (token, deviceName, name) =>
+    world.request("POST", "/api/devices/register", { token, platform: "android", deviceName, name });
+  await register(OLD, "Truck phone");
+  await register(OLD, "samsung SM-S918U", "Truck phone");
+  assert.equal((await world.phones())[0].name, "Truck phone");
+  assert.equal((await world.phones())[0].deviceName, "samsung SM-S918U");
+
+  await world.request("PATCH", `/api/devices/${OLD}`, { name: "Work truck" });
+  await world.check([]);
+  world.refuse.add(OLD);
+  await world.check([1]);
+  await register(NEW, "samsung SM-S918U", "Truck phone");
+  const phones = await world.phones();
+  assert.equal(phones.length, 1);
+  assert.equal(phones[0].token, NEW);
+  assert.equal(phones[0].name, "Work truck");
 });
 
 test("held alerts: ones that ended come in a single quiet message, after active alerts", async (t) => {

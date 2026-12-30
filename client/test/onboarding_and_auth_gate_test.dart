@@ -514,22 +514,24 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
-      final accountY =
-          tester.getTopLeft(find.text('Account & Catalog Sync')).dy;
-      final syncButtonY =
-          tester.getTopLeft(find.text('Sync Mission Catalog Now')).dy;
+      final accountY = tester.getTopLeft(find.text('Account & Sync')).dy;
       final alertTiersY =
           tester.getTopLeft(find.text('Alert & Delivery Settings')).dy;
 
       expect(accountY, lessThan(alertTiersY));
-      expect(syncButtonY, lessThan(alertTiersY));
+      expect(find.text('Sync now'), findsNothing);
 
       // Raw API URL and token inputs are collapsed by default
       expect(find.text('API Base URL'), findsNothing);
       expect(find.text('Administrator key or sign-in token'), findsNothing);
 
-      // Expanding Advanced Server Configuration reveals them
-      await tester.tap(find.text('Advanced Server Configuration'));
+      await tester.tap(find.byKey(const Key('account_sync_header')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sync now'), findsOneWidget);
+      expect(find.text('API Base URL'), findsNothing);
+
+      await tester.ensureVisible(find.text('Server settings'));
+      await tester.tap(find.text('Server settings'));
       await tester.pumpAndSettle();
 
       expect(find.text('API Base URL'), findsOneWidget);

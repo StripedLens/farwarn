@@ -392,7 +392,7 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  /// Regroups locations when the zoom passes a half step.
+  /// Regroups locations when the zoom passes a quarter step.
   void _updateClusterZoom(double? zoom) {
     if (zoom == null) return;
     final next = facilityClusterZoom(zoom);
@@ -1131,8 +1131,8 @@ class _MapScreenState extends State<MapScreen> {
           onTap: () => _openCluster(cluster),
           child: Center(
             child: Container(
-              width: 42,
-              height: 42,
+              width: facilityGroupSize,
+              height: facilityGroupSize,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: color,
@@ -1187,8 +1187,8 @@ class _MapScreenState extends State<MapScreen> {
           : (_isFullyHealthy ? palette.safeGreen : palette.alertAmber);
 
       final Widget innerMarker = Container(
-        width: 36,
-        height: 36,
+        width: facilityPinSize,
+        height: facilityPinSize,
         decoration: BoxDecoration(
           color: markerColor,
           shape: BoxShape.circle,

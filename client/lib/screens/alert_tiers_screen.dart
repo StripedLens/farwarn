@@ -160,18 +160,6 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
     return synced;
   }
 
-  Future<void> _showEditDeviceLabelDialog() async {
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (_) => _EditDeviceLabelDialog(
-        initialLabel: PushService.instance.deviceLabel.value,
-      ),
-    );
-    if (saved != null) {
-      await PushService.instance.setDeviceLabel(saved);
-    }
-  }
-
   static String _formatTimeLabel(String hhmm) {
     final parts = hhmm.split(':');
     if (parts.length != 2) return hhmm;
@@ -413,8 +401,6 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
               _buildSyncStatusBar(),
               const SizedBox(height: 12),
               _buildFourLineSummaryCard(profile),
-              const SizedBox(height: 12),
-              _buildThisDeviceCard(),
               const SizedBox(height: 12),
               _buildPermissionsCard(),
               const SizedBox(height: 12),
@@ -732,89 +718,6 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
       }
     }
     return channels.join(', ');
-  }
-
-  Widget _buildThisDeviceCard() {
-    final palette = context.palette;
-    return Card(
-      key: const Key('this_device_card'),
-      color: palette.surfaceCardStitch,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-        side: BorderSide(color: palette.borderHairline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.smartphone, size: 18, color: palette.textSecondary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ValueListenableBuilder<String>(
-                    valueListenable: PushService.instance.deviceLabel,
-                    builder: (_, label, __) => Text(
-                      label,
-                      key: const Key('this_device_label'),
-                      style: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  key: const Key('edit_device_label_button'),
-                  icon:
-                      Icon(Icons.edit, size: 18, color: palette.textSecondary),
-                  tooltip: 'Edit device name',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _showEditDeviceLabelDialog,
-                ),
-              ],
-            ),
-            Divider(height: 16, color: palette.borderHairline),
-            ValueListenableBuilder<bool>(
-              valueListenable: PushService.instance.devicePushEnabled,
-              builder: (_, enabled, __) => ValueListenableBuilder<String>(
-                valueListenable: PushService.instance.statusMessage,
-                builder: (_, status, __) => Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Push Notifications on This Device',
-                            style: TextStyle(
-                                fontSize: 14, fontWeight: FontWeight.w500),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '$status • Only affects this device',
-                            key: const Key('this_device_push_status'),
-                            style:
-                                TextStyle(fontSize: 12, color: palette.textDim),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Switch(
-                      key: const Key('this_device_push_switch'),
-                      value: enabled,
-                      onChanged: (v) =>
-                          PushService.instance.setDevicePushEnabled(v),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _buildPresetAndQuietHoursCard(MobileAlertProfile profile) {
@@ -1697,60 +1600,6 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
           ],
         ),
       ),
-    );
-  }
-}
-
-class _EditDeviceLabelDialog extends StatefulWidget {
-  final String initialLabel;
-
-  const _EditDeviceLabelDialog({required this.initialLabel});
-
-  @override
-  State<_EditDeviceLabelDialog> createState() => _EditDeviceLabelDialogState();
-}
-
-class _EditDeviceLabelDialogState extends State<_EditDeviceLabelDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialLabel);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Edit Device Name'),
-      content: TextField(
-        key: const Key('edit_device_label_field'),
-        controller: _controller,
-        autofocus: true,
-        maxLength: 64,
-        decoration: const InputDecoration(
-          hintText: 'e.g. Pixel 9 or Work Tablet',
-          border: OutlineInputBorder(),
-          isDense: true,
-        ),
-        onSubmitted: (val) => Navigator.pop(context, val),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _controller.text),
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

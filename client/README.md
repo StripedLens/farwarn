@@ -49,7 +49,7 @@ client/lib/
 ├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
 ├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart)
 ├── utils/                # Shared helper utilities (alert_navigation.dart, facility_clusters.dart, iana_timezones.dart, notification_formatter.dart, tile_error_tracker.dart, triage_helpers.dart)
-└── widgets/              # Reusable UI components (dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, monitoring_setup_sheet.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
+└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, monitoring_setup_sheet.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```
 
 ---
@@ -263,4 +263,4 @@ Android registers an `android:autoVerify="true"` HTTPS App Link in `client/andro
      - Cloudflare Worker: `https://your-worker.workers.dev`
      - Local Dev Server: `http://10.0.2.2:8787` (Android emulator) or `http://localhost:8787` (Windows/Web)
   3. Optionally enter a Master Admin API Key (`X-Admin-Key`) or Firebase JWT (`Authorization: Bearer ...`).
-  4. Tap **Save Connection Settings** and **Sync Mission Catalog Now** in **Settings** to populate the local facility catalog, sync your 4-level alert profile, and register your mobile FCM token.
+  4. Tap **Save Connection Settings** (under **Server settings**) and **Sync now** in **Settings > Account & Sync** to populate the local facility catalog, sync your 4-level alert profile, and register your mobile FCM token.

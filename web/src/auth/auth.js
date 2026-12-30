@@ -516,6 +516,9 @@ export function renderUserBadge(user) {
         </div>
         <div class="user-dropdown-divider"></div>
         <div class="user-dropdown-actions">
+          <button type="button" class="btn-user-devices" data-click-action="openMyDevices">
+            ${renderIcon("smartphone", { size: 14 })}<span>My devices</span>
+          </button>
           <button type="button" class="btn-user-logout" data-click-action="signOut">
             ${renderIcon("logOut", { size: 14 })}<span>Sign Out</span>
           </button>

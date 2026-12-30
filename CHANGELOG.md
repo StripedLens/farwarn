@@ -11,9 +11,20 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 
 ### Added
 - The phone app's map groups locations whose pins would overlap and shows how many there are. Tapping a group zooms in, or lists the locations when they share a spot (`client/lib/utils/facility_clusters.dart`).
+- People can name their devices on the website (Settings > Contacts, or "My devices" in the account menu) and in the phone app. The registered name stays visible underneath, and clearing the name brings it back. `PATCH /api/devices/:token` takes `name`, `enabled` or both.
+- The phone app refreshes saved locations when opened, at most every 15 minutes, so changes made on the website arrive by themselves. If the server refuses the sign-in, the app renews it and tries once more before asking to sign in again.
 - Location details in the phone app show the county, forecast zone and fire zone codes, the weather office and the radar station. The whole sheet now scrolls.
 
+### Changed
+- Alert levels have new colors on the website, in the phone app and in notifications: Urgent is yellow-orange, Standard is blue, Subtle is grey-green and Off is grey. Critical stays red. They are separate `level*` colors in `shared/design-tokens.json`.
+- The phone app's account, devices, syncing and server settings are now one box, collapsed at first (`client/lib/widgets/account_sync_card.dart`).
+- Map locations in the phone app join a group once they overlap by about a tenth, instead of when they get close.
+
+### Removed
+- The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
+
 ### Fixed
+- Saving or syncing in the phone app's settings could put back an old sign-in after the app had renewed it, so syncing failed until the next renewal.
 - A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.
 - Asking for a page that doesn't exist without signing in now answers "not found" instead of a server error. Bots looking for other software set off "Website Errors" notices this way.
 - The phone app no longer shows a second copy of a notification that Android already showed while the app was in the background. Alarms were not affected.

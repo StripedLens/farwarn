@@ -141,13 +141,13 @@ void main() {
       expect(MissionControlTheme.tierColor(AlertTierKey.critical),
           AppThemeTokens.alertRed);
       expect(MissionControlTheme.tierColor(AlertTierKey.urgent),
-          AppThemeTokens.urgencyHigh);
+          AppThemeTokens.levelUrgent);
       expect(MissionControlTheme.tierColor(AlertTierKey.standard),
-          AppThemeTokens.alertYellow);
+          AppThemeTokens.levelStandard);
       expect(MissionControlTheme.tierColor(AlertTierKey.subtle),
-          AppThemeTokens.urgencySubtle);
+          AppThemeTokens.levelSubtle);
       expect(MissionControlTheme.tierColor(AlertTierKey.off),
-          AppThemeTokens.urgencyOff);
+          AppThemeTokens.levelOff);
 
       expect(MissionControlTheme.tierSoftBg(AlertTierKey.critical),
           MissionControlTheme.urgencyExtremeSoft);
@@ -178,13 +178,13 @@ void main() {
       expect(resolveLevelAccentColor(AlertTierKey.critical, 'new'),
           AppThemeTokens.alertRed);
       expect(resolveLevelAccentColor(AlertTierKey.urgent, 'new'),
-          AppThemeTokens.urgencyHigh);
+          AppThemeTokens.levelUrgent);
       expect(resolveLevelAccentColor(AlertTierKey.standard, 'new'),
-          AppThemeTokens.alertYellow);
+          AppThemeTokens.levelStandard);
       expect(resolveLevelAccentColor(AlertTierKey.subtle, 'new'),
-          AppThemeTokens.urgencySubtle);
+          AppThemeTokens.levelSubtle);
       expect(resolveLevelAccentColor(AlertTierKey.off, 'new'),
-          AppThemeTokens.urgencyOff);
+          AppThemeTokens.levelOff);
     });
 
     test(
@@ -329,7 +329,7 @@ void main() {
       expect(
         MissionControlTheme.tierColor(AlertTierKey.standard,
             palette: lightPalette),
-        lightPalette.urgencyMedium,
+        lightPalette.levelStandard,
       );
 
       expect(
@@ -599,10 +599,9 @@ void main() {
           Theme.of(tester.element(find.byType(Scaffold)))
               .scaffoldBackgroundColor;
       expect(scaffoldBg, MissionControlPalette.light.canvas);
-      expect(find.text('Account & Catalog Sync'), findsOneWidget);
+      expect(find.text('Account & Sync'), findsOneWidget);
       expect(find.text('Alert & Delivery Settings'), findsOneWidget);
-      final accountTitle =
-          tester.widget<Text>(find.text('Account & Catalog Sync'));
+      final accountTitle = tester.widget<Text>(find.text('Account & Sync'));
       expect(
           accountTitle.style?.color, MissionControlPalette.light.textPrimary);
     });

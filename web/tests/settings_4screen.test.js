@@ -85,6 +85,25 @@ test("renderAlertsScreen omits summary and dry-run while keeping preset and leve
   );
 });
 
+test("renderContactsScreen shows a device's chosen name with its registered name underneath", () => {
+  const html = renderContactsScreen({
+    userContacts: {
+      devices: [
+        { token: "a", name: "<Truck>", deviceName: "samsung SM-S918U", platform: "android" },
+        { token: "b", deviceName: "Google Pixel 9", platform: "android" }
+      ]
+    },
+    dispatcherAvailability: { push: { enabled: true, configured: true } }
+  });
+  const [, named, unnamed] = html.split('class="s4-device-row"');
+  assert.match(named, /s4-device-name">&lt;Truck&gt;</);
+  assert.match(named, /s4-device-registered">samsung SM-S918U · android</);
+  assert.match(named, /data-click-action="s4RenameDevice" data-action-arg="0"/);
+  assert.match(unnamed, /s4-device-name">Google Pixel 9</);
+  assert.match(unnamed, /s4-device-registered">android</);
+  assert.match(unnamed, /data-action-arg="1"/);
+});
+
 test("renderContactsScreen shows which phones stopped receiving", () => {
   const html = renderContactsScreen({
     userContacts: {

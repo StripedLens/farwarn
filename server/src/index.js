@@ -110,6 +110,7 @@ import {
   getSystemDispatchers,
   getSystemFeeds,
   getUserAlerts,
+  cleanDeviceName,
   getUserContacts,
   loadRuntimeSystemConfig,
   redactSystemDispatchersForResponse,
@@ -3294,7 +3295,8 @@ const worker = {
             return jsonResponse({ error: "invalid_token", message: "Valid FCM device token required" }, 400, env);
           }
           const uid = currentUser.uid || "system_admin";
-          const entry = { token, platform, deviceName, updatedAt: new Date().toISOString() };
+          // Older app versions send only one name. Newer ones also send the name chosen on the phone.
+          const chosenName = cleanDeviceName(body.name);
           const contacts = await getUserContacts(storage, uid, currentUser);
           const everRefused = (await loadPhones(env))?.[uid]?.refused;
           const existing = await markRefused(contacts.devices, everRefused);
@@ -3304,7 +3306,16 @@ const worker = {
           const refused = existing.some((d) => d?.token === token && d.notReceiving);
           // A phone that comes back with a new registration replaces its old entry, even one it just registered again
           const isOldEntry = (d) =>
-            everRefused?.[marks.get(d.token)] && d.platform === platform && d.deviceName === deviceName;
+            everRefused?.[marks.get(d.token)] &&
+            d.platform === platform &&
+            (d.deviceName === deviceName || (chosenName && d.deviceName === chosenName));
+          const previous = existing.find((d) => d?.token === token) || existing.find((d) => d?.token && isOldEntry(d));
+          // The saved name wins, as it may have been changed on the website. The phone's own is used for a new entry,
+          // and once for one saved by an older app version, which registered the chosen name as the device's.
+          const name = !previous || previous.deviceName === chosenName ? previous?.name || chosenName : previous.name;
+          const entry = { token, platform, deviceName, updatedAt: new Date().toISOString() };
+          if (name && name !== deviceName) entry.name = name;
+          if (previous?.enabled === false) entry.enabled = false;
           const filtered = existing
             .filter((d) => d && d.token !== token && !isOldEntry(d))
             .map(({ notReceiving: _shownOnly, ...d }) => d);
@@ -3313,7 +3324,9 @@ const worker = {
           const saved = await saveUserContacts(storage, uid, { ...contacts, devices: nextDevices }, currentUser, {
             allowDevicesUpdate: true
           });
-          return jsonResponse({ success: true, device: entry, count: saved.devices.length, refused }, 200, env);
+          // An empty name tells the app it was cleared on the website
+          const device = { ...entry, name: entry.name || "" };
+          return jsonResponse({ success: true, device, count: saved.devices.length, refused }, 200, env);
         }
 
         if (path === "/api/devices/test" && req.method === "POST") {
@@ -3511,9 +3524,17 @@ const worker = {
           const token = decodeURIComponent(path.slice("/api/devices/".length)).trim();
           if (!token) return jsonResponse({ error: "invalid_token" }, 400, env);
           const body = await req.json().catch(() => null);
-          if (!body || typeof body !== "object" || typeof body.enabled !== "boolean") {
+          const hasEnabled = body?.enabled !== undefined;
+          const hasName = body?.name !== undefined;
+          if (
+            !body ||
+            typeof body !== "object" ||
+            (!hasEnabled && !hasName) ||
+            (hasEnabled && typeof body.enabled !== "boolean") ||
+            (hasName && typeof body.name !== "string")
+          ) {
             return jsonResponse(
-              { error: "invalid_payload", message: "Boolean 'enabled' field is required." },
+              { error: "invalid_payload", message: "Send a boolean 'enabled', a text 'name', or both." },
               400,
               env
             );
@@ -3539,11 +3560,17 @@ const worker = {
             return jsonResponse({ error: "device_not_found", message: "Registered device not found." }, 404, env);
           }
 
-          const updatedDevice = {
-            ...currentDevices[idx],
-            enabled: body.enabled,
-            updatedAt: new Date().toISOString()
-          };
+          const updatedDevice = { ...currentDevices[idx] };
+          if (hasEnabled) {
+            updatedDevice.enabled = body.enabled;
+            updatedDevice.updatedAt = new Date().toISOString();
+          }
+          // Renaming leaves updatedAt alone: it says when the phone last connected
+          if (hasName) {
+            const name = cleanDeviceName(body.name);
+            if (name && name !== updatedDevice.deviceName) updatedDevice.name = name;
+            else delete updatedDevice.name;
+          }
           const nextDevices = [...currentDevices];
           nextDevices[idx] = updatedDevice;
 
