@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/facility.dart';
 import '../models/alert.dart';
 import '../models/monitoring_readiness.dart';
+import '../models/tropical_system.dart';
 import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../services/alert_profile_service.dart';
@@ -25,10 +26,12 @@ import '../services/map_layers/map_layer_controller.dart';
 import '../services/map_layers/map_layer_http.dart';
 import '../services/map_layers/map_layer_models.dart';
 import '../services/map_layers/map_layer_sources.dart';
+import '../services/map_layers/storm_items.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
 import '../utils/alert_navigation.dart';
 import '../utils/facility_clusters.dart';
+import '../utils/geo_shapes.dart';
 import '../utils/tile_error_tracker.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
@@ -37,7 +40,9 @@ import '../widgets/map_item_card.dart';
 import '../widgets/map_layers_panel.dart';
 import '../widgets/map_points_layer.dart';
 import '../widgets/monitoring_setup_sheet.dart';
+import '../widgets/map_storm_layers.dart';
 import '../widgets/radar_bar.dart';
+import '../widgets/radar_layer.dart';
 import 'settings_screen.dart';
 
 export '../widgets/map_layers_panel.dart' show MapBasemap;
@@ -176,7 +181,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Set<MapAlertType> _hiddenAlertTypes = const {};
   double _radarOpacity = 0.7;
   bool _sidePanelOpen = false;
-  int _radarGeneration = 0;
   RadarFrame? _lastRadarFrame;
   String? _radarTiles;
   final TileErrorTracker _radarErrors = TileErrorTracker();
@@ -184,6 +188,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// What the last build drew, so a tap finds the same things.
   List<MapItem> _shownPoints = const [];
   List<MapItem> _shownOutlines = const [];
+  List<TropicalSystem> _shownStorms = const [];
+  List<MapItem> _shownTracks = const [];
+  Object? _outlinesKey;
+  List<Polygon> _outlines = const [];
 
   // Map choices saved on this phone only. An empty list means the defaults.
   static const String _prefMapChoicesKey = 'map_choices_v1';
@@ -298,6 +306,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _ownsAlertStore = widget.alertStore == null;
     _alertStore = widget.alertStore ?? AlertStore();
     _alertStore.addListener(_onAlertStoreChanged);
+    _shareStorms();
     _ownsFacilityStore = widget.facilityStore == null;
     _facilityStore = widget.facilityStore ?? FacilityStore();
     _facilityStore.addListener(_onFacilityStoreChanged);
@@ -408,8 +417,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  void _shareStorms() => _layers.setTropical(
+      _alertStore.tropicalSystems, _alertStore.tropicalSyncedAt);
+
   void _onAlertStoreChanged() {
     if (!mounted) return;
+    _shareStorms();
     if (!widget.isActive) return;
     setState(() {});
   }
@@ -1370,7 +1383,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     final layerBounds =
         cullBounds == null ? GeoArea.world : _areaOf(cullBounds);
-    _shownOutlines = _layers.itemsIn(MapLayerId.pastTornadoes, layerBounds);
+    _shownOutlines = [
+      ..._layers.itemsIn(MapLayerId.areaAlerts, layerBounds),
+      ..._layers.itemsIn(MapLayerId.pastTornadoes, layerBounds),
+    ];
+    _shownStorms = _layers.tropicalShown;
+    _shownTracks = _layers.modelTracks;
     _shownPoints = [
       for (final id in const [
         MapLayerId.hotspots,
@@ -1561,12 +1579,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (radarFrame != null) _buildRadarLayer(radarFrame),
                 if (_shownOutlines.isNotEmpty)
                   PolygonLayer(
-                    key: const Key('map_past_tornado_layer'),
+                    key: const Key('map_outline_layer'),
                     polygons: _buildOutlines(),
                   ),
                 PolygonLayer(polygons: _buildPolygons()),
                 if (_shownPoints.isNotEmpty)
                   MapPointsLayer(items: _shownPoints),
+                if (_shownStorms.isNotEmpty || _shownTracks.isNotEmpty)
+                  MapStormLayers(
+                    key: const Key('map_storm_layer'),
+                    systems: _shownStorms,
+                    models: _shownTracks,
+                  ),
                 if (pointHazardMarkers.isNotEmpty)
                   MarkerLayer(
                     key: const Key('map_point_hazard_layer'),
@@ -1679,9 +1703,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             if (_userMovedCamera && _facilities.isNotEmpty)
               Positioned(
                 right: 16 + panelInset,
-                bottom: radarOn
-                    ? 32 + MediaQuery.textScalerOf(context).scale(40)
-                    : 20,
+                bottom: radarOn ? 20 + RadarBar.heightOf(context) : 20,
                 child: SafeArea(
                   top: false,
                   left: false,
@@ -1780,40 +1802,57 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildRadarLayer(RadarFrame frame) {
-    if (_radarTiles != frame.tiles) {
-      _radarTiles = frame.tiles;
-      _radarGeneration++;
+    final newest = _layers.player.frames.lastOrNull ?? frame;
+    if (_radarTiles != newest.tiles) {
+      _radarTiles = newest.tiles;
       _radarErrors.reset();
     }
-    final generation = _radarGeneration;
     final backup = _layers.usingBackupRadar;
-    return Opacity(
-      key: Key('map_radar_${backup ? 'backup' : 'main'}'),
+    return RadarLayer(
+      frame: frame,
+      backup: backup,
+      player: _layers.player,
       opacity: _radarOpacity,
-      child: TileLayer(
-        urlTemplate: frame.tiles,
-        userAgentPackageName: mapUserAgent,
-        // Each picture covers four usual ones, which needs far fewer requests
-        tileDimension: backup ? 256 : 512,
-        zoomOffset: backup ? 0 : -1,
-        maxNativeZoom: 8,
-        panBuffer: 0,
-        tileProvider: widget.tileProvider ?? radarTileProvider(),
-        errorTileCallback: (_, __, ___) {
-          if (!mounted || backup || generation != _radarGeneration) return;
-          if (_radarErrors.recordError()) _layers.radarTilesFailed();
-        },
-      ),
+      tileProvider: widget.tileProvider ?? radarTileProvider(),
+      onError: (failed) {
+        // An older picture can be missing without anything being wrong
+        if (!mounted || backup || failed.tiles != _radarTiles) return;
+        if (_radarErrors.recordError()) _layers.radarTilesFailed();
+      },
     );
   }
 
+  static Color _areaAlertColor(int level, MissionControlPalette palette) =>
+      switch (level) {
+        3 => palette.urgencyExtreme,
+        2 => palette.urgencyHigh,
+        1 => palette.urgencyMedium,
+        _ => palette.urgencyLow,
+      };
+
+  /// Kept until the data or the theme changes, as there can be hundreds.
   List<Polygon> _buildOutlines() {
     final palette = context.palette;
-    return [
+    final key = (_layers.revision, _shownOutlines.length, palette);
+    if (key == _outlinesKey) return _outlines;
+    _outlinesKey = key;
+    return _outlines = [
+      // The most serious come first in the list, so they are drawn last
+      for (final item in _shownOutlines.reversed)
+        if (item.layer == MapLayerId.areaAlerts)
+          for (final p in item.polygons)
+            Polygon(
+              points: p.outerRing,
+              holePointsList: p.holes.isEmpty ? null : p.holes,
+              color:
+                  _areaAlertColor(item.level, palette).withValues(alpha: 0.12),
+              borderColor: _areaAlertColor(item.level, palette),
+              borderStrokeWidth: item.level >= 2 ? 1.8 : 1.2,
+            ),
       // Confirmed ones last, on top
       for (final strong in const [false, true])
         for (final item in _shownOutlines)
-          if (item.strong == strong)
+          if (item.layer == MapLayerId.pastTornadoes && item.strong == strong)
             for (final p in item.polygons)
               Polygon(
                 points: p.outerRing,
@@ -2372,10 +2411,28 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _handleMapTap(LatLng point) {
     final alerts = findAlertsAtPoint(point, _visibleAlerts);
     final camera = _mapController.camera;
+    final storms = [for (final s in _shownStorms) stormItem(s)];
+    final near = mapItemsNear(
+        camera.latLngToScreenOffset(nearestCopy(point, camera)),
+        [
+          ...storms,
+          for (final s in _shownStorms) ...forecastItems(s),
+          ..._shownPoints,
+          ..._shownTracks,
+        ],
+        camera);
+    final alertKeys = {
+      for (final a in alerts)
+        alertEventKeyFromCode(a.telemetry?['vtec']?.toString()),
+    };
     final items = [
-      ...mapItemsNear(camera.latLngToScreenOffset(point), _shownPoints, camera),
-      ..._shownOutlines.where((i) =>
-          i.polygons.any((p) => isPointInPolygon(point, p.outerRing, p.holes))),
+      ...near,
+      ...[...storms, ..._shownOutlines].where((i) =>
+          !near.contains(i) &&
+          // The app's own copy of the same alert says more
+          (i.eventKey == null || !alertKeys.contains(i.eventKey)) &&
+          !alerts.any((a) => a.id == i.id) &&
+          i.polygons.any((p) => areaContains(p, point))),
     ];
     if (alerts.isEmpty && items.isEmpty) return;
 
@@ -2392,7 +2449,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _openMapItem(MapItem item) =>
-      unawaited(showMapItemCard(context, item, titleFor: _layers.titleFor));
+      unawaited(showMapItemCard(context, item, detailsFor: _layers.detailsFor));
 
   void _showPolygonAlertsPicker(List<HazardAlert> matchedAlerts,
       [List<MapItem> items = const []]) {

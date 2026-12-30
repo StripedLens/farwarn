@@ -190,6 +190,7 @@ void main() {
           'www.ndbc.noaa.gov',
           'api.tidesandcurrents.noaa.gov',
           'services9.arcgis.com',
+          'mapservices.weather.noaa.gov',
         };
         expect(web.asked.map((u) => u.host).toSet(), allowed);
         expect(web.asked.every((u) => u.scheme == 'https'), isTrue);

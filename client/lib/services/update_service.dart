@@ -27,9 +27,9 @@ class AppUpdateInfo {
 class UpdateService {
   static final UpdateService instance = UpdateService._internal();
   static const String currentVersion =
-      String.fromEnvironment('APP_VERSION', defaultValue: '2.129.0');
+      String.fromEnvironment('APP_VERSION', defaultValue: '2.130.0');
   static const int currentBuildNumber =
-      int.fromEnvironment('APP_BUILD', defaultValue: 9);
+      int.fromEnvironment('APP_BUILD', defaultValue: 10);
   static const MethodChannel _channel =
       MethodChannel('com.regionalerts.missioncontrol/alarm');
 

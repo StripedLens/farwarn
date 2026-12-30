@@ -4,6 +4,7 @@
 import 'package:intl/intl.dart';
 import 'alert.dart';
 import 'feed_status.dart';
+import 'tropical_system.dart';
 
 export 'feed_status.dart';
 
@@ -31,6 +32,7 @@ class AlertFetchResult {
   final int? statusCode;
   final FeedStatusSnapshot? feedStatus;
   final List<AlertResolution> recentResolutions;
+  final List<TropicalSystem> tropicalSystems;
 
   const AlertFetchResult({
     required this.alerts,
@@ -41,6 +43,7 @@ class AlertFetchResult {
     this.statusCode,
     this.feedStatus,
     this.recentResolutions = const [],
+    this.tropicalSystems = const [],
   });
 
   bool get isLive => source == AlertDataSource.live;

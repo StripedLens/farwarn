@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../models/alert.dart';
+import '../../utils/geo_shapes.dart';
 import '../../utils/triage_helpers.dart';
 import 'map_layer_http.dart';
 import 'map_layer_models.dart';
@@ -30,14 +30,16 @@ abstract class MapLayerSource {
 
   Future<LayerData> load(GeoArea area, GeoArea view, LayerRequest request);
 
-  /// A better title for an item, looked up when it's tapped.
-  Future<String?> titleFor(MapItem item, LayerRequest request) async => null;
+  /// More about an item, looked up when it's tapped.
+  Future<MapItemDetails?> detailsFor(
+          MapItem item, LayerRequest request) async =>
+      null;
 }
 
-double? _number(Object? value) {
-  final n = value is num ? value.toDouble() : double.tryParse('$value');
-  return n != null && n.isFinite ? n : null;
-}
+/// A better title, and longer text.
+typedef MapItemDetails = ({String? title, String? text});
+
+const _number = geoNumber;
 
 LatLng? _position(Object? lat, Object? lon) {
   final y = _number(lat);
@@ -155,9 +157,9 @@ class RiverSource extends MapLayerSource {
   }
 
   @override
-  Future<String?> titleFor(MapItem item, LayerRequest request) async {
+  Future<MapItemDetails?> detailsFor(MapItem item, LayerRequest request) async {
     final known = _names[item.id];
-    if (known != null) return known;
+    if (known != null) return (title: known, text: null);
     final features = _features(await request
         .get(Uri.parse('$_base/monitoring-locations/items').replace(
       queryParameters: {
@@ -171,7 +173,9 @@ class RiverSource extends MapLayerSource {
     final name =
         '${features.first['properties']?['monitoring_location_name'] ?? ''}'
             .trim();
-    return name.isEmpty ? null : _names[item.id] = name;
+    if (name.isEmpty) return null;
+    _names[item.id] = name;
+    return (title: name, text: null);
   }
 }
 
@@ -541,11 +545,7 @@ class PastTornadoSource extends MapLayerSource {
     for (final f in features) {
       final p = f is Map ? f['properties'] : null;
       if (p is! Map || f['geometry'] is! Map) continue;
-      final alert = HazardAlert.fromJson({
-        ...p.cast<String, dynamic>(),
-        'geometry': (f['geometry'] as Map).cast<String, dynamic>(),
-      });
-      final polygons = extractPolygonsForAlert(alert);
+      final polygons = geoAreas(f['geometry']);
       if (polygons.isEmpty) continue;
       final parameters = p['parameters'];
       final tag = parameters is Map
@@ -566,6 +566,7 @@ class PastTornadoSource extends MapLayerSource {
           if ('${p['areaDesc'] ?? ''}'.isNotEmpty) ('Area', '${p['areaDesc']}'),
         ],
         time: DateTime.tryParse('${p['effective'] ?? p['sent']}'),
+        timeLabel: 'Issued',
         note: 'This is from the last 72 hours. Current warnings are shown as '
             'alerts.',
         strong: confirmed,
@@ -573,6 +574,213 @@ class PastTornadoSource extends MapLayerSource {
       );
     }
     return LayerData(items.values.toList(), truncated: features.length >= 500);
+  }
+}
+
+// --- All alerts in view: the National Weather Service's own map of watches and warnings, outlines included ---
+
+class AreaAlertSource extends MapLayerSource {
+  static const int _limit = 1000;
+  final DateTime Function() now;
+  AreaAlertSource({this.now = DateTime.now});
+
+  @override
+  MapLayerId get id => MapLayerId.areaAlerts;
+  @override
+  Duration get every => const Duration(minutes: 2);
+  @override
+  double get minZoom => 6;
+  @override
+  double get maxArea => 1500;
+  @override
+  GeoArea areaFor(GeoArea view) => view.withMargin(0.25);
+
+  @override
+  Future<LayerData> load(
+      GeoArea area, GeoArea view, LayerRequest request) async {
+    // Outlines only as fine as the screen can show, which keeps the reply small
+    final detail = ((view.east - view.west) / 800).clamp(0.0005, 0.05);
+    final body = await request.get(Uri.https('mapservices.weather.noaa.gov',
+        '/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query', {
+      'where': '1=1',
+      'outFields':
+          'cap_id,prod_type,phenom,sig,wfo,event,issuance,expiration,ends',
+      'geometry': '${area.west},${area.south},${area.east},${area.north}',
+      'geometryType': 'esriGeometryEnvelope',
+      'inSR': '4326',
+      'outSR': '4326',
+      'spatialRel': 'esriSpatialRelIntersects',
+      'maxAllowableOffset': detail.toStringAsFixed(4),
+      'geometryPrecision': '4',
+      'resultRecordCount': '$_limit',
+      'f': 'geojson',
+    }));
+    final at = now();
+    return body.length > 200000
+        ? await compute(_parseLarge, (body, at))
+        : parse(body, at);
+  }
+
+  static LayerData _parseLarge((String, DateTime) work) =>
+      parse(work.$1, work.$2);
+
+  static LayerData parse(String body, DateTime now) {
+    final features = _features(body);
+    final items = <String, MapItem>{};
+    for (final f in features) {
+      final p = f is Map ? f['properties'] : null;
+      if (p is! Map) continue;
+      String text(String key) => '${p[key] ?? ''}'.trim();
+      final name = text('prod_type');
+      final id = text('cap_id');
+      final areas = geoAreas(f['geometry']);
+      if (name.isEmpty ||
+          id.isEmpty ||
+          areas.isEmpty ||
+          name.toLowerCase().contains('test')) {
+        continue;
+      }
+      final until = DateTime.tryParse(text('ends')) ??
+          DateTime.tryParse(text('expiration'));
+      if (until != null && !until.isAfter(now)) continue;
+      final same = items[id];
+      if (same != null) {
+        items[id] = _alert(id, name, until, same.time, same.eventKey,
+            [...same.polygons, ...areas], same.level);
+        continue;
+      }
+      items[id] = _alert(
+        id,
+        name,
+        until,
+        DateTime.tryParse(text('issuance')),
+        alertEventKey(text('wfo'), text('phenom'), text('sig'), text('event')),
+        areas,
+        _level(name.toLowerCase(), text('sig')),
+      );
+    }
+    return LayerData(
+        items.values.toList()..sort((a, b) => b.level.compareTo(a.level)),
+        truncated: features.length >= _limit);
+  }
+
+  static MapItem _alert(String id, String name, DateTime? until,
+          DateTime? issued, String? key, List<MapArea> areas, int level) =>
+      MapItem(
+        id: id,
+        layer: MapLayerId.areaAlerts,
+        point: areas.first.outerRing.first,
+        title: name,
+        facts: [
+          if (until != null) ('Until', formatDateTimeWithZone(until)),
+          ('From', 'National Weather Service'),
+        ],
+        time: issued,
+        timeLabel: 'Issued',
+        level: level,
+        eventKey: key,
+        polygons: areas,
+      );
+
+  static int _level(String name, String significance) {
+    if (name.contains('tornado warning') ||
+        name.contains('flash flood warning') ||
+        name.contains('extreme') ||
+        name.contains('hurricane warning') ||
+        name.contains('tsunami warning')) {
+      return 3;
+    }
+    return switch (significance) { 'W' => 2, 'A' => 1, _ => 0 };
+  }
+
+  @override
+  Future<MapItemDetails?> detailsFor(MapItem item, LayerRequest request) async {
+    final data = jsonDecode(await request.get(
+      Uri.https('api.weather.gov', '/alerts/${item.id}'),
+      accept: 'application/geo+json',
+    ));
+    final p = data is Map ? data['properties'] : null;
+    if (p is! Map) return null;
+    final text = [
+      for (final key in const ['areaDesc', 'description', 'instruction'])
+        if ('${p[key] ?? ''}'.trim() case final part when part.isNotEmpty) part,
+    ].join('\n\n');
+    return (title: null, text: text.isEmpty ? null : text);
+  }
+}
+
+/// The office, kind and number of an alert, which stay the same while it's updated. Null for alerts without a number.
+String? alertEventKey(String office, String kind, String level, String number) {
+  final n = int.tryParse(number);
+  return office.isEmpty || kind.isEmpty || level.isEmpty || n == null
+      ? null
+      : '$office.$kind.$level.$n';
+}
+
+/// The same key from an alert's full code, such as "/O.NEW.KCAE.FL.Y.0004.261230T1545Z-…/".
+String? alertEventKeyFromCode(String? code) {
+  final m = RegExp(r'\.([A-Z]{4})\.([A-Z]{2})\.([A-Z])\.(\d{4})\.')
+      .firstMatch(code ?? '');
+  return m == null ? null : alertEventKey(m[1]!, m[2]!, m[3]!, m[4]!);
+}
+
+// --- Hurricane model tracks: FarWarn's server, which reads the National Hurricane Center's large files for everyone ---
+
+class StormModelSource extends MapLayerSource {
+  /// Older runs say little about where a storm is going now.
+  static const Duration maxAge = Duration(hours: 12);
+
+  final Future<Map<String, dynamic>?> Function(String path) ownServer;
+  StormModelSource(this.ownServer);
+
+  @override
+  MapLayerId get id => MapLayerId.stormModels;
+  @override
+  Duration get every => const Duration(minutes: 30);
+
+  @override
+  Future<LayerData> load(
+      GeoArea area, GeoArea view, LayerRequest request) async {
+    final data = await ownServer('/api/storms/spaghetti');
+    if (data == null) throw const FormatException('No answer');
+    return parse(data);
+  }
+
+  static LayerData parse(Map<String, dynamic> data) {
+    final features = data['features'];
+    if (features is! List) throw const FormatException('No features');
+    final items = <MapItem>[];
+    for (final f in features) {
+      final p = f is Map ? f['properties'] : null;
+      final geometry = f is Map ? f['geometry'] : null;
+      if (p is! Map || geometry is! Map) continue;
+      final line = geoLine(geometry['coordinates']);
+      final run = DateTime.tryParse('${p['cycleTime']}');
+      // A line without its run time can't be judged, so it isn't shown
+      if (line.length < 2 || run == null) continue;
+      final hex = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch('${p['color']}');
+      final points = p['points'];
+      final last = points is List && points.isNotEmpty ? points.last : null;
+      items.add(MapItem(
+        id: '${f['id']}',
+        layer: MapLayerId.stormModels,
+        point: line.last,
+        title: '${p['modelName'] ?? p['model']}',
+        label: '${p['model']}',
+        facts: [
+          ('Storm', '${p['stormName'] ?? ''}'),
+          if (last is Map && last['tau'] != null)
+            ('Reaches', '${last['tau']} after the run'),
+        ],
+        time: run,
+        timeLabel: 'Model run',
+        note: 'One model by itself is often wrong. Follow the official '
+            'forecast and your local officials.',
+        line: line,
+        color: hex == null ? null : int.parse(hex[1]!, radix: 16),
+      ));
+    }
+    return LayerData(items);
   }
 }
 

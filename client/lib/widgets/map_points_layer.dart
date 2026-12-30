@@ -4,14 +4,20 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../services/map_layers/map_layer_models.dart';
 import '../design_tokens.g.dart';
 import '../theme.dart';
+import '../utils/geo_shapes.dart';
 
 Color mapLayerColor(MapLayerId id, MissionControlPalette palette) =>
     switch (id) {
       MapLayerId.radar => palette.primary,
+      MapLayerId.areaAlerts => palette.urgencyHigh,
+      MapLayerId.storms => palette.urgencyExtreme,
+      MapLayerId.stormModels => palette.accentCyan,
+      MapLayerId.outlooks => palette.urgencyMedium,
       MapLayerId.pastTornadoes => palette.alertAmber,
       MapLayerId.hotspots => palette.alertOrange,
       MapLayerId.rivers => palette.primary,
@@ -24,13 +30,35 @@ const double _radius = 11;
 /// How far from a point a tap still counts.
 const double mapPointTapRadius = 24;
 
-/// The points close to [tap], nearest first.
+/// Around the date line the same place is on the map more than once. This gives the one closest to the middle.
+LatLng nearestCopy(LatLng point, MapCamera camera) {
+  final middle = camera.center.longitude;
+  return LatLng(
+      point.latitude, middle + (point.longitude - middle + 180) % 360 - 180);
+}
+
+Offset _onScreen(LatLng point, MapCamera camera) =>
+    camera.latLngToScreenOffset(nearestCopy(point, camera));
+
+/// Kept in one piece where it crosses the date line.
+List<Offset> _lineOnScreen(List<LatLng> line, MapCamera camera) {
+  var lon = nearestCopy(line.first, camera).longitude;
+  return [
+    for (final p in line)
+      camera.latLngToScreenOffset(
+          LatLng(p.latitude, lon += (p.longitude - lon + 180) % 360 - 180)),
+  ];
+}
+
+/// The points and lines close to [tap], nearest first.
 List<MapItem> mapItemsNear(
     Offset tap, Iterable<MapItem> items, MapCamera camera) {
   final near = <(double, MapItem)>[];
   for (final item in items) {
-    final d = (camera.latLngToScreenOffset(item.point) - tap).distance;
-    if (d <= mapPointTapRadius) near.add((d, item));
+    final d = item.line.isEmpty
+        ? (_onScreen(item.point, camera) - tap).distance
+        : distanceToLine(tap, _lineOnScreen(item.line, camera));
+    if (d <= (item.line.isEmpty ? mapPointTapRadius : 14)) near.add((d, item));
   }
   near.sort((a, b) => a.$1.compareTo(b.$1));
   return [for (final n in near) n.$2];
@@ -101,7 +129,7 @@ class _PointsPainter extends CustomPainter {
     final screen = (Offset.zero & size).inflate(_radius);
     final shown = <(Offset, MapItem)>[];
     for (final item in items) {
-      final at = camera.latLngToScreenOffset(item.point);
+      final at = _onScreen(item.point, camera);
       if (screen.contains(at)) shown.add((at, item));
     }
     final labels = camera.zoom >= MapPointsLayer.labelZoom &&

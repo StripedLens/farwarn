@@ -2,7 +2,7 @@
 // Mission Control Global Constants, Alert Definitions & Provider Configuration
 
 export const API_BASE = typeof window !== "undefined" ? window.location.origin : "";
-export const APP_VERSION = "2.129";
+export const APP_VERSION = "2.130";
 
 export const MAX_DIAGNOSTIC_LOGS = 200;
 

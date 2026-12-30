@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import '../models/alert.dart';
 import '../models/catalog.dart';
 import '../models/feed_status.dart';
+import '../models/tropical_system.dart';
 
 class CatalogSyncWorkResult {
   final MissionCatalog catalog;
@@ -34,12 +35,14 @@ class AlertsFetchWorkRequest {
 class AlertsFetchWorkResult {
   final List<HazardAlert> alerts;
   final List<AlertResolution> recentResolutions;
+  final List<TropicalSystem> tropicalSystems;
   final FeedStatusSnapshot? feedStatus;
   final String? parseErrorMessage;
 
   const AlertsFetchWorkResult({
     this.alerts = const [],
     this.recentResolutions = const [],
+    this.tropicalSystems = const [],
     this.feedStatus,
     this.parseErrorMessage,
   });
@@ -225,6 +228,7 @@ AlertsFetchWorkResult parseAlertsFetchPayload(AlertsFetchWorkRequest request) {
     return AlertsFetchWorkResult(
       alerts: parsed,
       recentResolutions: parsedResolutions,
+      tropicalSystems: TropicalSystem.listFrom(decoded['tropicalStorms']),
       feedStatus: parsedFeedStatus,
     );
   } on FormatException {

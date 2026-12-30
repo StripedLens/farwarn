@@ -12,6 +12,7 @@ import '../models/catalog.dart';
 import '../models/alert.dart';
 import '../models/alert_fetch_result.dart';
 import '../models/notification_history.dart';
+import '../models/tropical_system.dart';
 import 'auth_service.dart';
 import 'database_service.dart';
 import 'json_compute_workers.dart';
@@ -132,6 +133,7 @@ class ApiService {
   static String? _alertsEtagBaseUrl;
   static List<HazardAlert>? _lastLiveAlerts;
   static FeedStatusSnapshot? _lastLiveFeedStatus;
+  static List<TropicalSystem> _lastLiveTropical = const [];
 
   static http.Client _getSharedHttpClient() {
     return _sharedHttpClient ??= http.Client();
@@ -158,6 +160,7 @@ class ApiService {
     _alertsEtagBaseUrl = null;
     _lastLiveAlerts = null;
     _lastLiveFeedStatus = null;
+    _lastLiveTropical = const [];
   }
 
   @visibleForTesting
@@ -849,6 +852,7 @@ class ApiService {
         lastSyncedAt: result.lastSyncedAt,
         statusCode: result.statusCode,
         feedStatus: result.feedStatus,
+        tropicalSystems: result.tropicalSystems,
       );
     }
 
@@ -944,12 +948,14 @@ class ApiService {
           lastSyncedAt: referenceTime,
           statusCode: 304,
           feedStatus: _lastLiveFeedStatus,
+          tropicalSystems: _lastLiveTropical,
         );
       }
 
       if (res.statusCode == 200) {
         final List<HazardAlert> parsed;
         List<AlertResolution> parsedResolutions = const [];
+        List<TropicalSystem> parsedTropical = const [];
         FeedStatusSnapshot? parsedFeedStatus;
         try {
           final workResult = await compute(
@@ -968,6 +974,7 @@ class ApiService {
           }
           parsed = workResult.alerts;
           parsedResolutions = workResult.recentResolutions;
+          parsedTropical = workResult.tropicalSystems;
           parsedFeedStatus = workResult.feedStatus;
         } on FormatException {
           return await buildFallback(
@@ -1002,6 +1009,7 @@ class ApiService {
         }
         _lastLiveAlerts = List<HazardAlert>.unmodifiable(parsed);
         _lastLiveFeedStatus = parsedFeedStatus;
+        _lastLiveTropical = parsedTropical;
 
         String? rawLastFetch;
         try {
@@ -1021,6 +1029,7 @@ class ApiService {
           statusCode: res.statusCode,
           feedStatus: parsedFeedStatus,
           recentResolutions: parsedResolutions,
+          tropicalSystems: parsedTropical,
         );
       }
 
