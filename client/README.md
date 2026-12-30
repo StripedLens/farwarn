@@ -126,6 +126,7 @@ flutter pub get
 | Rivers | USGS Water Data API | 15 min | 7 |
 | Buoys | NOAA NDBC | 10 min | any |
 | Tides | NOAA CO-OPS, nearest 12 stations | 10 min | 6 |
+| Live flights | adsb.fi, then adsb.lol for 5 minutes if it fails (500 requests a day, so once a minute) | 15 s | 7 |
 
 Only the model tracks ask FarWarn's server. Turning them on also turns on the official forecast, which is always the boldest line. Runs older than 12 hours are hidden, and nothing is drawn in their place.
 
