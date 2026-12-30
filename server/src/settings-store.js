@@ -787,6 +787,16 @@ export async function saveUserContacts(storage, uid = "system_admin", updates = 
   return next;
 }
 
+/** Someone's own name for a device. Empty means it has none, so its registered name is shown. */
+export function cleanDeviceName(name) {
+  const clean = String(name ?? "")
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // By whole characters, so an emoji at the end is never cut in half
+  return [...clean].slice(0, 64).join("").trim();
+}
+
 export function normalizeDeviceList(devices = []) {
   if (!Array.isArray(devices)) return [];
   return devices

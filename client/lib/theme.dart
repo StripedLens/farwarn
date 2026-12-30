@@ -46,6 +46,15 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color urgencyOff;
   final Color urgencyOffSoft;
   final Color onUrgencyOffSoft;
+  final Color levelUrgent;
+  final Color levelUrgentSoft;
+  final Color onLevelUrgentSoft;
+  final Color levelStandard;
+  final Color levelStandardSoft;
+  final Color onLevelStandardSoft;
+  final Color levelSubtle;
+  final Color levelSubtleSoft;
+  final Color onLevelSubtleSoft;
   final Color alertOrange;
   final Color accentCyan;
   final Color accentRedDark;
@@ -93,6 +102,15 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     required this.urgencyOff,
     required this.urgencyOffSoft,
     required this.onUrgencyOffSoft,
+    required this.levelUrgent,
+    required this.levelUrgentSoft,
+    required this.onLevelUrgentSoft,
+    required this.levelStandard,
+    required this.levelStandardSoft,
+    required this.onLevelStandardSoft,
+    required this.levelSubtle,
+    required this.levelSubtleSoft,
+    required this.onLevelSubtleSoft,
     required this.alertOrange,
     required this.accentCyan,
     required this.accentRedDark,
@@ -138,9 +156,18 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     urgencySubtle: AppThemeTokens.urgencySubtle,
     urgencySubtleSoft: AppThemeTokens.urgencySubtleSoft,
     onUrgencySubtleSoft: AppThemeTokens.urgencySubtleSoftFg,
-    urgencyOff: AppThemeTokens.urgencyOff,
-    urgencyOffSoft: AppThemeTokens.urgencySubtleSoft,
-    onUrgencyOffSoft: AppThemeTokens.textMuted,
+    urgencyOff: AppThemeTokens.levelOff,
+    urgencyOffSoft: AppThemeTokens.levelOffSoft,
+    onUrgencyOffSoft: AppThemeTokens.levelOffSoftFg,
+    levelUrgent: AppThemeTokens.levelUrgent,
+    levelUrgentSoft: AppThemeTokens.levelUrgentSoft,
+    onLevelUrgentSoft: AppThemeTokens.levelUrgentSoftFg,
+    levelStandard: AppThemeTokens.levelStandard,
+    levelStandardSoft: AppThemeTokens.levelStandardSoft,
+    onLevelStandardSoft: AppThemeTokens.levelStandardSoftFg,
+    levelSubtle: AppThemeTokens.levelSubtle,
+    levelSubtleSoft: AppThemeTokens.levelSubtleSoft,
+    onLevelSubtleSoft: AppThemeTokens.levelSubtleSoftFg,
     alertOrange: AppThemeTokens.alertOrange,
     accentCyan: AppThemeTokens.accentCyan,
     accentRedDark: AppThemeTokens.accentRedDark,
@@ -186,9 +213,18 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     urgencySubtle: AppThemeLightTokens.urgencySubtle,
     urgencySubtleSoft: AppThemeLightTokens.urgencySubtleSoft,
     onUrgencySubtleSoft: AppThemeLightTokens.urgencySubtleSoftFg,
-    urgencyOff: AppThemeLightTokens.urgencyOff,
-    urgencyOffSoft: AppThemeLightTokens.urgencySubtleSoft,
-    onUrgencyOffSoft: AppThemeLightTokens.textMuted,
+    urgencyOff: AppThemeLightTokens.levelOff,
+    urgencyOffSoft: AppThemeLightTokens.levelOffSoft,
+    onUrgencyOffSoft: AppThemeLightTokens.levelOffSoftFg,
+    levelUrgent: AppThemeLightTokens.levelUrgent,
+    levelUrgentSoft: AppThemeLightTokens.levelUrgentSoft,
+    onLevelUrgentSoft: AppThemeLightTokens.levelUrgentSoftFg,
+    levelStandard: AppThemeLightTokens.levelStandard,
+    levelStandardSoft: AppThemeLightTokens.levelStandardSoft,
+    onLevelStandardSoft: AppThemeLightTokens.levelStandardSoftFg,
+    levelSubtle: AppThemeLightTokens.levelSubtle,
+    levelSubtleSoft: AppThemeLightTokens.levelSubtleSoft,
+    onLevelSubtleSoft: AppThemeLightTokens.levelSubtleSoftFg,
     alertOrange: AppThemeLightTokens.alertOrange,
     accentCyan: AppThemeLightTokens.accentCyan,
     accentRedDark: AppThemeLightTokens.accentRedDark,
@@ -238,6 +274,15 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     Color? urgencyOff,
     Color? urgencyOffSoft,
     Color? onUrgencyOffSoft,
+    Color? levelUrgent,
+    Color? levelUrgentSoft,
+    Color? onLevelUrgentSoft,
+    Color? levelStandard,
+    Color? levelStandardSoft,
+    Color? onLevelStandardSoft,
+    Color? levelSubtle,
+    Color? levelSubtleSoft,
+    Color? onLevelSubtleSoft,
     Color? alertOrange,
     Color? accentCyan,
     Color? accentRedDark,
@@ -285,6 +330,15 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       urgencyOff: urgencyOff ?? this.urgencyOff,
       urgencyOffSoft: urgencyOffSoft ?? this.urgencyOffSoft,
       onUrgencyOffSoft: onUrgencyOffSoft ?? this.onUrgencyOffSoft,
+      levelUrgent: levelUrgent ?? this.levelUrgent,
+      levelUrgentSoft: levelUrgentSoft ?? this.levelUrgentSoft,
+      onLevelUrgentSoft: onLevelUrgentSoft ?? this.onLevelUrgentSoft,
+      levelStandard: levelStandard ?? this.levelStandard,
+      levelStandardSoft: levelStandardSoft ?? this.levelStandardSoft,
+      onLevelStandardSoft: onLevelStandardSoft ?? this.onLevelStandardSoft,
+      levelSubtle: levelSubtle ?? this.levelSubtle,
+      levelSubtleSoft: levelSubtleSoft ?? this.levelSubtleSoft,
+      onLevelSubtleSoft: onLevelSubtleSoft ?? this.onLevelSubtleSoft,
       alertOrange: alertOrange ?? this.alertOrange,
       accentCyan: accentCyan ?? this.accentCyan,
       accentRedDark: accentRedDark ?? this.accentRedDark,
@@ -347,6 +401,19 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       urgencyOffSoft: Color.lerp(urgencyOffSoft, other.urgencyOffSoft, t)!,
       onUrgencyOffSoft:
           Color.lerp(onUrgencyOffSoft, other.onUrgencyOffSoft, t)!,
+      levelUrgent: Color.lerp(levelUrgent, other.levelUrgent, t)!,
+      levelUrgentSoft: Color.lerp(levelUrgentSoft, other.levelUrgentSoft, t)!,
+      onLevelUrgentSoft:
+          Color.lerp(onLevelUrgentSoft, other.onLevelUrgentSoft, t)!,
+      levelStandard: Color.lerp(levelStandard, other.levelStandard, t)!,
+      levelStandardSoft:
+          Color.lerp(levelStandardSoft, other.levelStandardSoft, t)!,
+      onLevelStandardSoft:
+          Color.lerp(onLevelStandardSoft, other.onLevelStandardSoft, t)!,
+      levelSubtle: Color.lerp(levelSubtle, other.levelSubtle, t)!,
+      levelSubtleSoft: Color.lerp(levelSubtleSoft, other.levelSubtleSoft, t)!,
+      onLevelSubtleSoft:
+          Color.lerp(onLevelSubtleSoft, other.onLevelSubtleSoft, t)!,
       alertOrange: Color.lerp(alertOrange, other.alertOrange, t)!,
       accentCyan: Color.lerp(accentCyan, other.accentCyan, t)!,
       accentRedDark: Color.lerp(accentRedDark, other.accentRedDark, t)!,
@@ -569,13 +636,13 @@ class MissionControlTheme {
       case AlertTierKey.critical:
         return p.urgencyExtreme;
       case AlertTierKey.urgent:
-        return urgencyHigh;
+        return p.levelUrgent;
       case AlertTierKey.standard:
-        return p.urgencyMedium;
+        return p.levelStandard;
       case AlertTierKey.subtle:
-        return urgencySubtle;
+        return p.levelSubtle;
       case AlertTierKey.off:
-        return urgencyOff;
+        return p.urgencyOff;
     }
   }
 
@@ -589,11 +656,11 @@ class MissionControlTheme {
       case AlertTierKey.critical:
         return p.urgencyExtremeSoft;
       case AlertTierKey.urgent:
-        return p.urgencyHighSoft;
+        return p.levelUrgentSoft;
       case AlertTierKey.standard:
-        return p.urgencyMediumSoft;
+        return p.levelStandardSoft;
       case AlertTierKey.subtle:
-        return p.urgencySubtleSoft;
+        return p.levelSubtleSoft;
       case AlertTierKey.off:
         return p.urgencyOffSoft;
     }
@@ -609,11 +676,11 @@ class MissionControlTheme {
       case AlertTierKey.critical:
         return p.onUrgencyExtremeSoft;
       case AlertTierKey.urgent:
-        return p.onUrgencyHighSoft;
+        return p.onLevelUrgentSoft;
       case AlertTierKey.standard:
-        return p.onUrgencyMediumSoft;
+        return p.onLevelStandardSoft;
       case AlertTierKey.subtle:
-        return p.onUrgencySubtleSoft;
+        return p.onLevelSubtleSoft;
       case AlertTierKey.off:
         return p.onUrgencyOffSoft;
     }

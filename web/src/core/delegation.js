@@ -143,6 +143,11 @@ const CLICK_ACTIONS = {
   s4ToggleAllFeeds: () => window.s4ToggleAllFeeds?.(),
   s4SetFilter: (el) => window.s4SetFilter?.(el.dataset.actionArg),
   s4SetSnooze: (el) => window.s4SetSnooze?.(Number(el.dataset.actionArg)),
+  s4RenameDevice: (el) => window.s4RenameDevice?.(el.dataset.actionArg),
+  openMyDevices: () => {
+    document.getElementById("user-profile-dropdown")?.classList.remove("show");
+    window.activateTab?.("view-settings", true, { settingsTab: "contacts", settingsPage: "app" });
+  },
   s4TestContactMethod: (el) => window.s4TestContactMethod?.(el.dataset.actionArg),
   s4SaveSecret: (el) => window.s4SaveSecret?.(el.dataset.actionArg, el.dataset.actionArg2, el.dataset.actionArg3),
   s4SaveSesSecrets: () => window.s4SaveSesSecrets?.(),

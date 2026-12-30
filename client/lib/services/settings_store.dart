@@ -412,6 +412,23 @@ class SettingsStore {
     return false;
   }
 
+  /// Renames one of the person's devices. An empty name clears it.
+  Future<bool> renameDevice(String token, String name) async {
+    final res = await ApiService.renameDevice(token, name.trim());
+    if (res.status != 200) return false;
+    applyDeviceName(token, res.name);
+    return true;
+  }
+
+  /// Shows a saved name right away, without waiting for the next sync.
+  void applyDeviceName(String token, String name) {
+    final now = contactsNotifier.value;
+    contactsNotifier.value = now.withDevices([
+      for (final d in now.devices)
+        d['token'] == token ? {...d, 'name': name} : d,
+    ]);
+  }
+
   Future<Map<String, dynamic>> testContactMethod(String method) {
     return ApiService.postJson('/api/me/contacts/$method/test', {});
   }

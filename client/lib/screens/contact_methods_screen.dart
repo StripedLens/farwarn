@@ -242,7 +242,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Alerts matching your Alert Settings are always delivered to your connected app devices.',
+                          'Alerts matching your Alert Settings are always delivered to your connected app devices. See and rename them under Alerts > Account & Sync.',
                           style: TextStyle(
                             fontSize: 12,
                             color: palette.textSecondary,
@@ -336,104 +336,6 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                             );
                           }).toList(),
                         ),
-                        // Registered Devices List with Test Action
-                        const SizedBox(height: 12),
-                        Divider(color: palette.borderHairline, height: 1),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Registered Devices (${contacts.devices.length})',
-                              style: MissionControlTheme.monoStyle(
-                                fontSize: AppThemeTokens.fontSizeXs,
-                                color: palette.textSecondary,
-                                fontWeight: FontWeight.w600,
-                                palette: palette,
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: palette.onPrimarySoft,
-                                side: BorderSide(color: palette.borderStrong),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 6),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              icon: _testingMethod == 'push'
-                                  ? const SizedBox(
-                                      width: 13,
-                                      height: 13,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.send_to_mobile, size: 15),
-                              label: const Text('Test',
-                                  style: TextStyle(fontSize: 12)),
-                              onPressed: _testingMethod != null
-                                  ? null
-                                  : () => _testMethod('push'),
-                            ),
-                          ],
-                        ),
-                        if (contacts.devices.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: palette.canvas,
-                              borderRadius: BorderRadius.circular(
-                                  AppThemeTokens.radiusLg),
-                              border: Border.all(color: palette.borderHairline),
-                            ),
-                            child: Column(
-                              children: [
-                                for (var i = 0;
-                                    i < contacts.devices.length;
-                                    i++) ...[
-                                  if (i > 0)
-                                    Divider(
-                                      color: palette.borderHairline,
-                                      height: 1,
-                                    ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.smartphone,
-                                          size: 16,
-                                          color: palette.textSecondary,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            '${contacts.devices[i]['deviceName'] ?? 'Mobile Device'}',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w500,
-                                              color: palette.textPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                        Text(
-                                          '${contacts.devices[i]['platform'] ?? 'device'}',
-                                          style: MissionControlTheme.monoStyle(
-                                            fontSize: AppThemeTokens.fontSizeXs,
-                                            color: palette.textSubtle,
-                                            palette: palette,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
                         const SizedBox(height: 10),
                         Wrap(
                           spacing: 8,
@@ -466,28 +368,7 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                                     builder: (_) => const AlertTiersScreen()),
                               ),
                             ),
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: palette.onPrimarySoft,
-                                side: BorderSide(color: palette.borderStrong),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              icon: const Icon(Icons.send_to_mobile, size: 15),
-                              label: Text(
-                                _testingMethod == 'push'
-                                    ? 'Testing...'
-                                    : 'Test Push',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              onPressed: _testingMethod != null
-                                  ? null
-                                  : () => _testMethod('push'),
-                            ),
                           ],
-                        ),
-                        StitchTestDiagnosticStrip(
-                          result: _testResults['push'],
-                          isTesting: _testingMethod == 'push',
                         ),
                       ],
                     ),

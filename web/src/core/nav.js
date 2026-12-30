@@ -336,13 +336,13 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
     loadSettingsUnifiedModule().then(async (settingsMod) => {
       if (!settingsMod) return;
       if (options?.settingsTab && typeof settingsMod.s4SwitchTab === "function") {
-        settingsMod.s4SwitchTab(options.settingsTab);
+        settingsMod.s4SwitchTab(options.settingsTab, options.settingsPage);
       }
       if (typeof settingsMod.load4ScreenSettings === "function") {
         await settingsMod.load4ScreenSettings();
       }
       if (options?.settingsTab && typeof settingsMod.s4SwitchTab === "function") {
-        settingsMod.s4SwitchTab(options.settingsTab);
+        settingsMod.s4SwitchTab(options.settingsTab, options.settingsPage);
       }
     });
   }

@@ -6,7 +6,7 @@
 //   4. Dispatchers (Admin)   -> GET/PUT /api/admin/dispatchers + POST /api/admin/dispatchers/:id/test
 
 import { apiRequest } from "../core/api.js";
-import { showConfirmDialog } from "../core/dialogs.js";
+import { showConfirmDialog, showPromptDialog } from "../core/dialogs.js";
 import { state } from "../core/state.js";
 import { escapeHtml, showToast } from "../core/utils.js";
 import { clearFieldError } from "../core/formValidation.js";
@@ -942,6 +942,39 @@ export async function s4TestContactMethod(method) {
   }
 }
 
+/** Renames one of the person's own phones. It saves at once, apart from the other settings. */
+export async function s4RenameDevice(index) {
+  const device = s4.userContacts?.devices?.[Number(index)];
+  if (!device?.token) return;
+  const registered = device.deviceName || "Connected Device";
+  const name = await showPromptDialog({
+    title: "Rename Device",
+    message: `Registered as "${registered}". Leave the name empty to show that instead.`,
+    defaultValue: device.name || "",
+    placeholder: registered,
+    inputLabel: "Device name",
+    confirmLabel: "Rename",
+    validate: (val) => (String(val || "").trim().length > 64 ? "Use 64 characters or fewer." : null)
+  });
+  if (typeof name !== "string" || name.trim() === (device.name || "")) return;
+  try {
+    const res = await apiRequest(`/api/devices/${encodeURIComponent(device.token)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name })
+    });
+    for (const contacts of [s4.userContacts, s4.origUserContacts]) {
+      const saved = contacts?.devices?.find((d) => d.token === device.token);
+      if (!saved) continue;
+      if (res?.device?.name) saved.name = res.device.name;
+      else delete saved.name;
+    }
+    showToast(`Device renamed to "${res?.device?.name || registered}".`);
+    render4ScreenSettings();
+  } catch (err) {
+    showToast(`Could not rename the device: ${err.message}`);
+  }
+}
+
 export function s4ToggleAdminFeed(feedId, checked) {
   setNested(s4.systemFeeds, `feeds.${feedId}.enabled`, Boolean(checked));
   markDirty("feeds");
@@ -1365,6 +1398,7 @@ if (typeof window !== "undefined") {
   window.s4UpdateContactField = s4UpdateContactField;
   window.s4ToggleContactLevel = s4ToggleContactLevel;
   window.s4TestContactMethod = s4TestContactMethod;
+  window.s4RenameDevice = s4RenameDevice;
   window.s4ToggleAdminFeed = s4ToggleAdminFeed;
   window.s4ToggleAdminFeedConfig = s4ToggleAdminFeedConfig;
   window.s4UpdateAdminFeedField = s4UpdateAdminFeedField;

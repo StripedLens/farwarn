@@ -19,7 +19,7 @@ export const LEVEL_META = Object.freeze({
     cls: ALERT_TIERS.standard.settingsCls
   },
   subtle: { label: ALERT_TIERS.subtle.label, color: ALERT_TIERS.subtle.color, cls: ALERT_TIERS.subtle.settingsCls },
-  off: { label: "Off", color: "var(--urgency-off)", cls: "s4-lvl-off" }
+  off: { label: "Off", color: "var(--level-off)", cls: "s4-lvl-off" }
 });
 
 export const LEVEL_ORDER = [...ALERT_TIER_ORDER];

@@ -311,6 +311,17 @@ class UserContactsSettings {
     );
   }
 
+  UserContactsSettings withDevices(List<Map<String, dynamic>> next) {
+    return UserContactsSettings(
+      email: email,
+      telegram: telegram,
+      whatsapp: whatsapp,
+      signal: signal,
+      devices: next,
+      availability: availability,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'email': email.toJson(),
         'telegram': telegram.toJson(),

@@ -313,7 +313,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _alertStore.resumePolling(refreshNow: true);
-      unawaited(_syncSettingsIfAuthenticated());
+      unawaited(_syncCatalogIfNeeded());
       unawaited(PushService.instance.checkRegistration());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
@@ -515,7 +515,10 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       unawaited(_syncSettingsIfAuthenticated());
 
       final count = await DatabaseService.instance.getFacilityCount();
-      if (count > 0) return;
+      if (count > 0) {
+        await ApiService.refreshCatalogIfStale();
+        return;
+      }
 
       final synced = await ApiService.syncCatalog();
       if (synced) {

@@ -51,12 +51,12 @@ export function normalizeHazardTag(eventName = "") {
 const LEVEL_ACCENT_COLORS = Object.freeze({
   critical: "#EF4444",
   extreme: "#EF4444",
-  urgent: "#EA580C",
-  high: "#EA580C",
-  standard: "#EAB308",
-  medium: "#EAB308",
-  subtle: "#64748B",
-  low: "#3B82F6",
+  urgent: "#F59E0B",
+  high: "#F59E0B",
+  standard: "#3B82F6",
+  medium: "#3B82F6",
+  subtle: "#8FA898",
+  low: "#8FA898",
   all_clear: "#10B981"
 });
 

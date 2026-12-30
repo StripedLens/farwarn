@@ -24,6 +24,7 @@ const LOCAL_OS_CHANNELS = [
 ];
 
 const DEVICE_ICONS = Object.freeze({
+  pencil: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
   smartphone: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
   tune: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg>`,
   desktop: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
@@ -71,13 +72,19 @@ export function renderContactsScreen({
   const devicesHtml =
     devices.length > 0
       ? devices
-          .map(
-            (d) => `
+          .map((d, i) => {
+            const shown = d.name || d.deviceName || "Connected Device";
+            const registered = [d.name ? d.deviceName : "", d.platform].filter(Boolean).join(" · ");
+            return `
         <div class="s4-device-row">
           <div class="s4-device-info">
             <span class="s4-device-platform-icon">${getPlatformIcon(d.platform)}</span>
             <div class="s4-device-text">
-              <strong class="s4-device-name">${escapeHtml(d.deviceName || "Connected Device")}${d.platform ? ` · ${escapeHtml(d.platform)}` : ""}</strong>
+              <span class="s4-device-title">
+                <strong class="s4-device-name">${escapeHtml(shown)}</strong>
+                <button type="button" class="s4-device-rename" data-click-action="s4RenameDevice" data-action-arg="${i}" title="Rename" aria-label="Rename ${escapeHtml(shown)}">${DEVICE_ICONS.pencil}</button>
+              </span>
+              ${registered ? `<span class="s4-device-registered">${escapeHtml(registered)}</span>` : ""}
               <span class="s4-device-seen">${d.notReceiving ? "Open FarWarn on this phone to reconnect it" : escapeHtml(formatDeviceLastSeen(d))}</span>
             </div>
           </div>
@@ -86,8 +93,8 @@ export function renderContactsScreen({
             <button type="button" class="s4-btn-secondary s4-btn-compact" data-click-action="s4TestContactMethod" data-action-arg="push">Test</button>
           </div>
         </div>
-      `
-          )
+      `;
+          })
           .join("")
       : `<div class="s4-device-empty">No mobile devices registered yet. Sign in on the Android, iOS, or Windows app to link a device automatically.</div>`;
 

@@ -58,6 +58,11 @@ class _CorruptedReadSecureStorage extends FlutterSecureStorage {
   }
 }
 
+Future<void> openAccount(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('account_sync_header')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -494,7 +499,9 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Advanced Server Configuration'));
+      await openAccount(tester);
+      await tester.ensureVisible(find.text('Server settings'));
+      await tester.tap(find.text('Server settings'));
       await tester.pumpAndSettle();
 
       final urlFieldFinder = find.widgetWithText(TextField, 'API Base URL');
@@ -528,8 +535,9 @@ void main() {
     });
 
     testWidgets(
-        'Sync Mission Catalog Now does not show Settings saved snackbar and reports honest failure status',
+        'Sync now does not show Settings saved snackbar and reports honest failure status',
         (tester) async {
+      await ApiService.setAuthToken('admin-key');
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -544,7 +552,8 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Sync Mission Catalog Now'));
+      await openAccount(tester);
+      await tester.tap(find.text('Sync now'));
       await tester.pumpAndSettle();
 
       expect(find.text('Settings saved successfully!'), findsNothing);
@@ -556,8 +565,9 @@ void main() {
     });
 
     testWidgets(
-        'Sync Mission Catalog Now reports combined warning when profile sync or push registration fails',
+        'Sync now reports combined warning when profile sync or push registration fails',
         (tester) async {
+      await ApiService.setAuthToken('admin-key');
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
@@ -572,7 +582,8 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Sync Mission Catalog Now'));
+      await openAccount(tester);
+      await tester.tap(find.text('Sync now'));
       await tester.pumpAndSettle();
 
       expect(
@@ -600,6 +611,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
+      await openAccount(tester);
       await tester.tap(find.text('Sign Out'));
       await tester.pumpAndSettle();
 
@@ -619,22 +631,14 @@ void main() {
       expect(AuthService.instance.currentUser, isNull);
     });
 
-    testWidgets(
-        'Google Sign-In and Test Push buttons show progress and disable while requests run',
-        (tester) async {
+    testWidgets('Google Sign-In shows progress while it runs', (tester) async {
       final signInCompleter = Completer<bool>();
-      final pushCompleter = Completer<Map<String, dynamic>>();
-      int pushCallCount = 0;
 
       await tester.pumpWidget(
         MaterialApp(
           theme: MissionControlTheme.darkTheme,
           home: SettingsScreen(
             onSignInWithGoogle: () => signInCompleter.future,
-            onSendTestPush: ({String tier = 'high'}) {
-              pushCallCount++;
-              return pushCompleter.future;
-            },
           ),
         ),
       );
@@ -649,23 +653,6 @@ void main() {
       signInCompleter.complete(true);
       await tester.pumpAndSettle();
       expect(find.text('SIGN IN WITH GOOGLE / GMAIL'), findsOneWidget);
-
-      // Test Push busy state prevents duplicate taps
-      await tester.scrollUntilVisible(find.text('Test Push (Urgent)'), 200);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Test Push (Urgent)'));
-      await tester.pump();
-
-      expect(find.text('Sending...'), findsOneWidget);
-      // Tapping Test Critical Alarm while urgent test is in flight should be ignored
-      await tester.tap(find.text('Test Critical Alarm'));
-      await tester.pump();
-      expect(pushCallCount, 1);
-
-      pushCompleter
-          .complete({'success': true, 'delivered': 1, 'totalDevices': 1});
-      await tester.pumpAndSettle();
-      expect(find.text('Test Push (Urgent)'), findsOneWidget);
     });
 
     testWidgets(

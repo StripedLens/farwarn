@@ -13,7 +13,7 @@ export const DEFAULT_MOBILE_ALERT_PROFILE = {
   tiers: {
     subtle: {
       label: "Subtle",
-      color: "#64748B",
+      color: "#8FA898",
       mode: "silent",
       vibrate: "none",
       overrideSilent: false,
@@ -25,7 +25,7 @@ export const DEFAULT_MOBILE_ALERT_PROFILE = {
     },
     standard: {
       label: "Standard",
-      color: "#EAB308",
+      color: "#3B82F6",
       mode: "notification",
       vibrate: "once",
       overrideSilent: false,
@@ -37,7 +37,7 @@ export const DEFAULT_MOBILE_ALERT_PROFILE = {
     },
     urgent: {
       label: "Urgent",
-      color: "#EA580C",
+      color: "#F59E0B",
       mode: "notification",
       vibrate: "once",
       overrideSilent: true,

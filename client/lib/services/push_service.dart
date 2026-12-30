@@ -14,6 +14,7 @@ import 'alert_profile_service.dart';
 import 'api_service.dart';
 import 'native_alarm_bridge.dart';
 import 'notification_service.dart';
+import 'settings_store.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -52,8 +53,13 @@ class PushService {
   final ValueNotifier<String> statusMessage =
       ValueNotifier<String>('Not configured');
   final ValueNotifier<bool> devicePushEnabled = ValueNotifier<bool>(true);
-  final ValueNotifier<String> deviceLabel =
+
+  /// What the phone calls itself, such as "samsung SM-S918U".
+  final ValueNotifier<String> deviceModel =
       ValueNotifier<String>(defaultOsDeviceLabel());
+
+  /// The person's own name for this phone. Empty when it has none.
+  final ValueNotifier<String> deviceName = ValueNotifier<String>('');
   bool _initialized = false;
   bool _prefsLoaded = false;
   Future<void>? _initFuture;
@@ -130,7 +136,8 @@ class PushService {
     fcmToken.value = null;
     statusMessage.value = 'Not configured';
     devicePushEnabled.value = true;
-    deviceLabel.value = defaultOsDeviceLabel();
+    deviceModel.value = defaultOsDeviceLabel();
+    deviceName.value = '';
     isMobilePlatformOverride = null;
     platformNameOverride = null;
     initializeFirebaseOverride = null;
@@ -164,12 +171,10 @@ class PushService {
       }
     } catch (_) {}
 
-    if (savedLabel != null) {
-      deviceLabel.value = savedLabel;
-    } else {
-      final nativeModel = await _resolveNativeDeviceModel();
-      deviceLabel.value = nativeModel ??
-          defaultOsDeviceLabel(platformOverride: platformNameOverride?.call());
+    deviceModel.value = await _resolveNativeDeviceModel() ??
+        defaultOsDeviceLabel(platformOverride: platformNameOverride?.call());
+    if (savedLabel != null && savedLabel != deviceModel.value) {
+      deviceName.value = savedLabel;
     }
 
     if (!devicePushEnabled.value) {
@@ -222,30 +227,50 @@ class PushService {
     return registerCurrentToken();
   }
 
-  /// Updates this device's local display label and re-registers with the backend if active.
-  Future<bool> setDeviceLabel(String label) async {
+  /// Changes the person's own name for this phone. An empty name clears it.
+  /// Returns false, changing nothing, if the server couldn't save it.
+  Future<bool> setDeviceName(String name) async {
     await loadLocalDevicePrefs();
-    final trimmed = label.trim();
-    final resolved = trimmed.isNotEmpty
-        ? trimmed.substring(0, trimmed.length.clamp(0, 64))
-        : (await _resolveNativeDeviceModel() ??
-            defaultOsDeviceLabel(
-                platformOverride: platformNameOverride?.call()));
-    deviceLabel.value = resolved;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (trimmed.isEmpty) {
-        await prefs.remove(_prefDeviceLabel);
-      } else {
-        await prefs.setString(_prefDeviceLabel, resolved);
+    // One already on its way would answer with the old name
+    await _registerFuture;
+    final trimmed = name.trim();
+    final next = trimmed == deviceModel.value ? '' : trimmed;
+    final token = fcmToken.value;
+    if (devicePushEnabled.value &&
+        token != null &&
+        token.isNotEmpty &&
+        await ApiService.hasValidAuthCredentials()) {
+      final res = await ApiService.renameDevice(token, next);
+      if (res.status == 200) {
+        await _saveDeviceName(res.name);
+        SettingsStore.instance.applyDeviceName(token, res.name);
+        return true;
       }
-    } catch (_) {}
-
-    if (devicePushEnabled.value && _isMobilePlatform()) {
-      return registerCurrentToken();
+      // Not registered yet: the name goes along when it is
+      if (res.status != 404) return false;
     }
+    await _saveDeviceName(next);
     return true;
   }
+
+  Future<void> _saveDeviceName(String name) async {
+    deviceName.value = name;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (name.isEmpty) {
+        await prefs.remove(_prefDeviceLabel);
+      } else {
+        await prefs.setString(_prefDeviceLabel, name);
+      }
+    } catch (_) {}
+  }
+
+  /// "android" or "ios". Empty elsewhere.
+  String get platformLabel => _isMobilePlatform() ? _platformName() : '';
+
+  /// Whether asking to register again could help.
+  bool get canRetry =>
+      _isMobilePlatform() && !statusMessage.value.startsWith('Registered');
 
   bool _isMobilePlatform() {
     if (isMobilePlatformOverride != null) return isMobilePlatformOverride!();
@@ -433,11 +458,17 @@ class PushService {
     return _getTokenWithTimeout();
   }
 
-  Future<PushRegistration> _sendToken(
-      String token, String platform, String label) {
+  Future<PushRegistration> _sendToken(String token, String platform) {
+    final model = deviceModel.value;
     return registerDeviceTokenOverride != null
-        ? registerDeviceTokenOverride!(token, platform, label)
-        : ApiService.registerDevicePushToken(token, platform, label);
+        ? registerDeviceTokenOverride!(token, platform, model)
+        : ApiService.registerDevicePushToken(
+            token,
+            platform,
+            model,
+            name: deviceName.value,
+            onSavedName: (name) => unawaited(_saveDeviceName(name)),
+          );
   }
 
   Future<bool> _enqueueRegisterCurrentToken() {
@@ -461,17 +492,14 @@ class PushService {
     }
     if (token == null || token.isEmpty) return false;
     final platform = _platformName();
-    final label = deviceLabel.value.trim().isNotEmpty
-        ? deviceLabel.value.trim()
-        : defaultOsDeviceLabel(platformOverride: platform);
-    var result = await _sendToken(token, platform, label);
+    var result = await _sendToken(token, platform);
     if (result == PushRegistration.refused) {
       final replacement = await _replaceToken();
       if (replacement != null &&
           replacement.isNotEmpty &&
           replacement != token) {
         fcmToken.value = replacement;
-        result = await _sendToken(replacement, platform, label);
+        result = await _sendToken(replacement, platform);
       }
     }
     final ok = result != PushRegistration.failed;

@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:region_alerts_client/design_tokens.g.dart';
 import 'package:region_alerts_client/models/alert.dart';
 import 'package:region_alerts_client/models/alert_tier.dart';
 import 'package:region_alerts_client/screens/alert_tiers_screen.dart';
@@ -132,10 +133,10 @@ void main() {
         () {
       const expected = {
         AlertTierKey.critical: MissionControlTheme.alertRed,
-        AlertTierKey.urgent: MissionControlTheme.urgencyHigh,
-        AlertTierKey.standard: MissionControlTheme.alertYellow,
-        AlertTierKey.subtle: MissionControlTheme.urgencySubtle,
-        AlertTierKey.off: MissionControlTheme.urgencyOff,
+        AlertTierKey.urgent: AppThemeTokens.levelUrgent,
+        AlertTierKey.standard: AppThemeTokens.levelStandard,
+        AlertTierKey.subtle: AppThemeTokens.levelSubtle,
+        AlertTierKey.off: AppThemeTokens.levelOff,
       };
       expect(expected.keys.toSet(), AlertTierKey.values.toSet());
       for (final entry in expected.entries) {
@@ -1088,6 +1089,8 @@ void main() {
       await tester.scrollUntilVisible(
           find.byKey(const Key('preset_quiet')), 200,
           scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(const Key('preset_quiet')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('preset_quiet')));
       await tester.pumpAndSettle();
       expect(syncedProfiles.length, 1);
@@ -1101,6 +1104,8 @@ void main() {
       await tester.scrollUntilVisible(
           find.byKey(const Key('preset_highPriority')), 200,
           scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(const Key('preset_highPriority')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('preset_highPriority')));
       await tester.pumpAndSettle();
       expect(syncedProfiles.length, 2);
@@ -1110,57 +1115,6 @@ void main() {
           AlertProfileService
               .instance.profile.tiers[AlertTierKey.urgent]?.bypassDnd,
           isTrue);
-    });
-
-    testWidgets(
-        'This Device card toggles push off/on locally and sends edited/OS device label instead of hardcoded string',
-        (tester) async {
-      final push = PushService.instance;
-      push.isMobilePlatformOverride = () => true;
-      push.platformNameOverride = () => 'android';
-      push.deviceModelOverride = () async => 'Google Pixel 9';
-      push.fcmToken.value = 'fcm-token-device-test-1234567890';
-      final registeredLabels = <String>[];
-      final unregisteredTokens = <String>[];
-      push.registerDeviceTokenOverride = (token, platform, deviceName) async {
-        registeredLabels.add(deviceName);
-        return PushRegistration.saved;
-      };
-      push.unregisterDeviceTokenOverride = (token) async {
-        unregisteredTokens.add(token);
-        return true;
-      };
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: MissionControlTheme.darkTheme,
-          home: const AlertTiersScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Google Pixel 9'), findsOneWidget);
-      expect(find.text('Region Alerts Mobile'), findsNothing);
-
-      // Edit device label -> re-registers with custom label
-      await tester.tap(find.byKey(const Key('edit_device_label_button')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-          find.byKey(const Key('edit_device_label_field')), 'Field iPad');
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Field iPad'), findsOneWidget);
-      expect(registeredLabels, contains('Field iPad'));
-      expect(registeredLabels, isNot(contains('Region Alerts Mobile')));
-
-      // Toggle Push Notifications on This Device off -> unregisters token and updates status
-      await tester.tap(find.byKey(const Key('this_device_push_switch')));
-      await tester.pumpAndSettle();
-
-      expect(unregisteredTokens, ['fcm-token-device-test-1234567890']);
-      expect(push.devicePushEnabled.value, isFalse);
-      expect(find.textContaining('Paused on this device'), findsOneWidget);
     });
   });
 }

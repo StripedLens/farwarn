@@ -7,6 +7,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:region_alerts_client/design_tokens.g.dart';
 import 'package:region_alerts_client/models/alert.dart';
 import 'package:region_alerts_client/models/alert_tier.dart';
@@ -24,6 +26,7 @@ import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/push_service.dart';
 import 'package:region_alerts_client/services/settings_store.dart';
 import 'package:region_alerts_client/theme.dart';
+import 'package:region_alerts_client/widgets/account_sync_card.dart';
 import 'package:region_alerts_client/widgets/stitch_alert_card.dart';
 import 'package:region_alerts_client/widgets/stitch_settings_components.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,6 +42,9 @@ void main() {
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
+    ApiService.renameDeviceOverride = null;
+    ApiService.syncCatalogOverride = null;
+    ApiService.signInRefused.value = false;
   });
 
   tearDown(() {
@@ -50,6 +56,9 @@ void main() {
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
+    ApiService.renameDeviceOverride = null;
+    ApiService.syncCatalogOverride = null;
+    ApiService.signInRefused.value = false;
   });
 
   test(
@@ -130,6 +139,355 @@ void main() {
     expect(contacts.email.levels, [AlertTierKey.critical, AlertTierKey.urgent]);
     expect(contacts.availability['email']?.configured, isTrue);
     expect(contacts.availability['whatsapp']?.enabled, isFalse);
+  });
+
+  group('Account & Sync', () {
+    const user = AuthUserProfile(
+        email: 'operator@example.com', name: 'Operator', role: 'viewer');
+    const longName =
+        'The spare phone kept in the emergency operations truck number 12';
+
+    Future<void> pumpSettings(WidgetTester tester,
+        {ThemeData? theme, bool open = true}) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: theme ?? MissionControlTheme.darkTheme,
+        home: const SettingsScreen(),
+      ));
+      await tester.pumpAndSettle();
+      if (!open) return;
+      await tester.tap(find.byKey(const Key('account_sync_header')));
+      await tester.pumpAndSettle();
+    }
+
+    void signInWithDevices(List<Map<String, dynamic>> devices) {
+      AuthService.instance.userNotifier.value = user;
+      final push = PushService.instance;
+      push.isMobilePlatformOverride = () => true;
+      push.platformNameOverride = () => 'android';
+      push.deviceModelOverride = () async => 'samsung SM-S918U';
+      push.fcmToken.value = 'token-this-phone';
+      final contacts = {'devices': devices};
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson(contacts);
+      ApiService.getJsonOverride = (path) async =>
+          path == '/api/me/contacts' ? {'contacts': contacts} : null;
+    }
+
+    Future<void> rename(WidgetTester tester, Finder pencil, String name) async {
+      await tester.ensureVisible(pencil);
+      await tester.pumpAndSettle();
+      await tester.tap(pencil);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const Key('rename_device_field')), name);
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.text('Save')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('starts collapsed, and signed out it offers to sign in',
+        (tester) async {
+      await pumpSettings(tester, open: false);
+      expect(find.text('Not signed in'), findsOneWidget);
+      expect(find.text('SIGN IN WITH GOOGLE / GMAIL'), findsOneWidget);
+      expect(find.text('My devices'), findsNothing);
+      expect(find.text('Server settings'), findsNothing);
+      for (final gone in [
+        'Contact Methods',
+        'Feed Endpoints',
+        'Dispatchers',
+        'Test Push (Urgent)',
+        'Test Critical Alarm',
+        'Sync Mission Catalog Now',
+      ]) {
+        expect(find.text(gone, skipOffstage: false), findsNothing);
+      }
+    });
+
+    testWidgets('says when the sign-in was refused', (tester) async {
+      signInWithDevices([]);
+      await pumpSettings(tester, open: false);
+      expect(find.text('Operator'), findsOneWidget);
+      expect(find.text('operator@example.com'), findsOneWidget);
+      expect(find.text('Not synced yet'), findsOneWidget);
+      expect(find.text('SIGN IN WITH GOOGLE / GMAIL'), findsNothing);
+
+      ApiService.signInRefused.value = true;
+      await tester.pumpAndSettle();
+      expect(find.text('Please sign in again'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('account_sync_header')));
+      await tester.pumpAndSettle();
+      expect(find.text('SIGN IN WITH GOOGLE / GMAIL'), findsOneWidget);
+    });
+
+    testWidgets('lists each device once, with its registered name underneath',
+        (tester) async {
+      signInWithDevices([
+        {
+          'token': 'token-other',
+          'deviceName': 'Google Pixel 9',
+          'name': 'Truck',
+          'platform': 'android',
+          'notReceiving': true,
+        },
+        {
+          'token': 'token-this-phone',
+          'deviceName': 'samsung SM-S918U',
+          'platform': 'android',
+        },
+      ]);
+      await pumpSettings(tester);
+      expect(find.text('This device'), findsOneWidget);
+      expect(find.text('samsung SM-S918U'), findsOneWidget);
+      expect(find.text('Truck'), findsOneWidget);
+      expect(find.text('Google Pixel 9 · android'), findsOneWidget);
+      expect(find.textContaining('Not receiving'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('This device')).dy,
+          lessThan(tester.getTopLeft(find.text('Truck')).dy));
+    });
+
+    testWidgets('renames this device and others, and says when it could not',
+        (tester) async {
+      signInWithDevices([
+        {
+          'token': 'token-other',
+          'deviceName': 'Google Pixel 9',
+          'platform': 'android',
+        },
+      ]);
+      final sent = <(String, String)>[];
+      var status = 200;
+      ApiService.renameDeviceOverride = (token, name) async {
+        sent.add((token, name));
+        return (status: status, name: name);
+      };
+      await pumpSettings(tester);
+      final mine = find.byKey(const Key('rename_this_device'));
+
+      await rename(tester, mine, 'My phone');
+      expect(find.text('My phone'), findsOneWidget);
+      expect(find.text('samsung SM-S918U · android'), findsOneWidget);
+
+      await rename(tester, find.byTooltip('Rename Google Pixel 9'), 'Truck');
+      expect(find.text('Truck'), findsOneWidget);
+      expect(find.text('Google Pixel 9 · android'), findsOneWidget);
+
+      status = 0;
+      await rename(tester, mine, 'Never saved');
+      expect(find.textContaining('Could not rename'), findsOneWidget);
+      expect(find.text('My phone'), findsOneWidget);
+
+      status = 200;
+      await rename(tester, mine, '');
+      expect(find.text('samsung SM-S918U'), findsOneWidget);
+      expect(sent, [
+        ('token-this-phone', 'My phone'),
+        ('token-other', 'Truck'),
+        ('token-this-phone', 'Never saved'),
+        ('token-this-phone', ''),
+      ]);
+    });
+
+    testWidgets('a paused phone stays listed and can be renamed',
+        (tester) async {
+      signInWithDevices([]);
+      final removed = <String>[];
+      PushService.instance.unregisterDeviceTokenOverride = (token) async {
+        removed.add(token);
+        return true;
+      };
+      await pumpSettings(tester);
+      final toggle = find.byKey(const Key('this_device_push_switch'));
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(removed, ['token-this-phone']);
+      expect(find.text('Paused on this device'), findsOneWidget);
+      expect(find.text('This device'), findsOneWidget);
+
+      await rename(
+          tester, find.byKey(const Key('rename_this_device')), 'My phone');
+      expect(find.text('My phone'), findsOneWidget);
+    });
+
+    for (final (label, theme) in [
+      ('dark', MissionControlTheme.darkTheme),
+      ('light', MissionControlTheme.lightTheme),
+    ]) {
+      testWidgets('fits a small screen with large text ($label)',
+          (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        signInWithDevices([
+          {
+            'token': 'token-other',
+            'deviceName': longName,
+            'name': longName,
+            'platform': 'android',
+          },
+        ]);
+        PushService.instance.deviceName.value = longName;
+        await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: ListView(children: [
+              AccountSyncCard(
+                user: user,
+                hasKey: true,
+                expanded: true,
+                onExpandedChanged: (_) {},
+                isSigningIn: false,
+                onSignIn: () {},
+                onSignOut: () {},
+                isSyncing: false,
+                onSync: () {},
+                locationCount: 1234,
+                lastSync: DateTime.now(),
+                syncResult: null,
+                serverSettings: const SizedBox(),
+              ),
+            ]),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('1234 saved locations'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a sign-in renewed while Settings is open is kept',
+        (tester) async {
+      await ApiService.setAuthToken('old-key');
+      ApiService.syncCatalogOverride = () async => true;
+      await pumpSettings(tester);
+      await ApiService.setAuthToken('renewed-key');
+      await tester.tap(find.byKey(const Key('account_sync_now')));
+      await tester.pumpAndSettle();
+      expect(await ApiService.getAuthToken(), 'renewed-key');
+    });
+
+    test('sync age', () {
+      final now = DateTime(2026, 12, 30, 12);
+      String ago(Duration d) => formatSyncAge(now.subtract(d), now: now);
+      expect(formatSyncAge(null), 'Not synced yet');
+      expect(ago(const Duration(seconds: 20)), 'Synced just now');
+      expect(ago(const Duration(minutes: 5)), 'Synced 5 min ago');
+      expect(ago(const Duration(hours: 3)), 'Synced 3 hr ago');
+      expect(ago(const Duration(days: 1)), 'Synced 1 day ago');
+      expect(ago(const Duration(days: 4)), 'Synced 4 days ago');
+    });
+
+    test('locations refresh by themselves at most every 15 minutes', () async {
+      var syncs = 0;
+      ApiService.syncCatalogOverride = () async {
+        syncs++;
+        return true;
+      };
+      final now = DateTime(2026, 12, 30, 12);
+      Future<bool?> refresh(String? last) => ApiService.refreshCatalogIfStale(
+          now: now, readLastSync: () async => last);
+      expect(await refresh('2026-12-30T11:46:00'), isNull);
+      expect(syncs, 0);
+      expect(await refresh('2026-12-30T11:45:00'), isTrue);
+      expect(await refresh(null), isTrue);
+      expect(await refresh('2026-12-30T18:00:00'), isTrue,
+          reason: 'the clock was changed');
+      expect(syncs, 3);
+      await Future.wait([refresh(null), refresh(null)]);
+      expect(syncs, 4, reason: 'one at a time');
+    });
+
+    test('a refused sign-in is renewed once, then reported', () async {
+      final keys = <String?>[];
+      var key = 'old';
+      Future<bool> sync({required bool renews, required bool accepts}) {
+        keys.clear();
+        key = 'old';
+        return ApiService.syncCatalog(
+          baseUrlOverride: 'https://alerts.example.test',
+          headersBuilder: () async => {'Authorization': key},
+          client: MockClient((req) async {
+            keys.add(req.headers['Authorization']);
+            final ok = accepts && req.headers['Authorization'] == 'new';
+            return http.Response(
+                ok ? '{"groups":[],"facilities":[]}' : '{}', ok ? 200 : 401);
+          }),
+          renewSignIn: () async => renews ? key = 'new' : null,
+          saveCatalog: (_, {facilityRows, groupRows}) async {},
+        );
+      }
+
+      expect(await sync(renews: true, accepts: true), isTrue);
+      expect(keys, ['old', 'new']);
+      expect(ApiService.signInRefused.value, isFalse);
+
+      expect(await sync(renews: true, accepts: false), isFalse);
+      expect(keys, ['old', 'new']);
+      expect(ApiService.signInRefused.value, isTrue);
+
+      expect(await sync(renews: false, accepts: true), isFalse);
+      expect(keys, ['old']);
+      expect(ApiService.signInRefused.value, isTrue);
+
+      expect(await sync(renews: true, accepts: true), isTrue);
+      expect(ApiService.signInRefused.value, isFalse);
+
+      ApiService.signInRefused.value = false;
+      final offline = await ApiService.syncCatalog(
+        baseUrlOverride: 'https://alerts.example.test',
+        headersBuilder: () async => {},
+        client: MockClient((_) async => throw http.ClientException('offline')),
+      );
+      expect(offline, isFalse);
+      expect(ApiService.signInRefused.value, isFalse,
+          reason: 'no connection is not a refusal');
+    });
+
+    test('registering sends both names and takes the one the server kept',
+        () async {
+      Map<String, dynamic>? sent;
+      final kept = <String>[];
+      Future<PushRegistration> register(String response) =>
+          ApiService.registerDevicePushToken(
+            'token',
+            'android',
+            'samsung SM-S918U',
+            name: 'Old name',
+            onSavedName: kept.add,
+            baseUrlOverride: 'https://alerts.example.test',
+            headersBuilder: () async => {},
+            client: MockClient((req) async {
+              sent = jsonDecode(req.body) as Map<String, dynamic>;
+              return http.Response(response, 200);
+            }),
+          );
+      expect(await register('{"device":{"name":"From the website"}}'),
+          PushRegistration.saved);
+      expect(sent, {
+        'token': 'token',
+        'platform': 'android',
+        'deviceName': 'samsung SM-S918U',
+        'name': 'Old name',
+      });
+      await register('{"device":{"name":""}}');
+      await register('{"device":{}}');
+      expect(kept, ['From the website', ''],
+          reason: 'a server without names changes nothing');
+    });
+
+    test('a name set in an older version becomes the own name', () async {
+      SharedPreferences.setMockInitialValues(
+          {'push_device_label_v1': 'Truck phone'});
+      final push = PushService.instance;
+      push.deviceModelOverride = () async => 'samsung SM-S918U';
+      await push.loadLocalDevicePrefs();
+      expect(push.deviceName.value, 'Truck phone');
+      expect(push.deviceModel.value, 'samsung SM-S918U');
+    });
   });
 
   group('Stitch 4-Screen Settings UI', () {

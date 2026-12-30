@@ -21,7 +21,7 @@ export const ALERT_TIERS = Object.freeze({
     label: "Urgent",
     badge: "URGENT",
     cls: "severe",
-    color: "var(--urgency-high)",
+    color: "var(--level-urgent)",
     settingsCls: "s4-lvl-urgent",
     historyCls: "history-severity-severe"
   }),
@@ -31,7 +31,7 @@ export const ALERT_TIERS = Object.freeze({
     label: "Standard",
     badge: "STANDARD",
     cls: "moderate",
-    color: "var(--accent-yellow)",
+    color: "var(--level-standard)",
     settingsCls: "s4-lvl-standard",
     historyCls: "history-severity-moderate"
   }),
@@ -41,7 +41,7 @@ export const ALERT_TIERS = Object.freeze({
     label: "Notice",
     badge: "NOTICE",
     cls: "minor",
-    color: "var(--urgency-subtle)",
+    color: "var(--level-subtle)",
     settingsCls: "s4-lvl-subtle",
     historyCls: "history-severity-minor"
   })

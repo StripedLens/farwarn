@@ -20,6 +20,7 @@ import '../services/settings_store.dart';
 import '../services/theme_controller.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
+import '../widgets/account_sync_card.dart';
 import '../widgets/dry_run_check_sheet.dart';
 import '../widgets/stitch_alert_card.dart';
 import '../widgets/stitch_settings_components.dart';
@@ -34,7 +35,6 @@ class SettingsScreen extends StatefulWidget {
   final Future<bool> Function()? onSyncAlertProfile;
   final Future<bool> Function()? onRegisterPushToken;
   final Future<bool> Function()? onSignInWithGoogle;
-  final Future<Map<String, dynamic>> Function({String tier})? onSendTestPush;
 
   const SettingsScreen({
     super.key,
@@ -42,7 +42,6 @@ class SettingsScreen extends StatefulWidget {
     this.onSyncAlertProfile,
     this.onRegisterPushToken,
     this.onSignInWithGoogle,
-    this.onSendTestPush,
   });
 
   @override
@@ -53,11 +52,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _urlController = TextEditingController();
   final TextEditingController _tokenController = TextEditingController();
   int _cachedFacilitiesCount = 0;
-  String _lastSync = "Never";
+  DateTime? _lastSync;
+  bool _hasKey = false;
+  String _loadedUrl = '';
+  String _loadedToken = '';
+  bool _accountExpanded = false;
   bool _isSyncing = false;
   bool _isSigningIn = false;
   bool _isSavingHeader = false;
-  String? _testingPushTier;
   bool _advancedExpanded = false;
   bool _obscureToken = true;
   String? _urlError;
@@ -126,14 +128,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (mounted) {
       setState(() {
-        _urlController.text = url;
-        _tokenController.text = token;
-        _cachedFacilitiesCount = count;
-        if (lastSyncTime != null) {
-          final dt = DateTime.tryParse(lastSyncTime);
-          _lastSync =
-              dt != null ? dt.toLocal().toString().split('.')[0] : lastSyncTime;
+        // Whatever is being typed stays
+        if (_urlController.text == _loadedUrl) _urlController.text = url;
+        if (_tokenController.text == _loadedToken) {
+          _tokenController.text = token;
         }
+        _loadedUrl = url;
+        _cachedFacilitiesCount = count;
+        _loadedToken = token;
+        _hasKey = token.isNotEmpty;
+        _lastSync = DateTime.tryParse(lastSyncTime ?? '');
       });
     }
   }
@@ -147,6 +151,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) {
         setState(() {
           _urlError = validationError;
+          _accountExpanded = true;
           _advancedExpanded = true;
         });
       }
@@ -158,7 +163,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     await ApiService.setBaseUrl(urlText);
-    await ApiService.setAuthToken(_tokenController.text);
+    // Saved only when edited, as the app renews its sign-in while this is open
+    if (_tokenController.text != _loadedToken) {
+      _loadedToken = _tokenController.text;
+      await ApiService.setAuthToken(_loadedToken);
+    }
+    if (mounted) setState(() => _hasKey = _loadedToken.isNotEmpty);
     if (urlText.isEmpty && mounted) {
       _urlController.text = ApiService.defaultApiUrl;
     }
@@ -273,40 +283,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _handleTestPush(String tier) async {
-    if (_testingPushTier != null) return;
-    setState(() => _testingPushTier = tier);
-
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          tier == 'extreme'
-              ? 'Sending Critical Alert push...'
-              : 'Sending end-to-end Mobile Push test...',
-        ),
-      ),
-    );
-
-    try {
-      final sendFn = widget.onSendTestPush ?? ApiService.sendTestPush;
-      final res = await sendFn(tier: tier);
-      if (!mounted) return;
-      final msg = res['success'] == true
-          ? (tier == 'extreme'
-              ? 'Critical Alert push delivered (${res['delivered']}/${res['totalDevices']})!'
-              : 'Mobile Push delivered (${res['delivered']}/${res['totalDevices']} devices)!')
-          : 'Push failed: ${res['message'] ?? res['error'] ?? 'Unknown error'}';
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(SnackBar(content: Text(msg)));
-    } finally {
-      if (mounted) {
-        setState(() => _testingPushTier = null);
-      }
-    }
-  }
-
   Future<void> _syncCatalogNow() async {
     if (_isSyncing) return;
 
@@ -362,11 +338,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() {
         _isSyncing = false;
         _cachedFacilitiesCount = count;
-        if (lastSyncTime != null) {
-          final dt = DateTime.tryParse(lastSyncTime);
-          _lastSync =
-              dt != null ? dt.toLocal().toString().split('.')[0] : lastSyncTime;
-        }
+        _lastSync = DateTime.tryParse(lastSyncTime ?? '') ?? _lastSync;
         if (!catalogSynced) {
           _syncStatusIsError = true;
           _syncStatusIsWarning = false;
@@ -723,171 +695,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
       children: [
-        // Section 1: Account & Catalog Sync (Top Priority)
-        Row(
-          children: [
-            Text("Account & Catalog Sync", style: textTheme.titleSmall),
-            const SizedBox(width: 4),
-            const StitchHelpButton(
-              title: 'Account & Catalog Sync',
-              description:
-                  'Sign in with your account and sync your tracked locations and alert rules for offline access.',
-              helpText:
-                  'Tap Sync Mission Catalog Now after adding or editing tracked locations on the web.',
-            ),
-          ],
-        ),
+        Text('Account & Sync', style: textTheme.titleSmall),
         const SizedBox(height: 6),
-        Card(
-          color: palette.surfaceCard,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            side: BorderSide(color: palette.borderHairline),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: user != null
-                ? Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: palette.primary,
-                        child: Icon(Icons.person, color: palette.onAccent),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              user.name.isNotEmpty ? user.name : user.email,
-                              style: textTheme.titleSmall,
-                            ),
-                            Text(
-                              '${user.email} • ${user.role.toUpperCase()}',
-                              style: textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _confirmAndSignOut(user),
-                        child: const Text('Sign Out'),
-                      ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ElevatedButton.icon(
-                        icon: _isSigningIn
-                            ? SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: palette.inkOnWhite),
-                              )
-                            : const Icon(Icons.login),
-                        label: Text(
-                          _isSigningIn
-                              ? 'OPENING SIGN-IN...'
-                              : 'SIGN IN WITH GOOGLE / GMAIL',
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: palette.onAccent,
-                          foregroundColor: palette.inkOnWhite,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        onPressed: _isSigningIn ? null : _handleGoogleSignIn,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        "Uses the same authorized Google account as the web app.",
-                        textAlign: TextAlign.center,
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          color: palette.surfaceCardStitch,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            side: BorderSide(color: palette.borderHairline),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: StitchParamTile(
-                        label: 'Cached Facilities',
-                        value: '$_cachedFacilitiesCount facilities',
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: StitchParamTile(
-                        label: 'Last Catalog Sync',
-                        value: _lastSync,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: palette.healthy,
-                      foregroundColor: palette.onAccent,
-                    ),
-                    icon: _isSyncing
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: palette.onAccent),
-                          )
-                        : const Icon(Icons.sync, size: 18),
-                    label: Text(_isSyncing
-                        ? "Synchronizing..."
-                        : "Sync Mission Catalog Now"),
-                    onPressed: _isSyncing ? null : _syncCatalogNow,
+        AccountSyncCard(
+          user: user,
+          hasKey: _hasKey,
+          expanded: _accountExpanded,
+          onExpandedChanged: (open) => setState(() => _accountExpanded = open),
+          isSigningIn: _isSigningIn,
+          onSignIn: _handleGoogleSignIn,
+          onSignOut: () => _confirmAndSignOut(user!),
+          isSyncing: _isSyncing,
+          onSync: _syncCatalogNow,
+          locationCount: _cachedFacilitiesCount,
+          lastSync: _lastSync,
+          syncResult: _syncStatus == null
+              ? null
+              : Text(
+                  _syncStatus!,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: _isSyncing
+                        ? palette.textMuted
+                        : _syncStatusIsError
+                            ? palette.alertRed
+                            : _syncStatusIsWarning
+                                ? palette.alertAmber
+                                : palette.safeGreen,
                   ),
                 ),
-                if (_syncStatus != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    _syncStatus!,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: _isSyncing
-                          ? palette.textMuted
-                          : _syncStatusIsError
-                              ? palette.alertRed
-                              : _syncStatusIsWarning
-                                  ? palette.alertAmber
-                                  : palette.safeGreen,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Card(
-          color: palette.surfaceCardStitch,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            side: BorderSide(color: palette.borderHairline),
-          ),
-          child: Theme(
+          serverSettings: Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
               key: ValueKey('settings_advanced_server_tile_$_advancedExpanded'),
@@ -897,9 +733,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
               leading: Icon(Icons.dns_outlined,
                   color: palette.textSecondary, size: 20),
-              title: Text("Advanced Server Configuration",
-                  style: textTheme.labelLarge),
-              subtitle: Text("Server URL and Admin Access Key",
+              title: Text("Server settings", style: textTheme.labelLarge),
+              subtitle: Text("Server address and administrator key",
                   style: textTheme.bodySmall),
               childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
               children: [
@@ -1005,18 +840,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               Divider(height: 1, color: palette.borderHairline),
               ListTile(
-                leading:
-                    Icon(Icons.contact_phone_outlined, color: palette.healthy),
-                title: Text("Contact Methods", style: textTheme.titleSmall),
-                subtitle: Text(
-                  "Connected App (Always On), Email, Telegram, WhatsApp & Signal",
-                  style: textTheme.bodySmall,
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => setState(() => _selectedTab = 1),
-              ),
-              Divider(height: 1, color: palette.borderHairline),
-              ListTile(
                 leading: Icon(Icons.alt_route, color: palette.primary),
                 title: Text("Per-Event Alert Routing",
                     style: textTheme.titleSmall),
@@ -1028,142 +851,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const EventRoutingScreen()),
-                ),
-              ),
-              if (isAdmin) ...[
-                Divider(height: 1, color: palette.borderHairline),
-                ListTile(
-                  leading: Icon(Icons.rss_feed, color: palette.urgencyMedium),
-                  title: Row(
-                    children: [
-                      Text("Feed Endpoints", style: textTheme.titleSmall),
-                      const SizedBox(width: 8),
-                      const StitchStatusPill(
-                          label: 'ADMIN', tone: StitchPillTone.warning),
-                    ],
-                  ),
-                  subtitle: Text(
-                    "Enable/configure the 12 inbound hazard feeds & write-only API keys",
-                    style: textTheme.bodySmall,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => setState(() => _selectedTab = 2),
-                ),
-                Divider(height: 1, color: palette.borderHairline),
-                ListTile(
-                  leading: Icon(Icons.hub_outlined, color: palette.urgencyHigh),
-                  title: Row(
-                    children: [
-                      Text("Dispatchers", style: textTheme.titleSmall),
-                      const SizedBox(width: 8),
-                      const StitchStatusPill(
-                          label: 'ADMIN', tone: StitchPillTone.warning),
-                    ],
-                  ),
-                  subtitle: Text(
-                    "Mobile Push delivery, Email/Chat gateways & Simulated Alert Drills",
-                    style: textTheme.bodySmall,
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => setState(() => _selectedTab = 3),
-                ),
-              ],
-              Divider(height: 1, color: palette.borderHairline),
-              ValueListenableBuilder<bool>(
-                valueListenable: PushService.instance.devicePushEnabled,
-                builder: (_, pushEnabled, __) => ValueListenableBuilder<String>(
-                  valueListenable: PushService.instance.statusMessage,
-                  builder: (_, status, __) => ValueListenableBuilder<String>(
-                    valueListenable: PushService.instance.deviceLabel,
-                    builder: (_, devLabel, __) => ListTile(
-                      dense: true,
-                      leading: Icon(Icons.phonelink_ring,
-                          size: 18, color: palette.textSubtle),
-                      title: Text("Push Wakeup ($devLabel): $status",
-                          style: textTheme.bodySmall),
-                      subtitle: Text(
-                        pushEnabled
-                            ? "Only affects this device"
-                            : "Paused on this device only",
-                        style: textTheme.labelSmall
-                            ?.copyWith(color: palette.textDim),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (pushEnabled)
-                            TextButton(
-                              onPressed: () =>
-                                  PushService.instance.registerCurrentToken(),
-                              child: Text("Retry",
-                                  style: textTheme.labelSmall
-                                      ?.copyWith(color: palette.primary)),
-                            ),
-                          Switch(
-                            key: const Key('settings_device_push_switch'),
-                            value: pushEnabled,
-                            onChanged: (v) =>
-                                PushService.instance.setDevicePushEnabled(v),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: _testingPushTier == 'urgent'
-                            ? const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.send_to_mobile, size: 16),
-                        label: Text(
-                          _testingPushTier == 'urgent'
-                              ? 'Sending...'
-                              : 'Test Push (Urgent)',
-                          style: textTheme.labelSmall
-                              ?.copyWith(color: palette.textPrimary),
-                        ),
-                        onPressed: _testingPushTier != null
-                            ? null
-                            : () => _handleTestPush('urgent'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: _testingPushTier == 'critical'
-                            ? SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: palette.urgencyExtreme,
-                                ),
-                              )
-                            : Icon(Icons.alarm,
-                                size: 16, color: palette.urgencyExtreme),
-                        label: Text(
-                          _testingPushTier == 'critical'
-                              ? 'Sending...'
-                              : 'Test Critical Alarm',
-                          style: textTheme.labelSmall
-                              ?.copyWith(color: palette.textPrimary),
-                        ),
-                        onPressed: _testingPushTier != null
-                            ? null
-                            : () => _handleTestPush('critical'),
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ],

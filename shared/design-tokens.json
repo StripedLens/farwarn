@@ -244,6 +244,78 @@
         "shared": false,
         "description": "Disabled/off urgency tier track and pill surface"
       },
+      "levelUrgent": {
+        "value": "#f59e0b",
+        "cssVar": "--level-urgent",
+        "shared": false,
+        "description": "Urgent alert level accent"
+      },
+      "levelUrgentSoft": {
+        "value": "#422006",
+        "cssVar": "--level-urgent-soft",
+        "shared": false,
+        "description": "Urgent alert level pill background"
+      },
+      "levelUrgentSoftFg": {
+        "value": "#fcd34d",
+        "cssVar": "--level-urgent-soft-fg",
+        "shared": false,
+        "description": "Urgent alert level pill text"
+      },
+      "levelStandard": {
+        "value": "#3b82f6",
+        "cssVar": "--level-standard",
+        "shared": false,
+        "description": "Standard alert level accent"
+      },
+      "levelStandardSoft": {
+        "value": "#172554",
+        "cssVar": "--level-standard-soft",
+        "shared": false,
+        "description": "Standard alert level pill background"
+      },
+      "levelStandardSoftFg": {
+        "value": "#93c5fd",
+        "cssVar": "--level-standard-soft-fg",
+        "shared": false,
+        "description": "Standard alert level pill text"
+      },
+      "levelSubtle": {
+        "value": "#8fa898",
+        "cssVar": "--level-subtle",
+        "shared": false,
+        "description": "Subtle alert level accent"
+      },
+      "levelSubtleSoft": {
+        "value": "#1c2a23",
+        "cssVar": "--level-subtle-soft",
+        "shared": false,
+        "description": "Subtle alert level pill background"
+      },
+      "levelSubtleSoftFg": {
+        "value": "#b7cdbf",
+        "cssVar": "--level-subtle-soft-fg",
+        "shared": false,
+        "description": "Subtle alert level pill text"
+      },
+      "levelOff": {
+        "value": "#6b7280",
+        "cssVar": "--level-off",
+        "shared": false,
+        "description": "Muted or off alert level accent"
+      },
+      "levelOffSoft": {
+        "value": "#1f2937",
+        "cssVar": "--level-off-soft",
+        "shared": false,
+        "description": "Muted or off alert level pill background"
+      },
+      "levelOffSoftFg": {
+        "value": "#c3c8d0",
+        "cssVar": "--level-off-soft-fg",
+        "shared": false,
+        "description": "Muted or off alert level pill text"
+      },
       "bgBlack": {
         "value": "#000000",
         "cssVar": "--bg-black",
@@ -800,6 +872,78 @@
         "cssVar": "--urgency-off",
         "shared": false,
         "description": "Daylight disabled/off urgency tier track and pill surface"
+      },
+      "levelUrgent": {
+        "value": "#b45309",
+        "cssVar": "--level-urgent",
+        "shared": false,
+        "description": "Daylight Urgent alert level accent"
+      },
+      "levelUrgentSoft": {
+        "value": "#fef3c7",
+        "cssVar": "--level-urgent-soft",
+        "shared": false,
+        "description": "Daylight Urgent alert level pill background"
+      },
+      "levelUrgentSoftFg": {
+        "value": "#92400e",
+        "cssVar": "--level-urgent-soft-fg",
+        "shared": false,
+        "description": "Daylight Urgent alert level pill text"
+      },
+      "levelStandard": {
+        "value": "#2563eb",
+        "cssVar": "--level-standard",
+        "shared": false,
+        "description": "Daylight Standard alert level accent"
+      },
+      "levelStandardSoft": {
+        "value": "#dbeafe",
+        "cssVar": "--level-standard-soft",
+        "shared": false,
+        "description": "Daylight Standard alert level pill background"
+      },
+      "levelStandardSoftFg": {
+        "value": "#1e40af",
+        "cssVar": "--level-standard-soft-fg",
+        "shared": false,
+        "description": "Daylight Standard alert level pill text"
+      },
+      "levelSubtle": {
+        "value": "#55705f",
+        "cssVar": "--level-subtle",
+        "shared": false,
+        "description": "Daylight Subtle alert level accent"
+      },
+      "levelSubtleSoft": {
+        "value": "#e3ece6",
+        "cssVar": "--level-subtle-soft",
+        "shared": false,
+        "description": "Daylight Subtle alert level pill background"
+      },
+      "levelSubtleSoftFg": {
+        "value": "#3f5648",
+        "cssVar": "--level-subtle-soft-fg",
+        "shared": false,
+        "description": "Daylight Subtle alert level pill text"
+      },
+      "levelOff": {
+        "value": "#6b7280",
+        "cssVar": "--level-off",
+        "shared": false,
+        "description": "Daylight Muted or off alert level accent"
+      },
+      "levelOffSoft": {
+        "value": "#e5e7eb",
+        "cssVar": "--level-off-soft",
+        "shared": false,
+        "description": "Daylight Muted or off alert level pill background"
+      },
+      "levelOffSoftFg": {
+        "value": "#4b5563",
+        "cssVar": "--level-off-soft-fg",
+        "shared": false,
+        "description": "Daylight Muted or off alert level pill text"
       },
       "bgBlack": {
         "value": "#000000",
