@@ -2,8 +2,7 @@
 // Screen 4: Dispatchers (Admin-only) — Pinned Always On FCM v1 core + optional Email,
 // Telegram, WhatsApp, Signal gateways with write-only credentials and Send Test.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../design_tokens.g.dart';
 import '../models/unified_settings.dart';
 import '../services/api_service.dart';

@@ -22,6 +22,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - The phone app's Layers button opens a half-height sheet with the map visible above it, or a panel beside the map on tablets and sideways phones.
 - River gauges use the new USGS Water Data API on the website and in the app. The old service is planned to close on February 22, 2027.
 - The website's radar uses larger tiles and stays below RainViewer's limit of 100 requests a minute.
+- The phone app uses the separate `material_ui` package, because Flutter is retiring its built-in copy. This also removed 41 ignored analyzer warnings.
 - The phone app's map library is updated (`flutter_map` 8) and keeps up to 100 MB of map pictures on the phone, which saves data.
 - Alert levels have new colors on the website, in the phone app and in notifications: Urgent is yellow-orange, Standard is blue, Subtle is grey-green and Off is grey. Critical stays red. They are separate `level*` colors in `shared/design-tokens.json`.
 - The phone app's account, devices, syncing and server settings are now one box, collapsed at first (`client/lib/widgets/account_sync_card.dart`).

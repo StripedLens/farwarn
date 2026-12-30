@@ -1,8 +1,7 @@
 // client/lib/widgets/dry_run_check_sheet.dart
 // Bottom sheet running POST /api/me/alerts/check to show whether a hazard would notify now or in quiet hours.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/unified_settings.dart';
 import '../services/settings_store.dart';
 import '../design_tokens.g.dart';

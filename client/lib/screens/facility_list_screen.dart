@@ -1,8 +1,7 @@
 // client/lib/screens/facility_list_screen.dart
 // Facility roster with status indicators, filtering, and search.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/facility.dart';
 import '../models/alert.dart';
 import '../models/monitoring_readiness.dart';

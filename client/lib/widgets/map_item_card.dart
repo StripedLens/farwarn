@@ -1,7 +1,7 @@
 // client/lib/widgets/map_item_card.dart
 // The small card that opens when something on a map layer is tapped.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/map_layers/map_layer_models.dart';

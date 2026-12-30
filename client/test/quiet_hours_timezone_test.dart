@@ -3,8 +3,7 @@
 // auto-detection, custom server timezone preservation, and SettingsStore sync.
 
 import 'dart:convert';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:region_alerts_client/models/alert_tier.dart';

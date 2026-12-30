@@ -1,8 +1,7 @@
 // client/lib/widgets/monitoring_setup_sheet.dart
 // Docked, collapsible inline setup sheet rendered on MapScreen when zero facilities are monitored.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../design_tokens.g.dart';
 import '../models/monitoring_readiness.dart';
 import '../theme.dart';

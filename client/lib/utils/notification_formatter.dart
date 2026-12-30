@@ -2,8 +2,7 @@
 // Pure, unit-testable notification presentation, icon/color mapping,
 // sentence-case normalization, and multi-zone consolidation helpers.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../design_tokens.g.dart';
 import '../models/alert.dart';
 import '../models/alert_tier.dart';

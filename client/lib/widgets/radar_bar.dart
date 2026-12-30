@@ -1,7 +1,7 @@
 // client/lib/widgets/radar_bar.dart
 // The slim bar at the bottom of the map that says when the radar picture is from.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/map_layers/map_layer_controller.dart';
 import '../services/map_layers/map_layer_models.dart';

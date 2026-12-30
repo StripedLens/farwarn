@@ -2,7 +2,7 @@
 // Draws the points of all map layers in one go, which stays smooth with hundreds of them. Each has its layer's icon, so
 // color isn't the only difference.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 
 import '../services/map_layers/map_layer_models.dart';

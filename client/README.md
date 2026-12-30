@@ -57,7 +57,7 @@ client/lib/
 ## 🚀 Getting Started
 
 ### 1. Prerequisites
-Ensure you have the Flutter SDK matching the pinned version in `client/.fvmrc` (used by CI and Android releases via `.github/actions/setup-flutter`; compatible with `pubspec.yaml` bounds `>=3.16.0`, Dart `>=3.2.0`). You can use a direct Flutter installation or optionally manage the SDK with FVM (`fvm use`):
+Ensure you have the Flutter SDK matching the pinned version in `client/.fvmrc` (used by CI and Android releases via `.github/actions/setup-flutter`; the packages need at least Flutter 3.47). You can use a direct Flutter installation or optionally manage the SDK with FVM (`fvm use`):
 ```bash
 flutter --version
 ```

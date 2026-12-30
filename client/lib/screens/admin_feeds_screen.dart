@@ -2,8 +2,7 @@
 // Screen 3: Feed Endpoints (Admin-only) — Strictly the 11 cron-ingested alerting feeds.
 // Map-only layers (rivers, ndbc, iem, flights, thermalHotspots) are excluded by design.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../design_tokens.g.dart';
 import '../models/unified_settings.dart';
 import '../services/settings_store.dart';

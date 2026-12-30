@@ -1,7 +1,7 @@
 // client/lib/widgets/map_layers_panel.dart
 // The list of map layers, background maps and filters. Shown as a sheet on phones and beside the map on wider screens.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../design_tokens.g.dart';

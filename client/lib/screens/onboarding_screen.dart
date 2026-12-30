@@ -3,8 +3,7 @@
 // Step 1: Enter and verify the FarWarn server address.
 // Step 2: Sign in with Google or an Admin Key / Bearer Token.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/alert_profile_service.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';

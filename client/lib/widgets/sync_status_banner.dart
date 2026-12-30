@@ -1,8 +1,7 @@
 // client/lib/widgets/sync_status_banner.dart
 // Reusable alert sync status banner and profile sync failure snackbar helper.
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/alert_fetch_result.dart';
 import '../screens/settings_screen.dart';
 import '../design_tokens.g.dart';
