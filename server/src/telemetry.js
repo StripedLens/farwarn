@@ -2,6 +2,7 @@
 // Cloudflare Worker Metered Limits and Telemetry Metrics Tracker
 
 import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
+import { countUse } from "./issues.js";
 
 export const cloudflareMetrics = {
   writes: 0,
@@ -134,6 +135,52 @@ export async function fetchLiveCloudflareUsage(env) {
   }
 }
 
+/**
+ * Today's use of each free Cloudflare allowance, from Cloudflare's own records. They cover the whole account, because
+ * the allowances do too. Returns null when they can't be read.
+ *
+ * @returns {Promise<Array<{ name: string, used: number, limit: number }>|null>}
+ */
+export async function fetchCloudflareAllowances(env, now = Date.now()) {
+  const token = env?.CLOUDFLARE_API_TOKEN;
+  const accountId = env?.CLOUDFLARE_ACCOUNT_ID;
+  if (!token || !accountId) return null;
+  const since = `date_geq: "${new Date(now).toISOString().slice(0, 10)}"`;
+  const query = `query { viewer { accounts(filter: { accountTag: "${accountId}" }) {
+    kv: kvOperationsAdaptiveGroups(filter: { ${since} }, limit: 100) { sum { requests } dimensions { actionType } }
+    worker: workersInvocationsAdaptive(filter: { ${since} }, limit: 100) { sum { requests } }
+    objectRequests: durableObjectsInvocationsAdaptiveGroups(filter: { ${since} }, limit: 100) { sum { requests } }
+    objectUse: durableObjectsPeriodicGroups(filter: { ${since} }, limit: 100) { sum { rowsRead rowsWritten duration } }
+  } } }`;
+  const res = await fetchWithTimeout(
+    "https://api.cloudflare.com/client/v4/graphql",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query })
+    },
+    FETCH_TIMEOUTS.cloudflareTelemetry
+  );
+  if (!res.ok) return null;
+  const account = (await res.json())?.data?.viewer?.accounts?.[0];
+  if (!account) return null;
+  const total = (groups, field, action) =>
+    (groups || [])
+      .filter((g) => !action || g.dimensions?.actionType === action)
+      .reduce((sum, g) => sum + (Number(g.sum?.[field]) || 0), 0);
+  return [
+    { name: "saves", used: total(account.kv, "requests", "write"), limit: 1000 },
+    { name: "reads", used: total(account.kv, "requests", "read"), limit: 100000 },
+    { name: "deletes", used: total(account.kv, "requests", "delete"), limit: 1000 },
+    { name: "lists", used: total(account.kv, "requests", "list"), limit: 1000 },
+    { name: "website requests", used: total(account.worker, "requests"), limit: 100000 },
+    { name: "object requests", used: total(account.objectRequests, "requests"), limit: 100000 },
+    { name: "object saves", used: total(account.objectUse, "rowsWritten"), limit: 100000 },
+    { name: "object reads", used: total(account.objectUse, "rowsRead"), limit: 5000000 },
+    { name: "object running time", used: Math.round(total(account.objectUse, "duration")), limit: 13000 }
+  ];
+}
+
 export function checkDayRollover() {
   const currentDay = new Date().toISOString().slice(0, 10);
   if (currentDay !== cloudflareMetrics.lastResetDay) {
@@ -150,8 +197,10 @@ export function trackKvOp(op, count = 1) {
   checkDayRollover();
   if (op === "put" || op === "write") {
     cloudflareMetrics.writes += count;
+    countUse("saves", count);
   } else if (op === "get" || op === "read" || op === "list") {
     cloudflareMetrics.reads += count;
+    countUse("reads", count);
   } else if (op === "delete") {
     cloudflareMetrics.deletes += count;
   }

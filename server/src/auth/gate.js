@@ -4,6 +4,7 @@
 import { verifyFirebaseIdToken } from "./jwt.js";
 import { getConfig } from "../config.js";
 import { getSystemFeeds } from "../settings-store.js";
+import { reportIssue } from "../issues.js";
 import { AUTH_POLICY, KV_KEYS } from "../pipeline-metadata.js";
 import {
   normalizeUserRole,
@@ -236,6 +237,7 @@ export async function checkAuthRateLimit(storage, clientIp) {
 }
 
 export async function recordAuthFailure(storage, clientIp) {
+  reportIssue("auth_rejected");
   if (!clientIp || !storage) return;
   const now = Date.now();
   const lockoutMs = AUTH_POLICY.lockoutDurationSeconds * 1000;
@@ -458,6 +460,8 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
       // Do not count normal 1-hour JWT expiration from background tabs/apps as brute-force
       if (!rawMessage.includes("Token has expired")) {
         await recordAuthFailure(storage, clientIp);
+      } else {
+        reportIssue("sign_in_expired");
       }
       return {
         ok: false,

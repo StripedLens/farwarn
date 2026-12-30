@@ -2,7 +2,15 @@
 // Ponytail: Resilient KV Storage Adapter wrapping Cloudflare KV binding with automatic in-memory fallback.
 
 import { notifyAlertsCacheStorageMutation } from "../alerts-cache.js";
+import { reportIssue } from "../issues.js";
 import { trackKvOp } from "../telemetry.js";
+
+/** Reports a failed save or delete. Too many saves of one key at once is expected now and then; the rest is not. */
+function reportSaveFailure(err) {
+  const message = String(err?.message || err);
+  const isBusy = /\b429\b|too many requests/i.test(message) && !/limit exceeded|for the day/i.test(message);
+  reportIssue(isBusy ? "save_throttled" : "save_failed", { detail: message });
+}
 
 // Persistent module-level fallback cache across worker lifetime
 const memoryFallback = new Map();
@@ -41,6 +49,7 @@ export class KvStorageAdapter {
       }
       return val;
     } catch (err) {
+      reportIssue("read_failed", { detail: err?.message });
       console.warn(
         `[KV_READ_ERROR] Cloudflare KV get("${key}") throttled/failed (${err.message}). Using memory fallback.`
       );
@@ -81,6 +90,7 @@ export class KvStorageAdapter {
       persistedKvValues.set(key, value);
     } catch (err) {
       persistedKvValues.delete(key);
+      reportSaveFailure(err);
       // Graceful quota exhaustion & rate-limit handling (HTTP 429)
       console.warn(
         `[KV_WRITE_THROTTLED] Cloudflare KV put("${key}") failed or rate limited (${err.message}). Safely stored in memory fallback.`
@@ -98,6 +108,7 @@ export class KvStorageAdapter {
     try {
       await this.kv.delete(key);
     } catch (err) {
+      reportSaveFailure(err);
       // Graceful quota exhaustion & rate-limit handling (HTTP 429)
       console.warn(
         `[KV_DELETE_THROTTLED] Cloudflare KV delete("${key}") failed or rate limited (${err.message}). Removed from memory fallback.`
@@ -113,6 +124,7 @@ export class KvStorageAdapter {
     try {
       return await this.kv.list(options);
     } catch (err) {
+      reportIssue("read_failed", { detail: err?.message });
       console.warn(`[KV_LIST_THROTTLED] Cloudflare KV list failed (${err.message}). Using memory fallback.`);
       return this._fallbackList(options);
     }

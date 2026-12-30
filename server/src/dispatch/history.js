@@ -3,6 +3,7 @@
 // Supports SqliteStorageAdapter, KvStorageAdapter, and MemoryStorageAdapter
 // with credential/secret scrubbing, user scope filtering, and cursor pagination.
 
+import { reportIssue } from "../issues.js";
 import { filterAlertsForUser, getVisibleFacilitiesForUser, normalizeUserRole } from "../users.js";
 
 export const NOTIFICATION_HISTORY_KEY = "NOTIFICATION_HISTORY";
@@ -352,6 +353,7 @@ export async function appendNotificationHistory(storage, newEntries, options = {
     });
     return merged;
   } catch (err) {
+    reportIssue("save_failed", { detail: err?.message });
     console.warn("[NotificationHistory] Failed to persist history batch:", err?.message || err);
     return [];
   }
