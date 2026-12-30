@@ -6845,7 +6845,7 @@ test("Resilience (NIFC): outage retains unexpired wildfires with feedStale: true
     await mem.put(
       "SYSTEM_CONFIG",
       JSON.stringify({
-        feeds: { ...baseDisabledFeeds, nifc: { enabled: true } }
+        feeds: { ...baseDisabledFeeds, nifc: { enabled: true, intervalMinutes: 5 } }
       })
     );
     await mem.put(
@@ -6899,7 +6899,7 @@ test("Resilience (NIFC): outage retains unexpired wildfires with feedStale: true
       "SYSTEM_CONFIG",
       JSON.stringify({
         feedStaleThresholdMinutes: 10,
-        feeds: { ...baseDisabledFeeds, nifc: { enabled: true } }
+        feeds: { ...baseDisabledFeeds, nifc: { enabled: true, intervalMinutes: 5 } }
       })
     );
     await mem.put(

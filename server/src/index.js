@@ -6075,7 +6075,7 @@ const worker = {
         if (!fs || typeof fs !== "object") return "";
         return Object.entries(fs)
           .map(([k, v]) => {
-            const intervalMins = Number(config.feeds?.[k]?.intervalMinutes ?? config[k]?.intervalMinutes ?? 5);
+            const intervalMins = feedMinutes(k);
             const trackSuccessTime = intervalMins > 5 ? v?.lastSuccessTime || 0 : 0;
             return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.lastError || ""}:${trackSuccessTime}`;
           })
