@@ -9,8 +9,10 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 56 Node.js test suites (20 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
 
+## [v2.127] - 2026-12-29
+
 ### Removed
-- Removed the local news source and its settings, labels, tests and docs, in every kind of install. News alerts from the last check disappear without an "all clear" notice. Installed phone apps list the source in their settings until the next Android release, but it does nothing.
+- Removed the local news source and its settings, labels, tests and docs, in every kind of install. News alerts from the last check disappear without an "all clear" notice. The phone app no longer lists it from 2.127.0.
 
 ### Changed
 - Alerts are no longer lost while someone has no working phone. When Google says a phone's registration is gone, FarWarn stops sending to it, tries it again once a day, and holds that person's alerts if nothing else delivered them. Once a phone connects, active alerts go out at the next check, followed by one silent message listing those that ended. Settings shows "Not receiving", History shows "Waiting for a phone", and the Health page counts waiting alerts (`server/src/dispatch/held-alerts.js`).
@@ -27,6 +29,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Removed the `pr-assets/` file path ruleset template, which made the daily ruleset check fail. GitHub documents that rule for private and internal repositories only. Pull requests adding files there are still rejected.
 
 ### Fixed
+- The phone app checks its registration each time it is opened, at most once an hour, and gets a new one if Google had refused it. Before, this mostly happened on a full start.
 - Alerts and "alert ended" messages no longer repeat every 5 minutes when Cloudflare's daily KV saves run out, and an alert that starts and ends in that time still gets its ending. The weather check object now keeps the sent lists in its own storage (`server/src/sent-lists.js`).
 - The phone app no longer says "Up to date" when GitHub refuses to look up the newest version. FarWarn remembers the last good answer, and returns an error if there has never been one (`server/src/mobile-release.js`).
 - Sources whose settings save only on/off keep their usual checking times. They were fetched at every check.

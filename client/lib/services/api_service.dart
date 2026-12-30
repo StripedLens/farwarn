@@ -105,6 +105,10 @@ class ServerVerifyResult {
   });
 }
 
+/// What the server said about this phone's push token. [refused] means it was
+/// saved, but Google had refused it, so the phone needs a new one.
+enum PushRegistration { saved, refused, failed }
+
 class ApiService {
   static const String defaultApiUrl = String.fromEnvironment(
     'DEFAULT_API_URL',
@@ -1027,7 +1031,7 @@ class ApiService {
   }
 
   /// Registers this device's FCM token for per-user tiered push delivery
-  static Future<bool> registerDevicePushToken(
+  static Future<PushRegistration> registerDevicePushToken(
       String token, String platform, String deviceName) async {
     try {
       final res = await _sendRequest(
@@ -1036,9 +1040,13 @@ class ApiService {
         body: {'token': token, 'platform': platform, 'deviceName': deviceName},
         timeout: const Duration(seconds: 10),
       );
-      return res.statusCode == 200;
+      if (res.statusCode != 200) return PushRegistration.failed;
+      final body = jsonDecode(res.body);
+      return body is Map && body['refused'] == true
+          ? PushRegistration.refused
+          : PushRegistration.saved;
     } catch (_) {
-      return false;
+      return PushRegistration.failed;
     }
   }
 

@@ -314,6 +314,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     if (state == AppLifecycleState.resumed) {
       _alertStore.resumePolling(refreshNow: true);
       unawaited(_syncSettingsIfAuthenticated());
+      unawaited(PushService.instance.checkRegistration());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {

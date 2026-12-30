@@ -1088,7 +1088,7 @@ void main() {
       final unregisteredTokens = <String>[];
       push.registerDeviceTokenOverride = (token, platform, deviceName) async {
         registeredLabels.add(deviceName);
-        return true;
+        return PushRegistration.saved;
       };
       push.unregisterDeviceTokenOverride = (token) async {
         unregisteredTokens.add(token);
