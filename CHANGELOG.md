@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 53 Node.js test suites (17 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 54 Node.js test suites (18 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
 
 ### Removed
 - Removed the local news source and its settings, labels, tests and docs, in every kind of install. News alerts from the last check disappear without an "all clear" notice. Installed phone apps list the source in their settings until the next Android release, but it does nothing.
@@ -22,6 +22,9 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Settings lists the alert endpoints at the top level again. Each opens to its sub-categories, then hazards, then single alerts with their levels. Tropical and flood alerts are now split by hazard too.
 - The mobile sign-in page offers Google only for now. Microsoft, Apple, GitHub and Facebook are listed, disabled, under "Coming Soon".
 - Removed the `pr-assets/` file path ruleset template, which made the daily ruleset check fail. GitHub documents that rule for private and internal repositories only. Pull requests adding files there are still rejected.
+
+### Fixed
+- Alerts and "alert ended" messages no longer repeat every 5 minutes when Cloudflare's daily KV saves run out, and an alert that starts and ends in that time still gets its ending. The weather check object now keeps the sent lists in its own storage (`server/src/sent-lists.js`).
 
 ### Added
 - A Health page for administrators: whether an alert would reach people right now, open and past problems, people and phones, every check of the last 24 hours, speed, messages, weather sources and limits. Processing time and cut-offs come from Cloudflare's records, replacing the estimated "CPU Time" in Diagnostics.

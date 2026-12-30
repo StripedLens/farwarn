@@ -84,6 +84,7 @@ import { buildHealthView, publicStatus } from "./health-page.js";
 import { FETCH_TIMEOUTS, fetchWithTimeout } from "./http.js";
 import { collectInto, newCollector, noteLeadTime, reportFixed, reportIssue } from "./issues.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
+import { newerList, objectSentLists } from "./sent-lists.js";
 import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSyntax } from "./security/outbound.js";
 import {
   defaultUserAlerts,
@@ -840,6 +841,7 @@ async function runScopeLifecycleAndDispatch({
   scopeFacilityMap,
   recordsMap,
   persistRecordsToKv,
+  saveRecordsToKv = persistRecordsToKv,
   scopeUid = null
 }) {
   const urgentItems = [];
@@ -1104,7 +1106,7 @@ async function runScopeLifecycleAndDispatch({
       mergedRecordWrites.set(item.recordKey, prev ? mergeAlertRecords(prev, item.updatedRecord) : item.updatedRecord);
     }
 
-    if (persistRecordsToKv && mergedRecordWrites.size > 0) {
+    if (saveRecordsToKv && mergedRecordWrites.size > 0) {
       const writeEntries = Array.from(mergedRecordWrites.entries());
       const putResults = await runWithConcurrency(writeEntries, storageConcurrency, ([k, rec]) =>
         storage.put(k, JSON.stringify(rec), { expirationTtl: 86400 })
@@ -1125,7 +1127,7 @@ async function runScopeLifecycleAndDispatch({
       setAlertRecordInMap(item.alert, mergedRecordWrites.get(item.recordKey) || item.updatedRecord);
     }
   } else if (suppressedRecordWrites.size > 0) {
-    if (persistRecordsToKv) {
+    if (saveRecordsToKv) {
       const writeEntries = Array.from(suppressedRecordWrites.entries());
       const putResults = await runWithConcurrency(writeEntries, storageConcurrency, ([k, rec]) =>
         storage.put(k, JSON.stringify(rec), { expirationTtl: 86400 })
@@ -1233,7 +1235,7 @@ async function runScopeLifecycleAndDispatch({
           );
         }
         didDispatch = true;
-        if (persistRecordsToKv) {
+        if (saveRecordsToKv) {
           const putResults = await runWithConcurrency(allClearDispatches, storageConcurrency, (item) =>
             storage.put(item.recordKey, JSON.stringify(item.updatedRecord), { expirationTtl: 86400 })
           );
@@ -1310,16 +1312,19 @@ async function processUserDispatch({
   now,
   deepLinkUrl,
   legacyDispatchState = null,
-  pendingHistoryEntries = []
+  pendingHistoryEntries = [],
+  sentLists = null
 }) {
   // Load isolated per-user dispatch state key concurrently with alerts/contacts,
   // lazily migrating legacy HAZARD_DISPATCH_STATE on first read
   const userStateKey = getUserDispatchStateKey(user.uid);
-  const [resolvedUserAlerts, resolvedUserContacts, storedUserState] = await Promise.all([
+  const [resolvedUserAlerts, resolvedUserContacts, savedState, objectState] = await Promise.all([
     userAlerts ? Promise.resolve(userAlerts) : getUserAlerts(storage, user.uid, user.prefs || systemConfig),
     userContacts ? Promise.resolve(userContacts) : getUserContacts(storage, user.uid, user, env, systemConfig),
-    storage.get(userStateKey, "json")
+    storage.get(userStateKey, "json"),
+    sentLists?.load(`user:${user.uid}`)
   ]);
+  const storedUserState = newerList(objectState, savedState);
   const userCfg = buildFourSliceScopeConfig({
     systemConfig,
     systemFeeds: systemFeeds || systemConfig.systemFeeds || null,
@@ -1438,7 +1443,9 @@ async function processUserDispatch({
   const recordsChanged = JSON.stringify(pruned) !== initialRecordsSnapshot;
   const wroteState = migratedFromLegacy || userRes.didDispatch || recordsChanged;
   if (wroteState) {
-    await storage.put(userStateKey, JSON.stringify({ records: pruned, lastUpdated: now }));
+    const state = { records: pruned, lastUpdated: now };
+    if (sentLists) await sentLists.save(`user:${user.uid}`, state);
+    else await storage.put(userStateKey, JSON.stringify(state));
   }
 
   if (dispatchError) {
@@ -5344,22 +5351,25 @@ const worker = {
     return startWeatherCheck(event, env, runCheckInWorker);
   },
 
-  // The check itself, called by the Durable Object or directly by scheduled()
-  async runWeatherCheck(event, env, checkup = newCollector()) {
+  // The check itself, called by the Durable Object (which passes its own sentLists) or directly by scheduled()
+  async runWeatherCheck(event, env, checkup = newCollector(), sentLists = null) {
     const loopStartTime = Date.now();
     // Kept outside the try block so messages already sent are counted even if the check fails later
     const pendingHistoryEntries = [];
     try {
       const storage = getStorage(env);
-      const [runtime, rawFacilities, rawGroups, usersRegistry, currentTelemetry, currentDispatchState] =
+      const [runtime, rawFacilities, rawGroups, usersRegistry, currentTelemetry, currentDispatchState, objectAlerts] =
         await Promise.all([
           loadRuntimeSystemConfig(storage, env),
           getFacilities(storage),
           getGroups(storage),
           getUsersRegistry(storage),
           storage.get(KV_KEYS.HAZARD_TELEMETRY, "json"),
-          storage.get(KV_KEYS.HAZARD_DISPATCH_STATE, "json")
+          storage.get(KV_KEYS.HAZARD_DISPATCH_STATE, "json"),
+          sentLists?.load("alerts")
         ]);
+      const last = newerList(objectAlerts, currentTelemetry);
+      const lastAlerts = last?.alerts || [];
       const { systemConfig, systemFeeds, systemDispatchers, adaptedChannels } = runtime;
       const approvedRegistryUsers = Object.values(usersRegistry).filter((u) => u && u.status === "approved");
       const userHydrateConcurrency = parseConcurrencyLimit(env.DISPATCH_USER_CONCURRENCY, 8);
@@ -5441,7 +5451,8 @@ const worker = {
             currentTelemetry.dispatchRecords !== undefined ||
             currentTelemetry.userDispatchRecords !== undefined)
       );
-      const initialFeedState = currentTelemetry?.feedState ?? currentDispatchState?.feedState ?? null;
+      const initialFeedState =
+        currentTelemetry?.feedState ?? newerList(objectAlerts, currentDispatchState)?.feedState ?? null;
       let feedState;
       if (initialFeedState) {
         feedState = structuredClone(initialFeedState);
@@ -5453,7 +5464,12 @@ const worker = {
       for (const key of Object.keys(feedState)) {
         if (!ALERTING_FEED_IDS.includes(key)) delete feedState[key];
       }
-      const initialDispatchRecords = currentTelemetry?.dispatchRecords ?? currentDispatchState?.dispatchRecords ?? {};
+      const objectRecords = approvedUsers.length === 0 ? await sentLists?.load("everyone") : null;
+      const initialDispatchRecords =
+        currentTelemetry?.dispatchRecords ??
+        newerList(objectRecords && { ...objectRecords, dispatchRecords: objectRecords.records }, currentDispatchState)
+          ?.dispatchRecords ??
+        {};
       const initialUserDispatchRecords =
         currentTelemetry?.userDispatchRecords ?? currentDispatchState?.userDispatchRecords ?? {};
 
@@ -5654,7 +5670,7 @@ const worker = {
       const retainUnexpiredForFeed = (key, markStale = false, unreachableMins = 0, failedPartitions = null) => {
         const retained = [];
         const nowMs = Date.now();
-        for (const prev of currentTelemetry?.alerts || []) {
+        for (const prev of lastAlerts) {
           if (getAlertProvider(prev) === key) {
             const expiresTs = prev.expires ? new Date(prev.expires).getTime() : 0;
             if ((!expiresTs || expiresTs > nowMs) && !isAlertIgnored(prev, key)) {
@@ -5901,7 +5917,7 @@ const worker = {
         undefined,
         (markStale, unreachableMins, failedPartitions = null) => {
           const nowMs = Date.now();
-          const prevStorms = (currentTelemetry?.tropicalStorms || []).filter((s) => {
+          const prevStorms = (last?.tropicalStorms || []).filter((s) => {
             const expiresTs = s?.expires ? new Date(s.expires).getTime() : 0;
             if (expiresTs && expiresTs <= nowMs) return false;
             if (failedPartitions && !alertMatchesFailedPartitions("nhc", s, failedPartitions, facilityMap)) {
@@ -5950,9 +5966,7 @@ const worker = {
       // --- ALERT LIFECYCLE RESOLUTION DETECTION (Cancellation vs Expiration) ---
       const now = Date.now();
       // Saved alerts from a source that no longer exists are dropped quietly, not reported as ended
-      const prevAlerts = (currentTelemetry?.alerts || []).filter(
-        (a) => !a?.sourceFeed || ALERTING_FEED_IDS.includes(a.sourceFeed)
-      );
+      const prevAlerts = lastAlerts.filter((a) => !a?.sourceFeed || ALERTING_FEED_IDS.includes(a.sourceFeed));
       const knownIds = new Set(prevAlerts.map((a) => a?.id));
       checkup.seen = Number(nwsRes.value?.seen) || 0;
       checkup.active = activeAlerts.length;
@@ -6107,6 +6121,9 @@ const worker = {
         bumpAlertsCacheTelemetryVersion(telemetryPayload.version);
       }
 
+      await sentLists?.save("alerts", { alerts: activeAlerts, tropicalStorms, feedState, lastUpdated: now });
+      const saveFeedStateToKv = feedStateChanged && !sentLists;
+
       // Deduplication & Dispatching with Multi-Dimensional State Tracking
       const deepLinkUrl = env.APP_URL || env.ORIGIN || "";
       let dispatchRecordsChanged = false;
@@ -6127,7 +6144,8 @@ const worker = {
             scopeHierarchyIndex: hierarchyIndex,
             scopeFacilityMap: facilityMap,
             recordsMap: dispatchStatePayload.dispatchRecords,
-            persistRecordsToKv: true
+            persistRecordsToKv: true,
+            saveRecordsToKv: !sentLists
           });
           if (scopeRes.didDispatch || scopeRes.recordsMutated) {
             dispatchRecordsChanged = true;
@@ -6147,12 +6165,16 @@ const worker = {
           dispatchRecordsChanged = true;
         }
 
-        if (!currentDispatchState || hasLegacyDispatchFields || feedStateChanged || dispatchRecordsChanged) {
+        if (sentLists && dispatchRecordsChanged) {
+          await sentLists.save("everyone", { records: dispatchStatePayload.dispatchRecords, lastUpdated: now });
+          dispatchRecordsChanged = false;
+        }
+        if (!currentDispatchState || hasLegacyDispatchFields || saveFeedStateToKv || dispatchRecordsChanged) {
           await storage.put(KV_KEYS.HAZARD_DISPATCH_STATE, JSON.stringify(dispatchStatePayload));
         }
       } else {
         // Persist shared cron feedState separately from per-user dispatch records before fan-out
-        if (!currentDispatchState || hasLegacyDispatchFields || feedStateChanged) {
+        if (!currentDispatchState || hasLegacyDispatchFields || saveFeedStateToKv) {
           await storage.put(KV_KEYS.HAZARD_DISPATCH_STATE, JSON.stringify(dispatchStatePayload));
         }
 
@@ -6202,7 +6224,8 @@ const worker = {
               now,
               deepLinkUrl,
               legacyDispatchState,
-              pendingHistoryEntries
+              pendingHistoryEntries,
+              sentLists
             })
           );
 
@@ -6382,9 +6405,9 @@ const worker = {
 };
 
 /** Runs a check while collecting everything it reports. Never throws. */
-async function runCollectedCheck(event, env, extra) {
+async function runCollectedCheck(event, env, extra, sentLists) {
   const checkup = newCollector({ sources: {}, newAlerts: [], sends: [], ...extra });
-  await collectInto(checkup, () => worker.runWeatherCheck(event, env, checkup));
+  await collectInto(checkup, () => worker.runWeatherCheck(event, env, checkup, sentLists));
   return checkup;
 }
 
@@ -6537,13 +6560,14 @@ export class WeatherCheck extends WeatherCheckObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.store = objectStore(ctx.storage);
+    this.sentLists = objectSentLists(ctx.storage);
     this.recording = Promise.resolve();
   }
 
   async runCheck(event, env) {
     const cutOff = await this.wasCutOff();
     await this.quietly(() => this.store.save("running", Date.now()));
-    const checkup = await runCollectedCheck(event, env, { ranIn: "object", cutOff });
+    const checkup = await runCollectedCheck(event, env, { ranIn: "object", cutOff }, this.sentLists);
     await this.record(checkup);
     await this.quietly(() => this.store.remove("running"));
     if (!event?.forcePoll) return null;

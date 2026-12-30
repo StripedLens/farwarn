@@ -192,7 +192,7 @@ The system requires zero runtime external dependencies and supports deployment a
 | `MOBILE_AUTH_CODE:<code>` | JSON Object | 60 Seconds | Single-use PKCE authorization code payload for mobile OAuth token exchange. |
 | `HAZARD_TELEMETRY` | JSON Object | None (Dynamic) | Consolidated client-facing telemetry state (`alerts`, `tropicalStorms`, `feedStatus`, `lastUpdated`) with delta-writing optimization. |
 | `HAZARD_DISPATCH_STATE` | JSON Object | None (Dynamic) | Shared server-only cron state (`feedState`, legacy `dispatchRecords`, and legacy `userDispatchRecords` retained for lazy per-user migration). |
-| `USER_DISPATCH_STATE:<uid>` | JSON Object | None (Dynamic) | Per-user isolated alert dispatch & lifecycle history (`records`, `lastUpdated`) written only when a user's records change or migrate. |
+| `USER_DISPATCH_STATE:<uid>` | JSON Object | None (Dynamic) | Per-user isolated alert dispatch & lifecycle history (`records`, `lastUpdated`) written only when a user's records change or migrate. The weather check object keeps newer ones in its own storage instead. |
 | `DISPATCH_SNAPSHOT:<snapshotId>` | JSON Object | 1 Hour (3600s) | Short-lived alert snapshot (`activeAlerts`, `prevAlerts`, `now`) referenced by Cloudflare Queue per-user dispatch jobs. |
 | `NOTIFICATION_HISTORY` | JSON Object | 7 Days (604800s) | Bounded 7-day notification delivery and resolution history ring buffer (up to 500 entries, credentials scrubbed). |
 | `ALERT_RECORD:<alertId>` | JSON Object | 24 Hours (86400s) | Legacy single-tenant per-alert lifecycle & deduplication record. |
