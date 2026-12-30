@@ -1,0 +1,46 @@
+name: FarWarn Health Watch
+
+# FarWarn can't report its own complete stop, so this asks it from outside. GitHub emails the repository owner when a
+# run fails. The address comes from the FARWARN_URL secret (for example https://alerts.example.com), and without that
+# secret nothing is checked. GitHub can start these runs late, and turns them off after 60 days without activity.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  health-watch:
+    name: Ask FarWarn If It Is Working
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the public status
+        env:
+          FARWARN_URL: ${{ secrets.FARWARN_URL }}
+        run: |
+          if [ -z "$FARWARN_URL" ]; then
+            echo "::notice::FARWARN_URL is not set, so there is nothing to check."
+            exit 0
+          fi
+          # Two tries, 90 seconds apart, so one dropped request or an answer saved for a minute isn't reported
+          for try in 1 2; do
+            answer=$(curl -fsS --max-time 30 "${FARWARN_URL%/}/api/health/status" 2>/dev/null) || answer=""
+            status=$(jq -r '.status // empty' <<<"$answer" 2>/dev/null) || status=""
+            minutes=$(jq -r '.minutesSinceLastCheck // "unknown"' <<<"$answer" 2>/dev/null) || minutes=unknown
+            if [ "$status" = "ok" ]; then
+              echo "FarWarn is working. Minutes since its last weather check: $minutes"
+              exit 0
+            fi
+            [ "$try" = 2 ] || sleep 90
+          done
+          if [ -z "$status" ]; then
+            echo "::error::FarWarn did not answer."
+          else
+            echo "::error::FarWarn reports a problem. Minutes since its last weather check: $minutes. Open its Health page for details."
+          fi
+          exit 1

@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 51 Node.js test suites (16 in `server/tests/` and 35 in `web/tests/`), and 20 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 53 Node.js test suites (17 in `server/tests/` and 36 in `web/tests/`), and 20 Flutter test files.
 
 ### Removed
 - Removed the local news source and its settings, labels, tests and docs, in every kind of install. News alerts from the last check disappear without an "all clear" notice. Installed phone apps list the source in their settings until the next Android release, but it does nothing.
@@ -24,6 +24,8 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Removed the `pr-assets/` file path ruleset template, which made the daily ruleset check fail. GitHub documents that rule for private and internal repositories only. Pull requests adding files there are still rejected.
 
 ### Added
+- A Health page for administrators: whether an alert would reach people right now, open and past problems, people and phones, every check of the last 24 hours, speed, messages, weather sources and limits. Processing time and cut-offs come from Cloudflare's records, replacing the estimated "CPU Time" in Diagnostics.
+- `GET /api/health/status`, a public "ok" or "problem", and an hourly GitHub workflow (`health-watch.yml`) that uses it to notice when FarWarn has stopped completely.
 - Administrators are told about problems with FarWarn itself, such as failed or missed checks, undelivered alerts, a rejected messaging key, a phone that stopped receiving, data that can't be saved, and Cloudflare allowances running out. Things that must always work are told right away; things that fail now and then wait until they look like a real problem. These replace the feed outage notices and use the standard level instead of the silent one. The full list is in `docs/OPERATIONS_AND_DEPLOYMENT.md`.
 - Added shared accessible control helpers (`web/src/core/a11yControls.js`, `web/tests/a11y_controls.test.js`) and static accessibility label audit gate (`scripts/audit-a11y-labels.mjs` wired into `scripts/verify.mjs`), remediating unlabeled `.switch-toggle` checkboxes, form controls, icon-only buttons, shared dialog inputs, and `.s4-qh-track` graphic role across the Web Command Center.
 - Added shared monochrome inline SVG icon registry (`web/src/core/icons.js`, `web/tests/icons.test.js`) replacing raw OS emojis across the Map Layers dock, mobile sheet, theme menu, SitRep email menu, feed scope pills, feed status bar, section headers, Sign Out button, and Pipeline Explorer node badges.

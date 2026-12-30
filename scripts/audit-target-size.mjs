@@ -12,6 +12,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { buildHealthView } from "../server/src/health-page.js";
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 const WEB_DIR = path.join(ROOT_DIR, "web");
@@ -106,6 +108,39 @@ const MOCK_CONFIG = {
   alertCategories: {}
 };
 
+/** A Health page with an open and a past problem, one person, and one check with a message. */
+function mockHealthPage() {
+  const now = Date.now();
+  const hour = new Date(now).toISOString().slice(0, 13);
+  const totals = {
+    checks: 1,
+    lead: { 3: 1 },
+    leadCount: 1,
+    leadMs: 150000,
+    maxLeadMs: 150000,
+    messages: { wanted: 1, sent: 1, channels: { push: { sent: 1 } } }
+  };
+  const problem = { subject: "", openedAt: now - 7200000, lastAt: now, detail: "" };
+  return buildHealthView({
+    now,
+    pushReady: true,
+    people: [{ uid: "audit-admin", name: "Audit Admin", role: "admin", ways: ["phone"], phones: 1 }],
+    log: {
+      checks: [{ at: now - 60000, ms: 3000, web: 22, sent: 1 }],
+      hours: { [hour]: totals },
+      days: { [hour.slice(0, 10)]: totals }
+    },
+    state: {
+      startedAt: now - 86400000,
+      lastCheckAt: now - 60000,
+      problems: [
+        { ...problem, kind: "site_error", count: 5 },
+        { ...problem, kind: "check_cut_off", closedAt: now - 3600000 }
+      ]
+    }
+  });
+}
+
 function resolveExternalModule(name) {
   const searchRoots = [
     ROOT_DIR,
@@ -171,6 +206,10 @@ function createMockServer() {
       }
       if (pathname === "/api/history" || pathname === "/api/notifications/history") {
         res.end(JSON.stringify({ items: [], total: 0, page: 1, pageSize: 25 }));
+        return;
+      }
+      if (pathname === "/api/admin/health") {
+        res.end(JSON.stringify(mockHealthPage()));
         return;
       }
       if (pathname === "/api/feeds/status" || pathname === "/api/diagnostics") {
@@ -285,7 +324,10 @@ async function main() {
 
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    // The mock server accepts anything, and signing in shows the administrator tabs
+    await context.addInitScript(() => localStorage.setItem("auth_token", "audit"));
     const page = await context.newPage();
+    page.setDefaultTimeout(10000);
 
     // Block external tile & weather hosts so headless runs are deterministic and fast
     await page.route("**/*", (route) => {
@@ -426,6 +468,16 @@ async function main() {
     await page.waitForTimeout(300);
     await auditState("dark-history");
 
+    // Dark desktop view: Health, with every expandable part open
+    await page.click('button.nav-tab[data-view="view-health"]');
+    await page.waitForSelector(".health-range");
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll("#health-content details")) el.open = true;
+    });
+    await auditState("dark-health");
+    await recordBoxCheck("health-range", ".health-range");
+    await capture("08-dark-health");
+
     // 6. Dark desktop view: Settings -> Alerts
     await page.click('button.nav-tab[data-view="view-settings"]');
     await page.waitForTimeout(500);
@@ -563,7 +615,7 @@ async function main() {
   }
 
   console.log(
-    "\n✓ WCAG 2.2 SC 2.5.8 target-size audit passed: 0 axe-core violations across 12 views/modals, all 7 control classes >= 24x24px, and 0 input overlaps."
+    "\n✓ WCAG 2.2 SC 2.5.8 target-size audit passed: 0 axe-core violations across 13 views/modals, all 8 control classes >= 24x24px, and 0 input overlaps."
   );
 }
 

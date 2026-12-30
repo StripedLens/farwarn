@@ -618,6 +618,10 @@ async function completeAuthenticatedBootstrap(user) {
   document.querySelectorAll(".user-only").forEach((el) => {
     el.style.display = isAdmin ? "none" : "";
   });
+  // Someone else may have signed in while an administrator's Health page was open
+  if (!isAdmin && document.getElementById("view-health")?.classList?.contains("active")) {
+    window.activateTab?.("view-map");
+  }
   if (typeof window !== "undefined" && typeof window.renderDiagnosticsTelemetry === "function") {
     window.renderDiagnosticsTelemetry();
   }

@@ -10,7 +10,8 @@ import {
   loadUsersModule,
   loadSettingsUnifiedModule,
   getLoadedSettingsUnifiedModule,
-  loadHistoryModule
+  loadHistoryModule,
+  loadHealthModule
 } from "./lazy.js";
 import { loadAuthPolicyConfig } from "../admin/settings.js";
 import { showLoginModal, refreshFirebaseTokenIfPossible, handleAuthSessionExpired } from "../auth/auth.js";
@@ -174,6 +175,7 @@ const VIEW_LABELS = Object.freeze({
   "view-groups": "Locations",
   "view-users": "Users",
   "view-history": "History",
+  "view-health": "Health",
   "view-settings": "Settings"
 });
 
@@ -189,6 +191,7 @@ function restoreSettingsUrlHistory() {
 }
 
 export function activateTab(targetView, updateUrl = true, options = {}) {
+  if (targetView === "view-health" && state.currentUser?.role !== "admin") targetView = "view-map";
   const tab = document.querySelector(`.nav-tab[data-view="${targetView}"]`);
   if (!tab) return;
 
@@ -292,7 +295,9 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
             ? "users"
             : targetView === "view-history"
               ? "history"
-              : "settings";
+              : targetView === "view-health"
+                ? "health"
+                : "settings";
     const u = new URL(window.location);
     u.searchParams.set("tab", tabParam);
     window.history.replaceState({}, "", u);
@@ -325,6 +330,8 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
         historyMod.loadNotificationHistory({ resetPage: !reuseExisting });
       }
     });
+  } else if (targetView === "view-health") {
+    loadHealthModule().then((healthMod) => healthMod?.openHealthPage());
   } else if (targetView === "view-settings") {
     loadSettingsUnifiedModule().then(async (settingsMod) => {
       if (!settingsMod) return;
@@ -445,6 +452,8 @@ export function initNav() {
       activateTab("view-users", false, { fromPopstate: true });
     } else if (tabParam === "history") {
       activateTab("view-history", false, { fromPopstate: true });
+    } else if (tabParam === "health") {
+      activateTab("view-health", false, { fromPopstate: true });
     } else if (tabParam === "locations" || tabParam === "directory" || tabParam === "groups") {
       activateTab("view-groups", false, { fromPopstate: true });
     } else {
@@ -473,6 +482,8 @@ export function restoreUrlTab() {
       activateTab("view-users", false, { reuseExisting: true });
     } else if (urlTab === "history") {
       activateTab("view-history", false, { reuseExisting: false });
+    } else if (urlTab === "health") {
+      activateTab("view-health", false);
     } else if (urlTab === "locations" || urlTab === "directory" || urlTab === "groups") {
       activateTab("view-groups", false, { reuseExisting: true });
     } else if (urlTab === "map") {
@@ -550,9 +561,7 @@ export function renderDiagnosticsTelemetry() {
       ? Number(currentTelemetryData.readsPct)
       : Math.round((readsNum / readsLimit) * 1000) / 10;
 
-  const ms = Math.round(Number(currentTelemetryData.runtimeMs || 0) * 10) / 10;
-  const runtimeLimit = Number(currentTelemetryData.runtimeLimitMs || 10);
-  const runtimePct = runtimeLimit > 0 ? Math.round((ms / runtimeLimit) * 1000) / 10 : 0;
+  const cutOff = currentTelemetryData.cutOff;
 
   if (writesEl && currentTelemetryData.writes !== undefined) {
     const writes = writesNum.toLocaleString();
@@ -593,16 +602,15 @@ export function renderDiagnosticsTelemetry() {
     else readsEl.style.borderColor = "";
   }
 
-  if (runtimeEl && currentTelemetryData.runtimeMs !== undefined) {
-    runtimeEl.textContent = `⚡ CPU Time: ~${ms}ms / ${runtimeLimit}ms`;
-    if (ms >= 9 || runtimePct >= 90) runtimeEl.style.borderColor = "var(--accent-red)";
-    else if (ms >= 7 || runtimePct >= 70) runtimeEl.style.borderColor = "var(--accent-orange)";
-    else runtimeEl.style.borderColor = "";
+  if (runtimeEl) {
+    const known = Number.isFinite(cutOff);
+    runtimeEl.textContent = `⚡ Cut off (24 h): ${known ? cutOff.toLocaleString() : "not known"}`;
+    runtimeEl.style.borderColor = known && cutOff > 0 ? "var(--accent-red)" : "";
   }
 
   // Update subtle quota warning/critical indicator dot on the footer Logs button
   if (quotaDot) {
-    const maxPct = Math.max(writesPct, deletesPct, readsPct, runtimePct);
+    const maxPct = Math.max(writesPct, deletesPct, readsPct);
     if (!showTelemetry || maxPct < 70) {
       quotaDot.style.display = "none";
       quotaDot.classList.remove("warn", "critical");

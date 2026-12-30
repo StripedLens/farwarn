@@ -166,7 +166,8 @@ After each weather check, FarWarn decides whether anything reported since the la
 
 * **Allowances** need `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. They are read every 30 minutes and cover the whole Cloudflare account.
 * **Without the Durable Object:** on Cloudflare, a check that is cut off or never starts can't be noticed, and totals are saved only every 30 minutes to protect the daily save allowance. Docker installs notice stopped checks when they start again.
-* **A complete stop** can't be reported by FarWarn itself, because nothing is running to send the notice.
+* **A complete stop** can't be reported by FarWarn itself, because nothing is running to send the notice. [`.github/workflows/health-watch.yml`](../.github/workflows/health-watch.yml) asks `GET /api/health/status` every hour from GitHub, and its run fails when there is a problem, so GitHub emails you. Turn it on by saving your site's address as the `FARWARN_URL` repository secret. GitHub can start it late, and turns it off after 60 days without activity in the repository.
+* **The Health page** (administrators only) shows the same problems, with totals kept for a year. See the [Web Command Center User Guide](WEB_USER_GUIDE.md).
 
 ### Option B: Headless Docker Container (On-Premise / Air-Gapped)
 Deploy anywhere with Docker and Docker Compose using the included [`Dockerfile`](../Dockerfile) and [`docker-compose.yml`](../docker-compose.yml):
@@ -289,12 +290,12 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **51** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **53** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
 
-* **Server & Tooling Suites (`server/tests/`, 16 files)**:
+* **Server & Tooling Suites (`server/tests/`, 17 files)**:
   * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
   * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
   * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
@@ -302,6 +303,7 @@ npm test
   * [`server/tests/verify-scripts.test.js`](../server/tests/verify-scripts.test.js): End-to-end fixture tests for `audit-handlers.mjs`, `audit-dom-ids.mjs`, and `verify.mjs` (including Graft CLI detection/skip/failure behavior).
   * [`server/tests/weather-check.test.js`](../server/tests/weather-check.test.js): The `WeatherCheck` Durable Object: overlapping checks, a stuck object, and falling back to the Worker.
   * [`server/tests/health.test.js`](../server/tests/health.test.js): When each problem notice is sent and ended, what is saved, privacy, and that alerts still go out when health storage is broken.
+  * [`server/tests/health-page.test.js`](../server/tests/health-page.test.js): The Health page numbers, the public status, and who may see them.
   * [`server/tests/jwt.test.js`](../server/tests/jwt.test.js): Firebase RS256 JWKS verification, `kid` rotation handling, and per-`kid` `CryptoKey` caching.
   * [`server/tests/lifecycle.test.js`](../server/tests/lifecycle.test.js): Extracted alert lifecycle evaluator, VTEC/seriesKey deduplication, escalation, extension, expansion, and All-Clear resolution guards.
   * [`server/tests/notification-history.test.js`](../server/tests/notification-history.test.js): Bounded 7-day `NOTIFICATION_HISTORY` ring buffer, secret scrubbing, tenant filtering, and cursor pagination.
@@ -311,7 +313,7 @@ npm test
   * [`server/tests/mcp-contract.test.js`](../server/tests/mcp-contract.test.js): MCP stdio server JSON-RPC contract, 12-tool schema parity, and dynamic `version.json` loading.
   * [`server/tests/web-auth-polling.test.js`](../server/tests/web-auth-polling.test.js): Web auth interceptor 401 single-flight refresh, Firebase `onIdTokenChanged` startup wiring, and alert polling error surfacing.
   * [`server/tests/tornado-warning-normalization.test.js`](../server/tests/tornado-warning-normalization.test.js): Tornado Warning event key normalization in tier and rule lookups.
-* **Web Command Center Suites (`web/tests/`, 35 files)**:
+* **Web Command Center Suites (`web/tests/`, 36 files)**:
   * `incremental_render.test.js`, `geocoder.test.js`, `batch_zone_enrichment.test.js`, `design_tokens.test.js`, `flights_filter_cache.test.js`, `polling.test.js`, `modal_controller.test.js`, `layer_dock.test.js`, `legacy_settings_payload.test.js`, `map_resilience.test.js`, `on_demand_map_layers.test.js`, `admin_groups_tree.test.js`, `api_request.test.js`, and `settings_4screen.test.js` (plus additional UI/map suites auto-discovered by `scripts/run-tests.mjs`).
 
 * **Flutter Client Suite (`client/test/`, 20 files)**:
@@ -334,7 +336,7 @@ npm run verify
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **51** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **53** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 ### Standalone Script Usage Guide (`scripts/`)
@@ -394,6 +396,7 @@ Temporary browser recordings (`.mp4`, `.webp`) and screenshots (`.png`) generate
     * Re-enable/update an existing ruleset: `gh api --method PUT repos/StripedLens/farwarn/rulesets/<RULESET_ID> --input .github/rulesets/<FILE>.json`
   * There is no ruleset for files under `pr-assets/`: GitHub documents its file path rule for private and internal repositories only. The `pr-media-guardrail` job above rejects those files in pull requests instead.
   * On private GitHub Free-plan repositories, GitHub's Repository Rulesets API returns `HTTP 403`, so maintainers should rely on the automatic Actions-based cleanup workflow above rather than attempting to apply rulesets via the API.
+* **Health Watch Workflow ([`.github/workflows/health-watch.yml`](../.github/workflows/health-watch.yml))**: Asks FarWarn's public status every hour and fails when there is a problem. Does nothing without the `FARWARN_URL` secret.
 * **Secret Scanning Workflow ([`.github/workflows/secret-scan.yml`](../.github/workflows/secret-scan.yml))**:
   * Runs on every `pull_request`, `push` to `main`, and manual `workflow_dispatch` with full git history (`fetch-depth: 0`).
   * Downloads and SHA-256-verifies pinned **Gitleaks `v8.30.1`** and executes `gitleaks git --config .gitleaks.toml --redact --verbose --no-banner` using [`.gitleaks.toml`](../.gitleaks.toml), followed by `npm run lint:secrets` (`scripts/scan-secrets.mjs`).
