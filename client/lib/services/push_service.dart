@@ -24,12 +24,19 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   } catch (_) {}
   await AlertProfileService.instance.initialize(syncFromBackend: false);
   await NotificationService.instance.initialize(requestPermissions: false);
-  if (message.data.isNotEmpty) {
-    await NotificationService.instance.handleCompactPushMessage(
-      message.data,
-      fromBackground: true,
-    );
-  }
+  await handleBackgroundPush(message);
+}
+
+/// Android and iOS show any message that carries its own notification while the
+/// app is in the background, so the app only shows the ones that don't (alarms).
+@visibleForTesting
+Future<void> handleBackgroundPush(RemoteMessage message) async {
+  if (message.data.isEmpty) return;
+  await NotificationService.instance.handleCompactPushMessage(
+    message.data,
+    fromBackground: true,
+    shownBySystem: message.notification != null,
+  );
 }
 
 class PushService {
