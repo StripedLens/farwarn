@@ -274,3 +274,117 @@ test("app version: GitHub's last good answer is remembered and used when GitHub 
   reply = () => new Response("", { status: 404 });
   assert.equal((await ask({ HAZARD_STORAGE: new MemoryStorageAdapter() })).status, 404);
 });
+
+test("web requests: NWS point queries cap at 5 per check, rotate across checks, keep status ok under 30m, and report partial over 30m", async (t) => {
+  const world = setUp(t);
+  const pointState = { seq: 0, points: {} };
+  const unenriched = Array.from({ length: 8 }, (_, idx) => ({
+    id: `U${idx + 1}`,
+    name: `Unenriched ${idx + 1}`,
+    lat: 35.0 + idx * 0.1,
+    lon: -80.0 - idx * 0.1
+  }));
+  // Add an unavailable site (must be skipped) and a duplicate rounded point (must be deduplicated)
+  const places = [
+    ...unenriched,
+    { id: "U1_DUP", name: "Same Point", lat: 35.00001, lon: -80.00001 },
+    { id: "OOB", name: "Outside NWS", lat: 51.5074, lon: -0.1278, zoneCodesStatus: "unavailable" }
+  ];
+
+  // Check 1 (t=0): nationwide + 5 point queries, 3 deferred, status remains "ok"
+  let found = await fetchNwsActiveAlerts({}, {}, places, { pointState });
+  const check1Points = world.asked.filter((u) => u.includes("point="));
+  assert.equal(found.status, "ok");
+  assert.equal(check1Points.length, 5, "Must cap point queries at 5 per check");
+  assert.equal(found.uncheckedCount, 3);
+  assert.equal(found.deferredPartitions.length, 3);
+  assert.ok(!world.asked.some((u) => u.includes("51.5074")), "Unavailable facility must not be queried");
+
+  // Check 2 (t=5m): rotates to cover the remaining 3 deferred points + 2 oldest points
+  world.next(5);
+  found = await fetchNwsActiveAlerts({}, {}, places, { pointState });
+  const check2Points = world.asked.filter((u) => u.includes("point="));
+  assert.equal(found.status, "ok");
+  assert.equal(check2Points.length, 5);
+  assert.equal(found.uncheckedCount, 3);
+  const allQueried = new Set([
+    ...check1Points.map((u) => u.match(/point=([^&]+)/)[1]),
+    ...check2Points.map((u) => u.match(/point=([^&]+)/)[1])
+  ]);
+  assert.equal(allQueried.size, 8, "Two checks must cover all 8 unique points via rotation");
+
+  // Check 3 (t=36m, >30m elapsed since deferred points were last checked): reports partial
+  world.next(31);
+  found = await fetchNwsActiveAlerts({}, {}, places, { pointState });
+  assert.equal(found.status, "partial", "Must report partial when a deferred point has waited over 30 minutes");
+  assert.ok(found.failedPartitions.some((p) => p.startsWith("point:")));
+  assert.ok(found.errors.some((e) => e.includes("30 minutes")));
+});
+
+test("web requests: cap-deferred NWS point retains prior unexpired alert on status ok without feedStale or All Clear", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+  const futureIso = new Date(START + 4 * 3600_000).toISOString();
+
+  // 6 unique code-less points: point #6 (35.5000,-80.5000) will be deferred on check 1
+  const places = Array.from({ length: 6 }, (_, idx) => ({
+    id: `P${idx + 1}`,
+    name: `Site ${idx + 1}`,
+    lat: 35.0 + idx * 0.1,
+    lon: -80.0 - idx * 0.1
+  }));
+
+  t.mock.method(globalThis, "fetch", async () => Response.json({ type: "FeatureCollection", features: [] }));
+
+  const mem = new MemoryStorageAdapter();
+  await mem.put("FACILITY_REGISTRY", JSON.stringify(places));
+  await mem.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        rivers: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false },
+        ndbc: { enabled: false }
+      }
+    })
+  );
+  await mem.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      lastUpdated: START - 5 * MINUTE,
+      alerts: [
+        {
+          id: "nws:deferred-point-alert",
+          source: "nws",
+          sourceFeed: "nws",
+          feedPartition: "point:35.5000,-80.5000",
+          event: "Flood Advisory",
+          severity: "Minor",
+          expires: futureIso,
+          affectedFacilityIds: ["P6"]
+        }
+      ],
+      recentResolutions: []
+    })
+  );
+
+  await worker.scheduled({ forcePoll: true }, { HAZARD_STORAGE: mem }, {});
+  const updated = await mem.get("HAZARD_TELEMETRY", "json");
+
+  assert.equal(updated.feedStatus.feeds.nws.ok, true);
+  assert.equal(updated.feedStatus.feeds.nws.status, "active");
+  const retained = updated.alerts.find((a) => a.id === "nws:deferred-point-alert");
+  assert.ok(retained, "Deferred point alert must be retained on status ok");
+  assert.equal(retained.feedStale, undefined, "Cap-deferred alert must not be marked feedStale");
+  assert.equal((updated.recentResolutions || []).length, 0, "Must not emit false All Clear for cap-deferred point");
+});

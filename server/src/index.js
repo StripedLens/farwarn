@@ -73,7 +73,7 @@ import {
   formatGroupedDispatchSummary,
   validateGroupHierarchy
 } from "./engine/rollup.js";
-import { getFacilityCoords } from "./engine/spatial.js";
+import { extractFacilityState, getFacilityCoords } from "./engine/spatial.js";
 import { formatAbbreviatedTimeWindow, resolveSimulatedPeriodTimestamp } from "./engine/time.js";
 import { fetchAirNowAqi } from "./feeds/airnow.js";
 import { fetchAircraft, parseLookups } from "./feeds/flights.js";
@@ -5596,6 +5596,35 @@ const worker = {
 
       const isAlertIgnored = (alert, provider) => isAlertDisabledByConfig(alert, config, provider);
 
+      const facilityMatchesNwsPartitions = (fac, partitionSet) => {
+        if (!fac || !partitionSet || partitionSet.size === 0) return false;
+        if (partitionSet.has("nationwide")) return true;
+        for (const part of partitionSet) {
+          if (part.startsWith("state:")) {
+            const stateCode = part.slice(6).toUpperCase();
+            if (extractFacilityState(fac) === stateCode) {
+              return true;
+            }
+          } else if (part.startsWith("marine:")) {
+            const marinePrefix = part.slice(7).toUpperCase().trim();
+            if (!marinePrefix) continue;
+            const facState = (fac.state || "").toUpperCase().trim();
+            if (facState === marinePrefix) return true;
+            const facZoneUgc = typeof fac.zoneUgc === "string" ? fac.zoneUgc.trim() : "";
+            if (facZoneUgc.length >= 2 && facZoneUgc.substring(0, 2).toUpperCase() === marinePrefix) {
+              return true;
+            }
+          } else if (part.startsWith("point:")) {
+            const coordKey = part.slice(6);
+            const coords = getFacilityCoords(fac);
+            if (coordKey && coords && `${coords.lat.toFixed(4)},${coords.lon.toFixed(4)}` === coordKey) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+
       const alertMatchesFailedPartitions = (key, alert, failedSet, facMap) => {
         if (!alert || !failedSet || failedSet.size === 0) return false;
 
@@ -5610,30 +5639,7 @@ const worker = {
 
         if (key === "nws") {
           if (failedSet.has("nationwide")) return true;
-          for (const part of failedSet) {
-            if (part.startsWith("state:")) {
-              const stateCode = part.slice(6).toUpperCase();
-              if (affectedFacIds.some((fid) => (facMap.get(fid)?.state || "").toUpperCase() === stateCode)) {
-                return true;
-              }
-            } else if (part.startsWith("marine:")) {
-              const marinePrefix = part.slice(7).toUpperCase().trim();
-              if (
-                marinePrefix &&
-                affectedFacIds.some((fid) => {
-                  const fac = facMap.get(fid);
-                  if (!fac) return false;
-                  const facState = (fac.state || "").toUpperCase().trim();
-                  if (facState === marinePrefix) return true;
-                  const facZoneUgc = typeof fac.zoneUgc === "string" ? fac.zoneUgc.trim() : "";
-                  return facZoneUgc.length >= 2 && facZoneUgc.substring(0, 2).toUpperCase() === marinePrefix;
-                })
-              ) {
-                return true;
-              }
-            }
-          }
-          return false;
+          return affectedFacIds.some((fid) => facilityMatchesNwsPartitions(facMap.get(fid), failedSet));
         }
 
         if (key === "nhc") {
@@ -5727,7 +5733,24 @@ const worker = {
               if (failedPartitions && !alertMatchesFailedPartitions(key, prev, failedPartitions, facilityMap)) {
                 continue;
               }
-              retained.push(markStale ? { ...prev, feedStale: true, feedUnreachableMins: unreachableMins } : prev);
+              let nextAlert = prev;
+              if (
+                key === "nws" &&
+                failedPartitions &&
+                !failedPartitions.has("nationwide") &&
+                Array.isArray(prev.affectedFacilityIds) &&
+                prev.affectedFacilityIds.length > 0
+              ) {
+                const unknownIds = prev.affectedFacilityIds.filter((fid) =>
+                  facilityMatchesNwsPartitions(facilityMap.get(fid), failedPartitions)
+                );
+                if (unknownIds.length > 0 && unknownIds.length < prev.affectedFacilityIds.length) {
+                  nextAlert = { ...prev, affectedFacilityIds: unknownIds };
+                }
+              }
+              retained.push(
+                markStale ? { ...nextAlert, feedStale: true, feedUnreachableMins: unreachableMins } : nextAlert
+              );
             }
           }
         }
@@ -5737,7 +5760,11 @@ const worker = {
       const netFetchStart = Date.now();
       const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes] =
         await Promise.allSettled([
-          runFeedIfDue("nws", () => fetchNwsActiveAlerts(env, config, facilities)),
+          runFeedIfDue("nws", () =>
+            fetchNwsActiveAlerts(env, config, facilities, {
+              pointState: feedState.nws?.pointState ?? { seq: 0, points: {} }
+            })
+          ),
           runFeedIfDue("usgs", () => fetchUsgsEarthquakes(config, facilities)),
           runFeedIfDue("nhc", () =>
             fetchNhcTropical(config, facilities, { kept: stormMaps, forceOutlooks: Boolean(event?.forcePoll) })
@@ -5809,8 +5836,35 @@ const worker = {
           return retained;
         }
 
+        const mergeRetainedAlerts = (baseItems, retainedItems) => {
+          if (!Array.isArray(retainedItems) || retainedItems.length === 0) return baseItems;
+          const merged = [...baseItems];
+          const byId = new Map();
+          for (const item of merged) {
+            if (item?.id) byId.set(item.id, item);
+          }
+          for (const ret of retainedItems) {
+            if (ret?.id && byId.has(ret.id)) {
+              const existing = byId.get(ret.id);
+              if (Array.isArray(ret.affectedFacilityIds) && ret.affectedFacilityIds.length > 0) {
+                existing.affectedFacilityIds = Array.from(
+                  new Set([...(existing.affectedFacilityIds || []), ...ret.affectedFacilityIds])
+                );
+              }
+              continue;
+            }
+            if (ret?.id) byId.set(ret.id, ret);
+            merged.push(ret);
+          }
+          return merged;
+        };
+
         const isEnvelope = res.status === "fulfilled" && isFeedResultEnvelope(res.value);
         const envelopeStatus = isEnvelope ? res.value.status : "ok";
+        const nextPointState =
+          res.status === "fulfilled" && res.value?.pointState !== undefined
+            ? res.value.pointState
+            : feedState[key]?.pointState;
 
         if (res.status === "fulfilled" && !res.value?.disabled && envelopeStatus === "ok") {
           const rawItems = parseItemsFn
@@ -5820,7 +5874,12 @@ const worker = {
               : Array.isArray(res.value)
                 ? res.value
                 : [];
-          const items = stampSourceFeed(rawItems, key);
+          let items = stampSourceFeed(rawItems, key);
+          const deferredPartitions = Array.isArray(res.value?.deferredPartitions) ? res.value.deferredPartitions : [];
+          if (deferredPartitions.length > 0) {
+            const retainedDeferred = stampSourceFeed(retainFn(false, 0, new Set(deferredPartitions)), key);
+            items = mergeRetainedAlerts(items, retainedDeferred);
+          }
           const feedMeta = res.value?._feedMeta;
           const healthEntry = {
             ok: true,
@@ -5840,7 +5899,8 @@ const worker = {
             firstFailureAt: null,
             lastError: null,
             isStale: false,
-            unreachableMins: 0
+            unreachableMins: 0,
+            ...(nextPointState ? { pointState: nextPointState } : {})
           };
           reportSource(key, "ok");
           return items;
@@ -5868,31 +5928,22 @@ const worker = {
             isStale,
             unreachableMins,
             failedPartitions,
-            downSince: null
+            downSince: null,
+            ...(nextPointState ? { pointState: nextPointState } : {})
           };
           reportSource(key, "partial", { since: firstFailureAt, detail: errMsg });
 
           const rawFresh = parseItemsFn ? parseItemsFn(res.value) : res.value.items;
           const freshItems = stampSourceFeed(rawFresh, key);
           const retainedItems = stampSourceFeed(retainFn(true, unreachableMins, failedSet), key);
+          let merged = mergeRetainedAlerts(freshItems, retainedItems);
 
-          const merged = [...freshItems];
-          const freshById = new Map();
-          for (const item of freshItems) {
-            if (item?.id) freshById.set(item.id, item);
-          }
-
-          for (const ret of retainedItems) {
-            if (ret?.id && freshById.has(ret.id)) {
-              const existing = freshById.get(ret.id);
-              if (Array.isArray(ret.affectedFacilityIds) && ret.affectedFacilityIds.length > 0) {
-                existing.affectedFacilityIds = Array.from(
-                  new Set([...(existing.affectedFacilityIds || []), ...ret.affectedFacilityIds])
-                );
-              }
-              continue;
-            }
-            merged.push(ret);
+          const nonFailedDeferred = (
+            Array.isArray(res.value?.deferredPartitions) ? res.value.deferredPartitions : []
+          ).filter((p) => !failedSet.has(p));
+          if (nonFailedDeferred.length > 0) {
+            const retainedDeferred = stampSourceFeed(retainFn(false, 0, new Set(nonFailedDeferred)), key);
+            merged = mergeRetainedAlerts(merged, retainedDeferred);
           }
 
           feedHealth.feeds[key] = {
@@ -5934,7 +5985,8 @@ const worker = {
           lastSuccessTime: prevSuccessTime,
           isStale,
           unreachableMins,
-          downSince
+          downSince,
+          ...(nextPointState ? { pointState: nextPointState } : {})
         };
         reportSource(key, "down", { since: downSince, detail: errMsg });
 
@@ -6138,7 +6190,11 @@ const worker = {
           .map(([k, v]) => {
             const intervalMins = feedMinutes(k);
             const trackSuccessTime = intervalMins > 5 ? v?.lastSuccessTime || 0 : 0;
-            return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.lastError || ""}:${trackSuccessTime}`;
+            const pointSig =
+              v?.pointState?.points && Object.keys(v.pointState.points).length > 0
+                ? `:pts=${v.pointState.seq || 0}:${Object.keys(v.pointState.points).sort().join(",")}`
+                : "";
+            return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.lastError || ""}:${trackSuccessTime}${pointSig}`;
           })
           .sort()
           .join(";");
