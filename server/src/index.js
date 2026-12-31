@@ -507,7 +507,7 @@ export function finalizeResponseHeaders(res, req, env = {}, parsedUrl = null) {
 export function corsHeaders(env = {}, req = null) {
   return {
     ...resolveCorsOriginHeaders(env, req),
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, If-None-Match",
     "Access-Control-Expose-Headers": "ETag",
     "Content-Type": "application/json",
@@ -3108,10 +3108,12 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
             const baseUser = uid !== "system_admin" ? stripEphemeralAuthFlags(currentUser) : null;
-            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null);
+            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null, {
+              mergePatch: req.method === "PATCH"
+            });
             // Keep legacy USER:<uid>.prefs synced for older adapters
             if (baseUser) {
               const nextPrefs = {
@@ -3212,9 +3214,11 @@ const worker = {
           if (req.method === "GET") {
             return jsonResponse({ contacts: await showRefused(env, uid, contacts), dispatcherAvailability }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser);
+            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser, {
+              mergePatch: req.method === "PATCH"
+            });
             return jsonResponse(
               { success: true, contacts: await showRefused(env, uid, saved), dispatcherAvailability },
               200,
@@ -3286,9 +3290,9 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemFeeds(storage, body, env);
+            const saved = await saveSystemFeeds(storage, body, env, { mergePatch: req.method === "PATCH" });
             return jsonResponse({ success: true, feeds: redactSystemFeedsForResponse(saved, env) }, 200, env);
           }
         }
@@ -3424,9 +3428,9 @@ const worker = {
             const sysDispatchers = await getSystemDispatchers(storage);
             return jsonResponse({ dispatchers: redactSystemDispatchersForResponse(sysDispatchers, env) }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemDispatchers(storage, body);
+            const saved = await saveSystemDispatchers(storage, body, { mergePatch: req.method === "PATCH" });
             return jsonResponse(
               { success: true, dispatchers: redactSystemDispatchersForResponse(saved, env) },
               200,
