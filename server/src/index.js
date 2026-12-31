@@ -1045,7 +1045,17 @@ async function runScopeLifecycleAndDispatch({
     } else if (alert.isBasinWide && idsToFormat.length === 0) {
       summaryLines = `• [All Facilities - Enterprise Wide]: ${alert.description || alert.event}`;
     } else {
-      summaryLines = formatGroupedDispatchSummary(idsToFormat, scopeHierarchyIndex, scopeFacilityMap);
+      const matchReasons =
+        alert.matchReasonsByFacility && typeof alert.matchReasonsByFacility === "object"
+          ? alert.matchReasonsByFacility
+          : Array.isArray(alert.affectedFacilities)
+            ? Object.fromEntries(
+                alert.affectedFacilities
+                  .filter((f) => f && (f.facilityId ?? f.id) && f.matchReason)
+                  .map((f) => [f.facilityId ?? f.id, f.matchReason])
+              )
+            : null;
+      summaryLines = formatGroupedDispatchSummary(idsToFormat, scopeHierarchyIndex, scopeFacilityMap, matchReasons);
       const lines = summaryLines.split("\n");
       if (lines.length > 35) {
         summaryLines =
@@ -1521,6 +1531,13 @@ async function processUserDispatch({
         if (Array.isArray(a.affectedFacilities)) {
           scoped.affectedFacilities = a.affectedFacilities.filter((f) => f && userFacSet.has(f.facilityId ?? f.id));
         }
+        if (a.matchReasonsByFacility && typeof a.matchReasonsByFacility === "object") {
+          const scopedReasons = {};
+          for (const fid of Object.keys(a.matchReasonsByFacility)) {
+            if (userFacSet.has(fid)) scopedReasons[fid] = a.matchReasonsByFacility[fid];
+          }
+          scoped.matchReasonsByFacility = scopedReasons;
+        }
         out.push(scoped);
         continue;
       }
@@ -1529,6 +1546,13 @@ async function processUserDispatch({
       const scoped = { ...a, affectedFacilityIds: intersected };
       if (Array.isArray(a.affectedFacilities)) {
         scoped.affectedFacilities = a.affectedFacilities.filter((f) => f && userFacSet.has(f.facilityId ?? f.id));
+      }
+      if (a.matchReasonsByFacility && typeof a.matchReasonsByFacility === "object") {
+        const scopedReasons = {};
+        for (const fid of Object.keys(a.matchReasonsByFacility)) {
+          if (userFacSet.has(fid)) scopedReasons[fid] = a.matchReasonsByFacility[fid];
+        }
+        scoped.matchReasonsByFacility = scopedReasons;
       }
       out.push(scoped);
     }

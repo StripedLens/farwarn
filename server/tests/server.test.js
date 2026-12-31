@@ -30751,3 +30751,648 @@ test("NWS Point Alerts (Retention): failed point query retains prior alert and m
     globalThis.__feedState = {};
   }
 });
+
+test("NHC matching: inner 200-mi floor, Honolulu 849-mi cone match, wind tiers (34/50/64 kt), buffer clamping, and trailing-site exclusion", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { fetchNhcTropical } = await import("../src/feeds/nhc.js");
+  const { haversineDistance } = await import("../src/engine/spatial.js");
+  const { FEED_DEFAULTS } = await import("../src/pipeline-metadata.js");
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  assert.equal(FEED_DEFAULTS.nhc.innerSafetyRadiusMiles, 200);
+  assert.equal(FEED_DEFAULTS.nhc.proximityRadiusMiles, 500);
+  assert.equal(FEED_DEFAULTS.nhc.bufferMiles, 25);
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+  const coneXml = (ring) =>
+    `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const windXml = (bands) =>
+    `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${bands
+      .map(
+        ({ speedKts, ring }) =>
+          `<Placemark><name>${speedKts}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`
+      )
+      .join("")}</Document></kml>`;
+
+  const stormLat = 18.0;
+  const stormLon = -145.0;
+  const facilities = [
+    { id: "honolulu", name: "Honolulu Hub", lat: 21.31, lon: -157.86, state: "HI" },
+    { id: "trailing", name: "Trailing Site", lat: 18.0, lon: -138.05, state: "CA" }, // ~457 mi behind
+    { id: "abeam_inner", name: "Abeam Inner", lat: 19.45, lon: -145.0, state: "HI" }, // ~100 mi north, outside tip
+    { id: "wind_34", name: "Wind 34 Site", lat: 18.0, lon: -149.2, state: "HI" },
+    { id: "wind_50", name: "Wind 50 Site", lat: 18.0, lon: -148.4, state: "HI" },
+    { id: "wind_64", name: "Wind 64 Site", lat: 18.0, lon: -147.5, state: "HI" },
+    { id: "cone_buffer", name: "Cone Buffer Site", lat: 22.45, lon: -157.86, state: "HI" } // ~14 mi north of cone edge
+  ];
+
+  const honoluluDist = haversineDistance(stormLat, stormLon, 21.31, -157.86);
+  const trailingDist = haversineDistance(stormLat, stormLon, 18.0, -138.05);
+  assert.ok(honoluluDist > 800 && honoluluDist < 900, `Expected Honolulu ~849 mi, got ${honoluluDist}`);
+  assert.ok(trailingDist > 420 && trailingDist < 480, `Expected trailing ~457 mi, got ${trailingDist}`);
+
+  const coneKml = coneXml([
+    [-145.0, 17.7],
+    [-159.0, 19.5],
+    [-159.0, 22.6],
+    [-145.0, 18.3],
+    [-145.0, 17.7]
+  ]);
+  const windKml = windXml([
+    {
+      speedKts: 34,
+      ring: [
+        [-149.5, 17.2],
+        [-144.8, 17.2],
+        [-144.8, 18.8],
+        [-149.5, 18.8],
+        [-149.5, 17.2]
+      ]
+    },
+    {
+      speedKts: 50,
+      ring: [
+        [-148.6, 17.5],
+        [-145.0, 17.5],
+        [-145.0, 18.5],
+        [-148.6, 18.5],
+        [-148.6, 17.5]
+      ]
+    },
+    {
+      speedKts: 64,
+      ring: [
+        [-147.8, 17.7],
+        [-145.0, 17.7],
+        [-145.0, 18.3],
+        [-147.8, 18.3],
+        [-147.8, 17.7]
+      ]
+    }
+  ]);
+
+  const stormObj = {
+    id: "CP012027",
+    name: "Kiko",
+    classification: "HU",
+    intensity: 110,
+    pressure: 965,
+    movementDir: 280,
+    movementSpeed: 14,
+    latitudeNumeric: stormLat,
+    longitudeNumeric: stormLon,
+    publicAdvisory: { advNum: "001", issuance: "2027-09-10T09:00:00Z" },
+    trackCone: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP012027_cone.kmz" },
+    initialWindExtent: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP012027_wind.kmz" }
+  };
+
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [stormObj] });
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.includes("_wind.kmz")) return kmzRes(windKml);
+    if (u.endsWith(".kmz")) return kmzRes("<kml></kml>");
+    return new Response("", { status: 404 });
+  });
+
+  const cfg = { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } };
+  const result = await fetchNhcTropical(cfg, facilities);
+  const kiko = result.find((s) => s.id === "nhc:CP012027");
+  assert.ok(kiko);
+
+  assert.deepEqual(
+    [...kiko.threatenedFacilityIds].sort(),
+    ["abeam_inner", "cone_buffer", "honolulu", "wind_34", "wind_50", "wind_64"].sort()
+  );
+  assert.deepEqual(kiko.affectedFacilityIds, kiko.threatenedFacilityIds);
+  assert.ok(!kiko.threatenedFacilityIds.includes("trailing"), "Trailing site >200 mi outside cone/wind must not match");
+
+  assert.equal(kiko.matchReasonsByFacility.honolulu, "in forecast cone");
+  assert.equal(kiko.matchReasonsByFacility.cone_buffer, "in forecast cone");
+  assert.match(kiko.matchReasonsByFacility.abeam_inner, /^near storm center \(\d+ mi\)$/);
+  assert.equal(kiko.matchReasonsByFacility.wind_34, "in 34-kt wind area");
+  assert.equal(kiko.matchReasonsByFacility.wind_50, "in 50-kt wind area");
+  assert.equal(kiko.matchReasonsByFacility.wind_64, "in 64-kt wind area");
+
+  // Negative or non-finite bufferMiles clamps to 0 so cone_buffer (outside raw cone) does not match
+  const zeroBuf = await fetchNhcTropical({ nhc: { ...cfg.nhc, bufferMiles: -10 } }, facilities);
+  assert.ok(!zeroBuf.find((s) => s.id === "nhc:CP012027").threatenedFacilityIds.includes("cone_buffer"));
+  const nanBuf = await fetchNhcTropical({ nhc: { ...cfg.nhc, bufferMiles: "invalid" } }, facilities);
+  assert.ok(!nanBuf.find((s) => s.id === "nhc:CP012027").threatenedFacilityIds.includes("cone_buffer"));
+});
+
+test("NHC KMZ priority, asset status, and graded 500-mi fallback", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { chooseStormFiles, fetchNhcTropical, fetchStormKmzAssets } = await import("../src/feeds/nhc.js");
+  const START = Date.parse("2027-09-10T12:00:00Z");
+  const MINUTE = 60_000;
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+  const makeStorm = (id, advNum, opts = {}) => {
+    const asset = (suffix) => ({ advNum, kmzFile: `https://www.nhc.noaa.gov/storm_graphics/api/${id}_${suffix}.kmz` });
+    return {
+      id,
+      name: id,
+      classification: "TS",
+      intensity: 50,
+      latitudeNumeric: 18.0,
+      longitudeNumeric: -145.0,
+      publicAdvisory: { advNum },
+      ...(opts.includeCone !== false ? { trackCone: asset("cone") } : {}),
+      ...(opts.includeWind !== false ? { initialWindExtent: asset("wind") } : {}),
+      ...(opts.includeTracks !== false ? { forecastTrack: asset("track"), bestTrackGIS: asset("best") } : {})
+    };
+  };
+
+  // 1. chooseStormFiles prioritizes coneGeometry & windData ahead of trackData & bestData within 12-file budget
+  const eightStorms = Array.from({ length: 8 }, (_, idx) => ({
+    storm: makeStorm(`AL0${idx + 1}2027`, "001"),
+    distance: (idx + 1) * 100
+  }));
+  const chosen = chooseStormFiles(eightStorms, {});
+  assert.equal(chosen.size, 12);
+  for (const key of chosen) {
+    assert.ok(key.endsWith(":coneGeometry") || key.endsWith(":windData"), `Unexpected display asset in top 12: ${key}`);
+  }
+
+  // 2. Per-asset status distinction (fresh, none_published, cached_same_advisory, stale_advisory, failed)
+  const coneKml =
+    '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>-145,17.5,0 -155,17.5,0 -155,18.5,0 -145,18.5,0 -145,17.5,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>';
+  let mode = "healthy_empty_wind";
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (mode === "fail_all") return new Response("", { status: 503 });
+    if (mode === "bad_xml" && u.includes("_wind.kmz")) return kmzRes("<kml><truncated");
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.includes("_wind.kmz")) return kmzRes("<kml><Document></Document></kml>");
+    return new Response("", { status: 404 });
+  });
+
+  const files = {};
+  const s1 = makeStorm("AL012027", "001", { includeTracks: false });
+  const r1 = await fetchStormKmzAssets(s1, {}, files, new Set(["AL012027:coneGeometry", "AL012027:windData"]));
+  assert.equal(r1.assetStatus.coneGeometry.status, "fresh");
+  assert.equal(r1.assetStatus.windData.status, "none_published");
+  assert.equal(r1.assetStatus.trackData.status, "none_published");
+
+  t.mock.timers.tick(5 * MINUTE);
+  const r2 = await fetchStormKmzAssets(s1, {}, files, new Set());
+  assert.equal(r2.assetStatus.coneGeometry.status, "cached_same_advisory");
+  assert.equal(r2.assetStatus.windData.status, "none_published");
+
+  const s2 = makeStorm("AL012027", "002", { includeTracks: false });
+  const r3 = await fetchStormKmzAssets(s2, {}, files, new Set());
+  assert.equal(r3.assetStatus.coneGeometry.status, "stale_advisory");
+  assert.ok(r3.coneGeometry, "Cached coneGeometry must remain populated for map rendering");
+  assert.equal(r3.assetStatus.coneGeometry.hasCachedCopy, true);
+
+  mode = "bad_xml";
+  const r4 = await fetchStormKmzAssets(s2, {}, files, new Set(["AL012027:windData"]));
+  assert.equal(r4.assetStatus.windData.status, "failed");
+
+  mode = "fail_all";
+  const r5 = await fetchStormKmzAssets(s2, {}, files, new Set(["AL012027:coneGeometry"]));
+  assert.equal(r5.assetStatus.coneGeometry.status, "failed");
+  assert.ok(r5.coneGeometry);
+
+  // 3. Graded fallback: weak storm with none_published wind does not expand to 500 mi;
+  //    single-poll failure reuses cache + 200 mi; >1h stale/missing or no cache adds 500-mi fallback.
+  const facilities = [
+    { id: "trailing_350", name: "Trailing 350mi", lat: 18.0, lon: -139.7, state: "CA" }, // ~348 mi behind
+    { id: "ahead_cone", name: "Ahead In Cone", lat: 18.0, lon: -154.0, state: "HI" } // ~590 mi ahead, inside cone
+  ];
+  let currentStorm = makeStorm("CP022027", "001", { includeWind: false, includeTracks: false });
+  let failCone = false;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [currentStorm] });
+    if (u.includes("_cone.kmz")) {
+      if (failCone) return new Response("", { status: 503 });
+      return kmzRes(coneKml);
+    }
+    return new Response("", { status: 404 });
+  });
+
+  let rawMemo = "null";
+  const kept = {
+    load: async () => JSON.parse(rawMemo),
+    save: async (v) => {
+      rawMemo = JSON.stringify(v);
+    }
+  };
+  const cfg = { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } };
+
+  // Weak storm (fresh cone, none_published wind) => no 500-mi fallback
+  let storms = await fetchNhcTropical(cfg, facilities, { kept });
+  assert.deepEqual(storms.find((x) => x.id === "nhc:CP022027").threatenedFacilityIds, ["ahead_cone"]);
+
+  // Single-poll failure on adv 002 => reuses cached cone + 200-mi radius, no 500-mi fallback
+  t.mock.timers.tick(5 * MINUTE);
+  currentStorm = makeStorm("CP022027", "002", { includeWind: false, includeTracks: false });
+  failCone = true;
+  storms = await fetchNhcTropical(cfg, facilities, { kept });
+  assert.deepEqual(storms.find((x) => x.id === "nhc:CP022027").threatenedFacilityIds, ["ahead_cone"]);
+
+  // After > 1 hour of failure => 500-mi fallback added alongside cached cone
+  t.mock.timers.tick(65 * MINUTE);
+  storms = await fetchNhcTropical(cfg, facilities, { kept });
+  const degraded = storms.find((x) => x.id === "nhc:CP022027");
+  assert.deepEqual([...degraded.threatenedFacilityIds].sort(), ["ahead_cone", "trailing_350"]);
+  assert.match(degraded.matchReasonsByFacility.trailing_350, /^within 500-mi fallback \(\d+ mi\)$/);
+
+  // New storm with no cached copy and immediate failure => immediate 500-mi fallback
+  currentStorm = makeStorm("CP032027", "001", { includeWind: false, includeTracks: false });
+  storms = await fetchNhcTropical(cfg, facilities, { kept });
+  const noCache = storms.find((x) => x.id === "nhc:CP032027");
+  assert.deepEqual(noCache.threatenedFacilityIds, ["trailing_350"]);
+  assert.match(noCache.matchReasonsByFacility.trailing_350, /^within 500-mi fallback \(\d+ mi\)$/);
+});
+
+test("NHC two-advisory hold: partial cancellation, single-facility All Clear, re-match reset, 24h cap, and storm drop", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { deriveStormAdvisoryKey, fetchNhcTropical } = await import("../src/feeds/nhc.js");
+  const START = Date.parse("2027-09-10T12:00:00Z");
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+  const coneXml = (ring) =>
+    `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const makeStorm = (advNum) => ({
+    id: "CP042027",
+    name: "Lola",
+    classification: "HU",
+    intensity: 100,
+    latitudeNumeric: 18.0,
+    longitudeNumeric: -145.0,
+    publicAdvisory: { advNum },
+    trackCone: { advNum, kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP042027_cone.kmz" }
+  });
+
+  const facilities = [
+    { id: "site_a", name: "Site A", lat: 21.0, lon: -155.0, state: "HI" },
+    { id: "site_b", name: "Site B", lat: 19.0, lon: -155.0, state: "HI" }
+  ];
+  const coneBoth = coneXml([
+    [-145.0, 17.5],
+    [-157.0, 18.0],
+    [-157.0, 22.0],
+    [-145.0, 18.5],
+    [-145.0, 17.5]
+  ]);
+  const coneOnlyB = coneXml([
+    [-145.0, 17.5],
+    [-157.0, 18.0],
+    [-157.0, 19.5],
+    [-145.0, 18.5],
+    [-145.0, 17.5]
+  ]);
+  const coneNeither = coneXml([
+    [-145.0, 14.0],
+    [-157.0, 14.0],
+    [-157.0, 15.0],
+    [-145.0, 15.0],
+    [-145.0, 14.0]
+  ]);
+
+  let activeStorms = [makeStorm("001")];
+  let currentCone = coneBoth;
+  let failCone = false;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms });
+    if (u.includes("_cone.kmz")) return failCone ? new Response("", { status: 503 }) : kmzRes(currentCone);
+    return new Response("", { status: 404 });
+  });
+
+  let rawMemo = "null";
+  const kept = {
+    load: async () => JSON.parse(rawMemo),
+    save: async (v) => {
+      rawMemo = JSON.stringify(v);
+    }
+  };
+  const cfg = { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } };
+  const poll = async () => (await fetchNhcTropical(cfg, facilities, { kept })).find((s) => s.id === "nhc:CP042027");
+
+  let s = await poll();
+  assert.deepEqual([...s.affectedFacilityIds].sort(), ["site_a", "site_b"]);
+
+  // Adv 002: site_a leaves cone -> held for 1st advisory; second poll on same adv does not double-count
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("002")];
+  currentCone = coneOnlyB;
+  s = await poll();
+  assert.deepEqual([...s.affectedFacilityIds].sort(), ["site_a", "site_b"]);
+  assert.equal(s.matchReasonsByFacility.site_a, "held from prior advisory");
+
+  t.mock.timers.tick(5 * MINUTE);
+  s = await poll();
+  assert.deepEqual([...s.affectedFacilityIds].sort(), ["site_a", "site_b"]);
+
+  // Adv 003: site_a re-matches -> resets outside counter
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("003")];
+  currentCone = coneBoth;
+  s = await poll();
+  assert.equal(s.matchReasonsByFacility.site_a, "in forecast cone");
+
+  // Adv 004 & 005: outside for 2 consecutive advisories -> partial cancellation releases site_a
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("004")];
+  currentCone = coneOnlyB;
+  s = await poll();
+  assert.ok(s.affectedFacilityIds.includes("site_a"));
+
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("005")];
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+
+  // Adv 006 & 007: single remaining site_b leaves -> held on adv 006, released on adv 007 (full All Clear)
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("006")];
+  currentCone = coneNeither;
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+  assert.equal(s.matchReasonsByFacility.site_b, "held from prior advisory");
+
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("007")];
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, []);
+
+  // 24-hour hold cap releases site_b even when KMZ stays degraded
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("008")];
+  currentCone = coneOnlyB;
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("009")];
+  currentCone = coneNeither;
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+
+  failCone = true;
+  t.mock.timers.tick(24 * HOUR);
+  activeStorms = [makeStorm("010")];
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, []);
+
+  // Dropping storm from activeStorms prunes hold immediately
+  failCone = false;
+  currentCone = coneOnlyB;
+  activeStorms = [makeStorm("011")];
+  s = await poll();
+  assert.ok((await kept.load()).holds.CP042027);
+
+  activeStorms = [];
+  const afterDrop = await fetchNhcTropical(cfg, facilities, { kept });
+  assert.equal(
+    afterDrop.find((x) => x.id === "nhc:CP042027"),
+    undefined
+  );
+  assert.deepEqual((await kept.load()).holds, {});
+
+  assert.equal(deriveStormAdvisoryKey({ publicAdvisory: { advNum: "012" }, trackCone: { advNum: "011" } }), "pub:012");
+  assert.equal(deriveStormAdvisoryKey({ trackCone: { advNum: "011" } }), "cone:011");
+  assert.equal(deriveStormAdvisoryKey({ forecastTrack: { issuance: "2027-09-10T12:00Z" } }), "iss:2027-09-10T12:00Z");
+});
+
+test("NHC antimeridian: pointInPolygon, parseConeKml, parseWindRadiiKml, and fetchNhcTropical match across ±180°", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { pointInGeometry, pointInPolygon, pointNearGeometry } = await import("../src/engine/spatial.js");
+  const { fetchNhcTropical, parseConeKml, parseWindRadiiKml } = await import("../src/feeds/nhc.js");
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+
+  const crossRing = [
+    [176.0, 16.0],
+    [-176.0, 16.0],
+    [-176.0, 22.0],
+    [176.0, 22.0],
+    [176.0, 16.0]
+  ];
+  assert.equal(pointInPolygon(19.0, 179.0, crossRing), true);
+  assert.equal(pointInPolygon(19.0, -179.0, crossRing), true);
+  assert.equal(pointInPolygon(19.0, 170.0, crossRing), false);
+  assert.equal(pointInPolygon(19.0, -170.0, crossRing), false);
+  assert.equal(pointInPolygon(19.0, 0.0, crossRing), false);
+
+  const coneKml = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${crossRing.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const conePoly = parseConeKml(coneKml);
+  const rawBbox = [-176.0, 16.0, 176.0, 22.0];
+  assert.equal(pointInGeometry(19.0, 179.0, conePoly, rawBbox), true);
+  assert.equal(pointNearGeometry(19.0, -179.0, conePoly, 25, rawBbox), true);
+  assert.equal(pointNearGeometry(19.0, 0.0, conePoly, 25, rawBbox), false);
+
+  const windKml = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>50</name><Polygon><outerBoundaryIs><LinearRing><coordinates>178,17,0 -178,17,0 -178,20,0 178,20,0 178,17,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const parsedWind = parseWindRadiiKml(windKml);
+  assert.equal(parsedWind.length, 1);
+  assert.equal(pointInGeometry(18.5, -179.5, parsedWind[0].geometry), true);
+
+  const stormObj = {
+    id: "CP092027",
+    name: "Ioke",
+    classification: "HU",
+    intensity: 120,
+    latitudeNumeric: 18.5,
+    longitudeNumeric: 175.0,
+    publicAdvisory: { advNum: "001" },
+    trackCone: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP092027_cone.kmz" },
+    initialWindExtent: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP092027_wind.kmz" }
+  };
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [stormObj] });
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.includes("_wind.kmz")) return kmzRes(windKml);
+    return new Response("", { status: 404 });
+  });
+
+  const facilities = [
+    { id: "dateline_east", name: "Dateline East", lat: 18.5, lon: -179.2, state: "HI" },
+    { id: "dateline_cone", name: "Dateline Cone", lat: 21.0, lon: -177.0, state: "HI" },
+    { id: "prime_meridian", name: "Prime Meridian", lat: 19.0, lon: 0.0, state: "XX" }
+  ];
+  const res = await fetchNhcTropical(
+    { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } },
+    facilities
+  );
+  const ioke = res.find((s) => s.id === "nhc:CP092027");
+  assert.deepEqual([...ioke.threatenedFacilityIds].sort(), ["dateline_cone", "dateline_east"]);
+  assert.equal(ioke.matchReasonsByFacility.dateline_east, "in 50-kt wind area");
+  assert.equal(ioke.matchReasonsByFacility.dateline_cone, "in forecast cone");
+});
+
+test("NHC match reasons: displayed in formatGroupedDispatchSummary, scoped in tenant filters, and emitted in scheduled alert text", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { buildHierarchyIndex, formatGroupedDispatchSummary } = await import("../src/engine/rollup.js");
+  const { filterTropicalStormsForVisibleFacilities } = await import("../src/users.js");
+  const START = Date.parse("2027-09-10T12:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+
+  const groups = [{ id: "g_pac", name: "Pacific Ops", parentId: null }];
+  const facilities = [
+    { id: "f1", name: "Honolulu Hub", groupId: "g_pac", lat: 21.31, lon: -157.86, state: "HI" },
+    { id: "f2", name: "Maui Relay", groupId: "g_pac", lat: 20.8, lon: -156.3, state: "HI" },
+    { id: "f3", name: "Kauai Outpost", groupId: null, lat: 22.0, lon: -159.5, state: "HI" }
+  ];
+  const hierarchy = buildHierarchyIndex(groups, facilities);
+  const facMap = new Map(facilities.map((f) => [f.id, f]));
+  const reasons = { f1: "in forecast cone", f2: "in 64-kt wind area", f3: "near storm center (115 mi)" };
+
+  const formatted = formatGroupedDispatchSummary(["f1", "f2", "f3"], hierarchy, facMap, reasons);
+  assert.match(formatted, /Honolulu Hub — in forecast cone/);
+  assert.match(formatted, /Maui Relay — in 64-kt wind area/);
+  assert.match(formatted, /Kauai Outpost — near storm center \(115 mi\)/);
+
+  const filteredStorms = filterTropicalStormsForVisibleFacilities(
+    [
+      {
+        id: "nhc:CP012027",
+        affectedFacilityIds: ["f1", "f2"],
+        threatenedFacilityIds: ["f1", "f2"],
+        affectedFacilities: [
+          { facilityId: "f1", name: "Honolulu Hub", matchReason: "in forecast cone" },
+          { facilityId: "f2", name: "Maui Relay", matchReason: "in 64-kt wind area" }
+        ],
+        matchReasonsByFacility: { f1: "in forecast cone", f2: "in 64-kt wind area" }
+      }
+    ],
+    new Set(["f1"])
+  );
+  assert.deepEqual(filteredStorms[0].matchReasonsByFacility, { f1: "in forecast cone" });
+  assert.deepEqual(
+    filteredStorms[0].affectedFacilities.map((f) => f.facilityId),
+    ["f1"]
+  );
+
+  // End-to-end worker.scheduled check verifies alert summary text includes per-facility match reason
+  const mem = new MemoryStorageAdapter();
+  const sentTelegram = [];
+  await mem.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nhc: { enabled: true },
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false }
+      },
+      nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true }
+    })
+  );
+  await mem.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "honolulu", name: "Honolulu Hub", lat: 21.31, lon: -157.86, state: "HI" }])
+  );
+  await mem.put("SYSTEM_DISPATCHERS", JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-nhc" } }));
+  await mem.put("USER_CONTACTS:system_admin", JSON.stringify({ telegram: { enabled: true, destination: "chat-nhc" } }));
+
+  const coneKml =
+    '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>-145,17.5,0 -159,19.5,0 -159,22.6,0 -145,18.5,0 -145,17.5,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>';
+  const stormObj = {
+    id: "CP012027",
+    name: "Kiko",
+    classification: "HU",
+    intensity: 110,
+    latitudeNumeric: 18.0,
+    longitudeNumeric: -145.0,
+    publicAdvisory: { advNum: "001" },
+    trackCone: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP012027_cone.kmz" }
+  };
+
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const u = String(url);
+    if (u.includes("api.telegram.org/bot")) {
+      const payload = JSON.parse(String(init?.body || "{}"));
+      sentTelegram.push(payload.text || "");
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [stormObj] });
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.endsWith(".kmz")) return kmzRes("<kml></kml>");
+    return new Response("", { status: 404 });
+  });
+
+  await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+  assert.ok(sentTelegram.length > 0, "Expected Telegram alert dispatch for Honolulu Hub");
+  assert.match(sentTelegram[0], /Honolulu Hub — in forecast cone/);
+});
