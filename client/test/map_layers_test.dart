@@ -106,9 +106,9 @@ void main() {
 
         // A short look at another tab asks for nothing
         c.setRunning(false);
-        time.elapse(const Duration(seconds: 20));
-        c.setRunning(true);
         time.elapse(const Duration(seconds: 5));
+        c.setRunning(true);
+        time.elapse(const Duration(seconds: 3));
         expect(web.asked, hasLength(second));
       });
     });
@@ -191,6 +191,7 @@ void main() {
           'api.tidesandcurrents.noaa.gov',
           'services9.arcgis.com',
           'mapservices.weather.noaa.gov',
+          'opendata.adsb.fi',
         };
         expect(web.asked.map((u) => u.host).toSet(), allowed);
         expect(web.asked.every((u) => u.scheme == 'https'), isTrue);
@@ -417,6 +418,90 @@ void main() {
       }));
       expect({for (final i in data.items) i.id: i.strong},
           {'a': false, 'b': true});
+    });
+
+    test('flights: a real reply, only aircraft in the air', () {
+      final raw =
+          (jsonDecode(fixture('map_flights.json')) as Map)['ac'] as List;
+      final items = FlightSource.parse(fixture('map_flights.json')).items;
+      expect(items, hasLength(40));
+      expect(raw, hasLength(greaterThan(40)));
+      final plane = items.firstWhere((i) => i.id == 'acb636');
+      expect(plane.title, 'Flight AAL1121');
+      expect(plane.facts, [
+        ('Aircraft', 'AIRBUS A-321'),
+        ('Altitude', '28,275 ft'),
+        ('Descending', '960 ft a minute'),
+        ('Speed', '505 mph'),
+        ('Heading', 'NE'),
+        ('Registration', 'N918US'),
+      ]);
+      expect(plane.heading, 57);
+    });
+
+    test('flights: old and impossible ones are left out, emergencies first',
+        () {
+      Map<String, dynamic> f(String hex, [Map<String, dynamic>? more]) => {
+            'hex': hex,
+            'lat': 34,
+            'lon': -81,
+            'alt_baro': 1000,
+            ...?more,
+          };
+      final items = FlightSource.parse(jsonEncode({
+        'ac': [
+          f('a'),
+          f('b', {'seen_pos': 61}),
+          f('c', {'lat': 95}),
+          f('d', {'alt_baro': 'ground'}),
+          f('e', {'squawk': '7700'}),
+          f('', {}),
+          'x',
+        ]
+      })).items;
+      expect(items.map((i) => i.id), ['e', 'a']);
+      expect(items.first.strong, isTrue);
+      expect(items.first.facts.first, ('Signals', 'Emergency code 7700'));
+    });
+
+    test('flights: every 15 seconds, and the backup once a minute', () {
+      withLayers((time, c, web) {
+        c.setOn(MapLayerId.flights, true);
+        time.elapse(const Duration(seconds: 59));
+        expect(web.count('opendata.adsb.fi'), 4);
+        expect(c.itemsIn(MapLayerId.flights, GeoArea.world), isNotEmpty);
+        web.reply = (uri) =>
+            uri.host == 'opendata.adsb.fi' ? (503, '') : web.normal(uri);
+        time.elapse(const Duration(minutes: 5));
+        expect(web.count('opendata.adsb.fi'), 5);
+        expect(web.count('api.adsb.lol'), inInclusiveRange(4, 6));
+        expect(c.hasFailed(MapLayerId.flights), isFalse);
+        web.reply = null;
+        time.elapse(const Duration(minutes: 2));
+        expect(web.count('opendata.adsb.fi'), greaterThan(7));
+
+        // Positions that can't be renewed disappear
+        web.reply = (_) => (500, '');
+        time.elapse(const Duration(minutes: 3));
+        expect(c.itemsIn(MapLayerId.flights, GeoArea.world), isEmpty);
+        expect(c.statusOf(MapLayerId.flights), startsWith('Can\'t load'));
+        final asked = web.asked.length;
+        c.setRunning(false);
+        time.elapse(const Duration(minutes: 10));
+        expect(web.asked, hasLength(asked));
+      });
+    });
+
+    test('flights: moving the map quickly asks at most once a second', () {
+      withLayers((time, c, web) {
+        c.setOn(MapLayerId.flights, true);
+        for (var i = 0; i < 20; i++) {
+          c.setView(GeoArea(-82.0 + i * 3, 33, -80.0 + i * 3, 35), 9);
+          time.elapse(const Duration(milliseconds: 550));
+        }
+        expect(web.count('opendata.adsb.fi'), lessThanOrEqualTo(11));
+        expect(c.hasFailed(MapLayerId.flights), isFalse);
+      });
     });
 
     test('a crowded map shows at most 300 points, from the whole area', () {

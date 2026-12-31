@@ -10,6 +10,8 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 22 Flutter test files.
 
 ### Added
+- Turning the phone sideways keeps the map's position and loaded layers. Before, it started over.
+- The phone app's map shows live flights when zoomed in. Tapping one shows the aircraft, altitude, speed and heading. Aircraft on the ground are left out, and positions disappear after two minutes without an update. The website keeps its flight search and filters.
 - The phone app's map shows hurricanes with the official forecast, cone, winds and past path, areas where a storm may form, and real model tracks. Turning on model tracks also turns on the official forecast.
 - The phone app's map can show every weather alert in view, not only those for your locations. Tapping one shows its full text.
 - The phone app's radar can play the last hour. It starts as a still picture and loads the rest only when played.

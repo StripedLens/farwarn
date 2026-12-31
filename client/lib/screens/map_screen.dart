@@ -1396,6 +1396,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         MapLayerId.tides,
         MapLayerId.buoys,
         MapLayerId.rivers,
+        MapLayerId.flights,
       ])
         ..._layers.itemsIn(id, layerBounds),
     ];

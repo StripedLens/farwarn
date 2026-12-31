@@ -2,6 +2,8 @@
 // Draws the points of all map layers in one go, which stays smooth with hundreds of them. Each has its layer's icon, so
 // color isn't the only difference.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -23,6 +25,7 @@ Color mapLayerColor(MapLayerId id, MissionControlPalette palette) =>
       MapLayerId.rivers => palette.primary,
       MapLayerId.buoys => palette.accentCyan,
       MapLayerId.tides => palette.safeGreen,
+      MapLayerId.flights => palette.textPrimary,
     };
 
 const double _radius = 11;
@@ -144,6 +147,10 @@ class _PointsPainter extends CustomPainter {
       final color = item.layer == MapLayerId.hotspots && item.strong
           ? palette.alertRed
           : mapLayerColor(item.layer, palette);
+      if (item.layer == MapLayerId.flights) {
+        _paintPlane(canvas, at, item, item.strong ? palette.alertRed : color);
+        continue;
+      }
       canvas
         ..drawCircle(at, _radius, fill..color = color)
         ..drawCircle(at, _radius, edge);
@@ -166,6 +173,20 @@ class _PointsPainter extends CustomPainter {
           fill..color = palette.surface.withValues(alpha: 0.88));
       text.paint(canvas, box.topLeft + const Offset(4, 2));
     }
+  }
+
+  /// Points the way it's flying. The icon itself points north.
+  void _paintPlane(Canvas canvas, Offset at, MapItem item, Color color) {
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(((item.heading ?? 0) + camera.rotation) * math.pi / 180);
+    // A larger one behind it keeps it visible on any map
+    for (final (size, shade) in [(26.0, palette.surface), (20.0, color)]) {
+      final icon = _text('', size, shade, icon: item.layer.icon);
+      icon.paint(canvas, Offset(-icon.width / 2, -icon.height / 2));
+    }
+    canvas.restore();
   }
 
   @override
