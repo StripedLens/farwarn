@@ -18,6 +18,7 @@ import '../utils/notification_formatter.dart';
 import 'alert_profile_service.dart';
 import 'database_service.dart';
 import 'native_alarm_bridge.dart';
+import 'push_service.dart';
 
 import '../design_tokens.g.dart';
 
@@ -65,7 +66,7 @@ class NotificationService {
   static const String hazardGroupKey = 'com.regionalerts.ACTIVE_HAZARDS';
   static const int groupSummaryNotificationId = 0;
 
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  AudioPlayer? _audioPlayer;
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
   bool _isInitialized = false;
@@ -186,15 +187,27 @@ class NotificationService {
     openAlertsTabSignal.value++;
   }
 
-  NotificationService._internal() {
-    _audioPlayer.onPlayerStateChanged.listen((state) {
+  NotificationService._internal();
+
+  AudioPlayer _ensureAudioPlayer() {
+    final existing = _audioPlayer;
+    if (existing != null) return existing;
+    final player = AudioPlayer();
+    player.onPlayerStateChanged.listen((state) {
       if (state == PlayerState.completed || state == PlayerState.stopped) {
         if (activeAlarm.value == null) {
           isSirenPlaying.value = false;
         }
       }
     });
+    _audioPlayer = player;
+    return player;
   }
+
+  /// Permanent non-`tier_*` fallback channel referenced by AndroidManifest.xml.
+  /// Created and preserved across all channel syncs so manifest/topic fallbacks
+  /// never degrade to Firebase's "Miscellaneous" channel.
+  static const String defaultFallbackChannelId = 'farwarn_default_alerts';
 
   static String _shortCustomSoundHash(String? customSoundUri) {
     final raw = (customSoundUri ?? '').trim();
@@ -211,6 +224,22 @@ class NotificationService {
     return 'tier_${key.wire}_${c.mode.name}_${snd}_${uriHash}_${c.vibrate.name}_${c.overrideSilent ? 1 : 0}_${c.bypassDnd ? 1 : 0}';
   }
 
+  /// Returns the active 4-tier Android NotificationChannel ID map for [profile]
+  /// (`subtle`, `standard`, `urgent`, `critical`).
+  static Map<String, String> activeAndroidChannelMap(
+      [MobileAlertProfile? profile]) {
+    final p = profile ?? AlertProfileService.instance.profile;
+    return {
+      for (final key in const [
+        AlertTierKey.subtle,
+        AlertTierKey.standard,
+        AlertTierKey.urgent,
+        AlertTierKey.critical,
+      ])
+        key.wire: channelIdForTier(key, p.tiers[key]),
+    };
+  }
+
   /// Returns all existing channel IDs for [key]'s tier prefix that differ from [activeChannelId].
   static List<String> supersededChannelIdsForTier(
     AlertTierKey key,
@@ -219,7 +248,10 @@ class NotificationService {
   ) {
     final prefix = 'tier_${key.wire}_';
     return existingChannelIds
-        .where((id) => id.startsWith(prefix) && id != activeChannelId)
+        .where((id) =>
+            id != defaultFallbackChannelId &&
+            id.startsWith(prefix) &&
+            id != activeChannelId)
         .toList();
   }
 
@@ -381,12 +413,28 @@ class NotificationService {
     }
     final syncedNatively =
         await NativeAlarmBridge.syncNativeChannels(nativeSpecs);
-    if (syncedNatively) return;
+    if (syncedNatively) {
+      await PushService.instance.syncAndroidChannelMapIfChanged(profile);
+      return;
+    }
 
     final androidPlugin =
         _localNotifications.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin == null) return;
+
+    try {
+      await androidPlugin.createNotificationChannel(
+        const AndroidNotificationChannel(
+          defaultFallbackChannelId,
+          'General Alerts',
+          description: 'Default fallback channel for FarWarn hazard alerts',
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+        ),
+      );
+    } catch (_) {}
 
     final existingChannels =
         await androidPlugin.getNotificationChannels() ?? const [];
@@ -430,29 +478,29 @@ class NotificationService {
         await androidPlugin.createNotificationChannel(channel);
       } catch (_) {}
     }
+    await PushService.instance.syncAndroidChannelMapIfChanged(profile);
   }
 
   /// Plays bundled offline tone or custom file via AudioPlayer (used on iOS/Desktop/Web & Android fallback)
   Future<void> _playDartTone(AlertTierConfig tier, {required bool loop}) async {
     if (tier.soundType == SoundSourceType.none) return;
     try {
-      await _audioPlayer.stop();
-      await _audioPlayer
-          .setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
-      await _audioPlayer
-          .setVolume(tier.overrideSilent ? tier.overrideVolume : 0.8);
+      final player = _ensureAudioPlayer();
+      await player.stop();
+      await player.setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
+      await player.setVolume(tier.overrideSilent ? tier.overrideVolume : 0.8);
 
       if (tier.soundType == SoundSourceType.custom &&
           (tier.customSoundUri ?? '').isNotEmpty) {
         final uri = tier.customSoundUri!;
         if (uri.startsWith('http://') || uri.startsWith('https://')) {
-          await _audioPlayer.play(UrlSource(uri));
+          await player.play(UrlSource(uri));
         } else {
-          await _audioPlayer.play(DeviceFileSource(uri));
+          await player.play(DeviceFileSource(uri));
         }
       } else {
         final tone = BundledToneCatalog.byId(tier.soundId);
-        await _audioPlayer.play(AssetSource(tone.assetPath));
+        await player.play(AssetSource(tone.assetPath));
       }
       isSirenPlaying.value = true;
     } catch (_) {
@@ -508,7 +556,7 @@ class NotificationService {
     _autoStopTimer?.cancel();
     _autoStopTimer = null;
     try {
-      await _audioPlayer.stop();
+      await _audioPlayer?.stop();
     } catch (_) {}
     await NativeAlarmBridge.stopNativeAlarm();
     if (cancelNotification && _activeAlarmNotificationId != null) {

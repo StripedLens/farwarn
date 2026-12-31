@@ -145,7 +145,9 @@ flutter analyze
 flutter test
 ```
 
-`client/test/` currently contains **22 test files**:
+`client/test/` currently contains **23 test files**:
+
+- `android_channel_sync_test.dart`: 7-field Android channel ID parity with server across all tiers and modes, `PushService`/`ApiService` `androidChannels` registration and change-only re-sync, `applySyncedProfile` channel sync, and permanent manifest fallback channel preservation.
 - `alarm_overlay_test.dart`: Full-screen alarm overlay briefing card, small-viewport overflow checks, silence/dismiss, and detail handoff.
 - `alert_store_and_deep_links_test.dart`: Central alert store freshness, telemetry unification, and deep-link navigation.
 - `alert_tier_test.dart`: 4-level alert profile models (`critical`/`urgent`/`standard`/`subtle`/`off`), per-event routing defaults, scoped resets, and slider/filter sync.

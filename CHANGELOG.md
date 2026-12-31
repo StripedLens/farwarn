@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 22 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 58 Node.js test suites (22 in `server/tests/` and 36 in `web/tests/`), and 23 Flutter test files.
 
 ### Added
 - Turning the phone sideways keeps the map's position and loaded layers. Before, it started over.

@@ -280,7 +280,7 @@ test("held alerts: ones that ended come in a single quiet message, after active 
   const { notification, android, data } = world.sent[1];
   assert.match(notification.body, /Tornado Warning.* \(Main Office, /);
   assert.match(notification.body, /Flash Flood Warning/);
-  assert.equal(android.notification.channel_id, "tier_subtle_none_none_0");
+  assert.equal(android.notification.channel_id, "tier_subtle_silent_none_0_none_0_0");
   assert.equal(android.priority, "NORMAL");
   assert.equal(android.ttl, "86400s");
   assert.equal(data.dtype, "ended");
