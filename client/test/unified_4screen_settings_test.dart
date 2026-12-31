@@ -1782,4 +1782,435 @@ void main() {
       expect(saveButton, findsOneWidget);
     });
   });
+
+  group('Non-destructive mobile feed toggles, Mixed pill & admin feedStatus',
+      () {
+    Future<void> pumpAlertSettings(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const SettingsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+        'toggling feed off then on preserves mixed categoryDefaults and eventOverrides with exactly 1 PUT per tap',
+        (tester) async {
+      final base = MobileAlertProfile.defaults();
+      final mixedProfile = base.copyWith(
+        categoryDefaults: {
+          ...base.categoryDefaults,
+          'nws_severe': AlertTierKey.critical,
+          'nws_tropical': AlertTierKey.urgent,
+          'nws_flood': AlertTierKey.standard,
+          'nws_winter': AlertTierKey.subtle,
+          'nws_fire_wind': AlertTierKey.off,
+          'nws_marine_other': AlertTierKey.subtle,
+        },
+        eventOverrides: {
+          ...base.eventOverrides,
+          'nws:Tornado Warning': AlertTierKey.critical,
+          'nws:Wind Advisory': AlertTierKey.urgent,
+        },
+      );
+      AlertProfileService.instance.profileNotifier.value = mixedProfile;
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'nws': {'enabled': true},
+        },
+        'mobileAlertProfile': mixedProfile.toJson(),
+      };
+
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        putBodies.add(Map<String, dynamic>.from(body));
+        final patch = Map<String, dynamic>.from(body['alerts'] as Map);
+        final current = Map<String, dynamic>.from(
+            SettingsStore.instance.rawAlertsNotifier.value);
+        final mergedFeeds = <String, dynamic>{
+          if (current['feeds'] is Map)
+            ...Map<String, dynamic>.from(current['feeds'] as Map),
+          if (patch['feeds'] is Map)
+            ...Map<String, dynamic>.from(patch['feeds'] as Map),
+        };
+        return {
+          'alerts': {
+            ...current,
+            'feeds': mergedFeeds,
+            'mobileAlertProfile': mixedProfile.toJson(),
+          },
+        };
+      };
+
+      await pumpAlertSettings(tester);
+
+      final nwsSwitchFinder = find.byKey(const Key('stitch_feed_switch_nws'));
+      await tester.scrollUntilVisible(
+        nwsSwitchFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isTrue);
+
+      // Tap 1: Turn NWS off -> exactly 1 PUT with only feeds.nws.enabled: false
+      await tester.tap(nwsSwitchFinder);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 1);
+      expect(putBodies[0], {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': false},
+          },
+        },
+      });
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isFalse);
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_severe'],
+        AlertTierKey.critical,
+      );
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_flood'],
+        AlertTierKey.standard,
+      );
+      expect(
+        AlertProfileService
+            .instance.profile.eventOverrides['nws:Wind Advisory'],
+        AlertTierKey.urgent,
+      );
+
+      // Tap 2: Turn NWS back on -> exactly 1 PUT with only feeds.nws.enabled: true
+      await tester.tap(nwsSwitchFinder);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 2);
+      expect(putBodies[1], {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': true},
+          },
+        },
+      });
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isTrue);
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_severe'],
+        AlertTierKey.critical,
+      );
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_winter'],
+        AlertTierKey.subtle,
+      );
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_fire_wind'],
+        AlertTierKey.off,
+      );
+      expect(
+        AlertProfileService
+            .instance.profile.categoryDefaults['nws_marine_other'],
+        AlertTierKey.subtle,
+      );
+      expect(
+        AlertProfileService
+            .instance.profile.eventOverrides['nws:Wind Advisory'],
+        AlertTierKey.urgent,
+      );
+    });
+
+    testWidgets(
+        'legacy all-Off NWS state shows switch off and restores each category catalog default in 1 atomic PUT on toggle-on',
+        (tester) async {
+      final base = MobileAlertProfile.defaults();
+      final allOffNws = base.copyWith(
+        categoryDefaults: {
+          ...base.categoryDefaults,
+          'nws_severe': AlertTierKey.off,
+          'nws_tropical': AlertTierKey.off,
+          'nws_flood': AlertTierKey.off,
+          'nws_winter': AlertTierKey.off,
+          'nws_fire_wind': AlertTierKey.off,
+          'nws_marine_other': AlertTierKey.off,
+        },
+      );
+      AlertProfileService.instance.profileNotifier.value = allOffNws;
+      // Even though feeds.nws.enabled is true, all mapped categories are off (legacy state)
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'nws': {'enabled': true},
+        },
+        'mobileAlertProfile': allOffNws.toJson(),
+      };
+
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        putBodies.add(Map<String, dynamic>.from(body));
+        final patch = Map<String, dynamic>.from(body['alerts'] as Map);
+        final catsPatch = Map<String, dynamic>.from(
+            (patch['mobileAlertProfile'] as Map)['categoryDefaults'] as Map);
+        return {
+          'alerts': {
+            'feeds': patch['feeds'],
+            'mobileAlertProfile': {
+              ...allOffNws.toJson(),
+              'categoryDefaults': {
+                ...allOffNws.toJson()['categoryDefaults'] as Map,
+                ...catsPatch,
+              },
+            },
+          },
+        };
+      };
+
+      await pumpAlertSettings(tester);
+
+      final nwsSwitchFinder = find.byKey(const Key('stitch_feed_switch_nws'));
+      await tester.scrollUntilVisible(
+        nwsSwitchFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      // Switch renders OFF due to legacy all-Off state
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isFalse);
+
+      // Turning on sends 1 atomic PUT restoring each category's own catalog default
+      await tester.tap(nwsSwitchFinder);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 1);
+      expect(putBodies[0], {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': true},
+          },
+          'mobileAlertProfile': {
+            'categoryDefaults': {
+              'nws_severe': 'urgent',
+              'nws_tropical': 'urgent',
+              'nws_flood': 'urgent',
+              'nws_winter': 'standard',
+              'nws_fire_wind': 'standard',
+              'nws_marine_other': 'subtle',
+            },
+          },
+        },
+      });
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isTrue);
+    });
+
+    testWidgets(
+        'collapsed NWS card displays Mixed when categories differ and updates all 6 categories including nws_marine_other in 1 PUT',
+        (tester) async {
+      // Seed feedCatalog with NWS categories including nws_marine_other
+      SettingsStore.instance.feedCatalogNotifier.value =
+          CatalogGuideStore.fromJson([
+        {
+          'id': 'nws',
+          'label': 'NWS Weather.gov',
+          'categories': [
+            {'id': 'nws_severe', 'label': 'Severe', 'defaultLevel': 'urgent'},
+            {
+              'id': 'nws_tropical',
+              'label': 'Tropical',
+              'defaultLevel': 'urgent'
+            },
+            {'id': 'nws_flood', 'label': 'Flood', 'defaultLevel': 'urgent'},
+            {'id': 'nws_winter', 'label': 'Winter', 'defaultLevel': 'standard'},
+            {
+              'id': 'nws_fire_wind',
+              'label': 'Fire & Wind',
+              'defaultLevel': 'standard'
+            },
+            {
+              'id': 'nws_marine_other',
+              'label': 'Marine & Other',
+              'defaultLevel': 'subtle'
+            },
+          ],
+        },
+      ]);
+
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        putBodies.add(Map<String, dynamic>.from(body));
+        final patch = Map<String, dynamic>.from(body['alerts'] as Map);
+        final catsPatch = Map<String, dynamic>.from(
+            (patch['mobileAlertProfile'] as Map)['categoryDefaults'] as Map);
+        return {
+          'alerts': {
+            'mobileAlertProfile': {
+              ...AlertProfileService.instance.profile.toJson(),
+              'categoryDefaults': {
+                ...AlertProfileService.instance.profile
+                    .toJson()['categoryDefaults'] as Map,
+                ...catsPatch,
+              },
+            },
+          },
+        };
+      };
+
+      await pumpAlertSettings(tester);
+
+      // Collapse NWS card (expanded by default) so the header pill appears
+      final nwsHeader = find.byKey(const Key('stitch_feed_header_nws'));
+      await tester.scrollUntilVisible(
+        nwsHeader,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(nwsHeader);
+      await tester.pumpAndSettle();
+
+      final nwsPill = find.byKey(const Key('stitch_feed_tier_pill_nws'));
+      expect(nwsPill, findsOneWidget);
+      // Default NWS categories are urgent/standard/subtle -> shows Mixed
+      expect(
+        find.descendant(of: nwsPill, matching: find.text('Mixed')),
+        findsOneWidget,
+      );
+
+      // Open tier picker sheet and select Urgent
+      await tester.tap(nwsPill);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Urgent').last);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 1);
+      expect(putBodies[0], {
+        'alerts': {
+          'mobileAlertProfile': {
+            'categoryDefaults': {
+              'nws_severe': 'urgent',
+              'nws_tropical': 'urgent',
+              'nws_flood': 'urgent',
+              'nws_winter': 'urgent',
+              'nws_fire_wind': 'urgent',
+              'nws_marine_other': 'urgent',
+            },
+          },
+        },
+      });
+      // Pill now shows Urgent instead of Mixed
+      expect(
+        find.descendant(of: nwsPill, matching: find.text('Urgent')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+        'SettingsStore stores and caches feedStatus from GET /api/me/alerts and SettingsScreen disables admin-disabled feed',
+        (tester) async {
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/me/alerts') {
+          return {
+            'alerts': {
+              'feeds': {
+                'nws': {'enabled': true},
+                'usgs': {'enabled': true},
+              },
+            },
+            'feedStatus': {
+              'nws': {'enabled': true},
+              'usgs': {'enabled': false},
+            },
+          };
+        }
+        return null;
+      };
+
+      final synced = await SettingsStore.instance.syncAll();
+      expect(synced, isTrue);
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('usgs'), isTrue);
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('nws'), isFalse);
+
+      // Verify persistence in SharedPreferences across reset + ensureCacheLoaded
+      SettingsStore.instance.resetForTesting();
+      await SettingsStore.instance.ensureCacheLoaded();
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('usgs'), isTrue);
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('nws'), isFalse);
+
+      await pumpAlertSettings(tester);
+
+      final usgsSwitch = find.byKey(const Key('stitch_feed_switch_usgs'));
+      await tester.scrollUntilVisible(
+        usgsSwitch,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      final switchWidget = tester.widget<Switch>(usgsSwitch);
+      expect(switchWidget.value, isFalse);
+      expect(switchWidget.onChanged, isNull);
+      expect(find.text('Disabled by admin'), findsOneWidget);
+      expect(find.byKey(const Key('stitch_feed_tier_pill_usgs')), findsNothing);
+    });
+
+    test(
+        'offline feed toggle queues sparse patch in SettingsStore and flushes when connectivity returns',
+        () async {
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'nws': {'enabled': true},
+          'usgs': {'enabled': true},
+        },
+      };
+
+      // Simulate offline: PUT returns null
+      ApiService.putJsonOverride = (path, body) async => null;
+
+      final savedOffline = await SettingsStore.instance.saveAlertsSlice({
+        'feeds': {
+          'nws': {'enabled': false},
+        },
+      });
+      expect(savedOffline, isFalse);
+      expect(SettingsStore.instance.isFeedEnabledForUser('nws'), isFalse);
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.pendingAlertsPatchSnapshot, {
+        'feeds': {
+          'nws': {'enabled': false},
+        },
+      });
+
+      // Connectivity returns: flush sends the queued sparse patch
+      final flushedBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        flushedBodies.add(Map<String, dynamic>.from(body));
+        return {
+          'alerts': {
+            'feeds': {
+              'nws': {'enabled': false},
+              'usgs': {'enabled': true},
+            },
+          },
+        };
+      };
+
+      final flushed = await SettingsStore.instance.flushPendingAlertPatches();
+      expect(flushed, isTrue);
+      expect(flushedBodies.length, 1);
+      expect(flushedBodies.first, {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': false},
+          },
+        },
+      });
+      expect(SettingsStore.instance.hasPendingAlertPatches, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
+    });
+  });
 }
