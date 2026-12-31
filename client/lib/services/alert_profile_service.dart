@@ -143,14 +143,37 @@ class AlertProfileService {
   }
 
   /// Updates local cache immediately and pushes the profile through SettingsStore (/api/me/alerts).
+  /// Only what changed is sent, with `null` for each removed event level, so a
+  /// reset clears them and changes made elsewhere are kept.
   Future<bool> updateProfile(MobileAlertProfile next) async {
+    await SettingsStore.instance.ensureCacheLoaded();
+    final saved =
+        SettingsStore.instance.rawAlertsNotifier.value['mobileAlertProfile'];
+    final nextJson = next.toJson();
+    final patch = saved is Map
+        ? SettingsStore.sparseDiff(
+            MobileAlertProfile.fromJson(Map<String, dynamic>.from(saved))
+                .toJson(),
+            nextJson,
+          )
+        : nextJson;
+    final removed = profile.eventOverrides.keys
+        .where((key) => !next.eventOverrides.containsKey(key));
+    if (removed.isNotEmpty) {
+      patch['eventOverrides'] = <String, dynamic>{
+        ...?(patch['eventOverrides'] as Map?),
+        for (final key in removed) key: null,
+      };
+    }
     await _syncLocalCustomSoundsFromProfile(next);
     profileNotifier.value = next;
     await _saveToCache(next);
     await NotificationService.instance.syncSeenAlertLevelsForProfile(next);
-    return await SettingsStore.instance.saveAlertsSlice({
-      'mobileAlertProfile': next.toJson(),
-    });
+    if (patch.isEmpty) {
+      return await SettingsStore.instance.flushPendingAlertPatches();
+    }
+    return await SettingsStore.instance
+        .saveAlertsSlice({'mobileAlertProfile': patch});
   }
 
   Future<bool> updateTier(AlertTierKey key, AlertTierConfig config) async {

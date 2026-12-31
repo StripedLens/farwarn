@@ -2552,6 +2552,156 @@ void main() {
           'ses');
     });
 
+    test('an edit made while another is being sent is kept and sent next',
+        () async {
+      final firstReply =
+          Completer<({int statusCode, Map<String, dynamic>? body})>();
+      final sent = <Map>[];
+      ApiService.patchJsonOverride = (path, body) {
+        sent.add(body['alerts'] as Map);
+        if (sent.length == 1) return firstReply.future;
+        return Future.value((
+          statusCode: 200,
+          body: <String, dynamic>{
+            'alerts': {'displayRollup': false, 'timeZone': 'America/Chicago'},
+          },
+        ));
+      };
+      final store = SettingsStore.instance;
+      final first = store.updateDisplayRollup(false);
+      await pumpEventQueue();
+      final second = store.updateTimeZone('America/Chicago');
+      await pumpEventQueue();
+      expect(sent.length, 1, reason: 'only one send runs at a time');
+
+      firstReply.complete((
+        statusCode: 200,
+        body: <String, dynamic>{
+          'alerts': {'displayRollup': false, 'timeZone': 'America/New_York'},
+        },
+      ));
+      expect(await first, isTrue);
+      expect(await second, isTrue);
+      expect(sent, [
+        {'displayRollup': false},
+        {'timeZone': 'America/Chicago'},
+      ]);
+      expect(store.timeZoneNotifier.value, 'America/Chicago');
+      expect(store.hasPendingPatches, isFalse);
+      expect(store.syncStateNotifier.value, SettingsSyncState.synced);
+    });
+
+    test('an edit stays queued when its own send fails after an earlier one',
+        () async {
+      final firstReply =
+          Completer<({int statusCode, Map<String, dynamic>? body})>();
+      var sends = 0;
+      ApiService.patchJsonOverride = (path, body) {
+        sends++;
+        return sends == 1
+            ? firstReply.future
+            : Future.value((statusCode: 0, body: null));
+      };
+      final store = SettingsStore.instance;
+      final first = store.updateDisplayRollup(false);
+      await pumpEventQueue();
+      final second = store.updateTimeZone('America/Chicago');
+      await pumpEventQueue();
+      firstReply.complete((
+        statusCode: 200,
+        body: <String, dynamic>{
+          'alerts': {'displayRollup': false, 'timeZone': 'America/New_York'},
+        },
+      ));
+      await first;
+      expect(await second, isFalse);
+      expect(store.pendingAlertsPatchSnapshot, {'timeZone': 'America/Chicago'});
+      expect(store.timeZoneNotifier.value, 'America/Chicago');
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+          jsonDecode(prefs.getString(SettingsStore.prefPendingAlertsPatchKey)!),
+          {'timeZone': 'America/Chicago'});
+    });
+
+    test('a slow refresh does not put back the value from before an edit',
+        () async {
+      final slow = Completer<Map<String, dynamic>?>();
+      ApiService.getJsonOverride =
+          (path) => path == '/api/me/alerts' ? slow.future : Future.value(null);
+      ApiService.patchJsonOverride = (path, body) async => (
+            statusCode: 200,
+            body: <String, dynamic>{
+              'alerts': {'timeZone': 'America/Chicago'},
+            },
+          );
+      final store = SettingsStore.instance;
+      final refresh = store.syncAll();
+      await pumpEventQueue();
+      expect(await store.updateTimeZone('America/Chicago'), isTrue);
+      slow.complete({
+        'alerts': {'timeZone': 'America/New_York'},
+      });
+      expect(await refresh, isTrue);
+      expect(store.timeZoneNotifier.value, 'America/Chicago');
+    });
+
+    test('a reply that arrives after signing out is ignored', () async {
+      final reply = Completer<({int statusCode, Map<String, dynamic>? body})>();
+      ApiService.patchJsonOverride = (path, body) => reply.future;
+      final store = SettingsStore.instance;
+      final save = store.updateTimeZone('America/Chicago');
+      await pumpEventQueue();
+      await store.clearLocalCacheAndReset();
+      reply.complete((
+        statusCode: 200,
+        body: <String, dynamic>{
+          'alerts': {'timeZone': 'America/Chicago'},
+        },
+      ));
+      expect(await save, isFalse);
+      expect(store.rawAlertsNotifier.value, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(SettingsStore.prefAlertsKey), isNull);
+    });
+
+    test('resetting to defaults removes each event level on the server',
+        () async {
+      final before = MobileAlertProfile.defaults().copyWith(
+        eventOverrides: {
+          ...MobileAlertProfile.defaults().eventOverrides,
+          'nws:Flood Advisory': AlertTierKey.off,
+        },
+      );
+      await AlertProfileService.instance.applySyncedProfile(before);
+      final store = SettingsStore.instance;
+      store.rawAlertsNotifier.value = {'mobileAlertProfile': before.toJson()};
+      final sent = <Map>[];
+      ApiService.patchJsonOverride = (path, body) async {
+        sent.add(body['alerts'] as Map);
+        return (
+          statusCode: 200,
+          body: <String, dynamic>{
+            'alerts': {
+              'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
+            },
+          },
+        );
+      };
+      expect(await AlertProfileService.instance.resetToDefaults(), isTrue);
+      expect(sent.single, {
+        'mobileAlertProfile': {
+          'eventOverrides': {'nws:Flood Advisory': null},
+        },
+      });
+
+      // Saving again with nothing changed sends nothing.
+      expect(
+          await AlertProfileService.instance
+              .updateProfile(AlertProfileService.instance.profile),
+          isTrue);
+      expect(sent.length, 1);
+    });
+
     testWidgets(
         'ContactMethodsScreen deduplicates destination submit and reports queued offline sync toast',
         (tester) async {

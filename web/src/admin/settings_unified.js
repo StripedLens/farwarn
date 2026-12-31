@@ -1409,91 +1409,69 @@ export async function s4SaveAll() {
   s4.formError = "";
   render4ScreenSettings();
   try {
-    const tasks = [];
-    if (s4.dirtySlices.has("alerts")) {
-      const diff = computeSparseDiff(s4.origUserAlerts || {}, s4.userAlerts || {});
-      if (Object.keys(diff).length > 0) {
-        tasks.push({
-          slice: "alerts",
-          promise: patchSliceWithFallback({
-            endpoint: "/api/me/alerts",
-            wrapKey: "alerts",
-            sliceKey: "alerts",
-            patch: diff
-          })
-        });
+    const saves = [
+      {
+        slice: "alerts",
+        key: "userAlerts",
+        origKey: "origUserAlerts",
+        endpoint: "/api/me/alerts",
+        wrapKey: "alerts",
+        sliceKey: "alerts"
+      },
+      {
+        slice: "contacts",
+        key: "userContacts",
+        origKey: "origUserContacts",
+        endpoint: "/api/me/contacts",
+        wrapKey: "contacts",
+        sliceKey: "contacts",
+        omitKeys: ["devices"]
+      },
+      {
+        slice: "feeds",
+        key: "systemFeeds",
+        origKey: "origSystemFeeds",
+        endpoint: "/api/admin/feeds",
+        sliceKey: "feeds",
+        omitKeys: ["auth"]
+      },
+      {
+        slice: "dispatchers",
+        key: "systemDispatchers",
+        origKey: "origSystemDispatchers",
+        endpoint: "/api/admin/dispatchers",
+        sliceKey: "dispatchers"
       }
-    }
-    if (s4.dirtySlices.has("contacts")) {
-      const diff = computeSparseDiff(s4.origUserContacts || {}, s4.userContacts || {}, { omitKeys: ["devices"] });
-      if (Object.keys(diff).length > 0) {
-        tasks.push({
-          slice: "contacts",
-          promise: patchSliceWithFallback({
-            endpoint: "/api/me/contacts",
-            wrapKey: "contacts",
-            sliceKey: "contacts",
-            patch: diff,
-            omitPutKeys: ["devices"]
-          })
-        });
-      }
-    }
-    if (s4.dirtySlices.has("feeds")) {
-      const diff = computeSparseDiff(s4.origSystemFeeds || {}, s4.systemFeeds || {}, { omitKeys: ["auth"] });
-      if (Object.keys(diff).length > 0) {
-        tasks.push({
-          slice: "feeds",
-          promise: patchSliceWithFallback({
-            endpoint: "/api/admin/feeds",
-            sliceKey: "feeds",
-            patch: diff,
-            omitPutKeys: ["auth"]
-          })
-        });
-      }
-    }
-    if (s4.dirtySlices.has("dispatchers")) {
-      const diff = computeSparseDiff(s4.origSystemDispatchers || {}, s4.systemDispatchers || {});
-      if (Object.keys(diff).length > 0) {
-        tasks.push({
-          slice: "dispatchers",
-          promise: patchSliceWithFallback({
-            endpoint: "/api/admin/dispatchers",
-            sliceKey: "dispatchers",
-            patch: diff
-          })
-        });
-      }
-    }
+    ].filter((save) => s4.dirtySlices.has(save.slice));
 
-    const responses = await Promise.all(tasks.map((t) => t.promise));
-    for (let i = 0; i < tasks.length; i++) {
-      const { slice } = tasks[i];
-      const res = responses[i];
-      if (slice === "alerts" && res?.alerts) {
-        s4.userAlerts = deepClone(res.alerts);
-        s4.origUserAlerts = deepClone(res.alerts);
-      } else if (slice === "contacts") {
-        if (res?.contacts) {
-          s4.userContacts = deepClone(res.contacts);
-          s4.origUserContacts = deepClone(res.contacts);
+    const outcomes = await Promise.allSettled(
+      saves.map(async (save) => {
+        const omitKeys = save.omitKeys || [];
+        const sent = deepClone(s4[save.key] || {});
+        const patch = computeSparseDiff(s4[save.origKey] || {}, sent, { omitKeys });
+        if (Object.keys(patch).length > 0) {
+          const res = await patchSliceWithFallback({ ...save, patch, omitPutKeys: omitKeys });
+          // Edits made while this was saving stay on the page, unsaved.
+          const newer = computeSparseDiff(sent, s4[save.key] || {}, { omitKeys });
+          const saved = isPlainObject(res?.[save.sliceKey]) ? res[save.sliceKey] : sent;
+          s4[save.origKey] = deepClone(saved);
+          s4[save.key] = applyJsonMergePatch(saved, newer);
+          if (res?.dispatcherAvailability) s4.dispatcherAvailability = deepClone(res.dispatcherAvailability);
+          if (Object.keys(newer).length > 0) return;
         }
-        if (res?.dispatcherAvailability) {
-          s4.dispatcherAvailability = deepClone(res.dispatcherAvailability);
-        }
-      } else if (slice === "feeds" && res?.feeds) {
-        s4.systemFeeds = deepClone(res.feeds);
-        s4.origSystemFeeds = deepClone(res.feeds);
-      } else if (slice === "dispatchers" && res?.dispatchers) {
-        s4.systemDispatchers = deepClone(res.dispatchers);
-        s4.origSystemDispatchers = deepClone(res.dispatchers);
-      }
-    }
+        s4.dirtySlices.delete(save.slice);
+      })
+    );
+    const failed = outcomes.find((outcome) => outcome.status === "rejected");
+    if (failed) throw failed.reason;
 
-    s4.dirtySlices.clear();
     s4.savingAll = false;
-    render4ScreenSettings();
+    if (saves.some((save) => save.slice === "feeds" || save.slice === "dispatchers")) {
+      // These decide which sources and contact methods show as available.
+      await load4ScreenSettings();
+    } else {
+      render4ScreenSettings();
+    }
     showToast("Settings saved.");
     return true;
   } catch (err) {

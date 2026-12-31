@@ -12,6 +12,7 @@ import { renderContactsScreen } from "../src/admin/settings_contacts.js";
 import { renderDispatchersScreen } from "../src/admin/settings_dispatchers.js";
 import { renderFeedsScreen } from "../src/admin/settings_feeds.js";
 import {
+  applyJsonMergePatch,
   closeSettingsHelpPopover,
   getDirtySettingsLabels,
   getDirtySettingsSlices,
@@ -26,6 +27,7 @@ import {
   s4SaveSecretBatch,
   s4SaveSesSecrets,
   s4SwitchTab,
+  s4ToggleAdminFeed,
   s4ToggleDispatcherConfig,
   s4ToggleUserFeed,
   s4UpdateDispatcherField
@@ -2567,6 +2569,91 @@ test("s4SaveAll sends sparse PATCH diffs, refreshes concurrent server changes, a
     // PUT must preserve the fresh server's earthquakes.minMagnitude (6.5) while applying usgs.enabled=false
     assert.equal(requests[2].body.alerts.earthquakes.minMagnitude, 6.5);
     assert.equal(requests[2].body.alerts.feeds.usgs.enabled, false);
+  } finally {
+    s4DiscardAll();
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
+});
+
+test("s4SaveAll keeps what saved when another part fails, and edits made while saving", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+  const env = setupNavGuardDom();
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "admin-token";
+  state.currentUser = { uid: "admin-1", role: "admin" };
+
+  const server = {
+    alerts: { feeds: { nws: { enabled: true }, usgs: { enabled: true } } },
+    feeds: { feeds: { nws: { enabled: true } }, feedStaleThresholdMinutes: 20 }
+  };
+  const patches = [];
+  let failFeeds = true;
+  let duringSave = null;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (opts.method === "PATCH") patches.push({ path: new URL(u, "https://x.test").pathname, body });
+    if (u.includes("/api/me/alerts")) {
+      if (opts.method === "PATCH") {
+        server.alerts = applyJsonMergePatch(server.alerts, body.alerts);
+        duringSave?.();
+      }
+      return makeJsonRes({
+        alerts: server.alerts,
+        feedStatus: server.feeds.feeds,
+        feedCatalog: SAMPLE_CATALOG,
+        soundCatalog: []
+      });
+    }
+    if (u.includes("/api/admin/feeds")) {
+      if (opts.method === "PATCH") {
+        if (failFeeds) return makeJsonRes({ message: "Save rejected" }, 500);
+        server.feeds = applyJsonMergePatch(server.feeds, body);
+      }
+      return makeJsonRes({ feeds: server.feeds });
+    }
+    if (u.includes("/api/me/contacts")) return makeJsonRes({ contacts: {}, dispatcherAvailability: {} });
+    return makeJsonRes({ dispatchers: {} });
+  };
+
+  try {
+    await load4ScreenSettings({ force: true });
+    s4ToggleUserFeed("nws", false);
+    s4ToggleAdminFeed("nws", false);
+    assert.equal(await s4SaveAll(), false);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+
+    // Trying again sends only the part that failed.
+    failFeeds = false;
+    patches.length = 0;
+    assert.equal(await s4SaveAll(), true);
+    assert.deepEqual(patches, [{ path: "/api/admin/feeds", body: { feeds: { nws: { enabled: false } } } }]);
+    assert.equal(hasUnsavedSettingsChanges(), false);
+
+    // An edit made while saving stays, still unsaved, and goes out next time.
+    patches.length = 0;
+    duringSave = () => {
+      duringSave = null;
+      s4ToggleUserFeed("usgs", false);
+    };
+    s4ToggleUserFeed("nws", true);
+    assert.equal(await s4SaveAll(), true);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+    assert.equal(await s4SaveAll(), true);
+    assert.deepEqual(
+      patches.map((p) => p.body.alerts),
+      [{ feeds: { nws: { enabled: true } } }, { feeds: { usgs: { enabled: false } } }]
+    );
+    assert.equal(hasUnsavedSettingsChanges(), false);
   } finally {
     s4DiscardAll();
     globalThis.document = origDoc;
