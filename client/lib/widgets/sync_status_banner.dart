@@ -188,7 +188,6 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                     setState(() => _detailsExpanded = !_detailsExpanded),
                 style: TextButton.styleFrom(
                   foregroundColor: palette.textSecondary,
-                  visualDensity: VisualDensity.compact,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),
@@ -206,7 +205,6 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: accentColor,
                   side: BorderSide(color: accentColor.withValues(alpha: 0.8)),
-                  visualDensity: VisualDensity.compact,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),
@@ -315,7 +313,6 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                   label: const Text('Settings'),
                   style: TextButton.styleFrom(
                     foregroundColor: palette.textPrimary,
-                    visualDensity: VisualDensity.compact,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   ),
@@ -329,7 +326,6 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: accentColor,
                   side: BorderSide(color: accentColor.withValues(alpha: 0.7)),
-                  visualDensity: VisualDensity.compact,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),

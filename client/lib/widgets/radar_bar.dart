@@ -14,7 +14,7 @@ class RadarBar extends StatelessWidget {
 
   /// How much room it takes, for what sits above it.
   static double heightOf(BuildContext context) =>
-      44 + MediaQuery.textScalerOf(context).scale(16);
+      56 + MediaQuery.textScalerOf(context).scale(16);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -53,7 +53,10 @@ class RadarBar extends StatelessWidget {
     );
     return Container(
       key: const Key('map_radar_bar'),
-      constraints: const BoxConstraints(minHeight: 36, maxWidth: 420),
+      constraints: const BoxConstraints(
+        minHeight: AppThemeTokens.minTouchTarget,
+        maxWidth: 420,
+      ),
       padding: canPlay
           ? const EdgeInsets.only(right: 8)
           : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -84,7 +87,7 @@ class RadarBar extends StatelessWidget {
                         child: label,
                       ),
                       SizedBox(
-                        height: 32,
+                        height: AppThemeTokens.minTouchTarget,
                         child: Slider(
                           key: const Key('map_radar_time'),
                           padding: const EdgeInsets.symmetric(horizontal: 12),

@@ -490,7 +490,6 @@ class StitchHelpButton extends StatelessWidget {
                       icon: Icon(Icons.close,
                           size: 18, color: sheetPalette.textSecondary),
                       tooltip: 'Close guide',
-                      visualDensity: VisualDensity.compact,
                       onPressed: () => Navigator.pop(ctx),
                     ),
                   ],
@@ -739,6 +738,168 @@ class StitchTestDiagnosticStrip extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Option descriptor for [StitchSegmentedControl].
+class StitchSegmentedOption {
+  final Key? key;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const StitchSegmentedOption({
+    this.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+}
+
+/// Reusable segmented switcher guaranteeing at least 44dp touch targets per segment.
+class StitchSegmentedControl extends StatelessWidget {
+  final Key? containerKey;
+  final List<StitchSegmentedOption> options;
+  final bool expandSegments;
+  final EdgeInsetsGeometry? margin;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry segmentPadding;
+  final Color? backgroundColor;
+  final Color? borderColor;
+  final Color? selectedBackgroundColor;
+  final Color? selectedBorderColor;
+  final Color? selectedForegroundColor;
+  final Color? unselectedForegroundColor;
+  final FontWeight selectedFontWeight;
+  final FontWeight unselectedFontWeight;
+
+  const StitchSegmentedControl({
+    super.key,
+    this.containerKey,
+    required this.options,
+    this.expandSegments = true,
+    this.margin,
+    this.padding = const EdgeInsets.all(3),
+    this.segmentPadding = const EdgeInsets.symmetric(horizontal: 10),
+    this.backgroundColor,
+    this.borderColor,
+    this.selectedBackgroundColor,
+    this.selectedBorderColor,
+    this.selectedForegroundColor,
+    this.unselectedForegroundColor,
+    this.selectedFontWeight = FontWeight.w700,
+    this.unselectedFontWeight = FontWeight.w500,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MissionControlTheme.paletteOf(context);
+    final bg = backgroundColor ?? palette.surfaceCard;
+    final border = borderColor ?? palette.borderHairline;
+    final activeBg = selectedBackgroundColor ?? palette.primarySoft;
+    final activeBorder = selectedBorderColor ?? palette.primary;
+    final activeFg = selectedForegroundColor ?? palette.onPrimarySoft;
+    final inactiveFg = unselectedForegroundColor ?? palette.textSecondary;
+
+    Widget buildSegment(StitchSegmentedOption option) {
+      final segment = Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: option.key,
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          onTap: option.onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: AppThemeTokens.minTouchTarget,
+              minHeight: AppThemeTokens.minTouchTarget,
+            ),
+            child: Container(
+              alignment: Alignment.center,
+              padding: segmentPadding,
+              decoration: BoxDecoration(
+                color: option.selected ? activeBg : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                border: Border.all(
+                  color: option.selected ? activeBorder : Colors.transparent,
+                ),
+              ),
+              child: Text(
+                option.label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppThemeTokens.fontSizeXs,
+                  fontWeight: option.selected
+                      ? selectedFontWeight
+                      : unselectedFontWeight,
+                  color: option.selected ? activeFg : inactiveFg,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return expandSegments ? Expanded(child: segment) : segment;
+    }
+
+    return Container(
+      key: containerKey,
+      margin: margin,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: expandSegments ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          for (final option in options) buildSegment(option),
+        ],
+      ),
+    );
+  }
+}
+
+/// Reusable tappable row wrapper guaranteeing at least 44dp vertical touch target.
+class StitchTappableRow extends StatelessWidget {
+  final VoidCallback? onTap;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final BorderRadius? borderRadius;
+  final double minHeight;
+
+  const StitchTappableRow({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+    this.borderRadius,
+    this.minHeight = AppThemeTokens.minTouchTarget,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedRadius =
+        borderRadius ?? BorderRadius.circular(AppThemeTokens.radiusMd);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: resolvedRadius,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Padding(
+            padding: padding,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: child,
+            ),
+          ),
+        ),
       ),
     );
   }

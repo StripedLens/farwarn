@@ -1214,7 +1214,6 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
                     label: 'This device only', tone: StitchPillTone.neutral),
                 IconButton(
                   icon: const Icon(Icons.refresh, size: 18),
-                  visualDensity: VisualDensity.compact,
                   onPressed: _refreshPermissions,
                   tooltip: 'Refresh permission status',
                 ),

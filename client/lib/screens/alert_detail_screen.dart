@@ -212,7 +212,6 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                 foregroundColor: palette.alertAmber,
                 side: BorderSide(
                     color: palette.alertAmber.withValues(alpha: 0.7)),
-                visualDensity: VisualDensity.compact,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               ),

@@ -344,7 +344,6 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: palette.textPrimary,
                                 side: BorderSide(color: palette.borderStrong),
-                                visualDensity: VisualDensity.compact,
                               ),
                               icon: const Icon(Icons.notifications_outlined,
                                   size: 15),
@@ -356,7 +355,6 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                             TextButton.icon(
                               style: TextButton.styleFrom(
                                 foregroundColor: palette.onPrimarySoft,
-                                visualDensity: VisualDensity.compact,
                               ),
                               icon: const Icon(Icons.tune, size: 15),
                               label: const Text('Sounds & Tiers',
@@ -592,7 +590,6 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                         side: BorderSide(color: palette.borderStrong),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
-                        visualDensity: VisualDensity.compact,
                       ),
                       onPressed:
                           _testingMethod != null ? null : () => _testMethod(id),

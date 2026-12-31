@@ -11,6 +11,7 @@ import '../services/map_layers/map_layer_sources.dart';
 import '../theme.dart';
 import 'map_points_layer.dart';
 import 'map_storm_layers.dart';
+import 'stitch_settings_components.dart';
 
 enum MapBasemap {
   darkCanvas('Dark Canvas'),
@@ -270,17 +271,16 @@ class MapLayersPanel extends StatelessWidget {
             ),
             _heading(palette, 'MAP DATA FROM'),
             for (final (text, url) in _credits)
-              InkWell(
+              StitchTappableRow(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
                 onTap: () => launchUrl(Uri.parse(url),
                     mode: LaunchMode.externalApplication),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    text,
-                    style: TextStyle(
-                      fontSize: AppThemeTokens.fontSizeXs,
-                      color: palette.primary,
-                    ),
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: AppThemeTokens.fontSizeXs,
+                    color: palette.primary,
                   ),
                 ),
               ),
