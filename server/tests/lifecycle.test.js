@@ -3,7 +3,10 @@ import test from "node:test";
 import { classifyDispatchOutcomes } from "../src/dispatch/dispatcher.js";
 import { queryNotificationHistory } from "../src/dispatch/history.js";
 import {
+  AIRNOW_RE_ALERT_COOLDOWN_MS,
   evaluateAlertLifecycle,
+  getAirNowCategoryRank,
+  getSwpcScaleRank,
   isOfficialBulletinAlert,
   mergeAlertRecords,
   SUBSTANTIAL_EXTENSION_MS
@@ -767,7 +770,7 @@ test("worker.queue: total channel failure on active alert skips dedup write, flu
   }
 });
 
-test("worker.queue: total channel failure on all-clear skips status resolved write, flushes failed history, and triggers message.retry() until recovery", async () => {
+test("worker.queue: total channel failure on all-clear persists status resolved before delivery, flushes failed history, and still delivers on retry", async () => {
   const storage = new MemoryStorageAdapter();
   const origFetch = globalThis.fetch;
   const now = Date.now();
@@ -867,7 +870,7 @@ test("worker.queue: total channel failure on all-clear skips status resolved wri
   const env = { HAZARD_STORAGE: storage, APP_URL: "https://alerts.local" };
 
   try {
-    // Attempt 1: all-clear fails -> must NOT write status: "resolved", must flush history and call retry()
+    // Attempt 1: all-clear fails -> status: "resolved" MUST already be persisted before delivery, must flush history and call retry()
     const acked1 = [];
     const retried1 = [];
     await worker.queue(
@@ -891,10 +894,10 @@ test("worker.queue: total channel failure on all-clear skips status resolved wri
     assert.deepEqual(retried1, ["msg_ac_1"], "All-clear message must be retried on total failure");
 
     const stateAfterFail = await storage.get("USER_DISPATCH_STATE:u_ac", "json");
-    assert.notEqual(
+    assert.equal(
       stateAfterFail?.records?.["nws:VTEC:KGSP:TO.W:0502"]?.status,
       "resolved",
-      "status: 'resolved' must NOT be persisted when all-clear channels fail"
+      "status: 'resolved' must already be persisted before all-clear delivery fails"
     );
 
     const historyAfterFail = await queryNotificationHistory(storage, { limit: 10 });
@@ -1602,9 +1605,9 @@ test("worker.scheduled: partial cancellation dispatches CANCELLED EARLY for cont
 
 test("evaluateAlertLifecycle: treats status === 'resolved' as a closed episode for facility-scoped and basin-wide alerts", () => {
   const resolvedFacilityRecord = {
-    firstSentAt: BASE_NOW - 2 * 3600 * 1000,
-    lastSentAt: BASE_NOW - 30 * 60 * 1000,
-    resolvedAt: BASE_NOW - 30 * 60 * 1000,
+    firstSentAt: BASE_NOW - 5 * 3600 * 1000,
+    lastSentAt: BASE_NOW - 4 * 3600 * 1000,
+    resolvedAt: BASE_NOW - 4 * 3600 * 1000,
     status: "resolved",
     resolutionType: "expired",
     notifiedFacilityIds: ["FAC-1"]
@@ -1904,7 +1907,16 @@ test("worker.scheduled: recurring AirNow AQI and WPC same-day alerts after All-C
     );
     assert.ok(resolvedEntries.length >= 2, "Both AirNow and WPC records must be marked resolved after All-Clear");
 
-    // Poll 3: Same-day AirNow and WPC alerts recur -> both must dispatch fresh alerts
+    // Advance AirNow resolvedAt past the 3-hour cooldown so the recurring episode is outside cooldown
+    const airnowKey = "airnow:pm2_5:34.950:-81.930";
+    const pastCooldownAt = Date.now() - AIRNOW_RE_ALERT_COOLDOWN_MS - 60 * 1000;
+    if (stateAfterClear?.dispatchRecords?.[airnowKey]) {
+      stateAfterClear.dispatchRecords[airnowKey].resolvedAt = pastCooldownAt;
+      await storage.put("HAZARD_DISPATCH_STATE", JSON.stringify(stateAfterClear));
+      await storage.put(`ALERT_RECORD:${airnowKey}`, JSON.stringify(stateAfterClear.dispatchRecords[airnowKey]));
+    }
+
+    // Poll 3: Same-day AirNow (after 3h cooldown) and WPC alerts recur -> both must dispatch fresh alerts
     sentTelegramMessages.length = 0;
     airnowActive = true;
     wpcActive = true;
@@ -2276,6 +2288,765 @@ test("worker.scheduled: saved alerts and outage state from a removed source disa
     assert.deepEqual(removed.telemetry.alerts, []);
     assert.deepEqual(removed.telemetry.recentResolutions || [], []);
     assert.equal(removed.dispatchState?.feedState?.retiredsource, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Unconditional resolution: notifyOnAlertEnded: false and default AirNow config resolve ended records (including alias keys) in single-tenant and multi-tenant without sending All-Clear", async () => {
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+  const futureExpiry = new Date(now + 2 * 3600 * 1000).toISOString();
+
+  const sentTelegram = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("api.telegram.org")) {
+      sentTelegram.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegram.length } }), { status: 200 });
+    }
+    if (u.includes("airnowapi.org")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response(JSON.stringify({ features: [] }), { status: 200 });
+  };
+
+  try {
+    // 1. Single-tenant: notifyOnAlertEnded: false + default AirNow (ended trigger disallowed by default)
+    const stStorage = new MemoryStorageAdapter();
+    await stStorage.put(
+      "SYSTEM_CONFIG",
+      JSON.stringify({
+        notifyOnAlertEnded: false,
+        quietHours: { enabled: false },
+        feeds: {
+          nws: { enabled: true },
+          airnow: { enabled: true, intervalMinutes: 1 },
+          usgs: { enabled: false },
+          nhc: { enabled: false },
+          nifc: { enabled: false },
+          spc: { enabled: false },
+          space: { enabled: false },
+          tides: { enabled: false },
+          ipaws: { enabled: false },
+          wpc: { enabled: false },
+          tsunami: { enabled: false }
+        },
+        channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+      })
+    );
+    await stStorage.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 }])
+    );
+    await stStorage.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: now - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: "nws:VTEC:KGSP:TO.W:0901",
+            rawId: "urn:oid:raw-tor-0901",
+            productId: "prod-tor-0901",
+            seriesKey: "series-tor-0901",
+            source: "nws",
+            event: "Tornado Warning",
+            severity: "Extreme",
+            expires: futureExpiry,
+            affectedFacilityIds: ["FAC-1"]
+          },
+          {
+            id: "airnow:pm2_5:34.950:-81.930",
+            source: "airnow",
+            event: "High AQI: PM2.5 (170 - Unhealthy)",
+            aqi: 170,
+            aqiRank: 4,
+            affectedFacilityIds: ["FAC-1"]
+          }
+        ]
+      })
+    );
+    const activeNwsRec = {
+      firstSentAt: now - 600000,
+      lastSentAt: now - 600000,
+      status: "active",
+      notifiedFacilityIds: ["FAC-1"]
+    };
+    const activeAirRec = {
+      firstSentAt: now - 600000,
+      lastSentAt: now - 600000,
+      status: "active",
+      aqiRank: 4,
+      notifiedFacilityIds: ["FAC-1"]
+    };
+    await stStorage.put("ALERT_RECORD:nws:VTEC:KGSP:TO.W:0901", JSON.stringify(activeNwsRec));
+    await stStorage.put("ALERT_RECORD:airnow:pm2_5:34.950:-81.930", JSON.stringify(activeAirRec));
+    await stStorage.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({
+        dispatchRecords: {
+          "nws:VTEC:KGSP:TO.W:0901": activeNwsRec,
+          "urn:oid:raw-tor-0901": activeNwsRec,
+          "prod-tor-0901": activeNwsRec,
+          "series-tor-0901": activeNwsRec,
+          "airnow:pm2_5:34.950:-81.930": activeAirRec
+        },
+        feedState: {}
+      })
+    );
+
+    await worker.scheduled(
+      {},
+      {
+        HAZARD_STORAGE: stStorage,
+        AIRNOW_API_KEY: "mock-key",
+        TELEGRAM_BOT_TOKEN: "mock-token",
+        TELEGRAM_CHAT_ID: "mock-chat"
+      },
+      {}
+    );
+
+    assert.equal(sentTelegram.length, 0, "No All-Clear must be sent when notifyOnAlertEnded is false");
+    const stState = await stStorage.get("HAZARD_DISPATCH_STATE", "json");
+    for (const k of [
+      "nws:VTEC:KGSP:TO.W:0901",
+      "urn:oid:raw-tor-0901",
+      "prod-tor-0901",
+      "series-tor-0901",
+      "airnow:pm2_5:34.950:-81.930"
+    ]) {
+      assert.equal(stState.dispatchRecords[k]?.status, "resolved", `Single-tenant key ${k} must be resolved`);
+      assert.ok(stState.dispatchRecords[k]?.resolvedAt > 0, `Single-tenant key ${k} must have resolvedAt`);
+    }
+    const kvAir = await stStorage.get("ALERT_RECORD:airnow:pm2_5:34.950:-81.930", "json");
+    assert.equal(kvAir?.status, "resolved");
+    assert.equal(kvAir?.aqiRank, 4);
+
+    // 2. Multi-tenant (worker.queue): default AirNow config (ended trigger false by default) + notifyOnAlertEnded: false
+    const mtStorage = new MemoryStorageAdapter();
+    await mtStorage.put(
+      "SYSTEM_CONFIG",
+      JSON.stringify({
+        feeds: { nws: { enabled: true }, airnow: { enabled: true } },
+        channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+      })
+    );
+    await mtStorage.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        { id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93, ownerUid: "u_mt" }
+      ])
+    );
+    await mtStorage.put("GROUPS", JSON.stringify([]));
+    await mtStorage.put(
+      "USERS_REGISTRY",
+      JSON.stringify({
+        u_mt: {
+          uid: "u_mt",
+          email: "mt@example.com",
+          role: "user",
+          status: "approved",
+          prefs: {
+            notifyOnAlertEnded: false,
+            quietHours: { enabled: false },
+            feeds: { nws: { enabled: true }, airnow: { enabled: true } },
+            channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+          }
+        }
+      })
+    );
+    await mtStorage.put(
+      "USER_DISPATCH_STATE:u_mt",
+      JSON.stringify({
+        records: {
+          "nws:VTEC:KGSP:TO.W:0902": { firstSentAt: now - 600000, status: "active", notifiedFacilityIds: ["FAC-1"] },
+          "airnow:pm2_5:34.950:-81.930": {
+            firstSentAt: now - 600000,
+            status: "active",
+            aqiRank: 4,
+            notifiedFacilityIds: ["FAC-1"]
+          }
+        },
+        lastUpdated: now - 600000
+      })
+    );
+    const snapKey = "DISPATCH_SNAPSHOT:snap_mt_resolve";
+    await mtStorage.put(
+      snapKey,
+      JSON.stringify({
+        snapshotId: "snap_mt_resolve",
+        now,
+        activeAlerts: [],
+        prevAlerts: [
+          {
+            id: "nws:VTEC:KGSP:TO.W:0902",
+            source: "nws",
+            event: "Tornado Warning",
+            expires: futureExpiry,
+            affectedFacilityIds: ["FAC-1"]
+          },
+          {
+            id: "airnow:pm2_5:34.950:-81.930",
+            source: "airnow",
+            event: "High AQI: PM2.5 (170 - Unhealthy)",
+            aqi: 170,
+            aqiRank: 4,
+            affectedFacilityIds: ["FAC-1"]
+          }
+        ]
+      })
+    );
+    let mtAcked = false;
+    await worker.queue(
+      {
+        messages: [
+          {
+            id: "msg_mt_1",
+            body: { type: "user_dispatch", uid: "u_mt", snapshotKey: snapKey, enqueuedAt: now },
+            ack: () => {
+              mtAcked = true;
+            },
+            retry: () => {
+              throw new Error("Unexpected retry");
+            }
+          }
+        ]
+      },
+      { HAZARD_STORAGE: mtStorage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" },
+      {}
+    );
+    assert.equal(mtAcked, true);
+    assert.equal(sentTelegram.length, 0, "No All-Clear must be sent in multi-tenant when notifyOnAlertEnded is false");
+    const mtState = await mtStorage.get("USER_DISPATCH_STATE:u_mt", "json");
+    assert.equal(mtState.records["nws:VTEC:KGSP:TO.W:0902"]?.status, "resolved");
+    assert.equal(mtState.records["airnow:pm2_5:34.950:-81.930"]?.status, "resolved");
+
+    // 3. Partial cancellation must NOT resolve the parent record
+    const pcStorage = new MemoryStorageAdapter();
+    await pcStorage.put(
+      "SYSTEM_CONFIG",
+      JSON.stringify({
+        notifyOnAlertEnded: false,
+        quietHours: { enabled: false },
+        feeds: {
+          nws: { enabled: true },
+          usgs: { enabled: false },
+          nhc: { enabled: false },
+          nifc: { enabled: false },
+          spc: { enabled: false },
+          airnow: { enabled: false },
+          space: { enabled: false },
+          tides: { enabled: false },
+          ipaws: { enabled: false },
+          wpc: { enabled: false },
+          tsunami: { enabled: false }
+        },
+        channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+      })
+    );
+    await pcStorage.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        { id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 },
+        { id: "FAC-2", name: "Plant Beta", state: "SC", zoneUgc: "SCZ008", lat: 34.85, lon: -82.39 }
+      ])
+    );
+    const parentId = "nws:KGSP:SV:W:0955";
+    const parentRec = {
+      firstSentAt: now - 600000,
+      lastSentAt: now - 600000,
+      expiresAt: futureExpiry,
+      status: "active",
+      notifiedFacilityIds: ["FAC-1", "FAC-2"]
+    };
+    await pcStorage.put(`ALERT_RECORD:${parentId}`, JSON.stringify(parentRec));
+    await pcStorage.put(
+      "HAZARD_DISPATCH_STATE",
+      JSON.stringify({ dispatchRecords: { [parentId]: parentRec }, feedState: {} })
+    );
+
+    const formatVtecTime = (ms) => {
+      const d = new Date(ms);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${String(d.getUTCFullYear()).slice(-2)}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}Z`;
+    };
+    const vtecWin = `${formatVtecTime(now - 600000)}-${formatVtecTime(now + 2 * 3600 * 1000)}`;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("api.weather.gov")) {
+        return new Response(
+          JSON.stringify({
+            features: [
+              {
+                id: "https://api.weather.gov/alerts/urn:oid:partial-cancel-0955",
+                properties: {
+                  id: "urn:oid:partial-cancel-0955",
+                  event: "Severe Thunderstorm Warning",
+                  severity: "Severe",
+                  expires: futureExpiry,
+                  geocode: { UGC: ["SCZ007"] },
+                  parameters: { VTEC: [`/O.CON.KGSP.SV.W.0955.${vtecWin}/`] }
+                }
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    };
+
+    await worker.scheduled(
+      {},
+      { HAZARD_STORAGE: pcStorage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" },
+      {}
+    );
+    const pcParent = await pcStorage.get(`ALERT_RECORD:${parentId}`, "json");
+    assert.equal(pcParent?.status, "active", "Partial cancellation must NOT resolve parent record");
+    assert.deepEqual(pcParent?.notifiedFacilityIds, ["FAC-1"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("AirNow 3-hour cooldown: suppresses same-category flapping (with no stray All-Clear), alerts immediately on category worsening, and alerts once 3h elapses", async () => {
+  assert.equal(getAirNowCategoryRank({ Category: { Number: 5 }, aqi: 180 }), 5);
+  assert.equal(getAirNowCategoryRank({ aqi: 165 }), 4);
+  assert.equal(getAirNowCategoryRank({ aqi: 210 }), 5);
+  assert.equal(getAirNowCategoryRank({ aqi: 305 }), 6);
+
+  const resolvedAt = BASE_NOW - 60 * 60 * 1000; // 1 hour ago (< 3h cooldown)
+  const resolvedRecord = {
+    firstSentAt: BASE_NOW - 2 * 3600 * 1000,
+    lastSentAt: BASE_NOW - 2 * 3600 * 1000,
+    resolvedAt,
+    status: "resolved",
+    resolutionType: "expired",
+    aqiRank: 4, // Unhealthy (151-200)
+    notifiedFacilityIds: ["FAC-1"]
+  };
+
+  // 1. Re-crossing within 3h at the same category (Unhealthy = 4) -> suppressed, keeps resolvedAt intact, sets suppressedByCooldown
+  const sameCatRes = evaluateAlertLifecycle({
+    alert: {
+      id: "airnow:pm2_5:34.950:-81.930",
+      source: "airnow",
+      event: "High AQI: PM2.5 (175 - Unhealthy)",
+      aqi: 175,
+      aqiRank: 4,
+      affectedFacilityIds: ["FAC-1"]
+    },
+    record: resolvedRecord,
+    scopeConfig: {},
+    now: BASE_NOW
+  });
+  assert.equal(sameCatRes.dispatchItems.length, 0, "Same-category AirNow re-cross within 3h must be suppressed");
+  assert.equal(sameCatRes.suppressed.length, 1);
+  assert.equal(sameCatRes.suppressed[0].reason, "airnow_cooldown");
+  assert.equal(sameCatRes.recordMutation?.status, "resolved");
+  assert.equal(
+    sameCatRes.recordMutation?.resolvedAt,
+    resolvedAt,
+    "resolvedAt must stay intact during cooldown suppression"
+  );
+  assert.equal(sameCatRes.recordMutation?.suppressedByCooldown, true);
+
+  // 2. Worsening category within 3h (Very Unhealthy = 5 > 4) -> alerts immediately
+  const escalatedRes = evaluateAlertLifecycle({
+    alert: {
+      id: "airnow:pm2_5:34.950:-81.930",
+      source: "airnow",
+      event: "High AQI: PM2.5 (225 - Very Unhealthy)",
+      aqi: 225,
+      aqiRank: 5,
+      affectedFacilityIds: ["FAC-1"]
+    },
+    record: sameCatRes.recordMutation,
+    scopeConfig: {},
+    now: BASE_NOW + 10 * 60 * 1000
+  });
+  assert.equal(escalatedRes.dispatchItems.length, 1, "Worsening AQI category within 3h must alert immediately");
+  assert.equal(escalatedRes.dispatchItems[0].dispatchType, "new");
+
+  // 3. Staying above threshold when 3h gap ends -> triggers new alert on that poll
+  const afterCooldownRes = evaluateAlertLifecycle({
+    alert: {
+      id: "airnow:pm2_5:34.950:-81.930",
+      source: "airnow",
+      event: "High AQI: PM2.5 (165 - Unhealthy)",
+      aqi: 165,
+      aqiRank: 4,
+      affectedFacilityIds: ["FAC-1"]
+    },
+    record: sameCatRes.recordMutation,
+    scopeConfig: {},
+    now: resolvedAt + AIRNOW_RE_ALERT_COOLDOWN_MS
+  });
+  assert.equal(
+    afterCooldownRes.dispatchItems.length,
+    1,
+    "First poll at >= 3h after resolvedAt must dispatch new alert"
+  );
+  assert.equal(afterCooldownRes.dispatchItems[0].dispatchType, "new");
+
+  // 4. End-to-end: suppressed AirNow occurrence dropping below threshold sends NO stray All-Clear even when ended trigger is enabled
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const sentTelegram = [];
+  let airnowPayload = [];
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      notifyOnAlertEnded: true,
+      quietHours: { enabled: false },
+      notificationRules: {
+        "airnow:High AQI: PM2.5 (165 - Unhealthy)": { ended: true }
+      },
+      feeds: {
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: true, minAqi: 150, intervalMinutes: 1 },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false }
+      },
+      channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+  );
+
+  const now = Date.now();
+  const origResolvedAt = now - 30 * 60 * 1000;
+  const airnowId = "airnow:pm2_5:34.950:-81.930";
+  const initialResolved = {
+    firstSentAt: now - 2 * 3600 * 1000,
+    lastSentAt: now - 2 * 3600 * 1000,
+    resolvedAt: origResolvedAt,
+    status: "resolved",
+    resolutionType: "expired",
+    aqiRank: 4,
+    notifiedFacilityIds: ["FAC-1"]
+  };
+  await storage.put(`ALERT_RECORD:${airnowId}`, JSON.stringify(initialResolved));
+  await storage.put(
+    "HAZARD_DISPATCH_STATE",
+    JSON.stringify({ dispatchRecords: { [airnowId]: initialResolved }, feedState: {} })
+  );
+
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("airnowapi.org")) {
+      return new Response(JSON.stringify(airnowPayload), { status: 200 });
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegram.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegram.length } }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  try {
+    // Poll A: AirNow spikes at same category within 3h -> suppressed, sets suppressedByCooldown: true
+    airnowPayload = [{ ParameterName: "PM2.5", AQI: 165, Category: { Number: 4, Name: "Unhealthy" } }];
+    await worker.scheduled(
+      {},
+      {
+        HAZARD_STORAGE: storage,
+        AIRNOW_API_KEY: "mock-key",
+        TELEGRAM_BOT_TOKEN: "mock-token",
+        TELEGRAM_CHAT_ID: "mock-chat"
+      },
+      {}
+    );
+    assert.equal(sentTelegram.length, 0, "Flapping AirNow spike within 3h must not alert");
+    const recAfterSpike = await storage.get(`ALERT_RECORD:${airnowId}`, "json");
+    assert.equal(recAfterSpike?.status, "resolved");
+    assert.equal(recAfterSpike?.resolvedAt, origResolvedAt);
+    assert.equal(recAfterSpike?.suppressedByCooldown, true);
+
+    // Poll B: AirNow drops below threshold -> NO stray All-Clear and resolvedAt stays unchanged
+    airnowPayload = [];
+    await worker.scheduled(
+      {},
+      {
+        HAZARD_STORAGE: storage,
+        AIRNOW_API_KEY: "mock-key",
+        TELEGRAM_BOT_TOKEN: "mock-token",
+        TELEGRAM_CHAT_ID: "mock-chat"
+      },
+      {}
+    );
+    assert.equal(sentTelegram.length, 0, "Suppressed AirNow occurrence dropping must NOT send stray All-Clear");
+    const recAfterDrop = await storage.get(`ALERT_RECORD:${airnowId}`, "json");
+    assert.equal(recAfterDrop?.resolvedAt, origResolvedAt, "resolvedAt must not be pushed forward by suppressed flap");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("SWPC lifecycle: chained EXTENDED/CONTINUED bulletins update expiresAt silently and notify when G/R/S scale rises", async () => {
+  assert.equal(getSwpcScaleRank({ scale: "G3" }), 3);
+  assert.equal(getSwpcScaleRank({ scale: "R4" }), 4);
+  assert.equal(getSwpcScaleRank({ scaleRank: 5 }), 5);
+
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const sentTelegram = [];
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      notifyOnAlertEnded: true,
+      quietHours: { enabled: false },
+      feeds: {
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: true },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false }
+      },
+      channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+  );
+
+  const nowMs = Date.now();
+  const fmtIssue = (ms) => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
+  const fmtSwpcText = (ms) => {
+    const d = new Date(ms);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCFullYear()} ${months[d.getUTCMonth()]} ${pad(d.getUTCDate())} ${pad(d.getUTCHours())}${pad(d.getUTCMinutes())} UTC`;
+  };
+
+  const validFromMs = nowMs - 6 * 3600 * 1000; // Issued 6h ago (>4h), still valid!
+  const validTo1Ms = nowMs + 3 * 3600 * 1000;
+  const validTo2Ms = nowMs + 9 * 3600 * 1000;
+  const validTo3Ms = nowMs + 15 * 3600 * 1000;
+
+  let swpcPayload = [
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(validFromMs),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 500",
+        "WARNING: Geomagnetic K-index of 7 or greater expected",
+        `Valid From: ${fmtSwpcText(validFromMs)}`,
+        `Valid To: ${fmtSwpcText(validTo1Ms)}`,
+        "NOAA Scale: G3 - Strong"
+      ].join("\n")
+    }
+  ];
+
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("swpc.noaa.gov")) {
+      return new Response(JSON.stringify(swpcPayload), { status: 200 });
+    }
+    if (u.includes("api.telegram.org")) {
+      sentTelegram.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ ok: true, result: { message_id: sentTelegram.length } }), { status: 200 });
+    }
+    return new Response("{}", { status: 200 });
+  };
+
+  const env = { HAZARD_STORAGE: storage, TELEGRAM_BOT_TOKEN: "mock-token", TELEGRAM_CHAT_ID: "mock-chat" };
+
+  try {
+    // Poll 1: Initial WARNING issued 6h ago with Valid To in the future -> dispatches once with scaleRank 3
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegram.length, 1);
+    assert.match(sentTelegram[0].text, /Space Weather WARNING: Geomagnetic Storm \(G3\)/);
+    const rec1 = await storage.get("ALERT_RECORD:swpc:WARK07:500", "json");
+    assert.equal(rec1?.status, "active");
+    assert.equal(rec1?.scaleRank, 3);
+    assert.equal(Date.parse(rec1?.expiresAt), Date.parse(`${new Date(validTo1Ms).toISOString().slice(0, 16)}:00.000Z`));
+
+    // Poll 2: EXTENDED WARNING (serial 501 extending 500, same G3 scale, later Valid To) -> updates expiresAt silently, NO notification
+    sentTelegram.length = 0;
+    swpcPayload = [
+      ...swpcPayload,
+      {
+        product_id: "WARK07",
+        issue_datetime: fmtIssue(nowMs - 10 * 60 * 1000),
+        message: [
+          "Space Weather Message Code: WARK07",
+          "Serial Number: 501",
+          "EXTENDED WARNING: Geomagnetic K-index of 7 or greater expected",
+          "Extension to Serial Number: 500",
+          `Valid From: ${fmtSwpcText(validFromMs)}`,
+          `Valid To: ${fmtSwpcText(validTo2Ms)}`,
+          "NOAA Scale: G3 - Strong"
+        ].join("\n")
+      }
+    ];
+    await worker.scheduled({}, env, {});
+    assert.equal(
+      sentTelegram.length,
+      0,
+      "SWPC extension at same scale must update expiresAt silently without notification"
+    );
+    const rec2 = await storage.get("ALERT_RECORD:swpc:WARK07:501", "json");
+    assert.equal(rec2?.status, "active");
+    assert.equal(Date.parse(rec2?.expiresAt), Date.parse(`${new Date(validTo2Ms).toISOString().slice(0, 16)}:00.000Z`));
+
+    // Poll 3: CONTINUED WARNING (serial 502 continuing 501, scale rises G3 -> G4) -> emits notification & updates scaleRank to 4
+    swpcPayload = [
+      {
+        product_id: "WARK07",
+        issue_datetime: fmtIssue(nowMs - 2 * 60 * 1000),
+        message: [
+          "Space Weather Message Code: WARK07",
+          "Serial Number: 502",
+          "CONTINUED WARNING: Geomagnetic K-index of 8 expected",
+          "Continuation of Serial Number: 501",
+          `Valid From: ${fmtSwpcText(validFromMs)}`,
+          `Valid To: ${fmtSwpcText(validTo3Ms)}`,
+          "NOAA Scale: G4 - Severe"
+        ].join("\n")
+      }
+    ];
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegram.length, 1, "SWPC scale escalation G3 -> G4 must emit a notification");
+    assert.match(sentTelegram[0].text, /Space Weather WARNING: Geomagnetic Storm \(G4\)/);
+    const rec3 = await storage.get("ALERT_RECORD:swpc:WARK07:502", "json");
+    assert.equal(rec3?.scaleRank, 4);
+    assert.equal(rec3?.status, "active");
+
+    // Poll 4: Valid To passes -> bulletin drops and record resolves
+    sentTelegram.length = 0;
+    swpcPayload = [
+      {
+        product_id: "WARK07",
+        issue_datetime: fmtIssue(nowMs - 2 * 60 * 1000),
+        message: [
+          "Space Weather Message Code: WARK07",
+          "Serial Number: 502",
+          "CONTINUED WARNING: Geomagnetic K-index of 8 expected",
+          "Continuation of Serial Number: 501",
+          `Valid From: ${fmtSwpcText(validFromMs)}`,
+          `Valid To: ${fmtSwpcText(nowMs - 60 * 1000)}`,
+          "NOAA Scale: G4 - Severe"
+        ].join("\n")
+      }
+    ];
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegram.length, 1, "Expired SWPC warning must send All-Clear when enabled");
+    const rec4 = await storage.get("ALERT_RECORD:swpc:WARK07:502", "json");
+    assert.equal(rec4?.status, "resolved");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("worker.scheduled (single-tenant): All-Clear retryable failure still persists status resolved in ALERT_RECORD and HAZARD_DISPATCH_STATE", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const now = Date.now();
+  const futureExpiry = new Date(now + 2 * 3600 * 1000).toISOString();
+
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      notifyOnAlertEnded: true,
+      quietHours: { enabled: false },
+      feeds: {
+        nws: { enabled: true },
+        usgs: { enabled: false },
+        nhc: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        tides: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false }
+      },
+      channels: {
+        email: {
+          enabled: true,
+          provider: "resend",
+          apiKey: "re_st_fail",
+          from: "alerts@example.com",
+          recipients: "ops@example.com"
+        }
+      }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", zoneUgc: "SCZ007", lat: 34.95, lon: -81.93 }])
+  );
+  const alertId = "nws:VTEC:KGSP:TO.W:0988";
+  const activeRec = {
+    firstSentAt: now - 300000,
+    lastSentAt: now - 300000,
+    expiresAt: futureExpiry,
+    status: "active",
+    notifiedFacilityIds: ["FAC-1"]
+  };
+  await storage.put(`ALERT_RECORD:${alertId}`, JSON.stringify(activeRec));
+  await storage.put(
+    "HAZARD_DISPATCH_STATE",
+    JSON.stringify({ dispatchRecords: { [alertId]: activeRec }, feedState: {} })
+  );
+  await storage.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      lastUpdated: now - 60000,
+      alerts: [
+        {
+          id: alertId,
+          source: "nws",
+          event: "Tornado Warning",
+          severity: "Extreme",
+          expires: futureExpiry,
+          affectedFacilityIds: ["FAC-1"]
+        }
+      ]
+    })
+  );
+
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("api.resend.com")) {
+      return new Response("Service Unavailable", { status: 503 });
+    }
+    return new Response(JSON.stringify({ features: [] }), { status: 200 });
+  };
+
+  try {
+    await worker.scheduled({}, { HAZARD_STORAGE: storage }, {});
+    const kvRec = await storage.get(`ALERT_RECORD:${alertId}`, "json");
+    assert.equal(
+      kvRec?.status,
+      "resolved",
+      "Single-tenant ALERT_RECORD must be resolved even when All-Clear delivery fails"
+    );
+    const state = await storage.get("HAZARD_DISPATCH_STATE", "json");
+    assert.equal(
+      state?.dispatchRecords?.[alertId]?.status,
+      "resolved",
+      "HAZARD_DISPATCH_STATE must persist resolved status on All-Clear failure"
+    );
   } finally {
     globalThis.fetch = origFetch;
   }

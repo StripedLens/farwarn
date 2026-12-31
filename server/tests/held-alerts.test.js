@@ -475,3 +475,34 @@ test("held alerts: waiting isn't counted as sent or held by settings, but an ema
   addSends(totals, [{ channels: [waiting] }, { channels: [waiting, { channel: "email", status: "sent" }] }]);
   assert.deepEqual([totals.messages.wanted, totals.messages.blocked, totals.messages.sent], [1, 0, 1]);
 });
+
+test("held alerts: alert ending while in phones.held writes no spurious record, sends no All-Clear, appears in catch-up, and is never sent as active", async (t) => {
+  const world = await setUp(t);
+  await world.connect(OLD);
+  await world.check([]);
+  world.refuse.add(OLD);
+
+  // Check 1: Warning starts while phone is refused -> held, no active record written
+  assert.deepEqual(await world.check([1]), []);
+  const stateWhileHeld = world.values.get("user:u1") || JSON.parse(world.kv.get("USER_DISPATCH_STATE:u1") || "{}");
+  assert.equal(Object.keys(stateWhileHeld.records || {}).length, 0, "Held alert must not write an active record");
+
+  // Check 2: Warning ends while still held -> no spurious resolved record, no All-Clear
+  assert.deepEqual(await world.check([], 10 * MINUTE), [], "Ended held alert must send no All-Clear");
+  const stateAfterEnd = world.values.get("user:u1") || JSON.parse(world.kv.get("USER_DISPATCH_STATE:u1") || "{}");
+  assert.equal(
+    Object.keys(stateAfterEnd.records || {}).length,
+    0,
+    "Ended held alert must not write a spurious resolved record"
+  );
+
+  // Check 3: Phone returns -> delivers quiet catch-up message only, never sends the ended alert as active
+  await world.connect(NEW);
+  const catchUpTitles = await world.check([], 10 * MINUTE);
+  assert.equal(catchUpTitles.length, 1);
+  assert.equal(world.sent[0].data.tag, "catch_up");
+  assert.match(world.sent[0].notification.body, /Tornado Warning/);
+
+  // Check 4: Subsequent poll sends nothing
+  assert.deepEqual(await world.check([], 10 * MINUTE), [], "Ended held alert must never be sent later as active");
+});

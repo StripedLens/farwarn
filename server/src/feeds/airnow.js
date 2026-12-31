@@ -1,6 +1,7 @@
 // server/src/feeds/airnow.js
 // Ponytail: EPA AirNow AQI observation feed.
 
+import { getAirNowCategoryRank } from "../engine/lifecycle.js";
 import { getFacilityCoords } from "../engine/spatial.js";
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 import { runWithConcurrency } from "../concurrency.js";
@@ -61,6 +62,7 @@ export async function fetchAirNowAqi(env, config, facilities = []) {
 
       const pollutant = obs.ParameterName || "Air Quality";
       const category = obs.Category?.Name || "Unhealthy";
+      const aqiRank = getAirNowCategoryRank({ Category: obs.Category, aqi });
 
       alerts.push({
         id: `airnow:${pollutant.toLowerCase().replace(/\W+/g, "_")}:${cluster.lat.toFixed(3)}:${cluster.lon.toFixed(3)}`,
@@ -71,6 +73,7 @@ export async function fetchAirNowAqi(env, config, facilities = []) {
         event: `High AQI: ${pollutant} (${aqi} - ${category})`,
         severity: aqi >= 300 ? "Extreme" : aqi >= 200 ? "Severe" : "Moderate",
         aqi,
+        aqiRank,
         pollutant,
         category,
         affectedFacilityIds: cluster.facilities.map((f) => f.id)
