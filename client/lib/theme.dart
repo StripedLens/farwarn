@@ -20,23 +20,30 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color textDim;
   final Color textSubtle;
   final Color primary;
+  final Color onPrimary;
   final Color primarySoft;
   final Color onPrimarySoft;
   final Color healthy;
   final Color healthySoft;
   final Color onHealthySoft;
   final Color safeGreen;
+  final Color onSafeGreen;
   final Color alertAmber;
+  final Color onAlertAmber;
   final Color urgencyExtreme;
+  final Color onUrgencyExtreme;
   final Color urgencyExtremeSoft;
   final Color onUrgencyExtremeSoft;
   final Color urgencyHigh;
+  final Color onUrgencyHigh;
   final Color urgencyHighSoft;
   final Color onUrgencyHighSoft;
   final Color urgencyMedium;
+  final Color onUrgencyMedium;
   final Color urgencyMediumSoft;
   final Color onUrgencyMediumSoft;
   final Color urgencyLow;
+  final Color onUrgencyLow;
   final Color urgencyLowSoft;
   final Color onUrgencyLowSoft;
   final Color urgencySubtle;
@@ -55,7 +62,9 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color levelSubtleSoft;
   final Color onLevelSubtleSoft;
   final Color alertOrange;
+  final Color onAlertOrange;
   final Color accentCyan;
+  final Color onAccentCyan;
   final Color accentRedDark;
   final Color borderLight;
   final Color onAccent;
@@ -76,23 +85,30 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     required this.textDim,
     required this.textSubtle,
     required this.primary,
+    required this.onPrimary,
     required this.primarySoft,
     required this.onPrimarySoft,
     required this.healthy,
     required this.healthySoft,
     required this.onHealthySoft,
     required this.safeGreen,
+    required this.onSafeGreen,
     required this.alertAmber,
+    required this.onAlertAmber,
     required this.urgencyExtreme,
+    required this.onUrgencyExtreme,
     required this.urgencyExtremeSoft,
     required this.onUrgencyExtremeSoft,
     required this.urgencyHigh,
+    required this.onUrgencyHigh,
     required this.urgencyHighSoft,
     required this.onUrgencyHighSoft,
     required this.urgencyMedium,
+    required this.onUrgencyMedium,
     required this.urgencyMediumSoft,
     required this.onUrgencyMediumSoft,
     required this.urgencyLow,
+    required this.onUrgencyLow,
     required this.urgencyLowSoft,
     required this.onUrgencyLowSoft,
     required this.urgencySubtle,
@@ -111,7 +127,9 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     required this.levelSubtleSoft,
     required this.onLevelSubtleSoft,
     required this.alertOrange,
+    required this.onAlertOrange,
     required this.accentCyan,
+    required this.onAccentCyan,
     required this.accentRedDark,
     required this.borderLight,
     required this.onAccent,
@@ -133,23 +151,30 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     textDim: AppThemeTokens.textDim,
     textSubtle: AppThemeTokens.textDim,
     primary: AppThemeTokens.accentBlue,
+    onPrimary: AppThemeTokens.onPrimary,
     primarySoft: AppThemeTokens.accentBlueSoft,
     onPrimarySoft: AppThemeTokens.accentBlueSoftFg,
     healthy: AppThemeTokens.accentHealthy,
     healthySoft: AppThemeTokens.accentHealthySoft,
     onHealthySoft: AppThemeTokens.accentHealthySoftFg,
     safeGreen: AppThemeTokens.safeGreen,
+    onSafeGreen: AppThemeTokens.onSafeGreen,
     alertAmber: AppThemeTokens.alertAmber,
+    onAlertAmber: AppThemeTokens.onAlertAmber,
     urgencyExtreme: AppThemeTokens.alertRed,
+    onUrgencyExtreme: AppThemeTokens.onUrgencyExtreme,
     urgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoftFg,
     urgencyHigh: AppThemeTokens.urgencyHigh,
+    onUrgencyHigh: AppThemeTokens.onUrgencyHigh,
     urgencyHighSoft: AppThemeTokens.urgencyHighSoft,
     onUrgencyHighSoft: AppThemeTokens.urgencyHighSoftFg,
     urgencyMedium: AppThemeTokens.alertYellow,
+    onUrgencyMedium: AppThemeTokens.onUrgencyMedium,
     urgencyMediumSoft: AppThemeTokens.urgencyMediumSoft,
     onUrgencyMediumSoft: AppThemeTokens.urgencyMediumSoftFg,
     urgencyLow: AppThemeTokens.accentBlue,
+    onUrgencyLow: AppThemeTokens.onUrgencyLow,
     urgencyLowSoft: AppThemeTokens.urgencyLowSoft,
     onUrgencyLowSoft: AppThemeTokens.urgencyLowSoftFg,
     urgencySubtle: AppThemeTokens.urgencySubtle,
@@ -168,7 +193,9 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     levelSubtleSoft: AppThemeTokens.levelSubtleSoft,
     onLevelSubtleSoft: AppThemeTokens.levelSubtleSoftFg,
     alertOrange: AppThemeTokens.alertOrange,
+    onAlertOrange: AppThemeTokens.onAlertOrange,
     accentCyan: AppThemeTokens.accentCyan,
+    onAccentCyan: AppThemeTokens.onAccentCyan,
     accentRedDark: AppThemeTokens.accentRedDark,
     borderLight: AppThemeTokens.borderLight,
     onAccent: AppThemeTokens.textWhite,
@@ -190,23 +217,30 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     textDim: AppThemeLightTokens.textDim,
     textSubtle: AppThemeLightTokens.textDim,
     primary: AppThemeLightTokens.accentBlue,
+    onPrimary: AppThemeLightTokens.onPrimary,
     primarySoft: AppThemeLightTokens.accentBlueSoft,
     onPrimarySoft: AppThemeLightTokens.accentBlueSoftFg,
     healthy: AppThemeLightTokens.accentHealthy,
     healthySoft: AppThemeLightTokens.accentHealthySoft,
     onHealthySoft: AppThemeLightTokens.accentHealthySoftFg,
     safeGreen: AppThemeLightTokens.safeGreen,
+    onSafeGreen: AppThemeLightTokens.onSafeGreen,
     alertAmber: AppThemeLightTokens.alertAmber,
+    onAlertAmber: AppThemeLightTokens.onAlertAmber,
     urgencyExtreme: AppThemeLightTokens.alertRed,
+    onUrgencyExtreme: AppThemeLightTokens.onUrgencyExtreme,
     urgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoftFg,
     urgencyHigh: AppThemeLightTokens.urgencyHigh,
+    onUrgencyHigh: AppThemeLightTokens.onUrgencyHigh,
     urgencyHighSoft: AppThemeLightTokens.urgencyHighSoft,
     onUrgencyHighSoft: AppThemeLightTokens.urgencyHighSoftFg,
     urgencyMedium: AppThemeLightTokens.alertYellow,
+    onUrgencyMedium: AppThemeLightTokens.onUrgencyMedium,
     urgencyMediumSoft: AppThemeLightTokens.urgencyMediumSoft,
     onUrgencyMediumSoft: AppThemeLightTokens.urgencyMediumSoftFg,
     urgencyLow: AppThemeLightTokens.accentBlue,
+    onUrgencyLow: AppThemeLightTokens.onUrgencyLow,
     urgencyLowSoft: AppThemeLightTokens.urgencyLowSoft,
     onUrgencyLowSoft: AppThemeLightTokens.urgencyLowSoftFg,
     urgencySubtle: AppThemeLightTokens.urgencySubtle,
@@ -225,7 +259,9 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     levelSubtleSoft: AppThemeLightTokens.levelSubtleSoft,
     onLevelSubtleSoft: AppThemeLightTokens.levelSubtleSoftFg,
     alertOrange: AppThemeLightTokens.alertOrange,
+    onAlertOrange: AppThemeLightTokens.onAlertOrange,
     accentCyan: AppThemeLightTokens.accentCyan,
+    onAccentCyan: AppThemeLightTokens.onAccentCyan,
     accentRedDark: AppThemeLightTokens.accentRedDark,
     borderLight: AppThemeLightTokens.borderLight,
     onAccent: AppThemeLightTokens.textWhite,
@@ -248,23 +284,30 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     Color? textDim,
     Color? textSubtle,
     Color? primary,
+    Color? onPrimary,
     Color? primarySoft,
     Color? onPrimarySoft,
     Color? healthy,
     Color? healthySoft,
     Color? onHealthySoft,
     Color? safeGreen,
+    Color? onSafeGreen,
     Color? alertAmber,
+    Color? onAlertAmber,
     Color? urgencyExtreme,
+    Color? onUrgencyExtreme,
     Color? urgencyExtremeSoft,
     Color? onUrgencyExtremeSoft,
     Color? urgencyHigh,
+    Color? onUrgencyHigh,
     Color? urgencyHighSoft,
     Color? onUrgencyHighSoft,
     Color? urgencyMedium,
+    Color? onUrgencyMedium,
     Color? urgencyMediumSoft,
     Color? onUrgencyMediumSoft,
     Color? urgencyLow,
+    Color? onUrgencyLow,
     Color? urgencyLowSoft,
     Color? onUrgencyLowSoft,
     Color? urgencySubtle,
@@ -283,7 +326,9 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     Color? levelSubtleSoft,
     Color? onLevelSubtleSoft,
     Color? alertOrange,
+    Color? onAlertOrange,
     Color? accentCyan,
+    Color? onAccentCyan,
     Color? accentRedDark,
     Color? borderLight,
     Color? onAccent,
@@ -304,23 +349,30 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       textDim: textDim ?? this.textDim,
       textSubtle: textSubtle ?? this.textSubtle,
       primary: primary ?? this.primary,
+      onPrimary: onPrimary ?? this.onPrimary,
       primarySoft: primarySoft ?? this.primarySoft,
       onPrimarySoft: onPrimarySoft ?? this.onPrimarySoft,
       healthy: healthy ?? this.healthy,
       healthySoft: healthySoft ?? this.healthySoft,
       onHealthySoft: onHealthySoft ?? this.onHealthySoft,
       safeGreen: safeGreen ?? this.safeGreen,
+      onSafeGreen: onSafeGreen ?? this.onSafeGreen,
       alertAmber: alertAmber ?? this.alertAmber,
+      onAlertAmber: onAlertAmber ?? this.onAlertAmber,
       urgencyExtreme: urgencyExtreme ?? this.urgencyExtreme,
+      onUrgencyExtreme: onUrgencyExtreme ?? this.onUrgencyExtreme,
       urgencyExtremeSoft: urgencyExtremeSoft ?? this.urgencyExtremeSoft,
       onUrgencyExtremeSoft: onUrgencyExtremeSoft ?? this.onUrgencyExtremeSoft,
       urgencyHigh: urgencyHigh ?? this.urgencyHigh,
+      onUrgencyHigh: onUrgencyHigh ?? this.onUrgencyHigh,
       urgencyHighSoft: urgencyHighSoft ?? this.urgencyHighSoft,
       onUrgencyHighSoft: onUrgencyHighSoft ?? this.onUrgencyHighSoft,
       urgencyMedium: urgencyMedium ?? this.urgencyMedium,
+      onUrgencyMedium: onUrgencyMedium ?? this.onUrgencyMedium,
       urgencyMediumSoft: urgencyMediumSoft ?? this.urgencyMediumSoft,
       onUrgencyMediumSoft: onUrgencyMediumSoft ?? this.onUrgencyMediumSoft,
       urgencyLow: urgencyLow ?? this.urgencyLow,
+      onUrgencyLow: onUrgencyLow ?? this.onUrgencyLow,
       urgencyLowSoft: urgencyLowSoft ?? this.urgencyLowSoft,
       onUrgencyLowSoft: onUrgencyLowSoft ?? this.onUrgencyLowSoft,
       urgencySubtle: urgencySubtle ?? this.urgencySubtle,
@@ -339,7 +391,9 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       levelSubtleSoft: levelSubtleSoft ?? this.levelSubtleSoft,
       onLevelSubtleSoft: onLevelSubtleSoft ?? this.onLevelSubtleSoft,
       alertOrange: alertOrange ?? this.alertOrange,
+      onAlertOrange: onAlertOrange ?? this.onAlertOrange,
       accentCyan: accentCyan ?? this.accentCyan,
+      onAccentCyan: onAccentCyan ?? this.onAccentCyan,
       accentRedDark: accentRedDark ?? this.accentRedDark,
       borderLight: borderLight ?? this.borderLight,
       onAccent: onAccent ?? this.onAccent,
@@ -366,28 +420,36 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       textDim: Color.lerp(textDim, other.textDim, t)!,
       textSubtle: Color.lerp(textSubtle, other.textSubtle, t)!,
       primary: Color.lerp(primary, other.primary, t)!,
+      onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
       primarySoft: Color.lerp(primarySoft, other.primarySoft, t)!,
       onPrimarySoft: Color.lerp(onPrimarySoft, other.onPrimarySoft, t)!,
       healthy: Color.lerp(healthy, other.healthy, t)!,
       healthySoft: Color.lerp(healthySoft, other.healthySoft, t)!,
       onHealthySoft: Color.lerp(onHealthySoft, other.onHealthySoft, t)!,
       safeGreen: Color.lerp(safeGreen, other.safeGreen, t)!,
+      onSafeGreen: Color.lerp(onSafeGreen, other.onSafeGreen, t)!,
       alertAmber: Color.lerp(alertAmber, other.alertAmber, t)!,
+      onAlertAmber: Color.lerp(onAlertAmber, other.onAlertAmber, t)!,
       urgencyExtreme: Color.lerp(urgencyExtreme, other.urgencyExtreme, t)!,
+      onUrgencyExtreme:
+          Color.lerp(onUrgencyExtreme, other.onUrgencyExtreme, t)!,
       urgencyExtremeSoft:
           Color.lerp(urgencyExtremeSoft, other.urgencyExtremeSoft, t)!,
       onUrgencyExtremeSoft:
           Color.lerp(onUrgencyExtremeSoft, other.onUrgencyExtremeSoft, t)!,
       urgencyHigh: Color.lerp(urgencyHigh, other.urgencyHigh, t)!,
+      onUrgencyHigh: Color.lerp(onUrgencyHigh, other.onUrgencyHigh, t)!,
       urgencyHighSoft: Color.lerp(urgencyHighSoft, other.urgencyHighSoft, t)!,
       onUrgencyHighSoft:
           Color.lerp(onUrgencyHighSoft, other.onUrgencyHighSoft, t)!,
       urgencyMedium: Color.lerp(urgencyMedium, other.urgencyMedium, t)!,
+      onUrgencyMedium: Color.lerp(onUrgencyMedium, other.onUrgencyMedium, t)!,
       urgencyMediumSoft:
           Color.lerp(urgencyMediumSoft, other.urgencyMediumSoft, t)!,
       onUrgencyMediumSoft:
           Color.lerp(onUrgencyMediumSoft, other.onUrgencyMediumSoft, t)!,
       urgencyLow: Color.lerp(urgencyLow, other.urgencyLow, t)!,
+      onUrgencyLow: Color.lerp(onUrgencyLow, other.onUrgencyLow, t)!,
       urgencyLowSoft: Color.lerp(urgencyLowSoft, other.urgencyLowSoft, t)!,
       onUrgencyLowSoft:
           Color.lerp(onUrgencyLowSoft, other.onUrgencyLowSoft, t)!,
@@ -414,7 +476,9 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       onLevelSubtleSoft:
           Color.lerp(onLevelSubtleSoft, other.onLevelSubtleSoft, t)!,
       alertOrange: Color.lerp(alertOrange, other.alertOrange, t)!,
+      onAlertOrange: Color.lerp(onAlertOrange, other.onAlertOrange, t)!,
       accentCyan: Color.lerp(accentCyan, other.accentCyan, t)!,
+      onAccentCyan: Color.lerp(onAccentCyan, other.onAccentCyan, t)!,
       accentRedDark: Color.lerp(accentRedDark, other.accentRedDark, t)!,
       borderLight: Color.lerp(borderLight, other.borderLight, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
@@ -431,6 +495,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   Color get textMuted => textSecondary;
   Color get accentBlue => primary;
   Color get alertRed => urgencyExtreme;
+  Color get onAlertRed => onUrgencyExtreme;
   Color get alertYellow => urgencyMedium;
 }
 

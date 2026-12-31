@@ -94,6 +94,60 @@
         "shared": true,
         "description": "High-contrast white foreground text on solid accent fills (WCAG AA >= 4.5:1)"
       },
+      "onPrimary": {
+        "value": "#ffffff",
+        "cssVar": "--on-primary",
+        "shared": true,
+        "description": "High-contrast foreground ink on primary accent blue solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onSafeGreen": {
+        "value": "#0a0d14",
+        "cssVar": "--on-safe-green",
+        "shared": true,
+        "description": "High-contrast dark foreground ink on bright dark-mode safeGreen solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onAlertAmber": {
+        "value": "#0a0d14",
+        "cssVar": "--on-alert-amber",
+        "shared": true,
+        "description": "High-contrast dark foreground ink on bright dark-mode alertAmber solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onAlertOrange": {
+        "value": "#0a0d14",
+        "cssVar": "--on-alert-orange",
+        "shared": true,
+        "description": "High-contrast dark foreground ink on bright dark-mode alertOrange solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onAccentCyan": {
+        "value": "#0a0d14",
+        "cssVar": "--on-accent-cyan",
+        "shared": true,
+        "description": "High-contrast dark foreground ink on bright dark-mode accentCyan solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyExtreme": {
+        "value": "#ffffff",
+        "cssVar": "--on-urgency-extreme",
+        "shared": true,
+        "description": "High-contrast white foreground ink on urgencyExtreme and alertRed solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyHigh": {
+        "value": "#ffffff",
+        "cssVar": "--on-urgency-high",
+        "shared": true,
+        "description": "High-contrast white foreground ink on urgencyHigh solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyMedium": {
+        "value": "#0a0d14",
+        "cssVar": "--on-urgency-medium",
+        "shared": true,
+        "description": "High-contrast dark foreground ink on bright dark-mode urgencyMedium solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyLow": {
+        "value": "#ffffff",
+        "cssVar": "--on-urgency-low",
+        "shared": true,
+        "description": "High-contrast white foreground ink on urgencyLow solid fills (WCAG AA >= 4.5:1)"
+      },
       "textMuted": {
         "value": "#94a3b8",
         "cssVar": "--text-muted",
@@ -722,6 +776,60 @@
         "cssVar": "--text-on-accent",
         "shared": true,
         "description": "Daylight high-contrast white foreground text on solid accent fills (WCAG AA >= 4.5:1)"
+      },
+      "onPrimary": {
+        "value": "#ffffff",
+        "cssVar": "--on-primary",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on primary accent blue solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onSafeGreen": {
+        "value": "#ffffff",
+        "cssVar": "--on-safe-green",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on safeGreen solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onAlertAmber": {
+        "value": "#ffffff",
+        "cssVar": "--on-alert-amber",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on alertAmber solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onAlertOrange": {
+        "value": "#ffffff",
+        "cssVar": "--on-alert-orange",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on alertOrange solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onAccentCyan": {
+        "value": "#ffffff",
+        "cssVar": "--on-accent-cyan",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on accentCyan solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyExtreme": {
+        "value": "#ffffff",
+        "cssVar": "--on-urgency-extreme",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on urgencyExtreme and alertRed solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyHigh": {
+        "value": "#ffffff",
+        "cssVar": "--on-urgency-high",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on urgencyHigh solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyMedium": {
+        "value": "#ffffff",
+        "cssVar": "--on-urgency-medium",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on urgencyMedium solid fills (WCAG AA >= 4.5:1)"
+      },
+      "onUrgencyLow": {
+        "value": "#ffffff",
+        "cssVar": "--on-urgency-low",
+        "shared": true,
+        "description": "Daylight high-contrast white foreground ink on urgencyLow solid fills (WCAG AA >= 4.5:1)"
       },
       "textMuted": {
         "value": "#334155",

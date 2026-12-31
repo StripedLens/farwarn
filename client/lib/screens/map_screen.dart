@@ -1228,6 +1228,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final color = alerted > 0
         ? palette.alertRed
         : (_isFullyHealthy ? palette.safeGreen : palette.alertAmber);
+    final onColor = alerted > 0
+        ? palette.onAlertRed
+        : (_isFullyHealthy ? palette.onSafeGreen : palette.onAlertAmber);
     return Marker(
       point: cluster.center,
       width: 48.0,
@@ -1262,7 +1265,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 count > 999 ? '999+' : '$count',
                 textScaler: TextScaler.noScaling,
                 style: TextStyle(
-                  color: palette.onAccent,
+                  color: onColor,
                   fontSize: count > 99 ? 12 : 15,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1966,7 +1969,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         fontSize: 11,
                         height: 1,
                         fontWeight: FontWeight.bold,
-                        color: palette.surface,
+                        color: palette.onPrimary,
                       ),
                     ),
                   ),
