@@ -79,6 +79,42 @@ class NotificationService {
   bool _isInitialized = false;
   Timer? _autoStopTimer;
   int? _activeAlarmNotificationId;
+  final Map<String, HazardAlert> _recentPolledAlertsById = {};
+
+  /// Returns `true` only when [rawSourceFeed] normalizes to a known feed ID
+  /// and that feed is explicitly disabled (`enabled == false`) in [rawAlerts].
+  /// Missing, unknown, or `'fcm'` sources fail open (`false`).
+  static bool isSourceFeedDisabled(
+    String? rawSourceFeed,
+    Map<String, dynamic> rawAlerts,
+  ) {
+    final feedId = SettingsStore.normalizeFeedId(rawSourceFeed);
+    if (feedId == null) return false;
+    final feeds = rawAlerts['feeds'];
+    if (feeds is Map) {
+      final entry = feeds[feedId];
+      if (entry is Map && entry['enabled'] == false) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _rememberPolledAlerts(Iterable<HazardAlert> alerts) {
+    for (final alert in alerts) {
+      if (alert.id.isNotEmpty) {
+        _recentPolledAlertsById[alert.id] = alert;
+      }
+    }
+    while (_recentPolledAlertsById.length > _maxSeenAlerts) {
+      _recentPolledAlertsById.remove(_recentPolledAlertsById.keys.first);
+    }
+  }
+
+  @visibleForTesting
+  void clearRecentPolledAlertsForTesting() {
+    _recentPolledAlertsById.clear();
+  }
 
   final ValueNotifier<bool> isSirenPlaying = ValueNotifier<bool>(false);
   final ValueNotifier<ActiveAlarmEvent?> activeAlarm =
@@ -938,14 +974,24 @@ class NotificationService {
             }
           }
         } catch (_) {}
+        for (final entry in _recentPolledAlertsById.entries) {
+          candidatesById.putIfAbsent(entry.key, () => entry.value);
+        }
       }
 
       if (candidatesById.isEmpty) return;
 
+      final settingsReadable = SettingsStore.instance.hasLoadedAlertSettings;
+      final rawAlerts = SettingsStore.instance.rawAlertsNotifier.value;
+
       var updated = false;
       for (final entry in candidatesById.entries) {
         if (!seenSet.contains(entry.key)) continue;
-        final nextLevel = profile.resolveForAlert(entry.value).tierKey;
+        final feedDisabled = settingsReadable &&
+            isSourceFeedDisabled(entry.value.sourceFeed, rawAlerts);
+        final nextLevel = feedDisabled
+            ? AlertTierKey.off
+            : profile.resolveForAlert(entry.value).tierKey;
         if (seenLevels[entry.key] != nextLevel) {
           seenLevels[entry.key] = nextLevel;
           updated = true;
@@ -967,6 +1013,14 @@ class NotificationService {
     bool shownBySystem = false,
   }) async {
     await PushService.instance.refreshDevicePushEnabled();
+    final settingsReadable = await SettingsStore.instance
+        .reloadAlertsFromStorage(fromBackground: fromBackground);
+    final rawSrc = (data['src']?.toString() ?? '').trim();
+    final feedDisabled = settingsReadable &&
+        isSourceFeedDisabled(
+          rawSrc,
+          SettingsStore.instance.rawAlertsNotifier.value,
+        );
     final alert = buildCompactAlertFromPushData(data);
     final forcedTier = AlertTierKeyX.tryParseWire(data['tier']?.toString());
     final rawFacNames = (data['facNames']?.toString() ?? '')
@@ -984,10 +1038,14 @@ class NotificationService {
         if (!existing.contains(alert.id)) {
           existing.add(alert.id);
         }
-        // The next poll stores the level from the full alert. A level guessed
-        // from this short message (an ended notice is always Subtle) would make
-        // that poll look like a rise and notify twice.
-        seenLevels.remove(alert.id);
+        if (feedDisabled) {
+          seenLevels[alert.id] = AlertTierKey.off;
+        } else {
+          // The next poll stores the level from the full alert. A level guessed
+          // from this short message (an ended notice is always Subtle) would make
+          // that poll look like a rise and notify twice.
+          seenLevels.remove(alert.id);
+        }
         await _saveSeenAlertState(prefs, existing, seenLevels);
       }
     } catch (_) {}
@@ -995,6 +1053,7 @@ class NotificationService {
       foregroundPushRefreshSignal.value++;
     }
     if (!PushService.instance.devicePushEnabled.value) return;
+    if (feedDisabled) return;
     if (shownBySystem) return;
     await showAlertNotification(
       alert,
@@ -1032,10 +1091,16 @@ class NotificationService {
           settingsReadable ? SettingsStore.instance.snoozeCriticalBypass : true;
       final String timeZone = SettingsStore.instance.timeZoneNotifier.value;
 
+      _rememberPolledAlerts(alerts);
+
       final baseLevels = <String, AlertTierKey>{};
       final effectiveLevels = <String, AlertTierKey>{};
       for (final alert in alerts) {
-        final base = profile.resolveForAlert(alert).tierKey;
+        final feedDisabled = settingsReadable &&
+            isSourceFeedDisabled(alert.sourceFeed, rawAlerts);
+        final base = feedDisabled
+            ? AlertTierKey.off
+            : profile.resolveForAlert(alert).tierKey;
         final effective = settingsReadable
             ? resolveQuietHoursAndSnoozeGate(
                 base,
