@@ -486,10 +486,16 @@ flowchart TD
 * **Data Extracted:**
   * Storm Name, Basin (Atlantic, Eastern Pacific, Central Pacific), Classification (Tropical Depression, Tropical Storm, Hurricane, Major Hurricane).
   * Wind Speed (MPH), Central Pressure (mb), Direction (`headingDeg`), Forward Speed (`speedMph`).
-  * Wind Radii Polygons: 34-knot (Tropical Storm force), 50-knot, and 64-knot (Hurricane force) parsed from KMZ layers for map visualization.
-  * Forecast Cone: 5-day uncertainty polygon parsed from KMZ layers for map visualization.
+  * Wind Radii Polygons: 34-knot (Tropical Storm force), 50-knot, and 64-knot (Hurricane force) parsed from KMZ layers for threat matching and map visualization.
+  * Forecast Cone: 5-day uncertainty polygon parsed from KMZ layers for threat matching and map visualization.
 * **Spatial Matching Rules:**
-  * Active storms in `server/src/feeds/nhc.js` evaluate facility proximity using a flat **500-mile** Haversine distance radius (`dist <= 500`); if no facilities are within 500 miles, `threatenedFacilityIds` falls back to all facilities.
+  * `chooseStormFiles` prioritizes matching-critical assets (`coneGeometry` and `windData`) ahead of display-only tracks (`trackData` and `bestData`) within the 12-file (`STORM_FILES_PER_CHECK`) per-poll budget.
+  * Active storms in `server/src/feeds/nhc.js` evaluate each facility after `fetchStormKmzAssets` using:
+    1. Always-on **200-mile** inner safety floor (`FEED_DEFAULTS.nhc.innerSafetyRadiusMiles`, `dist <= 200` mi) around the storm center.
+    2. Buffered 5-day forecast cone and wind-radii (34-kt, 50-kt, 64-kt) polygon matching via `matchFacilitiesToGeometry` with `config.nhc.bufferMiles` (default `25.0` mi, negative/non-finite clamped to `0`) and antimeridian-safe ray-casting in `pointInPolygon`.
+    3. Graded **500-mile** Haversine fallback (`FEED_DEFAULTS.nhc.proximityRadiusMiles`): per-asset status (`fresh`, `cached_same_advisory`, `stale_advisory`, `none_published`, `failed`) reuses the last cached copy (up to 12 hours for map display) plus the 200-mile inner radius for up to 1 hour (`STORM_FILE_REFRESH_MINUTES`) on transient download failures or stale advisories; the 500-mile fallback is added only when no cached copy exists or a required layer stays missing/out of date for more than 1 hour (never triggered solely because `windData` is `none_published` when `coneGeometry` is fresh or `cached_same_advisory`).
+  * **Two-Advisory Cancellation Hysteresis (`kept` / `memo.holds`):** Previously matched facilities that leave the matched set are held in `affectedFacilityIds` and `threatenedFacilityIds` while matching data is degraded or until two consecutive distinct storm advisories place them outside (derived from `publicAdvisory.advNum`, falling back to `trackCone.advNum` / `forecastTrack.advNum` / issuance). Holds reset immediately on re-match, are capped at **24 hours**, and are pruned immediately when NHC removes the storm so full All Clears fire normally.
+  * Per-facility match reasons (`matchReasonsByFacility` / `affectedFacilities`) label each site (highest wind tier, near storm center, forecast cone, 500-mile fallback, or held from prior advisory) and render in grouped alert summaries.
   * *(Note: `calculateStormApproachTrajectory` in `server/src/engine/physics.js` classifies $\le 25^\circ$ red, $26^\circ - 50^\circ$ yellow, and $> 50^\circ$ green, but is currently an unused helper not invoked by `server/src/feeds/nhc.js` during ingestion.)*
 * **Sub-Alert Classification:**
   * `Tropical Disturbance (Formation Area)`
@@ -720,7 +726,7 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | **NHC Tropical** | `nhc.trackEasternPacific` | Boolean | `true` | Enables/disables monitoring for Eastern Pacific tropical cyclones. |
 | **NHC Tropical** | `nhc.trackCentralPacific` | Boolean | `true` | Enables/disables monitoring for Central Pacific (Hawaii/CPHC) cyclones. |
 | **NHC Tropical** | `nhc.filterThreatOnly` | Boolean | `true` | When true, suppresses notifications for distant tropical disturbances that do not directly threaten facility waters. |
-| **NHC Tropical** | `nhc.bufferMiles` | Number | `25.0` mi | Config buffer parameter (`nhc.js` currently matches active storms via a flat 500-mile proximity radius with all-facilities fallback). |
+| **NHC Tropical** | `nhc.bufferMiles` | Number | `25.0` mi | Buffer distance applied to NHC 5-day forecast cone and wind-radii polygons (`nhc.js` clamps negative or non-finite values to `0`). |
 | **NIFC Wildfires** | `wildfires.standardBufferMiles`| Number | `5.0` mi | Radial buffer applied to standard active wildfire incident point coordinates. |
 | **NIFC Wildfires** | `wildfires.escalatedBufferMiles`| Number | `15.0` mi | Expanded radial buffer applied to complex, uncontained, or red flag wildfire incidents. |
 | **SPC Convective** | `spc.minRiskLevel` | Integer (1–5) | `2` (Slight) | Minimum SPC **Day 1** Convective Risk required to dispatch (`1=Marginal, 2=Slight, 3=Enhanced, 4=Moderate, 5=High`). |
@@ -756,8 +762,9 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | `usgs.maxAgeMinutes` | `120` | Default earthquake recency window (minutes) |
 | `usgs.configMaxRadiusMiles` | `300` | Config field default (`config.earthquakes.maxRadiusMiles`); GMPE hard cap is 500 mi |
 | `usgs.globalMinMagnitude` | `6.5` | Default global earthquake minimum magnitude |
-| `nhc.proximityRadiusMiles` | `500` | Flat Haversine storm proximity radius (miles, fallback to all facilities) |
-| `nhc.bufferMiles` | `25` | Default NHC config buffer (miles) |
+| `nhc.innerSafetyRadiusMiles` | `200` | Always-on inner storm center safety radius (miles) |
+| `nhc.proximityRadiusMiles` | `500` | Graded Haversine fallback radius (miles) when cone/wind KMZ is missing or stale > 60 min |
+| `nhc.bufferMiles` | `25` | Default NHC cone and wind-radii polygon buffer (miles) |
 | `rivers.maxBboxAreaDeg2` | `24` | Max viewport bBox area (deg²) for on-demand river gauge queries |
 | `rivers.minZoom` | `7` | Minimum Leaflet map zoom required to query river height gauges on demand |
 | `rivers.maxFeatures` | `300` | Maximum river gauge markers returned per viewport |
@@ -925,7 +932,7 @@ Each of the 10 scheduled alert endpoints and 5 on-demand map layers expose their
 | Provider | Endpoint Spatial Identification Methods (Pills) | Sub-Event Specific Spatial Rules |
 | :--- | :--- | :--- |
 | **NWS (`nws`)** | `🎯 GeoJSON Polygon (Ray-Casting)` · `📏 Polygon Buffer (+mi)` · `🏛️ County FIPS / SAME (UGC: C)` · `🗺️ Forecast Zone (UGC: Z)` · `⚓ Marine / Coastal Zone (UGC)` · `🔥 Fire Weather Zone (UGC)` · `📋 County / Area Name Match` | **Strict Polygon Warnings** (`Tornado Warning`, `Severe Storm Warning`, `Flash Flood Warning`, `Flood Warning`, `Flood Advisory`, `Snow Squall Warning`, `Dust Storm Warning`, `Extreme Wind Warning`, `Special Marine Warning`, `Fire Warning`, `sps:*`): Ray-cast polygon + buffer; suppresses county-wide false positives unless polygon is omitted.<br>**Watches**: County FIPS (`UGC: C`) + Forecast Zone (`UGC: Z`) + Polygon.<br>**Marine/Coastal**: Marine UGC (`AM/GM/PZ/PK/LH/LS/LM/LE/LO`) + Coastal Zone + Polygon.<br>**Fire Weather**: Fire Weather Zone UGC + Forecast Zone + Polygon. |
-| **NHC (`nhc`)** | `📍 500-mi Flat Haversine Proximity` · `🌀 KMZ Wind Radii & 5-Day Cone Layers` · `🌊 Basin Filter (AL / EP / CP)` · `🌐 Enterprise-Wide Ocean Broadcast` · `📊 Dual-Horizon Genesis Thresholds (48h & 7d)` | **Tropical Cyclones**: Active storms in `nhc.js` match facilities within a flat 500-mile Haversine radius (falling back to all facilities if none are within 500 miles); KMZ wind radii and 5-day cones render on the Map (`calculateStormApproachTrajectory` in `physics.js` is not invoked during ingestion).<br>**Oceanic Disturbances & Cyclogenesis**: Evaluated enterprise-wide (`isBasinWide = true`) across AL/EP/CP basins when 48-hour or 7-day formation percentages meet configured thresholds or shift by the configured delta step. |
+| **NHC (`nhc`)** | `🎯 Buffered 5-Day Cone & Wind Radii (34/50/64 kt)` · `📍 200-mi Inner Safety Floor` · `🛡️ Graded 500-mi Fallback (>1h Stale/Missing)` · `⏳ Two-Advisory Hold (24h Cap)` · `🌊 Basin Filter (AL / EP / CP)` · `🌐 Enterprise-Wide Ocean Broadcast` · `📊 Dual-Horizon Genesis Thresholds (48h & 7d)` | **Tropical Cyclones**: Active storms in `nhc.js` match facilities within a 200-mile inner safety radius or inside/within `nhc.bufferMiles` (`25.0` mi default) of antimeridian-safe 5-day forecast cone and 34/50/64-kt wind-radii polygons; transient KMZ failures reuse cached copies for up to 1 hour before adding a 500-mile fallback (never triggered solely by `none_published` wind radii with a healthy cone), and exiting facilities are held for two consecutive advisories (capped at 24h, cleared immediately if NHC drops the storm).<br>**Oceanic Disturbances & Cyclogenesis**: Evaluated enterprise-wide (`isBasinWide = true`) across AL/EP/CP basins when 48-hour or 7-day formation percentages meet configured thresholds or shift by the configured delta step. |
 | **SPC (`spc`)** | `🎯 Day 1 Risk Contour Polygon (Ray-Casting)` · `📏 Contour Perimeter Buffer (+mi)` · `📊 Categorical Risk Tier (Levels 0–5)` | Each Day 1 tier (`General Thunderstorms` through `High Risk`) ray-casts its respective categorical probability polygon + buffer (`5.0` mi default). |
 | **WPC (`wpc`)** | `🎯 Day 1 ERO Contour Polygon (Ray-Casting)` · `📏 ERO Contour Buffer (+mi)` · `📊 Flash Flood Risk Tier (Levels 1–4)` | Each Day 1 ERO tier (`Marginal` through `High Risk`) ray-casts its flash flood contour polygon + buffer (`5.0` mi default). |
 | **CO-OPS (`tides`)** *(Map Only)* | `🗺️ On-Demand Viewport BBox (/api/map/tides, MLLW)` · `🔇 Map-Only Browsing (No Cron / No Alerts)` | Queries NOAA CO-OPS water level stations (`datum=MLLW`, 5-minute cache, max 24 stations per viewport) on demand; displays live coastal water levels on the Map only. |
