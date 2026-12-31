@@ -40,7 +40,12 @@ import {
   formatAlertThreatAndHeadline
 } from "./dispatch/dispatcher.js";
 import { dispatchEmail } from "./dispatch/email.js";
-import { isKeyRejection, parseFirebaseServiceAccount, sendFcmTieredDeviceNotification } from "./dispatch/fcm.js";
+import {
+  isKeyRejection,
+  parseFirebaseServiceAccount,
+  sanitizeAndroidChannels,
+  sendFcmTieredDeviceNotification
+} from "./dispatch/fcm.js";
 import {
   appendNotificationHistory,
   buildDispatchHistoryEntry,
@@ -1347,7 +1352,13 @@ async function sendCatchUp({ env, scopeConfig, phones, chosen, pendingHistoryEnt
   // Low-priority messages wait until a sleeping phone wakes, so this one lasts a day
   const tier = {
     tierKey: "subtle",
-    tierConfig: { mode: "silent", soundType: "none" },
+    tierConfig: {
+      mode: "silent",
+      soundType: "none",
+      vibrate: "none",
+      overrideSilent: false,
+      bypassDnd: false
+    },
     ttlSeconds: 24 * 60 * 60
   };
   const settled = await runWithConcurrency(devices, 5, (device) =>
@@ -3069,15 +3080,19 @@ const worker = {
             );
           }
           const uid = currentUser.uid || "system_admin";
+          const userRec = uid !== "system_admin" ? stripEphemeralAuthFlags(currentUser) : null;
           const [runtime, contacts] = await Promise.all([
             loadRuntimeSystemConfig(storage, env),
             getUserContacts(storage, uid, currentUser, env)
           ]);
+          const userAlerts =
+            method === "push" ? await getUserAlerts(storage, uid, userRec?.prefs || runtime.systemConfig) : null;
           const testRes = await testUserContactMethod(method, {
             env,
             currentUser,
             runtimeConfig: runtime.systemConfig,
             contacts,
+            userAlerts,
             sysDispatchers: runtime.systemDispatchers
           });
           return jsonResponse(testRes.body, testRes.httpStatus, env);
@@ -3317,6 +3332,13 @@ const worker = {
           const entry = { token, platform, deviceName, updatedAt: new Date().toISOString() };
           if (name && name !== deviceName) entry.name = name;
           if (previous?.enabled === false) entry.enabled = false;
+          if (platform === "android") {
+            const incomingChannels = sanitizeAndroidChannels(body.androidChannels);
+            const preservedChannels =
+              body.androidChannels === undefined ? sanitizeAndroidChannels(previous?.androidChannels) : null;
+            const resolvedChannels = incomingChannels || preservedChannels;
+            if (resolvedChannels) entry.androidChannels = resolvedChannels;
+          }
           const filtered = existing
             .filter((d) => d && d.token !== token && !isOldEntry(d))
             .map(({ notReceiving: _shownOnly, ...d }) => d);

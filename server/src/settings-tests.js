@@ -13,7 +13,7 @@ import { dispatchEmail, signAwsSesRequest } from "./dispatch/email.js";
 import { sendTelegramMessage } from "./dispatch/telegram.js";
 import { sendWhatsAppMessage } from "./dispatch/whatsapp.js";
 import { sendSignalMessage } from "./dispatch/signal.js";
-import { isAdminUser } from "./config.js";
+import { DEFAULT_MOBILE_ALERT_PROFILE, isAdminUser, sanitizeMobileAlertProfile } from "./config.js";
 import { ALERTING_FEED_IDS } from "./hazard-catalog.js";
 import { FEED_ENDPOINTS } from "./pipeline-metadata.js";
 import { CONTACT_METHODS, adaptSystemDispatchersToRuntimeChannels } from "./settings-store.js";
@@ -755,7 +755,15 @@ export async function testDispatcherGateway(dispatcherId, sysDispatchers = {}, e
  */
 export async function testUserContactMethod(
   method,
-  { env = {}, currentUser = null, runtimeConfig = null, contacts = null, sysDispatchers = null } = {}
+  {
+    env = {},
+    currentUser = null,
+    runtimeConfig = null,
+    contacts = null,
+    userAlerts = null,
+    mobileAlertProfile = null,
+    sysDispatchers = null
+  } = {}
 ) {
   const startedAt = Date.now();
   const normalized = String(method || "")
@@ -805,6 +813,14 @@ export async function testUserContactMethod(
       });
     }
     try {
+      const profile = sanitizeMobileAlertProfile(
+        mobileAlertProfile || userAlerts?.mobileAlertProfile,
+        sanitizeMobileAlertProfile(
+          currentUser?.prefs?.mobileAlertProfile || runtimeConfig?.mobileAlertProfile,
+          DEFAULT_MOBILE_ALERT_PROFILE
+        )
+      );
+      const standardTierConfig = profile.tiers?.standard || DEFAULT_MOBILE_ALERT_PROFILE.tiers.standard;
       const results = [];
       for (const dev of devices) {
         const r = await sendFcmTieredDeviceNotification(
@@ -815,7 +831,7 @@ export async function testUserContactMethod(
             body: "Your connected mobile device is receiving live hazard alerts."
           },
           { event: "System Test", source: "system", dispatchType: "test", tier: "standard" },
-          { tierKey: "standard", tierConfig: { androidChannelId: "nws_standard", iosInterruptionLevel: "active" } }
+          { tierKey: "standard", tierConfig: standardTierConfig }
         );
         results.push(r);
       }

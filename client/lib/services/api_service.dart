@@ -1084,6 +1084,7 @@ class ApiService {
     String platform,
     String deviceName, {
     String name = '',
+    Map<String, String>? androidChannels,
     void Function(String name)? onSavedName,
     http.Client? client,
     Future<Map<String, String>> Function()? headersBuilder,
@@ -1098,6 +1099,8 @@ class ApiService {
           'platform': platform,
           'deviceName': deviceName,
           'name': name,
+          if (androidChannels != null && androidChannels.isNotEmpty)
+            'androidChannels': androidChannels,
         },
         client: client,
         headersBuilder: headersBuilder,
