@@ -43,6 +43,8 @@ export function parseCapXmlAlerts(xmlText) {
     const expiresMatch = block.match(/<(?:[a-zA-Z0-9_-]+:)?expires>(.*?)<\/(?:[a-zA-Z0-9_-]+:)?expires>/i);
 
     if (idMatch && eventMatch) {
+      const rawExpires = expiresMatch ? expiresMatch[1].trim() : "";
+      const expiresIsSynthetic = !rawExpires;
       alerts.push({
         id: `ipaws:${idMatch[1].trim()}`,
         source: "fema_ipaws",
@@ -52,7 +54,8 @@ export function parseCapXmlAlerts(xmlText) {
         severity: severityMatch ? severityMatch[1].trim() : "Severe",
         urgency: urgencyMatch ? urgencyMatch[1].trim() : "Immediate",
         areaDesc: areaDescMatch ? areaDescMatch[1].trim() : "Regional Civil Area",
-        expires: expiresMatch ? expiresMatch[1].trim() : new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+        expires: rawExpires || new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+        ...(expiresIsSynthetic ? { expiresIsSynthetic: true } : {}),
         effective: new Date().toISOString()
       });
     }
@@ -197,6 +200,7 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
           certainty: "Observed",
           effective: dec.declarationDate || new Date().toISOString(),
           expires: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+          expiresIsSynthetic: true,
           affectedFacilityIds: matched.map((f) => f.id)
         });
       };
