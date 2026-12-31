@@ -28,6 +28,12 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
   final TextEditingController _airnowKeyCtrl = TextEditingController();
   final TextEditingController _nwsEmailCtrl = TextEditingController();
   final TextEditingController _ipawsUrlCtrl = TextEditingController();
+  final TextEditingController _allowedDomainsCtrl = TextEditingController();
+  String? _draftAuthPolicy;
+  String? _lastSyncedAllowedDomains;
+  bool _allowedDomainsDirty = false;
+  String? _allowedDomainsError;
+  bool _savingAuthPolicy = false;
 
   @override
   void initState() {
@@ -40,7 +46,60 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
     _airnowKeyCtrl.dispose();
     _nwsEmailCtrl.dispose();
     _ipawsUrlCtrl.dispose();
+    _allowedDomainsCtrl.dispose();
     super.dispose();
+  }
+
+  List<String> _parseAllowedDomains(String raw) {
+    final seen = <String>{};
+    for (final part in raw.split(',')) {
+      final cleaned =
+          part.trim().toLowerCase().replaceFirst(RegExp(r'^@+'), '').trim();
+      if (cleaned.isNotEmpty) {
+        seen.add(cleaned);
+      }
+    }
+    return seen.toList();
+  }
+
+  Future<void> _saveDomainWhitelist() async {
+    if (_savingAuthPolicy) return;
+    final domains = _parseAllowedDomains(_allowedDomainsCtrl.text);
+    if (domains.isEmpty) {
+      setState(() {
+        _allowedDomainsError =
+            'Enter at least one valid email domain before saving.';
+      });
+      return;
+    }
+    final normalized = domains.join(', ');
+    setState(() {
+      _savingAuthPolicy = true;
+      _allowedDomainsError = null;
+    });
+    final ok = await SettingsStore.instance.saveAdminFeeds({
+      'auth': {
+        'policy': 'domain_whitelist',
+        'allowedDomains': normalized,
+      }
+    });
+    if (!mounted) return;
+    setState(() {
+      _savingAuthPolicy = false;
+      if (ok) {
+        _draftAuthPolicy = null;
+        _allowedDomainsDirty = false;
+        _lastSyncedAllowedDomains = normalized;
+        _allowedDomainsCtrl.text = normalized;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok ? 'Domain whitelist saved.' : 'Failed to save feed settings.',
+        ),
+      ),
+    );
   }
 
   Future<void> _testFeed(String id) async {
@@ -104,10 +163,19 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
         final staleThreshold = (systemFeeds['feedStaleThresholdMinutes'] is num)
             ? (systemFeeds['feedStaleThresholdMinutes'] as num).round()
             : 20;
-        final authPolicy = systemFeeds['auth'] is Map
+        final savedAuthPolicy = systemFeeds['auth'] is Map
             ? (systemFeeds['auth'] as Map)['policy']?.toString() ??
                 'invite_only'
             : 'invite_only';
+        final savedAllowedDomains = systemFeeds['auth'] is Map
+            ? (systemFeeds['auth'] as Map)['allowedDomains']?.toString() ?? ''
+            : '';
+        if (!_allowedDomainsDirty &&
+            _lastSyncedAllowedDomains != savedAllowedDomains) {
+          _allowedDomainsCtrl.text = savedAllowedDomains;
+          _lastSyncedAllowedDomains = savedAllowedDomains;
+        }
+        final effectiveAuthPolicy = _draftAuthPolicy ?? savedAuthPolicy;
 
         if (_nwsEmailCtrl.text.isEmpty && nwsEmail.isNotEmpty) {
           _nwsEmailCtrl.text = nwsEmail;
@@ -160,6 +228,7 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: [5, 10, 15, 20, 30, 45, 60, 90, 120]
                             .contains(staleThreshold)
                         ? staleThreshold
@@ -198,9 +267,11 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
+                    key: ValueKey('auth_policy_$effectiveAuthPolicy'),
+                    isExpanded: true,
                     initialValue: ['invite_only', 'domain_whitelist', 'open']
-                            .contains(authPolicy)
-                        ? authPolicy
+                            .contains(effectiveAuthPolicy)
+                        ? effectiveAuthPolicy
                         : 'invite_only',
                     decoration: InputDecoration(
                       labelText: 'Registration Policy',
@@ -223,13 +294,67 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                           value: 'open', child: Text('Open Registration')),
                     ],
                     onChanged: (p) {
-                      if (p != null) {
+                      if (p == null) return;
+                      if (p == 'domain_whitelist') {
+                        setState(() {
+                          _draftAuthPolicy = 'domain_whitelist';
+                          _allowedDomainsError = null;
+                        });
+                      } else {
+                        setState(() {
+                          _draftAuthPolicy = null;
+                          _allowedDomainsError = null;
+                        });
                         _saveField({
                           'auth': {'policy': p}
                         });
                       }
                     },
                   ),
+                  if (effectiveAuthPolicy == 'domain_whitelist') ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      key: const Key('admin_feeds_allowed_domains_field'),
+                      controller: _allowedDomainsCtrl,
+                      onChanged: (_) {
+                        _allowedDomainsDirty = true;
+                        if (_allowedDomainsError != null) {
+                          setState(() => _allowedDomainsError = null);
+                        }
+                      },
+                      style: MissionControlTheme.monoStyle(
+                        fontSize: 12.5,
+                        color: palette.textPrimary,
+                        palette: palette,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Allowed Email Domains',
+                        hintText: 'example.gov, ops.example.com',
+                        helperText:
+                            'Comma-separated domains (spaces, capitals, and leading @ are cleaned up).',
+                        helperMaxLines: 3,
+                        errorText: _allowedDomainsError,
+                        errorMaxLines: 2,
+                        filled: true,
+                        fillColor: palette.canvas,
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppThemeTokens.radiusLg),
+                        ),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ElevatedButton(
+                        key: const Key('admin_feeds_save_domains_button'),
+                        onPressed:
+                            _savingAuthPolicy ? null : _saveDomainWhitelist,
+                        child: Text(_savingAuthPolicy ? 'Saving...' : 'Save'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -294,21 +419,19 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
               }
             }),
           ),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  feed.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textPrimary,
-                  ),
+          title: LayoutBuilder(
+            builder: (context, constraints) {
+              final titleText = Text(
+                feed.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textPrimary,
                 ),
-              ),
-              Builder(
+              );
+              final helpButton = Builder(
                 builder: (_) {
                   final guide = SettingsStore.instance.feedCatalogNotifier.value
                       .feedGuide(feed.id);
@@ -322,10 +445,33 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                     helpText: guide?.helpText,
                   );
                 },
-              ),
-              const SizedBox(width: 4),
-              StitchStatusPill(label: statusLabel, tone: statusTone),
-            ],
+              );
+              final statusPill =
+                  StitchStatusPill(label: statusLabel, tone: statusTone);
+              if (constraints.maxWidth < 190) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: titleText),
+                        helpButton,
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    statusPill,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: titleText),
+                  helpButton,
+                  const SizedBox(width: 4),
+                  statusPill,
+                ],
+              );
+            },
           ),
           subtitle: Text(
             '${feed.id} · ${_formatCadence(feed.cadenceMinutes)}',
