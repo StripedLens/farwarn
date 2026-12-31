@@ -14,10 +14,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/alert.dart';
 import '../models/alert_tier.dart';
 import '../models/facility.dart';
+import '../models/unified_settings.dart';
 import '../utils/notification_formatter.dart';
+import '../utils/quiet_hours_gate.dart';
 import 'alert_profile_service.dart';
+import 'alert_store.dart';
 import 'database_service.dart';
 import 'native_alarm_bridge.dart';
+import 'push_service.dart';
+import 'settings_store.dart';
 
 import '../design_tokens.g.dart';
 
@@ -64,8 +69,11 @@ class NotificationService {
   static const String viewOnMapActionLabel = 'View on Map';
   static const String hazardGroupKey = 'com.regionalerts.ACTIVE_HAZARDS';
   static const int groupSummaryNotificationId = 0;
+  static const String seenAlertIdsPrefKey = 'seen_alert_ids_v1';
+  static const String seenAlertLevelsPrefKey = 'seen_alert_levels_v1';
+  static const int _maxSeenAlerts = 200;
 
-  final AudioPlayer _audioPlayer = AudioPlayer();
+  AudioPlayer? _audioPlayer;
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
   bool _isInitialized = false;
@@ -88,6 +96,12 @@ class NotificationService {
     required bool fromBackground,
     required List<String> facilityNames,
   })? onNotificationResolvedForTesting;
+
+  @visibleForTesting
+  DateTime Function()? clockOverride;
+
+  @visibleForTesting
+  Future<List<HazardAlert>> Function()? loadCachedAlertsForSyncOverride;
 
   /// Builds a compact [HazardAlert] stub from FCM or local notification data tokens.
   static HazardAlert buildCompactAlertFromPushData(Map<String, dynamic> data) {
@@ -186,15 +200,27 @@ class NotificationService {
     openAlertsTabSignal.value++;
   }
 
-  NotificationService._internal() {
-    _audioPlayer.onPlayerStateChanged.listen((state) {
+  NotificationService._internal();
+
+  AudioPlayer _ensureAudioPlayer() {
+    final existing = _audioPlayer;
+    if (existing != null) return existing;
+    final player = AudioPlayer();
+    player.onPlayerStateChanged.listen((state) {
       if (state == PlayerState.completed || state == PlayerState.stopped) {
         if (activeAlarm.value == null) {
           isSirenPlaying.value = false;
         }
       }
     });
+    _audioPlayer = player;
+    return player;
   }
+
+  /// Permanent non-`tier_*` fallback channel referenced by AndroidManifest.xml.
+  /// Created and preserved across all channel syncs so manifest/topic fallbacks
+  /// never degrade to Firebase's "Miscellaneous" channel.
+  static const String defaultFallbackChannelId = 'farwarn_default_alerts';
 
   static String _shortCustomSoundHash(String? customSoundUri) {
     final raw = (customSoundUri ?? '').trim();
@@ -211,6 +237,22 @@ class NotificationService {
     return 'tier_${key.wire}_${c.mode.name}_${snd}_${uriHash}_${c.vibrate.name}_${c.overrideSilent ? 1 : 0}_${c.bypassDnd ? 1 : 0}';
   }
 
+  /// Returns the active 4-tier Android NotificationChannel ID map for [profile]
+  /// (`subtle`, `standard`, `urgent`, `critical`).
+  static Map<String, String> activeAndroidChannelMap(
+      [MobileAlertProfile? profile]) {
+    final p = profile ?? AlertProfileService.instance.profile;
+    return {
+      for (final key in const [
+        AlertTierKey.subtle,
+        AlertTierKey.standard,
+        AlertTierKey.urgent,
+        AlertTierKey.critical,
+      ])
+        key.wire: channelIdForTier(key, p.tiers[key]),
+    };
+  }
+
   /// Returns all existing channel IDs for [key]'s tier prefix that differ from [activeChannelId].
   static List<String> supersededChannelIdsForTier(
     AlertTierKey key,
@@ -219,7 +261,10 @@ class NotificationService {
   ) {
     final prefix = 'tier_${key.wire}_';
     return existingChannelIds
-        .where((id) => id.startsWith(prefix) && id != activeChannelId)
+        .where((id) =>
+            id != defaultFallbackChannelId &&
+            id.startsWith(prefix) &&
+            id != activeChannelId)
         .toList();
   }
 
@@ -381,12 +426,28 @@ class NotificationService {
     }
     final syncedNatively =
         await NativeAlarmBridge.syncNativeChannels(nativeSpecs);
-    if (syncedNatively) return;
+    if (syncedNatively) {
+      await PushService.instance.syncAndroidChannelMapIfChanged(profile);
+      return;
+    }
 
     final androidPlugin =
         _localNotifications.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin == null) return;
+
+    try {
+      await androidPlugin.createNotificationChannel(
+        const AndroidNotificationChannel(
+          defaultFallbackChannelId,
+          'General Alerts',
+          description: 'Default fallback channel for FarWarn hazard alerts',
+          importance: Importance.high,
+          playSound: true,
+          enableVibration: true,
+        ),
+      );
+    } catch (_) {}
 
     final existingChannels =
         await androidPlugin.getNotificationChannels() ?? const [];
@@ -430,29 +491,29 @@ class NotificationService {
         await androidPlugin.createNotificationChannel(channel);
       } catch (_) {}
     }
+    await PushService.instance.syncAndroidChannelMapIfChanged(profile);
   }
 
   /// Plays bundled offline tone or custom file via AudioPlayer (used on iOS/Desktop/Web & Android fallback)
   Future<void> _playDartTone(AlertTierConfig tier, {required bool loop}) async {
     if (tier.soundType == SoundSourceType.none) return;
     try {
-      await _audioPlayer.stop();
-      await _audioPlayer
-          .setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
-      await _audioPlayer
-          .setVolume(tier.overrideSilent ? tier.overrideVolume : 0.8);
+      final player = _ensureAudioPlayer();
+      await player.stop();
+      await player.setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.stop);
+      await player.setVolume(tier.overrideSilent ? tier.overrideVolume : 0.8);
 
       if (tier.soundType == SoundSourceType.custom &&
           (tier.customSoundUri ?? '').isNotEmpty) {
         final uri = tier.customSoundUri!;
         if (uri.startsWith('http://') || uri.startsWith('https://')) {
-          await _audioPlayer.play(UrlSource(uri));
+          await player.play(UrlSource(uri));
         } else {
-          await _audioPlayer.play(DeviceFileSource(uri));
+          await player.play(DeviceFileSource(uri));
         }
       } else {
         final tone = BundledToneCatalog.byId(tier.soundId);
-        await _audioPlayer.play(AssetSource(tone.assetPath));
+        await player.play(AssetSource(tone.assetPath));
       }
       isSirenPlaying.value = true;
     } catch (_) {
@@ -508,7 +569,7 @@ class NotificationService {
     _autoStopTimer?.cancel();
     _autoStopTimer = null;
     try {
-      await _audioPlayer.stop();
+      await _audioPlayer?.stop();
     } catch (_) {}
     await NativeAlarmBridge.stopNativeAlarm();
     if (cancelNotification && _activeAlarmNotificationId != null) {
@@ -563,7 +624,12 @@ class NotificationService {
 
     final groupList =
         (peerAlerts != null && peerAlerts.isNotEmpty) ? peerAlerts : [alert];
-    final consolidated = consolidateAlertsByHazard(groupList).first;
+    final consolidated = consolidateAlertsByHazard(
+      groupList,
+      // The caller already chose which alert to show, so the text matches it.
+      effectiveTierResolver: (a) =>
+          a.id == alert.id ? AlertTierKey.critical : AlertTierKey.off,
+    ).first;
     final hazardKey = consolidated.hazardKey;
     final notifId = stableHazardNotificationId(hazardKey);
 
@@ -793,13 +859,114 @@ class NotificationService {
     } catch (_) {}
   }
 
+  Map<String, AlertTierKey> _loadSeenAlertLevels(SharedPreferences prefs) {
+    final result = <String, AlertTierKey>{};
+    try {
+      final raw = prefs.getString(seenAlertLevelsPrefKey);
+      if (raw == null || raw.isEmpty) return result;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        decoded.forEach((k, v) {
+          final id = k.toString();
+          final tier = AlertTierKeyX.tryParseWire(v?.toString());
+          if (id.isNotEmpty && tier != null) {
+            result[id] = tier;
+          }
+        });
+      }
+    } catch (_) {}
+    return result;
+  }
+
+  Future<void> _saveSeenAlertState(
+    SharedPreferences prefs,
+    Iterable<String> seenIds,
+    Map<String, AlertTierKey> seenLevels,
+  ) async {
+    final deduped = <String>[];
+    final seenSet = <String>{};
+    for (final id in seenIds) {
+      if (id.isNotEmpty && seenSet.add(id)) {
+        deduped.add(id);
+      }
+    }
+    final bounded = deduped.length > _maxSeenAlerts
+        ? deduped.sublist(deduped.length - _maxSeenAlerts)
+        : deduped;
+    final boundedSet = bounded.toSet();
+    final boundedLevels = <String, String>{
+      for (final entry in seenLevels.entries)
+        if (boundedSet.contains(entry.key)) entry.key: entry.value.wire,
+    };
+    await prefs.setStringList(seenAlertIdsPrefKey, bounded);
+    await prefs.setString(seenAlertLevelsPrefKey, jsonEncode(boundedLevels));
+  }
+
+  /// Updates stored seen `baseLevel` entries for active/cached alerts after
+  /// profile or routing edits so user settings changes never trigger a burst.
+  Future<void> syncSeenAlertLevelsForProfile(
+    MobileAlertProfile profile, {
+    List<HazardAlert>? alerts,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawIds = prefs.getStringList(seenAlertIdsPrefKey);
+      if (rawIds == null || rawIds.isEmpty) return;
+
+      final seenSet = rawIds.toSet();
+      final seenLevels = _loadSeenAlertLevels(prefs);
+
+      final candidatesById = <String, HazardAlert>{};
+      if (alerts != null) {
+        for (final alert in alerts) {
+          if (alert.id.isNotEmpty) candidatesById[alert.id] = alert;
+        }
+      } else {
+        final active = AlertStore.activeInstance?.activeAlerts;
+        if (active != null) {
+          for (final alert in active) {
+            if (alert.id.isNotEmpty) candidatesById[alert.id] = alert;
+          }
+        }
+        try {
+          final cached = loadCachedAlertsForSyncOverride != null
+              ? await loadCachedAlertsForSyncOverride!()
+              : await DatabaseService.instance.getCachedAlerts();
+          for (final alert in cached) {
+            if (alert.id.isNotEmpty) {
+              candidatesById.putIfAbsent(alert.id, () => alert);
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (candidatesById.isEmpty) return;
+
+      var updated = false;
+      for (final entry in candidatesById.entries) {
+        if (!seenSet.contains(entry.key)) continue;
+        final nextLevel = profile.resolveForAlert(entry.value).tierKey;
+        if (seenLevels[entry.key] != nextLevel) {
+          seenLevels[entry.key] = nextLevel;
+          updated = true;
+        }
+      }
+
+      if (updated) {
+        await _saveSeenAlertState(prefs, rawIds, seenLevels);
+      }
+    } catch (_) {}
+  }
+
   /// Decodes compact FCM push data tokens, marks alert ID seen to prevent polling duplicate,
-  /// and triggers consolidated tier-aware local alert/alarm, unless the phone already showed it.
+  /// and triggers consolidated tier-aware local alert/alarm, unless the phone already showed it
+  /// or notifications are paused on this device.
   Future<void> handleCompactPushMessage(
     Map<String, dynamic> data, {
     bool fromBackground = false,
     bool shownBySystem = false,
   }) async {
+    await PushService.instance.refreshDevicePushEnabled();
     final alert = buildCompactAlertFromPushData(data);
     final forcedTier = AlertTierKeyX.tryParseWire(data['tier']?.toString());
     final rawFacNames = (data['facNames']?.toString() ?? '')
@@ -809,17 +976,25 @@ class NotificationService {
         .toList();
     try {
       final prefs = await SharedPreferences.getInstance();
-      const key = 'seen_alert_ids_v1';
-      final existing = (prefs.getStringList(key) ?? const <String>[]).toSet();
+      final existing =
+          (prefs.getStringList(seenAlertIdsPrefKey) ?? const <String>[])
+              .toList();
+      final seenLevels = _loadSeenAlertLevels(prefs);
       if (alert.id.isNotEmpty) {
-        existing.add(alert.id);
-        await prefs.setStringList(
-            key, existing.toList().reversed.take(200).toList());
+        if (!existing.contains(alert.id)) {
+          existing.add(alert.id);
+        }
+        // The next poll stores the level from the full alert. A level guessed
+        // from this short message (an ended notice is always Subtle) would make
+        // that poll look like a rise and notify twice.
+        seenLevels.remove(alert.id);
+        await _saveSeenAlertState(prefs, existing, seenLevels);
       }
     } catch (_) {}
     if (!fromBackground) {
       foregroundPushRefreshSignal.value++;
     }
+    if (!PushService.instance.devicePushEnabled.value) return;
     if (shownBySystem) return;
     await showAlertNotification(
       alert,
@@ -829,44 +1004,142 @@ class NotificationService {
     );
   }
 
-  /// Diffs newly fetched alerts against seen IDs, consolidates by hazardKey so overlapping
-  /// zone alerts never stack duplicate cards, and updates the InboxStyle group summary.
+  /// Diffs newly fetched alerts against seen IDs and base levels, applies local
+  /// device pause and quiet-hours/snooze gating, consolidates by hazardKey so
+  /// overlapping zone alerts never stack duplicate cards, and updates the
+  /// InboxStyle group summary.
   Future<void> notifyNewAlerts(List<HazardAlert> alerts) async {
     try {
+      await SettingsStore.instance.ensureCacheLoaded();
+      // Also picks up alerts the background message handler already showed.
+      await PushService.instance.refreshDevicePushEnabled();
+
       final prefs = await SharedPreferences.getInstance();
-      const key = 'seen_alert_ids_v1';
-      final raw = prefs.getStringList(key);
-      final currentIds =
-          alerts.map((a) => a.id).where((id) => id.isNotEmpty).toList();
-      if (raw == null) {
-        // First-ever fetch: seed seen IDs silently so we don't spam existing alerts
-        await prefs.setStringList(key, currentIds.take(200).toList());
+      final rawIds = prefs.getStringList(seenAlertIdsPrefKey);
+      final profile = AlertProfileService.instance.profile;
+      final now = clockOverride?.call() ?? DateTime.now();
+
+      final settingsReadable = SettingsStore.instance.hasLoadedAlertSettings;
+      final rawAlerts = SettingsStore.instance.rawAlertsNotifier.value;
+      final QuietHoursConfig? quietHours =
+          (settingsReadable && rawAlerts['quietHours'] is Map)
+              ? SettingsStore.instance.quietHoursNotifier.value
+              : null;
+      final String? snoozeUntilIso = settingsReadable
+          ? SettingsStore.instance.snoozeUntilIsoNotifier.value
+          : null;
+      final bool snoozeCriticalBypass =
+          settingsReadable ? SettingsStore.instance.snoozeCriticalBypass : true;
+      final String timeZone = SettingsStore.instance.timeZoneNotifier.value;
+
+      final baseLevels = <String, AlertTierKey>{};
+      final effectiveLevels = <String, AlertTierKey>{};
+      for (final alert in alerts) {
+        final base = profile.resolveForAlert(alert).tierKey;
+        final effective = settingsReadable
+            ? resolveQuietHoursAndSnoozeGate(
+                base,
+                quietHours: quietHours,
+                timeZone: timeZone,
+                snoozeUntilIso: snoozeUntilIso,
+                snoozeCriticalBypass: snoozeCriticalBypass,
+                now: now,
+              ).effectiveLevel
+            : base;
+        if (alert.id.isNotEmpty) {
+          baseLevels[alert.id] = base;
+          effectiveLevels[alert.id] = effective;
+        }
+      }
+
+      if (rawIds == null) {
+        // First-ever fetch: seed seen IDs and base levels silently so we don't spam existing alerts
+        final initialIds =
+            alerts.map((a) => a.id).where((id) => id.isNotEmpty).toList();
+        await _saveSeenAlertState(prefs, initialIds, baseLevels);
         return;
       }
-      final seen = raw.toSet();
-      final newlyArrived =
-          alerts.where((a) => a.id.isNotEmpty && !seen.contains(a.id)).toList();
-      if (newlyArrived.isNotEmpty) {
-        final allGroups = consolidateAlertsByHazard(alerts);
-        final groupsByKey = {for (final g in allGroups) g.hazardKey: g};
-        final notifiedKeys = <String>{};
-        final targetsToNotify = <({
-          HazardAlert primary,
-          List<HazardAlert> peers,
-          Iterable<String> facilityIds,
-        })>[];
-        for (final alert in newlyArrived) {
-          final hk = normalizeHazardKey(alert.event);
-          if (!notifiedKeys.add(hk)) continue;
-          final group = groupsByKey[hk];
-          targetsToNotify.add((
-            primary: group?.primaryAlert ?? alert,
-            peers: group?.alerts ?? [alert],
-            facilityIds: group?.facilityIds ?? alert.affectedFacilityIds,
-          ));
-          if (notifiedKeys.length >= 5) break;
+
+      // Current alerts go last, so the size limit drops ended ones first.
+      final seenIdsList = <String>[
+        ...rawIds.where((id) => !baseLevels.containsKey(id)),
+        ...rawIds.where(baseLevels.containsKey),
+      ];
+      final seenSet = seenIdsList.toSet();
+      final seenLevels = _loadSeenAlertLevels(prefs);
+
+      // Device pause suppresses all local polling notifications (including critical)
+      // while still advancing seen state and skipping group summary updates.
+      if (!PushService.instance.devicePushEnabled.value) {
+        var changed = false;
+        for (final alert in alerts) {
+          if (alert.id.isEmpty) continue;
+          if (seenSet.add(alert.id)) {
+            seenIdsList.add(alert.id);
+            changed = true;
+          }
+          final base = baseLevels[alert.id]!;
+          if (seenLevels[alert.id] != base) {
+            seenLevels[alert.id] = base;
+            changed = true;
+          }
+        }
+        if (changed) {
+          await _saveSeenAlertState(prefs, seenIdsList, seenLevels);
+        }
+        return;
+      }
+
+      final allGroups = consolidateAlertsByHazard(
+        alerts,
+        effectiveTierResolver: (a) =>
+            effectiveLevels[a.id] ?? profile.resolveForAlert(a).tierKey,
+        baseTierResolver: (a) =>
+            baseLevels[a.id] ?? profile.resolveForAlert(a).tierKey,
+      );
+
+      final targetsToNotify = <({
+        HazardAlert primary,
+        AlertTierKey effectiveLevel,
+        List<HazardAlert> peers,
+        Iterable<String> facilityIds,
+      })>[];
+
+      for (final group in allGroups) {
+        final primary = group.primaryAlert;
+        if (primary.id.isEmpty) continue;
+
+        final primaryBase =
+            baseLevels[primary.id] ?? profile.resolveForAlert(primary).tierKey;
+        final primaryEffective = effectiveLevels[primary.id] ?? primaryBase;
+
+        bool shouldNotify = false;
+        if (!seenSet.contains(primary.id)) {
+          shouldNotify = true;
+        } else {
+          final prevBase = seenLevels[primary.id];
+          if (prevBase != null &&
+              primaryBase != AlertTierKey.off &&
+              alertTierRank(primaryBase) > alertTierRank(prevBase)) {
+            shouldNotify = true;
+          } else if (group.alerts.any(
+              (peer) => peer.id.isNotEmpty && !seenSet.contains(peer.id))) {
+            shouldNotify = true;
+          }
         }
 
+        if (!shouldNotify || primaryEffective == AlertTierKey.off) continue;
+
+        targetsToNotify.add((
+          primary: primary,
+          effectiveLevel: primaryEffective,
+          peers: group.alerts,
+          facilityIds: group.facilityIds,
+        ));
+        if (targetsToNotify.length >= 5) break;
+      }
+
+      if (targetsToNotify.isNotEmpty) {
         final affectedFacilityIds = <String>{
           for (final target in targetsToNotify)
             for (final id in target.facilityIds)
@@ -888,14 +1161,29 @@ class NotificationService {
         for (final target in targetsToNotify) {
           await showAlertNotification(
             target.primary,
+            forcedTier: target.effectiveLevel,
             peerAlerts: target.peers,
             preloadedFacilitiesById: preloadedFacilities,
           );
         }
         await _updateGroupSummary(allGroups);
-        seen.addAll(currentIds);
-        await prefs.setStringList(
-            key, seen.toList().reversed.take(200).toList());
+      }
+
+      var stateChanged = false;
+      for (final alert in alerts) {
+        if (alert.id.isEmpty) continue;
+        if (seenSet.add(alert.id)) {
+          seenIdsList.add(alert.id);
+          stateChanged = true;
+        }
+        final base = baseLevels[alert.id]!;
+        if (seenLevels[alert.id] != base) {
+          seenLevels[alert.id] = base;
+          stateChanged = true;
+        }
+      }
+      if (stateChanged) {
+        await _saveSeenAlertState(prefs, seenIdsList, seenLevels);
       }
     } catch (_) {}
   }

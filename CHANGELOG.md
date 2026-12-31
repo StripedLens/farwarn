@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 22 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 59 Node.js test suites (23 in `server/tests/` and 36 in `web/tests/`), and 25 Flutter test files.
 
 ### Added
 - Turning the phone sideways keeps the map's position and loaded layers. Before, it started over.
@@ -24,6 +24,12 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Location details in the phone app show the county, forecast zone and fire zone codes, the weather office and the radar station. The whole sheet now scrolls.
 
 ### Changed
+- Snooze in the phone app works without quiet hours, on both settings pages, and shows when it ends and how long is left.
+- Hurricane alerts go to locations within 200 miles of the storm, in the forecast cone or in the wind area, and say which. The old 500-mile circle is used only when the Hurricane Center's map files are missing or out of date. A location stays on alert until two advisories in a row leave it out.
+- An air quality alert that ends and comes back within 3 hours isn't sent again unless the air got worse.
+- Space weather alerts last until the time in the bulletin instead of always 4 hours, and extensions no longer send a second alert.
+- An alert drill in the phone app asks first, and the app and website say which channels it reached.
+- The phone app can edit the email domains allowed to register.
 - The phone app's Layers button opens a half-height sheet with the map visible above it, or a panel beside the map on tablets and sideways phones.
 - River gauges use the new USGS Water Data API on the website and in the app. The old service is planned to close on February 22, 2027.
 - The website's radar uses larger tiles and stays below RainViewer's limit of 100 requests a minute.
@@ -39,6 +45,14 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
 
 ### Fixed
+- Quiet hours and snooze also apply to alerts the phone app finds itself while open. Before, only the server followed them. Alerts allowed through quiet hours keep their level, and nothing repeats when quiet hours end. An alert that becomes more serious notifies again.
+- Pausing notifications on a phone silences everything there, including critical alerts and messages already on their way.
+- Opening the phone app no longer repeats an alert that arrived while it was in the background.
+- Signing in no longer hangs after another request was cancelled.
+- Changed expiry times, instructions, storm positions and cones now reach the website and app. Before, they could stay old until another alert changed.
+- Notifications use the sound and vibration chosen for their alert level. The server and the phone app had different names for Android's notification channels.
+- Locations without a state, forecast zone or county get weather alerts for their exact position. Before, a missing state was treated as South Carolina.
+- Ended alerts are recorded as ended even when "alert ended" messages are off, so the same alert can be sent if it comes back.
 - Fire hotspots from the server had a detection time that was hours off.
 - Saving or syncing in the phone app's settings could put back an old sign-in after the app had renewed it, so syncing failed until the next renewal.
 - A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.

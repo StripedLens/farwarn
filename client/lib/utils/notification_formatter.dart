@@ -7,6 +7,7 @@ import '../design_tokens.g.dart';
 import '../models/alert.dart';
 import '../models/alert_tier.dart';
 import '../models/facility.dart';
+import 'quiet_hours_gate.dart';
 
 class ConsolidatedHazardNotification {
   final String hazardKey;
@@ -232,12 +233,37 @@ String normalizeHeadlineCase(String raw) {
 }
 
 /// Groups overlapping zone alerts sharing the same normalized hazard key.
+///
+/// When [effectiveTierResolver] and/or [baseTierResolver] are provided, each
+/// group's [ConsolidatedHazardNotification.primaryAlert] is selected by highest
+/// effective tier first, then highest base tier, then [HazardAlert.isExtreme],
+/// then longest headline.
 List<ConsolidatedHazardNotification> consolidateAlertsByHazard(
-    List<HazardAlert> alerts) {
+  List<HazardAlert> alerts, {
+  AlertTierKey Function(HazardAlert alert)? effectiveTierResolver,
+  AlertTierKey Function(HazardAlert alert)? baseTierResolver,
+}) {
   final grouped = <String, List<HazardAlert>>{};
   for (final alert in alerts) {
     final key = normalizeHazardKey(alert.event);
     grouped.putIfAbsent(key, () => []).add(alert);
+  }
+
+  bool isBetterPrimary(HazardAlert candidate, HazardAlert current) {
+    if (effectiveTierResolver != null) {
+      final cEff = alertTierRank(effectiveTierResolver(candidate));
+      final pEff = alertTierRank(effectiveTierResolver(current));
+      if (cEff != pEff) return cEff > pEff;
+    }
+    if (baseTierResolver != null) {
+      final cBase = alertTierRank(baseTierResolver(candidate));
+      final pBase = alertTierRank(baseTierResolver(current));
+      if (cBase != pBase) return cBase > pBase;
+    }
+    if (candidate.isExtreme != current.isExtreme) {
+      return candidate.isExtreme;
+    }
+    return (candidate.headline?.length ?? 0) > (current.headline?.length ?? 0);
   }
 
   final results = <ConsolidatedHazardNotification>[];
@@ -252,10 +278,7 @@ List<ConsolidatedHazardNotification> consolidateAlertsByHazard(
       if (a.effective.isBefore(earliest)) earliest = a.effective;
       if (a.expires.isAfter(latest)) latest = a.expires;
       facSet.addAll(a.affectedFacilityIds.where((id) => id.isNotEmpty));
-      if (a.isExtreme && !primary.isExtreme) {
-        primary = a;
-      } else if ((a.headline?.length ?? 0) > (primary.headline?.length ?? 0) &&
-          primary.isExtreme == a.isExtreme) {
+      if (!identical(a, primary) && isBetterPrimary(a, primary)) {
         primary = a;
       }
     }

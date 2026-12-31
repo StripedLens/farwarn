@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/alert_tier.dart';
+import 'notification_service.dart';
 import 'settings_store.dart';
 
 class AlertProfileService {
@@ -124,13 +125,16 @@ class AlertProfileService {
     } catch (_) {}
   }
 
-  /// Applies a remotely synced profile while preserving device-local custom sound URIs
-  /// and persisting the synced profile into local SharedPreferences cache.
+  /// Applies a remotely synced profile while preserving device-local custom sound URIs,
+  /// persisting the synced profile into local SharedPreferences cache, and syncing
+  /// Android NotificationChannels so web-driven edits apply without an app restart.
   Future<void> applySyncedProfile(MobileAlertProfile remote) async {
     final localUris = await _loadLocalCustomSoundUris();
     final merged = _attachLocalCustomSounds(remote, localUris);
     profileNotifier.value = merged;
     await _saveToCache(merged);
+    await NotificationService.instance.syncSeenAlertLevelsForProfile(merged);
+    await NotificationService.instance.syncAndroidChannels(merged);
   }
 
   /// Pulls the latest profile via SettingsStore (/api/me/alerts) and updates local cache.
@@ -143,6 +147,7 @@ class AlertProfileService {
     await _syncLocalCustomSoundsFromProfile(next);
     profileNotifier.value = next;
     await _saveToCache(next);
+    await NotificationService.instance.syncSeenAlertLevelsForProfile(next);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': next.toJson(),
     });
@@ -171,6 +176,8 @@ class AlertProfileService {
     final nextProfile = profile.copyWith(categoryDefaults: nextCats);
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {
@@ -191,6 +198,8 @@ class AlertProfileService {
     final nextProfile = profile.copyWith(eventOverrides: nextOverrides);
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'eventOverrides': {
@@ -210,6 +219,8 @@ class AlertProfileService {
     );
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {

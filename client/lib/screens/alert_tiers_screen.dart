@@ -20,6 +20,7 @@ import '../services/push_service.dart';
 import '../services/settings_store.dart';
 import '../utils/iana_timezones.dart';
 import '../widgets/dry_run_check_sheet.dart';
+import '../widgets/snooze_controls_section.dart';
 import '../widgets/stitch_settings_components.dart';
 import '../widgets/sync_status_banner.dart';
 import '../theme.dart';
@@ -1011,48 +1012,8 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
                           );
                         }).toList(),
                       ),
-                      const SizedBox(height: 8),
-                      ValueListenableBuilder<String?>(
-                        valueListenable:
-                            SettingsStore.instance.snoozeUntilIsoNotifier,
-                        builder: (_, untilIso, __) {
-                          final until = untilIso != null
-                              ? DateTime.tryParse(untilIso)
-                              : null;
-                          final active =
-                              until != null && until.isAfter(DateTime.now());
-                          return Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text('Snooze:',
-                                  style: TextStyle(
-                                      fontSize: AppThemeTokens.fontSizeXs,
-                                      color: palette.textDim)),
-                              ActionChip(
-                                  label: const Text('1h',
-                                      style: TextStyle(
-                                          fontSize: AppThemeTokens.fontSizeXs)),
-                                  onPressed: () =>
-                                      SettingsStore.instance.setSnoozeHours(1)),
-                              ActionChip(
-                                  label: const Text('4h',
-                                      style: TextStyle(
-                                          fontSize: AppThemeTokens.fontSizeXs)),
-                                  onPressed: () =>
-                                      SettingsStore.instance.setSnoozeHours(4)),
-                              ActionChip(
-                                label: Text(active ? 'Clear' : 'Off',
-                                    style: const TextStyle(
-                                        fontSize: AppThemeTokens.fontSizeXs)),
-                                onPressed: () =>
-                                    SettingsStore.instance.setSnoozeHours(0),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
                     ],
+                    const SnoozeControlsSection(),
                   ],
                 );
               },

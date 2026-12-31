@@ -22,6 +22,7 @@ import '../theme.dart';
 import '../widgets/account_sync_card.dart';
 import '../widgets/dry_run_check_sheet.dart';
 import '../widgets/farwarn_app_bar.dart';
+import '../widgets/snooze_controls_section.dart';
 import '../widgets/stitch_alert_card.dart';
 import '../widgets/stitch_settings_components.dart';
 import 'admin_dispatchers_screen.dart';
@@ -1345,12 +1346,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Expanded(
                     child: Row(
                       children: [
-                        Text(
-                          'Quiet Hours & Snooze',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textPrimary,
+                        Flexible(
+                          child: Text(
+                            'Quiet Hours & Snooze',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textPrimary,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -1392,6 +1397,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
+              const SnoozeControlsSection(),
             ],
           ),
         );
