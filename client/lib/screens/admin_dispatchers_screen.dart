@@ -41,6 +41,7 @@ class AdminDispatchersTabContent extends StatefulWidget {
 class _AdminDispatchersTabContentState
     extends State<AdminDispatchersTabContent> {
   String? _testingId;
+  bool _launchingDrill = false;
   final Map<String, Map<String, dynamic>> _testResults = {};
   final Map<String, TextEditingController> _secretCtrls = {
     'fcm': TextEditingController(),
@@ -95,20 +96,163 @@ class _AdminDispatchersTabContentState
     );
   }
 
+  String _channelDisplayName(String? rawChannel) {
+    switch ((rawChannel ?? '').trim().toLowerCase()) {
+      case 'fcm':
+      case 'push':
+        return 'Mobile Push';
+      case 'email':
+        return 'Email';
+      case 'telegram':
+        return 'Telegram';
+      case 'whatsapp':
+        return 'WhatsApp';
+      case 'signal':
+        return 'Signal';
+      default:
+        final trimmed = (rawChannel ?? '').trim();
+        return trimmed.isEmpty ? 'Channel' : trimmed;
+    }
+  }
+
+  String _formatDrillResultMessage(Map<String, dynamic> res) {
+    if (res['success'] != true) {
+      final msg = res['message']?.toString().trim();
+      if (msg != null && msg.isNotEmpty) return msg;
+      final err = res['error']?.toString().trim();
+      if (err != null && err.isNotEmpty) return 'Drill failed: $err';
+      return 'Drill failed.';
+    }
+
+    final rawResult = res['dispatchResult'];
+    if (rawResult is! List) {
+      final msg = res['message']?.toString().trim();
+      return (msg != null && msg.isNotEmpty)
+          ? msg
+          : 'Simulated alert drill dispatched.';
+    }
+
+    final succeeded = <String>[];
+    final failed = <String>[];
+    final waiting = <String>[];
+    final muted = <String>[];
+    var allDevicesMuted = false;
+
+    for (final item in rawResult) {
+      if (item is! Map) continue;
+      final label = _channelDisplayName(item['channel']?.toString());
+      final isWaiting = item['waiting'] == true;
+      final isSkipped = item['skipped'] == true ||
+          item['suppressed'] == true ||
+          item['status']?.toString() == 'suppressed';
+      final reason = item['reason']?.toString() ?? '';
+
+      if (item['success'] == true) {
+        succeeded.add(label);
+      } else if (isWaiting) {
+        waiting.add(label);
+      } else if (isSkipped) {
+        muted.add(label);
+        if (reason == 'all_devices_muted') {
+          allDevicesMuted = true;
+        }
+      } else {
+        failed.add(label);
+      }
+    }
+
+    if (succeeded.isNotEmpty && failed.isNotEmpty) {
+      return 'Drill sent to ${succeeded.join(', ')}, but failed on ${failed.join(', ')}.';
+    }
+    if (succeeded.isNotEmpty) {
+      if (waiting.isNotEmpty) {
+        return 'Drill sent to ${succeeded.join(', ')} (no phone registered for ${waiting.join(', ')}).';
+      }
+      return 'Drill sent to ${succeeded.join(', ')}.';
+    }
+    if (failed.isNotEmpty) {
+      return 'Drill failed on ${failed.join(', ')}.';
+    }
+    if (waiting.isNotEmpty) {
+      return 'Drill not delivered: no phone registered to receive push alerts.';
+    }
+    if (muted.isNotEmpty) {
+      if (allDevicesMuted) {
+        return 'Drill skipped: all registered devices are muted.';
+      }
+      return 'Drill skipped: no active notification channels.';
+    }
+    return 'Drill not delivered: no active channels or registered devices.';
+  }
+
   Future<void> _launchDrill() async {
-    final res =
-        await ApiService.postJson('/api/admin/drill', {'scenario': 'tornado'});
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          res['message']?.toString() ??
-              (res['success'] == true
-                  ? 'Simulated alert drill dispatched.'
-                  : 'Drill failed.'),
-        ),
-      ),
+    if (_launchingDrill) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final dialogPalette = dialogContext.palette;
+        return AlertDialog(
+          title: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: dialogPalette.urgencyExtremeSoft,
+                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+                  border: Border.all(color: dialogPalette.urgencyExtreme),
+                ),
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: dialogPalette.urgencyExtreme,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text('Dispatch Emergency Drill'),
+              ),
+            ],
+          ),
+          content: const Text(
+            'This sends a simulated test alert to your enabled notification channels and registered devices. Proceed?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: dialogPalette.alertRed,
+                foregroundColor: dialogPalette.onAccent,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Dispatch Drill'),
+            ),
+          ],
+        );
+      },
     );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _launchingDrill = true);
+    try {
+      final res = await ApiService.postJson(
+          '/api/admin/drill', {'scenario': 'tornado'});
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_formatDrillResultMessage(res)),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _launchingDrill = false);
+      }
+    }
   }
 
   @override
@@ -475,19 +619,19 @@ class _AdminDispatchersTabContentState
                     const StitchHelpButton(
                       title: 'Simulated Alert Drill',
                       description:
-                          'Dispatches a clearly labeled simulated test alert across active notification gateways so you can verify end-to-end delivery.',
+                          'Dispatches a clearly labeled simulated test alert to your enabled notification channels and registered devices so you can verify end-to-end delivery.',
                       helpText:
-                          'No real hazard data is modified; recipients see a simulated test message.',
+                          'No real hazard data is modified; only your enabled channels and registered devices receive the simulated test message.',
                     ),
                   ],
                 ),
                 subtitle: Text(
-                  'Dispatch a simulated test alert across active notification gateways.',
+                  'Send a simulated test alert to your enabled channels and registered devices.',
                   style: TextStyle(fontSize: 12, color: palette.textSecondary),
                 ),
                 trailing: OutlinedButton(
-                  onPressed: _launchDrill,
-                  child: const Text('Launch'),
+                  onPressed: _launchingDrill ? null : _launchDrill,
+                  child: Text(_launchingDrill ? 'Dispatching...' : 'Launch'),
                 ),
               ),
             ),

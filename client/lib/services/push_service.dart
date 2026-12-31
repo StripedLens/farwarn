@@ -3,6 +3,7 @@
 // and notification-tap routing. Gracefully no-ops when native Firebase config files are absent.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 import 'package:firebase_core/firebase_core.dart';
@@ -10,6 +11,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/alert_tier.dart';
 import 'alert_profile_service.dart';
 import 'api_service.dart';
 import 'native_alarm_bridge.dart';
@@ -46,6 +48,8 @@ class PushService {
   static const Duration registrationCheckInterval = Duration(hours: 1);
   static const String _prefDevicePushEnabled = 'push_this_device_enabled_v1';
   static const String _prefDeviceLabel = 'push_device_label_v1';
+  static const String _prefLastSyncedAndroidChannels =
+      'push_last_synced_android_channels_v1';
 
   PushService._internal();
 
@@ -65,6 +69,7 @@ class PushService {
   Future<void>? _initFuture;
   Future<bool>? _registerFuture;
   DateTime? _registeredAt;
+  Map<String, String>? _lastSyncedAndroidChannels;
 
   @visibleForTesting
   bool Function()? isMobilePlatformOverride;
@@ -108,6 +113,11 @@ class PushService {
       registerDeviceTokenOverride;
 
   @visibleForTesting
+  Future<PushRegistration> Function(String token, String platform,
+          String deviceName, Map<String, String>? androidChannels)?
+      registerDeviceTokenWithChannelsOverride;
+
+  @visibleForTesting
   Future<bool> Function(String token)? unregisterDeviceTokenOverride;
 
   @visibleForTesting
@@ -133,6 +143,7 @@ class PushService {
     _initFuture = null;
     _registerFuture = null;
     _registeredAt = null;
+    _lastSyncedAndroidChannels = null;
     fcmToken.value = null;
     statusMessage.value = 'Not configured';
     devicePushEnabled.value = true;
@@ -150,6 +161,7 @@ class PushService {
     getTokenOverride = null;
     deleteTokenOverride = null;
     registerDeviceTokenOverride = null;
+    registerDeviceTokenWithChannelsOverride = null;
     unregisterDeviceTokenOverride = null;
     deviceModelOverride = null;
   }
@@ -168,6 +180,23 @@ class PushService {
       final rawLabel = prefs.getString(_prefDeviceLabel)?.trim();
       if (rawLabel != null && rawLabel.isNotEmpty) {
         savedLabel = rawLabel;
+      }
+      final rawChannels = prefs.getString(_prefLastSyncedAndroidChannels);
+      if (rawChannels != null && rawChannels.isNotEmpty) {
+        final decoded = jsonDecode(rawChannels);
+        if (decoded is Map) {
+          final parsed = <String, String>{};
+          decoded.forEach((k, v) {
+            final key = k.toString().trim();
+            final val = v?.toString().trim() ?? '';
+            if (key.isNotEmpty && val.isNotEmpty) {
+              parsed[key] = val;
+            }
+          });
+          if (parsed.isNotEmpty) {
+            _lastSyncedAndroidChannels = parsed;
+          }
+        }
       }
     } catch (_) {}
 
@@ -458,17 +487,54 @@ class PushService {
     return _getTokenWithTimeout();
   }
 
-  Future<PushRegistration> _sendToken(String token, String platform) {
+  Future<void> _saveLastSyncedAndroidChannels(
+      Map<String, String> channels) async {
+    _lastSyncedAndroidChannels = Map<String, String>.from(channels);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _prefLastSyncedAndroidChannels,
+        jsonEncode(_lastSyncedAndroidChannels),
+      );
+    } catch (_) {}
+  }
+
+  /// Re-registers this Android device with the server only if its active 4-tier
+  /// channel ID map differs from the last map successfully synced.
+  Future<bool> syncAndroidChannelMapIfChanged(
+      [MobileAlertProfile? profile]) async {
+    if (!_isMobilePlatform() || _platformName() != 'android') return false;
+    await loadLocalDevicePrefs();
+    if (!devicePushEnabled.value) return false;
+    await _registerFuture;
+    final token = fcmToken.value;
+    if (token == null || token.isEmpty) return false;
+    final current = NotificationService.activeAndroidChannelMap(profile);
+    if (mapEquals(current, _lastSyncedAndroidChannels)) return false;
+    return registerCurrentToken();
+  }
+
+  Future<PushRegistration> _sendToken(
+    String token,
+    String platform,
+    Map<String, String>? androidChannels,
+  ) {
     final model = deviceModel.value;
-    return registerDeviceTokenOverride != null
-        ? registerDeviceTokenOverride!(token, platform, model)
-        : ApiService.registerDevicePushToken(
-            token,
-            platform,
-            model,
-            name: deviceName.value,
-            onSavedName: (name) => unawaited(_saveDeviceName(name)),
-          );
+    if (registerDeviceTokenWithChannelsOverride != null) {
+      return registerDeviceTokenWithChannelsOverride!(
+          token, platform, model, androidChannels);
+    }
+    if (registerDeviceTokenOverride != null) {
+      return registerDeviceTokenOverride!(token, platform, model);
+    }
+    return ApiService.registerDevicePushToken(
+      token,
+      platform,
+      model,
+      name: deviceName.value,
+      androidChannels: androidChannels,
+      onSavedName: (name) => unawaited(_saveDeviceName(name)),
+    );
   }
 
   Future<bool> _enqueueRegisterCurrentToken() {
@@ -492,18 +558,26 @@ class PushService {
     }
     if (token == null || token.isEmpty) return false;
     final platform = _platformName();
-    var result = await _sendToken(token, platform);
+    final androidChannels = platform == 'android'
+        ? NotificationService.activeAndroidChannelMap()
+        : null;
+    var result = await _sendToken(token, platform, androidChannels);
     if (result == PushRegistration.refused) {
       final replacement = await _replaceToken();
       if (replacement != null &&
           replacement.isNotEmpty &&
           replacement != token) {
         fcmToken.value = replacement;
-        result = await _sendToken(replacement, platform);
+        result = await _sendToken(replacement, platform, androidChannels);
       }
     }
     final ok = result != PushRegistration.failed;
-    if (ok) _registeredAt = DateTime.now();
+    if (ok) {
+      _registeredAt = DateTime.now();
+      if (androidChannels != null) {
+        await _saveLastSyncedAndroidChannels(androidChannels);
+      }
+    }
     statusMessage.value =
         ok ? 'Registered ($platform)' : 'Token ready (sign in to register)';
     return ok;

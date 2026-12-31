@@ -181,6 +181,10 @@ class ApiService {
       String path, Map<String, dynamic> body)? putJsonOverride;
 
   @visibleForTesting
+  static Future<Map<String, dynamic>> Function(
+      String path, Map<String, dynamic> body)? postJsonOverride;
+
+  @visibleForTesting
   static Future<bool> Function(String token)? unregisterDevicePushTokenOverride;
 
   /// True when a test has installed a custom GET JSON handler.
@@ -1084,6 +1088,7 @@ class ApiService {
     String platform,
     String deviceName, {
     String name = '',
+    Map<String, String>? androidChannels,
     void Function(String name)? onSavedName,
     http.Client? client,
     Future<Map<String, String>> Function()? headersBuilder,
@@ -1098,6 +1103,8 @@ class ApiService {
           'platform': platform,
           'deviceName': deviceName,
           'name': name,
+          if (androidChannels != null && androidChannels.isNotEmpty)
+            'androidChannels': androidChannels,
         },
         client: client,
         headersBuilder: headersBuilder,
@@ -1309,6 +1316,9 @@ class ApiService {
     Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 15),
   }) async {
+    if (postJsonOverride != null) {
+      return await postJsonOverride!(path, body);
+    }
     try {
       final res =
           await _sendRequest('POST', path, body: body, timeout: timeout);
