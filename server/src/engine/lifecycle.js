@@ -49,6 +49,25 @@ export function getSwpcScaleRank(input) {
 }
 
 /**
+ * Resolves the numeric NOAA tsunami alert tier rank (1-3) from an alert or record.
+ * 1: Tsunami Advisory, 2: Tsunami Watch, 3: Tsunami Warning.
+ *
+ * @param {object|null|undefined} input
+ * @returns {number|null}
+ */
+export function getTsunamiTierRank(input) {
+  if (!input || typeof input !== "object") return null;
+  const direct = Number(input.tsunamiTierRank);
+  if (Number.isFinite(direct) && direct >= 1 && direct <= 3) return Math.floor(direct);
+  const ev = String(input.event || "").toLowerCase();
+  if (!ev || ev.includes("cancel")) return null;
+  if (ev.includes("warning")) return 3;
+  if (ev.includes("watch")) return 2;
+  if (ev.includes("advisory")) return 1;
+  return null;
+}
+
+/**
  * Resolves whether an alert comes from an official bulletin provider
  * (NWS, NHC, or Tsunami including tsunami_gov) using getAlertProvider().
  *
@@ -146,6 +165,17 @@ export function mergeAlertRecords(baseRecord, incomingRecord) {
 
   const scaleRank = incomingRecord.scaleRank !== undefined ? incomingRecord.scaleRank : baseRecord.scaleRank;
   if (scaleRank !== undefined) merged.scaleRank = scaleRank;
+
+  const tsunamiTierRank =
+    incomingRecord.tsunamiTierRank !== undefined ? incomingRecord.tsunamiTierRank : baseRecord.tsunamiTierRank;
+  if (tsunamiTierRank !== undefined) merged.tsunamiTierRank = tsunamiTierRank;
+
+  const event = incomingRecord.event !== undefined ? incomingRecord.event : baseRecord.event;
+  if (event !== undefined) merged.event = event;
+
+  const isPreliminary =
+    incomingRecord.isPreliminary !== undefined ? incomingRecord.isPreliminary : baseRecord.isPreliminary;
+  if (isPreliminary !== undefined) merged.isPreliminary = isPreliminary;
 
   const suppressedByCooldown =
     incomingRecord.suppressedByCooldown !== undefined
@@ -272,21 +302,32 @@ export function evaluateAlertLifecycle({
   });
 
   const hasContraction = contractedFacilityIds.length > 0 && !alert.isBasinWide;
+  const isPreliminaryNarrowing = Boolean(record?.isPreliminary && !alert.isPreliminary);
   let effectiveRecord = record;
 
   if (hasContraction) {
     endedAlerts.push({
       alert: { ...alert, id: `${alert.id}:partial:${now}` },
-      resolutionType: "cancelled",
+      resolutionType: isPreliminaryNarrowing ? "correction" : "cancelled",
       resolvedAt: now,
       affectedFacilityIds: contractedFacilityIds,
       originalFacilityIds: contractedFacilityIds,
       isCompletelyOngoing: false,
-      isPartialCancellation: true
+      isPartialCancellation: true,
+      ...(isPreliminaryNarrowing ? { isPreliminaryCorrection: true } : {})
     });
     effectiveRecord = {
       ...record,
-      notifiedFacilityIds: [...affectedIds]
+      notifiedFacilityIds: [...affectedIds],
+      ...(record?.isPreliminary !== undefined || alert.isPreliminary !== undefined
+        ? { isPreliminary: Boolean(alert.isPreliminary) }
+        : {})
+    };
+    recordMutation = { ...effectiveRecord };
+  } else if (isPreliminaryNarrowing) {
+    effectiveRecord = {
+      ...record,
+      isPreliminary: false
     };
     recordMutation = { ...effectiveRecord };
   }
@@ -302,6 +343,14 @@ export function evaluateAlertLifecycle({
     currentSwpcScaleRank !== null &&
     prevSwpcScaleRank !== null &&
     currentSwpcScaleRank > prevSwpcScaleRank;
+
+  const currentTsunamiTierRank = provider === "tsunami" ? getTsunamiTierRank(alert) : null;
+  const prevTsunamiTierRank = provider === "tsunami" ? getTsunamiTierRank(record) : null;
+  const isTsunamiEscalation =
+    provider === "tsunami" &&
+    currentTsunamiTierRank !== null &&
+    prevTsunamiTierRank !== null &&
+    currentTsunamiTierRank > prevTsunamiTierRank;
 
   if (alert.isDisturbance) {
     const distCfg = scopeConfig.nhc?.disturbances || {};
@@ -360,7 +409,7 @@ export function evaluateAlertLifecycle({
         record: effectiveRecord
       });
     }
-  } else if (isTornadoEscalation || isSwpcScaleEscalation) {
+  } else if (isTornadoEscalation || isSwpcScaleEscalation || isTsunamiEscalation) {
     dispatchItems.push({
       alert,
       dispatchType: "new",
@@ -378,8 +427,21 @@ export function evaluateAlertLifecycle({
       recordMutation = { ...effectiveRecord };
     }
   } else {
-    const hasExtension = isOfficialBulletin && isSubstantiallyExtended;
+    // Routine tsunami 30-minute continuation updates advance expiresAt silently without emitting [EXTENDED].
+    const hasExtension = isOfficialBulletin && provider !== "tsunami" && isSubstantiallyExtended;
     const hasExpansion = expanded.length > 0 && !alert.isBasinWide;
+
+    // A lower level is remembered too, so going back up notifies again.
+    const isTsunamiDowngrade =
+      currentTsunamiTierRank !== null && prevTsunamiTierRank !== null && currentTsunamiTierRank < prevTsunamiTierRank;
+    if (provider === "tsunami" && (isTsunamiDowngrade || (currentExpires > 0 && currentExpires !== recordedExpires))) {
+      effectiveRecord = {
+        ...effectiveRecord,
+        expiresAt: alert.expires || effectiveRecord.expiresAt,
+        ...(isTsunamiDowngrade ? { tsunamiTierRank: currentTsunamiTierRank, event: alert.event } : {})
+      };
+      recordMutation = { ...effectiveRecord };
+    }
 
     if (hasExtension) {
       if (isNotificationTriggerAllowed(alert, "extended", scopeConfig)) {
