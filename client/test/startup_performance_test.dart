@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:region_alerts_client/main.dart';
 import 'package:region_alerts_client/screens/onboarding_screen.dart';
 import 'package:region_alerts_client/services/api_service.dart';
@@ -13,6 +15,7 @@ import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/services/push_service.dart';
+import 'package:region_alerts_client/services/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -427,6 +430,29 @@ void main() {
         return push;
       }
 
+      test('a successful Retry clears the saved "Not receiving" mark',
+          () async {
+        final push = await start();
+        final contacts = SettingsStore.instance.contactsNotifier;
+        addTearDown(SettingsStore.instance.resetForTesting);
+        contacts.value = contacts.value.withDevices([
+          {'token': 'token-old', 'name': 'Mine', 'notReceiving': true},
+          {'token': 'token-other', 'notReceiving': true},
+        ]);
+
+        refused = {'token-old', 'token-new'};
+        await push.registerCurrentToken();
+        expect(contacts.value.devices.first['notReceiving'], isTrue);
+
+        refused = {};
+        push.fcmToken.value = 'token-old';
+        await push.registerCurrentToken();
+        expect(contacts.value.devices, [
+          {'token': 'token-old', 'name': 'Mine'},
+          {'token': 'token-other', 'notReceiving': true},
+        ]);
+      });
+
       test('runs at most once an hour', () async {
         final push = await start();
         await push.checkRegistration();
@@ -437,7 +463,7 @@ void main() {
         expect(deletes, 0);
       });
 
-      test('tries again on the next opening when the server was unreachable',
+      test('tries again after backoff when the server was unreachable',
           () async {
         final push = await start();
         final later = DateTime.now().add(const Duration(minutes: 61));
@@ -446,7 +472,18 @@ void main() {
           return PushRegistration.failed;
         };
         await push.checkRegistration(now: later);
-        await push.checkRegistration(now: later);
+        expect(sent.length, 2);
+        expect(push.statusMessage.value, 'Registration failed (tap Retry)');
+        expect(push.canRetry, isTrue);
+
+        // Immediate resume within 1-minute backoff is skipped
+        await push.checkRegistration(
+            now: later.add(const Duration(seconds: 59)));
+        expect(sent.length, 2);
+
+        // After 1-minute backoff, automatic retry proceeds
+        await push.checkRegistration(
+            now: later.add(const Duration(minutes: 1)));
         expect(sent.length, 3);
       });
 
@@ -459,6 +496,7 @@ void main() {
         expect(sent.last, 'token-new');
         expect(push.fcmToken.value, 'token-new');
         expect(push.statusMessage.value, 'Registered (android)');
+        expect(push.canRetry, isFalse);
       });
 
       test('keeps the old token when a new one cannot be fetched', () async {
@@ -469,6 +507,142 @@ void main() {
         await push.checkRegistration(now: later);
         expect(push.fcmToken.value, 'token-old');
         expect(sent.length, 2);
+        expect(push.statusMessage.value, 'Not receiving (tap Retry)');
+        expect(push.canRetry, isTrue);
+
+        // Not locked out for 1 hour: retries after 1-minute backoff
+        await push.checkRegistration(
+            now: later.add(const Duration(seconds: 59)));
+        expect(sent.length, 2);
+        await push.checkRegistration(
+            now: later.add(const Duration(minutes: 1)));
+        expect(sent.length, 3);
+      });
+
+      test(
+          'backs off automatic retries from 1m up to 15m, resets on save, and keeps manual Retry immediate',
+          () async {
+        final push = await start();
+        var nextResult = PushRegistration.failed;
+        push.registerDeviceTokenOverride = (t, _, __) async {
+          sent.add(t);
+          return nextResult;
+        };
+
+        var t = DateTime.now().add(const Duration(minutes: 61));
+        // Failure 1 -> 1m backoff
+        await push.checkRegistration(now: t);
+        expect(sent.length, 2);
+
+        for (final expectedMinutes in [1, 2, 4, 8, 15, 15]) {
+          final before = sent.length;
+          await push.checkRegistration(
+              now: t.add(Duration(minutes: expectedMinutes) -
+                  const Duration(seconds: 1)));
+          expect(sent.length, before,
+              reason: 'should wait full ${expectedMinutes}m before retrying');
+          t = t.add(Duration(minutes: expectedMinutes));
+          await push.checkRegistration(now: t);
+          expect(sent.length, before + 1,
+              reason: 'should retry after ${expectedMinutes}m backoff');
+        }
+
+        // Manual Retry bypasses the 15-minute backoff immediately and resets on save
+        nextResult = PushRegistration.saved;
+        final saved = await push.registerCurrentToken();
+        expect(saved, isTrue);
+        expect(push.statusMessage.value, 'Registered (android)');
+        expect(push.canRetry, isFalse);
+
+        // After healthy 1-hour interval, a new failure starts back at 1m (not 15m)
+        final afterHour = DateTime.now().add(const Duration(minutes: 61));
+        nextResult = PushRegistration.failed;
+        final beforeResetCheck = sent.length;
+        await push.checkRegistration(now: afterHour);
+        expect(sent.length, beforeResetCheck + 1);
+        await push.checkRegistration(
+            now: afterHour.add(const Duration(seconds: 59)));
+        expect(sent.length, beforeResetCheck + 1);
+        await push.checkRegistration(
+            now: afterHour.add(const Duration(minutes: 1)));
+        expect(sent.length, beforeResetCheck + 2);
+      });
+
+      test(
+          'skips automatic checkRegistration and disables canRetry when paused',
+          () async {
+        final push = await start();
+        push.unregisterDeviceTokenOverride = (_) async => true;
+        await push.setDevicePushEnabled(false);
+        expect(push.statusMessage.value, 'Paused on this device');
+        expect(push.canRetry, isFalse);
+
+        final later = DateTime.now().add(const Duration(minutes: 61));
+        await push.checkRegistration(now: later);
+        expect(sent, ['token-old']);
+        expect(push.statusMessage.value, 'Paused on this device');
+
+        // Re-enable, then simulate external pause refreshed via SharedPreferences
+        await push.setDevicePushEnabled(true);
+        expect(sent.length, 2);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('push_this_device_enabled_v1', false);
+        await push.refreshDevicePushEnabled();
+        expect(push.devicePushEnabled.value, isFalse);
+        expect(push.canRetry, isFalse);
+        await push.checkRegistration(
+            now: later.add(const Duration(minutes: 120)));
+        expect(sent.length, 2);
+      });
+
+      test(
+          'maps HTTP 401, 403, and 500/network errors to distinct outcomes and status copy',
+          () async {
+        Future<PushRegistration> callWith(
+          Future<http.Response> Function(http.Request) handler,
+        ) =>
+            ApiService.registerDevicePushToken(
+              'tok-1',
+              'android',
+              'Pixel 9',
+              baseUrlOverride: 'https://alerts.example.test',
+              headersBuilder: () async => {},
+              client: MockClient(handler),
+            );
+
+        expect(await callWith((_) async => http.Response('unauthorized', 401)),
+            PushRegistration.unauthenticated);
+        expect(await callWith((_) async => http.Response('forbidden', 403)),
+            PushRegistration.forbidden);
+        expect(await callWith((_) async => http.Response('server error', 500)),
+            PushRegistration.failed);
+        expect(
+            await callWith(
+                (_) async => throw http.ClientException('network down')),
+            PushRegistration.failed);
+        expect(
+            await callWith((_) async => http.Response('{"refused":true}', 200)),
+            PushRegistration.refused);
+        expect(await callWith((_) async => http.Response('{"ok":true}', 200)),
+            PushRegistration.saved);
+
+        final push = await start();
+        for (final (outcome, expectedCopy, expectedRetry) in [
+          (PushRegistration.unauthenticated, 'Sign in to register', true),
+          (
+            PushRegistration.forbidden,
+            'Account not approved (tap Retry)',
+            true
+          ),
+          (PushRegistration.failed, 'Registration failed (tap Retry)', true),
+          (PushRegistration.saved, 'Registered (android)', false),
+        ]) {
+          push.registerDeviceTokenOverride = (_, __, ___) async => outcome;
+          final ok = await push.registerCurrentToken();
+          expect(ok, outcome == PushRegistration.saved);
+          expect(push.statusMessage.value, expectedCopy);
+          expect(push.canRetry, expectedRetry);
+        }
       });
     });
 
