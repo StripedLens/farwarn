@@ -5,6 +5,7 @@ import { ALERT_TYPE_DEFINITIONS, DROPDOWN_ALERT_CONFIG } from "../constants.js";
 import { renderIconButton, renderSwitchToggle } from "../core/a11yControls.js";
 import { bindDelegatedContainer } from "../core/delegation.js";
 import { renderIcon } from "../core/icons.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { closePopover, openPopover } from "../core/modal.js";
 import { state } from "../core/state.js";
 import { getEffectiveTheme, onThemeChange } from "../core/theme.js";
@@ -360,9 +361,24 @@ export function hasUserStoredMapSettings() {
   }
 }
 
-export const LIGHT_DEFAULT_BASEMAP = "🗺️ Street Map (OpenStreetMap)";
-export const DARK_DEFAULT_BASEMAP = "🌑 Dark Mode (OpenStreetMap)";
+export const LIGHT_DEFAULT_BASEMAP = "Street Map (OpenStreetMap)";
+export const DARK_DEFAULT_BASEMAP = "Dark Mode (OpenStreetMap)";
 export const BASEMAP_PINNED_STORAGE_KEY = "preferred_basemap_pinned";
+
+const BASEMAP_ICON_NAMES = Object.freeze({
+  "Street Map (OpenStreetMap)": "map",
+  "Dark Mode (OpenStreetMap)": "moon",
+  "Satellite Imagery (ESRI)": "satellite",
+  "Topographic Relief (USGS)": "mountain",
+  "World Topographic (ESRI)": "compass"
+});
+
+export function normalizeBasemapName(name) {
+  const raw = String(name || "").trim();
+  if (!raw) return raw;
+  const cleaned = raw.replace(/^[^\p{L}\p{N}(]+/u, "").trim();
+  return Object.hasOwn(BASEMAP_ICON_NAMES, cleaned) ? cleaned : raw;
+}
 
 let themeBasemapUnsubscribe = null;
 
@@ -382,7 +398,7 @@ export function isBasemapManuallyPinned() {
 export function getResolvedBasemapName(theme = getEffectiveTheme()) {
   if (isBasemapManuallyPinned() && typeof localStorage !== "undefined") {
     const pinned = localStorage.getItem("preferred_basemap");
-    if (pinned) return pinned;
+    if (pinned) return normalizeBasemapName(pinned);
   }
   return getDefaultBasemapForTheme(theme);
 }
@@ -755,7 +771,7 @@ export function toggleMapLayer(key, forceState) {
     state.viewportAlertsUserEnabled = nextBool;
     const currentZoom = state.mapInstance.getZoom ? state.mapInstance.getZoom() : 8;
     if (currentZoom < 8 && nextBool && !isApplyingMapSettings && typeof showToast === "function") {
-      showToast("ℹ️ Viewport alerts will display when zoomed into Level 8+", "info");
+      showToast("Viewport alerts will display when zoomed into Level 8+", "info");
     }
     updateViewportAlertsZoomState(true);
     updateLayerDockActiveBadge();
@@ -1062,12 +1078,13 @@ export function openAlertFiltersForProvider(provider, triggerEl = null) {
 }
 
 export function selectBasemap(name, options = {}) {
-  if (!state.mapInstance || !state.baseMaps[name]) return;
+  const resolvedName = normalizeBasemapName(name);
+  if (!state.mapInstance || !state.baseMaps[resolvedName]) return;
   const isManual = options?.manual !== false && !isApplyingMapSettings;
   if (state.activeBaseMapLayer && state.mapInstance.hasLayer(state.activeBaseMapLayer)) {
     state.mapInstance.removeLayer(state.activeBaseMapLayer);
   }
-  state.activeBaseMapLayer = state.baseMaps[name];
+  state.activeBaseMapLayer = state.baseMaps[resolvedName];
   const tracker = basemapTileTrackers.get(state.activeBaseMapLayer);
   if (tracker) tracker.reset();
   clearMapLayerError("basemap");
@@ -1075,14 +1092,14 @@ export function selectBasemap(name, options = {}) {
   if (typeof localStorage !== "undefined") {
     if (isManual) {
       localStorage.setItem(BASEMAP_PINNED_STORAGE_KEY, "true");
-      localStorage.setItem("preferred_basemap", name);
+      localStorage.setItem("preferred_basemap", resolvedName);
     } else if (!isBasemapManuallyPinned()) {
-      localStorage.setItem("preferred_basemap", name);
+      localStorage.setItem("preferred_basemap", resolvedName);
     }
   }
 
   document.querySelectorAll(".basemap-radio-option").forEach((el) => {
-    const isSelected = el.getAttribute("data-basemap") === name;
+    const isSelected = el.getAttribute("data-basemap") === resolvedName;
     if (isSelected) {
       el.classList.add("selected");
     } else {
@@ -1525,7 +1542,7 @@ export function buildAlertCategoryCheckboxesHtml(provider, category) {
   return `
     <div style="margin-bottom: 7px;" class="map-filter-category-group">
       <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center;">
-        <span>${category.label}</span>
+        <span style="display: inline-flex; align-items: center; gap: 5px;">${category.icon ? uiIcon(category.icon, 13) : ""}<span>${escapeHtml(category.label)}</span></span>
         ${isMasterDisabled ? '<span class="endpoint-muted-badge" title="Notifications are disabled in Settings. Checking this box shows active hazards on the map only." style="font-size: var(--font-size-xs); color: var(--accent-cyan); font-weight: 600; cursor: help; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.25);">(Map Only &bull; Alerts Muted)</span>' : ""}
       </div>
       <div style="${layoutStyle} width: 100%; box-sizing: border-box;">
@@ -1602,7 +1619,7 @@ export function renderLayerDock() {
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
         <div class="dock-flyout-title-stack">
-          <div class="dock-flyout-title" style="color: var(--accent-cyan);">⚡ Alert &amp; Event Types</div>
+          <div class="dock-flyout-title" style="color: var(--accent-cyan); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("zap", 14)}<span>Alert &amp; Event Types</span></div>
           <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Saved to this browser &bull; Reset restores Settings defaults</div>
         </div>
         <span class="dock-flyout-header-actions">
@@ -1616,7 +1633,7 @@ export function renderLayerDock() {
           (def) => `
           <div id="map-filter-provider-${escapeHtml(def.provider)}" data-provider="${escapeHtml(def.provider)}" class="map-filter-provider-block" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px; padding: 6px 8px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-light);">${def.icon} ${def.name}</span>
+              <span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-light); display: inline-flex; align-items: center; gap: 6px;">${uiIcon(def.icon, 14)}<span>${escapeHtml(def.name)}</span></span>
               <div style="display: flex; gap: 3px;">
                 <button type="button" class="btn-dock-mode" style="font-size: var(--font-size-xs); padding: 1px 4px;" data-click-action="setAllMapAlertTypesForProvider" data-action-arg="${def.provider}" data-action-arg2="true">All</button>
                 <button type="button" class="btn-dock-mode" style="font-size: var(--font-size-xs); padding: 1px 4px;" data-click-action="setAllMapAlertTypesForProvider" data-action-arg="${def.provider}" data-action-arg2="false">None</button>
@@ -1633,7 +1650,7 @@ export function renderLayerDock() {
     <div id="flyout-radar" class="dock-flyout-popover">
       <div class="dock-flyout-header radar-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title radar-flyout-title">📡 Doppler Radar Controls</span>
+        <span class="dock-flyout-title radar-flyout-title" style="display: inline-flex; align-items: center; gap: 6px;">${uiIcon("radar", 14)}<span>Doppler Radar Controls</span></span>
         <span class="dock-flyout-header-actions">
           <span id="radar-mode-badge" class="${radarBadgeClass}" style="display: ${radarBadgeText ? "inline-flex" : "none"};">${escapeHtml(radarBadgeText)}</span>
           ${renderSwitchToggle({
@@ -1664,7 +1681,7 @@ export function renderLayerDock() {
                 : "Radar playback unavailable in static fallback mode",
               title: isRadarAnimated ? "Play/Pause" : "Playback unavailable in static fallback mode",
               className: "btn-radar-mini",
-              icon: state.radarIsPlaying && isRadarAnimated ? "⏸" : "▶",
+              iconHtml: uiIcon(state.radarIsPlaying && isRadarAnimated ? "pause" : "play", 13),
               disabled: !isRadarAnimated,
               attrs: { "data-click-action": "toggleRadarAnimation" }
             })}
@@ -1686,7 +1703,7 @@ export function renderLayerDock() {
     <div id="flyout-tropical" class="dock-flyout-popover" style="width: 350px; max-width: calc(100vw - 24px); max-height: 75vh;">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title">🌀 Tropical Track Options</span>
+        <span class="dock-flyout-title" style="display: inline-flex; align-items: center; gap: 6px;">${uiIcon("hurricane", 14)}<span>Tropical Track Options</span></span>
         <span class="dock-flyout-header-actions">
           ${renderSwitchToggle({
             id: "flyout-toggle-tropical",
@@ -1702,7 +1719,7 @@ export function renderLayerDock() {
       <div style="display: flex; flex-direction: column; gap: 10px;">
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 2px 0;">
           <div>
-            <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🍝 Model Tracks (Spaghetti):</div>
+            <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light); display: inline-flex; align-items: center; gap: 5px;">${uiIcon("waypoints", 13)}<span>Model Tracks (Spaghetti):</span></div>
             <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Single models are often wrong. Rely on the official track and cone.</div>
           </div>
           ${renderSwitchToggle({
@@ -1730,7 +1747,7 @@ export function renderLayerDock() {
           <input type="range" id="tropical-past-days-slider" aria-label="Tropical past track history window" min="1" max="10" step="1" value="${state.tropicalPastDays}" data-input-action="setTropicalPastDays" class="mini-slider" style="width: 100%; accent-color: var(--accent-orange);">
         </div>
         <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
-          <button type="button" class="btn-secondary" style="width: 100%; font-size: var(--font-size-xs); padding: 6px 10px;" data-click-action="openAlertFiltersForProvider" data-action-arg="nhc" data-stop-propagation="true">⚡ Filter alert types</button>
+          <button type="button" class="btn-secondary" style="width: 100%; font-size: var(--font-size-xs); padding: 6px 10px;" data-click-action="openAlertFiltersForProvider" data-action-arg="nhc" data-stop-propagation="true">${uiIcon("zap", 13)} Filter alert types</button>
         </div>
       </div>
     </div>
@@ -1739,7 +1756,7 @@ export function renderLayerDock() {
     <div id="flyout-facilities" class="dock-flyout-popover" style="width: 310px;">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title">📍 Facility Markers &amp; Spotlight</span>
+        <span class="dock-flyout-title" style="display: inline-flex; align-items: center; gap: 6px;">${uiIcon("mapPin", 14)}<span>Facility Markers &amp; Spotlight</span></span>
         <span class="dock-flyout-header-actions">
           ${renderSwitchToggle({
             id: "flyout-toggle-facilities",
@@ -1768,7 +1785,7 @@ export function renderLayerDock() {
 
         <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">🎯 Asset Spotlight Mask:</span>
+            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light); display: inline-flex; align-items: center; gap: 5px;">${uiIcon("target", 13)}<span>Asset Spotlight Mask:</span></span>
             ${renderSwitchToggle({
               id: "flyout-toggle-spotlight",
               label: "Toggle Asset Spotlight Mask",
@@ -1799,7 +1816,7 @@ export function renderLayerDock() {
     <div id="flyout-thermalHotspots" class="dock-flyout-popover" style="width: 280px; max-width: calc(100vw - 24px);">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title" style="color: var(--accent-orange-light);">🛰️ Thermal Hotspots (VIIRS · Map Only)</span>
+        <span class="dock-flyout-title" style="color: var(--accent-orange-light); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("satellite", 14)}<span>Thermal Hotspots (VIIRS · Map Only)</span></span>
         <span class="dock-flyout-header-actions">
           ${renderSwitchToggle({
             id: "flyout-toggle-thermalHotspots",
@@ -1829,7 +1846,7 @@ export function renderLayerDock() {
     <div id="flyout-rivers" class="dock-flyout-popover" style="width: 280px; max-width: calc(100vw - 24px);">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title" style="color: var(--accent-cyan);">🌊 River Gauges (USGS · Map Only)</span>
+        <span class="dock-flyout-title" style="color: var(--accent-cyan); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("waves", 14)}<span>River Gauges (USGS · Map Only)</span></span>
         <span class="dock-flyout-header-actions">
           ${renderSwitchToggle({
             id: "flyout-toggle-rivers",
@@ -1851,7 +1868,7 @@ export function renderLayerDock() {
     <div id="flyout-tides" class="dock-flyout-popover" style="width: 280px; max-width: calc(100vw - 24px);">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title" style="color: var(--accent-green-light);">🌊 Coastal Tides (CO-OPS · Map Only)</span>
+        <span class="dock-flyout-title" style="color: var(--accent-green-light); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("waves", 14)}<span>Coastal Tides (CO-OPS · Map Only)</span></span>
         <span class="dock-flyout-header-actions">
           ${renderSwitchToggle({
             id: "flyout-toggle-tides",
@@ -1873,7 +1890,7 @@ export function renderLayerDock() {
     <div id="flyout-earthquakes" class="dock-flyout-popover" style="width: 310px; max-width: calc(100vw - 24px);">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title" style="color: var(--accent-red-light);">🌋 USGS Seismic Hazards</span>
+        <span class="dock-flyout-title" style="color: var(--accent-red-light); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("earthquake", 14)}<span>USGS Seismic Hazards</span></span>
         <span class="dock-flyout-header-actions">
           ${renderSwitchToggle({
             id: "flyout-toggle-earthquakes",
@@ -1904,7 +1921,7 @@ export function renderLayerDock() {
     <div id="flyout-pastTornadoes" class="dock-flyout-popover" style="min-width: 290px; max-width: 330px;">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title" style="color: var(--accent-yellow-light);">🌪️ Historical Tornado Warnings</span>
+        <span class="dock-flyout-title" style="color: var(--accent-yellow-light); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("tornado", 14)}<span>Historical Tornado Warnings</span></span>
         <span class="dock-flyout-header-actions">${flyoutCloseBtn}</span>
       </div>
       <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -2402,7 +2419,7 @@ export function updateUserLocationMarker(lat, lng, accuracy) {
   marker.bindPopup(
     `
     <div style="font-family: var(--font-sans); padding: 4px 6px;">
-      <strong style="color: var(--accent-cyan); font-size: 13px;">📍 My Location</strong>
+      <strong style="color: var(--accent-cyan); font-size: 13px; display: inline-flex; align-items: center; gap: 5px;">${uiIcon("mapPin", 13)} My Location</strong>
       <div style="font-size: var(--font-size-xs); color: var(--text-muted); margin-top: 3px;">
         Lat: ${lat.toFixed(4)}, Lon: ${lng.toFixed(4)}<br>
         Accuracy: ±${Math.round(accuracy || 0)}m
@@ -3007,13 +3024,14 @@ export function initMap() {
       pop.id = "basemap-control-popover";
       const preferredBasemap = getResolvedBasemapName();
       pop.innerHTML = `
-        <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">🗺️ Basemap</div>
+        <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; gap: 5px;">${uiIcon("map", 13)}<span>Basemap</span></div>
         <div role="radiogroup" aria-label="Basemap style" style="display: flex; flex-direction: column; gap: 4px;">
           ${Object.keys(state.baseMaps || {})
             .map(
               (bName) => `
             <button type="button" class="btn-reset basemap-radio-option ${bName === preferredBasemap ? "selected" : ""}" role="radio" aria-checked="${bName === preferredBasemap ? "true" : "false"}" data-basemap="${escapeHtml(bName)}" data-click-action="selectBasemap" data-action-arg="${escapeHtml(bName)}">
               <span class="basemap-radio-circle" aria-hidden="true"></span>
+              ${uiIcon(BASEMAP_ICON_NAMES[bName] || "map", 13)}
               <span>${escapeHtml(bName)}</span>
             </button>
           `
@@ -3072,11 +3090,11 @@ export function initMap() {
   );
 
   state.baseMaps = {
-    "🗺️ Street Map (OpenStreetMap)": osmStandard,
-    "🌑 Dark Mode (OpenStreetMap)": osmDark,
-    "🛰️ Satellite Imagery (ESRI)": esriImagery,
-    "🏔️ Topographic Relief (USGS)": usgsTopo,
-    "🧭 World Topographic (ESRI)": esriTopo
+    "Street Map (OpenStreetMap)": osmStandard,
+    "Dark Mode (OpenStreetMap)": osmDark,
+    "Satellite Imagery (ESRI)": esriImagery,
+    "Topographic Relief (USGS)": usgsTopo,
+    "World Topographic (ESRI)": esriTopo
   };
 
   for (const [prevLayer, prevTracker] of basemapTileTrackers.entries()) {

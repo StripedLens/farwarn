@@ -40,6 +40,7 @@ import {
 } from "../core/geocoder.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
+import { uiIcon } from "../core/hazard_icons.js";
 
 export { normalizeAddressCandidate };
 
@@ -641,10 +642,10 @@ export function bindZoneDetailDelegation(body) {
 /** Warns when a location cannot be matched to NWS alerts that are issued by county or zone. */
 export function renderZoneStatusWarningHtml(fac) {
   if (fac?.zoneCodesStatus === "pending") {
-    return `<span class="zone-badge missing" title="NWS watches and advisories may be missed for this location until its county and zone codes are found. FarWarn retries automatically.">⚠ Alert codes missing, retrying</span>`;
+    return `<span class="zone-badge missing" title="NWS watches and advisories may be missed for this location until its county and zone codes are found. FarWarn retries automatically.">${uiIcon("alert", 12)} Alert codes missing, retrying</span>`;
   }
   if (fac?.zoneCodesStatus === "unavailable") {
-    return `<span class="zone-badge missing" title="The National Weather Service has no county or zone for these coordinates, so watches and advisories cannot be matched. Check the coordinates.">⚠ No NWS codes here</span>`;
+    return `<span class="zone-badge missing" title="The National Weather Service has no county or zone for these coordinates, so watches and advisories cannot be matched. Check the coordinates.">${uiIcon("alert", 12)} No NWS codes here</span>`;
   }
   return "";
 }
@@ -918,7 +919,7 @@ export async function enrichAllFacilitiesNow() {
   logDiagnostic("info", "ENRICH", `Starting enrichment of ${facilitiesToEnrich.length} facilities with missing codes`);
 
   openProgressModal({
-    title: "⚡ Resolving & Enriching Facility Zones",
+    title: "Resolving & Enriching Facility Zones",
     stepText: `Preparing ${facilitiesToEnrich.length} facilities for NWS zone resolution...`,
     subtext: `Found ${facilitiesToEnrich.length} locations with missing codes or county metadata.`,
     percent: 10,
@@ -1074,10 +1075,10 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
             if (isForeign) {
               return `
               <tr data-fac-id="${escapeHtml(f.id)}" style="opacity: 0.78;">
-                <td data-label="Select" style="text-align: center; width: 38px;" title="Owned by ${escapeHtml(f.ownerName || f.ownerUid)}">🔒</td>
+                <td data-label="Select" style="text-align: center; width: 38px;" title="Owned by ${escapeHtml(f.ownerName || f.ownerUid)}">${uiIcon("lock", 12)}</td>
                 <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
-                <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
-                <td data-label="Assigned Group">${assignedGroup ? `<span style="color: var(--accent-blue-light); font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
+                <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">${uiIcon("lock", 11)} ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
+                <td data-label="Assigned Group">${assignedGroup ? `<span style="color: var(--accent-blue-light); font-weight: 600;">${uiIcon("folder", 12)} ${escapeHtml(assignedGroup.name)}</span>` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
                 <td data-label="Address">${escapeHtml(combinedAddress)}</td>
                 <td data-label="County">${escapeHtml(f.county || "—")}</td>
                 <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: var(--font-size-xs);">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
@@ -1143,8 +1144,8 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
           return `
           <tr data-fac-id="${escapeHtml(f.id)}">
             <td data-label="ID" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(f.id)}</td>
-            <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">🔒 ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
-            <td data-label="Assigned Group">${assignedGroup ? `<span style="color: var(--accent-blue-light); font-weight: 600;">📁 ${escapeHtml(assignedGroup.name)}</span>${f.isSilenced ? ` <span title="Group silenced for you" style="font-size: var(--font-size-xs); color: var(--accent-amber-light);">🔕</span>` : ""}` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
+            <td data-label="Facility Name"><strong>${escapeHtml(f.name)}</strong>${isForeign ? ` <span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 1px 5px; border-radius: 4px; margin-left: 4px;">${uiIcon("lock", 11)} ${escapeHtml(f.ownerName || "Other")}</span>` : ""}</td>
+            <td data-label="Assigned Group">${assignedGroup ? `<span style="color: var(--accent-blue-light); font-weight: 600;">${uiIcon("folder", 12)} ${escapeHtml(assignedGroup.name)}</span>${f.isSilenced ? ` <span title="Group silenced for you" style="font-size: var(--font-size-xs); color: var(--accent-amber-light);">${uiIcon("bellOff", 11)}</span>` : ""}` : `<em style="color: var(--text-dim);">Default Group</em>`}</td>
             <td data-label="Address">${escapeHtml(combinedAddress)}</td>
             <td data-label="County">${escapeHtml(f.county || "—")}</td>
             <td data-label="Coordinates (Lat, Lon)" style="font-family: var(--font-mono); font-size: var(--font-size-xs);">${lat.toFixed(4)}, ${lon.toFixed(4)}</td>
@@ -1154,7 +1155,7 @@ export async function loadAdminFacilities({ reuseExisting = false } = {}) {
             <td data-label="Actions" style="text-align: right; white-space: nowrap;">
               ${
                 isForeign
-                  ? `<span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 2px 6px; border-radius: 4px;">🔒 Read-only</span>`
+                  ? `<span title="Read-only (owned by ${escapeHtml(f.ownerName || f.ownerUid)})" style="font-size: var(--font-size-xs); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.2); padding: 2px 6px; border-radius: 4px;">${uiIcon("lock", 11)} Read-only</span>`
                   : `<div style="display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end;">
                     <button type="button" class="btn-secondary btn-icon-inline" style="padding: 3px 8px; font-size: var(--font-size-xs);" data-action="edit-facility" data-fac-id="${escapeHtml(f.id)}" title="Edit Facility"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit</span></button>
                     <button type="button" class="btn-danger btn-icon-inline" style="padding: 3px 8px; font-size: var(--font-size-xs);" data-action="delete-facility" data-fac-id="${escapeHtml(f.id)}" title="Delete Facility"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete</span></button>
@@ -1251,9 +1252,9 @@ export function openAddFacilityModal(groupId = "", prefill = null) {
   if (nwsStatus) nwsStatus.textContent = "(auto-resolves from coordinates)";
 
   const title = document.getElementById("fac-modal-title");
-  if (title) title.textContent = "🏢 Add Monitored Facility";
+  if (title) title.innerHTML = `${uiIcon("building", 16)} Add Monitored Facility`;
   const submitBtn = document.getElementById("fac-submit-btn");
-  if (submitBtn) submitBtn.textContent = "💾 Save Facility";
+  if (submitBtn) submitBtn.innerHTML = `${uiIcon("save", 14)} Save Facility`;
 
   facilityFormInitialSnapshot = captureFacilityFormSnapshot();
 
@@ -1343,9 +1344,9 @@ export function editFacility(id) {
   if (document.getElementById("fac-radar")) document.getElementById("fac-radar").value = fac.radarStation || "";
 
   const title = document.getElementById("fac-modal-title");
-  if (title) title.textContent = `🏢 Edit Facility: ${fac.name}`;
+  if (title) title.innerHTML = `${uiIcon("building", 16)} Edit Facility: ${escapeHtml(fac.name)}`;
   const submitBtn = document.getElementById("fac-submit-btn");
-  if (submitBtn) submitBtn.textContent = "💾 Update Facility";
+  if (submitBtn) submitBtn.innerHTML = `${uiIcon("save", 14)} Update Facility`;
 
   facilityFormInitialSnapshot = captureFacilityFormSnapshot();
 }
@@ -1499,7 +1500,7 @@ export function updateSuggestionSelection() {
 
 export async function resolveLocationMetadata(lat, lon, addressHint = {}) {
   const nwsStatus = document.getElementById("fac-nws-status");
-  if (nwsStatus) nwsStatus.textContent = "⏳ Resolving NWS zone codes & county...";
+  if (nwsStatus) nwsStatus.innerHTML = `${uiIcon("clock", 12)} Resolving NWS zone codes &amp; county...`;
 
   try {
     const data = await apiRequest(`/api/zones/resolve?lat=${lat}&lon=${lon}`, { logErrors: false });
@@ -1582,7 +1583,7 @@ export async function addFacility(e) {
 
       if (fullQuery) {
         const nwsStatus = document.getElementById("fac-nws-status");
-        if (nwsStatus) nwsStatus.textContent = "⏳ Auto-geocoding address coordinates...";
+        if (nwsStatus) nwsStatus.innerHTML = `${uiIcon("clock", 12)} Auto-geocoding address coordinates...`;
         const geoResult = await geocodeAddressQuery(fullQuery);
         if (geoResult && geoResult.lat && geoResult.lon) {
           latVal = geoResult.lat;
@@ -2340,7 +2341,7 @@ export async function commitCsvImport(facilitiesToCommit, options = {}) {
       : `${facilities.length} Valid Records`;
 
   openProgressModal({
-    title: "🚀 Processing & Importing Facilities",
+    title: "Processing & Importing Facilities",
     stepText: `Importing ${facilities.length} validated ${facilities.length === 1 ? "facility" : "facilities"}...`,
     subtext: fileSize > 0 ? `${fileName} (${(fileSize / 1024).toFixed(1)} KB)` : fileName,
     percent: 50,
@@ -2523,10 +2524,10 @@ export async function commitCsvImport(facilitiesToCommit, options = {}) {
       badgeText: "Completed with Warnings",
       stepText:
         issueCount > 0
-          ? `⚠ Import Finished with ${issueCount} Item${issueCount === 1 ? "" : "s"} Needing Review`
-          : "⚠ Import Completed with Skipped Rows",
+          ? `Import Finished with ${issueCount} Item${issueCount === 1 ? "" : "s"} Needing Review`
+          : "Import Completed with Skipped Rows",
       subtext: `${savedCount} ${facWord} imported, ${totalSkipped} skipped across ${savedBatches} of ${totalBatches} batch(es).`,
-      summaryText: `⚠ Import finished: ${savedCount} ${facWord} imported, ${totalSkipped} skipped.${detailSuffix}`
+      summaryText: `Import finished: ${savedCount} ${facWord} imported, ${totalSkipped} skipped.${detailSuffix}`
     });
   } else {
     completeProgressModal({
@@ -2858,20 +2859,20 @@ export const ZONE_CODE_METADATA = {
     title: "Weather Forecast Office (WFO)",
     category: "Forecast Office",
     badgeLabel: "WFO",
-    icon: "📡",
+    icon: "radio",
     color: getCssToken("--accent-cyan"),
     bg: "rgba(56, 189, 248, 0.15)",
     border: "rgba(56, 189, 248, 0.4)",
     desc: "The designated NOAA National Weather Service regional forecast office responsible for local meteorological warnings, Area Forecast Discussions (AFD), and hydrologic operations.",
     services: [
-      { name: "Live Convective Warnings", icon: "⛈️", note: "Severe Thunderstorm, Tornado & Flash Flood warnings" },
+      { name: "Live Convective Warnings", icon: "storm", note: "Severe Thunderstorm, Tornado & Flash Flood warnings" },
       {
         name: "Area Forecast Discussions (AFD)",
-        icon: "📝",
+        icon: "edit",
         note: "Technical meteorological synopses and model divergence"
       },
-      { name: "NOAA Weather Radio (NWR)", icon: "📻", note: "Controls local transmitter audio broadcasts" },
-      { name: "SKYWARN Spotter Activations", icon: "🌪️", note: "Local severe ground-truth spotter coordination" }
+      { name: "NOAA Weather Radio (NWR)", icon: "radio", note: "Controls local transmitter audio broadcasts" },
+      { name: "SKYWARN Spotter Activations", icon: "tornado", note: "Local severe ground-truth spotter coordination" }
     ],
     formatName: (code) => {
       const wfoNames = {
@@ -2894,7 +2895,7 @@ export const ZONE_CODE_METADATA = {
     title: "County UGC / FIPS Code",
     category: "County Jurisdiction",
     badgeLabel: "County Code",
-    icon: "🏛️",
+    icon: "landmark",
     color: getCssToken("--accent-amber-light"),
     bg: "rgba(251, 191, 36, 0.15)",
     border: "rgba(251, 191, 36, 0.4)",
@@ -2902,22 +2903,22 @@ export const ZONE_CODE_METADATA = {
     services: [
       {
         name: "NWS County-Level Alerts",
-        icon: "🚨",
+        icon: "alert",
         note: "Tornado & Severe Thunderstorm Watches, Flood Watches, Winter Storms"
       },
       {
         name: "FEMA IPAWS",
-        icon: "🏛️",
+        icon: "landmark",
         note: "Integrated Public Alert & Warning System, Federal Disaster Declarations"
       },
       {
         name: "Emergency Alert System (EAS)",
-        icon: "📡",
+        icon: "radio",
         note: "Broadcast Specific Area Message Encoding (SAME) on TV & Radio"
       },
       {
         name: "Wireless Emergency Alerts (WEA)",
-        icon: "📱",
+        icon: "smartphone",
         note: "Cell-tower targeted commercial mobile service alerts"
       }
     ],
@@ -2942,7 +2943,7 @@ export const ZONE_CODE_METADATA = {
     title: "Public Forecast Zone UGC",
     category: "Public Forecast Zone",
     badgeLabel: "Forecast Zone",
-    icon: "⛅",
+    icon: "weather",
     color: getCssToken("--accent-purple-light"),
     bg: "rgba(192, 132, 252, 0.15)",
     border: "rgba(192, 132, 252, 0.4)",
@@ -2950,12 +2951,16 @@ export const ZONE_CODE_METADATA = {
     services: [
       {
         name: "NWS Ambient Advisories",
-        icon: "☀️",
+        icon: "sun",
         note: "Heat Advisories, Wind Chill, Dense Fog, Air Quality, Frost/Freeze"
       },
-      { name: "WPC Excessive Rainfall (ERO)", icon: "🌧️", note: "Day 1-3 excessive rainfall flash flood risk contours" },
-      { name: "7-Day Public Zone Forecasts", icon: "📅", note: "Extended local tabular forecasts and outlooks" },
-      { name: "High Wind Advisories", icon: "💨", note: "Sustained non-convective wind warnings" }
+      {
+        name: "WPC Excessive Rainfall (ERO)",
+        icon: "flood",
+        note: "Day 1-3 excessive rainfall flash flood risk contours"
+      },
+      { name: "7-Day Public Zone Forecasts", icon: "calendar", note: "Extended local tabular forecasts and outlooks" },
+      { name: "High Wind Advisories", icon: "wind", note: "Sustained non-convective wind warnings" }
     ],
     formatName: (code) => `${code} (NOAA Public Forecast Zone)`,
     docUrl: (code) => {
@@ -2967,16 +2972,16 @@ export const ZONE_CODE_METADATA = {
     title: "Fire Weather Zone UGC",
     category: "Fire Weather Zone",
     badgeLabel: "Fire Zone",
-    icon: "🔥",
+    icon: "flame",
     color: getCssToken("--accent-red-light"),
     bg: "rgba(248, 113, 113, 0.15)",
     border: "rgba(248, 113, 113, 0.4)",
     desc: "Specialized meteorological zone for wildland fire behavior forecasting, monitoring relative humidity, sustained wind velocity, and fuel moisture levels.",
     services: [
-      { name: "Red Flag Warnings", icon: "🔥", note: "Critical wildland fire conditions imminent or occurring" },
-      { name: "Fire Weather Watches", icon: "🚒", note: "Favorable dry/wind conditions for rapid wildfire spread" },
-      { name: "NIFC Threat Indices", icon: "🌲", note: "National Interagency Fire Center wildfire indices" },
-      { name: "Prescribed Burn Operations", icon: "💨", note: "Smoke dispersion and burn clearance advisories" }
+      { name: "Red Flag Warnings", icon: "flame", note: "Critical wildland fire conditions imminent or occurring" },
+      { name: "Fire Weather Watches", icon: "alert", note: "Favorable dry/wind conditions for rapid wildfire spread" },
+      { name: "NIFC Threat Indices", icon: "trees", note: "National Interagency Fire Center wildfire indices" },
+      { name: "Prescribed Burn Operations", icon: "wind", note: "Smoke dispersion and burn clearance advisories" }
     ],
     formatName: (code) => `${code} (Fire Weather Zone)`,
     docUrl: (code) => {
@@ -2988,7 +2993,7 @@ export const ZONE_CODE_METADATA = {
     title: "NEXRAD Doppler Radar Station",
     category: "Doppler Radar",
     badgeLabel: "Doppler Radar",
-    icon: "📡",
+    icon: "radar",
     color: getCssToken("--accent-green-light"),
     bg: "rgba(74, 222, 128, 0.15)",
     border: "rgba(74, 222, 128, 0.4)",
@@ -2996,20 +3001,20 @@ export const ZONE_CODE_METADATA = {
     services: [
       {
         name: "Live Doppler Reflectivity",
-        icon: "📡",
+        icon: "radar",
         note: "Base & composite reflectivity, storm cell precipitation"
       },
       {
         name: "Storm Relative Velocity (SRV)",
-        icon: "🌪️",
+        icon: "tornado",
         note: "Mesocyclone rotation & tornado vortex signatures (TVS)"
       },
       {
         name: "Dual-Pol Debris Correlation",
-        icon: "⚡",
+        icon: "zap",
         note: "Tornadic Debris Signatures (TDS) and hail core sizing"
       },
-      { name: "MRMS Precipitation Rates", icon: "🌧️", note: "Multi-Radar Multi-Sensor quantitative precipitation" }
+      { name: "MRMS Precipitation Rates", icon: "flood", note: "Multi-Radar Multi-Sensor quantitative precipitation" }
     ],
     formatName: (code) => {
       const radarNames = {
@@ -3041,7 +3046,7 @@ export function showZoneBadgeHover(event, type, code, _facId) {
 
   tooltip.innerHTML = `
     <div class="zone-tooltip-header">
-      <div class="zone-tooltip-title">${meta.icon} ${escapeHtml(meta.title)}</div>
+      <div class="zone-tooltip-title">${uiIcon(meta.icon, 14)} ${escapeHtml(meta.title)}</div>
       <span class="zone-tooltip-chip" style="background: ${meta.bg}; color: ${meta.color}; border: 1px solid ${meta.border};">${escapeHtml(code)}</span>
     </div>
     <div style="font-weight: 600; font-size: var(--font-size-xs); color: var(--text-bright); margin-bottom: 4px;">${escapeHtml(formatted)}</div>
@@ -3052,13 +3057,13 @@ export function showZoneBadgeHover(event, type, code, _facId) {
         .map(
           (s) => `
         <div class="zone-tooltip-service-item">
-          <span>${s.icon}</span> <strong>${escapeHtml(s.name)}</strong>
+          <span>${uiIcon(s.icon, 12)}</span> <strong>${escapeHtml(s.name)}</strong>
         </div>
       `
         )
         .join("")}
     </div>
-    <div class="zone-tooltip-hint">👉 Click badge for full services guide &amp; copy code</div>
+    <div class="zone-tooltip-hint">Click badge for full services guide &amp; copy code</div>
   `;
 
   tooltip.style.display = "block";
@@ -3109,7 +3114,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
   const iconEl = document.getElementById("zone-detail-icon");
   const nameEl = document.getElementById("zone-detail-name");
   if (catEl) catEl.textContent = meta.category;
-  if (iconEl) iconEl.textContent = meta.icon;
+  if (iconEl) iconEl.innerHTML = uiIcon(meta.icon, 16);
   if (nameEl) nameEl.textContent = meta.title;
 
   bindZoneDetailDelegation(body);
@@ -3121,7 +3126,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
         <div style="font-size: 12.5px; font-weight: 600; color: var(--text-bright); margin-top: 2px;">${escapeHtml(formatted)}</div>
       </div>
       <button type="button" class="btn-primary" data-action="copy-zone-code" data-zone-code="${escapeHtml(code)}" style="padding: 7px 14px; font-size: 12px; font-weight: 700; background: ${meta.color}; border-color: ${meta.color}; color: var(--bg-primary);">
-        📋 Copy Code
+        ${uiIcon("clipboard", 13)} Copy Code
       </button>
     </div>
 
@@ -3150,7 +3155,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
             (s) => `
           <div class="zone-service-card">
             <div class="zone-service-card-title">
-              <span>${s.icon}</span> <span>${escapeHtml(s.name)}</span>
+              <span>${uiIcon(s.icon, 13)}</span> <span>${escapeHtml(s.name)}</span>
             </div>
             <div class="zone-service-card-note">${escapeHtml(s.note)}</div>
           </div>
@@ -3165,7 +3170,7 @@ export function openZoneCodeDetail(event, type, code, facId) {
         docUrl
           ? `
         <a href="${escapeHtml(docUrl)}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 6px 12px; display: inline-flex; align-items: center; gap: 5px; text-decoration: none;">
-          🌐 View on NOAA / weather.gov ↗
+          ${uiIcon("globe", 13)} View on NOAA / weather.gov &#8599;
         </a>
       `
           : `<span></span>`

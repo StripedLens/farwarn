@@ -2,6 +2,7 @@
 // Shared sanitization, formatting, spatial geometry, and DOM utilities.
 
 import { state } from "./state.js";
+import { uiIcon } from "./hazard_icons.js";
 
 // --- HTML SANITIZATION ---
 const HTML_ESCAPE_RE = /[&<>"']/;
@@ -41,8 +42,9 @@ export function showToast(message, type = "info", duration = 4000) {
   if (!container) return;
   const item = document.createElement("div");
   item.className = `toast-item toast-${type}`;
-  const icon = type === "success" ? "✅" : type === "error" ? "❌" : type === "warning" ? "⚠️" : "ℹ️";
-  item.innerHTML = `<span style="font-size: 16px;">${icon}</span><span style="flex: 1; line-height: 1.4;">${escapeHtml(message)}</span>`;
+  const iconName =
+    type === "success" ? "checkCircle" : type === "error" ? "xCircle" : type === "warning" ? "alert" : "info";
+  item.innerHTML = `<span class="toast-icon" style="display: inline-flex; align-items: center;">${uiIcon(iconName, 16)}</span><span style="flex: 1; line-height: 1.4;">${escapeHtml(message)}</span>`;
   container.appendChild(item);
   setTimeout(() => {
     item.style.opacity = "0";
@@ -74,6 +76,7 @@ export function setControlBusy(control, busyLabel) {
     control.removeAttribute?.("aria-busy");
     if (!isSelect) {
       if (prevHtml !== null) {
+        if (prevText !== null) control.textContent = prevText;
         control.innerHTML = prevHtml;
       } else if (prevText !== null) {
         control.textContent = prevText;

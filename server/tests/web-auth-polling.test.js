@@ -551,11 +551,15 @@ test("Web Alerts Polling: loadActiveAlerts sends If-None-Match, updates ETag, an
 
 test("Web Auth Startup: checkAuthAndLoad renders matching lockout screens for HTTP 403 payloads", async () => {
   const cases = [
-    { error: "account_not_invited", expectedTitle: "Access Restricted: Pre-Approval Required", expectedIcon: "⛔" },
-    { error: "domain_not_allowed", expectedTitle: "Access Restricted: Domain Not Authorized", expectedIcon: "⛔" },
-    { error: "account_pending_approval", expectedTitle: "Access Pending Administrator Approval", expectedIcon: "⏳" },
-    { error: "account_disabled", expectedTitle: "Account Deactivated", expectedIcon: "🔒" },
-    { error: "other_reason", expectedTitle: "Access Denied", expectedIcon: "⛔" }
+    { error: "account_not_invited", expectedTitle: "Access Restricted: Pre-Approval Required", expectedIcon: "ban" },
+    { error: "domain_not_allowed", expectedTitle: "Access Restricted: Domain Not Authorized", expectedIcon: "ban" },
+    {
+      error: "account_pending_approval",
+      expectedTitle: "Access Pending Administrator Approval",
+      expectedIcon: "clock"
+    },
+    { error: "account_disabled", expectedTitle: "Account Deactivated", expectedIcon: "lock" },
+    { error: "other_reason", expectedTitle: "Access Denied", expectedIcon: "ban" }
   ];
 
   for (const c of cases) {
@@ -585,7 +589,8 @@ test("Web Auth Startup: checkAuthAndLoad renders matching lockout screens for HT
       await checkAuthAndLoad();
 
       assert.equal(env.elements.get("lockout-screen").style.display, "flex");
-      assert.equal(env.elements.get("lockout-icon").textContent, c.expectedIcon);
+      const lockoutIconHtml = env.elements.get("lockout-icon").innerHTML;
+      assert.match(lockoutIconHtml, /<svg[^>]*viewBox="0 0 24 24"/, `Expected monochrome SVG for ${c.expectedIcon}`);
       assert.equal(env.elements.get("lockout-title").textContent, c.expectedTitle);
       assert.equal(env.elements.get("lockout-message").textContent, `Custom msg for ${c.error}`);
     });

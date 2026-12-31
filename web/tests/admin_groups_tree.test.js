@@ -139,7 +139,10 @@ test("folders start collapsed with a count, and expanding one shows only its own
     readTree(collapsed).some((r) => r.id === "grp_multiword"),
     "subfolders stay visible"
   );
-  assert.match(collapsed, /data-group-id="grp_columbia" aria-expanded="false" aria-label="Show locations in [^"]+">▶/);
+  assert.match(
+    collapsed,
+    /data-group-id="grp_columbia" aria-expanded="false" aria-label="Show locations in [^"]+"><svg/
+  );
   assert.ok(collapsed.includes("Disconnected Island Groups"));
   assert.match(collapsed, /Not in a group<\/strong><\/span>\s*<span class="group-tree-count">3 locations/);
 
@@ -190,7 +193,7 @@ test("with every folder open, each location appears exactly where facilityMatche
         );
       }
       assert.deepEqual(new Set(rows.map((r) => r.id)), new Set(facilities.map((f) => f.id)), "no location is missing");
-      assert.equal(html.includes("🔒 Read-only"), !isSysAdmin);
+      assert.equal(/<svg[^>]*>[\s\S]*?<\/svg> Read-only/.test(html), !isSysAdmin);
     }
   } finally {
     toggleAll();

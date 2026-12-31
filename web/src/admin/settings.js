@@ -3,9 +3,10 @@
 
 import { DROPDOWN_ALERT_CONFIG } from "../constants.js";
 import { state } from "../core/state.js";
-import { showToast, showConfirmDialog } from "../core/utils.js";
+import { escapeHtml, showToast, showConfirmDialog } from "../core/utils.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { openModal, closeModal } from "../core/modal.js";
+import { uiIcon } from "../core/hazard_icons.js";
 
 function initSessionAlertTypes(cfg) {
   state.sessionDisabledAlertTypes = JSON.parse(JSON.stringify(cfg?.disabledAlertTypes || {}));
@@ -76,7 +77,7 @@ export async function fetchSystemConfig() {
 export async function exportAllSystemData() {
   const label = document.getElementById("export-status-label");
   try {
-    if (label) label.textContent = "⏳ Generating comprehensive system export...";
+    if (label) label.innerHTML = `${uiIcon("clock", 13)} Generating comprehensive system export...`;
     const data = await apiRequest("/api/system/export");
     const jsonStr = JSON.stringify(data, null, 2);
     const blob = new Blob([jsonStr], { type: "application/json" });
@@ -90,7 +91,9 @@ export async function exportAllSystemData() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     if (label) {
-      label.textContent = `✅ Exported successfully (${data.facilities?.length || 0} facilities, ${data.groups?.length || 0} groups).`;
+      const exportSummary = `Exported successfully (${data.facilities?.length || 0} facilities, ${data.groups?.length || 0} groups).`;
+      label.textContent = exportSummary;
+      label.innerHTML = `${uiIcon("checkCircle", 13)} ${escapeHtml(exportSummary)}`;
       setTimeout(() => {
         label.textContent =
           "Instant JSON download containing all environment variables, group hierarchies, and facility registries.";
@@ -99,7 +102,7 @@ export async function exportAllSystemData() {
     showToast("System configuration exported successfully!", "success");
   } catch (err) {
     const msg = formatApiError(err);
-    if (label) label.textContent = `❌ Export failed: ${msg}`;
+    if (label) label.innerHTML = `${uiIcon("xCircle", 13)} Export failed: ${escapeHtml(msg)}`;
     showToast(`Export failed: ${msg}`, "error");
   }
 }
@@ -115,6 +118,7 @@ export function closeExportSettingsModal() {
 // --- EMERGENCY DRILLS ---
 export async function triggerEmergencyDrill() {
   const scenario = "custom";
+  // emoji-guard-allow: outbound drill notification payload
   const title = "⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness";
   const message = "Scheduled Multi-Hazard Emergency Readiness Drill";
 
@@ -133,7 +137,7 @@ export async function triggerEmergencyDrill() {
       method: "POST",
       body: { title, message, scenario }
     });
-    showToast("⚡ Emergency drill dispatched successfully!", "success");
+    showToast("Emergency drill dispatched successfully!", "success");
     console.log("Drill results:", data);
   } catch (err) {
     const msg = formatApiError(err, "Drill dispatch failed");

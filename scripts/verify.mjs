@@ -367,6 +367,113 @@ export function listTrackedFiles(rootDir) {
   return out.toString("utf-8").split("\0").filter(Boolean);
 }
 
+export const WEB_EMOJI_ALLOWLISTED_FILES = new Set(["web/src/alerts/alerts.js", "web/src/admin/settings.js"]);
+
+const WEB_EMOJI_EXTENSIONS = new Set([".js", ".mjs", ".html", ".css"]);
+const WEB_EMOJI_EXCLUDED_FILES = new Set(["web/app.js", "web/pipeline_explorer.html"]);
+const WEB_EMOJI_EXCLUDED_DIRS = new Set(["web/tests", "web/assets"]);
+
+/**
+ * Scans a web runtime source file for raw Unicode Extended_Pictographic emojis.
+ * Only files in WEB_EMOJI_ALLOWLISTED_FILES may opt out outbound notification payload
+ * lines/blocks with `emoji-guard-allow:` or `emoji-guard-allow-start` / `emoji-guard-allow-end`.
+ *
+ * @param {string} relPath - POSIX-style repository-relative path.
+ * @param {string} content - UTF-8 text content.
+ * @returns {Array<{ file: string, line: number, emojis: string[], preview: string }>}
+ */
+export function scanContentForWebEmojis(relPath, content) {
+  const normalized = String(relPath || "")
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "");
+  const canAllow = WEB_EMOJI_ALLOWLISTED_FILES.has(normalized);
+  const lines = String(content || "").split(/\r?\n/);
+  const findings = [];
+  let inAllowBlock = false;
+  let allowNextLine = false;
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const lineText = lines[idx];
+    if (canAllow) {
+      if (lineText.includes("emoji-guard-allow-start")) {
+        inAllowBlock = true;
+        continue;
+      }
+      if (lineText.includes("emoji-guard-allow-end")) {
+        inAllowBlock = false;
+        continue;
+      }
+      if (lineText.includes("emoji-guard-allow:")) {
+        allowNextLine = true;
+        continue;
+      }
+    }
+    const isAllowed = canAllow && (inAllowBlock || allowNextLine);
+    allowNextLine = false;
+    if (isAllowed || !lineText) continue;
+
+    const matches = lineText.match(/\p{Extended_Pictographic}/gu);
+    if (matches && matches.length > 0) {
+      findings.push({
+        file: normalized,
+        line: idx + 1,
+        emojis: [...new Set(matches)],
+        preview: lineText.trim().slice(0, 120)
+      });
+    }
+  }
+
+  return findings;
+}
+
+/**
+ * Audits all runtime web UI source files (plus docs/pipeline_explorer.html) to ensure
+ * no raw Unicode emojis regress into the UI outside allowlisted outbound notification payloads.
+ *
+ * @param {string} [rootDir=process.cwd()]
+ * @returns {{ scannedFiles: number, findings: Array<{ file: string, line: number, emojis: string[], preview: string }> }}
+ */
+export function runWebEmojiAudit(rootDir = process.cwd()) {
+  const targets = [];
+
+  function walk(absDir) {
+    if (!fs.existsSync(absDir)) return;
+    for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+      const fullPath = path.join(absDir, entry.name);
+      const relPath = path.relative(rootDir, fullPath).replace(/\\/g, "/");
+      if (entry.isDirectory()) {
+        if (WEB_EMOJI_EXCLUDED_DIRS.has(relPath)) continue;
+        walk(fullPath);
+      } else if (entry.isFile()) {
+        if (WEB_EMOJI_EXCLUDED_FILES.has(relPath)) continue;
+        const ext = path.extname(entry.name).toLowerCase();
+        if (WEB_EMOJI_EXTENSIONS.has(ext)) {
+          targets.push({ relPath, fullPath });
+        }
+      }
+    }
+  }
+
+  walk(path.join(rootDir, "web"));
+  const pipelineExplorerPath = path.join(rootDir, "docs", "pipeline_explorer.html");
+  if (fs.existsSync(pipelineExplorerPath)) {
+    targets.push({ relPath: "docs/pipeline_explorer.html", fullPath: pipelineExplorerPath });
+  }
+
+  targets.sort((a, b) => a.relPath.localeCompare(b.relPath));
+
+  const findings = [];
+  for (const target of targets) {
+    const content = fs.readFileSync(target.fullPath, "utf-8");
+    findings.push(...scanContentForWebEmojis(target.relPath, content));
+  }
+
+  return {
+    scannedFiles: targets.length,
+    findings
+  };
+}
+
 /**
  * Runs the zero-dependency repository hygiene & secret-pattern gate over all tracked/staged files.
  *
@@ -1179,6 +1286,21 @@ function main() {
     execSync("node scripts/audit-css.mjs", { stdio: "inherit", cwd: ROOT });
     execSync("node scripts/audit-outbound-fetch.mjs", { stdio: "inherit", cwd: ROOT });
     execSync("node scripts/audit-workflow-timeouts.mjs", { stdio: "inherit", cwd: ROOT });
+
+    // 2b. Verify no raw Unicode emojis regress into web UI runtime files
+    const emojiAudit = runWebEmojiAudit(ROOT);
+    if (emojiAudit.findings.length > 0) {
+      console.error(
+        "\x1b[31m✖ Web UI emoji guard failed (use monochrome SVG icons from web/src/core/hazard_icons.js):\x1b[0m"
+      );
+      for (const finding of emojiAudit.findings) {
+        console.error(`  - ${finding.file}:${finding.line} [${finding.emojis.join(" ")}] ${finding.preview}`);
+      }
+      throw new Error("Web UI emoji guard failed");
+    }
+    console.log(
+      `\x1b[32m✓ Web UI emoji guard passed: ${emojiAudit.scannedFiles} runtime files checked (0 unallowlisted emojis).\x1b[0m`
+    );
 
     // 3. Audit API documentation coverage and link hygiene
     execSync("node scripts/audit-api-docs.mjs", { stdio: "inherit", cwd: ROOT });

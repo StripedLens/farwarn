@@ -18,6 +18,7 @@ import { apiRequest, formatApiError } from "../core/api.js";
 import { renderInlineError } from "../core/errorBanner.js";
 import { closeMenu, closeModal, openMenu, openModal } from "../core/modal.js";
 import { clearFieldError, clearFormErrors, setFieldError } from "../core/formValidation.js";
+import { uiIcon } from "../core/hazard_icons.js";
 
 export let isGroupEditMode = false;
 export let isGroupDirty = false;
@@ -981,7 +982,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
   if (cyclicGroups.length > 0) {
     warningBanner = `
       <div style="background: rgba(239, 68, 68, 0.15); border: 1px solid var(--accent-red); border-radius: 6px; padding: 12px; margin-bottom: 16px; color: var(--urgency-extreme-soft-fg);">
-        <strong>⚠️ Corrupted Group Hierarchy Detected:</strong> ${cyclicGroups.length} group(s) have circular parent loops. Please delete or reassign them below to restore valid tree hierarchy.
+        <strong>${uiIcon("alert", 13)} Corrupted Group Hierarchy Detected:</strong> ${cyclicGroups.length} group(s) have circular parent loops. Please delete or reassign them below to restore valid tree hierarchy.
       </div>
     `;
   }
@@ -1123,7 +1124,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
     [...(list || [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 
   function renderFolderToggle({ action, folderId, expanded, label }) {
-    return `<button type="button" class="group-tree-toggle" data-action="${action}" data-group-id="${escapeHtml(folderId)}" aria-expanded="${expanded}" aria-label="${expanded ? "Hide" : "Show"} ${escapeHtml(label)}">${expanded ? "▼" : "▶"}</button>`;
+    return `<button type="button" class="group-tree-toggle" data-action="${action}" data-group-id="${escapeHtml(folderId)}" aria-expanded="${expanded}" aria-label="${expanded ? "Hide" : "Show"} ${escapeHtml(label)}">${expanded ? uiIcon("chevronDown", 12) : uiIcon("chevronRight", 12)}</button>`;
   }
 
   /** One row per location, at the same indent as a subfolder of the same parent. */
@@ -1141,14 +1142,14 @@ export function renderGroupTreeHtml(groups, facilities = []) {
              draggable="${canDragFac}"${dragAttrs}>
           <span class="group-tree-toggle-spacer" aria-hidden="true"></span>
           ${canDragFac ? `<span class="group-tree-drag-handle" aria-hidden="true">⠿</span>` : ""}
-          <span>🏢 ${escapeHtml(f.name)}</span>
+          <span>${uiIcon("building", 13)} ${escapeHtml(f.name)}</span>
           <span class="facility-in-group-id">(${escapeHtml(f.id)})</span>
           ${
             canDragFac
               ? `<button type="button" class="facility-move-btn" data-action="open-move-hierarchy-modal" data-move-type="facility" data-move-id="${escapeHtml(f.id)}" aria-label="Move ${escapeHtml(f.name)} to another group" title="Move ${escapeHtml(f.name)} to another group">Move</button>`
               : ""
           }
-          ${isFacForeign ? `<span class="facility-in-group-note">🔒 Read-only</span>` : ""}
+          ${isFacForeign ? `<span class="facility-in-group-note">${uiIcon("lock", 11)} Read-only</span>` : ""}
         </div>`;
       })
       .join("");
@@ -1177,7 +1178,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
         const isInheritedSilence = isSilenced && !g.isDirectlySilenced;
 
         const cyclicBadge = g.isCyclic
-          ? `<span style="background: rgba(239,68,68,0.25); border: 1px solid var(--accent-red); color: var(--urgency-extreme-soft-fg); font-size: var(--font-size-xs); font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">⚠️ CIRCLE: ${escapeHtml(g.cycleMessage)}</span>`
+          ? `<span style="background: rgba(239,68,68,0.25); border: 1px solid var(--accent-red); color: var(--urgency-extreme-soft-fg); font-size: var(--font-size-xs); font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">${uiIcon("alert", 11)} CIRCLE: ${escapeHtml(g.cycleMessage)}</span>`
           : "";
         const masterBadge = isMaster
           ? `<span style="background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.35); color: var(--accent-cyan-light); font-size: var(--font-size-xs); font-weight: 700; padding: 1px 6px; border-radius: 4px;">Workspace root</span>`
@@ -1236,14 +1237,14 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                 }
                 ${
                   isMaster
-                    ? `<span style="color: var(--accent-cyan); font-size: 13px;">🌐</span>`
+                    ? `<span style="color: var(--accent-cyan); font-size: 13px;">${uiIcon("globe", 13)}</span>`
                     : isForeign
-                      ? `<span style="color: var(--text-dim); font-size: 12px;" title="Read-only (owned by another user)">🔒</span>`
+                      ? `<span style="color: var(--text-dim); font-size: 12px;" title="Read-only (owned by another user)">${uiIcon("lock", 12)}</span>`
                       : canDragGroup
                         ? `<span style="cursor: grab; color: var(--accent-amber); font-size: 12px;">⠿</span>`
                         : ""
                 }
-                <span ${nameToggleAction ? `data-action="${nameToggleAction}" data-group-id="${escapeHtml(g.id)}" style="cursor: pointer;"` : ""}>${isMaster ? "" : "📁 "}<strong>${escapeHtml(g.name)}</strong></span>
+                <span ${nameToggleAction ? `data-action="${nameToggleAction}" data-group-id="${escapeHtml(g.id)}" style="cursor: pointer;"` : ""}>${isMaster ? "" : `${uiIcon("folder", 13)} `}<strong>${escapeHtml(g.name)}</strong></span>
                 ${ownLocations.length > 0 ? `<span class="group-tree-count">${locationCountLabel(ownLocations.length)}</span>` : ""}
                 ${masterBadge}
                 ${cyclicBadge}
@@ -1256,7 +1257,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                         data-group-id="${escapeHtml(g.id)}"
                         data-silence-next="${!isSilenced}"
                         title="${escapeHtml(silenceBtnTitle)}">
-                  ${isSilenced ? "🔕 Silenced" : "🔔 Active"}
+                  ${isSilenced ? `${uiIcon("bellOff", 12)} Silenced` : `${uiIcon("bell", 12)} Active`}
                 </button>
                 ${
                   isForeign
@@ -1279,20 +1280,20 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                     }
                   })}
                   <div id="group-menu-${escapeHtml(g.id)}" class="group-menu-dropdown" role="menu">
-                    <button type="button" class="group-menu-item" role="menuitem" data-action="open-add-group-modal" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">➕ Add Subgroup</button>
+                    <button type="button" class="group-menu-item" role="menuitem" data-action="open-add-group-modal" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">${uiIcon("plus", 12)} Add Subgroup</button>
                     ${
                       isMaster
                         ? ""
                         : `
-                      <button type="button" class="group-menu-item" role="menuitem" data-action="open-add-facility-to-group" data-group-id="${escapeHtml(g.id)}">🏢 Add Facility</button>
+                      <button type="button" class="group-menu-item" role="menuitem" data-action="open-add-facility-to-group" data-group-id="${escapeHtml(g.id)}">${uiIcon("building", 12)} Add Facility</button>
                       ${
                         isGroupEditMode
-                          ? `<button type="button" class="group-menu-item" role="menuitem" data-action="open-move-hierarchy-modal" data-move-type="group" data-move-id="${escapeHtml(g.id)}" aria-label="Move ${escapeHtml(g.name)} to another group">↔️ Move to Group</button>`
+                          ? `<button type="button" class="group-menu-item" role="menuitem" data-action="open-move-hierarchy-modal" data-move-type="group" data-move-id="${escapeHtml(g.id)}" aria-label="Move ${escapeHtml(g.name)} to another group">${uiIcon("arrowLeftRight", 12)} Move to Group</button>`
                           : ""
                       }
-                      ${g.parentId && !String(g.parentId).startsWith("root:") ? `<button type="button" class="group-menu-item" role="menuitem" data-action="move-group-to-root" data-group-id="${escapeHtml(g.id)}">⬆️ Move to Top Level</button>` : ""}
-                      <button type="button" class="group-menu-item" role="menuitem" data-action="rename-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">✏️ Rename</button>
-                      <button type="button" class="group-menu-item danger" role="menuitem" data-action="delete-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">🗑️ Delete</button>
+                      ${g.parentId && !String(g.parentId).startsWith("root:") ? `<button type="button" class="group-menu-item" role="menuitem" data-action="move-group-to-root" data-group-id="${escapeHtml(g.id)}">${uiIcon("arrowUp", 12)} Move to Top Level</button>` : ""}
+                      <button type="button" class="group-menu-item" role="menuitem" data-action="rename-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">${uiIcon("edit", 12)} Rename</button>
+                      <button type="button" class="group-menu-item danger" role="menuitem" data-action="delete-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}">${uiIcon("trash", 12)} Delete</button>
                     `
                     }
                   </div>
@@ -1322,7 +1323,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
   let html = `
     <div class="locations-section-my" style="margin-bottom: 12px;">
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; margin-bottom: 8px; border-bottom: 1px solid rgba(56, 189, 248, 0.25);">
-        <span style="font-weight: 700; font-size: 13px; color: var(--accent-cyan); letter-spacing: 0.3px;">📍 My Locations</span>
+        <span style="font-weight: 700; font-size: 13px; color: var(--accent-cyan); letter-spacing: 0.3px;">${uiIcon("mapPin", 13)} My Locations</span>
         <span style="font-size: var(--font-size-xs); color: var(--text-dim);">${myNonRootCount} group${myNonRootCount === 1 ? "" : "s"} · ${locationCountLabel(myFacCount)}</span>
       </div>
       ${myTopLevelHtml || `<div style="padding: 8px 10px; color: var(--text-dim); font-size: 12px;">No groups created yet.</div>`}
@@ -1343,7 +1344,7 @@ export function renderGroupTreeHtml(groups, facilities = []) {
                 data-action="toggle-other-users-section"
                 aria-expanded="${otherUsersSectionExpanded}"
                 style="width: 100%; display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.45); border: 1px solid var(--bg-border); border-radius: 6px; padding: 8px 12px; color: var(--text-main); cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 700;">
-          <span>${otherUsersSectionExpanded ? "▼" : "▶"} 👥 Other Users</span>
+          <span>${otherUsersSectionExpanded ? uiIcon("chevronDown", 12) : uiIcon("chevronRight", 12)} ${uiIcon("users", 13)} Other Users</span>
           <span style="font-size: var(--font-size-xs); font-weight: 500; color: var(--text-dim);">${otherUserCount} user${otherUserCount === 1 ? "" : "s"} · ${locationCountLabel(otherFacCount)}</span>
         </button>
         ${otherUsersSectionExpanded ? `<div style="margin-top: 8px;">${otherTreeHtml}</div>` : ""}
@@ -1355,14 +1356,14 @@ export function renderGroupTreeHtml(groups, facilities = []) {
   if (unrendered.length > 0) {
     html += `
       <div style="margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--accent-red);">
-        <strong style="color: var(--accent-red-light); font-size: 12px;">⚠️ Disconnected Island Groups (Trapped in Cycle):</strong>
+        <strong style="color: var(--accent-red-light); font-size: 12px;">${uiIcon("alert", 12)} Disconnected Island Groups (Trapped in Cycle):</strong>
         ${unrendered
           .map(
             (g) => `
           <div style="margin-left: 8px; padding: 4px 0; display: flex; align-items: center; justify-content: space-between;">
             <div>
-              📁 <strong>${escapeHtml(g.name)}</strong> <span style="color: var(--text-dim);">(${escapeHtml(g.id)} -> parent: ${escapeHtml(g.parentId)})</span>
-              <span style="background: rgba(239,68,68,0.25); border: 1px solid var(--accent-red); color: var(--urgency-extreme-soft-fg); font-size: var(--font-size-xs); font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">⚠️ ${escapeHtml(g.cycleMessage || "Circular Loop")}</span>
+              ${uiIcon("folder", 12)} <strong>${escapeHtml(g.name)}</strong> <span style="color: var(--text-dim);">(${escapeHtml(g.id)} -> parent: ${escapeHtml(g.parentId)})</span>
+              <span style="background: rgba(239,68,68,0.25); border: 1px solid var(--accent-red); color: var(--urgency-extreme-soft-fg); font-size: var(--font-size-xs); font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 8px;">${uiIcon("alert", 11)} ${escapeHtml(g.cycleMessage || "Circular Loop")}</span>
             </div>
             <button type="button" data-action="delete-group" data-group-id="${escapeHtml(g.id)}" data-group-name="${escapeHtml(g.name)}" style="padding: 1px 6px; font-size: var(--font-size-xs); margin-left: 8px;">Delete</button>
           </div>
@@ -1412,11 +1413,11 @@ export function openAddGroupModal(parentId = null, parentName = null) {
 
   if (parentIdInput) parentIdInput.value = parentId || "";
   if (parentId && parentName) {
-    if (titleEl) titleEl.textContent = "➕ Add Subgroup";
+    if (titleEl) titleEl.innerHTML = `${uiIcon("plus", 16)} Add Subgroup`;
     if (parentBanner) parentBanner.style.display = "block";
     if (parentNameEl) parentNameEl.textContent = parentName;
   } else {
-    if (titleEl) titleEl.textContent = "➕ Add Group";
+    if (titleEl) titleEl.innerHTML = `${uiIcon("plus", 16)} Add Group`;
     if (parentBanner) parentBanner.style.display = "none";
   }
 
@@ -1770,7 +1771,7 @@ export async function toggleGroupSilence(groupId, silenced) {
       state.currentUser.prefs.silencedGroupIds = data.silencedGroupIds || [];
       state.currentUser.prefs.enabledExternalGroupIds = data.enabledExternalGroupIds || [];
     }
-    showToast(silenced ? "🔕 Group silenced for your account only" : "🔔 Group alerts & map pins active", "success");
+    showToast(silenced ? "Group silenced for your account only" : "Group alerts & map pins active", "success");
     await loadAdminGroups();
     if (typeof window.loadFacilitiesOnMap === "function") await window.loadFacilitiesOnMap();
     if (typeof window.loadAdminFacilities === "function") await window.loadAdminFacilities();

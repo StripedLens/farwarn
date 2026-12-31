@@ -87,10 +87,11 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "nws",
     name: "NOAA NWS Weather Alerts",
-    icon: "🌪️",
+    icon: "tornado",
     categories: [
       {
-        label: "🌪️ Tornado",
+        icon: "tornado",
+        label: "Tornado",
         types: [
           {
             key: "Tornado Warning",
@@ -111,7 +112,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "⚡ Storms & Convective",
+        icon: "storm",
+        label: "Storms & Convective",
         types: [
           {
             key: "Severe Thunderstorm Warning",
@@ -136,7 +138,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🌊 Flood",
+        icon: "flood",
+        label: "Flood",
         types: [
           {
             key: "Flash Flood Warning",
@@ -173,7 +176,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "❄️ Winter",
+        icon: "snowflake",
+        label: "Winter",
         types: [
           {
             key: "Blizzard Warning",
@@ -254,7 +258,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🌀 Tropical",
+        icon: "hurricane",
+        label: "Tropical",
         types: [
           {
             key: "Hurricane Warning",
@@ -303,7 +308,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🌊 Tsunami",
+        icon: "waves",
+        label: "Tsunami",
         types: [
           {
             key: "Tsunami Warning",
@@ -320,7 +326,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "💨 Wind & Gale",
+        icon: "wind",
+        label: "Wind & Gale",
         types: [
           {
             key: "High Wind Warning",
@@ -357,7 +364,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🌊 Marine & Surf",
+        icon: "waves",
+        label: "Marine & Surf",
         types: [
           {
             key: "High Surf Warning",
@@ -450,7 +458,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🔥 Fire",
+        icon: "flame",
+        label: "Fire",
         types: [
           {
             key: "Red Flag Warning",
@@ -483,7 +492,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🌡️ Heat & Temp",
+        icon: "thermometer",
+        label: "Heat & Temp",
         types: [
           {
             key: "Extreme Heat Warning",
@@ -500,7 +510,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🌫️ Air, Fog & Dust",
+        icon: "fog",
+        label: "Air, Fog & Dust",
         types: [
           {
             key: "Air Quality Alert",
@@ -549,7 +560,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🌋 Seismic & Volcano",
+        icon: "earthquake",
+        label: "Seismic & Volcano",
         types: [
           {
             key: "Earthquake Warning",
@@ -570,7 +582,8 @@ export const ALERT_TYPE_DEFINITIONS = [
         ]
       },
       {
-        label: "🏛️ Civil Emergencies",
+        icon: "landmark",
+        label: "Civil Emergencies",
         types: [
           {
             key: "Civil Emergency Message",
@@ -639,10 +652,11 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "nhc",
     name: "NOAA NHC Tropical",
-    icon: "🌀",
+    icon: "hurricane",
     categories: [
       {
-        label: "🌀 Tropical Hazard Types",
+        icon: "hurricane",
+        label: "Tropical Hazard Types",
         types: [
           { key: "Hurricane", label: "Hurricane (Cat 1-5)" },
           { key: "Tropical Storm", label: "Tropical Storm" },
@@ -656,11 +670,12 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "spc",
     name: "NOAA SPC Convective Outlooks",
-    icon: "⚡",
+    icon: "storm",
     isTiered: true,
     categories: [
       {
-        label: "⚡ Convective Risk Tiers",
+        icon: "storm",
+        label: "Convective Risk Tiers",
         types: [
           { key: "High Risk", label: "High Risk (Level 5 - PDS Outbreaks)", rank: 5 },
           { key: "Moderate Risk", label: "Moderate Risk (Level 4)", rank: 4 },
@@ -675,11 +690,12 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "wpc",
     name: "NOAA WPC Excessive Rainfall",
-    icon: "🌧️",
+    icon: "flood",
     isTiered: true,
     categories: [
       {
-        label: "🌧️ Excessive Rainfall (ERO) Tiers",
+        icon: "flood",
+        label: "Excessive Rainfall (ERO) Tiers",
         types: [
           { key: "High Risk", label: "High Risk ERO (Level 4 - Widespread)", rank: 4 },
           { key: "Moderate Risk", label: "Moderate Risk ERO (Level 3 - Numerous)", rank: 3 },
@@ -692,10 +708,11 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "tsunami",
     name: "NOAA Tsunami Centers",
-    icon: "🌊",
+    icon: "waves",
     categories: [
       {
-        label: "🌊 Tsunami Threat Levels",
+        icon: "waves",
+        label: "Tsunami Threat Levels",
         types: [
           { key: "Tsunami Warning", label: "Tsunami Warning" },
           { key: "Tsunami Watch", label: "Tsunami Watch" },
@@ -707,10 +724,11 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "space",
     name: "NOAA SWPC Space Weather",
-    icon: "🛰️",
+    icon: "solar",
     categories: [
       {
-        label: "🛰️ Space Weather Scales",
+        icon: "solar",
+        label: "Space Weather Scales",
         types: [
           { key: "Geomagnetic", label: "Geomagnetic Storms (G-Scale G3–G5)" },
           { key: "Radiation", label: "Solar Radiation Storms (S-Scale S3–S5)" },
@@ -722,10 +740,11 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "nifc",
     name: "NIFC Wildfires",
-    icon: "🔥",
+    icon: "flame",
     categories: [
       {
-        label: "🔥 Wildfire Products",
+        icon: "flame",
+        label: "Wildfire Products",
         types: [{ key: "Active Wildfire", label: "Active Wildfire Perimeters (WFIGS)" }]
       }
     ]
@@ -733,10 +752,11 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "airnow",
     name: "EPA AirNow AQI",
-    icon: "💨",
+    icon: "air",
     categories: [
       {
-        label: "💨 Particulate Pollutants",
+        icon: "air",
+        label: "Particulate Pollutants",
         types: [
           { key: "PM2.5", label: "Fine Particulate (PM2.5 Smoke)" },
           { key: "PM10", label: "Coarse Particulate (PM10 Dust)" },
@@ -748,10 +768,11 @@ export const ALERT_TYPE_DEFINITIONS = [
   {
     provider: "ipaws",
     name: "FEMA IPAWS & Civil",
-    icon: "🏛️",
+    icon: "publicAlert",
     categories: [
       {
-        label: "🏛️ Civil Emergency Codes",
+        icon: "publicAlert",
+        label: "Civil Emergency Codes",
         types: [
           {
             key: "CEM",

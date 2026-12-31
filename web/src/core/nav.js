@@ -3,7 +3,8 @@
 
 import { state } from "./state.js";
 import { apiRequest } from "./api.js";
-import { showToast } from "./utils.js";
+import { showToast, escapeHtml } from "./utils.js";
+import { uiIcon } from "./hazard_icons.js";
 import {
   loadGroupsModule,
   loadFacilitiesModule,
@@ -201,14 +202,14 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
   if (currentView && currentView !== targetView) {
     if (state.isFacilityGridEditMode) {
       showToast(
-        "⚠️ You are editing facilities in the grid. Please save or cancel your grid edits before navigating away.",
+        "You are editing facilities in the grid. Please save or cancel your grid edits before navigating away.",
         "warning"
       );
       return;
     }
     if (state.isGroupEditMode) {
       showToast(
-        "⚠️ You are editing the group hierarchy. Please save or cancel your group changes before navigating away.",
+        "You are editing the group hierarchy. Please save or cancel your group changes before navigating away.",
         "warning"
       );
       return;
@@ -436,7 +437,7 @@ export function initNav() {
 
   window.addEventListener("popstate", () => {
     if (state.isFacilityGridEditMode || state.isGroupEditMode) {
-      showToast("⚠️ Navigation blocked: Unsaved changes in active edit mode.", "warning");
+      showToast("Navigation blocked: Unsaved changes in active edit mode.", "warning");
       const currentActivePanel = document.querySelector(".view-panel.active");
       const currentView = currentActivePanel ? currentActivePanel.id : "view-map";
       const tabParam = currentView === "view-map" ? "map" : currentView === "view-groups" ? "directory" : "settings";
@@ -567,7 +568,7 @@ export function renderDiagnosticsTelemetry() {
     const writes = writesNum.toLocaleString();
     const limit = writesLimit.toLocaleString();
     const isCapped = writesPct >= 100;
-    writesEl.textContent = `📝 Writes: ${writes}/${limit} (${writesPct}%${isCapped ? " - Safe Fallback" : ""})`;
+    writesEl.innerHTML = `${uiIcon("fileText", 13)} Writes: ${escapeHtml(`${writes}/${limit} (${writesPct}%${isCapped ? " - Safe Fallback" : ""})`)}`;
     writesEl.title = isCapped
       ? "Daily Cloudflare KV write quota reached. The app is automatically utilizing in-memory safe caching until 00:00 UTC daily reset."
       : `Daily KV Writes: ${writes} of ${limit}`;
@@ -580,7 +581,7 @@ export function renderDiagnosticsTelemetry() {
     const deletes = deletesNum.toLocaleString();
     const limit = deletesLimit.toLocaleString();
     const isCapped = deletesPct >= 100;
-    deletesEl.textContent = `🗑️ Deletes: ${deletes}/${limit} (${deletesPct}%${isCapped ? " - Safe Fallback" : ""})`;
+    deletesEl.innerHTML = `${uiIcon("trash", 13)} Deletes: ${escapeHtml(`${deletes}/${limit} (${deletesPct}%${isCapped ? " - Safe Fallback" : ""})`)}`;
     deletesEl.title = isCapped
       ? "Daily Cloudflare KV delete quota reached (429). The app is automatically utilizing in-memory safe deletion until 00:00 UTC daily reset."
       : `Daily KV Deletes: ${deletes} of ${limit}`;
@@ -593,7 +594,7 @@ export function renderDiagnosticsTelemetry() {
     const reads = readsNum.toLocaleString();
     const limit = readsLimit.toLocaleString();
     const isCapped = readsPct >= 100;
-    readsEl.textContent = `📖 Reads: ${reads}/${limit} (${readsPct}%${isCapped ? " - Safe Fallback" : ""})`;
+    readsEl.innerHTML = `${uiIcon("bookOpen", 13)} Reads: ${escapeHtml(`${reads}/${limit} (${readsPct}%${isCapped ? " - Safe Fallback" : ""})`)}`;
     readsEl.title = isCapped
       ? "Daily Cloudflare KV read quota reached. The app is automatically serving cached telemetry until 00:00 UTC daily reset."
       : `Daily KV Reads: ${reads} of ${limit}`;
@@ -604,7 +605,7 @@ export function renderDiagnosticsTelemetry() {
 
   if (runtimeEl) {
     const known = Number.isFinite(cutOff);
-    runtimeEl.textContent = `⚡ Cut off (24 h): ${known ? cutOff.toLocaleString() : "not known"}`;
+    runtimeEl.innerHTML = `${uiIcon("zap", 13)} Cut off (24 h): ${escapeHtml(known ? cutOff.toLocaleString() : "not known")}`;
     runtimeEl.style.borderColor = known && cutOff > 0 ? "var(--accent-red)" : "";
   }
 

@@ -2,6 +2,7 @@
 // RainViewer Doppler Radar Animation, time scrubbing, IEM fallback, and tile resilience
 
 import { state } from "../core/state.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { createManagedInterval } from "../core/polling.js";
 import { createTileErrorTracker, reportMapLayerError, clearMapLayerError } from "../map/resilience.js";
 
@@ -357,11 +358,11 @@ export function syncRadarControlsUI() {
   if (playBtn) {
     playBtn.disabled = !isAnimated;
     if (!isAnimated) {
-      playBtn.textContent = "▶";
+      playBtn.innerHTML = uiIcon("play", 13);
       playBtn.title = "Playback unavailable in static fallback mode";
       playBtn.setAttribute?.("aria-label", "Radar playback unavailable in static fallback mode");
     } else {
-      playBtn.textContent = state.radarIsPlaying ? "⏸" : "▶";
+      playBtn.innerHTML = uiIcon(state.radarIsPlaying ? "pause" : "play", 13);
       playBtn.title = "Play/Pause";
       playBtn.setAttribute?.("aria-label", state.radarIsPlaying ? "Pause radar animation" : "Play radar animation");
     }
@@ -649,13 +650,13 @@ export function toggleRadarAnimation() {
       state.radarAnimationTimer = null;
     }
     if (btn) {
-      btn.textContent = "▶";
+      btn.innerHTML = uiIcon("play", 13);
       btn.setAttribute?.("aria-label", "Play radar animation");
     }
   } else {
     state.radarIsPlaying = true;
     if (btn) {
-      btn.textContent = "⏸";
+      btn.innerHTML = uiIcon("pause", 13);
       btn.setAttribute?.("aria-label", "Pause radar animation");
     }
 
@@ -766,7 +767,7 @@ export function stopRadarTimers() {
   if (typeof document !== "undefined") {
     const btn = document.getElementById("radar-play-btn");
     if (btn) {
-      btn.textContent = "▶";
+      btn.innerHTML = uiIcon("play", 13);
       btn.setAttribute?.("aria-label", "Play radar animation");
     }
   }

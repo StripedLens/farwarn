@@ -646,8 +646,8 @@ test("flight panel renders 10s auto-refresh without inline handlers, toggles no-
 
   // Initial full render
   updateFlightPanelUI();
-  assert.match(panel.innerHTML, /⏱️ 10s/);
-  assert.doesNotMatch(panel.innerHTML, /⏱️ 6s/);
+  assert.match(panel.innerHTML, /<svg[^>]*>[\s\S]*?<\/svg>\s*10s/);
+  assert.doesNotMatch(panel.innerHTML, /<svg[^>]*>[\s\S]*?<\/svg>\s*6s/);
   assert.match(panel.innerHTML, /data-click-action="toggleFlightAutoRefresh"/);
   assert.doesNotMatch(panel.innerHTML, /\bon(?:click|change|input|keydown)=/i);
 

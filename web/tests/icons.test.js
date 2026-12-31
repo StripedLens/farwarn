@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { ICONS, getIconNames, hasIcon, renderIcon } from "../src/core/icons.js";
+import { getHazardIconNames, hasHazardIcon, hazardIcon, uiIcon } from "../src/core/hazard_icons.js";
 
 const ROOT = process.cwd();
 
@@ -147,4 +148,56 @@ test("MAP_LAYERS, user menu Sign Out, feed status bar, and Pipeline Explorer USE
     /bIcon\.setAttribute\("stroke", "currentColor"\)/,
     "Pipeline Explorer node badge should draw monochrome currentColor SVG user icon"
   );
+});
+
+test("hazard_icons registry exports monochrome 24x24 2px-stroke currentColor SVGs for UI chrome, map, admin, and pipeline roles", () => {
+  const names = getHazardIconNames();
+  assert.ok(names.length >= 50, `Expected at least 50 icons in hazard_icons registry, got ${names.length}`);
+
+  const requiredRoles = [
+    "checkCircle",
+    "xCircle",
+    "info",
+    "alert",
+    "refresh",
+    "bell",
+    "clock",
+    "lock",
+    "ban",
+    "save",
+    "trash",
+    "edit",
+    "plus",
+    "folder",
+    "building",
+    "chevronRight",
+    "chevronDown",
+    "x",
+    "menu",
+    "download",
+    "upload",
+    "clipboard",
+    "shield",
+    "mail",
+    "plane",
+    "hurricane",
+    "radar",
+    "mapPin"
+  ];
+
+  for (const name of requiredRoles) {
+    assert.equal(hasHazardIcon(name), true, `Expected hazard_icons to contain "${name}"`);
+    const svg = uiIcon(name, 16);
+    assert.match(svg, /^<svg\b/, `Expected uiIcon("${name}") to return an <svg>`);
+    assert.match(svg, /viewBox="0 0 24 24"/, `Expected "${name}" to use 24x24 viewBox`);
+    assert.match(svg, /width="16" height="16"/, `Expected "${name}" to honor requested size`);
+    assert.match(svg, /stroke="currentColor"/, `Expected "${name}" to inherit currentColor`);
+    assert.match(svg, /stroke-width="2"/, `Expected "${name}" to use 2px stroke`);
+    assert.match(svg, /aria-hidden="true"/, `Expected decorative "${name}" to set aria-hidden="true"`);
+    assert.doesNotMatch(svg, /#[0-9a-f]{3,8}\b/i, `Expected "${name}" to contain zero hardcoded hex colors`);
+  }
+
+  assert.equal(hasHazardIcon("nonexistentRole"), false);
+  const fallback = hazardIcon("nonexistentRole", 14);
+  assert.match(fallback, /<svg[^>]*width="14" height="14"/, "Unknown hazard icon should fall back to default SVG");
 });

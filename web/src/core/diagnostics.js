@@ -150,7 +150,7 @@ export async function copyDiagnosticsLogs() {
     lines.join("\n");
   try {
     await navigator.clipboard.writeText(text);
-    showToast("📋 Diagnostic logs copied to clipboard!", "success");
+    showToast("Diagnostic logs copied to clipboard!", "success");
   } catch (err) {
     showToast(`Could not copy to clipboard: ${err.message}`, "error");
   }

@@ -3,6 +3,7 @@
 
 import { state } from "../core/state.js";
 import { renderIcon } from "../core/icons.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { apiRequest } from "../core/api.js";
 import { escapeHtml } from "../core/utils.js";
 import { logDiagnostic } from "../core/diagnostics.js";
@@ -447,7 +448,7 @@ async function tryCompleteOAuthRedirect() {
 
 export function showLockoutScreen(icon, title, message) {
   const iconEl = document.getElementById("lockout-icon");
-  if (iconEl) iconEl.textContent = icon || "🛡️";
+  if (iconEl) iconEl.innerHTML = uiIcon(icon || "shield", 36);
   const titleEl = document.getElementById("lockout-title");
   if (titleEl) titleEl.textContent = title;
   const msgEl = document.getElementById("lockout-message");
@@ -729,7 +730,7 @@ export async function checkAuthAndLoad() {
         hideLoginModal();
         if (data.error === "account_not_invited") {
           showLockoutScreen(
-            "⛔",
+            "ban",
             "Access Restricted: Pre-Approval Required",
             data.message || "An administrator must add your email address to Mission Control before you can sign in."
           );
@@ -737,7 +738,7 @@ export async function checkAuthAndLoad() {
         }
         if (data.error === "domain_not_allowed") {
           showLockoutScreen(
-            "⛔",
+            "ban",
             "Access Restricted: Domain Not Authorized",
             data.message || "Your email domain is not authorized for access to Mission Control."
           );
@@ -745,7 +746,7 @@ export async function checkAuthAndLoad() {
         }
         if (data.error === "account_pending_approval") {
           showLockoutScreen(
-            "⏳",
+            "clock",
             "Access Pending Administrator Approval",
             data.message ||
               "Your account is awaiting administrator approval. Zero view access is granted until verified."
@@ -754,14 +755,14 @@ export async function checkAuthAndLoad() {
         }
         if (data.error === "account_disabled") {
           showLockoutScreen(
-            "🔒",
+            "lock",
             "Account Deactivated",
             data.message || "Your account has been deactivated by an administrator."
           );
           return;
         }
         showLockoutScreen(
-          "⛔",
+          "ban",
           "Access Denied",
           data.message || "You do not have permission to access Mission Control."
         );

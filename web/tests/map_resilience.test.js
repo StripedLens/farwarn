@@ -1380,7 +1380,7 @@ test("initMap configures usgsTopo with maxNativeZoom 16 and maxZoom 19, and all 
 
   try {
     initMap();
-    const usgsTopo = state.baseMaps["🏔️ Topographic Relief (USGS)"];
+    const usgsTopo = state.baseMaps["Topographic Relief (USGS)"];
     assert.ok(usgsTopo, "USGS Topographic Relief basemap should be registered");
     assert.equal(usgsTopo.options.maxNativeZoom, 16, "usgsTopo should cap native tile requests at zoom 16");
     assert.equal(usgsTopo.options.maxZoom, 19, "usgsTopo should upscale tiles up to map maxZoom 19");

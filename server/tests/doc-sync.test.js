@@ -1431,17 +1431,19 @@ export function validatePipelineExplorerHtml(
     }
   }
 
-  // 6. All-Clear notification node: live green-circle prefixes
+  // 6. All-Clear notification node: bracketed live prefixes (UI uses monochrome SVG icon instead of raw emoji)
   const clearNode = byId.get("n_clear");
   if (!clearNode) {
     errors.push(`Missing node "n_clear" in ${fileLabel}`);
   } else {
     const text = nodeText(clearNode);
-    if (!text.includes(allClearPrefixes.natural)) {
-      errors.push(`Mismatch in ${fileLabel} (node n_clear): missing live prefix "${allClearPrefixes.natural}"`);
+    const naturalToken = allClearPrefixes.natural.replace(/^[^[]+/, "").trim();
+    const cancelledToken = allClearPrefixes.cancelled.replace(/^[^[]+/, "").trim();
+    if (!text.includes(naturalToken)) {
+      errors.push(`Mismatch in ${fileLabel} (node n_clear): missing live prefix "${naturalToken}"`);
     }
-    if (!text.includes(allClearPrefixes.cancelled)) {
-      errors.push(`Mismatch in ${fileLabel} (node n_clear): missing live prefix "${allClearPrefixes.cancelled}"`);
+    if (!text.includes(cancelledToken)) {
+      errors.push(`Mismatch in ${fileLabel} (node n_clear): missing live prefix "${cancelledToken}"`);
     }
   }
 
@@ -2420,7 +2422,7 @@ test("Doc-Sync (Negative): injecting stale tokens into docs/pipeline_explorer.ht
   const docs = loadRepoDocs();
   const mutatedHtml = docs["docs/pipeline_explorer.html"]
     .replace("Custom CAP-XML + OpenFEMA", "tds.fema.gov")
-    .replace("🟢 [ALL-CLEAR]", "✅ [ALL-CLEAR]")
+    .replace("[ALL-CLEAR]", "✅ [ALL-CLEAR]")
     .replace(
       "National Hurricane Center ATCF model files",
       "Iowa Environmental Mesonet (IEM) / NOAA ATCF Guidance REST API"
@@ -2449,7 +2451,7 @@ test("Doc-Sync (Negative): mutating canonical node metadata in docs/pipeline_exp
   const mutatedHtml = docs["docs/pipeline_explorer.html"]
     .replaceAll("config.feeds.airnow.apiKey", "airnow.apiKey")
     .replaceAll("CMC", "GEM_OMITTED")
-    .replaceAll("🟢 [CANCELLED EARLY]", "[CANCELLED]");
+    .replaceAll("[CANCELLED EARLY]", "[CANCELLED]");
 
   const metadataErrors = validatePipelineExplorerHtml(mutatedHtml);
 
@@ -2466,9 +2468,9 @@ test("Doc-Sync (Negative): mutating canonical node metadata in docs/pipeline_exp
   );
   assert.ok(
     metadataErrors.some(
-      (e) => e.includes("docs/pipeline_explorer.html") && e.includes("n_clear") && e.includes("🟢 [CANCELLED EARLY]")
+      (e) => e.includes("docs/pipeline_explorer.html") && e.includes("n_clear") && e.includes("[CANCELLED EARLY]")
     ),
-    `Expected error naming docs/pipeline_explorer.html, n_clear, and 🟢 [CANCELLED EARLY], got: ${metadataErrors.join("; ")}`
+    `Expected error naming docs/pipeline_explorer.html, n_clear, and [CANCELLED EARLY], got: ${metadataErrors.join("; ")}`
   );
 });
 
