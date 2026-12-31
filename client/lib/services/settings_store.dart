@@ -57,6 +57,19 @@ class SettingsStore {
 
   bool get hasPendingAlertPatches => _pendingAlertsPatch.isNotEmpty;
 
+  /// True once `/api/me/alerts` settings have been loaded or saved into memory.
+  /// Used for fail-open local quiet-hours gating so unloaded defaults never suppress alerts.
+  bool get hasLoadedAlertSettings => rawAlertsNotifier.value.isNotEmpty;
+
+  /// Preserved `snooze.criticalBypass` flag (defaults to `true` when unset).
+  bool get snoozeCriticalBypass {
+    final snooze = rawAlertsNotifier.value['snooze'];
+    if (snooze is Map && snooze.containsKey('criticalBypass')) {
+      return snooze['criticalBypass'] != false;
+    }
+    return true;
+  }
+
   Map<String, dynamic> get pendingAlertsPatchSnapshot =>
       Map<String, dynamic>.from(_deepCloneMap(_pendingAlertsPatch));
 
@@ -384,12 +397,16 @@ class SettingsStore {
     return saveAlertsSlice({'displayRollup': enabled});
   }
 
-  Future<bool> setSnoozeHours(int hours) {
+  Future<bool> setSnoozeHours(int hours) async {
+    await ensureCacheLoaded();
     final untilIso = hours > 0
         ? DateTime.now().add(Duration(hours: hours)).toUtc().toIso8601String()
         : null;
     return saveAlertsSlice({
-      'snooze': {'untilIso': untilIso, 'criticalBypass': true}
+      'snooze': {
+        'untilIso': untilIso,
+        'criticalBypass': snoozeCriticalBypass,
+      }
     });
   }
 
