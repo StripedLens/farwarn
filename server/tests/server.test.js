@@ -31511,6 +31511,103 @@ test("NHC match reasons: displayed in formatGroupedDispatchSummary, scoped in te
   assert.match(sentTelegram[0], /Honolulu Hub — in forecast cone/);
 });
 
+test("Tsunami: PTWC areas stay separate, and bulletins outlast the feed's newest message", async () => {
+  // Shaped like the July 29-30, 2025 Kamchatka bulletins: Hawaii's and Guam's share one incident and identifier
+  const base = "https://www.tsunami.gov/events/PHEB/2025/07/29/25210002";
+  const at = (hhmm) => Date.parse(`2025-07-${hhmm < "12:00" ? "30" : "29"}T${hhmm}:00Z`);
+  const cap = (n, sent, hours, event, zones) =>
+    `<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>PHEB-${n}-25210002</identifier><sent>${new Date(sent).toISOString()}</sent><status>Actual</status><msgType>${n > 1 ? "Update" : "Alert"}</msgType>${n > 1 ? "<references>ntwc@noaa.gov,PHEB-1-25210002,2025-07-29T23:35:13-00:00</references>" : ""}<incidents>25210002</incidents><info><event>${event}</event><severity>Extreme</severity><expires>${new Date(sent + hours * 3600000).toISOString()}</expires><headline>${event.toUpperCase()}</headline><description>NO DANGER TO WASHINGTON OR OREGON</description><area><areaDesc>${zones[0]}</areaDesc>${zones.map((z) => `<geocode><valueName>UGC</valueName><value>${z}</value></geocode>`).join("")}</area></info></alert>`;
+  const bulletins = [
+    {
+      url: `${base}/1/WEHW40/PHEBCAP.xml`,
+      sent: at("23:34"),
+      xml: cap(1, at("23:34"), 3, "Tsunami Watch", ["HIZ007"])
+    },
+    {
+      url: `${base}/1/WEGM40/PHEBCAP.xml`,
+      sent: at("23:35"),
+      xml: cap(1, at("23:35"), 3, "Tsunami Watch", ["GUZ001"])
+    },
+    {
+      url: `${base}/2/WEHW40/PHEBCAP.xml`,
+      sent: at("00:43"),
+      xml: cap(2, at("00:43"), 3, "Tsunami Warning", ["HIZ007"])
+    },
+    {
+      url: `${base}/2/WEGM40/PHEBCAP.xml`,
+      sent: at("00:56"),
+      xml: cap(2, at("00:56"), 1, "Tsunami Cancellation", ["GUZ001"])
+    }
+  ];
+  const facilities = [
+    { id: "HI", state: "HI", zoneUgc: "HIZ007", lat: 21.3, lon: -157.86 },
+    { id: "HI-NO-ZONE", state: "HI", lat: 20.8, lon: -156.3 },
+    { id: "GU", state: "GU", zoneUgc: "GUZ001", lat: 13.47, lon: 144.75 },
+    { id: "OR-NO-ZONE", state: "OR", lat: 43.3, lon: -124.2 }
+  ];
+  const origFetch = globalThis.fetch;
+  let down = false;
+  let extraReads = 0;
+  const check = async (now, previousAlerts, places = facilities) => {
+    const newest = bulletins.filter((b) => b.sent <= now).at(-1);
+    const category = /<event>Tsunami ([^<]+)/.exec(newest.xml)[1];
+    extraReads = 0;
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("PAAQAtom")) return new Response("<feed></feed>");
+      if (u.includes("PHEBAtom")) {
+        return new Response(
+          `<feed><entry><title>OFF THE EAST COAST OF KAMCHATKA RUSSIA</title><updated>${new Date(newest.sent).toISOString()}</updated><summary>Category: ${category}</summary><id>urn:uuid:${newest.sent}</id><link rel="related" type="application/cap+xml" href="${newest.url}"/></entry></feed>`
+        );
+      }
+      if (u !== newest.url) extraReads++;
+      const hit = bulletins.find((b) => b.url === u && b.sent <= now);
+      return hit && !down ? new Response(hit.xml) : new Response("", { status: 403 });
+    };
+    const res = await fetchTsunamiAlerts({}, places, {}, { now, previousAlerts });
+    assert.equal(res.status, "ok");
+    return [...res.items].sort((a, b) => a.id.localeCompare(b.id));
+  };
+  const summary = (items) => items.map((a) => [a.id, a.event, a.affectedFacilityIds.join()]);
+  const hawaii = "tsunami:ptwc:25210002:wehw";
+  const guam = "tsunami:ptwc:25210002:wegm";
+  try {
+    // The feed lists only Guam's message, and Hawaii's is found too
+    const first = await check(at("23:36"), []);
+    assert.deepEqual(summary(first), [
+      [guam, "Tsunami Watch", "GU"],
+      [hawaii, "Tsunami Watch", "HI,HI-NO-ZONE"]
+    ]);
+    assert.notEqual(first[0].rawId, first[1].rawId, "areas must not share a record");
+
+    // Hawaii's upgrade stays while the feed shows Guam's cancellation
+    const upgraded = await check(at("00:45"), first);
+    assert.deepEqual(summary(upgraded), [
+      [guam, "Tsunami Watch", "GU"],
+      [hawaii, "Tsunami Warning", "HI,HI-NO-ZONE"]
+    ]);
+    const cancelled = await check(at("00:58"), upgraded);
+    assert.deepEqual(summary(cancelled), [[hawaii, "Tsunami Warning", "HI,HI-NO-ZONE"]]);
+
+    // Bulletins that can't be read keep the last known area, until it expires
+    down = true;
+    const kept = await check(at("00:46"), first);
+    assert.deepEqual(summary(kept), [
+      [guam, "Tsunami Watch", "GU"],
+      [hawaii, "Tsunami Warning", "HI,HI-NO-ZONE"]
+    ]);
+    assert.equal(kept[1].isPreliminary, true, "an unread upgrade is marked preliminary");
+    assert.deepEqual(summary(await check(at("03:50"), cancelled)), []);
+
+    // Nothing extra is read without locations in another PTWC area
+    down = false;
+    await check(at("23:36"), [], [facilities[2]]);
+    assert.equal(extraReads, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("Tsunami CAP enrichment: Dec 5, 2024 California Warning bulletins 1, 2, and 3 (UGC matching, dedup, cancellation, SSRF, and fallback)", async () => {
   // Real Dec 5, 2024 M7.0 Cape Mendocino / Petrolia, CA NTWC bulletins 1, 2, and 3 (incident so1437)
   const capUrl1 = "https://www.tsunami.gov/events/PAAQ/2024/12/05/so1437/1/WEAK51/PAAQCAP.xml";

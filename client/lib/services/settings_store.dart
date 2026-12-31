@@ -551,6 +551,20 @@ class SettingsStore {
     ]);
   }
 
+  /// Drops the "Not receiving" mark once the server has accepted this phone
+  /// again, without waiting for the next sync.
+  void clearNotReceiving(String token) {
+    final now = contactsNotifier.value;
+    if (!now.devices
+        .any((d) => d['token'] == token && d['notReceiving'] == true)) {
+      return;
+    }
+    contactsNotifier.value = now.withDevices([
+      for (final d in now.devices)
+        d['token'] == token ? ({...d}..remove('notReceiving')) : d,
+    ]);
+  }
+
   Future<Map<String, dynamic>> testContactMethod(String method) {
     return ApiService.postJson('/api/me/contacts/$method/test', {});
   }

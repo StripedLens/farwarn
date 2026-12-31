@@ -431,10 +431,14 @@ export function evaluateAlertLifecycle({
     const hasExtension = isOfficialBulletin && provider !== "tsunami" && isSubstantiallyExtended;
     const hasExpansion = expanded.length > 0 && !alert.isBasinWide;
 
-    if (provider === "tsunami" && currentExpires > 0 && currentExpires !== recordedExpires) {
+    // A lower level is remembered too, so going back up notifies again.
+    const isTsunamiDowngrade =
+      currentTsunamiTierRank !== null && prevTsunamiTierRank !== null && currentTsunamiTierRank < prevTsunamiTierRank;
+    if (provider === "tsunami" && (isTsunamiDowngrade || (currentExpires > 0 && currentExpires !== recordedExpires))) {
       effectiveRecord = {
         ...effectiveRecord,
-        expiresAt: alert.expires
+        expiresAt: alert.expires || effectiveRecord.expiresAt,
+        ...(isTsunamiDowngrade ? { tsunamiTierRank: currentTsunamiTierRank, event: alert.event } : {})
       };
       recordMutation = { ...effectiveRecord };
     }

@@ -627,6 +627,7 @@ class PushService {
       _registeredAt = attemptTime;
       _lastAttemptAt = null;
       _consecutiveFailures = 0;
+      SettingsStore.instance.clearNotReceiving(fcmToken.value ?? token);
       if (androidChannels != null) {
         await _saveLastSyncedAndroidChannels(androidChannels);
       }

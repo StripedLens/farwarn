@@ -112,6 +112,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _feedCategoryMap[feed.id] ?? [feed.id];
   }
 
+  /// Turns a source on and sets its categories' levels in one request.
+  Future<void> _turnOnFeedAtLevels(
+      String feedId, Map<String, AlertTierKey> levels) async {
+    await AlertProfileService.instance.applyLocalCategoryDefaults(levels);
+    await SettingsStore.instance.saveAlertsSlice({
+      'feeds': {
+        feedId: {'enabled': true},
+      },
+      'mobileAlertProfile': {
+        'categoryDefaults': {
+          for (final entry in levels.entries) entry.key: entry.value.wire,
+        },
+      },
+    });
+  }
+
   AlertTierKey _catalogDefaultForCategory(
     String categoryId,
     AlertingFeedSpec feed,
@@ -1226,21 +1242,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       id: _catalogDefaultForCategory(
                                           id, feed, catalog),
                                   };
-                                  await AlertProfileService.instance
-                                      .applyLocalCategoryDefaults(
-                                          restoredDefaults);
-                                  await SettingsStore.instance.saveAlertsSlice({
-                                    'feeds': {
-                                      feed.id: {'enabled': true},
-                                    },
-                                    'mobileAlertProfile': {
-                                      'categoryDefaults': {
-                                        for (final entry
-                                            in restoredDefaults.entries)
-                                          entry.key: entry.value.wire,
-                                      },
-                                    },
-                                  });
+                                  await _turnOnFeedAtLevels(
+                                      feed.id, restoredDefaults);
                                 } else {
                                   await SettingsStore.instance.saveAlertsSlice({
                                     'feeds': {
@@ -1347,10 +1350,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             allowInherit: false,
                             onSelect: (tier) {
                               if (tier == null) return;
-                              AlertProfileService.instance
-                                  .updateCategoryDefaults({
+                              final levels = {
                                 for (final id in catIds) id: tier,
-                              });
+                              };
+                              if (userFeedEnabled) {
+                                AlertProfileService.instance
+                                    .updateCategoryDefaults(levels);
+                              } else if (tier != AlertTierKey.off) {
+                                // Choosing a level also turns the source on
+                                _turnOnFeedAtLevels(feed.id, levels);
+                              }
                             },
                           );
                         },

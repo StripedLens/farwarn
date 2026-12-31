@@ -158,6 +158,37 @@ test("evaluateAlertLifecycle: suppressed extension updates record.expiresAt so n
   assert.equal(poll2.recordMutation, null, "Next poll must not emit redundant record mutation");
 });
 
+test("evaluateAlertLifecycle: a tsunami alert that is lowered and raised again notifies again", () => {
+  const now = Date.now();
+  const alert = (event) => ({
+    id: "tsunami:ptwc:1:wehw",
+    source: "tsunami_gov",
+    event,
+    expires: new Date(now + 3600000).toISOString(),
+    affectedFacilityIds: ["F1"]
+  });
+  const run = (event, record) =>
+    evaluateAlertLifecycle({
+      alert: alert(event),
+      record,
+      scopeConfig: {},
+      scopeActiveHazardsByFac: new Map([["F1", new Set(["tsunami"])]]),
+      now,
+      recordKey: "r"
+    });
+  const record = {
+    status: "active",
+    event: "Tsunami Warning",
+    tsunamiTierRank: 3,
+    notifiedFacilityIds: ["F1"],
+    expiresAt: alert("").expires
+  };
+  const lowered = run("Tsunami Advisory", record);
+  assert.equal(lowered.dispatchItems.length, 0);
+  assert.equal(lowered.recordMutation.tsunamiTierRank, 1);
+  assert.equal(run("Tsunami Warning", lowered.recordMutation).dispatchItems.length, 1);
+});
+
 test("evaluateAlertLifecycle: tsunami_gov suppresses routine expiry extensions, re-notifies on tier upgrades, and marks preliminary narrowing as correction", () => {
   assert.equal(getTsunamiTierRank({ event: "Tsunami Advisory" }), 1);
   assert.equal(getTsunamiTierRank({ event: "Tsunami Watch" }), 2);

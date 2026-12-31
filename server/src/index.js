@@ -5969,7 +5969,7 @@ const worker = {
           runFeedIfDue("space", () => fetchSpaceWeather(config)),
           runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
           runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
-          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env))
+          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env, { previousAlerts: lastAlerts }))
         ]);
       const netFetchDuration = Date.now() - netFetchStart;
 

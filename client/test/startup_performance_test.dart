@@ -15,6 +15,7 @@ import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/services/push_service.dart';
+import 'package:region_alerts_client/services/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -428,6 +429,29 @@ void main() {
         await push.initialize();
         return push;
       }
+
+      test('a successful Retry clears the saved "Not receiving" mark',
+          () async {
+        final push = await start();
+        final contacts = SettingsStore.instance.contactsNotifier;
+        addTearDown(SettingsStore.instance.resetForTesting);
+        contacts.value = contacts.value.withDevices([
+          {'token': 'token-old', 'name': 'Mine', 'notReceiving': true},
+          {'token': 'token-other', 'notReceiving': true},
+        ]);
+
+        refused = {'token-old', 'token-new'};
+        await push.registerCurrentToken();
+        expect(contacts.value.devices.first['notReceiving'], isTrue);
+
+        refused = {};
+        push.fcmToken.value = 'token-old';
+        await push.registerCurrentToken();
+        expect(contacts.value.devices, [
+          {'token': 'token-old', 'name': 'Mine'},
+          {'token': 'token-other', 'notReceiving': true},
+        ]);
+      });
 
       test('runs at most once an hour', () async {
         final push = await start();

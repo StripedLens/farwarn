@@ -2105,6 +2105,58 @@ void main() {
       );
     });
 
+    testWidgets('choosing a level for a switched-off source also turns it on',
+        (tester) async {
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'usgs': {'enabled': false},
+        },
+      };
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        putBodies.add(Map<String, dynamic>.from(body));
+        return {'success': true};
+      };
+      await pumpAlertSettings(tester);
+      final pill = find.byKey(const Key('stitch_feed_tier_pill_usgs'));
+      await tester.scrollUntilVisible(pill, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      if (pill.evaluate().isEmpty) fail('level pill not shown');
+
+      Future<void> choose(String level) async {
+        await tester.tap(pill);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(level).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(level).last);
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Off');
+      expect(putBodies, isEmpty);
+
+      await choose('Urgent');
+      expect(putBodies, [
+        {
+          'alerts': {
+            'feeds': {
+              'usgs': {'enabled': true},
+            },
+            'mobileAlertProfile': {
+              'categoryDefaults': {'usgs': 'urgent'},
+            },
+          },
+        },
+      ]);
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const Key('stitch_feed_switch_usgs')))
+            .value,
+        isTrue,
+      );
+    });
+
     testWidgets(
         'SettingsStore stores and caches feedStatus from GET /api/me/alerts and SettingsScreen disables admin-disabled feed',
         (tester) async {

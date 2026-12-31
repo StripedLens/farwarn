@@ -12,6 +12,10 @@ const DEFAULT_MAX_CAP_FETCHES_PER_POLL = 6;
 const DEFAULT_CAP_BUDGET_MS = 5000;
 const SYNTHETIC_EXPIRY_HOURS = 6;
 const POINT_PROXIMITY_BASE_MILES = 300;
+const RECENT_BULLETIN_MS = 3 * 3600 * 1000;
+const MAX_BULLETINS_TO_FOLLOW = 3;
+// PTWC sends each area its own messages, with the same incident and identifier for all of them.
+const PTWC_AREA_STATES = { wehw: ["HI"], wegm: ["GU", "MP"], wezs: ["AS"], weca: ["PR", "VI"] };
 const TEST_OR_EXERCISE_RE = /\b(test|exercise|drill)\b/i;
 
 function decodeXmlEntities(str) {
@@ -195,6 +199,38 @@ function extractBulletinSequence(str) {
   const urlMatch = /\/events\/(?:PAAQ|PHEB)\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/(\d+)\//i.exec(str);
   if (urlMatch) return Number(urlMatch[1]) || 0;
   return 0;
+}
+
+/** Splits a bulletin address into its parts: .../events/PHEB/2025/07/29/25210002/3/WEHW40/PHEBCAP.xml */
+function parseBulletinUrl(url) {
+  const m = /^(.*\/events\/(PAAQ|PHEB)\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/)(\d+)\/([A-Z]{4})(\d*)\/([^/]+)$/i.exec(
+    String(url || "").trim()
+  );
+  if (!m) return null;
+  return {
+    base: m[1],
+    center: m[2].toUpperCase() === "PHEB" ? "ptwc" : "ntwc",
+    number: Number(m[3]),
+    area: m[4].toLowerCase(),
+    product: `${m[4]}${m[5]}`,
+    file: m[6]
+  };
+}
+
+function bulletinUrlAt(parts, number, product = parts.product) {
+  return `${parts.base}${number}/${product}/${parts.file}`;
+}
+
+/** The PTWC message area ("wehw" for Hawaii). Empty for NTWC, whose bulletins cover its whole region. */
+function getPtwcArea(url) {
+  const parts = parseBulletinUrl(url);
+  return parts?.center === "ptwc" ? parts.area : "";
+}
+
+function getTierRank(event) {
+  const lower = String(event || "").toLowerCase();
+  if (lower.includes("cancel")) return 0;
+  return lower.includes("warning") ? 3 : lower.includes("watch") ? 2 : lower.includes("advisory") ? 1 : 0;
 }
 
 function parseTimestampMs(iso) {
@@ -461,7 +497,88 @@ function resolveCenterCode(bulletin) {
   return idText.includes("PHEB") ? "ptwc" : "ntwc";
 }
 
-function groupAndSelectLatestBulletins(bulletins) {
+/** The bulletins behind the last check's alerts that are still in effect. The centers' feeds list only the newest one. */
+function bulletinsFromPreviousAlerts(previousAlerts, failedPartitions, nowMs) {
+  return (Array.isArray(previousAlerts) ? previousAlerts : [])
+    .filter(
+      (a) =>
+        a?.source === "tsunami_gov" &&
+        !a.isPreliminary &&
+        isAllowedTsunamiCapUrl(a.capUrl) &&
+        parseBulletinUrl(a.capUrl) &&
+        !failedPartitions.includes(a.feedPartition) &&
+        parseTimestampMs(a.expires) > nowMs
+    )
+    .map((a) => ({
+      id: a.rawId || a.id,
+      capIdentifier: a.rawId || "",
+      capUrl: a.capUrl,
+      capSent: a.sent || "",
+      capLoaded: true,
+      feedPartition: a.feedPartition,
+      status: "Actual",
+      incidents: a.telemetry?.incidents || "",
+      referencedIds: a.referencedIds || [],
+      event: a.event,
+      severity: a.severity,
+      urgency: a.urgency,
+      certainty: a.certainty,
+      headline: a.headline,
+      description: a.description,
+      areaDesc: a.areaDesc,
+      geometry: a.geometry,
+      ugcCodes: a.ugcCodes || [],
+      effective: a.effective,
+      expires: a.expires,
+      ...(a.expiresIsSynthetic ? { expiresIsSynthetic: true } : {})
+    }));
+}
+
+/**
+ * Bulletins to look for that the feeds don't list: the next one for each area with an alert, and other PTWC areas
+ * the person has locations in when an event is recent.
+ */
+function findBulletinsToFollow(rawBulletins, previous, facilities, nowMs) {
+  const listed = new Set();
+  const starts = new Map();
+  const keyOf = (parts, area = parts.area) => `${parts.base}${area}`;
+  for (const b of rawBulletins) {
+    const parts = parseBulletinUrl(b.capUrl);
+    if (parts) listed.add(keyOf(parts));
+  }
+  for (const b of previous) {
+    const parts = parseBulletinUrl(b.capUrl);
+    if (listed.has(keyOf(parts))) continue;
+    starts.set(keyOf(parts), {
+      parts,
+      number: parts.number + 1,
+      product: parts.product,
+      feedPartition: b.feedPartition
+    });
+  }
+  const states = new Set(
+    facilities.map((f) =>
+      String(f?.state || f?.zoneUgc || "")
+        .trim()
+        .slice(0, 2)
+        .toUpperCase()
+    )
+  );
+  for (const b of rawBulletins) {
+    const parts = parseBulletinUrl(b.capUrl);
+    if (parts?.center !== "ptwc" || !isAllowedTsunamiCapUrl(b.capUrl)) continue;
+    if (nowMs - parseTimestampMs(b.updated) > RECENT_BULLETIN_MS) continue;
+    for (const [area, areaStates] of Object.entries(PTWC_AREA_STATES)) {
+      const key = keyOf(parts, area);
+      if (listed.has(key) || starts.has(key) || !areaStates.some((st) => states.has(st))) continue;
+      const product = `${area.toUpperCase()}40`;
+      starts.set(key, { parts, number: parts.number, product, feedPartition: b.feedPartition });
+    }
+  }
+  return Array.from(starts.values());
+}
+
+function groupAndSelectLatestBulletins(bulletins, nowMs) {
   // Build reference-chain connected roots per center for bulletins that omit <incidents>.
   const parentByCenter = new Map();
   const getParentMap = (center) => {
@@ -511,15 +628,17 @@ function groupAndSelectLatestBulletins(bulletins) {
       .toLowerCase()
       .replace(/\s+/g, ",");
     const urlIncident = extractIncidentFromUrlOrId(b.capUrl);
+    const area = getPtwcArea(b.capUrl);
+    const areaSuffix = area ? `:${area}` : "";
 
     let alertId = b.id;
     let groupKey = `${center}:${b.id}`;
 
     if (incidentsClean) {
-      alertId = `tsunami:${center}:${incidentsClean}`;
+      alertId = `tsunami:${center}:${incidentsClean}${areaSuffix}`;
       groupKey = alertId;
     } else if (urlIncident) {
-      alertId = `tsunami:${center}:${urlIncident}`;
+      alertId = `tsunami:${center}:${urlIncident}${areaSuffix}`;
       groupKey = alertId;
     } else if (Array.isArray(b.referencedIds) && b.referencedIds.length > 0) {
       const parentMap = getParentMap(center);
@@ -555,20 +674,37 @@ function groupAndSelectLatestBulletins(bulletins) {
       return a.idx - b.idx;
     });
 
-    const winner = members[0];
+    // When the newest bulletin can't be read, a readable one of the same level gives a better area than the whole
+    // state, for as long as it is in effect.
+    const newest = members[0];
+    const readable =
+      newest.bulletin.capFetchFailed && !isCancellationBulletin(newest.bulletin)
+        ? members.find(
+            ({ bulletin: m }) =>
+              m.capLoaded &&
+              parseTimestampMs(m.expires) > nowMs &&
+              getTierRank(m.event) > 0 &&
+              getTierRank(m.event) === getTierRank(newest.bulletin.event)
+          )
+        : null;
+    const winner = readable || newest;
+    // PTWC gives Hawaii's and Guam's bulletins the same identifier
+    const area = getPtwcArea(winner.bulletin.capUrl);
+    const withArea = (id) => (area && id && !id.endsWith(`:${area}`) ? `${id}:${area}` : id);
     const allRefs = new Set();
     for (const m of members) {
-      if (m.bulletin.id && m.bulletin.id !== winner.alertId) allRefs.add(m.bulletin.id);
+      if (m.bulletin.id && m.bulletin.id !== winner.alertId) allRefs.add(withArea(m.bulletin.id));
       if (m.bulletin.capIdentifier && m.bulletin.capIdentifier !== winner.alertId)
-        allRefs.add(m.bulletin.capIdentifier);
+        allRefs.add(withArea(m.bulletin.capIdentifier));
       for (const ref of m.bulletin.referencedIds || []) {
-        if (ref && ref !== winner.alertId) allRefs.add(ref);
+        if (ref && ref !== winner.alertId) allRefs.add(withArea(ref));
       }
     }
 
     latestList.push({
       ...winner.bulletin,
       resolvedAlertId: winner.alertId,
+      resolvedRawId: withArea(winner.bulletin.capIdentifier || winner.bulletin.id),
       groupKey,
       allReferencedIds: Array.from(allRefs)
     });
@@ -579,7 +715,8 @@ function groupAndSelectLatestBulletins(bulletins) {
 
 /**
  * Ingests live tsunami bulletins from NOAA NTWC & PTWC (tsunami.gov),
- * enriching non-informational entries with linked CAP 1.2 XML bulletins.
+ * enriching non-informational entries with linked CAP 1.2 XML bulletins. `options.previousAlerts` are the last
+ * check's alerts, so a bulletin stays in effect after the feed moves on to another one.
  */
 export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {}, options = {}) {
   if (config?.feeds?.tsunami?.enabled === false || !facilities || facilities.length === 0) {
@@ -649,29 +786,38 @@ export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {},
     if (uniqueCapUrls.length >= maxCapFetches) break;
   }
 
+  const previousBulletins = bulletinsFromPreviousAlerts(options?.previousAlerts, failedPartitions, nowMs);
+  const toFollow = maxCapFetches > 0 ? findBulletinsToFollow(rawBulletins, previousBulletins, facilities, nowMs) : [];
+
   const capByUrl = new Map();
-  if (uniqueCapUrls.length > 0) {
+  if (uniqueCapUrls.length > 0 || toFollow.length > 0) {
     const budgetController = new AbortController();
     const budgetTimer = setTimeout(() => budgetController.abort(), capBudgetMs);
-    try {
-      const capResults = await Promise.allSettled(
-        uniqueCapUrls.map(async (capUrl) => {
-          const res = await fetchWithTimeout(
-            capUrl,
-            { headers, redirect: "error", signal: budgetController.signal },
-            capTimeoutMs
-          );
-          if (!res.ok) throw new Error(`Tsunami CAP error HTTP ${res.status}`);
-          const xml = await res.text();
-          return parseTsunamiCapXml(xml);
-        })
-      );
-      for (let i = 0; i < uniqueCapUrls.length; i++) {
-        const res = capResults[i];
-        if (res.status === "fulfilled" && res.value) {
-          capByUrl.set(uniqueCapUrls[i], res.value);
-        }
+    const readCap = async (capUrl) => {
+      try {
+        const res = await fetchWithTimeout(
+          capUrl,
+          { headers, redirect: "error", signal: budgetController.signal },
+          capTimeoutMs
+        );
+        const cap = res.ok ? parseTsunamiCapXml(await res.text()) : null;
+        if (cap) capByUrl.set(capUrl, cap);
+        return cap;
+      } catch {
+        return null;
       }
+    };
+    // tsunami.gov answers 403 for a bulletin that doesn't exist yet
+    const followBulletins = async ({ parts, number, product, feedPartition }) => {
+      for (let n = number; n < number + MAX_BULLETINS_TO_FOLLOW; n++) {
+        const capUrl = bulletinUrlAt(parts, n, product);
+        const cap = await readCap(capUrl);
+        if (!cap) return;
+        rawBulletins.push({ id: cap.identifier, capUrl, feedPartition, updated: cap.sent, event: "", ugcCodes: [] });
+      }
+    };
+    try {
+      await Promise.all([...uniqueCapUrls.map(readCap), ...toFollow.map(followBulletins)]);
     } finally {
       clearTimeout(budgetTimer);
     }
@@ -720,7 +866,7 @@ export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {},
   });
 
   // Group by center + <incidents> (or <references> chain) and evaluate ONLY the latest bulletin per incident.
-  const latestBulletins = groupAndSelectLatestBulletins(enrichedBulletins);
+  const latestBulletins = groupAndSelectLatestBulletins([...enrichedBulletins, ...previousBulletins], nowMs);
   const activeAlerts = [];
   const tsunamiBufferMiles = Math.max(0, Number(config?.tsunami?.bufferMiles ?? 50.0));
 
@@ -740,6 +886,8 @@ export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {},
     const isPolygon = geomType === "Polygon" || geomType === "MultiPolygon";
     const ugcSet = new Set((b.ugcCodes || []).map((c) => String(c).trim().toUpperCase()).filter(Boolean));
     const hasUgcCodes = ugcSet.size > 0;
+    const ugcStates = new Set(Array.from(ugcSet, (c) => c.slice(0, 2)).filter((st) => US_COASTAL_STATES.has(st)));
+    const areaStates = b.capLoaded ? [] : PTWC_AREA_STATES[getPtwcArea(b.capUrl)] || [];
     const polygonMatches = isPolygon
       ? new Set(matchFacilitiesToGeometry(facilities, b.geometry, tsunamiBufferMiles))
       : null;
@@ -771,7 +919,12 @@ export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {},
         // 3. Coastal state (US_COASTAL_STATES) + <geo:lat>/<geo:long> proximity fallback
         //    only for facilities lacking zoneUgc or when CAP cannot be read / provides no polygon or UGC.
         const isCoastalState = Boolean(facState && US_COASTAL_STATES.has(facState));
-        if (isCoastalState && stateText && matchesStateInText(stateText, facState)) {
+        if (ugcStates.size > 0 && facState) {
+          // The bulletin's text can also name states that are not in danger
+          isMatch = ugcStates.has(facState);
+        } else if (areaStates.includes(facState)) {
+          isMatch = true;
+        } else if (isCoastalState && stateText && matchesStateInText(stateText, facState)) {
           isMatch = true;
         } else if (epicenterPoint && coords && (!facState || isCoastalState)) {
           const [lon, lat] = epicenterPoint;
@@ -796,10 +949,12 @@ export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {},
 
       activeAlerts.push({
         id: b.resolvedAlertId,
-        rawId: b.capIdentifier || b.id,
+        rawId: b.resolvedRawId,
         seriesKey: b.groupKey,
         ...(b.allReferencedIds?.length > 0 ? { referencedIds: b.allReferencedIds } : {}),
         source: "tsunami_gov",
+        ...(b.capUrl ? { capUrl: b.capUrl } : {}),
+        ...(b.capSent ? { sent: b.capSent } : {}),
         feedPartition: b.feedPartition || `center:${centerCode}`,
         category: "Geo",
         event: b.event,
