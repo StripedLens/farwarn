@@ -45,6 +45,9 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
 
 ### Fixed
+- Tsunami warnings use the Tsunami Warning Centers' full bulletins. Before, the feed's own text rarely named an area, so locations in danger could be missed. Alerts now go to the forecast zones in the bulletin, follow later bulletins and cancellations, and notify again when a watch or advisory becomes a warning. Hawaii, Guam, American Samoa and Puerto Rico are tracked separately. When the Weather Service sends the same warning, only one notification goes out.
+- The phone app says "Registered" only when the phone can get alerts. Otherwise it says why, shows a warning on the closed account box, and tries again by itself after 1 to 15 minutes.
+- Turning a source off and on in the phone app keeps its alert levels. The switch is the same one the website uses, and the phone app also follows it for alerts it finds itself.
 - Quiet hours and snooze also apply to alerts the phone app finds itself while open. Before, only the server followed them. Alerts allowed through quiet hours keep their level, and nothing repeats when quiet hours end. An alert that becomes more serious notifies again.
 - Pausing notifications on a phone silences everything there, including critical alerts and messages already on their way.
 - Opening the phone app no longer repeats an alert that arrived while it was in the background.
