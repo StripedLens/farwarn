@@ -12,6 +12,7 @@ import { renderContactsScreen } from "../src/admin/settings_contacts.js";
 import { renderDispatchersScreen } from "../src/admin/settings_dispatchers.js";
 import { renderFeedsScreen } from "../src/admin/settings_feeds.js";
 import {
+  applyJsonMergePatch,
   closeSettingsHelpPopover,
   getDirtySettingsLabels,
   getDirtySettingsSlices,
@@ -26,6 +27,7 @@ import {
   s4SaveSecretBatch,
   s4SaveSesSecrets,
   s4SwitchTab,
+  s4ToggleAdminFeed,
   s4ToggleDispatcherConfig,
   s4ToggleUserFeed,
   s4UpdateDispatcherField
@@ -517,7 +519,7 @@ test("load4ScreenSettings safely formats non-Error thrown values without HTML in
   }
 });
 
-test("s4SaveSesSecrets sends a single atomic PUT /api/admin/dispatchers request with both SES keys", async () => {
+test("s4SaveSesSecrets sends a single atomic PATCH /api/admin/dispatchers request with both SES keys", async () => {
   const { readFileSync } = await import("node:fs");
   const delegationSrc = readFileSync(new URL("../src/core/delegation.js", import.meta.url), "utf8");
   assert.match(delegationSrc, /s4SaveSesSecrets:\s*\(\)\s*=>\s*window\.s4SaveSesSecrets\?\.\(\)/);
@@ -568,8 +570,8 @@ test("s4SaveSesSecrets sends a single atomic PUT /api/admin/dispatchers request 
   try {
     const { s4SaveSesSecrets } = await import("../src/admin/settings_unified.js");
     await s4SaveSesSecrets();
-    assert.equal(requests.length, 1, "Save SES must send exactly one atomic PUT request");
-    assert.equal(requests[0].method, "PUT");
+    assert.equal(requests.length, 1, "Save SES must send exactly one atomic PATCH request");
+    assert.equal(requests[0].method, "PATCH");
     assert.ok(requests[0].url.endsWith("/api/admin/dispatchers"));
     assert.deepEqual(requests[0].body, {
       email: {
@@ -1554,7 +1556,7 @@ test("activateTab and popstate guard unsaved settings changes with Stay, Escape,
 
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
-    if (opts.method === "PUT") {
+    if (opts.method === "PUT" || opts.method === "PATCH") {
       putCount += 1;
       if (putShouldFail) {
         return makeJsonRes({ message: "Save rejected" }, 500);
@@ -1673,7 +1675,7 @@ test("in-flight mutation busy states disable buttons with Saving/Clearing labels
 
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
-    if (opts.method === "PUT") {
+    if (opts.method === "PUT" || opts.method === "PATCH") {
       putCalls += 1;
       if (activePutDeferred) {
         return activePutDeferred.promise;
@@ -2022,7 +2024,7 @@ test("s4SaveSesSecrets merges SES credential metadata without overwriting unsave
   const putCalls = [];
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
-    if (opts.method === "PUT" && u.includes("/api/admin/dispatchers")) {
+    if (opts.method === "PATCH" && u.includes("/api/admin/dispatchers")) {
       putCalls.push(JSON.parse(opts.body));
       return makeJsonRes({
         dispatchers: {
@@ -2113,7 +2115,7 @@ test("s4SaveSesSecrets merges SES credential metadata without overwriting unsave
   }
 });
 
-test("s4SaveAll omits auth from PUT /api/admin/feeds and s4OpenUsersAccessPolicy guards dirty edits", async () => {
+test("s4SaveAll omits auth from PATCH /api/admin/feeds and s4OpenUsersAccessPolicy guards dirty edits", async () => {
   const prevWindow = globalThis.window;
   const prevDocument = globalThis.document;
   const prevFetch = globalThis.fetch;
@@ -2240,12 +2242,12 @@ test("s4SaveAll omits auth from PUT /api/admin/feeds and s4OpenUsersAccessPolicy
     assert.equal(blockedNav, false);
     assert.equal(replacedUrl, null);
 
-    // Save feeds and verify PUT /api/admin/feeds omits auth while keeping feedStaleThresholdMinutes
+    // Save feeds and verify PATCH /api/admin/feeds sends only the sparse diff and omits auth
     await unified.s4SaveAll();
-    const putFeedCall = fetchCalls.find((c) => c.url.endsWith("/api/admin/feeds") && c.method === "PUT");
-    assert.ok(putFeedCall, "Expected PUT /api/admin/feeds call");
-    assert.equal(putFeedCall.body.feedStaleThresholdMinutes, 45);
-    assert.equal("auth" in putFeedCall.body, false, "PUT /api/admin/feeds must omit auth");
+    const patchFeedCall = fetchCalls.find((c) => c.url.endsWith("/api/admin/feeds") && c.method === "PATCH");
+    assert.ok(patchFeedCall, "Expected PATCH /api/admin/feeds call");
+    assert.deepEqual(patchFeedCall.body, { feedStaleThresholdMinutes: 45 });
+    assert.equal("auth" in patchFeedCall.body, false, "PATCH /api/admin/feeds must omit auth");
 
     // Once clean after save, s4OpenUsersAccessPolicy activates view-users
     const navigated = await unified.s4OpenUsersAccessPolicy();
@@ -2471,5 +2473,193 @@ test("non-admin 4-screen settings renders 2-tab .s4-mobile-switcher with data-ta
     globalThis.document = prevDocument;
     globalThis.fetch = prevFetch;
     globalThis.localStorage = prevLocalStorage;
+  }
+});
+
+test("s4SaveAll sends sparse PATCH diffs, refreshes concurrent server changes, and falls back to GET-merge-PUT on 405", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+
+  const env = setupNavGuardDom();
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "admin-token";
+  state.currentUser = { uid: "admin-1", role: "admin" };
+
+  const requests = [];
+  let refusePatch = false;
+
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    const method = opts.method || "GET";
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    requests.push({ url: u, method, body });
+
+    if (method === "PATCH" && refusePatch) {
+      return makeJsonRes({ error: "method_not_allowed" }, 405);
+    }
+
+    if (u.includes("/api/me/alerts")) {
+      if (method === "PATCH") {
+        // Simulate another device concurrently changing earthquakes.minMagnitude to 6.0
+        return makeJsonRes({
+          success: true,
+          alerts: {
+            feeds: { nws: { enabled: false }, usgs: { enabled: true } },
+            earthquakes: { minMagnitude: 6.0, maxRadiusMiles: 100 },
+            mobileAlertProfile: { eventOverrides: {} }
+          }
+        });
+      }
+      if (method === "PUT") {
+        return makeJsonRes({ success: true, alerts: body.alerts });
+      }
+      return makeJsonRes({
+        alerts: {
+          feeds: { nws: { enabled: true }, usgs: { enabled: true } },
+          earthquakes: { minMagnitude: refusePatch ? 6.5 : 4.5, maxRadiusMiles: 100 },
+          mobileAlertProfile: { eventOverrides: { "nws:Flood Advisory": "off" } }
+        },
+        feedCatalog: SAMPLE_CATALOG,
+        soundCatalog: []
+      });
+    }
+    if (u.includes("/api/me/contacts")) {
+      return makeJsonRes({
+        contacts: {
+          email: { enabled: false, destination: "ops@example.com", levels: ["critical"] },
+          devices: [{ token: "keep-device", deviceName: "Phone", platform: "android" }]
+        },
+        dispatcherAvailability: {}
+      });
+    }
+    if (u.includes("/api/admin/feeds")) {
+      return makeJsonRes({ feeds: { feeds: { nws: { enabled: true } }, feedStaleThresholdMinutes: 20 } });
+    }
+    return makeJsonRes({ dispatchers: { push: { configured: true }, email: { enabled: false, provider: "ses" } } });
+  };
+
+  try {
+    await load4ScreenSettings({ force: true });
+    requests.length = 0;
+
+    // 1. Normal sparse PATCH path
+    s4ToggleUserFeed("nws", false);
+    const saved = await s4SaveAll();
+    assert.equal(saved, true);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "PATCH");
+    assert.deepEqual(requests[0].body, { alerts: { feeds: { nws: { enabled: false } } } });
+    assert.equal(hasUnsavedSettingsChanges(), false);
+
+    // 2. Older server refuses PATCH with 405 -> GET fresh -> merge sparse diff -> PUT
+    refusePatch = true;
+    requests.length = 0;
+    s4ToggleUserFeed("usgs", false);
+    const fallbackSaved = await s4SaveAll();
+    assert.equal(fallbackSaved, true);
+    assert.deepEqual(
+      requests.map((r) => r.method),
+      ["PATCH", "GET", "PUT"]
+    );
+    assert.deepEqual(requests[0].body, { alerts: { feeds: { usgs: { enabled: false } } } });
+    // PUT must preserve the fresh server's earthquakes.minMagnitude (6.5) while applying usgs.enabled=false
+    assert.equal(requests[2].body.alerts.earthquakes.minMagnitude, 6.5);
+    assert.equal(requests[2].body.alerts.feeds.usgs.enabled, false);
+  } finally {
+    s4DiscardAll();
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
+  }
+});
+
+test("s4SaveAll keeps what saved when another part fails, and edits made while saving", async () => {
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origToken = state.authToken;
+  const origUser = state.currentUser;
+  const env = setupNavGuardDom();
+  globalThis.document = env.doc;
+  globalThis.window = env.win;
+  state.authToken = "admin-token";
+  state.currentUser = { uid: "admin-1", role: "admin" };
+
+  const server = {
+    alerts: { feeds: { nws: { enabled: true }, usgs: { enabled: true } } },
+    feeds: { feeds: { nws: { enabled: true } }, feedStaleThresholdMinutes: 20 }
+  };
+  const patches = [];
+  let failFeeds = true;
+  let duringSave = null;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (opts.method === "PATCH") patches.push({ path: new URL(u, "https://x.test").pathname, body });
+    if (u.includes("/api/me/alerts")) {
+      if (opts.method === "PATCH") {
+        server.alerts = applyJsonMergePatch(server.alerts, body.alerts);
+        duringSave?.();
+      }
+      return makeJsonRes({
+        alerts: server.alerts,
+        feedStatus: server.feeds.feeds,
+        feedCatalog: SAMPLE_CATALOG,
+        soundCatalog: []
+      });
+    }
+    if (u.includes("/api/admin/feeds")) {
+      if (opts.method === "PATCH") {
+        if (failFeeds) return makeJsonRes({ message: "Save rejected" }, 500);
+        server.feeds = applyJsonMergePatch(server.feeds, body);
+      }
+      return makeJsonRes({ feeds: server.feeds });
+    }
+    if (u.includes("/api/me/contacts")) return makeJsonRes({ contacts: {}, dispatcherAvailability: {} });
+    return makeJsonRes({ dispatchers: {} });
+  };
+
+  try {
+    await load4ScreenSettings({ force: true });
+    s4ToggleUserFeed("nws", false);
+    s4ToggleAdminFeed("nws", false);
+    assert.equal(await s4SaveAll(), false);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+
+    // Trying again sends only the part that failed.
+    failFeeds = false;
+    patches.length = 0;
+    assert.equal(await s4SaveAll(), true);
+    assert.deepEqual(patches, [{ path: "/api/admin/feeds", body: { feeds: { nws: { enabled: false } } } }]);
+    assert.equal(hasUnsavedSettingsChanges(), false);
+
+    // An edit made while saving stays, still unsaved, and goes out next time.
+    patches.length = 0;
+    duringSave = () => {
+      duringSave = null;
+      s4ToggleUserFeed("usgs", false);
+    };
+    s4ToggleUserFeed("nws", true);
+    assert.equal(await s4SaveAll(), true);
+    assert.equal(hasUnsavedSettingsChanges(), true);
+    assert.equal(await s4SaveAll(), true);
+    assert.deepEqual(
+      patches.map((p) => p.body.alerts),
+      [{ feeds: { nws: { enabled: true } } }, { feeds: { usgs: { enabled: false } } }]
+    );
+    assert.equal(hasUnsavedSettingsChanges(), false);
+  } finally {
+    s4DiscardAll();
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    globalThis.fetch = origFetch;
+    state.authToken = origToken;
+    state.currentUser = origUser;
   }
 });
