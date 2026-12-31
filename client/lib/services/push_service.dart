@@ -46,6 +46,7 @@ class PushService {
   static final PushService instance = PushService._internal();
   static const Duration getTokenTimeout = Duration(seconds: 10);
   static const Duration registrationCheckInterval = Duration(hours: 1);
+  static const Duration _maxRetryBackoff = Duration(minutes: 15);
   static const String _prefDevicePushEnabled = 'push_this_device_enabled_v1';
   static const String _prefDeviceLabel = 'push_device_label_v1';
   static const String _prefLastSyncedAndroidChannels =
@@ -69,6 +70,8 @@ class PushService {
   Future<void>? _initFuture;
   Future<bool>? _registerFuture;
   DateTime? _registeredAt;
+  DateTime? _lastAttemptAt;
+  int _consecutiveFailures = 0;
   Map<String, String>? _lastSyncedAndroidChannels;
 
   @visibleForTesting
@@ -143,6 +146,8 @@ class PushService {
     _initFuture = null;
     _registerFuture = null;
     _registeredAt = null;
+    _lastAttemptAt = null;
+    _consecutiveFailures = 0;
     _lastSyncedAndroidChannels = null;
     fcmToken.value = null;
     statusMessage.value = 'Not configured';
@@ -257,6 +262,9 @@ class PushService {
           }
         } catch (_) {}
       }
+      _registeredAt = null;
+      _lastAttemptAt = null;
+      _consecutiveFailures = 0;
       statusMessage.value = 'Paused on this device';
       return true;
     }
@@ -309,9 +317,14 @@ class PushService {
   /// "android" or "ios". Empty elsewhere.
   String get platformLabel => _isMobilePlatform() ? _platformName() : '';
 
+  /// Whether this client is running on a mobile platform with push support.
+  bool get isMobilePlatform => _isMobilePlatform();
+
   /// Whether asking to register again could help.
   bool get canRetry =>
-      _isMobilePlatform() && !statusMessage.value.startsWith('Registered');
+      _isMobilePlatform() &&
+      devicePushEnabled.value &&
+      !statusMessage.value.startsWith('Registered');
 
   bool _isMobilePlatform() {
     if (isMobilePlatformOverride != null) return isMobilePlatformOverride!();
@@ -464,25 +477,44 @@ class PushService {
   }
 
   /// Registers (or re-registers) the current FCM token with the backend after login or URL update.
-  Future<bool> registerCurrentToken() async {
+  Future<bool> registerCurrentToken() => _registerCurrentToken();
+
+  Future<bool> _registerCurrentToken({DateTime? now}) async {
     if (!_isMobilePlatform()) return false;
     final inFlightInit = _initFuture;
     if (inFlightInit != null) {
       await inFlightInit;
     }
-    return _enqueueRegisterCurrentToken();
+    return _enqueueRegisterCurrentToken(now: now);
+  }
+
+  static Duration _retryBackoffForFailures(int failures) {
+    final shift = (failures - 1).clamp(0, 4);
+    final minutes = (1 << shift).clamp(1, _maxRetryBackoff.inMinutes);
+    return Duration(minutes: minutes);
   }
 
   /// Checks this phone's registration when the app is opened, at most once an
-  /// hour, so a phone that stopped receiving alerts reconnects by itself.
+  /// hour when healthy, or with bounded backoff (1m doubling up to 15m) after
+  /// failures, so a phone that stopped receiving alerts reconnects by itself.
   Future<void> checkRegistration({DateTime? now}) async {
     if (!_initialized || !_isMobilePlatform()) return;
+    await loadLocalDevicePrefs();
+    if (!devicePushEnabled.value) return;
+    final current = now ?? DateTime.now();
     final last = _registeredAt;
-    if (last != null &&
-        (now ?? DateTime.now()).difference(last) < registrationCheckInterval) {
-      return;
+    if (last != null) {
+      if (current.difference(last) < registrationCheckInterval) {
+        return;
+      }
+    } else if (_lastAttemptAt != null && _consecutiveFailures > 0) {
+      final elapsed = current.difference(_lastAttemptAt!);
+      final backoff = _retryBackoffForFailures(_consecutiveFailures);
+      if (elapsed >= Duration.zero && elapsed < backoff) {
+        return;
+      }
     }
-    await registerCurrentToken();
+    await _registerCurrentToken(now: current);
   }
 
   /// Asks Google for a new token in place of one it refused.
@@ -549,18 +581,20 @@ class PushService {
     );
   }
 
-  Future<bool> _enqueueRegisterCurrentToken() {
-    return _registerFuture ??= _registerCurrentTokenInternal().whenComplete(() {
+  Future<bool> _enqueueRegisterCurrentToken({DateTime? now}) {
+    return _registerFuture ??=
+        _registerCurrentTokenInternal(now: now).whenComplete(() {
       _registerFuture = null;
     });
   }
 
-  Future<bool> _registerCurrentTokenInternal() async {
+  Future<bool> _registerCurrentTokenInternal({DateTime? now}) async {
     await loadLocalDevicePrefs();
     if (!devicePushEnabled.value) {
       statusMessage.value = 'Paused on this device';
       return false;
     }
+    final attemptTime = now ?? DateTime.now();
     var token = fcmToken.value;
     if (token == null || token.isEmpty) {
       token = await _getTokenWithTimeout();
@@ -568,7 +602,12 @@ class PushService {
         fcmToken.value = token;
       }
     }
-    if (token == null || token.isEmpty) return false;
+    if (token == null || token.isEmpty) {
+      _registeredAt = null;
+      _lastAttemptAt = attemptTime;
+      _consecutiveFailures++;
+      return false;
+    }
     final platform = _platformName();
     final androidChannels = platform == 'android'
         ? NotificationService.activeAndroidChannelMap()
@@ -583,15 +622,26 @@ class PushService {
         result = await _sendToken(replacement, platform, androidChannels);
       }
     }
-    final ok = result != PushRegistration.failed;
+    final ok = result == PushRegistration.saved;
     if (ok) {
-      _registeredAt = DateTime.now();
+      _registeredAt = attemptTime;
+      _lastAttemptAt = null;
+      _consecutiveFailures = 0;
       if (androidChannels != null) {
         await _saveLastSyncedAndroidChannels(androidChannels);
       }
+    } else {
+      _registeredAt = null;
+      _lastAttemptAt = attemptTime;
+      _consecutiveFailures++;
     }
-    statusMessage.value =
-        ok ? 'Registered ($platform)' : 'Token ready (sign in to register)';
+    statusMessage.value = switch (result) {
+      PushRegistration.saved => 'Registered ($platform)',
+      PushRegistration.refused => 'Not receiving (tap Retry)',
+      PushRegistration.unauthenticated => 'Sign in to register',
+      PushRegistration.forbidden => 'Account not approved (tap Retry)',
+      PushRegistration.failed => 'Registration failed (tap Retry)',
+    };
     return ok;
   }
 }

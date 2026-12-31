@@ -313,6 +313,228 @@ void main() {
       expect(find.text('My phone'), findsOneWidget);
     });
 
+    testWidgets(
+        'collapsed header warns when this phone is refused, failed, or notReceiving, below Syncing and Please sign in again',
+        (tester) async {
+      signInWithDevices([
+        {
+          'token': 'token-this-phone',
+          'deviceName': 'samsung SM-S918U',
+          'platform': 'android',
+          'notReceiving': true,
+        },
+      ]);
+      PushService.instance.statusMessage.value = 'Registered (android)';
+
+      var isSyncing = false;
+      late StateSetter setHostState;
+      await tester.pumpWidget(MaterialApp(
+        theme: MissionControlTheme.darkTheme,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              setHostState = setState;
+              return AccountSyncCard(
+                user: user,
+                hasKey: false,
+                expanded: false,
+                onExpandedChanged: (_) {},
+                isSigningIn: false,
+                onSignIn: () {},
+                onSignOut: () {},
+                isSyncing: isSyncing,
+                onSync: () {},
+                locationCount: 3,
+                lastSync: null,
+                syncResult: null,
+                serverSettings: const SizedBox(),
+              );
+            },
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Collapsed mobile header surfaces warning when notReceiving is true
+      final statusFinder = find.byKey(const Key('account_sync_status'));
+      Text statusWidget = tester.widget<Text>(statusFinder);
+      expect(statusWidget.data, "This phone isn't getting alerts");
+      expect(statusWidget.style?.fontWeight, FontWeight.w600);
+      expect(
+        statusWidget.style?.color,
+        MissionControlTheme.darkTheme
+            .extension<MissionControlPalette>()!
+            .onUrgencyExtremeSoft,
+      );
+
+      // Please sign in again takes priority over push warning
+      ApiService.signInRefused.value = true;
+      await tester.pumpAndSettle();
+      expect(find.text('Please sign in again'), findsOneWidget);
+      expect(find.text("This phone isn't getting alerts"), findsNothing);
+
+      // Syncing… takes priority over both
+      setHostState(() => isSyncing = true);
+      await tester.pumpAndSettle();
+      expect(find.text('Syncing…'), findsOneWidget);
+
+      // Clear syncing & signInRefused; failed push status also triggers warning
+      setHostState(() => isSyncing = false);
+      ApiService.signInRefused.value = false;
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson({'devices': []});
+      PushService.instance.statusMessage.value =
+          'Registration failed (tap Retry)';
+      await tester.pumpAndSettle();
+      expect(find.text("This phone isn't getting alerts"), findsOneWidget);
+
+      // Paused hides warning even if server still has notReceiving: true
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson({
+        'devices': [
+          {
+            'token': 'token-this-phone',
+            'deviceName': 'samsung SM-S918U',
+            'platform': 'android',
+            'notReceiving': true,
+          },
+        ],
+      });
+      PushService.instance.devicePushEnabled.value = false;
+      PushService.instance.statusMessage.value = 'Paused on this device';
+      await tester.pumpAndSettle();
+      expect(find.text("This phone isn't getting alerts"), findsNothing);
+      expect(find.text('Not synced yet'), findsOneWidget);
+
+      // Non-mobile / web hides warning even when enabled and notReceiving
+      PushService.instance.devicePushEnabled.value = true;
+      PushService.instance.isMobilePlatformOverride = () => false;
+      PushService.instance.statusMessage.value = 'Not receiving (tap Retry)';
+      await tester.pumpAndSettle();
+      expect(find.text("This phone isn't getting alerts"), findsNothing);
+      expect(find.text('Not synced yet'), findsOneWidget);
+    });
+
+    testWidgets(
+        'this device row surfaces notReceiving warning and active Retry button, and hides both when paused',
+        (tester) async {
+      signInWithDevices([
+        {
+          'token': 'token-this-phone',
+          'deviceName': 'samsung SM-S918U',
+          'platform': 'android',
+          'notReceiving': true,
+        },
+        {
+          'token': 'token-other',
+          'deviceName': 'Google Pixel 9',
+          'name': 'Truck',
+          'platform': 'android',
+          'notReceiving': true,
+        },
+      ]);
+      // Even when local status still says Registered, server notReceiving surfaces warning + Retry
+      PushService.instance.statusMessage.value = 'Registered (android)';
+      var retryCalls = 0;
+      PushService.instance.registerDeviceTokenOverride = (_, __, ___) async {
+        retryCalls++;
+        return PushRegistration.saved;
+      };
+      PushService.instance.unregisterDeviceTokenOverride = (_) async => true;
+
+      await pumpSettings(tester);
+      expect(
+          find.text('Not receiving. Tap Retry to reconnect.'), findsOneWidget);
+      expect(find.text('Not receiving. Open FarWarn on it to reconnect.'),
+          findsOneWidget);
+      final statusText =
+          tester.widget<Text>(find.byKey(const Key('this_device_push_status')));
+      expect(
+        statusText.style?.color,
+        MissionControlTheme.darkTheme
+            .extension<MissionControlPalette>()!
+            .onUrgencyExtremeSoft,
+      );
+
+      final retryBtn = find.byKey(const Key('this_device_retry_button'));
+      expect(retryBtn, findsOneWidget);
+      await tester.ensureVisible(retryBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(retryBtn);
+      await tester.pumpAndSettle();
+      expect(retryCalls, 1);
+
+      // Pausing hides warning and Retry even if server record still has notReceiving: true
+      final toggle = find.byKey(const Key('this_device_push_switch'));
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('Paused on this device'), findsOneWidget);
+      expect(find.text('Not receiving. Tap Retry to reconnect.'), findsNothing);
+      expect(find.byKey(const Key('this_device_retry_button')), findsNothing);
+    });
+
+    for (final (label, theme) in [
+      ('dark', MissionControlTheme.darkTheme),
+      ('light', MissionControlTheme.lightTheme),
+    ]) {
+      testWidgets(
+          'fits a small screen with large text and notReceiving Retry ($label)',
+          (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        signInWithDevices([
+          {
+            'token': 'token-this-phone',
+            'deviceName': longName,
+            'platform': 'android',
+            'notReceiving': true,
+          },
+          {
+            'token': 'token-other',
+            'deviceName': longName,
+            'name': longName,
+            'platform': 'android',
+            'notReceiving': true,
+          },
+        ]);
+        PushService.instance.deviceName.value = longName;
+        PushService.instance.statusMessage.value = 'Not receiving (tap Retry)';
+        await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: ListView(children: [
+              AccountSyncCard(
+                user: user,
+                hasKey: true,
+                expanded: true,
+                onExpandedChanged: (_) {},
+                isSigningIn: false,
+                onSignIn: () {},
+                onSignOut: () {},
+                isSyncing: false,
+                onSync: () {},
+                locationCount: 1234,
+                lastSync: DateTime.now(),
+                syncResult: null,
+                serverSettings: const SizedBox(),
+              ),
+            ]),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Not receiving. Tap Retry to reconnect.'),
+            findsOneWidget);
+        expect(
+            find.byKey(const Key('this_device_retry_button')), findsOneWidget);
+      });
+    }
+
     for (final (label, theme) in [
       ('dark', MissionControlTheme.darkTheme),
       ('light', MissionControlTheme.lightTheme),
