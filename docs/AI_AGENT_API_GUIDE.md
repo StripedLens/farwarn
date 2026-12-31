@@ -846,7 +846,8 @@ Fetches the signed-in user's isolated alert rules (`USER_ALERTS:<uid>`), includi
 
 #### `PUT /api/me/alerts`
 #### `POST /api/me/alerts`
-Saves the signed-in user's isolated alert rules (`USER_ALERTS:<uid>`) without overwriting contacts or admin settings, and syncs legacy `USER:<uid>.prefs` fields for non-`system_admin` accounts.
+#### `PATCH /api/me/alerts`
+Saves the signed-in user's isolated alert rules (`USER_ALERTS:<uid>`) without overwriting contacts or admin settings, and syncs legacy `USER:<uid>.prefs` fields for non-`system_admin` accounts. `PATCH` applies RFC 7396 JSON Merge Patch semantics: nested objects (including per-feed thresholds and `mobileAlertProfile.eventOverrides`) merge recursively per key, `null` removes the key (removing an `"off"` override also clears it from `disabledAlertTypes`), and arrays replace whole. `PUT`/`POST` retain legacy full-slice semantics for compatibility with older clients.
 - **Auth**: `Authenticated`
 - **Request Body**: Either `{"alerts": { ... }}` or the alert rules object directly (supports `feeds`, `mobileAlertProfile`, `quietHours`, `snooze`, `allClear`, `displayRollup`, `disabledAlertTypes`, `notificationRules`, `timeZone`, and per-feed thresholds).
 - **Response** (`200`):
@@ -919,7 +920,8 @@ Fetches the signed-in user's contact methods (`USER_CONTACTS:<uid>`), registered
 
 #### `PUT /api/me/contacts`
 #### `POST /api/me/contacts`
-Saves per-method `enabled`, `destination`, and 4-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`) for `email`, `telegram`, `whatsapp`, and `signal`.
+#### `PATCH /api/me/contacts`
+Saves per-method `enabled`, `destination`, and 4-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`) for `email`, `telegram`, `whatsapp`, and `signal`. `PATCH` applies RFC 7396 JSON Merge Patch semantics per method/field (arrays such as `levels` replace whole) while preserving server-managed registered `devices` and non-admin pinned email rules.
 - **Auth**: `Authenticated`
 - **Request Body**: Either `{"contacts": { ... }}` or the contacts object directly (e.g., `{"email": {"enabled": true, "destination": "ops@company.com", "levels": ["critical", "urgent"]}}`).
 - **Response** (`200`):
@@ -969,7 +971,8 @@ Returns the 10 cron-ingested alerting feed settings (`SYSTEM_FEEDS`) with write-
 
 #### `PUT /api/admin/feeds`
 #### `POST /api/admin/feeds`
-Updates `SYSTEM_FEEDS` enabled flags, non-secret config, outage threshold, auth policy, and write-only credentials (`{ value }` / `{ clear: true }`).
+#### `PATCH /api/admin/feeds`
+Updates `SYSTEM_FEEDS` enabled flags, non-secret config, outage threshold, auth policy, and write-only credentials (`{ value }` / `{ clear: true }`). `PATCH` applies RFC 7396 JSON Merge Patch semantics for sparse updates while preserving untouched write-only credentials.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Request Body**: Partial or full `SYSTEM_FEEDS` update object.
 - **Response** (`200`):
@@ -1043,7 +1046,8 @@ Returns `SYSTEM_DISPATCHERS` gateway settings (`push`, `email`, `telegram`, `wha
 
 #### `PUT /api/admin/dispatchers`
 #### `POST /api/admin/dispatchers`
-Updates `SYSTEM_DISPATCHERS` enabled flags, email provider settings, and write-only gateway credentials (`{ value }` / `{ clear: true }`).
+#### `PATCH /api/admin/dispatchers`
+Updates `SYSTEM_DISPATCHERS` enabled flags, email provider settings, and write-only gateway credentials (`{ value }` / `{ clear: true }`). `PATCH` applies RFC 7396 JSON Merge Patch semantics for sparse updates while preserving untouched write-only credentials.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Request Body**: Partial or full `SYSTEM_DISPATCHERS` update object.
 - **Response** (`200`):

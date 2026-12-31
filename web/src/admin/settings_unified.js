@@ -157,6 +157,93 @@ function setNested(obj, path, val) {
   cur[parts[parts.length - 1]] = val;
 }
 
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function deepClone(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+export function computeSparseDiff(base, current, { omitKeys = [] } = {}) {
+  const skip = new Set(omitKeys);
+  const diff = {};
+  const baseObj = isPlainObject(base) ? base : {};
+  const curObj = isPlainObject(current) ? current : {};
+
+  for (const [key, curVal] of Object.entries(curObj)) {
+    if (skip.has(key)) continue;
+    if (!Object.hasOwn(baseObj, key)) {
+      diff[key] = deepClone(curVal);
+      continue;
+    }
+    const baseVal = baseObj[key];
+    if (Array.isArray(curVal) && Array.isArray(baseVal)) {
+      if (JSON.stringify(baseVal) !== JSON.stringify(curVal)) {
+        diff[key] = deepClone(curVal);
+      }
+    } else if (isPlainObject(curVal) && isPlainObject(baseVal)) {
+      const nested = computeSparseDiff(baseVal, curVal);
+      if (Object.keys(nested).length > 0) {
+        diff[key] = nested;
+      }
+    } else if (baseVal !== curVal) {
+      diff[key] = deepClone(curVal);
+    }
+  }
+
+  for (const key of Object.keys(baseObj)) {
+    if (skip.has(key)) continue;
+    if (!Object.hasOwn(curObj, key)) {
+      diff[key] = null;
+    }
+  }
+
+  return diff;
+}
+
+export function applyJsonMergePatch(target, patch) {
+  if (!isPlainObject(patch)) {
+    return Array.isArray(patch) ? deepClone(patch) : patch;
+  }
+  const result = isPlainObject(target) ? deepClone(target) : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    if (value === null) {
+      delete result[key];
+    } else if (isPlainObject(value)) {
+      result[key] = applyJsonMergePatch(isPlainObject(result[key]) ? result[key] : {}, value);
+    } else if (Array.isArray(value)) {
+      result[key] = deepClone(value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+function isPatchRefusedError(err) {
+  const status = Number(err?.status || 0);
+  return status === 404 || status === 405 || status === 501;
+}
+
+async function patchSliceWithFallback({ endpoint, wrapKey = null, sliceKey, patch, omitPutKeys = [] }) {
+  const bodyObj = wrapKey ? { [wrapKey]: patch } : patch;
+  try {
+    return await apiRequest(endpoint, { method: "PATCH", body: JSON.stringify(bodyObj) });
+  } catch (err) {
+    if (!isPatchRefusedError(err)) throw err;
+    const freshRes = await apiRequest(endpoint, { method: "GET" });
+    const freshSlice = sliceKey && isPlainObject(freshRes?.[sliceKey]) ? freshRes[sliceKey] : freshRes || {};
+    const merged = applyJsonMergePatch(freshSlice, patch);
+    for (const k of omitPutKeys) {
+      if (isPlainObject(merged)) delete merged[k];
+    }
+    const putBody = wrapKey ? { [wrapKey]: merged } : merged;
+    return await apiRequest(endpoint, { method: "PUT", body: JSON.stringify(putBody) });
+  }
+}
+
 function getEffectiveFeedStatus() {
   return s4.feedStatus || s4.systemFeeds?.feeds || {};
 }
@@ -1173,9 +1260,10 @@ export async function s4SaveSesSecrets() {
   render4ScreenSettings();
   let focusErrorId = "";
   try {
-    const res = await apiRequest("/api/admin/dispatchers", {
-      method: "PUT",
-      body: JSON.stringify({ email: emailPayload })
+    const res = await patchSliceWithFallback({
+      endpoint: "/api/admin/dispatchers",
+      sliceKey: "dispatchers",
+      patch: { email: emailPayload }
     });
     mergeSecretStatusIntoSlice("dispatcher", res?.dispatchers, submittedPaths);
     if (keyEl && keyVal) keyEl.value = "";
@@ -1321,23 +1409,69 @@ export async function s4SaveAll() {
   s4.formError = "";
   render4ScreenSettings();
   try {
-    const ops = [];
-    if (s4.dirtySlices.has("alerts")) {
-      ops.push(apiRequest("/api/me/alerts", { method: "PUT", body: JSON.stringify({ alerts: s4.userAlerts }) }));
-    }
-    if (s4.dirtySlices.has("contacts")) {
-      ops.push(apiRequest("/api/me/contacts", { method: "PUT", body: JSON.stringify({ contacts: s4.userContacts }) }));
-    }
-    if (s4.dirtySlices.has("feeds")) {
-      const { auth: _omittedAuth, ...feedsPayload } = s4.systemFeeds || {};
-      ops.push(apiRequest("/api/admin/feeds", { method: "PUT", body: JSON.stringify(feedsPayload) }));
-    }
-    if (s4.dirtySlices.has("dispatchers")) {
-      ops.push(apiRequest("/api/admin/dispatchers", { method: "PUT", body: JSON.stringify(s4.systemDispatchers) }));
-    }
-    await Promise.all(ops);
+    const saves = [
+      {
+        slice: "alerts",
+        key: "userAlerts",
+        origKey: "origUserAlerts",
+        endpoint: "/api/me/alerts",
+        wrapKey: "alerts",
+        sliceKey: "alerts"
+      },
+      {
+        slice: "contacts",
+        key: "userContacts",
+        origKey: "origUserContacts",
+        endpoint: "/api/me/contacts",
+        wrapKey: "contacts",
+        sliceKey: "contacts",
+        omitKeys: ["devices"]
+      },
+      {
+        slice: "feeds",
+        key: "systemFeeds",
+        origKey: "origSystemFeeds",
+        endpoint: "/api/admin/feeds",
+        sliceKey: "feeds",
+        omitKeys: ["auth"]
+      },
+      {
+        slice: "dispatchers",
+        key: "systemDispatchers",
+        origKey: "origSystemDispatchers",
+        endpoint: "/api/admin/dispatchers",
+        sliceKey: "dispatchers"
+      }
+    ].filter((save) => s4.dirtySlices.has(save.slice));
+
+    const outcomes = await Promise.allSettled(
+      saves.map(async (save) => {
+        const omitKeys = save.omitKeys || [];
+        const sent = deepClone(s4[save.key] || {});
+        const patch = computeSparseDiff(s4[save.origKey] || {}, sent, { omitKeys });
+        if (Object.keys(patch).length > 0) {
+          const res = await patchSliceWithFallback({ ...save, patch, omitPutKeys: omitKeys });
+          // Edits made while this was saving stay on the page, unsaved.
+          const newer = computeSparseDiff(sent, s4[save.key] || {}, { omitKeys });
+          const saved = isPlainObject(res?.[save.sliceKey]) ? res[save.sliceKey] : sent;
+          s4[save.origKey] = deepClone(saved);
+          s4[save.key] = applyJsonMergePatch(saved, newer);
+          if (res?.dispatcherAvailability) s4.dispatcherAvailability = deepClone(res.dispatcherAvailability);
+          if (Object.keys(newer).length > 0) return;
+        }
+        s4.dirtySlices.delete(save.slice);
+      })
+    );
+    const failed = outcomes.find((outcome) => outcome.status === "rejected");
+    if (failed) throw failed.reason;
+
     s4.savingAll = false;
-    await load4ScreenSettings({ force: true });
+    if (saves.some((save) => save.slice === "feeds" || save.slice === "dispatchers")) {
+      // These decide which sources and contact methods show as available.
+      await load4ScreenSettings();
+    } else {
+      render4ScreenSettings();
+    }
     showToast("Settings saved.");
     return true;
   } catch (err) {

@@ -23,6 +23,22 @@ String formatSyncAge(DateTime? lastSync, {DateTime? now}) {
   return 'Synced ${age.inDays} ${age.inDays == 1 ? 'day' : 'days'} ago';
 }
 
+bool _isPushStatusUnhealthy(String status) =>
+    status == 'Not receiving (tap Retry)' ||
+    status == 'Account not approved (tap Retry)' ||
+    status == 'Registration failed (tap Retry)' ||
+    status == 'Sign in to register';
+
+bool _isThisDeviceNotReceiving(UserContactsSettings contacts, String? token) {
+  if (token == null || token.isEmpty) return false;
+  for (final d in contacts.devices) {
+    if (d['token'] == token) {
+      return d['notReceiving'] == true;
+    }
+  }
+  return false;
+}
+
 class AccountSyncCard extends StatefulWidget {
   final AuthUserProfile? user;
 
@@ -149,67 +165,95 @@ class _AccountSyncCardState extends State<AccountSyncCard> {
     final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
     final user = widget.user;
+    final push = PushService.instance;
     final title = user != null
         ? (user.name.isNotEmpty ? user.name : user.email)
         : (widget.hasKey ? 'Administrator key' : 'Not signed in');
-    final status = widget.isSyncing
-        ? 'Syncing…'
-        : needsSignIn
-            ? 'Please sign in again'
-            : formatSyncAge(widget.lastSync);
-    return Semantics(
-      button: true,
-      expanded: widget.expanded,
-      child: InkWell(
-        key: const Key('account_sync_header'),
-        onTap: _toggle,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: palette.primary,
-                child: Icon(Icons.person, size: 20, color: palette.onAccent),
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        push.devicePushEnabled,
+        push.statusMessage,
+        push.fcmToken,
+        SettingsStore.instance.contactsNotifier,
+      ]),
+      builder: (context, _) {
+        final thisDeviceNotReceiving = _isThisDeviceNotReceiving(
+          SettingsStore.instance.contactsNotifier.value,
+          push.fcmToken.value,
+        );
+        final pushWarning = connected &&
+            !widget.isSyncing &&
+            !needsSignIn &&
+            !kIsWeb &&
+            push.isMobilePlatform &&
+            push.devicePushEnabled.value &&
+            (_isPushStatusUnhealthy(push.statusMessage.value) ||
+                thisDeviceNotReceiving);
+        final status = widget.isSyncing
+            ? 'Syncing…'
+            : needsSignIn
+                ? 'Please sign in again'
+                : pushWarning
+                    ? "This phone isn't getting alerts"
+                    : formatSyncAge(widget.lastSync);
+        final isWarning = !widget.isSyncing && (needsSignIn || pushWarning);
+        return Semantics(
+          button: true,
+          expanded: widget.expanded,
+          child: InkWell(
+            key: const Key('account_sync_header'),
+            onTap: _toggle,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: palette.primary,
+                    child:
+                        Icon(Icons.person, size: 20, color: palette.onAccent),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleSmall),
+                        if (user != null && user.name.isNotEmpty)
+                          Text(user.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall),
+                        if (connected)
+                          Text(
+                            status,
+                            key: const Key('account_sync_status'),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: isWarning
+                                  ? palette.onUrgencyExtremeSoft
+                                  : palette.textDim,
+                              fontWeight: isWarning
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    widget.expanded ? Icons.expand_less : Icons.expand_more,
+                    color: palette.textSecondary,
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleSmall),
-                    if (user != null && user.name.isNotEmpty)
-                      Text(user.email,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall),
-                    if (connected)
-                      Text(
-                        status,
-                        key: const Key('account_sync_status'),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: needsSignIn
-                              ? palette.onUrgencyExtremeSoft
-                              : palette.textDim,
-                          fontWeight:
-                              needsSignIn ? FontWeight.w600 : FontWeight.normal,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                widget.expanded ? Icons.expand_less : Icons.expand_more,
-                color: palette.textSecondary,
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -300,6 +344,8 @@ class MyDevicesList extends StatelessWidget {
         builder: (context, _) {
           final palette = context.palette;
           final token = push.fcmToken.value;
+          final thisDeviceNotReceiving =
+              !kIsWeb && _isThisDeviceNotReceiving(contacts, token);
           final others = [
             for (final d in contacts.devices)
               if (kIsWeb || token == null || d['token'] != token) d,
@@ -317,7 +363,11 @@ class MyDevicesList extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    if (!kIsWeb) _buildThisDevice(context),
+                    if (!kIsWeb)
+                      _buildThisDevice(
+                        context,
+                        thisDeviceNotReceiving: thisDeviceNotReceiving,
+                      ),
                     for (final (i, d) in others.indexed) ...[
                       if (i > 0 || !kIsWeb)
                         Divider(height: 1, color: palette.borderHairline),
@@ -342,11 +392,16 @@ class MyDevicesList extends StatelessWidget {
     );
   }
 
-  Widget _buildThisDevice(BuildContext context) {
+  Widget _buildThisDevice(
+    BuildContext context, {
+    required bool thisDeviceNotReceiving,
+  }) {
     final push = PushService.instance;
     final palette = context.palette;
     final enabled = push.devicePushEnabled.value;
     final status = push.statusMessage.value;
+    final unhealthy =
+        enabled && (_isPushStatusUnhealthy(status) || thisDeviceNotReceiving);
     return Column(
       children: [
         _DeviceRow(
@@ -355,6 +410,7 @@ class MyDevicesList extends StatelessWidget {
           name: push.deviceName.value,
           registeredName: push.deviceModel.value,
           platform: push.platformLabel,
+          warning: unhealthy ? 'Not receiving. Tap Retry to reconnect.' : null,
           onRename: push.setDeviceName,
         ),
         Padding(
@@ -371,13 +427,19 @@ class MyDevicesList extends StatelessWidget {
                     Text(
                       status,
                       key: const Key('this_device_push_status'),
-                      style: TextStyle(fontSize: 11, color: palette.textDim),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: unhealthy
+                            ? palette.onUrgencyExtremeSoft
+                            : palette.textDim,
+                      ),
                     ),
                   ],
                 ),
               ),
-              if (enabled && push.canRetry)
+              if (enabled && (push.canRetry || thisDeviceNotReceiving))
                 TextButton(
+                  key: const Key('this_device_retry_button'),
                   onPressed: push.registerCurrentToken,
                   child: const Text('Retry'),
                 ),

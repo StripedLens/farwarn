@@ -26,6 +26,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Added grouped weekly Dependabot updates in `.github/dependabot.yml` for `npm` (`npm-minor-and-patch`), `pub` (`pub-minor-and-patch`), and `gradle` (`gradle-minor-and-patch`) alongside `github-actions` and `docker`.
 
 ### Changed
+- The `main` branch on GitHub can't be deleted or rewritten, and takes only changes that passed the five required checks (`.github/rulesets/protect-main.json`).
 - Snooze in the phone app works without quiet hours, on both settings pages, and shows when it ends and how long is left.
 - Hurricane alerts go to locations within 200 miles of the storm, in the forecast cone or in the wind area, and say which. The old 500-mile circle is used only when the Hurricane Center's map files are missing or out of date. A location stays on alert until two advisories in a row leave it out.
 - An air quality alert that ends and comes back within 3 hours isn't sent again unless the air got worse.
@@ -48,6 +49,12 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
 
 ### Fixed
+- The website and phone app no longer overwrite each other's settings. Both now send only what changed (`PATCH` on the four settings addresses), and the server combines it with what is saved. Changes made in the phone app while offline, contact methods included, wait and are sent later. Its Settings page shows whether changes are synced, syncing or waiting.
+- Removing an event's "Off" level turns its alerts back on. Before, the event stayed off on the server.
+- When one part of the website's settings can't be saved, the parts that did save stay saved, and Save sends only the rest.
+- Tsunami warnings use the Tsunami Warning Centers' full bulletins. Before, the feed's own text rarely named an area, so locations in danger could be missed. Alerts now go to the forecast zones in the bulletin, follow later bulletins and cancellations, and notify again when a watch or advisory becomes a warning. Hawaii, Guam, American Samoa and Puerto Rico are tracked separately. When the Weather Service sends the same warning, only one notification goes out.
+- The phone app says "Registered" only when the phone can get alerts. Otherwise it says why, shows a warning on the closed account box, and tries again by itself after 1 to 15 minutes.
+- Turning a source off and on in the phone app keeps its alert levels. The switch is the same one the website uses, and the phone app also follows it for alerts it finds itself.
 - Quiet hours and snooze also apply to alerts the phone app finds itself while open. Before, only the server followed them. Alerts allowed through quiet hours keep their level, and nothing repeats when quiet hours end. An alert that becomes more serious notifies again.
 - Pausing notifications on a phone silences everything there, including critical alerts and messages already on their way.
 - Opening the phone app no longer repeats an alert that arrived while it was in the background.
