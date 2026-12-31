@@ -18,6 +18,7 @@ import {
 import {
   parsePubspecVersion,
   parseUpdateServiceFallback,
+  parseClientReadmeVersions,
   checkClientVersionParity
 } from "../../scripts/check-client-version.mjs";
 
@@ -2349,6 +2350,124 @@ test("check-client-version.mjs: rejects malformed pubspec.yaml, version/build dr
     assert.throws(() => parsePubspecVersion("version: 2.1.0\n"), /invalid version/i);
     assert.throws(() => parsePubspecVersion("version: 2.1+3\n"), /invalid version/i);
     assert.throws(() => parsePubspecVersion("version: 2.1.0+0\n"), /positive integer/i);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("check-client-version.mjs: detects drift in client/README.md build examples and UpdateService fallback notes", () => {
+  const tmpDir = createTempDir("nws-client-readme-version-");
+  try {
+    writeFile(tmpDir, "client/pubspec.yaml", "name: region_alerts_client\nversion: 2.140.0+12\n");
+    writeFile(
+      tmpDir,
+      "client/lib/services/update_service.dart",
+      "class UpdateService {\n" +
+        "  static const String currentVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.140.0');\n" +
+        "  static const int currentBuildNumber = int.fromEnvironment('APP_BUILD', defaultValue: 12);\n" +
+        "}\n"
+    );
+
+    const matchingReadme =
+      "flutter build apk --release \\\n" +
+      '  --build-name="2.140.0" \\\n' +
+      '  --build-number="12" \\\n' +
+      '  --dart-define="APP_VERSION=2.140.0" \\\n' +
+      '  --dart-define="APP_BUILD=12"\n' +
+      "defaulting to `2.140.0` and `12` in `client/lib/services/update_service.dart`\n";
+
+    writeFile(tmpDir, "client/README.md", matchingReadme);
+    const parsedReadme = parseClientReadmeVersions(matchingReadme);
+    assert.deepEqual(parsedReadme, {
+      buildName: "2.140.0",
+      buildNumber: 12,
+      dartDefineVersion: "2.140.0",
+      dartDefineBuild: 12,
+      fallbackVersion: "2.140.0",
+      fallbackBuild: 12
+    });
+
+    const cleanResult = checkClientVersionParity(tmpDir);
+    assert.equal(cleanResult.ok, true, `Expected parity pass, got: ${cleanResult.errors.join("; ")}`);
+
+    // Introduce drift in client/README.md build flags and fallback note
+    writeFile(
+      tmpDir,
+      "client/README.md",
+      "flutter build apk --release \\\n" +
+        '  --build-name="2.125.0" \\\n' +
+        '  --build-number="3" \\\n' +
+        '  --dart-define="APP_VERSION=2.125.0" \\\n' +
+        '  --dart-define="APP_BUILD=3"\n' +
+        "defaulting to `2.0.2` and `3` in `client/lib/services/update_service.dart`\n"
+    );
+    const driftResult = runNodeScript(CHECK_CLIENT_VERSION_SCRIPT, tmpDir);
+    assert.equal(driftResult.status, 1, "Expected exit 1 on client/README.md version drift");
+    assert.match(driftResult.stderr, /--build-name/);
+    assert.match(driftResult.stderr, /--build-number/);
+    assert.match(driftResult.stderr, /--dart-define APP_VERSION/);
+    assert.match(driftResult.stderr, /--dart-define APP_BUILD/);
+    assert.match(driftResult.stderr, /README fallback version drift/);
+    assert.match(driftResult.stderr, /README fallback build number drift/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("bump-version.mjs: --set-version updates client/README.md and docs/OPERATIONS_AND_DEPLOYMENT.md and passes check-client-version.mjs", () => {
+  const tmpDir = createTempDir("nws-bump-version-docs-");
+  try {
+    writeFile(tmpDir, "version.json", `${JSON.stringify({ version: "2.131", initial: false }, null, 2)}\n`);
+    writeFile(tmpDir, "client/pubspec.yaml", "name: region_alerts_client\nversion: 2.131.0+11\n");
+    writeFile(
+      tmpDir,
+      "client/lib/services/update_service.dart",
+      "class UpdateService {\n" +
+        "  static const String currentVersion = String.fromEnvironment('APP_VERSION', defaultValue: '2.131.0');\n" +
+        "  static const int currentBuildNumber = int.fromEnvironment('APP_BUILD', defaultValue: 11);\n" +
+        "}\n"
+    );
+    writeFile(tmpDir, "client/README.md", fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8"));
+    writeFile(
+      tmpDir,
+      "docs/OPERATIONS_AND_DEPLOYMENT.md",
+      fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8")
+    );
+    writeFile(tmpDir, "scripts/sync-ui.mjs", "process.exit(0);\n");
+
+    const bumpResult = runNodeScript(BUMP_VERSION_SCRIPT, tmpDir, process.env, ["--set-version", "2.145"]);
+    assert.equal(
+      bumpResult.status,
+      0,
+      `Expected bump-version.mjs exit 0, got ${bumpResult.status}\n${bumpResult.stdout}\n${bumpResult.stderr}`
+    );
+
+    const updatedVersion = JSON.parse(fs.readFileSync(path.join(tmpDir, "version.json"), "utf8"));
+    assert.equal(updatedVersion.version, "2.145");
+
+    const updatedReadme = fs.readFileSync(path.join(tmpDir, "client", "README.md"), "utf8");
+    assert.match(updatedReadme, /--build-name="2\.145\.0"/);
+    assert.match(updatedReadme, /--build-number="12"/);
+    assert.match(updatedReadme, /--dart-define="APP_VERSION=2\.145\.0"/);
+    assert.match(updatedReadme, /--dart-define="APP_BUILD=12"/);
+    assert.match(updatedReadme, /defaulting to `2\.145\.0` and `12` in `client\/lib\/services\/update_service\.dart`/);
+
+    const updatedOpsDoc = fs.readFileSync(path.join(tmpDir, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+    assert.match(updatedOpsDoc, /\|\s*\[`version\.json`\]\(\.\.\/version\.json\)\s*\|\s*`2\.145`\s*\|/);
+    assert.match(
+      updatedOpsDoc,
+      /\|\s*\[`client\/pubspec\.yaml`\]\(\.\.\/client\/pubspec\.yaml\)\s*\|\s*`2\.145\.0\+12`\s*\|/
+    );
+    assert.ok(updatedOpsDoc.includes("`2.145` becomes `2.145.0+N`"));
+    assert.match(updatedOpsDoc, /\|\s*\[`mcp\/server\.mjs`\]\(\.\.\/mcp\/server\.mjs\)\s*\|\s*`2\.145`/);
+    assert.ok(updatedOpsDoc.includes("returning `2.145`, with fallback `0.0.0`"));
+
+    const parityResult = checkClientVersionParity(tmpDir);
+    assert.equal(
+      parityResult.ok,
+      true,
+      `Expected checkClientVersionParity pass, got: ${parityResult.errors.join("; ")}`
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -13,6 +13,56 @@ const STRICT_PUBSPEC_SEMVER_RE = /^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$/;
 const UPDATE_SERVICE_VERSION_RE =
   /String\.fromEnvironment\(\s*['"]APP_VERSION['"]\s*,\s*defaultValue:\s*['"]([^'"]+)['"]\s*\)/;
 const UPDATE_SERVICE_BUILD_RE = /int\.fromEnvironment\(\s*['"]APP_BUILD['"]\s*,\s*defaultValue:\s*([0-9]+)\s*\)/;
+const README_BUILD_NAME_RE = /--build-name="([^"]+)"/;
+const README_BUILD_NUMBER_RE = /--build-number="([0-9]+)"/;
+const README_DART_DEFINE_VERSION_RE = /--dart-define="APP_VERSION=([^"]+)"/;
+const README_DART_DEFINE_BUILD_RE = /--dart-define="APP_BUILD=([0-9]+)"/;
+const README_FALLBACK_RE = /defaulting to `([^`]+)` and `([0-9]+)` in `client\/lib\/services\/update_service\.dart`/;
+
+/**
+ * Parses Android release build flags and UpdateService fallback notes from client/README.md.
+ *
+ * @param {string} readmeContent
+ * @returns {{ buildName: string, buildNumber: number, dartDefineVersion: string, dartDefineBuild: number, fallbackVersion: string, fallbackBuild: number }}
+ */
+export function parseClientReadmeVersions(readmeContent) {
+  const text = String(readmeContent || "");
+  const buildNameMatch = text.match(README_BUILD_NAME_RE);
+  if (!buildNameMatch) {
+    throw new Error('client/README.md is missing Android release example flag --build-name="X.Y.Z".');
+  }
+
+  const buildNumberMatch = text.match(README_BUILD_NUMBER_RE);
+  if (!buildNumberMatch) {
+    throw new Error('client/README.md is missing Android release example flag --build-number="N".');
+  }
+
+  const dartDefineVersionMatch = text.match(README_DART_DEFINE_VERSION_RE);
+  if (!dartDefineVersionMatch) {
+    throw new Error('client/README.md is missing Android release example flag --dart-define="APP_VERSION=X.Y.Z".');
+  }
+
+  const dartDefineBuildMatch = text.match(README_DART_DEFINE_BUILD_RE);
+  if (!dartDefineBuildMatch) {
+    throw new Error('client/README.md is missing Android release example flag --dart-define="APP_BUILD=N".');
+  }
+
+  const fallbackMatch = text.match(README_FALLBACK_RE);
+  if (!fallbackMatch) {
+    throw new Error(
+      "client/README.md is missing UpdateService fallback note (`defaulting to `X.Y.Z` and `N` in `client/lib/services/update_service.dart``)."
+    );
+  }
+
+  return {
+    buildName: buildNameMatch[1].trim(),
+    buildNumber: Number.parseInt(buildNumberMatch[1], 10),
+    dartDefineVersion: dartDefineVersionMatch[1].trim(),
+    dartDefineBuild: Number.parseInt(dartDefineBuildMatch[1], 10),
+    fallbackVersion: fallbackMatch[1].trim(),
+    fallbackBuild: Number.parseInt(fallbackMatch[2], 10)
+  };
+}
 
 /**
  * Parses and validates `version: X.Y.Z+N` from client/pubspec.yaml content.
@@ -87,18 +137,21 @@ export function parseUpdateServiceFallback(updateServiceContent) {
 }
 
 /**
- * Checks client/pubspec.yaml version syntax and parity with UpdateService fallback defaults.
+ * Checks client/pubspec.yaml version syntax and parity with UpdateService fallback defaults
+ * and client/README.md release build examples.
  *
  * @param {string} [rootDir=process.cwd()]
- * @returns {{ ok: boolean, pubspec: { raw: string, version: string, build: number, tag: string } | null, fallback: { version: string, build: number } | null, errors: string[] }}
+ * @returns {{ ok: boolean, pubspec: { raw: string, version: string, build: number, tag: string } | null, fallback: { version: string, build: number } | null, readme: { buildName: string, buildNumber: number, dartDefineVersion: string, dartDefineBuild: number, fallbackVersion: string, fallbackBuild: number } | null, errors: string[] }}
  */
 export function checkClientVersionParity(rootDir = process.cwd()) {
   const errors = [];
   const pubspecPath = path.join(rootDir, "client", "pubspec.yaml");
   const updateServicePath = path.join(rootDir, "client", "lib", "services", "update_service.dart");
+  const clientReadmePath = path.join(rootDir, "client", "README.md");
 
   let pubspec = null;
   let fallback = null;
+  let readme = null;
 
   if (!fs.existsSync(pubspecPath)) {
     errors.push(`Missing required manifest: ${path.relative(rootDir, pubspecPath)}`);
@@ -120,6 +173,14 @@ export function checkClientVersionParity(rootDir = process.cwd()) {
     }
   }
 
+  if (fs.existsSync(clientReadmePath)) {
+    try {
+      readme = parseClientReadmeVersions(fs.readFileSync(clientReadmePath, "utf8"));
+    } catch (err) {
+      errors.push(err.message);
+    }
+  }
+
   if (pubspec && fallback) {
     if (fallback.version !== pubspec.version) {
       errors.push(
@@ -133,10 +194,44 @@ export function checkClientVersionParity(rootDir = process.cwd()) {
     }
   }
 
+  if (pubspec && readme) {
+    if (readme.buildName !== pubspec.version) {
+      errors.push(
+        `README version drift: client/pubspec.yaml declares version '${pubspec.version}', but client/README.md --build-name is '${readme.buildName}'.`
+      );
+    }
+    if (readme.buildNumber !== pubspec.build) {
+      errors.push(
+        `README build number drift: client/pubspec.yaml declares build '${pubspec.build}', but client/README.md --build-number is '${readme.buildNumber}'.`
+      );
+    }
+    if (readme.dartDefineVersion !== pubspec.version) {
+      errors.push(
+        `README version drift: client/pubspec.yaml declares version '${pubspec.version}', but client/README.md --dart-define APP_VERSION is '${readme.dartDefineVersion}'.`
+      );
+    }
+    if (readme.dartDefineBuild !== pubspec.build) {
+      errors.push(
+        `README build number drift: client/pubspec.yaml declares build '${pubspec.build}', but client/README.md --dart-define APP_BUILD is '${readme.dartDefineBuild}'.`
+      );
+    }
+    if (readme.fallbackVersion !== pubspec.version) {
+      errors.push(
+        `README fallback version drift: client/pubspec.yaml declares version '${pubspec.version}', but client/README.md UpdateService fallback note lists '${readme.fallbackVersion}'.`
+      );
+    }
+    if (readme.fallbackBuild !== pubspec.build) {
+      errors.push(
+        `README fallback build number drift: client/pubspec.yaml declares build '${pubspec.build}', but client/README.md UpdateService fallback note lists '${readme.fallbackBuild}'.`
+      );
+    }
+  }
+
   return {
     ok: errors.length === 0,
     pubspec,
     fallback,
+    readme,
     errors
   };
 }
@@ -151,8 +246,9 @@ function main() {
     process.exit(1);
   }
 
+  const readmeSuffix = result.readme ? " and client/README.md build examples" : "";
   console.log(
-    `\x1b[32m✓ Client version parity passed: client/pubspec.yaml (${result.pubspec.raw}, tag ${result.pubspec.tag}) matches update_service.dart fallbacks (APP_VERSION=${result.fallback.version}, APP_BUILD=${result.fallback.build}).\x1b[0m`
+    `\x1b[32m✓ Client version parity passed: client/pubspec.yaml (${result.pubspec.raw}, tag ${result.pubspec.tag}) matches update_service.dart fallbacks (APP_VERSION=${result.fallback.version}, APP_BUILD=${result.fallback.build})${readmeSuffix}.\x1b[0m`
   );
 }
 

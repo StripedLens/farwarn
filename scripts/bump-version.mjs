@@ -121,6 +121,52 @@ export function bumpVersion(forceVersion = null) {
     fs.writeFileSync(UPDATE_SERVICE_FILE, updateDart, "utf-8");
   }
 
+  // Synchronize Android release build example and UpdateService fallback note in client/README.md
+  const CLIENT_README_FILE = path.join(ROOT_DIR, "client", "README.md");
+  if (fs.existsSync(CLIENT_README_FILE)) {
+    let clientReadme = fs.readFileSync(CLIENT_README_FILE, "utf-8");
+    clientReadme = clientReadme.replace(/--build-name="[^"]*"/g, `--build-name="${flutterSemver}"`);
+    clientReadme = clientReadme.replace(
+      /--dart-define="APP_VERSION=[^"]*"/g,
+      `--dart-define="APP_VERSION=${flutterSemver}"`
+    );
+    if (flutterBuild !== null) {
+      clientReadme = clientReadme.replace(/--build-number="\d+"/g, `--build-number="${flutterBuild}"`);
+      clientReadme = clientReadme.replace(
+        /--dart-define="APP_BUILD=\d+"/g,
+        `--dart-define="APP_BUILD=${flutterBuild}"`
+      );
+      clientReadme = clientReadme.replace(
+        /defaulting to `[^`]+` and `\d+` in `client\/lib\/services\/update_service\.dart`/,
+        `defaulting to \`${flutterSemver}\` and \`${flutterBuild}\` in \`client/lib/services/update_service.dart\``
+      );
+    }
+    fs.writeFileSync(CLIENT_README_FILE, clientReadme, "utf-8");
+  }
+
+  // Synchronize Versioning Policy table in docs/OPERATIONS_AND_DEPLOYMENT.md
+  const OPS_DOC_FILE = path.join(ROOT_DIR, "docs", "OPERATIONS_AND_DEPLOYMENT.md");
+  if (fs.existsSync(OPS_DOC_FILE)) {
+    let opsDoc = fs.readFileSync(OPS_DOC_FILE, "utf-8");
+    opsDoc = opsDoc.replace(
+      /(\|\s*\[`version\.json`\]\(\.\.\/version\.json\)\s*\|\s*`)[^`]+(`)/,
+      `$1${targetVersion}$2`
+    );
+    if (flutterBuild !== null) {
+      opsDoc = opsDoc.replace(
+        /(\|\s*\[`client\/pubspec\.yaml`\]\(\.\.\/client\/pubspec\.yaml\)\s*\|\s*`)[^`]+(`)/,
+        `$1${flutterSemver}+${flutterBuild}$2`
+      );
+      opsDoc = opsDoc.replace(/(\(`)[^`]+(`\s+becomes\s+`)[^`]+(`\))/, `$1${targetVersion}$2${flutterSemver}+N$3`);
+    }
+    opsDoc = opsDoc.replace(
+      /(\|\s*\[`mcp\/server\.mjs`\]\(\.\.\/mcp\/server\.mjs\)\s*\|\s*`)[^`]+(`)/,
+      `$1${targetVersion}$2`
+    );
+    opsDoc = opsDoc.replace(/(\(returning\s+`)[^`]+(`,\s*with fallback\s+`0\.0\.0`)/, `$1${targetVersion}$2`);
+    fs.writeFileSync(OPS_DOC_FILE, opsDoc, "utf-8");
+  }
+
   // Synchronize compiled UI into server/src/ui.js
   console.log("Synchronizing web assets into server/src/ui.js...");
   try {

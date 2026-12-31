@@ -6191,3 +6191,187 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
   );
 });
+
+/**
+ * Validates:
+ * 1. Versioning Policy table in docs/OPERATIONS_AND_DEPLOYMENT.md against version.json and client/pubspec.yaml.
+ * 2. Windows release binary name in docs/SYSTEM_SPECIFICATION.md Section 5.3 against client/windows/CMakeLists.txt.
+ * 3. Android release signing prerequisites and version flags in docs/SYSTEM_SPECIFICATION.md Section 5.3.
+ */
+export function validateClientBuildAndVersionDocs({ docs, versionJson, pubspecContent, cmakeContent }) {
+  const errors = [];
+  const opsDoc = String(docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] || "");
+  const systemSpec = String(docs["docs/SYSTEM_SPECIFICATION.md"] || "");
+
+  // 1. Versioning Policy table in docs/OPERATIONS_AND_DEPLOYMENT.md
+  const liveVersion = String(versionJson?.version || "").trim();
+  if (!liveVersion) {
+    errors.push("version.json: missing version field");
+  }
+
+  const pubspecMatch = String(pubspecContent || "").match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$/m);
+  if (!pubspecMatch) {
+    errors.push("client/pubspec.yaml: missing valid X.Y.Z+N version declaration");
+  }
+  const livePubspecSemver = pubspecMatch ? pubspecMatch[1] : "";
+  const livePubspecRaw = pubspecMatch ? `${pubspecMatch[1]}+${pubspecMatch[2]}` : "";
+
+  const versionRowMatch = opsDoc.match(/^\|\s*\[`version\.json`\]\(\.\.\/version\.json\)\s*\|\s*`([^`]+)`\s*\|.*$/m);
+  if (!versionRowMatch) {
+    errors.push("docs/OPERATIONS_AND_DEPLOYMENT.md: missing Versioning Policy row for version.json");
+  } else if (liveVersion && versionRowMatch[1] !== liveVersion) {
+    errors.push(
+      `docs/OPERATIONS_AND_DEPLOYMENT.md: version.json row lists "${versionRowMatch[1]}", expected "${liveVersion}"`
+    );
+  }
+
+  const pubspecRowMatch = opsDoc.match(
+    /^\|\s*\[`client\/pubspec\.yaml`\]\(\.\.\/client\/pubspec\.yaml\)\s*\|\s*`([^`]+)`\s*\|(.*)$/m
+  );
+  if (!pubspecRowMatch) {
+    errors.push("docs/OPERATIONS_AND_DEPLOYMENT.md: missing Versioning Policy row for client/pubspec.yaml");
+  } else {
+    if (livePubspecRaw && pubspecRowMatch[1] !== livePubspecRaw) {
+      errors.push(
+        `docs/OPERATIONS_AND_DEPLOYMENT.md: client/pubspec.yaml row lists "${pubspecRowMatch[1]}", expected "${livePubspecRaw}"`
+      );
+    }
+    if (
+      liveVersion &&
+      livePubspecSemver &&
+      !pubspecRowMatch[2].includes(`\`${liveVersion}\` becomes \`${livePubspecSemver}+N\``)
+    ) {
+      errors.push(
+        `docs/OPERATIONS_AND_DEPLOYMENT.md: client/pubspec.yaml row description must reference "\`${liveVersion}\` becomes \`${livePubspecSemver}+N\`"`
+      );
+    }
+  }
+
+  const mcpRowMatch = opsDoc.match(
+    /^\|\s*\[`mcp\/server\.mjs`\]\(\.\.\/mcp\/server\.mjs\)\s*\|\s*`([^`]+)`[^|]*\|(.*)$/m
+  );
+  if (!mcpRowMatch) {
+    errors.push("docs/OPERATIONS_AND_DEPLOYMENT.md: missing Versioning Policy row for mcp/server.mjs");
+  } else {
+    if (liveVersion && mcpRowMatch[1] !== liveVersion) {
+      errors.push(
+        `docs/OPERATIONS_AND_DEPLOYMENT.md: mcp/server.mjs row lists "${mcpRowMatch[1]}", expected "${liveVersion}"`
+      );
+    }
+    if (liveVersion && !mcpRowMatch[2].includes(`returning \`${liveVersion}\``)) {
+      errors.push(
+        `docs/OPERATIONS_AND_DEPLOYMENT.md: mcp/server.mjs row description must reference "returning \`${liveVersion}\`"`
+      );
+    }
+  }
+
+  // 2. Windows binary name in docs/SYSTEM_SPECIFICATION.md Section 5.3 vs client/windows/CMakeLists.txt
+  const cmakeMatch = String(cmakeContent || "").match(/set\(\s*BINARY_NAME\s+"([^"]+)"\s*\)/);
+  if (!cmakeMatch) {
+    errors.push('client/windows/CMakeLists.txt: missing set(BINARY_NAME "...") declaration');
+  }
+  const expectedExeName = cmakeMatch ? `${cmakeMatch[1]}.exe` : "region_alerts_client.exe";
+  const expectedWindowsPath = `client/build/windows/runner/Release/${expectedExeName}`;
+
+  const section53Match = systemSpec.match(
+    /###\s+5\.3\s+Cross-Platform Flutter Client Compilation[\s\S]*?(?=\n###\s+5\.4\b|$)/
+  );
+  if (!section53Match) {
+    errors.push("docs/SYSTEM_SPECIFICATION.md: missing Section 5.3 Cross-Platform Flutter Client Compilation");
+  } else {
+    const section53 = section53Match[0];
+    if (!section53.includes(expectedWindowsPath)) {
+      errors.push(
+        `docs/SYSTEM_SPECIFICATION.md (Section 5.3): missing Windows release output path "${expectedWindowsPath}"`
+      );
+    }
+    if (/\bregion_alerts\.exe\b/.test(section53)) {
+      errors.push(
+        'docs/SYSTEM_SPECIFICATION.md (Section 5.3): must not reference nonexistent Windows binary "region_alerts.exe"'
+      );
+    }
+
+    // 3. Android release signing prerequisites and version flags in Section 5.3
+    for (const token of [
+      "client/android/release.keystore",
+      "ANDROID_KEYSTORE_PASSWORD",
+      "ANDROID_KEY_ALIAS",
+      "ANDROID_KEY_PASSWORD",
+      "--build-name",
+      "--build-number",
+      "--dart-define",
+      "APP_VERSION",
+      "APP_BUILD"
+    ]) {
+      if (!section53.includes(token)) {
+        errors.push(
+          `docs/SYSTEM_SPECIFICATION.md (Section 5.3): missing required Android release build detail "${token}"`
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: client build instructions, Windows binary name, and Versioning Policy table match live code manifests", () => {
+  const docs = loadRepoDocs();
+  const versionJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "version.json"), "utf8"));
+  const pubspecContent = fs.readFileSync(path.join(REPO_ROOT, "client", "pubspec.yaml"), "utf8");
+  const cmakeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "windows", "CMakeLists.txt"), "utf8");
+
+  const errors = validateClientBuildAndVersionDocs({ docs, versionJson, pubspecContent, cmakeContent });
+  assert.deepEqual(errors, [], `Client build/version doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): drifted Versioning Policy table, wrong Windows binary, or missing Android signing docs fail validateClientBuildAndVersionDocs", () => {
+  const docs = loadRepoDocs();
+  const versionJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "version.json"), "utf8"));
+  const pubspecContent = fs.readFileSync(path.join(REPO_ROOT, "client", "pubspec.yaml"), "utf8");
+  const cmakeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "windows", "CMakeLists.txt"), "utf8");
+
+  const liveVersion = versionJson.version;
+  const pubspecMatch = pubspecContent.match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+\+[0-9]+)\s*$/m);
+  const livePubspecRaw = pubspecMatch[1];
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": docs["docs/OPERATIONS_AND_DEPLOYMENT.md"]
+      .replaceAll(`\`${liveVersion}\``, "`2.125`")
+      .replaceAll(`\`${livePubspecRaw}\``, "`2.125.0+3`"),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
+      .replace("region_alerts_client.exe", "region_alerts.exe")
+      .replace("client/android/release.keystore", "android-signing-file")
+      .replace("ANDROID_KEYSTORE_PASSWORD", "SIGNING_PASS")
+      .replace("ANDROID_KEY_ALIAS", "SIGNING_ALIAS")
+      .replace("ANDROID_KEY_PASSWORD", "KEY_PASS")
+      .replaceAll("--build-name", "--ver-name")
+      .replaceAll("--dart-define", "--define")
+  };
+
+  const errors = validateClientBuildAndVersionDocs({
+    docs: mutatedDocs,
+    versionJson,
+    pubspecContent,
+    cmakeContent
+  });
+
+  for (const expectedSubstring of [
+    "version.json row lists",
+    "client/pubspec.yaml row lists",
+    "mcp/server.mjs row lists",
+    "region_alerts_client.exe",
+    "region_alerts.exe",
+    "client/android/release.keystore",
+    "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS",
+    "ANDROID_KEY_PASSWORD",
+    "--build-name",
+    "--dart-define"
+  ]) {
+    assert.ok(
+      errors.some((e) => e.includes(expectedSubstring)),
+      `Expected error mentioning "${expectedSubstring}", got: ${errors.join("; ")}`
+    );
+  }
+});

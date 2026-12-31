@@ -90,12 +90,12 @@ flutter pub get
 - **Android Release APK**:
   ```bash
   flutter build apk --release \
-    --build-name="2.125.0" \
-    --build-number="3" \
-    --dart-define="APP_VERSION=2.125.0" \
-    --dart-define="APP_BUILD=3"
+    --build-name="2.131.0" \
+    --build-number="11" \
+    --dart-define="APP_VERSION=2.131.0" \
+    --dart-define="APP_BUILD=11"
   ```
-  > **Release Metadata & Tag-Gated CI Releases:** `client/pubspec.yaml` (`version: X.Y.Z+N`) is the source of truth for Android release versions and build numbers. Pass `--build-name`, `--build-number`, `--dart-define=APP_VERSION`, and `--dart-define=APP_BUILD` together so Android package metadata matches the in-app OTA updater (`UpdateService` reads `APP_VERSION` and `APP_BUILD` via `fromEnvironment`, defaulting to `2.0.2` and `3` in `client/lib/services/update_service.dart`, verified by `npm run check:client-version`). Automated GitHub Releases in `.github/workflows/release-android-apk.yml` run **only** on SemVer tags (`vX.Y.Z`, matching `client/pubspec.yaml`; mismatched tags fail fast before building). Manual `workflow_dispatch` runs default to `draft: true` (and `prerelease: false`) so test builds are excluded from `/api/mobile/version` (`releases/latest`) until manually published.
+  > **Release Metadata & Tag-Gated CI Releases:** `client/pubspec.yaml` (`version: X.Y.Z+N`) is the source of truth for Android release versions and build numbers. Pass `--build-name`, `--build-number`, `--dart-define=APP_VERSION`, and `--dart-define=APP_BUILD` together so Android package metadata matches the in-app OTA updater (`UpdateService` reads `APP_VERSION` and `APP_BUILD` via `fromEnvironment`, defaulting to `2.131.0` and `11` in `client/lib/services/update_service.dart`, verified by `npm run check:client-version`). Automated GitHub Releases in `.github/workflows/release-android-apk.yml` run **only** on SemVer tags (`vX.Y.Z`, matching `client/pubspec.yaml`; mismatched tags fail fast before building). Manual `workflow_dispatch` runs default to `draft: true` (and `prerelease: false`) so test builds are excluded from `/api/mobile/version` (`releases/latest`) until manually published.
 - **Windows Executable**:
   ```bash
   flutter build windows --release
