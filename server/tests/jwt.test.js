@@ -357,3 +357,51 @@ test("Auth JWT: stalled JWKS fetch rejects with TimeoutError, clears inflightJwk
     }
   }
 });
+
+test("Auth JWT: sign-ins recover when the request fetching the keys was cancelled and never finishes", async () => {
+  const origFetch = globalThis.fetch;
+  _resetJwtKeyCache();
+  const key = await generateRsaKeyPair("kid-cancelled");
+  const token = await signJwt(key.privateKey, { kid: key.kid });
+  let fetchCalls = 0;
+
+  try {
+    // Like a cancelled Workers request: neither resolves nor rejects, not even on its timeout
+    globalThis.fetch = () => {
+      fetchCalls += 1;
+      return fetchCalls === 1 ? new Promise(() => {}) : Promise.resolve(jwksResponse([key.jwk]));
+    };
+    verifyFirebaseIdToken(token, PROJECT_ID);
+
+    const users = await Promise.all(Array.from({ length: 5 }, () => verifyFirebaseIdToken(token, PROJECT_ID)));
+    assert.ok(users.every((u) => u.uid === "uid_ops_1"));
+    assert.equal(fetchCalls, 2, "Waiting sign-ins should share one replacement fetch");
+  } finally {
+    _resetJwtKeyCache();
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Auth JWT: sign-ins recover when the request importing the key was cancelled and never finishes", async () => {
+  const origFetch = globalThis.fetch;
+  const origImportKey = crypto.subtle.importKey.bind(crypto.subtle);
+  _resetJwtKeyCache();
+  const key = await generateRsaKeyPair("kid-import-cancelled");
+  const token = await signJwt(key.privateKey, { kid: key.kid });
+  let importCalls = 0;
+
+  try {
+    globalThis.fetch = async () => jwksResponse([key.jwk]);
+    crypto.subtle.importKey = (...args) => {
+      importCalls += 1;
+      return importCalls === 1 ? new Promise(() => {}) : origImportKey(...args);
+    };
+    const users = Array.from({ length: 4 }, () => verifyFirebaseIdToken(token, PROJECT_ID)).slice(1);
+    assert.ok((await Promise.all(users)).every((u) => u.uid === "uid_ops_1"));
+    assert.equal(importCalls, 2, "Waiting sign-ins should share one replacement import");
+  } finally {
+    _resetJwtKeyCache();
+    crypto.subtle.importKey = origImportKey;
+    globalThis.fetch = origFetch;
+  }
+});
