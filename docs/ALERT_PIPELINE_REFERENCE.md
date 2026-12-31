@@ -641,11 +641,14 @@ flowchart TD
 * **Data Extracted:**
   * Actionable `Tsunami Warning`, `Tsunami Watch`, and `Tsunami Advisory` entries (routine cancellations and non-actionable informational statements are filtered out).
   * Event, severity, urgency, headline, summary description, `areaDesc`, CAP polygon or epicenter point geometry, and `updated`/`expires` timestamps.
+  * The linked CAP bulletin (`tsunami.gov` or `weather.gov`, HTTPS only) for every entry that is not information only: level, forecast zones, expiry, cancellation and incident number. At most 6 listed bulletins per check, within 5 seconds in total.
+* **Following bulletins:** The feeds list only the newest message, so an alert from the last check stays until its bulletin expires or a later one replaces or cancels it. FarWarn looks for the next bulletin number at each check. PTWC sends Hawaii, Guam and the Northern Marianas, American Samoa, and Puerto Rico and the Virgin Islands separate messages under one incident number, so each area is its own alert (`tsunami:ptwc:<incident>:wehw`). Areas the feed doesn't show are looked up when someone has a location there.
+* **Same warning from the Weather Service:** Each person gets one notification per location. The NWS alert wins when that person's settings allow it.
 * **Spatial Matching Rules:**
-  * Evaluates each facility against `config.tsunami.bufferMiles` (default `50.0` miles):
-    1. **Polygon containment & buffer:** `pointInGeometry` or `pointNearGeometry` within `tsunamiBufferMiles`.
-    2. **Epicenter point proximity:** Haversine distance $\le 300 + \text{tsunamiBufferMiles}$ miles when the bulletin provides a point coordinate.
-    3. **Area description fallback:** Case-insensitive `areaDesc` match against facility `state` or broad coastal keywords (`all coastal`, `atlantic`, `pacific`).
+  * Uses the first of these that applies:
+    1. **Polygon containment & buffer:** within `config.tsunami.bufferMiles` (default `50.0`) of the bulletin's polygon.
+    2. **Forecast zones:** the facility's `zoneUgc` is one of the bulletin's UGC zones.
+    3. **Coastal state fallback:** for facilities without a `zoneUgc`, the states of the bulletin's zones. When the bulletin can't be read, the last readable one of the same level is used while in effect. Otherwise coastal states named in the feed, or within $300 + \text{bufferMiles}$ miles of the epicenter, get an alert marked **Preliminary**. If the bulletin then leaves a location out, it gets a correction instead of "cancelled".
 
 ---
 
