@@ -26,7 +26,7 @@ import {
 import { showUnsavedSettingsDialog } from "./dialogs.js";
 import { createManagedInterval } from "./polling.js";
 
-export const MOBILE_NAV_BREAKPOINT = 900;
+export const MOBILE_NAV_BREAKPOINT = 1024;
 let mobileNavDrawerOpen = false;
 let mobileNavKeydownDoc = null;
 

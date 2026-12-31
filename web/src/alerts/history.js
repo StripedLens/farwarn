@@ -326,7 +326,7 @@ export function renderNotificationHistory() {
         const drawerId = `history-drawer-${safeId}`;
         const mainRow = `
         <tr class="history-data-row${isExpanded ? " expanded" : ""}" data-history-id="${safeId}">
-          <td class="history-col-time">
+          <td class="history-col-time" data-label="Timestamp">
             <button
               type="button"
               class="history-row-toggle"
@@ -340,17 +340,17 @@ export function renderNotificationHistory() {
               <span class="history-mono">${escapeHtml(timeStr)}</span>
             </button>
           </td>
-          <td class="history-col-event">
+          <td class="history-col-event" data-label="Alert Event">
             <div class="history-event-cell">
               <span class="history-event-name">${escapeHtml(entry.event || "Hazard Alert")}</span>
               ${renderSeverityTag(entry.severity)}
             </div>
           </td>
-          <td class="history-col-location" title="${escapeHtml(locNames.join(", ") || locLabel)}">${escapeHtml(locLabel)}</td>
-          <td class="history-col-channels">
+          <td class="history-col-location" data-label="Location" title="${escapeHtml(locNames.join(", ") || locLabel)}">${escapeHtml(locLabel)}</td>
+          <td class="history-col-channels" data-label="Channels">
             <div class="history-channel-pills">${channelsHtml}</div>
           </td>
-          <td class="history-col-outcome">${renderOutcomeBadge(entry)}</td>
+          <td class="history-col-outcome" data-label="Outcome">${renderOutcomeBadge(entry)}</td>
         </tr>
       `;
 

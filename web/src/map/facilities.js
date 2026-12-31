@@ -1083,7 +1083,7 @@ export function handleMapTopSearchInput(rawVal) {
 
 export function handleMapTopSearchFocus() {
   ensureTopSearchClickOutsideListener();
-  if (typeof window !== "undefined" && window.innerWidth <= 768 && state.mobileLayerSheetOpen) {
+  if (typeof window !== "undefined" && window.innerWidth <= 1024 && state.mobileLayerSheetOpen) {
     if (typeof window.toggleMobileLayerSheet === "function") {
       window.toggleMobileLayerSheet(false);
     }
@@ -1349,7 +1349,7 @@ export function clearMapTopSearch() {
 
   removeSearchedAddressPin();
 
-  const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
+  const isMobile = typeof window !== "undefined" && window.innerWidth <= 1024;
   if (isMobile || (wasEmpty && !hadPin)) {
     collapseMapTopSearch();
   } else if (clearBtn) {

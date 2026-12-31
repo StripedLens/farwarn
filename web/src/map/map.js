@@ -470,7 +470,7 @@ export function getDefaultMapSettingsFromConfig(cfg) {
         ? localStorage.getItem("layer_dock_mode") === "icon-rail"
           ? "icon-rail"
           : "drawer"
-        : typeof window !== "undefined" && window.innerWidth <= 768
+        : typeof window !== "undefined" && window.innerWidth <= 1024
           ? "icon-rail"
           : "drawer",
     sessionDisabledAlertTypes: disabledMap
@@ -500,7 +500,7 @@ export function getUserMapSettings() {
     thermalHotspotsHours: state.thermalHotspotsHours,
     preferredBasemap: getResolvedBasemapName(),
     layerDockMode:
-      state.layerDockMode || (typeof window !== "undefined" && window.innerWidth <= 768 ? "icon-rail" : "drawer")
+      state.layerDockMode || (typeof window !== "undefined" && window.innerWidth <= 1024 ? "icon-rail" : "drawer")
   };
 }
 
@@ -847,7 +847,7 @@ function updateLayerDockActiveBadge() {
 }
 
 export function isMobileViewport() {
-  return typeof window !== "undefined" && window.innerWidth <= 768;
+  return typeof window !== "undefined" && window.innerWidth <= 1024;
 }
 
 export function setLayerDockMode(mode) {
@@ -857,7 +857,7 @@ export function setLayerDockMode(mode) {
   hideFlyouts();
   renderLayerDock();
   saveUserMapSettings();
-  if (typeof window !== "undefined" && window.innerWidth > 900) {
+  if (typeof window !== "undefined" && window.innerWidth > 1024) {
     const headerToggle = document.getElementById("btn-toggle-layer-dock");
     if (headerToggle) {
       headerToggle.setAttribute("aria-expanded", mode === "drawer" ? "true" : "false");
