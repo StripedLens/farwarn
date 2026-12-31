@@ -1890,9 +1890,36 @@ test("validateRulesetTemplates: validates repository HEAD templates and CLI --va
   const result = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
   assert.equal(result.skipped, false);
   assert.deepEqual(result.errors, []);
-  assert.equal(result.templates.length, 1);
+  assert.equal(result.templates.length, 2);
   const names = result.templates.map((t) => t.name);
   assert.ok(names.includes("Block stitch/pr-assets branch creation and pushes"));
+  assert.ok(names.includes("Protect main branch with required CI checks"));
+
+  const protectMain = result.templates.find((t) => t.file === ".github/rulesets/protect-main.json");
+  assert.ok(protectMain, "Expected .github/rulesets/protect-main.json template");
+  assert.equal(protectMain.target, "branch");
+  assert.equal(protectMain.enforcement, "active");
+  assert.deepEqual(protectMain.data.conditions?.ref_name, {
+    include: ["~DEFAULT_BRANCH"],
+    exclude: []
+  });
+  assert.deepEqual(protectMain.data.bypass_actors, []);
+
+  const ruleTypes = protectMain.data.rules.map((r) => r.type);
+  assert.ok(ruleTypes.includes("deletion"));
+  assert.ok(ruleTypes.includes("non_fast_forward"));
+  assert.ok(ruleTypes.includes("required_status_checks"));
+  assert.equal(ruleTypes.includes("pull_request"), false, "protect-main.json must omit pull_request rule");
+
+  const statusChecksRule = protectMain.data.rules.find((r) => r.type === "required_status_checks");
+  assert.equal(statusChecksRule.parameters?.strict_required_status_checks_policy, false);
+  assert.deepEqual(statusChecksRule.parameters?.required_status_checks, [
+    { context: "Server & Web (Node 26)", integration_id: 15368 },
+    { context: "Flutter Client", integration_id: 15368 },
+    { context: "Docker Image Build", integration_id: 15368 },
+    { context: "Gitleaks Secret Scan", integration_id: 15368 },
+    { context: "Block Git PR Media & Verify Repo Hygiene", integration_id: 15368 }
+  ]);
 
   const cliResult = runNodeScript(VERIFY_SCRIPT, REPO_ROOT, process.env, ["--validate-rulesets"]);
   assert.equal(
@@ -1967,6 +1994,7 @@ test("fetchLiveRulesets: fetches per-ruleset details for matched templates and s
         headers: new Headers(),
         json: async () => [
           { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
+          { id: 30581900, name: "Protect main branch with required CI checks", enforcement: "active" },
           { id: 99999999, name: "Unrelated Custom Ruleset", enforcement: "active" }
         ]
       };
@@ -1984,6 +2012,39 @@ test("fetchLiveRulesets: fetches per-ruleset details for matched templates and s
           enforcement: "active",
           conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
           rules: [{ type: "update" }, { type: "creation" }]
+        })
+      };
+    }
+    if (url.endsWith("/repos/StripedLens/farwarn/rulesets/30581900")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          id: 30581900,
+          node_id: "RRS_lACg456",
+          name: "Protect main branch with required CI checks",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+          rules: [
+            { type: "deletion" },
+            { type: "non_fast_forward" },
+            {
+              type: "required_status_checks",
+              parameters: {
+                strict_required_status_checks_policy: false,
+                do_not_enforce_on_create: false,
+                required_status_checks: [
+                  { context: "Server & Web (Node 26)", integration_id: 15368 },
+                  { context: "Flutter Client", integration_id: 15368 },
+                  { context: "Docker Image Build", integration_id: 15368 },
+                  { context: "Gitleaks Secret Scan", integration_id: 15368 },
+                  { context: "Block Git PR Media & Verify Repo Hygiene", integration_id: 15368 }
+                ]
+              }
+            }
+          ]
         })
       };
     }
@@ -2005,13 +2066,16 @@ test("fetchLiveRulesets: fetches per-ruleset details for matched templates and s
 
   assert.deepEqual(requestedUrls, [
     "https://api.github.test/repos/StripedLens/farwarn/rulesets?per_page=100",
-    "https://api.github.test/repos/StripedLens/farwarn/rulesets/30581897"
+    "https://api.github.test/repos/StripedLens/farwarn/rulesets/30581897",
+    "https://api.github.test/repos/StripedLens/farwarn/rulesets/30581900"
   ]);
-  assert.deepEqual(authHeaders, ["Bearer readonly-token", "Bearer readonly-token"]);
-  assert.equal(results.length, 2);
+  assert.deepEqual(authHeaders, ["Bearer readonly-token", "Bearer readonly-token", "Bearer readonly-token"]);
+  assert.equal(results.length, 3);
   assert.equal(results[0].target, "branch");
   assert.ok(Array.isArray(results[0].rules));
-  assert.equal(results[1].name, "Unrelated Custom Ruleset");
+  assert.equal(results[1].target, "branch");
+  assert.ok(Array.isArray(results[1].rules));
+  assert.equal(results[2].name, "Unrelated Custom Ruleset");
 
   await assert.rejects(
     () =>
@@ -2033,24 +2097,16 @@ test("fetchLiveRulesets: fetches per-ruleset details for matched templates and s
   );
 });
 
-const EXAMPLE_TEMPLATE_DATA = {
-  name: "Example path protection",
-  target: "branch",
-  enforcement: "active",
-  conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
-  rules: [{ type: "file_path_restriction", parameters: { restricted_file_paths: ["pr-assets"] } }]
-};
-const EXAMPLE_TEMPLATE = {
-  file: ".github/rulesets/example-paths.json",
-  name: EXAMPLE_TEMPLATE_DATA.name,
-  target: EXAMPLE_TEMPLATE_DATA.target,
-  enforcement: EXAMPLE_TEMPLATE_DATA.enforcement,
-  data: EXAMPLE_TEMPLATE_DATA
-};
+const PROTECT_MAIN_REQUIRED_CHECKS = [
+  { context: "Server & Web (Node 26)", integration_id: 15368 },
+  { context: "Flutter Client", integration_id: 15368 },
+  { context: "Docker Image Build", integration_id: 15368 },
+  { context: "Gitleaks Secret Scan", integration_id: 15368 },
+  { context: "Block Git PR Media & Verify Repo Hygiene", integration_id: 15368 }
+];
 
 test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and matching, and report configuration drift", () => {
-  // A second, made-up template covers reports that mix several rulesets.
-  const templates = [...validateRulesetTemplates(REPO_ROOT, { requireDir: true }).templates, EXAMPLE_TEMPLATE];
+  const { templates } = validateRulesetTemplates(REPO_ROOT, { requireDir: true });
 
   const allActive = evaluateRulesetDrift(templates, [
     {
@@ -2070,25 +2126,28 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
       rules: [{ type: "update" }, { type: "creation" }]
     },
     {
-      id: 30581999,
+      id: 30581900,
       node_id: "RRS_2",
-      name: "Example path protection",
+      name: "Protect main branch with required CI checks",
       target: "branch",
       enforcement: "active",
       conditions: {
         ref_name: {
-          include: ["~ALL"],
+          include: ["~DEFAULT_BRANCH"],
           exclude: []
         }
       },
       rules: [
+        { type: "non_fast_forward" },
         {
-          type: "file_path_restriction",
+          type: "required_status_checks",
           parameters: {
-            restricted_file_paths: ["pr-assets"],
-            extra_server_managed_flag: true
+            strict_required_status_checks_policy: false,
+            do_not_enforce_on_create: false,
+            required_status_checks: [...PROTECT_MAIN_REQUIRED_CHECKS].reverse()
           }
-        }
+        },
+        { type: "deletion" }
       ]
     }
   ]);
@@ -2129,7 +2188,7 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
   assert.match(missingAndInactiveSummary, /Drift detected \(1 missing, 1 inactive, 0 drifted\)/);
   assert.match(
     missingAndInactiveSummary,
-    /gh api --method POST repos\/StripedLens\/farwarn\/rulesets --input \.github\/rulesets\/example-paths\.json/
+    /gh api --method POST repos\/StripedLens\/farwarn\/rulesets --input \.github\/rulesets\/protect-main\.json/
   );
   assert.match(
     missingAndInactiveSummary,
@@ -2146,15 +2205,20 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
       rules: [{ type: "creation" }]
     },
     {
-      id: 30581999,
-      name: "Example path protection",
+      id: 30581900,
+      name: "Protect main branch with required CI checks",
       target: "branch",
       enforcement: "active",
-      conditions: { ref_name: { include: ["~ALL"], exclude: [] } },
+      conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
       rules: [
+        { type: "deletion" },
+        { type: "non_fast_forward" },
         {
-          type: "file_path_restriction",
-          parameters: { restricted_file_paths: ["different-dir"] }
+          type: "required_status_checks",
+          parameters: {
+            strict_required_status_checks_policy: false,
+            required_status_checks: PROTECT_MAIN_REQUIRED_CHECKS.slice(0, 4)
+          }
         }
       ]
     }
@@ -2165,11 +2229,11 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
   assert.equal(configDrifted.inactiveCount, 0);
   assert.equal(configDrifted.driftedCount, 2);
   const branchRow = configDrifted.results.find((r) => r.file === ".github/rulesets/block-pr-assets.json");
-  const pathRow = configDrifted.results.find((r) => r.file === ".github/rulesets/example-paths.json");
+  const mainRow = configDrifted.results.find((r) => r.file === ".github/rulesets/protect-main.json");
   assert.equal(branchRow.status, "drifted");
   assert.deepEqual(branchRow.driftedFields, ["target", "conditions.ref_name", "rules"]);
-  assert.equal(pathRow.status, "drifted");
-  assert.deepEqual(pathRow.driftedFields, ["rules"]);
+  assert.equal(mainRow.status, "drifted");
+  assert.deepEqual(mainRow.driftedFields, ["rules"]);
 
   const configDriftedSummary = formatRulesetDriftSummary({
     repo: "StripedLens/farwarn",
@@ -2185,7 +2249,7 @@ test("evaluateRulesetDrift & formatRulesetDriftSummary: pass when all active and
   );
   assert.match(
     configDriftedSummary,
-    /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581999 --input \.github\/rulesets\/example-paths\.json/
+    /gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581900 --input \.github\/rulesets\/protect-main\.json/
   );
 });
 
@@ -2206,7 +2270,8 @@ test("verify.mjs --check-ruleset-drift: verifies detail fetches, strict exit cod
       } else {
         res.end(
           JSON.stringify([
-            { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" }
+            { id: 30581897, name: "Block stitch/pr-assets branch creation and pushes", enforcement: "active" },
+            { id: 30581900, name: "Protect main branch with required CI checks", enforcement: "active" }
           ])
         );
       }
@@ -2223,6 +2288,45 @@ test("verify.mjs --check-ruleset-drift: verifies detail fetches, strict exit cod
           enforcement: "active",
           conditions: { ref_name: { include: ["refs/heads/stitch/pr-assets"], exclude: [] } },
           rules: scenario === "drifted" ? [{ type: "creation" }] : [{ type: "update" }, { type: "creation" }]
+        })
+      );
+      return;
+    }
+
+    if (req.url === "/repos/StripedLens/farwarn/rulesets/30581900") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          id: 30581900,
+          name: "Protect main branch with required CI checks",
+          target: "branch",
+          enforcement: "active",
+          conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+          rules:
+            scenario === "drifted"
+              ? [
+                  { type: "deletion" },
+                  { type: "non_fast_forward" },
+                  {
+                    type: "required_status_checks",
+                    parameters: {
+                      strict_required_status_checks_policy: false,
+                      required_status_checks: PROTECT_MAIN_REQUIRED_CHECKS.slice(0, 4)
+                    }
+                  }
+                ]
+              : [
+                  { type: "deletion" },
+                  { type: "non_fast_forward" },
+                  {
+                    type: "required_status_checks",
+                    parameters: {
+                      strict_required_status_checks_policy: false,
+                      do_not_enforce_on_create: false,
+                      required_status_checks: PROTECT_MAIN_REQUIRED_CHECKS
+                    }
+                  }
+                ]
         })
       );
       return;
@@ -2269,6 +2373,7 @@ test("verify.mjs --check-ruleset-drift: verifies detail fetches, strict exit cod
       strictMissing.stderr,
       /::error::Checked-in ruleset "Block stitch\/pr-assets branch creation and pushes"/
     );
+    assert.match(strictMissing.stderr, /::error::Checked-in ruleset "Protect main branch with required CI checks"/);
 
     const warnOnlyMissing = await runAsync(["--check-ruleset-drift", "--warn-only"]);
     assert.equal(warnOnlyMissing.status, 0);
@@ -2276,21 +2381,26 @@ test("verify.mjs --check-ruleset-drift: verifies detail fetches, strict exit cod
       warnOnlyMissing.stderr,
       /::warning::Checked-in ruleset "Block stitch\/pr-assets branch creation and pushes"/
     );
-    assert.match(warnOnlyMissing.stdout, /Drift detected \(1 missing, 0 inactive, 0 drifted\)/);
+    assert.match(warnOnlyMissing.stderr, /::warning::Checked-in ruleset "Protect main branch with required CI checks"/);
+    assert.match(warnOnlyMissing.stdout, /Drift detected \(2 missing, 0 inactive, 0 drifted\)/);
 
     scenario = "drifted";
     const strictDrifted = await runAsync(["--check-ruleset-drift"]);
     assert.equal(strictDrifted.status, 1);
-    assert.match(strictDrifted.stdout, /Drift detected \(0 missing, 0 inactive, 1 drifted\)/);
+    assert.match(strictDrifted.stdout, /Drift detected \(0 missing, 0 inactive, 2 drifted\)/);
     assert.match(
       strictDrifted.stderr,
       /::error::Checked-in ruleset "Block stitch\/pr-assets branch creation and pushes".*drifted live configuration \(rules\).*gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581897 --input \.github\/rulesets\/block-pr-assets\.json/
+    );
+    assert.match(
+      strictDrifted.stderr,
+      /::error::Checked-in ruleset "Protect main branch with required CI checks".*drifted live configuration \(rules\).*gh api --method PUT repos\/StripedLens\/farwarn\/rulesets\/30581900 --input \.github\/rulesets\/protect-main\.json/
     );
 
     scenario = "active";
     const activeResult = await runAsync(["--check-ruleset-drift"]);
     assert.equal(activeResult.status, 0, `${activeResult.stdout}\n${activeResult.stderr}`);
-    assert.match(activeResult.stdout, /Passed \(1\/1 checked-in rulesets active\)/);
+    assert.match(activeResult.stdout, /Passed \(2\/2 checked-in rulesets active\)/);
 
     scenario = "forbidden";
     const forbiddenResult = await runAsync(["--check-ruleset-drift"]);
