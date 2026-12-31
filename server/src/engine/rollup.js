@@ -137,10 +137,20 @@ export function buildHierarchyIndex(groups = [], facilities = []) {
  * Formats affected facilities for a hazard alert into clean, grouped, human-readable lines.
  * Prioritizes grouping by Facility Group, with clear line breaks, indentation, and zero redundant suffix text.
  */
-export function formatGroupedDispatchSummary(affectedFacilityIds, hierarchyIndex, facilityMap) {
+export function formatGroupedDispatchSummary(
+  affectedFacilityIds,
+  hierarchyIndex,
+  facilityMap,
+  matchReasonsByFacility = null
+) {
   if (!affectedFacilityIds || affectedFacilityIds.length === 0) return "";
 
   const { groupMap = new Map(), allDescendantFacilityIds = new Map() } = hierarchyIndex || {};
+  const formatFacilityLabel = (f) => {
+    const base = cleanFacilityName(f.name);
+    const reason = matchReasonsByFacility?.[f.id];
+    return reason ? `${base} — ${reason}` : base;
+  };
 
   // Group affected facilities by their assigned group
   const facilitiesByGroup = new Map(); // groupId -> [facility]
@@ -172,7 +182,7 @@ export function formatGroupedDispatchSummary(affectedFacilityIds, hierarchyIndex
       } else {
         const lines = [`🏢 [${grpName}] (All ${facs.length} Facilities):`];
         for (const f of facs) {
-          lines.push(`  • ${cleanFacilityName(f.name)}`);
+          lines.push(`  • ${formatFacilityLabel(f)}`);
         }
         sections.push(lines.join("\n"));
       }
@@ -181,7 +191,7 @@ export function formatGroupedDispatchSummary(affectedFacilityIds, hierarchyIndex
         totalInGroup > facs.length ? `${facs.length} of ${totalInGroup} facilities` : `${facs.length} facilities`;
       const lines = [`🏢 [${grpName}] (${countLabel}):`];
       for (const f of facs) {
-        lines.push(`  • ${cleanFacilityName(f.name)}`);
+        lines.push(`  • ${formatFacilityLabel(f)}`);
       }
       sections.push(lines.join("\n"));
     }
@@ -192,11 +202,11 @@ export function formatGroupedDispatchSummary(affectedFacilityIds, hierarchyIndex
     if (facilitiesByGroup.size > 0) {
       const lines = [`📍 Other Monitored Locations (${ungrouped.length}):`];
       for (const f of ungrouped) {
-        lines.push(`  • ${cleanFacilityName(f.name)}`);
+        lines.push(`  • ${formatFacilityLabel(f)}`);
       }
       sections.push(lines.join("\n"));
     } else {
-      const lines = ungrouped.map((f) => `• ${cleanFacilityName(f.name)}`);
+      const lines = ungrouped.map((f) => `• ${formatFacilityLabel(f)}`);
       sections.push(lines.join("\n"));
     }
   }

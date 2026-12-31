@@ -129,15 +129,21 @@ export async function fetchWpcOutlooks(config = {}, facilities = []) {
       const outlookId = `wpc:ero:day1:${validPeriod}:${riskCode}`;
 
       const effectiveIso = parseIsoUtc(props.start_time || props.START_TIME || props.VALID) || new Date().toISOString();
-      const expiresIso =
-        parseIsoUtc(props.end_time || props.END_TIME || props.EXPIRE) ||
-        new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      const parsedExpiresIso = parseIsoUtc(props.end_time || props.END_TIME || props.EXPIRE);
+      const expiresIsSynthetic = !parsedExpiresIso;
+      const expiresIso = parsedExpiresIso || new Date(Date.now() + 24 * 3600 * 1000).toISOString();
 
       if (matchedOutlooksMap.has(outlookId)) {
         const existing = matchedOutlooksMap.get(outlookId);
         const merged = new Set([...existing.affectedFacilityIds, ...impactedFacilities.map((f) => f.id)]);
         existing.affectedFacilityIds = Array.from(merged);
-        if (expiresIso) existing.expires = expiresIso;
+        if (parsedExpiresIso) {
+          existing.expires = parsedExpiresIso;
+          delete existing.expiresIsSynthetic;
+        } else if (!existing.expires) {
+          existing.expires = expiresIso;
+          existing.expiresIsSynthetic = true;
+        }
       } else {
         matchedOutlooksMap.set(outlookId, {
           id: outlookId,
@@ -158,6 +164,7 @@ export async function fetchWpcOutlooks(config = {}, facilities = []) {
           affectedFacilityIds: impactedFacilities.map((f) => f.id),
           effective: effectiveIso,
           expires: expiresIso,
+          ...(expiresIsSynthetic ? { expiresIsSynthetic: true } : {}),
           telemetry: {
             day: 1,
             riskCode,
