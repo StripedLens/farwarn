@@ -344,8 +344,32 @@ export async function sendFcmCompactNotification(serviceAccount, topic, notifica
   return await res.json();
 }
 
+const ANDROID_CHANNEL_TIER_KEYS = ["subtle", "standard", "urgent", "critical"];
+const ANDROID_CHANNEL_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+
 /**
- * Computes the deterministic Android NotificationChannel ID matching Flutter's NotificationService.channelIdForTier().
+ * Validates and normalizes an optional per-device Android channel ID map
+ * (`{ subtle, standard, urgent, critical }`). Returns `null` when empty or invalid.
+ */
+export function sanitizeAndroidChannels(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const cleaned = {};
+  let count = 0;
+  for (const key of ANDROID_CHANNEL_TIER_KEYS) {
+    const val = raw[key];
+    if (typeof val !== "string") continue;
+    const trimmed = val.trim();
+    if (!ANDROID_CHANNEL_ID_RE.test(trimmed)) continue;
+    cleaned[key] = trimmed;
+    count++;
+  }
+  return count > 0 ? cleaned : null;
+}
+
+/**
+ * Computes the deterministic 7-field Android NotificationChannel ID matching
+ * Flutter's NotificationService.channelIdForTier():
+ *   tier_<tier>_<mode>_<sound>_<uriHash>_<vibrate>_<override>_<bypassDnd>
  */
 export function buildAndroidChannelId(tierKey = "standard", tierCfg = {}) {
   const rawKey = String(tierKey || "standard").toLowerCase();
@@ -359,13 +383,15 @@ export function buildAndroidChannelId(tierKey = "standard", tierCfg = {}) {
           : rawKey === "extreme"
             ? "critical"
             : rawKey;
-  if (norm === "subtle" || tierCfg.mode === "silent") {
-    return "tier_subtle_none_none_0";
-  }
+  const mode = String(
+    tierCfg.mode || (norm === "subtle" ? "silent" : norm === "critical" ? "alarm" : "notification")
+  ).toLowerCase();
   const snd = tierCfg.soundType === "bundled" ? tierCfg.soundId || "double_ping" : tierCfg.soundType || "none";
-  const vib = tierCfg.vibrate || "once";
+  const uriHash = "0";
+  const vib = tierCfg.vibrate || (norm === "subtle" ? "none" : "once");
   const ovr = tierCfg.overrideSilent ? 1 : 0;
-  return `tier_${norm}_${snd}_${vib}_${ovr}`;
+  const dnd = tierCfg.bypassDnd ? 1 : 0;
+  return `tier_${norm}_${mode}_${snd}_${uriHash}_${vib}_${ovr}_${dnd}`;
 }
 
 /**
@@ -455,7 +481,12 @@ export async function sendFcmTieredDeviceNotification(
       };
     } else {
       // Android Notification mode: OS-rendered notification + channel_id + in-place tag consolidation
-      const channelId = buildAndroidChannelId(tierKey, tierCfg);
+      const reportedChannelId =
+        typeof device?.androidChannels?.[tierKey] === "string" &&
+        ANDROID_CHANNEL_ID_RE.test(device.androidChannels[tierKey].trim())
+          ? device.androidChannels[tierKey].trim()
+          : "";
+      const channelId = reportedChannelId || buildAndroidChannelId(tierKey, tierCfg);
       const visual = resolveHazardNotificationVisual(
         dataPayload.ev || notification?.title,
         dataPayload.src,

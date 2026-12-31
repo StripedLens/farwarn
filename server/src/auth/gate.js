@@ -575,7 +575,7 @@ export async function authenticateAndAuthorize(req, env, storage, ctx = {}) {
     if (policy === "domain_whitelist") {
       const allowedDomains = (systemFeeds.auth?.allowedDomains || env.ALLOWED_EMAIL_DOMAINS || "")
         .split(",")
-        .map((d) => d.trim().toLowerCase())
+        .map((d) => d.trim().toLowerCase().replace(/^@+/, "").trim())
         .filter(Boolean);
       const domain = userEmail.split("@")[1];
       if (!domain || !allowedDomains.includes(domain)) {

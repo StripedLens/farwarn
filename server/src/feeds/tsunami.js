@@ -85,6 +85,9 @@ export function parseTsunamiAtomXml(xmlText) {
       }
     }
 
+    const rawExpires = expiresMatch ? expiresMatch[1].trim() : "";
+    const expiresIsSynthetic = !rawExpires;
+
     entries.push({
       id: idMatch ? idMatch[1].trim() : `tsunami:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
       event,
@@ -96,7 +99,8 @@ export function parseTsunamiAtomXml(xmlText) {
       areaDesc,
       geometry,
       effective: updatedMatch ? updatedMatch[1].trim() : new Date().toISOString(),
-      expires: expiresMatch ? expiresMatch[1].trim() : new Date(Date.now() + 6 * 3600 * 1000).toISOString()
+      expires: rawExpires || new Date(Date.now() + 6 * 3600 * 1000).toISOString(),
+      ...(expiresIsSynthetic ? { expiresIsSynthetic: true } : {})
     });
   }
 
@@ -210,6 +214,7 @@ export async function fetchTsunamiAlerts(config = {}, facilities = [], env = {})
         affectedFacilityIds: matchedFacilities.map((f) => f.id),
         effective: b.effective,
         expires: b.expires,
+        ...(b.expiresIsSynthetic ? { expiresIsSynthetic: true } : {}),
         telemetry: {
           issuingCenter: b.id.includes("PHEB") ? "PTWC (Pacific/Caribbean)" : "NTWC (Atlantic/East Coast/Alaska)",
           areaDesc: b.areaDesc
