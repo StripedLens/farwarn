@@ -41,6 +41,7 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
+    ApiService.patchJsonOverride = null;
     ApiService.postJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
     ApiService.renameDeviceOverride = null;
@@ -56,6 +57,7 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
+    ApiService.patchJsonOverride = null;
     ApiService.postJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
     ApiService.renameDeviceOverride = null;
@@ -2263,6 +2265,335 @@ void main() {
       expect(SettingsStore.instance.hasPendingAlertPatches, isFalse);
       expect(SettingsStore.instance.syncStateNotifier.value,
           SettingsSyncState.synced);
+    });
+  });
+
+  group(
+      'Sparse PATCH sync, live header pills, offline contact queue & decoupled syncAll',
+      () {
+    testWidgets(
+        'SettingsScreen header StitchStatusPill reflects Synced, Syncing, and Pending sync alongside Personal/System',
+        (tester) async {
+      AuthService.instance.userNotifier.value = const AuthUserProfile(
+        email: 'admin@example.com',
+        name: 'Admin User',
+        role: 'admin',
+      );
+      SettingsStore.instance.syncStateNotifier.value = SettingsSyncState.synced;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const SettingsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      StitchStatusPill readPill() => tester.widget<StitchStatusPill>(
+          find.byKey(const Key('settings_header_sync_pill')));
+
+      expect(find.text('Personal'), findsOneWidget);
+      expect(readPill().label, 'Synced');
+      expect(readPill().tone, StitchPillTone.healthy);
+
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.syncing;
+      await tester.pump();
+      expect(readPill().label, 'Syncing');
+      expect(readPill().tone, StitchPillTone.primary);
+
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.pendingSync;
+      await tester.pump();
+      expect(readPill().label, 'Pending sync');
+      expect(readPill().tone, StitchPillTone.warning);
+
+      // Switch to System tab (Feeds) and verify System scope label renders alongside live pill
+      await tester.tap(find.byKey(const Key('settings_tab_feeds')));
+      await tester.pumpAndSettle();
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.pendingSync;
+      await tester.pump();
+      expect(find.text('System'), findsOneWidget);
+      expect(readPill().label, 'Pending sync');
+      expect(readPill().tone, StitchPillTone.warning);
+    });
+
+    test(
+        'AlertProfileService.setEventOverride preserves null tombstones in SharedPreferences and flushes via PATCH',
+        () async {
+      await AlertProfileService.instance.applySyncedProfile(
+        MobileAlertProfile.defaults().copyWith(
+          eventOverrides: const {
+            'nws:Flood Advisory': AlertTierKey.off,
+            'nws:Tornado Warning': AlertTierKey.critical,
+          },
+        ),
+      );
+
+      // Offline: PATCH fails with status 0
+      ApiService.patchJsonOverride =
+          (path, body) async => (statusCode: 0, body: null);
+
+      final removedOffline = await AlertProfileService.instance
+          .setEventOverride('nws:Flood Advisory', null);
+      expect(removedOffline, isFalse);
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+
+      // Verify null tombstone persisted in SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      final persistedRaw =
+          prefs.getString(SettingsStore.prefPendingAlertsPatchKey);
+      expect(persistedRaw, isNotNull);
+      final persisted = jsonDecode(persistedRaw!) as Map<String, dynamic>;
+      final overrides =
+          (persisted['mobileAlertProfile'] as Map)['eventOverrides'] as Map;
+      expect(overrides.containsKey('nws:Flood Advisory'), isTrue);
+      expect(overrides['nws:Flood Advisory'], isNull);
+
+      // Simulate cold restart from SharedPreferences
+      SettingsStore.instance.resetForTesting();
+      await SettingsStore.instance.ensureCacheLoaded();
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      final reloadedOverrides = (SettingsStore
+              .instance.pendingAlertsPatchSnapshot['mobileAlertProfile']
+          as Map)['eventOverrides'] as Map;
+      expect(reloadedOverrides.containsKey('nws:Flood Advisory'), isTrue);
+      expect(reloadedOverrides['nws:Flood Advisory'], isNull);
+
+      // Reconnect: flush via PATCH sends explicit null tombstone
+      final sentPatches = <Map<String, dynamic>>[];
+      ApiService.patchJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        sentPatches.add(Map<String, dynamic>.from(body));
+        return (
+          statusCode: 200,
+          body: {
+            'success': true,
+            'alerts': {
+              'mobileAlertProfile': {
+                'eventOverrides': {'nws:Tornado Warning': 'critical'},
+              },
+            },
+          },
+        );
+      };
+
+      final flushed = await SettingsStore.instance.flushPendingAlertPatches();
+      expect(flushed, isTrue);
+      expect(sentPatches.length, 1);
+      final sentOverrides = ((sentPatches.first['alerts']
+          as Map)['mobileAlertProfile'] as Map)['eventOverrides'] as Map;
+      expect(sentOverrides.containsKey('nws:Flood Advisory'), isTrue);
+      expect(sentOverrides['nws:Flood Advisory'], isNull);
+      expect(SettingsStore.instance.hasPendingAlertPatches, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
+    });
+
+    test(
+        'saveContacts queues sparse contact patch offline, flushes via PATCH, and falls back to GET-merge-PUT on 405',
+        () async {
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson({
+        'email': {
+          'enabled': false,
+          'destination': 'old@example.com',
+          'levels': ['critical'],
+        },
+        'telegram': {
+          'enabled': true,
+          'destination': '-100555',
+          'levels': ['critical', 'urgent'],
+        },
+        'devices': [
+          {'token': 'dev-1', 'deviceName': 'Pixel', 'platform': 'android'}
+        ],
+      });
+
+      // Offline
+      ApiService.patchJsonOverride =
+          (path, body) async => (statusCode: 0, body: null);
+
+      final updated = SettingsStore.instance.contactsNotifier.value.withMethod(
+        'email',
+        const ContactMethodEntry(
+          enabled: true,
+          destination: 'ops@example.com',
+          levels: [AlertTierKey.critical],
+        ),
+      );
+      final savedOffline = await SettingsStore.instance.saveContacts(updated);
+      expect(savedOffline, isFalse);
+      expect(SettingsStore.instance.hasPendingContactPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.pendingContactsPatchSnapshot, {
+        'email': {
+          'enabled': true,
+          'destination': 'ops@example.com',
+        },
+      });
+
+      // Older server refuses PATCH with 405 -> GET fresh -> merge -> PUT
+      final calls = <String>[];
+      Map<String, dynamic>? putPayload;
+      ApiService.patchJsonOverride = (path, body) async {
+        calls.add('PATCH $path');
+        return (statusCode: 405, body: null);
+      };
+      ApiService.getJsonOverride = (path) async {
+        calls.add('GET $path');
+        return {
+          'contacts': {
+            'email': {
+              'enabled': false,
+              'destination': 'old@example.com',
+              'levels': ['critical'],
+            },
+            'telegram': {
+              'enabled': true,
+              'destination': '-100999-from-web',
+              'levels': ['critical', 'urgent'],
+            },
+            'devices': [
+              {'token': 'dev-1', 'deviceName': 'Pixel', 'platform': 'android'}
+            ],
+          },
+        };
+      };
+      ApiService.putJsonOverride = (path, body) async {
+        calls.add('PUT $path');
+        putPayload = Map<String, dynamic>.from(body);
+        return {
+          'success': true,
+          'contacts': {
+            ...(body['contacts'] as Map),
+            'devices': [
+              {'token': 'dev-1', 'deviceName': 'Pixel', 'platform': 'android'}
+            ],
+          },
+        };
+      };
+
+      final flushed = await SettingsStore.instance.flushPendingContactPatches();
+      expect(flushed, isTrue);
+      expect(calls, [
+        'PATCH /api/me/contacts',
+        'GET /api/me/contacts',
+        'PUT /api/me/contacts',
+      ]);
+      final putContacts = putPayload!['contacts'] as Map<String, dynamic>;
+      expect((putContacts['email'] as Map)['destination'], 'ops@example.com');
+      expect(
+          (putContacts['telegram'] as Map)['destination'], '-100999-from-web');
+      expect(putContacts.containsKey('devices'), isFalse);
+      expect(SettingsStore.instance.contactsNotifier.value.telegram.destination,
+          '-100999-from-web');
+      expect(SettingsStore.instance.hasPendingContactPatches, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
+    });
+
+    test(
+        'syncAll decouples slices so failed alert flush still refreshes contacts and admin slices while keeping pendingSync',
+        () async {
+      // Queue an alert patch that fails to flush
+      ApiService.patchJsonOverride =
+          (path, body) async => (statusCode: 0, body: null);
+      await SettingsStore.instance.saveAlertsSlice({'displayRollup': false});
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/me/contacts') {
+          return {
+            'contacts': {
+              'email': {
+                'enabled': true,
+                'destination': 'refreshed@example.com',
+                'levels': ['critical'],
+              },
+            },
+            'dispatcherAvailability': {},
+          };
+        }
+        if (path == '/api/admin/feeds') {
+          return {
+            'feeds': {'feedStaleThresholdMinutes': 35},
+          };
+        }
+        if (path == '/api/admin/dispatchers') {
+          return {
+            'dispatchers': {
+              'email': {'enabled': true, 'provider': 'ses'},
+            },
+          };
+        }
+        return null;
+      };
+
+      final ok = await SettingsStore.instance.syncAll(isAdmin: true);
+      expect(ok, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.contactsNotifier.value.email.destination,
+          'refreshed@example.com');
+      expect(
+          SettingsStore
+              .instance.adminFeedsNotifier.value['feedStaleThresholdMinutes'],
+          35);
+      expect(
+          (SettingsStore.instance.adminDispatchersNotifier.value['email']
+              as Map)['provider'],
+          'ses');
+    });
+
+    testWidgets(
+        'ContactMethodsScreen deduplicates destination submit and reports queued offline sync toast',
+        (tester) async {
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson(
+        {
+          'email': {
+            'enabled': true,
+            'destination': '',
+            'levels': ['critical'],
+          },
+        },
+        availJson: {
+          'email': {'enabled': true, 'configured': true},
+        },
+      );
+
+      var patchCalls = 0;
+      ApiService.patchJsonOverride = (path, body) async {
+        patchCalls++;
+        return (statusCode: 0, body: null);
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const Scaffold(body: ContactsTabContent()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final emailField = find.byType(TextField).first;
+      await tester.ensureVisible(emailField);
+      await tester.pumpAndSettle();
+      await tester.enterText(emailField, 'queued@example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(patchCalls, 1,
+          reason: 'Done action must trigger a single saveContacts call');
+      expect(find.text('Saved offline — queued to sync when reconnected.'),
+          findsOneWidget);
     });
   });
 }

@@ -157,6 +157,93 @@ function setNested(obj, path, val) {
   cur[parts[parts.length - 1]] = val;
 }
 
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function deepClone(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+export function computeSparseDiff(base, current, { omitKeys = [] } = {}) {
+  const skip = new Set(omitKeys);
+  const diff = {};
+  const baseObj = isPlainObject(base) ? base : {};
+  const curObj = isPlainObject(current) ? current : {};
+
+  for (const [key, curVal] of Object.entries(curObj)) {
+    if (skip.has(key)) continue;
+    if (!Object.hasOwn(baseObj, key)) {
+      diff[key] = deepClone(curVal);
+      continue;
+    }
+    const baseVal = baseObj[key];
+    if (Array.isArray(curVal) && Array.isArray(baseVal)) {
+      if (JSON.stringify(baseVal) !== JSON.stringify(curVal)) {
+        diff[key] = deepClone(curVal);
+      }
+    } else if (isPlainObject(curVal) && isPlainObject(baseVal)) {
+      const nested = computeSparseDiff(baseVal, curVal);
+      if (Object.keys(nested).length > 0) {
+        diff[key] = nested;
+      }
+    } else if (baseVal !== curVal) {
+      diff[key] = deepClone(curVal);
+    }
+  }
+
+  for (const key of Object.keys(baseObj)) {
+    if (skip.has(key)) continue;
+    if (!Object.hasOwn(curObj, key)) {
+      diff[key] = null;
+    }
+  }
+
+  return diff;
+}
+
+export function applyJsonMergePatch(target, patch) {
+  if (!isPlainObject(patch)) {
+    return Array.isArray(patch) ? deepClone(patch) : patch;
+  }
+  const result = isPlainObject(target) ? deepClone(target) : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    if (value === null) {
+      delete result[key];
+    } else if (isPlainObject(value)) {
+      result[key] = applyJsonMergePatch(isPlainObject(result[key]) ? result[key] : {}, value);
+    } else if (Array.isArray(value)) {
+      result[key] = deepClone(value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+function isPatchRefusedError(err) {
+  const status = Number(err?.status || 0);
+  return status === 404 || status === 405 || status === 501;
+}
+
+async function patchSliceWithFallback({ endpoint, wrapKey = null, sliceKey, patch, omitPutKeys = [] }) {
+  const bodyObj = wrapKey ? { [wrapKey]: patch } : patch;
+  try {
+    return await apiRequest(endpoint, { method: "PATCH", body: JSON.stringify(bodyObj) });
+  } catch (err) {
+    if (!isPatchRefusedError(err)) throw err;
+    const freshRes = await apiRequest(endpoint, { method: "GET" });
+    const freshSlice = sliceKey && isPlainObject(freshRes?.[sliceKey]) ? freshRes[sliceKey] : freshRes || {};
+    const merged = applyJsonMergePatch(freshSlice, patch);
+    for (const k of omitPutKeys) {
+      if (isPlainObject(merged)) delete merged[k];
+    }
+    const putBody = wrapKey ? { [wrapKey]: merged } : merged;
+    return await apiRequest(endpoint, { method: "PUT", body: JSON.stringify(putBody) });
+  }
+}
+
 function getEffectiveFeedStatus() {
   return s4.feedStatus || s4.systemFeeds?.feeds || {};
 }
@@ -1173,9 +1260,10 @@ export async function s4SaveSesSecrets() {
   render4ScreenSettings();
   let focusErrorId = "";
   try {
-    const res = await apiRequest("/api/admin/dispatchers", {
-      method: "PUT",
-      body: JSON.stringify({ email: emailPayload })
+    const res = await patchSliceWithFallback({
+      endpoint: "/api/admin/dispatchers",
+      sliceKey: "dispatchers",
+      patch: { email: emailPayload }
     });
     mergeSecretStatusIntoSlice("dispatcher", res?.dispatchers, submittedPaths);
     if (keyEl && keyVal) keyEl.value = "";
@@ -1321,23 +1409,91 @@ export async function s4SaveAll() {
   s4.formError = "";
   render4ScreenSettings();
   try {
-    const ops = [];
+    const tasks = [];
     if (s4.dirtySlices.has("alerts")) {
-      ops.push(apiRequest("/api/me/alerts", { method: "PUT", body: JSON.stringify({ alerts: s4.userAlerts }) }));
+      const diff = computeSparseDiff(s4.origUserAlerts || {}, s4.userAlerts || {});
+      if (Object.keys(diff).length > 0) {
+        tasks.push({
+          slice: "alerts",
+          promise: patchSliceWithFallback({
+            endpoint: "/api/me/alerts",
+            wrapKey: "alerts",
+            sliceKey: "alerts",
+            patch: diff
+          })
+        });
+      }
     }
     if (s4.dirtySlices.has("contacts")) {
-      ops.push(apiRequest("/api/me/contacts", { method: "PUT", body: JSON.stringify({ contacts: s4.userContacts }) }));
+      const diff = computeSparseDiff(s4.origUserContacts || {}, s4.userContacts || {}, { omitKeys: ["devices"] });
+      if (Object.keys(diff).length > 0) {
+        tasks.push({
+          slice: "contacts",
+          promise: patchSliceWithFallback({
+            endpoint: "/api/me/contacts",
+            wrapKey: "contacts",
+            sliceKey: "contacts",
+            patch: diff,
+            omitPutKeys: ["devices"]
+          })
+        });
+      }
     }
     if (s4.dirtySlices.has("feeds")) {
-      const { auth: _omittedAuth, ...feedsPayload } = s4.systemFeeds || {};
-      ops.push(apiRequest("/api/admin/feeds", { method: "PUT", body: JSON.stringify(feedsPayload) }));
+      const diff = computeSparseDiff(s4.origSystemFeeds || {}, s4.systemFeeds || {}, { omitKeys: ["auth"] });
+      if (Object.keys(diff).length > 0) {
+        tasks.push({
+          slice: "feeds",
+          promise: patchSliceWithFallback({
+            endpoint: "/api/admin/feeds",
+            sliceKey: "feeds",
+            patch: diff,
+            omitPutKeys: ["auth"]
+          })
+        });
+      }
     }
     if (s4.dirtySlices.has("dispatchers")) {
-      ops.push(apiRequest("/api/admin/dispatchers", { method: "PUT", body: JSON.stringify(s4.systemDispatchers) }));
+      const diff = computeSparseDiff(s4.origSystemDispatchers || {}, s4.systemDispatchers || {});
+      if (Object.keys(diff).length > 0) {
+        tasks.push({
+          slice: "dispatchers",
+          promise: patchSliceWithFallback({
+            endpoint: "/api/admin/dispatchers",
+            sliceKey: "dispatchers",
+            patch: diff
+          })
+        });
+      }
     }
-    await Promise.all(ops);
+
+    const responses = await Promise.all(tasks.map((t) => t.promise));
+    for (let i = 0; i < tasks.length; i++) {
+      const { slice } = tasks[i];
+      const res = responses[i];
+      if (slice === "alerts" && res?.alerts) {
+        s4.userAlerts = deepClone(res.alerts);
+        s4.origUserAlerts = deepClone(res.alerts);
+      } else if (slice === "contacts") {
+        if (res?.contacts) {
+          s4.userContacts = deepClone(res.contacts);
+          s4.origUserContacts = deepClone(res.contacts);
+        }
+        if (res?.dispatcherAvailability) {
+          s4.dispatcherAvailability = deepClone(res.dispatcherAvailability);
+        }
+      } else if (slice === "feeds" && res?.feeds) {
+        s4.systemFeeds = deepClone(res.feeds);
+        s4.origSystemFeeds = deepClone(res.feeds);
+      } else if (slice === "dispatchers" && res?.dispatchers) {
+        s4.systemDispatchers = deepClone(res.dispatchers);
+        s4.origSystemDispatchers = deepClone(res.dispatchers);
+      }
+    }
+
+    s4.dirtySlices.clear();
     s4.savingAll = false;
-    await load4ScreenSettings({ force: true });
+    render4ScreenSettings();
     showToast("Settings saved.");
     return true;
   } catch (err) {

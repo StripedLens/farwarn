@@ -218,8 +218,7 @@ class AlertProfileService {
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'eventOverrides': {
-          for (final entry in nextOverrides.entries)
-            entry.key: entry.value.wire,
+          eventKey: tierKey?.wire,
         },
       },
     });
@@ -227,6 +226,7 @@ class AlertProfileService {
 
   Future<bool> resetRoutingOnly() async {
     final defaults = MobileAlertProfile.defaults();
+    final previousOverrideKeys = profile.eventOverrides.keys.toList();
     final nextProfile = profile.copyWith(
       categoryDefaults:
           Map<String, AlertTierKey>.from(defaults.categoryDefaults),
@@ -236,16 +236,19 @@ class AlertProfileService {
     await _saveToCache(nextProfile);
     await NotificationService.instance
         .syncSeenAlertLevelsForProfile(nextProfile);
+    final overridesPatch = <String, dynamic>{
+      for (final oldKey in previousOverrideKeys)
+        if (!defaults.eventOverrides.containsKey(oldKey)) oldKey: null,
+      for (final entry in defaults.eventOverrides.entries)
+        entry.key: entry.value.wire,
+    };
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {
           for (final entry in defaults.categoryDefaults.entries)
             entry.key: entry.value.wire,
         },
-        'eventOverrides': {
-          for (final entry in defaults.eventOverrides.entries)
-            entry.key: entry.value.wire,
-        },
+        'eventOverrides': overridesPatch,
       },
     });
   }
