@@ -17,14 +17,37 @@ export function haversineDistance(lat1, lon1, lat2, lon2, unit = "miles") {
 }
 
 export function pointInPolygon(lat, lon, polygon) {
-  // Ray-casting algorithm: polygon is array of [lon, lat] pairs
+  // Ray-casting algorithm: polygon is array of [lon, lat] pairs.
+  // Unwrap ring longitudes continuously so antimeridian-crossing edges (|dx| > 180) stay local.
+  if (!Array.isArray(polygon) || polygon.length < 3) return false;
+  let prevX = polygon[0][0];
+  let minX = prevX;
+  let maxX = prevX;
+  const xs = new Array(polygon.length);
+  xs[0] = prevX;
+  for (let i = 1; i < polygon.length; i++) {
+    let x = polygon[i][0];
+    while (x - prevX > 180) x -= 360;
+    while (x - prevX < -180) x += 360;
+    xs[i] = x;
+    prevX = x;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+  }
+
+  const midX = (minX + maxX) / 2;
+  let testLon = lon;
+  while (testLon - midX > 180) testLon -= 360;
+  while (testLon - midX < -180) testLon += 360;
+  if (testLon < minX || testLon > maxX) return false;
+
   let inside = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const xi = polygon[i][0],
+    const xi = xs[i],
       yi = polygon[i][1];
-    const xj = polygon[j][0],
+    const xj = xs[j],
       yj = polygon[j][1];
-    const intersect = yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    const intersect = yi > lat !== yj > lat && testLon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
     if (intersect) inside = !inside;
   }
   return inside;
@@ -50,7 +73,10 @@ export function pointInGeometry(latOrCoords, lonOrGeom, geometryOrBbox, maybeBbo
     const maxLat = bbox.maxLat !== undefined ? bbox.maxLat : bbox[3];
     const minLon = bbox.minLon !== undefined ? bbox.minLon : bbox[0];
     const maxLon = bbox.maxLon !== undefined ? bbox.maxLon : bbox[2];
-    if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) {
+    if (lat < minLat || lat > maxLat) {
+      return false;
+    }
+    if (minLon >= -180 && maxLon <= 180 && maxLon - minLon <= 180 && (lon < minLon || lon > maxLon)) {
       return false;
     }
   }
@@ -231,7 +257,7 @@ export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = nu
         if (
           ptLat >= minQueryLat &&
           ptLat <= maxQueryLat &&
-          (skipQueryLonFilter || (ptLon >= minQueryLon && ptLon <= maxQueryLon)) &&
+          (skipQueryLonFilter || ptLon < -180 || ptLon > 180 || (ptLon >= minQueryLon && ptLon <= maxQueryLon)) &&
           haversineDistance(lat, lon, ptLat, ptLon) <= safeBuffer
         ) {
           return true;
@@ -253,7 +279,15 @@ export function pointNearGeometry(lat, lon, geometry, bufferMiles = 0, bbox = nu
           const segCrossesAntimeridian = Math.abs(ptLon - prevLon) > 180;
           const minSegLon = Math.min(prevLon, ptLon) - lonBuffer;
           const maxSegLon = Math.max(prevLon, ptLon) + lonBuffer;
-          const skipLonFilter = touchesPole || segCrossesAntimeridian || minSegLon < -180 || maxSegLon > 180;
+          const skipLonFilter =
+            touchesPole ||
+            segCrossesAntimeridian ||
+            prevLon < -180 ||
+            prevLon > 180 ||
+            ptLon < -180 ||
+            ptLon > 180 ||
+            minSegLon < -180 ||
+            maxSegLon > 180;
 
           if (skipLonFilter || (lon >= minSegLon && lon <= maxSegLon)) {
             const midLatRad = (((prevLat + ptLat) / 2) * Math.PI) / 180;
