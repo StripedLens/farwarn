@@ -181,6 +181,10 @@ class ApiService {
       String path, Map<String, dynamic> body)? putJsonOverride;
 
   @visibleForTesting
+  static Future<({int statusCode, Map<String, dynamic>? body})> Function(
+      String path, Map<String, dynamic> body)? patchJsonOverride;
+
+  @visibleForTesting
   static Future<Map<String, dynamic>> Function(
       String path, Map<String, dynamic> body)? postJsonOverride;
 
@@ -1310,6 +1314,40 @@ class ApiService {
       }
     } catch (_) {}
     return null;
+  }
+
+  /// Generic authenticated PATCH helper returning HTTP status code and decoded JSON body.
+  /// Allows callers to distinguish older-server PATCH refusal (404/405/501) from network/offline errors.
+  static Future<({int statusCode, Map<String, dynamic>? body})>
+      patchJsonWithStatus(
+    String path,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
+    if (patchJsonOverride != null) {
+      return await patchJsonOverride!(path, body);
+    }
+    if (putJsonOverride != null) {
+      final legacy = await putJsonOverride!(path, body);
+      return (statusCode: legacy != null ? 200 : 0, body: legacy);
+    }
+    try {
+      final res =
+          await _sendRequest('PATCH', path, body: body, timeout: timeout);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map) {
+          return (
+            statusCode: res.statusCode,
+            body: Map<String, dynamic>.from(decoded),
+          );
+        }
+        return (statusCode: res.statusCode, body: {'success': true});
+      }
+      return (statusCode: res.statusCode, body: null);
+    } catch (_) {
+      return (statusCode: 0, body: null);
+    }
   }
 
   /// Generic authenticated POST helper returning decoded JSON map (including error details).
