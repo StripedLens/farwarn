@@ -628,6 +628,7 @@
     }
 
     header {
+      position: relative;
       background: var(--surface-glass-strong);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--bg-border);
@@ -826,10 +827,15 @@
     .btn-control:focus-visible,
     .drawer-close:focus-visible,
     .legend-toggle-btn:focus-visible,
-    .legend-close-btn:focus-visible {
+    .legend-close-btn:focus-visible,
+    .stage-jumper-btn:focus-visible {
       outline: 2px solid var(--accent-blue);
       outline-offset: 2px;
       box-shadow: var(--shadow-focus-ring);
+    }
+
+    .btn-canvas-tools-toggle {
+      display: none;
     }
 
     .canvas-nav-controls {
@@ -849,6 +855,70 @@
       height: 20px;
       background: var(--bg-border);
       margin: 0 2px;
+    }
+
+    /* Horizontal Five-Stage Jumper Strip */
+    .stage-jumper {
+      position: relative;
+      z-index: 25;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--bg-border);
+      padding: 0 18px;
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+
+    .stage-jumper::-webkit-scrollbar {
+      display: none;
+    }
+
+    .stage-jumper-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      min-height: 36px;
+      padding: 6px 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .stage-jumper-btn:hover {
+      color: var(--text-main);
+      background: var(--overlay-subtle);
+    }
+
+    .stage-jumper-btn.active {
+      color: var(--text-bright);
+      border-bottom-color: var(--accent-blue);
+      background: var(--tint-blue);
+    }
+
+    .stage-jumper-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      flex-shrink: 0;
+    }
+
+    .sidebar-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      padding-top: 8px;
+      border-top: 1px solid var(--bg-border-hairline);
     }
 
     .btn-control.active {
@@ -1183,40 +1253,40 @@
       border-color: var(--tint-amber-border);
     }
 
-    /* Collapsible Stage Legend */
+    /* Collapsible Stage Legend (anchored in header controls bar) */
     .stage-legend-container {
-      position: absolute;
-      bottom: 16px;
-      left: 16px;
-      z-index: 15;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 8px;
-      max-width: calc(100vw - 32px);
+      position: relative;
+      display: inline-flex;
+      align-items: center;
     }
 
     .legend-toggle-btn {
-      background: var(--surface-glass);
-      backdrop-filter: blur(10px);
+      background: var(--bg-surface-card);
       border: 1px solid var(--bg-border);
-      border-radius: var(--radius-pill);
+      border-radius: 6px;
       color: var(--text-main);
       font-size: 12px;
-      font-weight: 600;
-      padding: 8px 14px;
+      font-weight: 500;
+      padding: 7px 12px;
       min-height: 36px;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
       cursor: pointer;
-      box-shadow: var(--shadow-lg);
-      transition: background 0.2s, border-color 0.2s;
+      transition: background 0.2s, border-color 0.2s, color 0.2s;
     }
 
     .legend-toggle-btn:hover {
       background: var(--bg-surface-elevated);
       border-color: var(--accent-blue);
+    }
+
+    .legend-toggle-btn[aria-expanded="true"] {
+      background: var(--tint-blue);
+      border-color: var(--accent-blue);
+      color: var(--accent-blue-light);
     }
 
     .legend-toggle-dot {
@@ -1228,6 +1298,10 @@
     }
 
     .legend-card {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      z-index: var(--z-popover);
       background: var(--surface-glass-strong);
       backdrop-filter: blur(12px);
       border: 1px solid var(--bg-border);
@@ -1238,7 +1312,7 @@
       flex-direction: column;
       gap: 8px;
       box-shadow: var(--shadow-lg);
-      max-width: min(360px, calc(100vw - 32px));
+      width: min(360px, calc(100vw - 24px));
       max-height: 60dvh;
       overflow-y: auto;
     }
@@ -1335,12 +1409,29 @@
 
     @media (max-width: 640px) {
       header {
-        padding: 10px 12px;
-        gap: 8px;
+        padding: 4px 10px;
+        gap: 3px 8px;
+      }
+
+      .header-brand {
+        gap: 7px;
+      }
+
+      .header-brand svg {
+        width: 18px;
+        height: 20px;
       }
 
       .header-brand h1 {
-        font-size: 14px;
+        font-size: 13px;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .header-subtitle {
+        display: none;
       }
 
       .badge-live,
@@ -1350,50 +1441,121 @@
       }
 
       .controls-bar {
-        gap: 6px;
+        flex-wrap: nowrap;
+        gap: 4px;
+        width: 100%;
       }
 
       .search-input {
-        min-height: 44px;
+        min-height: var(--control-min-touch-target);
         font-size: 14px;
       }
 
       .btn-control {
-        min-height: 44px;
-        padding: 8px 10px;
+        min-width: var(--control-min-touch-target);
+        min-height: var(--control-min-touch-target);
+        padding: 6px 8px;
+        gap: 4px;
+        flex: 0 1 auto;
+      }
+
+      .btn-back-home {
         flex: 1 1 auto;
       }
 
+      .btn-canvas-tools-toggle {
+        display: inline-flex;
+      }
+
       .canvas-nav-controls {
-        width: 100%;
-        justify-content: flex-start;
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 10px;
+        right: 10px;
+        z-index: var(--z-popover);
+        background: var(--surface-glass-strong);
+        backdrop-filter: blur(12px);
+        border: 1px solid var(--bg-border);
+        border-radius: 10px;
+        padding: 8px;
+        box-shadow: var(--shadow-lg);
+        justify-content: space-between;
+        gap: 4px;
+      }
+
+      .canvas-nav-controls.open {
+        display: flex;
+      }
+
+      .canvas-nav-divider {
+        display: none;
       }
 
       .btn-nav-icon {
-        min-width: 40px;
+        min-width: var(--control-min-touch-target);
+        min-height: var(--control-min-touch-target);
         flex: 0 0 auto;
         padding: 8px;
       }
 
-      .drawer-close,
-      .legend-toggle-btn,
-      .legend-close-btn {
-        min-height: 44px;
+      .stage-legend-container {
+        position: static;
+      }
+
+      .legend-label-full {
+        display: none;
+      }
+
+      .legend-toggle-btn {
+        min-width: var(--control-min-touch-target);
+        min-height: var(--control-min-touch-target);
+        padding: 6px 8px;
+        gap: 5px;
+      }
+
+      .legend-card {
+        top: calc(100% + 6px);
+        left: 10px;
+        right: 10px;
+        width: auto;
+        max-width: none;
       }
 
       .drawer-close,
       .legend-close-btn {
-        min-width: 44px;
+        min-width: var(--control-min-touch-target);
+        min-height: var(--control-min-touch-target);
+      }
+
+      .stage-jumper {
+        padding: 0 6px;
+        gap: 2px;
+      }
+
+      .stage-jumper-btn {
+        flex: 1 1 0;
+        min-width: var(--control-min-touch-target);
+        min-height: var(--control-min-touch-target);
+        padding: 0 4px;
+        gap: 4px;
+      }
+
+      .pipeline-footer {
+        padding: 2px 10px;
+        line-height: 1.15;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .footer-hint {
+        display: none;
       }
 
       #detail-drawer {
         width: 100vw;
         padding: 16px;
-      }
-
-      .stage-legend-container {
-        bottom: 12px;
-        left: 12px;
       }
     }
   </style>
@@ -1417,8 +1579,9 @@
     </div>
 
     <nav class="controls-bar" aria-label="Pipeline navigation">
-      <a href="/" class="btn-control" title="Return to FarWarn Mission Control"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Mission Control</span></a>
-      <div class="canvas-nav-controls" role="group" aria-label="Canvas pan and zoom controls">
+      <a href="/" class="btn-control btn-back-home" title="Return to FarWarn Mission Control"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg><span>Mission Control</span></a>
+      <button type="button" class="btn-control btn-canvas-tools-toggle" id="btn-canvas-tools" aria-expanded="false" aria-controls="canvas-nav-controls" aria-label="Canvas pan and zoom tools" title="Pan &amp; Zoom Tools"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg><span>Tools</span></button>
+      <div class="canvas-nav-controls" id="canvas-nav-controls" role="group" aria-label="Canvas pan and zoom controls">
         <button type="button" class="btn-control btn-nav-icon" id="btn-pan-left" aria-label="Pan canvas left" title="Pan Left (Left Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>
         <button type="button" class="btn-control btn-nav-icon" id="btn-pan-up" aria-label="Pan canvas up" title="Pan Up (Up Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg></button>
         <button type="button" class="btn-control btn-nav-icon" id="btn-pan-down" aria-label="Pan canvas down" title="Pan Down (Down Arrow)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
@@ -1428,9 +1591,35 @@
         <button type="button" class="btn-control btn-nav-icon" id="btn-zoom-in" aria-label="Zoom in" title="Zoom In (+)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
         <button type="button" class="btn-control btn-nav-icon" id="btn-toolbar-reset-zoom" aria-label="Reset canvas view" title="Reset View (0)"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
       </div>
+      <div class="stage-legend-container">
+        <button type="button" class="legend-toggle-btn" id="btn-stage-legend" aria-expanded="false" aria-controls="stage-legend-popover">
+          <span class="legend-toggle-dot" aria-hidden="true"></span>
+          <span><span class="legend-label-full">Stage </span>Legend</span>
+        </button>
+        <div class="legend-card" id="stage-legend-popover" hidden>
+          <div class="legend-card-header">
+            <div class="legend-card-title">VISUAL STAGE &amp; CONTROL LEGEND</div>
+            <button type="button" class="legend-close-btn" id="btn-close-legend" aria-label="Close stage legend">✕</button>
+          </div>
+          <div class="legend-item"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span style="color: var(--accent-cyan); font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-blue);"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-cyan-dark);"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-cyan-dark);"></div><span>3. Configuration &amp; Filter Gate</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-purple);"></div><span>4. Lifecycle State Engine</span></div>
+          <div class="legend-item"><div class="legend-color" style="background: var(--accent-red);"></div><span>5. Dispatched Notification Type</span></div>
+        </div>
+      </div>
       <button type="button" class="btn-control" id="btn-toggle-sidebar" aria-expanded="false" aria-controls="utility-sidebar">☰ Controls</button>
     </nav>
   </header>
+
+  <nav class="stage-jumper" id="stage-jumper" aria-label="Pipeline stages">
+    <button type="button" class="stage-jumper-btn" data-stage-col="0" aria-pressed="false"><span class="stage-jumper-dot" style="background: var(--accent-blue);" aria-hidden="true"></span><span>Ingest</span></button>
+    <button type="button" class="stage-jumper-btn" data-stage-col="1" aria-pressed="false"><span class="stage-jumper-dot" style="background: var(--accent-cyan-dark);" aria-hidden="true"></span><span>Parse</span></button>
+    <button type="button" class="stage-jumper-btn" data-stage-col="2" aria-pressed="false"><span class="stage-jumper-dot" style="background: var(--accent-cyan-dark);" aria-hidden="true"></span><span>Gate</span></button>
+    <button type="button" class="stage-jumper-btn" data-stage-col="3" aria-pressed="false"><span class="stage-jumper-dot" style="background: var(--accent-purple);" aria-hidden="true"></span><span>Lifecycle</span></button>
+    <button type="button" class="stage-jumper-btn" data-stage-col="4" aria-pressed="false"><span class="stage-jumper-dot" style="background: var(--accent-red);" aria-hidden="true"></span><span>Deliver</span></button>
+  </nav>
 
   <div class="workspace-shell">
     <aside id="utility-sidebar" class="utility-sidebar collapsed" aria-label="Pipeline controls" aria-hidden="true" inert>
@@ -1455,6 +1644,8 @@
         <button type="button" class="btn-control" id="btn-reset-zoom"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Reset View</span></button>
         <button type="button" class="btn-control" id="btn-clear-highlights"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Clear Path</span></button>
       </div>
+
+      <p class="sidebar-hint">Tap or click any node to inspect upstream endpoints, spatial rules, and user controls.</p>
     </aside>
 
     <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
@@ -1467,31 +1658,12 @@
           <g id="nodes-layer"></g>
         </g>
       </svg>
-
-      <div class="stage-legend-container">
-        <div class="legend-card" id="stage-legend-popover" hidden>
-          <div class="legend-card-header">
-            <div class="legend-card-title">VISUAL STAGE & CONTROL LEGEND</div>
-            <button type="button" class="legend-close-btn" id="btn-close-legend" aria-label="Close stage legend">✕</button>
-          </div>
-          <div class="legend-item"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span style="color: var(--accent-cyan); font-weight: 700;">User-Controlled (Setting / Buffer / Threshold / Toggle)</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: var(--accent-blue);"></div><span>1. Ingestion Endpoint (Automated Feed)</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: var(--accent-cyan-dark);"></div><span>2. Spatial / Parsing Gate (Physics Engine)</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: var(--accent-cyan-dark);"></div><span>3. Configuration & Filter Gate</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: var(--accent-purple);"></div><span>4. Lifecycle State Engine</span></div>
-          <div class="legend-item"><div class="legend-color" style="background: var(--accent-red);"></div><span>5. Dispatched Notification Type</span></div>
-        </div>
-        <button type="button" class="legend-toggle-btn" id="btn-stage-legend" aria-expanded="false" aria-controls="stage-legend-popover">
-          <span class="legend-toggle-dot" aria-hidden="true"></span>
-          <span>Stage Legend</span>
-        </button>
-      </div>
     </main>
   </div>
 
   <footer class="pipeline-footer">
     <span>FarWarn Mission Control • Interactive Alert Pipeline Explorer</span>
-    <span>Click any node to inspect upstream endpoints, spatial rules, and user controls</span>
+    <span class="footer-hint">Click any node to inspect upstream endpoints, spatial rules, and user controls</span>
   </footer>
 
   <div id="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true" inert>
@@ -1779,9 +1951,9 @@
     ];
 
     // --- CANVAS RENDERING & PAN/ZOOM ENGINE ---
-    const COL_X = [40, 380, 720, 1060, 1400];
+    const COL_X = [40, 440, 840, 1240, 1640];
     const ROW_HEIGHT = 74;
-    const NODE_WIDTH = 280;
+    const NODE_WIDTH = 336;
     const NODE_HEIGHT = 60;
     const BADGE_WIDTH = 72;
     const BADGE_HEIGHT = 20;
@@ -1799,6 +1971,9 @@
     let dragOriginX = 0;
     let dragOriginY = 0;
     let sidebarOpen = false;
+    let canvasToolsOpen = false;
+    let activeStageCol = 0;
+    let panAnimFrame = null;
     let drawerOpenerEl = null;
     let startX = 0;
     let startY = 0;
@@ -1881,6 +2056,10 @@
 
     const detailDrawer = document.getElementById("detail-drawer");
     const pageHeader = document.querySelector("header");
+    const stageJumper = document.getElementById("stage-jumper");
+    const stageJumperButtons = Array.from(document.querySelectorAll(".stage-jumper-btn"));
+    const btnCanvasTools = document.getElementById("btn-canvas-tools");
+    const canvasNavControls = document.getElementById("canvas-nav-controls");
     const FOCUSABLE_DRAWER_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
     function setElInert(el, isInert) {
@@ -1900,6 +2079,7 @@
       const mobileSidebarOverlay = sidebarOpen && isMobileSidebarOverlay();
       setElInert(container, drawerOpen || mobileSidebarOverlay);
       setElInert(pageHeader, drawerOpen);
+      setElInert(stageJumper, drawerOpen);
       setElInert(utilitySidebar, !sidebarOpen || drawerOpen);
     }
 
@@ -2157,8 +2337,112 @@
       fitToViewport();
     }
 
+    function cancelPanAnimation() {
+      if (panAnimFrame !== null) {
+        cancelAnimationFrame(panAnimFrame);
+        panAnimFrame = null;
+      }
+    }
+
+    function setActiveStageIndicator(colIndex) {
+      activeStageCol = colIndex;
+      stageJumperButtons.forEach((btn) => {
+        const isCurrent = Number(btn.dataset.stageCol) === colIndex;
+        btn.classList.toggle("active", isCurrent);
+        btn.setAttribute("aria-pressed", String(isCurrent));
+      });
+    }
+
+    function syncActiveStageFromViewport() {
+      const cw = container.clientWidth || window.innerWidth;
+      if (cw <= 0 || scale <= 0) return;
+      const viewCenterX = (cw / 2 - panX) / scale;
+      let closestCol = 0;
+      let closestDist = Infinity;
+      for (let col = 0; col < COL_X.length; col++) {
+        const colCenterX = COL_X[col] + NODE_WIDTH / 2;
+        const dist = Math.abs(colCenterX - viewCenterX);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closestCol = col;
+        }
+      }
+      setActiveStageIndicator(closestCol);
+    }
+
+    function jumpToStage(colIndex) {
+      if (colIndex < 0 || colIndex >= COL_X.length) return;
+      const cw = container.clientWidth || window.innerWidth;
+      const ch = container.clientHeight || window.innerHeight;
+      if (cw <= 0 || ch <= 0) return;
+
+      const colNodes = NODES.filter((n) => n.col === colIndex);
+      if (colNodes.length === 0) return;
+
+      let colMinY = Infinity;
+      let colMaxY = -Infinity;
+      colNodes.forEach((n) => {
+        const y = n.row * ROW_HEIGHT;
+        if (y < colMinY) colMinY = y;
+        if (y + NODE_HEIGHT > colMaxY) colMaxY = y + NODE_HEIGHT;
+      });
+
+      const colMinX = COL_X[colIndex];
+      const colWidth = NODE_WIDTH;
+      const colHeight = colMaxY - colMinY;
+      const isNarrow = cw <= 640;
+      const padX = isNarrow ? 16 : 32;
+      const padY = isNarrow ? 16 : 28;
+      const availW = Math.max(120, cw - padX * 2);
+      const availH = Math.max(120, ch - padY * 2);
+
+      const targetScale = Math.max(MIN_ZOOM, Math.min(1.0, availW / colWidth, availH / colHeight));
+      const targetPanX = (cw - colWidth * targetScale) / 2 - colMinX * targetScale;
+      const targetPanY = (ch - colHeight * targetScale) / 2 - colMinY * targetScale;
+
+      cancelPanAnimation();
+      setActiveStageIndicator(colIndex);
+
+      const prefersReducedMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (prefersReducedMotion) {
+        scale = targetScale;
+        panX = targetPanX;
+        panY = targetPanY;
+        updateTransform();
+        setActiveStageIndicator(colIndex);
+        return;
+      }
+
+      const startScale = scale;
+      const startPanX = panX;
+      const startPanY = panY;
+      const startTime = performance.now();
+      const durationMs = 220;
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const eased = 1 - (1 - t) * (1 - t) * (1 - t);
+        scale = startScale + (targetScale - startScale) * eased;
+        panX = startPanX + (targetPanX - startPanX) * eased;
+        panY = startPanY + (targetPanY - startPanY) * eased;
+        transformGroup.setAttribute("transform", `translate(${panX}, ${panY}) scale(${scale})`);
+        if (t < 1) {
+          panAnimFrame = requestAnimationFrame(step);
+        } else {
+          panAnimFrame = null;
+          setActiveStageIndicator(colIndex);
+        }
+      }
+
+      panAnimFrame = requestAnimationFrame(step);
+    }
+
     function updateTransform() {
       transformGroup.setAttribute("transform", `translate(${panX}, ${panY}) scale(${scale})`);
+      syncActiveStageFromViewport();
     }
 
     function isInteractiveOverlayTarget(target) {
@@ -2168,6 +2452,7 @@
     // Pan & Zoom Events (Mouse + Wheel + Touch Pan & Pinch-Zoom)
     container.addEventListener("mousedown", (e) => {
       if (isInteractiveOverlayTarget(e.target) || e.target.closest(".node-group")) return;
+      cancelPanAnimation();
       isPanning = true;
       didPanDrag = false;
       dragOriginX = e.clientX;
@@ -2203,6 +2488,7 @@
     container.addEventListener("wheel", (e) => {
       if (isInteractiveOverlayTarget(e.target)) return;
       e.preventDefault();
+      cancelPanAnimation();
       const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
       const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale * zoomFactor));
 
@@ -2224,6 +2510,7 @@
 
     container.addEventListener("touchstart", (e) => {
       if (isInteractiveOverlayTarget(e.target)) return;
+      cancelPanAnimation();
       if (e.touches.length === 1) {
         activeTouchPan = true;
         pinchStartDist = 0;
@@ -2273,12 +2560,14 @@
     const ZOOM_STEP_FACTOR = 1.15;
 
     function panBy(dx, dy) {
+      cancelPanAnimation();
       panX += dx;
       panY += dy;
       updateTransform();
     }
 
     function zoomBy(factor) {
+      cancelPanAnimation();
       const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale * factor));
       if (newScale === scale) return;
       const cx = (container.clientWidth || window.innerWidth) / 2;
@@ -2296,10 +2585,14 @@
     }
 
     function resetZoom() {
+      cancelPanAnimation();
       fitToViewport();
     }
 
     window.addEventListener("resize", () => {
+      if (window.innerWidth > 640 && canvasToolsOpen) {
+        setCanvasToolsOpen(false);
+      }
       syncOverlayInert();
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
@@ -2487,12 +2780,32 @@
       });
     }
 
-    function setLegendOpen(open) {
+    function setCanvasToolsOpen(open, { restoreFocus = false } = {}) {
+      canvasToolsOpen = Boolean(open);
+      if (canvasToolsOpen) {
+        setLegendOpen(false);
+      }
+      canvasNavControls?.classList.toggle("open", canvasToolsOpen);
+      btnCanvasTools?.setAttribute("aria-expanded", String(canvasToolsOpen));
+      btnCanvasTools?.classList.toggle("active", canvasToolsOpen);
+      if (!canvasToolsOpen && restoreFocus) {
+        btnCanvasTools?.focus();
+      }
+    }
+
+    function setLegendOpen(open, { restoreFocus = false } = {}) {
       const btn = document.getElementById("btn-stage-legend");
       const popover = document.getElementById("stage-legend-popover");
       if (!btn || !popover) return;
-      popover.hidden = !open;
-      btn.setAttribute("aria-expanded", String(open));
+      const next = Boolean(open);
+      if (next && canvasToolsOpen) {
+        setCanvasToolsOpen(false);
+      }
+      popover.hidden = !next;
+      btn.setAttribute("aria-expanded", String(next));
+      if (!next && restoreFocus) {
+        btn.focus();
+      }
     }
 
     // Bind UI controls via addEventListener (strict CSP compatible)
@@ -2506,6 +2819,17 @@
     document.getElementById("btn-pan-down")?.addEventListener("click", () => panBy(0, -PAN_STEP_PX));
     document.getElementById("btn-zoom-in")?.addEventListener("click", () => zoomBy(ZOOM_STEP_FACTOR));
     document.getElementById("btn-zoom-out")?.addEventListener("click", () => zoomBy(1 / ZOOM_STEP_FACTOR));
+    btnCanvasTools?.addEventListener("click", () => setCanvasToolsOpen(!canvasToolsOpen));
+    stageJumperButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const col = Number(btn.dataset.stageCol);
+        if (Number.isInteger(col)) {
+          if (canvasToolsOpen) setCanvasToolsOpen(false);
+          setLegendOpen(false);
+          jumpToStage(col);
+        }
+      });
+    });
 
     container?.addEventListener("keydown", (e) => {
       if (isTextInputTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2538,10 +2862,24 @@
       const popover = document.getElementById("stage-legend-popover");
       setLegendOpen(Boolean(popover && popover.hidden));
     });
-    document.getElementById("btn-close-legend")?.addEventListener("click", () => setLegendOpen(false));
+    document.getElementById("btn-close-legend")?.addEventListener("click", () => setLegendOpen(false, { restoreFocus: true }));
+
+    document.addEventListener("click", (e) => {
+      const legendPopover = document.getElementById("stage-legend-popover");
+      if (legendPopover && !legendPopover.hidden && !e.target.closest(".stage-legend-container")) {
+        setLegendOpen(false);
+      }
+      if (canvasToolsOpen && !e.target.closest("#canvas-nav-controls, #btn-canvas-tools")) {
+        setCanvasToolsOpen(false);
+      }
+    });
 
     btnToggleSidebar?.addEventListener("click", () => {
       const opening = !sidebarOpen;
+      if (opening) {
+        setLegendOpen(false);
+        setCanvasToolsOpen(false);
+      }
       setSidebarOpen(opening, { focusOnOpen: opening, restoreFocus: !opening });
     });
     btnCloseSidebar?.addEventListener("click", () => setSidebarOpen(false, { restoreFocus: true }));
@@ -2549,6 +2887,8 @@
 
     document.addEventListener("keydown", (e) => {
       const isDrawerOpen = Boolean(detailDrawer && detailDrawer.classList.contains("open"));
+      const legendPopover = document.getElementById("stage-legend-popover");
+      const isLegendOpen = Boolean(legendPopover && !legendPopover.hidden);
       if (e.key === "Tab") {
         if (isDrawerOpen) {
           trapDrawerTabFocus(detailDrawer, e);
@@ -2561,6 +2901,12 @@
       if (isDrawerOpen) {
         e.preventDefault();
         closeDrawer();
+      } else if (isLegendOpen) {
+        e.preventDefault();
+        setLegendOpen(false, { restoreFocus: true });
+      } else if (canvasToolsOpen) {
+        e.preventDefault();
+        setCanvasToolsOpen(false, { restoreFocus: true });
       } else if (sidebarOpen) {
         e.preventDefault();
         setSidebarOpen(false, { restoreFocus: true });
