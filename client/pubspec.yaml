@@ -42,8 +42,9 @@ dependencies:
   # Custom Alert Sound Picker
   file_picker: ^8.1.2
 
-  # Formatting
+  # Formatting & Timezones
   intl: ^0.20.2
+  timezone: ^0.9.4
   material_ui: ^1.14.0
 
 dev_dependencies:
