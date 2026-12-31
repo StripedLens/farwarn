@@ -734,7 +734,7 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | **EPA AirNow AQI** | `config.feeds.airnow.apiKey` | String | `""` | Admin-configured server-shared EPA AirNow Gateway API key (with `env.AIRNOW_API_KEY` fallback) for live air quality queries. |
 | **NOAA Tsunami** | `tsunami.bufferMiles` | Number | `50.0` mi | Coastal buffer distance to include inland facilities near surge-prone inlets and bays. |
 | **Facility Defaults** | `facilities.radiusMiles` | Number | `1.0` mi | Default geofence radius around facility coordinates if point-based. |
-| **System Resilience** | `feedStaleThresholdMinutes` | Integer | `20` min | How long a source can be unreachable before administrators are told. National Weather Service alerts use 10 minutes, or this value if it is lower. |
+| **System Resilience** | `feedStaleThresholdMinutes` | Integer | `20` min | Admin Feed Endpoints (`SYSTEM_FEEDS`) threshold for retained-alert staleness (`computeFeedFailureStaleness`, measured from `firstFailureAt`) and outage notices (`source_down`). NWS caps at `min(10, feedStaleThresholdMinutes)`, partial-data notices (`source_partial`) use `30` min, and all effective thresholds clamp to `Math.max(limit, feedIntervalMins)` (e.g., `60` min for `airnow` and default `ipaws`). Grouped `dispatchType: "system"` notices fan out via `findAdministrators` to approved administrators with a reachable channel (falling back to `system_admin`); FCM push uses the `standard` tier (subject to quiet hours and snooze), while enabled external channels (email, Telegram, WhatsApp, Signal) bypass quiet hours and level gating. |
 
 #### Canonical Runtime Metadata Manifest (Verified by `server/tests/doc-sync.test.js`)
 
@@ -784,6 +784,20 @@ Administrators can finely calibrate physical radii, buffer distances, minimum se
 | `sqlite.journalMode` | `WAL` | Standalone SQLite `PRAGMA journal_mode` |
 | `sqlite.busyTimeoutMs` | `5000` | Standalone SQLite `PRAGMA busy_timeout` (ms) |
 <!-- DOC_SYNC:FEED_DEFAULTS:END -->
+
+<!-- DOC_SYNC:ADMIN_NOTICES:START -->
+| Key | Value | Scope / Notes |
+| :--- | :--- | :--- |
+| `feedStaleThresholdMinutes` | `20` | Default Admin Feed Endpoints (`SYSTEM_FEEDS`) outage & staleness threshold (minutes) |
+| `nwsOutageCapMinutes` | `10` | NWS `source_down` cap (`Math.min(10, feedStaleThresholdMinutes)`) before interval clamp |
+| `partialDataThresholdMinutes` | `30` | Base `source_partial` notice threshold (minutes) before interval clamp |
+| `intervalClampFormula` | `Math.max(limit, feedIntervalMins)` | Per-feed polling-interval clamp for `source_down`, `source_partial`, and `computeFeedFailureStaleness` |
+| `fallbackScopeUid` | `system_admin` | `findAdministrators` fallback scope when no approved administrator has a reachable channel |
+| `dispatchType` | `system` | Dispatch type used by `sendAdminNotices` for grouped administrator problem notices |
+| `fcmTier` | `standard` | Mobile push (FCM) urgency tier for `dispatchType: "system"` notices |
+| `fcmQuietHoursApply` | `true` | Quiet hours and snooze apply to FCM push delivery of `system` notices |
+| `externalChannelsBypassQuietHoursAndLevelGating` | `true` | Enabled external channels (email, Telegram, WhatsApp, Signal) bypass quiet hours and level gating for `system` notices |
+<!-- DOC_SYNC:ADMIN_NOTICES:END -->
 
 ---
 

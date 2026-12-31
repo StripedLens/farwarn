@@ -144,7 +144,11 @@ The 5-minute timer (`scheduled()`) hands the weather check to one Durable Object
 * **Rollbacks:** Cloudflare can't roll back to a version from before the object was added. Switch it off instead.
 
 #### Problem Notices for Administrators
-After each weather check, FarWarn decides whether anything reported since the last one is a real problem and tells its administrators ([`server/src/health.js`](../server/src/health.js), [`server/src/admin-notices.js`](../server/src/admin-notices.js)). There is one notice when a problem starts, a reminder each day while it lasts, and one when it is over. Several problems at once become one message. Notices use the standard level, and each administrator's quiet hours apply.
+After each weather check, FarWarn decides whether anything reported since the last one is a real problem and tells its administrators ([`server/src/health.js`](../server/src/health.js), [`server/src/admin-notices.js`](../server/src/admin-notices.js)). There is one notice when a problem starts, a reminder each day while it lasts, and one when it is over. Several problems at once become one grouped message dispatched via `sendAdminNotices` with `dispatchType: "system"`.
+
+* **Routing & Fallback (`findAdministrators`):** Notices fan out to every approved administrator who has at least one reachable channel. When no approved administrator has a reachable channel (or in single-tenant setups with no approved users), FarWarn falls back to the `system_admin` contact scope.
+* **Channel Gating (`dispatchType: "system"`):** On mobile push (FCM), `system` notices use the `standard` urgency tier, so each administrator's quiet hours and snooze apply. Enabled external channels (email, Telegram, WhatsApp, Signal) bypass quiet hours and per-level gating checkboxes (`isExternalChannelAllowed` in [`server/src/dispatch/dispatcher.js`](../server/src/dispatch/dispatcher.js)).
+* **Polling-Interval Clamp:** For feed outage notices (`source_down`), partial-data notices (`source_partial`), and retained-alert staleness (`computeFeedFailureStaleness`, measured from `firstFailureAt`), effective thresholds are always clamped to at least that feed's polling interval (`Math.max(limit, feedIntervalMins)` — for example, `60` minutes for `airnow` and default `ipaws` even when `feedStaleThresholdMinutes` is `20`).
 
 | Problem | When administrators are told |
 | :--- | :--- |
@@ -154,9 +158,9 @@ After each weather check, FarWarn decides whether anything reported since the la
 | Someone's last working phone stopped receiving | Right away |
 | Data can't be saved | Right away |
 | The Durable Object failed and the Worker ran the check | 3 checks in a row |
-| National Weather Service can't be reached | 10 minutes |
-| Another weather source can't be reached | `feedStaleThresholdMinutes` (default 20) |
-| A source gives only part of its data | 30 minutes |
+| National Weather Service can't be reached (`source_down`) | `Math.max(min(10, feedStaleThresholdMinutes), feedIntervalMins)` (default 10 minutes) |
+| Another weather source can't be reached (`source_down`) | `Math.max(feedStaleThresholdMinutes, feedIntervalMins)` (default 20 minutes; e.g., 60 minutes for `airnow` and default `ipaws`) |
+| A source gives only part of its data (`source_partial`) | `Math.max(30, feedIntervalMins)` (30 minutes, or 60 minutes for 60-minute feeds such as `airnow` and default `ipaws`) |
 | Unexpected website or app errors | 5 within 15 minutes |
 | Failed reads, or saves refused for being too frequent | 5 or 3 within 15 minutes |
 | Checks take over 60 seconds | 3 in a row |

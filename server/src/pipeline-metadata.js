@@ -220,6 +220,18 @@ export const NIFC_QUERY_FIELDS = Object.freeze([
   "poly_GISAcres"
 ]);
 
+export const ADMIN_NOTICE_DEFAULTS = Object.freeze({
+  feedStaleThresholdMinutes: 20,
+  nwsOutageCapMinutes: 10,
+  partialDataThresholdMinutes: 30,
+  intervalClampFormula: "Math.max(limit, feedIntervalMins)",
+  fallbackScopeUid: "system_admin",
+  dispatchType: "system",
+  fcmTier: "standard",
+  fcmQuietHoursApply: true,
+  externalChannelsBypassQuietHoursAndLevelGating: true
+});
+
 export const BANNED_DOC_STRINGS = Object.freeze([
   "all_hour.geojson",
   "noaa-scales.json",
@@ -276,5 +288,6 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "tides.surgeThresholdFt",
   "tides.maxRadiusMiles",
   "feeds.tides.enabled",
-  "Deduplicates VTEC warnings/watches across offices"
+  "Deduplicates VTEC warnings/watches across offices",
+  "Notices use the standard level, and each administrator's quiet hours apply."
 ]);
