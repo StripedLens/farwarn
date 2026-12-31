@@ -26905,6 +26905,15 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
   })();
   const staleSpaceUtc = formatSpaceUtc(nowMs - 5 * 3600 * 1000);
 
+  const formatSwpcBulletinUtc = (ms) => {
+    const d = new Date(ms);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCFullYear()} ${months[d.getUTCMonth()]} ${pad(d.getUTCDate())} ${pad(d.getUTCHours())}${pad(d.getUTCMinutes())} UTC`;
+  };
+  const validFromStr = formatSwpcBulletinUtc(nowMs - 30 * 60 * 1000);
+  const validToStr = formatSwpcBulletinUtc(nowMs + 4 * 3600 * 1000);
+
   const payloads = [
     {
       product_id: "WARK07",
@@ -26912,11 +26921,11 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
       message: [
         "Space Weather Message Code: WARK07",
         "Serial Number: 123",
-        "Issue Time: 2026 Dec 25 1830 UTC",
+        `Issue Time: ${validFromStr}`,
         "",
         "WARNING: Geomagnetic K-index of 7 or greater expected",
-        "Valid From: 2026 Dec 25 1830 UTC",
-        "Valid To: 2026 Dec 26 0000 UTC",
+        `Valid From: ${validFromStr}`,
+        `Valid To: ${validToStr}`,
         "Warning Condition: Onset",
         "NOAA Scale: G3 - Strong"
       ].join("\n")
@@ -27020,26 +27029,31 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
     assert.equal(res.items.length, 5);
 
     const byId = new Map(res.items.map((a) => [a.id, a]));
-    assert.equal(byId.get("swpc:WARK07")?.event, "Space Weather WARNING: Geomagnetic Storm (G3)");
-    assert.equal(byId.get("swpc:WARK07")?.severity, "Severe");
-    assert.equal(byId.get("swpc:WARK07")?.scale, "G3");
-    assert.equal(byId.get("swpc:WARK07")?.source, "swpc");
-    assert.equal(byId.get("swpc:WARK07")?.feedPartition, "space");
-    assert.equal(byId.get("swpc:WARK07")?.isBasinWide, true);
-    assert.equal(byId.get("swpc:WARK07")?.issueTime, `${freshSpaceUtc.replace(" ", "T")}Z`);
+    assert.equal(byId.get("swpc:WARK07:123")?.event, "Space Weather WARNING: Geomagnetic Storm (G3)");
+    assert.equal(byId.get("swpc:WARK07:123")?.severity, "Severe");
+    assert.equal(byId.get("swpc:WARK07:123")?.scale, "G3");
+    assert.equal(byId.get("swpc:WARK07:123")?.scaleRank, 3);
+    assert.equal(byId.get("swpc:WARK07:123")?.source, "swpc");
+    assert.equal(byId.get("swpc:WARK07:123")?.feedPartition, "space");
+    assert.equal(byId.get("swpc:WARK07:123")?.isBasinWide, true);
+    assert.equal(byId.get("swpc:WARK07:123")?.issueTime, `${freshSpaceUtc.replace(" ", "T")}Z`);
+    assert.equal(byId.get("swpc:WARK07:123")?.issued, `${freshSpaceUtc.replace(" ", "T")}Z`);
+    assert.ok(byId.get("swpc:WARK07:123")?.effective, "Valid From must populate effective");
+    assert.ok(byId.get("swpc:WARK07:123")?.expires, "Valid To must populate expires");
+    assert.equal(byId.get("swpc:WARK07:123")?.seriesKey, "swpc:series:WARK07:123");
 
-    assert.equal(byId.get("swpc:WATA50")?.event, "Space Weather WATCH: Geomagnetic Storm (G3)");
-    assert.equal(byId.get("swpc:WATA50")?.severity, "Severe");
-    assert.equal(byId.get("swpc:WATA50")?.issueTime, freshIsoZ);
+    assert.equal(byId.get("swpc:WATA50:45")?.event, "Space Weather WATCH: Geomagnetic Storm (G3)");
+    assert.equal(byId.get("swpc:WATA50:45")?.severity, "Severe");
+    assert.equal(byId.get("swpc:WATA50:45")?.issueTime, freshIsoZ);
 
-    assert.equal(byId.get("swpc:ALTXMF")?.event, "Space Weather ALERT: Radio Blackout (R3)");
-    assert.equal(byId.get("swpc:ALTXMF")?.severity, "Severe");
-    assert.equal(byId.get("swpc:ALTXMF")?.scale, "R3");
-    assert.equal(byId.get("swpc:ALTXMF")?.issueTime, freshOffset);
+    assert.equal(byId.get("swpc:ALTXMF:400")?.event, "Space Weather ALERT: Radio Blackout (R3)");
+    assert.equal(byId.get("swpc:ALTXMF:400")?.severity, "Severe");
+    assert.equal(byId.get("swpc:ALTXMF:400")?.scale, "R3");
+    assert.equal(byId.get("swpc:ALTXMF:400")?.issueTime, freshOffset);
 
-    assert.equal(byId.get("swpc:ALTPX3")?.event, "Space Weather ALERT: Solar Radiation Storm (S3)");
-    assert.equal(byId.get("swpc:ALTPX3")?.severity, "Severe");
-    assert.equal(byId.get("swpc:ALTPX3")?.scale, "S3");
+    assert.equal(byId.get("swpc:ALTPX3:88")?.event, "Space Weather ALERT: Solar Radiation Storm (S3)");
+    assert.equal(byId.get("swpc:ALTPX3:88")?.severity, "Severe");
+    assert.equal(byId.get("swpc:ALTPX3:88")?.scale, "S3");
 
     assert.equal(byId.get("swpc:WARK09")?.event, "Space Weather WARNING: Geomagnetic Storm (G5)");
     assert.equal(byId.get("swpc:WARK09")?.severity, "Extreme");
@@ -27047,8 +27061,102 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
 
     assert.equal(byId.has("swpc:WARK06"), false, "Below-threshold G2 alert must be ignored");
     assert.equal(byId.has("swpc:SUMX01"), false, "SUMMARY message without WARNING/WATCH/ALERT header must be ignored");
-    assert.equal(byId.has("swpc:STALE_G4"), false, "Alert older than 4 hours must be ignored");
+    assert.equal(byId.has("swpc:STALE_G4"), false, "Alert older than 4 hours without Valid To must be ignored");
     assert.equal(byId.has("swpc:BAD_TIME"), false, "Alert with invalid issue_datetime must be ignored");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Space Weather (SWPC): distinct serials, >4h Valid To retention, expired Valid To drop, chain deduplication, and time window formatting", async () => {
+  const origFetch = globalThis.fetch;
+  const nowMs = Date.now();
+  const fmtIssue = (ms) => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
+  const fmtSwpc = (ms) => {
+    const d = new Date(ms);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCFullYear()} ${months[d.getUTCMonth()]} ${pad(d.getUTCDate())} ${pad(d.getUTCHours())}${pad(d.getUTCMinutes())} UTC`;
+  };
+
+  const payloads = [
+    // Chain 1: initial warning issued 6h ago (>4h) + extension issued 1h ago -> collapses to serial 201
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 6 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 200",
+        "WARNING: Geomagnetic K-index of 7 expected",
+        `Valid From: ${fmtSwpc(nowMs - 6 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs + 2 * 3600 * 1000)}`,
+        "NOAA Scale: G3 - Strong"
+      ].join("\n")
+    },
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 1 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 201",
+        "EXTENDED WARNING: Geomagnetic K-index of 7 expected",
+        "Extension to Serial Number: 200",
+        `Valid From: ${fmtSwpc(nowMs - 6 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs + 8 * 3600 * 1000)}`,
+        "NOAA Scale: G3 - Strong"
+      ].join("\n")
+    },
+    // Distinct unrelated serial for same product_id -> stays separate
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 5 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 300",
+        "WATCH: Geomagnetic Storm Category G4 Predicted",
+        `Valid From: ${fmtSwpc(nowMs - 5 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs + 10 * 3600 * 1000)}`,
+        "NOAA Scale: G4 - Severe"
+      ].join("\n")
+    },
+    // Issued 1h ago (<4h) but Valid To already passed -> MUST be dropped
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 1 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 400",
+        "WARNING: Geomagnetic K-index of 7 expected",
+        `Valid From: ${fmtSwpc(nowMs - 2 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs - 5 * 60 * 1000)}`,
+        "NOAA Scale: G3 - Strong"
+      ].join("\n")
+    }
+  ];
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify(payloads), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  try {
+    const res = await fetchSpaceWeather({ feeds: { space: { enabled: true } } });
+    assert.equal(res.status, "ok");
+    assert.deepEqual(
+      res.items.map((a) => a.id),
+      ["swpc:WARK07:201", "swpc:WARK07:300"],
+      "Chained extension must collapse to newest serial, distinct serial must remain separate, and expired Valid To must drop"
+    );
+
+    const extended = res.items[0];
+    assert.equal(extended.seriesKey, "swpc:series:WARK07:200");
+    assert.deepEqual(extended.referencedIds, ["swpc:WARK07:200"]);
+    assert.ok(extended.effective && extended.expires && extended.issued && extended.issueTime);
+    const windowStr = formatAbbreviatedTimeWindow(extended, "America/New_York");
+    assert.ok(windowStr.length > 0 && windowStr.includes("-"), `Expected formatted time window, got: ${windowStr}`);
+
+    const watch = res.items[1];
+    assert.equal(watch.scaleRank, 4);
+    assert.equal(watch.seriesKey, "swpc:series:WARK07:300");
+    assert.equal(watch.referencedIds, undefined);
   } finally {
     globalThis.fetch = origFetch;
   }

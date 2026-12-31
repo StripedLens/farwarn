@@ -65,7 +65,12 @@ import {
 } from "./dispatch/held-alerts.js";
 import { sendTelegramMessage } from "./dispatch/telegram.js";
 import { cleanCountyName, isCountyCode, lookupCountyNameFromCode } from "./engine/county.js";
-import { evaluateAlertLifecycle, mergeAlertRecords } from "./engine/lifecycle.js";
+import {
+  evaluateAlertLifecycle,
+  getAirNowCategoryRank,
+  getSwpcScaleRank,
+  mergeAlertRecords
+} from "./engine/lifecycle.js";
 import { classifyTornadoDetection, normalizeHazardType } from "./engine/physics.js";
 import {
   buildHierarchyIndex,
@@ -939,6 +944,7 @@ async function runScopeLifecycleAndDispatch({
 
     const recordKey = `ALERT_RECORD:${alert.id}`;
     let record = recordsMap[alert.id] || (persistRecordsToKv ? (prefetchedRecords.get(alert.id) ?? null) : null);
+    let matchedViaAlias = false;
 
     if (!record) {
       const potentialKeys = [
@@ -951,6 +957,7 @@ async function runScopeLifecycleAndDispatch({
         const rec = recordsMap[k] || (persistRecordsToKv ? (prefetchedRecords.get(k) ?? null) : null);
         if (rec && rec.status !== "resolved") {
           record = rec;
+          matchedViaAlias = true;
           break;
         }
       }
@@ -983,6 +990,15 @@ async function runScopeLifecycleAndDispatch({
 
     if (recordMutation) {
       suppressedRecordWrites.set(recordKey, recordMutation);
+      suppressedRecordAlerts.set(recordKey, alert);
+    } else if (
+      matchedViaAlias &&
+      dispatchItems.length === 0 &&
+      record &&
+      record.status !== "resolved" &&
+      getAlertProvider(alert) === "space"
+    ) {
+      suppressedRecordWrites.set(recordKey, { ...record });
       suppressedRecordAlerts.set(recordKey, alert);
     }
   }
@@ -1072,6 +1088,14 @@ async function runScopeLifecycleAndDispatch({
       prob7d: alert.prob7d !== undefined ? alert.prob7d : (record?.prob7d ?? null),
       genesisPercent: alert.genesisPercent !== undefined ? alert.genesisPercent : (record?.genesisPercent ?? null)
     };
+    const provider = getAlertProvider(alert);
+    if (provider === "airnow") {
+      const aqiRank = getAirNowCategoryRank(alert) ?? getAirNowCategoryRank(record);
+      if (aqiRank !== null) updatedRecord.aqiRank = aqiRank;
+    } else if (provider === "space") {
+      const scaleRank = getSwpcScaleRank(alert) ?? getSwpcScaleRank(record);
+      if (scaleRank !== null) updatedRecord.scaleRank = scaleRank;
+    }
 
     let alertTitle = `${titlePrefix} ${alert.event}`;
     if (alert.isDisturbance) {
@@ -1225,6 +1249,83 @@ async function runScopeLifecycleAndDispatch({
     recordsMutated = true;
   }
 
+  const cooldownSuppressedEndedIds = new Set();
+
+  if (localEndedAlerts.length > 0) {
+    // Unconditionally resolve every fully ended alert record before All-Clear gating and delivery,
+    // skipping partial cancellations, ongoing/superseded alerts, and alerts currently held for phones.
+    const resolvedKvWrites = new Map();
+    for (const ended of localEndedAlerts) {
+      const {
+        alert,
+        resolutionType,
+        affectedFacilityIds,
+        originalFacilityIds,
+        isCompletelyOngoing,
+        isPartialCancellation
+      } = ended;
+      if (!alert?.id || isPartialCancellation || isCompletelyOngoing || phones.held[alert.id]) continue;
+
+      const existingRecord =
+        recordsMap[alert.id] ||
+        (alert.rawId ? recordsMap[alert.rawId] : null) ||
+        (alert.productId ? recordsMap[alert.productId] : null) ||
+        (alert.seriesKey ? recordsMap[alert.seriesKey] : null) ||
+        null;
+
+      if (existingRecord?.suppressedByCooldown) {
+        cooldownSuppressedEndedIds.add(alert.id);
+      }
+
+      const keepExistingResolution = existingRecord?.status === "resolved" && Boolean(existingRecord?.resolvedAt);
+      const resolvedRecord = {
+        ...(existingRecord || {}),
+        firstSentAt: existingRecord?.firstSentAt || (alert.sent ? new Date(alert.sent).getTime() : now),
+        lastSentAt: existingRecord?.lastSentAt || now,
+        expiresAt: alert.expires || existingRecord?.expiresAt || null,
+        status: "resolved",
+        resolvedAt: keepExistingResolution ? existingRecord.resolvedAt : now,
+        resolutionType:
+          keepExistingResolution && existingRecord.resolutionType ? existingRecord.resolutionType : resolutionType,
+        notifiedFacilityIds:
+          existingRecord?.notifiedFacilityIds !== undefined
+            ? existingRecord.notifiedFacilityIds
+            : Array.isArray(originalFacilityIds)
+              ? originalFacilityIds
+              : affectedFacilityIds || []
+      };
+
+      const endedProvider = getAlertProvider(alert);
+      if (endedProvider === "airnow") {
+        const aqiRank = getAirNowCategoryRank(existingRecord) ?? getAirNowCategoryRank(alert);
+        if (aqiRank !== null) resolvedRecord.aqiRank = aqiRank;
+      } else if (endedProvider === "space") {
+        const scaleRank = getSwpcScaleRank(existingRecord) ?? getSwpcScaleRank(alert);
+        if (scaleRank !== null) resolvedRecord.scaleRank = scaleRank;
+      }
+
+      setAlertRecordInMap(alert, resolvedRecord);
+      recordsMutated = true;
+
+      const aliasKeys = new Set([alert.id, alert.rawId, alert.productId, alert.seriesKey].filter(Boolean));
+      for (const k of aliasKeys) {
+        resolvedKvWrites.set(`${KV_KEYS.ALERT_RECORD_PREFIX}${k}`, resolvedRecord);
+      }
+    }
+
+    if (saveRecordsToKv && resolvedKvWrites.size > 0) {
+      const writeEntries = Array.from(resolvedKvWrites.entries());
+      const putResults = await runWithConcurrency(writeEntries, storageConcurrency, ([k, rec]) =>
+        storage.put(k, JSON.stringify(rec), { expirationTtl: 86400 })
+      );
+      for (let i = 0; i < putResults.length; i++) {
+        if (putResults[i].status === "rejected") {
+          console.error(`[ALERT_RECORD Resolution Write Error] key=${writeEntries[i]?.[0]}:`, putResults[i].reason);
+        }
+      }
+    }
+  }
+
   if (scopeConfig.notifyOnAlertEnded !== false && localEndedAlerts.length > 0) {
     const newlyAlertingHazardsByFacility = new Map();
     for (const item of alertsToDispatch) {
@@ -1244,6 +1345,8 @@ async function runScopeLifecycleAndDispatch({
       if (isCompletelyOngoing) continue;
       // Never sent, so it belongs in the catch-up message
       if (phones.held[alert.id]) continue;
+      // Occurrence was suppressed by AirNow cooldown, so skip All-Clear
+      if (cooldownSuppressedEndedIds.has(alert.id)) continue;
 
       const hazardKey = normalizeHazardType(alert);
       const safeSubsidedFacilityIds = (affectedFacilityIds || []).filter(
@@ -1280,15 +1383,7 @@ async function runScopeLifecycleAndDispatch({
         title: `${titlePrefix} ${alert.event}`,
         summaryText,
         affectedFacilityIds: safeSubsidedFacilityIds,
-        recordKey: `ALERT_RECORD:${alert.id}`,
-        updatedRecord: {
-          firstSentAt: alert.sent ? new Date(alert.sent).getTime() : now,
-          lastSentAt: now,
-          resolvedAt: now,
-          status: "resolved",
-          resolutionType,
-          notifiedFacilityIds: safeSubsidedFacilityIds
-        }
+        recordKey: `ALERT_RECORD:${alert.id}`
       });
     }
 
@@ -1296,22 +1391,6 @@ async function runScopeLifecycleAndDispatch({
       try {
         await sendOrHold(allClearDispatches, "all-clear");
         didDispatch = true;
-        if (saveRecordsToKv) {
-          const putResults = await runWithConcurrency(allClearDispatches, storageConcurrency, (item) =>
-            storage.put(item.recordKey, JSON.stringify(item.updatedRecord), { expirationTtl: 86400 })
-          );
-          for (let i = 0; i < putResults.length; i++) {
-            if (putResults[i].status === "rejected") {
-              console.error(
-                `[ALERT_RECORD All-Clear Write Error] key=${allClearDispatches[i]?.recordKey}:`,
-                putResults[i].reason
-              );
-            }
-          }
-        }
-        for (const item of allClearDispatches) {
-          recordsMap[item.alert.id] = item.updatedRecord;
-        }
       } catch (err) {
         if (err?.retryable) {
           throw err;
@@ -1500,7 +1579,9 @@ async function processUserDispatch({
     const out = [];
     for (const a of list || []) {
       if (a.isDisturbance || a.isGlobal || a.isBasinWide) {
-        if (filterByPreviousRecords && (!userRecords[a.id] || userRecords[a.id].status === "resolved")) continue;
+        const prevRec = userRecords[a.id] || (a.seriesKey ? userRecords[a.seriesKey] : null);
+        if (filterByPreviousRecords && (!prevRec || (prevRec.status === "resolved" && prevRec.resolvedAt !== now)))
+          continue;
         const matched = (a.affectedFacilityIds || []).filter((fid) => userFacSet.has(fid));
         const scoped = { ...a, affectedFacilityIds: matched };
         if (Array.isArray(a.affectedFacilities)) {
@@ -6185,6 +6266,7 @@ const worker = {
 
       if (approvedUsers.length === 0) {
         // Legacy / headless single-tenant dispatch path (4-slice aware via system_admin)
+        const dispatchRecordsBefore = JSON.stringify(dispatchStatePayload.dispatchRecords);
         try {
           const scopeRes = await runScopeLifecycleAndDispatch({
             env,
@@ -6213,6 +6295,10 @@ const worker = {
           } else {
             throw err;
           }
+        }
+
+        if (JSON.stringify(dispatchStatePayload.dispatchRecords) !== dispatchRecordsBefore) {
+          dispatchRecordsChanged = true;
         }
 
         notePhones("system_admin", phoneSummary(everyonePhones));
