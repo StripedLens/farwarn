@@ -1503,6 +1503,14 @@ void main() {
         findsOneWidget,
       );
 
+      // Something that isn't a domain must block saving too
+      await tester.enterText(domainsField, 'example.gov, foo');
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(putCalls, isEmpty);
+      expect(find.text('Not a valid email domain: foo'), findsOneWidget);
+
       // Valid input with spaces, capitals, leading @, and duplicates saves atomically
       await tester.enterText(
           domainsField, ' @Example.GOV, ops.test.org , @example.gov , ');

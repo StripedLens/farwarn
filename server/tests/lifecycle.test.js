@@ -2792,6 +2792,81 @@ test("AirNow 3-hour cooldown: suppresses same-category flapping (with no stray A
   }
 });
 
+test("AirNow 3-hour cooldown: an alert nobody was told about does not silence the next one", async () => {
+  const storage = new MemoryStorageAdapter();
+  const origFetch = globalThis.fetch;
+  const sentTelegram = [];
+  let airnowPayload = [];
+  const airnowId = "airnow:pm2_5:34.950:-81.930";
+  const off = { enabled: false };
+  await storage.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      quietHours: off,
+      feeds: {
+        nws: off,
+        usgs: off,
+        nhc: off,
+        nifc: off,
+        spc: off,
+        airnow: { enabled: true, minAqi: 150, intervalMinutes: 1 },
+        space: off,
+        tides: off,
+        ipaws: off,
+        wpc: off,
+        tsunami: off
+      },
+      channels: { telegram: { enabled: true, botToken: "mock-token", chatId: "mock-chat" } }
+    })
+  );
+  await storage.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "FAC-1", name: "Plant Alpha", state: "SC", lat: 34.95, lon: -81.93 }])
+  );
+  // Active at the last check, with no record of a message
+  await storage.put(
+    "HAZARD_TELEMETRY",
+    JSON.stringify({
+      alerts: [
+        {
+          id: airnowId,
+          source: "airnow",
+          sourceFeed: "airnow",
+          event: "High AQI: PM2.5 (165 - Unhealthy)",
+          aqi: 165,
+          aqiRank: 4,
+          affectedFacilityIds: ["FAC-1"]
+        }
+      ],
+      lastUpdated: Date.now() - 5 * 60 * 1000
+    })
+  );
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("airnowapi.org")) return new Response(JSON.stringify(airnowPayload), { status: 200 });
+    if (u.includes("api.telegram.org")) sentTelegram.push(JSON.parse(opts.body));
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  };
+  const env = {
+    HAZARD_STORAGE: storage,
+    AIRNOW_API_KEY: "mock-key",
+    TELEGRAM_BOT_TOKEN: "mock-token",
+    TELEGRAM_CHAT_ID: "mock-chat"
+  };
+
+  try {
+    await worker.scheduled({}, env, {});
+    assert.equal(await storage.get(`ALERT_RECORD:${airnowId}`, "json"), null);
+    const sentBefore = sentTelegram.length;
+
+    airnowPayload = [{ ParameterName: "PM2.5", AQI: 170, Category: { Number: 4, Name: "Unhealthy" } }];
+    await worker.scheduled({}, env, {});
+    assert.equal(sentTelegram.length, sentBefore + 1, "The first message must not be held back by the quiet period");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("SWPC lifecycle: chained EXTENDED/CONTINUED bulletins update expiresAt silently and notify when G/R/S scale rises", async () => {
   assert.equal(getSwpcScaleRank({ scale: "G3" }), 3);
   assert.equal(getSwpcScaleRank({ scale: "R4" }), 4);

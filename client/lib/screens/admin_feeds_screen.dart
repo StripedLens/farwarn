@@ -50,6 +50,9 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
     super.dispose();
   }
 
+  static final RegExp _domainPattern =
+      RegExp(r'^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$');
+
   List<String> _parseAllowedDomains(String raw) {
     final seen = <String>{};
     for (final part in raw.split(',')) {
@@ -69,6 +72,14 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
       setState(() {
         _allowedDomainsError =
             'Enter at least one valid email domain before saving.';
+      });
+      return;
+    }
+    final invalid = domains.where((d) => !_domainPattern.hasMatch(d)).toList();
+    if (invalid.isNotEmpty) {
+      setState(() {
+        _allowedDomainsError =
+            'Not a valid email domain: ${invalid.join(', ')}';
       });
       return;
     }

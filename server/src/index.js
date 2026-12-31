@@ -1292,6 +1292,9 @@ async function runScopeLifecycleAndDispatch({
         (alert.seriesKey ? recordsMap[alert.seriesKey] : null) ||
         null;
 
+      // Nobody was told about this one, so its end must not start the AirNow quiet period
+      if (!existingRecord && getAlertProvider(alert) === "airnow") continue;
+
       if (existingRecord?.suppressedByCooldown) {
         cooldownSuppressedEndedIds.add(alert.id);
       }
