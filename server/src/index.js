@@ -5,7 +5,10 @@ import { listReach, sendAdminNotices } from "./admin-notices.js";
 import {
   bumpAlertsCacheTelemetryVersion,
   bumpAlertsCacheWorkspaceVersion,
+  computeAlertsSig,
+  computeFeedStatusSig,
   computeNextAlertExpiryMs,
+  computeStormsSig,
   computeTelemetryVersion,
   getAlertsCacheScope,
   getAlertsCacheVersions,
@@ -187,6 +190,7 @@ export function _resetPastTornadoesCache() {
 
 export const MAX_GEOCODE_BATCH_SIZE = 500;
 export const MAX_ZONE_RESOLVE_BATCH_SIZE = 50;
+export { computeAlertsSig, computeFeedStatusSig, computeStormsSig };
 export {
   COUNTY_NAME_CACHE_MAX_ENTRIES,
   getBoundedCacheEntry,
@@ -6098,38 +6102,6 @@ const worker = {
         userDispatchRecords: { ...initialUserDispatchRecords },
         phones: everyonePhones,
         lastUpdated: now
-      };
-
-      // Stable signatures ignore volatile Date.now() timestamps in alert.expires or alert.effective
-      const computeAlertsSig = (list) => {
-        if (!Array.isArray(list)) return "";
-        return list
-          .map((a) => {
-            const facs = (a.affectedFacilityIds || []).slice().sort().join(",");
-            return `${a.id || ""}|${a.event || ""}|${a.severity || ""}|${facs}`;
-          })
-          .sort()
-          .join(";");
-      };
-
-      const computeStormsSig = (list) => {
-        if (!Array.isArray(list)) return "";
-        return list
-          .map(
-            (s) => `${s.id || s.name || ""}|${s.category || s.intensity || ""}|${s.bearing || ""}|${s.summary || ""}`
-          )
-          .sort()
-          .join(";");
-      };
-
-      const computeFeedStatusSig = (fs) => {
-        if (!fs?.feeds) return "";
-        return Object.entries(fs.feeds)
-          .map(
-            ([k, v]) => `${k}:${v.ok}:${v.status}:${v.isStale ? 1 : 0}:${v.truncated ? 1 : 0}:${v.omittedCount || 0}`
-          )
-          .sort()
-          .join(";");
       };
 
       const computeFeedStateSig = (fs) => {
