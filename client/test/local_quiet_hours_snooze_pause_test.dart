@@ -55,6 +55,7 @@ void main() {
     NotificationService.instance.clockOverride = () => quietNow;
     NotificationService.instance.loadCachedAlertsForSyncOverride = null;
     NotificationService.instance.syncAndroidChannelsOverride = (_) async {};
+    NotificationService.instance.clearRecentPolledAlertsForTesting();
     ApiService.putJsonOverride = null;
     ApiService.getJsonOverride = null;
     await NotificationService.instance.stopAudio();
@@ -675,6 +676,243 @@ void main() {
       expect(find.byKey(const Key('snooze_4h_chip')), findsOneWidget);
       expect(find.byKey(const Key('snooze_clear_chip')), findsOneWidget);
       expect(find.text('Clear'), findsOneWidget);
+    });
+  });
+
+  group('Client-side feed gating (polling, offline, and background pushes)',
+      () {
+    test(
+        'notifyNewAlerts suppresses switched-off sources (including wpc_ero -> wpc and nws_* -> nws), records at off without replaying on re-enable, and still notifies on genuine escalations',
+        () async {
+      NotificationService.instance.clockOverride = () => dayNow;
+      SharedPreferences.setMockInitialValues({
+        NotificationService.seenAlertIdsPrefKey: <String>['seed-1'],
+        SettingsStore.prefAlertsKey: jsonEncode({
+          'timeZone': 'America/New_York',
+          'quietHours': {'enabled': false},
+          'feeds': {
+            'nws': {'enabled': false},
+            'wpc': {'enabled': false},
+            'usgs': {'enabled': true},
+          },
+        }),
+      });
+
+      final dispatched = <String>[];
+      NotificationService.instance.onNotificationResolvedForTesting = (
+        alert,
+        resolved, {
+        forcedTier,
+        required fromBackground,
+        required facilityNames,
+      }) {
+        dispatched.add('${alert.id}:${resolved.tierKey.wire}');
+      };
+
+      final nwsAlert = _alert(
+        id: 'nws-flood-1',
+        event: 'Flash Flood Warning',
+        sourceFeed: 'nws',
+      );
+      final nwsSubAlert = _alert(
+        id: 'nws-sub-1',
+        event: 'Winter Storm Warning',
+        sourceFeed: 'nws_winter',
+      );
+      final wpcAlert = _alert(
+        id: 'wpc-1',
+        event: 'Excessive Rainfall Outlook',
+        sourceFeed: 'wpc_ero',
+      );
+      final usgsAlert = _alert(
+        id: 'usgs-1',
+        event: 'M 4.5 Earthquake',
+        sourceFeed: 'usgs',
+      );
+
+      // 1. Poll while nws and wpc are switched off -> only usgs notifies
+      await NotificationService.instance
+          .notifyNewAlerts([nwsAlert, nwsSubAlert, wpcAlert, usgsAlert]);
+      expect(dispatched, ['usgs-1:urgent']);
+
+      // Verify suppressed alerts are recorded in seenIds and seenLevels at 'off'
+      final prefs = await SharedPreferences.getInstance();
+      final seenIds =
+          prefs.getStringList(NotificationService.seenAlertIdsPrefKey) ?? [];
+      expect(seenIds, containsAll(['nws-flood-1', 'nws-sub-1', 'wpc-1']));
+      final seenLevels = jsonDecode(
+          prefs.getString(NotificationService.seenAlertLevelsPrefKey) ?? '{}');
+      expect(seenLevels['nws-flood-1'], 'off');
+      expect(seenLevels['nws-sub-1'], 'off');
+      expect(seenLevels['wpc-1'], 'off');
+
+      // 2. Re-enable nws offline -> no replay burst of old alerts on next poll
+      dispatched.clear();
+      ApiService.putJsonOverride = (path, body) async => null; // offline
+      await SettingsStore.instance.saveAlertsSlice({
+        'feeds': {
+          'nws': {'enabled': true},
+        },
+      });
+      await NotificationService.instance
+          .notifyNewAlerts([nwsAlert, nwsSubAlert]);
+      expect(dispatched, isEmpty);
+
+      // 3. Genuine escalation on the same alert ID still notifies!
+      final escalated = _alert(
+        id: 'nws-flood-1',
+        event: 'Tornado Warning',
+        severity: 'Extreme',
+        sourceFeed: 'nws',
+      );
+      await NotificationService.instance.notifyNewAlerts([escalated]);
+      expect(dispatched, ['nws-flood-1:critical']);
+    });
+
+    test(
+        'notifyNewAlerts and handleCompactPushMessage fail open when sourceFeed is missing, unknown, or fcm even when nws and other feeds are off',
+        () async {
+      NotificationService.instance.clockOverride = () => dayNow;
+      SharedPreferences.setMockInitialValues({
+        NotificationService.seenAlertIdsPrefKey: <String>['seed-1'],
+        SettingsStore.prefAlertsKey: jsonEncode({
+          'timeZone': 'America/New_York',
+          'quietHours': {'enabled': false},
+          'feeds': {
+            'nws': {'enabled': false},
+            'tsunami': {'enabled': false},
+            'wpc': {'enabled': false},
+          },
+        }),
+      });
+
+      final dispatched = <String>[];
+      NotificationService.instance.onNotificationResolvedForTesting = (
+        alert,
+        resolved, {
+        forcedTier,
+        required fromBackground,
+        required facilityNames,
+      }) {
+        dispatched.add('${alert.id}:${resolved.tierKey.wire}');
+      };
+
+      // Polling: missing, fcm, and unknown sourceFeed all fail open
+      await NotificationService.instance.notifyNewAlerts([
+        _alert(id: 'poll-empty', event: 'Tsunami Warning', sourceFeed: ''),
+        _alert(id: 'poll-fcm', event: 'Flash Flood Warning', sourceFeed: 'fcm'),
+        _alert(
+            id: 'poll-unknown',
+            event: 'Custom Partner Alert',
+            sourceFeed: 'custom_vendor'),
+      ]);
+      expect(
+        dispatched,
+        containsAll([
+          'poll-empty:subtle',
+          'poll-fcm:urgent',
+          'poll-unknown:standard',
+        ]),
+      );
+
+      // Compact push: missing src, fcm src, and unknown src all fail open
+      dispatched.clear();
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'push-no-src',
+        'ev': 'Tsunami Warning',
+        'tier': 'critical',
+      }, fromBackground: true);
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'push-fcm-src',
+        'ev': 'Tsunami Warning',
+        'src': 'fcm',
+        'tier': 'critical',
+      }, fromBackground: true);
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'push-unknown-src',
+        'ev': 'Tsunami Warning',
+        'src': 'partner_feed',
+        'tier': 'urgent',
+      }, fromBackground: true);
+
+      expect(dispatched, [
+        'push-no-src:critical',
+        'push-fcm-src:critical',
+        'push-unknown-src:urgent',
+      ]);
+    });
+
+    test(
+        'handleCompactPushMessage suppresses known switched-off sources in background after reloading storage and fails open when background settings are unreadable',
+        () async {
+      final dispatched = <String>[];
+      NotificationService.instance.onNotificationResolvedForTesting = (
+        alert,
+        resolved, {
+        forcedTier,
+        required fromBackground,
+        required facilityNames,
+      }) {
+        dispatched.add('${alert.id}:${resolved.tierKey.wire}');
+      };
+
+      // 1. Saved settings disable nws and wpc
+      SharedPreferences.setMockInitialValues({
+        SettingsStore.prefAlertsKey: jsonEncode({
+          'feeds': {
+            'nws': {'enabled': false},
+            'wpc': {'enabled': false},
+            'usgs': {'enabled': true},
+          },
+        }),
+      });
+
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'bg-nws-off',
+        'ev': 'Tornado Warning',
+        'src': 'nws',
+        'tier': 'critical',
+      }, fromBackground: true);
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'bg-wpc-off',
+        'ev': 'Excessive Rainfall Outlook',
+        'src': 'wpc_ero',
+        'tier': 'urgent',
+      }, fromBackground: true);
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'bg-usgs-on',
+        'ev': 'M 4.5 Earthquake',
+        'src': 'usgs',
+        'tier': 'urgent',
+      }, fromBackground: true);
+
+      expect(dispatched, ['bg-usgs-on:urgent']);
+
+      // 2. Unreadable background settings (corrupt JSON) -> fail open!
+      dispatched.clear();
+      SharedPreferences.setMockInitialValues({
+        SettingsStore.prefAlertsKey: '{corrupt-json',
+      });
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'bg-corrupt-nws',
+        'ev': 'Tornado Warning',
+        'src': 'nws',
+        'tier': 'critical',
+      }, fromBackground: true);
+      expect(dispatched, ['bg-corrupt-nws:critical']);
+
+      // 3. Unreadable background settings (storage loader throws) -> fail open!
+      dispatched.clear();
+      SettingsStore.instance.sharedPreferencesLoaderOverride = () async {
+        throw StateError('storage unavailable in background');
+      };
+      await NotificationService.instance.handleCompactPushMessage({
+        'aid': 'bg-throw-nws',
+        'ev': 'Tornado Warning',
+        'src': 'nws',
+        'tier': 'critical',
+      }, fromBackground: true);
+      expect(dispatched, ['bg-throw-nws:critical']);
     });
   });
 }
