@@ -230,18 +230,15 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
     }
 
     if (mounted) {
-      final palette = context.palette;
       setState(() => _isSyncing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: synced ? palette.safeGreen : palette.alertRed,
-          content: Text(
-            synced
-                ? 'Facility catalog synced successfully.'
-                : 'Catalog sync failed. Check your server connection or sign in again.',
-            style: TextStyle(color: palette.onAccent),
-          ),
-        ),
+      MissionControlSnackBar.show(
+        context,
+        message: synced
+            ? 'Facility catalog synced successfully.'
+            : 'Catalog sync failed. Check your server connection or sign in again.',
+        tone: synced
+            ? MissionControlFeedbackTone.success
+            : MissionControlFeedbackTone.error,
       );
     }
   }
@@ -255,17 +252,12 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
       existingFacility: existingFacility,
     );
     if (saved && mounted) {
-      final palette = context.palette;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: palette.safeGreen,
-          content: Text(
-            existingFacility != null
-                ? 'Location updated successfully.'
-                : 'Location added successfully.',
-            style: TextStyle(color: palette.onAccent),
-          ),
-        ),
+      MissionControlSnackBar.show(
+        context,
+        message: existingFacility != null
+            ? 'Location updated successfully.'
+            : 'Location added successfully.',
+        tone: MissionControlFeedbackTone.success,
       );
       await _loadData();
     }
@@ -489,27 +481,37 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                       showCheckmark: false,
                     ),
                   ),
-                  FilterChip(
-                    key: const Key('facility_filter_threatened_only'),
-                    label: Text('Threatened Only ($threatenedCount)'),
-                    selected: _threatenedOnly,
-                    onSelected: (selected) =>
-                        setState(() => _threatenedOnly = selected),
-                    selectedColor: palette.alertRed.withValues(alpha: 0.25),
-                    backgroundColor: palette.surfaceDark,
-                    side: BorderSide(
-                      color: _threatenedOnly || threatenedCount > 0
-                          ? palette.alertRed
-                          : palette.borderDark,
-                    ),
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _threatenedOnly || threatenedCount > 0
-                          ? palette.alertRed
-                          : palette.textMuted,
-                    ),
-                    showCheckmark: false,
+                  Builder(
+                    builder: (context) {
+                      final threatenedSurface = MissionControlTonalSurface.of(
+                        MissionControlTonalTone.extreme,
+                        palette,
+                      );
+                      final isEmphasized =
+                          _threatenedOnly || threatenedCount > 0;
+                      return FilterChip(
+                        key: const Key('facility_filter_threatened_only'),
+                        label: Text('Threatened Only ($threatenedCount)'),
+                        selected: _threatenedOnly,
+                        onSelected: (selected) =>
+                            setState(() => _threatenedOnly = selected),
+                        selectedColor: threatenedSurface.background,
+                        backgroundColor: palette.surfaceDark,
+                        side: BorderSide(
+                          color: isEmphasized
+                              ? threatenedSurface.border
+                              : palette.borderDark,
+                        ),
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isEmphasized
+                              ? threatenedSurface.foreground
+                              : palette.textMuted,
+                        ),
+                        showCheckmark: false,
+                      );
+                    },
                   ),
                 ],
               ),

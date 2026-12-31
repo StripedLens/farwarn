@@ -438,23 +438,31 @@ class _AlarmOverlayScreenState extends State<AlarmOverlayScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: palette.urgencyHigh.withValues(alpha: 0.20),
-                      borderRadius:
-                          BorderRadius.circular(AppThemeTokens.radiusMd),
-                    ),
-                    child: Text(
-                      'IMPACT',
-                      style: TextStyle(
-                        fontSize: AppThemeTokens.fontSizeXs,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: palette.urgencyMedium,
-                      ),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final impactSurface = MissionControlTonalSurface.of(
+                        MissionControlTonalTone.high,
+                        palette,
+                      );
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: impactSurface.background,
+                          borderRadius:
+                              BorderRadius.circular(AppThemeTokens.radiusMd),
+                        ),
+                        child: Text(
+                          'IMPACT',
+                          style: TextStyle(
+                            fontSize: AppThemeTokens.fontSizeXs,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: impactSurface.foreground,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),

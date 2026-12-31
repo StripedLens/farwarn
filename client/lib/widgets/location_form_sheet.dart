@@ -105,30 +105,24 @@ Future<bool> confirmAndDeleteFacility(
   if (!context.mounted) return false;
 
   if (!writeResult.success) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: palette.urgencyExtreme,
-        content: Text(
-          writeResult.errorMessage ?? 'Failed to delete location.',
-          style: TextStyle(color: palette.onAccent),
-        ),
-      ),
+    MissionControlSnackBar.show(
+      context,
+      message: writeResult.errorMessage ?? 'Failed to delete location.',
+      tone: MissionControlFeedbackTone.error,
     );
     return false;
   }
 
   final synced = await ApiService.syncCatalog();
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: synced ? palette.safeGreen : palette.alertAmber,
-        content: Text(
-          synced
-              ? 'Deleted "${facility.name}".'
-              : 'Deleted "${facility.name}", but catalog refresh failed. Pull to sync.',
-          style: TextStyle(color: palette.onAccent),
-        ),
-      ),
+    MissionControlSnackBar.show(
+      context,
+      message: synced
+          ? 'Deleted "${facility.name}".'
+          : 'Deleted "${facility.name}", but catalog refresh failed. Pull to sync.',
+      tone: synced
+          ? MissionControlFeedbackTone.success
+          : MissionControlFeedbackTone.warning,
     );
   }
   return true;

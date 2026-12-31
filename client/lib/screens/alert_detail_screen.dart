@@ -412,39 +412,41 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
                                     fontSize: 12, fontWeight: FontWeight.w500),
                               ),
                               const SizedBox(height: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: (alert.isExpired
-                                          ? palette.alertAmber
-                                          : MissionControlTheme
-                                              .severityUrgencyColor(
-                                                  alert.severity,
-                                                  palette: palette))
-                                      .withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(
-                                      AppThemeTokens.radiusLg),
-                                  border: alert.isExpired
-                                      ? Border.all(
-                                          color: palette.alertAmber
-                                              .withValues(alpha: 0.45),
+                              Builder(
+                                builder: (context) {
+                                  final badgeSurface = alert.isExpired
+                                      ? MissionControlTonalSurface.of(
+                                          MissionControlTonalTone.medium,
+                                          palette,
                                         )
-                                      : null,
-                                ),
-                                child: Text(
-                                  _formatExpirationBadge(alert.expires),
-                                  style: TextStyle(
-                                    fontSize: AppThemeTokens.fontSizeXs,
-                                    fontWeight: FontWeight.w600,
-                                    color: alert.isExpired
-                                        ? palette.alertAmber
-                                        : MissionControlTheme
-                                            .severityUrgencyColor(
-                                                alert.severity,
-                                                palette: palette),
-                                  ),
-                                ),
+                                      : MissionControlTonalSurface.forSeverity(
+                                          alert.severity,
+                                          palette,
+                                        );
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: badgeSurface.background,
+                                      borderRadius: BorderRadius.circular(
+                                          AppThemeTokens.radiusLg),
+                                      border: alert.isExpired
+                                          ? Border.all(
+                                              color: badgeSurface.border
+                                                  .withValues(alpha: 0.45),
+                                            )
+                                          : null,
+                                    ),
+                                    child: Text(
+                                      _formatExpirationBadge(alert.expires),
+                                      style: TextStyle(
+                                        fontSize: AppThemeTokens.fontSizeXs,
+                                        fontWeight: FontWeight.w600,
+                                        color: badgeSurface.foreground,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ),
