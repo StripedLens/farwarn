@@ -8,17 +8,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:region_alerts_client/design_tokens.g.dart';
 import 'package:region_alerts_client/main.dart';
 import 'package:region_alerts_client/models/alert.dart';
+import 'package:region_alerts_client/models/alert_fetch_result.dart';
 import 'package:region_alerts_client/models/alert_tier.dart';
 import 'package:region_alerts_client/models/catalog.dart';
 import 'package:region_alerts_client/models/facility.dart';
 import 'package:region_alerts_client/screens/facility_list_screen.dart';
 import 'package:region_alerts_client/screens/map_screen.dart';
 import 'package:region_alerts_client/screens/settings_screen.dart';
+import 'package:region_alerts_client/services/alert_store.dart';
 import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
+import 'package:region_alerts_client/services/facility_store.dart';
+import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/services/theme_controller.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:region_alerts_client/utils/notification_formatter.dart';
+import 'package:region_alerts_client/widgets/farwarn_app_bar.dart';
 import 'package:region_alerts_client/widgets/stitch_alert_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -541,7 +546,7 @@ void main() {
           Theme.of(tester.element(find.byType(Scaffold)))
               .scaffoldBackgroundColor;
       expect(scaffoldBg, MissionControlPalette.light.canvas);
-      final emptyTitle = tester.widget<Text>(find.text('No Facilities Cached'));
+      final emptyTitle = tester.widget<Text>(find.text('No Locations Cached'));
       expect(emptyTitle.style?.color, MissionControlPalette.light.textPrimary);
 
       // Populate one facility and verify card renders with light palette
@@ -635,6 +640,207 @@ void main() {
           Theme.of(tester.element(find.byType(Scaffold)))
               .scaffoldBackgroundColor;
       expect(afterBg, MissionControlPalette.light.canvas);
+    });
+  });
+
+  group('FarWarnAppBar header standardization & branding', () {
+    testWidgets(
+        'FarWarnAppBar renders crimson shield mark, 18px bold neutral title, 1px hairline border, and WCAG contrast in dark and light themes',
+        (tester) async {
+      for (final entry in <MapEntry<ThemeData, MissionControlPalette>>[
+        MapEntry(MissionControlTheme.darkTheme, MissionControlPalette.dark),
+        MapEntry(MissionControlTheme.lightTheme, MissionControlPalette.light),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.key,
+            home: const Scaffold(
+              appBar: FarWarnAppBar(title: 'Locations'),
+              body: SizedBox.shrink(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final appBar = tester.widget<AppBar>(find.byType(AppBar));
+        expect(appBar.backgroundColor, entry.value.surface);
+        expect(appBar.foregroundColor, entry.value.textPrimary);
+        expect(
+          appBar.shape,
+          Border(
+            bottom: BorderSide(color: entry.value.borderHairline, width: 1),
+          ),
+        );
+
+        final titleText = tester.widget<Text>(find.text('Locations'));
+        expect(titleText.style?.fontSize, AppThemeTokens.fontSizeXl);
+        expect(titleText.style?.fontWeight, FontWeight.w700);
+        expect(titleText.style?.color, entry.value.textPrimary);
+        expect(
+          _contrastRatio(entry.value.textPrimary, entry.value.surface),
+          greaterThanOrEqualTo(4.5),
+        );
+
+        final brandImage = tester.widget<Image>(
+          find.byKey(const Key('farwarn_appbar_brand_mark')),
+        );
+        expect(
+          (brandImage.image as AssetImage).assetName,
+          FarWarnAppBar.brandMarkAsset,
+        );
+      }
+    });
+
+    testWidgets(
+        'Narrow 390px mobile layout renders Map header at >= 12px with shield mark and active siren silence button without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      NotificationService.instance.isSirenPlaying.value = true;
+      addTearDown(() {
+        NotificationService.instance.isSirenPlaying.value = false;
+      });
+
+      final alertStore = AlertStore(
+        fetchAlertsFn: () async => AlertFetchResult(
+          alerts: const [],
+          source: AlertDataSource.live,
+          failureCategory: AlertFetchFailureKind.none,
+          lastSyncedAt: DateTime.now().toUtc(),
+        ),
+      );
+      final facilityStore = FacilityStore(
+        loadFacilitiesFn: () async => const [
+          Facility(
+            id: 'fac-1',
+            name: 'Central Hub',
+            lat: 33.8,
+            lon: -81.1,
+            state: 'SC',
+          ),
+        ],
+      );
+      addTearDown(alertStore.dispose);
+      addTearDown(facilityStore.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: MapScreen(
+            alertStore: alertStore,
+            facilityStore: facilityStore,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(FarWarnAppBar), findsOneWidget);
+      expect(
+          find.byKey(const Key('farwarn_appbar_brand_mark')), findsOneWidget);
+      expect(find.text('Map'), findsOneWidget);
+      expect(find.byKey(const Key('map_silence_siren_button')), findsOneWidget);
+
+      final silenceLabel = tester.widget<Text>(find.text('SILENCE'));
+      expect(silenceLabel.style?.fontSize, greaterThanOrEqualTo(12.0));
+    });
+
+    testWidgets(
+        'Wide layout renders crimson shield mark in NavigationRail leading without duplicating it in FarWarnAppBar',
+        (tester) async {
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final alertStore = AlertStore(
+        fetchAlertsFn: () async => AlertFetchResult(
+          alerts: const [],
+          source: AlertDataSource.live,
+          failureCategory: AlertFetchFailureKind.none,
+          lastSyncedAt: DateTime.now().toUtc(),
+        ),
+      );
+      final facilityStore = FacilityStore(
+        loadFacilitiesFn: () async => const [
+          Facility(
+            id: 'fac-1',
+            name: 'Central Hub',
+            lat: 33.8,
+            lon: -81.1,
+            state: 'SC',
+          ),
+        ],
+      );
+      addTearDown(alertStore.dispose);
+      addTearDown(facilityStore.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: MainNavigationShell(
+            initialIndex: 1,
+            alertStore: alertStore,
+            facilityStore: facilityStore,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byKey(const Key('nav_rail_brand_mark')), findsOneWidget);
+      expect(find.byKey(const Key('farwarn_appbar_brand_mark')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Locations'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FarWarnAppBar),
+          matching: find.text('Locations'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    test(
+        'client/lib UI files contain zero raw globe, warning, or clipboard emojis and zero FACILITY DIRECTORY headers',
+        () {
+      final libDir = Directory('lib');
+      expect(libDir.existsSync(), isTrue);
+
+      final violations = <String>[];
+      for (final entity in libDir.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final normalized = entity.path.replaceAll('\\', '/');
+        if (normalized == 'lib/services/notification_service.dart') continue;
+        final content = entity.readAsStringSync();
+        for (final forbidden in const <String>[
+          '🌐',
+          '⚠',
+          '📋',
+          'FACILITY DIRECTORY',
+        ]) {
+          if (content.contains(forbidden)) {
+            violations.add('$normalized contains $forbidden');
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason: 'Forbidden UI emojis or legacy directory headers:\n'
+            '${violations.join('\n')}',
+      );
     });
   });
 }

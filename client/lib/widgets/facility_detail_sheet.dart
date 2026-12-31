@@ -129,10 +129,26 @@ Future<void> showFacilityDetailSheet({
                 _LocationCodes(facility: facility),
                 if (facility.zoneCodesWarning != null) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    '⚠ ${facility.zoneCodesWarning}',
-                    style:
-                        TextStyle(fontSize: 12, color: sheetPalette.alertAmber),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          size: 15,
+                          color: sheetPalette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          facility.zoneCodesWarning!,
+                          style: TextStyle(
+                              fontSize: 12, color: sheetPalette.alertAmber),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
                 if (onViewOnMap != null ||

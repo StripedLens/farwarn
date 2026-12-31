@@ -49,7 +49,7 @@ client/lib/
 ├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
 ├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart) and `map_layers/` (map_layer_controller.dart, map_layer_http.dart, map_layer_models.dart, map_layer_sources.dart, radar_player.dart, storm_items.dart)
 ├── utils/                # Shared helper utilities (alert_navigation.dart, facility_clusters.dart, geo_shapes.dart, iana_timezones.dart, notification_formatter.dart, tile_error_tracker.dart, triage_helpers.dart)
-└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, map_item_card.dart, map_layers_panel.dart, map_points_layer.dart, map_storm_layers.dart, monitoring_setup_sheet.dart, radar_bar.dart, radar_layer.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
+└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, farwarn_app_bar.dart, location_form_sheet.dart, map_item_card.dart, map_layers_panel.dart, map_points_layer.dart, map_storm_layers.dart, monitoring_setup_sheet.dart, radar_bar.dart, radar_layer.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```
 
 ---

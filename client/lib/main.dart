@@ -26,6 +26,7 @@ import 'models/facility.dart';
 import 'models/monitoring_readiness.dart';
 import 'utils/alert_navigation.dart';
 import 'utils/triage_helpers.dart';
+import 'widgets/farwarn_app_bar.dart';
 import 'widgets/location_form_sheet.dart';
 import 'widgets/stitch_alert_card.dart';
 import 'widgets/sync_status_banner.dart';
@@ -638,6 +639,17 @@ class _MainNavigationShellState extends State<MainNavigationShell>
         body: Row(
           children: [
             NavigationRail(
+              leading: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Image.asset(
+                  FarWarnAppBar.brandMarkAsset,
+                  key: const Key('nav_rail_brand_mark'),
+                  width: 28,
+                  height: 30,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'FarWarn',
+                ),
+              ),
               selectedIndex: _currentIndex,
               onDestinationSelected: _setCurrentIndex,
               labelType: NavigationRailLabelType.all,
@@ -663,7 +675,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 NavigationRailDestination(
                   icon: Icon(Icons.business_outlined),
                   selectedIcon: Icon(Icons.business),
-                  label: Text("Facilities"),
+                  label: Text("Locations"),
                 ),
                 NavigationRailDestination(
                   icon: Icon(Icons.warning_amber_outlined),
@@ -682,7 +694,12 @@ class _MainNavigationShellState extends State<MainNavigationShell>
               thickness: 1,
               color: palette.borderStrong,
             ),
-            Expanded(child: content),
+            Expanded(
+              child: FarWarnBrandScope(
+                railShowsBrandMark: true,
+                child: content,
+              ),
+            ),
           ],
         ),
       );
@@ -702,7 +719,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
           BottomNavigationBarItem(
             icon: Icon(Icons.business_outlined),
             activeIcon: Icon(Icons.business),
-            label: "Facilities",
+            label: "Locations",
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.warning_amber_outlined),
@@ -2742,27 +2759,11 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Icon(
-              _showHistoryTab ? Icons.history : Icons.crisis_alert,
-              size: 20,
-              color: _showHistoryTab ? palette.accentBlue : palette.alertRed,
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                _showHistoryTab
-                    ? "DELIVERY HISTORY"
-                    : "ACTIVE HAZARDS (${_alerts.length})",
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+      appBar: FarWarnAppBar(
+        title:
+            _showHistoryTab ? 'Delivery history' : 'Alerts (${_alerts.length})',
+        titleSpacing: 12,
         actions: [
           _buildSegmentedModeToggle(),
           IconButton(

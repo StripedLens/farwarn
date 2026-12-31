@@ -473,7 +473,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
-      expect(find.text('No Facilities Cached'), findsOneWidget);
+      expect(find.text('No Locations Cached'), findsOneWidget);
       expect(find.text('Sign In with Google'), findsOneWidget);
       expect(find.text('Sync Catalog'), findsOneWidget);
       expect(find.textContaining('Go to Settings'), findsNothing);
@@ -494,7 +494,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
 
-      expect(find.text('No Facilities Cached'), findsOneWidget);
+      expect(find.text('No Locations Cached'), findsOneWidget);
       expect(find.text('Sync Catalog Now'), findsOneWidget);
     });
   });

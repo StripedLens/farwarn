@@ -665,8 +665,8 @@ void main() {
       expect(hiddenMapBuilds, 0);
       expect(hiddenFacilityBuilds, 0);
 
-      // Switch to Facilities tab (index 1) -> must immediately display fresh threatened count
-      await tester.tap(find.text('Facilities'));
+      // Switch to Locations tab (index 1) -> must immediately display fresh threatened count
+      await tester.tap(find.text('Locations'));
       await tester.pump();
       expect(find.text('Threatened Only (1)'), findsOneWidget);
       expect(find.text('1 ALERT'), findsOneWidget);

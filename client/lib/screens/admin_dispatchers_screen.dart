@@ -17,7 +17,7 @@ class AdminDispatchersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('DISPATCHERS (ADMIN)'),
+        title: const Text('Dispatchers (admin)'),
       ),
       body: const AdminDispatchersTabContent(),
     );

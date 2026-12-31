@@ -196,7 +196,7 @@ class _EventRoutingScreenState extends State<EventRoutingScreen> {
     final palette = context.palette;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PER-EVENT ALERT ROUTING'),
+        title: const Text('Per-event alert routing'),
         actions: [
           TextButton(
             onPressed: _confirmAndReset,

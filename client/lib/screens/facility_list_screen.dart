@@ -16,6 +16,7 @@ import '../services/alert_profile_service.dart';
 import '../services/push_service.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
+import '../widgets/farwarn_app_bar.dart';
 import '../widgets/location_form_sheet.dart';
 
 class FacilityListScreen extends StatefulWidget {
@@ -297,7 +298,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             ),
             const SizedBox(height: 14),
             Text(
-              'No Facilities Cached',
+              'No Locations Cached',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
@@ -307,8 +308,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             const SizedBox(height: 6),
             Text(
               showAuthenticatedActions
-                  ? 'Add your first monitored location or sync your facility catalog to track active hazard alerts.'
-                  : 'Sign in with Google or sync your catalog to load monitored facilities.',
+                  ? 'Add your first monitored location or sync your location catalog to track active hazard alerts.'
+                  : 'Sign in with Google or sync your catalog to load monitored locations.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: palette.textMuted),
             ),
@@ -404,8 +405,8 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             .toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("FACILITY DIRECTORY"),
+      appBar: FarWarnAppBar(
+        title: 'Locations',
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, size: 20),
@@ -430,8 +431,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
               controller: _searchController,
               onChanged: (val) => setState(() => _searchQuery = val),
               decoration: InputDecoration(
-                hintText:
-                    "Search facilities by name, state, county, or code...",
+                hintText: "Search locations by name, state, county, or code...",
                 prefixIcon: Icon(Icons.search, color: palette.textDim),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
@@ -662,10 +662,27 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
                                   fontSize: 12, color: palette.textMuted),
                             ),
                             if (f.zoneCodesWarning != null)
-                              Text(
-                                '⚠ ${f.zoneCodesWarning}',
-                                style: TextStyle(
-                                    fontSize: 12, color: palette.alertAmber),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 1),
+                                    child: Icon(
+                                      Icons.warning_amber_rounded,
+                                      size: 14,
+                                      color: palette.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      f.zoneCodesWarning!,
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: palette.alertAmber),
+                                    ),
+                                  ),
+                                ],
                               ),
                           ],
                         ),

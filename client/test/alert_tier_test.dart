@@ -156,7 +156,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('ALERTS & LEVELS'), findsOneWidget);
+      expect(find.text('Alerts & levels'), findsOneWidget);
       expect(find.text('LIVE ROUTING SUMMARY'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('CRITICAL TIER'), 300,
           scrollable: find.byType(Scrollable).first);
@@ -187,7 +187,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('PER-EVENT ALERT ROUTING'), findsOneWidget);
+      expect(find.text('Per-event alert routing'), findsOneWidget);
       expect(find.text('NWS Severe Convective'), findsOneWidget);
       expect(find.text('Overridden'), findsOneWidget);
     });

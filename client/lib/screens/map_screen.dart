@@ -35,6 +35,7 @@ import '../utils/geo_shapes.dart';
 import '../utils/tile_error_tracker.dart';
 import '../utils/triage_helpers.dart';
 import '../widgets/facility_detail_sheet.dart';
+import '../widgets/farwarn_app_bar.dart';
 import '../widgets/location_form_sheet.dart';
 import '../widgets/map_item_card.dart';
 import '../widgets/map_layers_panel.dart';
@@ -1423,31 +1424,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (!didPop) setState(() => _sidePanelOpen = false);
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: FarWarnAppBar(
+          title: 'Map',
           titleSpacing: isNarrowAppBar ? 12 : null,
-          title: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: isNarrowAppBar ? "FARWARN " : "🌐 FARWARN ",
-                  style: isNarrowAppBar
-                      ? const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w700)
-                      : null,
-                ),
-                TextSpan(
-                  text: "COMMAND MAP",
-                  style: TextStyle(
-                    color: palette.accentBlue,
-                    fontSize: isNarrowAppBar ? 11 : 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-          ),
           actions: [
             ValueListenableBuilder<bool>(
               valueListenable: NotificationService.instance.isSirenPlaying,
@@ -1471,8 +1450,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         Icon(Icons.volume_off, size: isNarrowAppBar ? 14 : 16),
                     label: Text(
                       isNarrowAppBar ? "SILENCE" : "SILENCE SIREN",
-                      style: TextStyle(
-                        fontSize: isNarrowAppBar ? 10 : 11,
+                      style: const TextStyle(
+                        fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

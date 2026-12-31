@@ -623,10 +623,10 @@ void main() {
         findsOneWidget,
       );
 
-      // Tab 1 (Facilities): No Facilities Cached
-      await tester.tap(find.text('Facilities'));
+      // Tab 1 (Locations): No Locations Cached
+      await tester.tap(find.text('Locations'));
       await tester.pumpAndSettle();
-      expect(find.text('No Facilities Cached'), findsOneWidget);
+      expect(find.text('No Locations Cached'), findsOneWidget);
 
       // Tab 2 (Alerts): Monitoring Paused (no green All Clear)
       await tester.tap(find.text('Alerts'));
@@ -643,11 +643,11 @@ void main() {
       expect(find.text('All Clear'), findsOneWidget);
       expect(find.text('Monitoring Paused'), findsNothing);
 
-      // Tab 1 (Facilities): shows the new facility
-      await tester.tap(find.text('Facilities'));
+      // Tab 1 (Locations): shows the new facility
+      await tester.tap(find.text('Locations'));
       await tester.pumpAndSettle();
       expect(find.text('Charleston HQ'), findsOneWidget);
-      expect(find.text('No Facilities Cached'), findsNothing);
+      expect(find.text('No Locations Cached'), findsNothing);
 
       // Tab 0 (Map): setup sheet auto-dismissed and green dot shown
       await tester.tap(find.text('Map'));
@@ -694,7 +694,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Unauthenticated -> Sign In with Google
-      expect(find.text('No Facilities Cached'), findsOneWidget);
+      expect(find.text('No Locations Cached'), findsOneWidget);
       expect(find.text('Sign In with Google'), findsOneWidget);
       expect(find.text('All Clear'), findsNothing);
 
