@@ -2,7 +2,8 @@
 // Deterministic quiet-hours and snooze gating matching server/src/config.js
 // (`resolveQuietHoursAndSnoozeGate`) and server/src/engine/time.js (`isInQuietHours`).
 
-import 'package:timezone/data/latest.dart' as tzdata;
+// The full list: the default one lacks names browsers use, such as America/Indianapolis.
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/alert_tier.dart';

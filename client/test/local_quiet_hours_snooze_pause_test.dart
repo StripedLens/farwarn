@@ -14,6 +14,7 @@ import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/services/push_service.dart';
 import 'package:region_alerts_client/services/settings_store.dart';
 import 'package:region_alerts_client/theme.dart';
+import 'package:region_alerts_client/utils/quiet_hours_gate.dart';
 import 'package:region_alerts_client/widgets/snooze_controls_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -129,6 +130,93 @@ void main() {
       });
       expect(dispatched, isEmpty);
       expect(NotificationService.instance.activeAlarm.value, isNull);
+    });
+
+    test('a background push sees a pause made after its handler started',
+        () async {
+      final dispatched = <String>[];
+      NotificationService.instance.onNotificationResolvedForTesting = (
+        alert,
+        resolved, {
+        forcedTier,
+        required fromBackground,
+        required facilityNames,
+      }) {
+        dispatched.add(alert.id);
+      };
+      Future<void> push(String id) =>
+          NotificationService.instance.handleCompactPushMessage(
+            {'aid': id, 'ev': 'Tornado Warning', 'tier': 'urgent'},
+            fromBackground: true,
+          );
+
+      await push('before-pause');
+      expect(dispatched, ['before-pause']);
+
+      // The open app writes to storage; this copy still says "not paused".
+      SharedPreferences.setMockInitialValues(
+          {'push_this_device_enabled_v1': false});
+      expect(PushService.instance.devicePushEnabled.value, isTrue);
+      await push('after-pause');
+      expect(dispatched, ['before-pause']);
+    });
+
+    test('a poll after a push never notifies again, even for an ended notice',
+        () async {
+      NotificationService.instance.clockOverride = () => dayNow;
+      SharedPreferences.setMockInitialValues({
+        NotificationService.seenAlertIdsPrefKey: <String>['tor-1'],
+        NotificationService.seenAlertLevelsPrefKey:
+            jsonEncode({'tor-1': 'critical'}),
+      });
+      await NotificationService.instance.handleCompactPushMessage(
+        {'aid': 'tor-1', 'ev': 'Tornado Warning', 'dtype': 'ended'},
+      );
+
+      final dispatched = <String>[];
+      NotificationService.instance.onNotificationResolvedForTesting = (
+        alert,
+        resolved, {
+        forcedTier,
+        required fromBackground,
+        required facilityNames,
+      }) {
+        dispatched.add(alert.id);
+      };
+      await NotificationService.instance
+          .notifyNewAlerts([_alert(id: 'tor-1', event: 'Tornado Warning')]);
+      expect(dispatched, isEmpty);
+    });
+
+    test('the size limit forgets ended alerts before current ones', () async {
+      NotificationService.instance.clockOverride = () => dayNow;
+      SharedPreferences.setMockInitialValues({
+        NotificationService.seenAlertIdsPrefKey: <String>[
+          'current',
+          for (var i = 0; i < 199; i++) 'ended-$i',
+        ],
+      });
+      await NotificationService.instance.notifyNewAlerts([
+        _alert(id: 'current', event: 'Flood Warning'),
+        _alert(id: 'new', event: 'Tornado Warning'),
+      ]);
+      final prefs = await SharedPreferences.getInstance();
+      final ids = prefs.getStringList(NotificationService.seenAlertIdsPrefKey)!;
+      expect(ids.length, 200);
+      expect(ids, containsAll(['current', 'new']));
+      expect(ids, isNot(contains('ended-0')));
+    });
+
+    test('quiet hours work in zones browsers name differently', () {
+      for (final zone in ['America/Indianapolis', 'America/Louisville']) {
+        expect(
+          isInQuietHours(quietNow,
+              quietHours: const QuietHoursConfig(enabled: true),
+              timeZone: zone),
+          isTrue,
+          reason: zone,
+        );
+      }
     });
 
     test('fail-open when alert settings are missing, unloaded, or corrupt JSON',

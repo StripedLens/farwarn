@@ -626,7 +626,9 @@ class NotificationService {
         (peerAlerts != null && peerAlerts.isNotEmpty) ? peerAlerts : [alert];
     final consolidated = consolidateAlertsByHazard(
       groupList,
-      baseTierResolver: (a) => profile.resolveForAlert(a).tierKey,
+      // The caller already chose which alert to show, so the text matches it.
+      effectiveTierResolver: (a) =>
+          a.id == alert.id ? AlertTierKey.critical : AlertTierKey.off,
     ).first;
     final hazardKey = consolidated.hazardKey;
     final notifId = stableHazardNotificationId(hazardKey);
@@ -964,7 +966,7 @@ class NotificationService {
     bool fromBackground = false,
     bool shownBySystem = false,
   }) async {
-    await PushService.instance.loadLocalDevicePrefs();
+    await PushService.instance.refreshDevicePushEnabled();
     final alert = buildCompactAlertFromPushData(data);
     final forcedTier = AlertTierKeyX.tryParseWire(data['tier']?.toString());
     final rawFacNames = (data['facNames']?.toString() ?? '')
@@ -982,9 +984,10 @@ class NotificationService {
         if (!existing.contains(alert.id)) {
           existing.add(alert.id);
         }
-        final baseLevel =
-            AlertProfileService.instance.profile.resolveForAlert(alert).tierKey;
-        seenLevels[alert.id] = baseLevel;
+        // The next poll stores the level from the full alert. A level guessed
+        // from this short message (an ended notice is always Subtle) would make
+        // that poll look like a rise and notify twice.
+        seenLevels.remove(alert.id);
         await _saveSeenAlertState(prefs, existing, seenLevels);
       }
     } catch (_) {}
@@ -1008,7 +1011,8 @@ class NotificationService {
   Future<void> notifyNewAlerts(List<HazardAlert> alerts) async {
     try {
       await SettingsStore.instance.ensureCacheLoaded();
-      await PushService.instance.loadLocalDevicePrefs();
+      // Also picks up alerts the background message handler already showed.
+      await PushService.instance.refreshDevicePushEnabled();
 
       final prefs = await SharedPreferences.getInstance();
       final rawIds = prefs.getStringList(seenAlertIdsPrefKey);
@@ -1056,7 +1060,11 @@ class NotificationService {
         return;
       }
 
-      final seenIdsList = List<String>.from(rawIds);
+      // Current alerts go last, so the size limit drops ended ones first.
+      final seenIdsList = <String>[
+        ...rawIds.where((id) => !baseLevels.containsKey(id)),
+        ...rawIds.where(baseLevels.containsKey),
+      ];
       final seenSet = seenIdsList.toSet();
       final seenLevels = _loadSeenAlertLevels(prefs);
 

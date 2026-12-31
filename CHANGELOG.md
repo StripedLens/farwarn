@@ -24,6 +24,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Location details in the phone app show the county, forecast zone and fire zone codes, the weather office and the radar station. The whole sheet now scrolls.
 
 ### Changed
+- Snooze in the phone app works without quiet hours, on both settings pages, and shows when it ends and how long is left.
 - Hurricane alerts go to locations within 200 miles of the storm, in the forecast cone or in the wind area, and say which. The old 500-mile circle is used only when the Hurricane Center's map files are missing or out of date. A location stays on alert until two advisories in a row leave it out.
 - An air quality alert that ends and comes back within 3 hours isn't sent again unless the air got worse.
 - Space weather alerts last until the time in the bulletin instead of always 4 hours, and extensions no longer send a second alert.
@@ -44,6 +45,10 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
 
 ### Fixed
+- Quiet hours and snooze also apply to alerts the phone app finds itself while open. Before, only the server followed them. Alerts allowed through quiet hours keep their level, and nothing repeats when quiet hours end. An alert that becomes more serious notifies again.
+- Pausing notifications on a phone silences everything there, including critical alerts and messages already on their way.
+- Opening the phone app no longer repeats an alert that arrived while it was in the background.
+- Signing in no longer hangs after another request was cancelled.
 - Changed expiry times, instructions, storm positions and cones now reach the website and app. Before, they could stay old until another alert changed.
 - Notifications use the sound and vibration chosen for their alert level. The server and the phone app had different names for Android's notification channels.
 - Locations without a state, forecast zone or county get weather alerts for their exact position. Before, a missing state was treated as South Carolina.
