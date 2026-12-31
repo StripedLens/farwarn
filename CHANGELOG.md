@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **Region Alerts Mission Control** are documented in this file.
+All notable changes to **FarWarn Mission Control** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DEPLOYMENT.md#versioning-policy--release-history) for component version ownership across `version.json`, `package.json`, `server/package.json`, `client/pubspec.yaml`, and `mcp/server.mjs`.

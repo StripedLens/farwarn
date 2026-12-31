@@ -1,6 +1,6 @@
 # Web Frontend Architecture Guide
 
-> **Audience:** Contributors working on the Region Alerts Mission Control Web Command Center (`web/`).  
+> **Audience:** Contributors working on the FarWarn Mission Control Web Command Center (`web/`).  
 > **Golden Rule:** Author all client JavaScript in [`web/src/`](../web/src/) and design tokens in [`shared/design-tokens.json`](../shared/design-tokens.json), then rebuild with `npm run build:ui`. **Never hand-edit generated [`web/app.js`](../web/app.js), [`web/assets/`](../web/assets/), [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart), [`server/src/ui.js`](../server/src/ui.js), [`server/src/ui-fonts.js`](../server/src/ui-fonts.js), or the generated design-token block in [`web/style.css`](../web/style.css).**
 
 ---

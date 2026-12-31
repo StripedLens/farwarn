@@ -1,4 +1,4 @@
-# Region Alerts Mission Control — Cross-Platform Client (Flutter)
+# FarWarn Mission Control — Cross-Platform Client (Flutter)
 
 A resilient, offline-first emergency operations client for multi-hazard facility monitoring, tiered alerting, and incident coordination.
 

@@ -276,5 +276,7 @@ export const BANNED_DOC_STRINGS = Object.freeze([
   "tides.surgeThresholdFt",
   "tides.maxRadiusMiles",
   "feeds.tides.enabled",
-  "Deduplicates VTEC warnings/watches across offices"
+  "Deduplicates VTEC warnings/watches across offices",
+  "Region Alerts Mission Control",
+  "nws-mission-control-alerts:ci"
 ]);

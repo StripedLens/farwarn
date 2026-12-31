@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // mcp/server.mjs
-// Official Model Context Protocol (MCP) Server for Region Alerts Mission Control
+// Official Model Context Protocol (MCP) Server for FarWarn Mission Control
 // Zero-dependency JSON-RPC 2.0 stdio server for AI Agents (Claude, Antigravity, Cursor, Windsurf)
 
 import fs from "node:fs";
@@ -18,7 +18,7 @@ export function resolveApiBaseUrl(env = process.env) {
   const configured = (env.REGION_ALERTS_API_URL || env.APP_URL || "").trim().replace(/\/+$/, "");
   if (!configured) {
     throw new Error(
-      "Missing Region Alerts API URL: set REGION_ALERTS_API_URL or APP_URL to your Mission Control server URL."
+      "Missing FarWarn API URL: set REGION_ALERTS_API_URL or APP_URL to your FarWarn Mission Control server URL."
     );
   }
   return configured;

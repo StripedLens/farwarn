@@ -1,9 +1,9 @@
-# 🌐 Region Alerts Mission Control Platform
+# 🌐 FarWarn Mission Control Platform
 
 > **Automated Multi-Hazard Facility Monitoring & Emergency Dispatch System**  
 > *Target Runtimes: Cloudflare Workers (Global Edge) · Node.js / Docker (Headless On-Premise) · MCP Server (AI Agents) · Flutter (Android, iOS, Windows, Web)*
 
-Region Alerts Mission Control ingests **14 live hazard and airspace feeds**, evaluates spatial intersections and scientific physics models against up to 20 levels of organizational facility hierarchy, and dispatches emergency notifications across push, email, and messaging gateways with zero external SaaS lock-in.
+FarWarn Mission Control ingests **14 live hazard and airspace feeds**, evaluates spatial intersections and scientific physics models against up to 20 levels of organizational facility hierarchy, and dispatches emergency notifications across push, email, and messaging gateways with zero external SaaS lock-in.
 
 ---
 
@@ -136,6 +136,25 @@ The Web Command Center is authored as **46 modular ES modules** under [`web/src/
 ```
 
 For full per-file specifications, schemas, and environment variable matrices, see [System Specification](docs/SYSTEM_SPECIFICATION.md).
+
+---
+
+## 🏷️ Brand and Legacy Identifier Policy
+
+**FarWarn** / **FarWarn Mission Control** is the canonical product name across all active documentation, operator CLI banners, container labels, CI image tags (`farwarn:ci`), and shipped web/mobile UIs. Historical product names (such as `Region Alerts Mission Control`) and legacy CI image tags (`nws-mission-control-alerts:ci`) are disallowed in active documentation and enforced by `server/tests/doc-sync.test.js`.
+
+To avoid breaking existing deployments, mobile app upgrades, OAuth callbacks, and AI agent integrations, the following technical and wire identifiers are intentionally preserved unchanged:
+
+| Preserved Identifier | Location | Why It Remains Unchanged |
+| :--- | :--- | :--- |
+| `REGION_ALERTS_API_URL`, `REGION_ALERTS_API_KEY`, `REGION_ALERTS_API_TIMEOUT_MS` | `.env.example`, `mcp/server.mjs` | Maintains backwards-compatible environment contracts for existing MCP client configurations. |
+| `region_alerts.db` | `Dockerfile`, `.env.example`, `server/src/standalone.js` | Preserves existing on-premise and Docker persistent SQLite database paths. |
+| `region_alerts_v2.db` | `client/lib/services/database_service.dart` | Preserves local offline SQLite caches on installed Flutter mobile and desktop clients. |
+| `regionalerts://auth/callback` | `client/android/app/src/main/AndroidManifest.xml`, `client/ios/`, `server/` | Preserves the registered mobile OAuth deep-link callback URI scheme. |
+| `com.regionalerts.missioncontrol` | `client/ios/Runner.xcodeproj/project.pbxproj` | Preserves the iOS `PRODUCT_BUNDLE_IDENTIFIER` bound to Apple Developer and Firebase registrations. |
+| `com.regionalerts.missioncontrol/alarm`, `com.regionalerts.missioncontrol/auth` | `client/android/app/src/main/kotlin/com/stripedlens/farwarn/MainActivity.kt`, `client/ios/Runner/AppDelegate.swift` | Preserves Dart-to-native Flutter `MethodChannel` bridge compatibility across Android and iOS. |
+| `region_alerts_client` | `client/pubspec.yaml` | Preserves the Dart package import namespace across `client/lib/` and `client/test/`. |
+| `region-alerts-monorepo` | `package.json` | Preserves the root npm workspace package name and lockfile identity. |
 
 ---
 

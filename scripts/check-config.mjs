@@ -144,7 +144,7 @@ function runCli() {
   const docsOnly = process.argv.includes("--docs-only");
 
   console.log(`\n${c.cyan}${c.bold}======================================================================${c.reset}`);
-  console.log(`${c.cyan}${c.bold}   🔍 REGION ALERTS MISSION CONTROL - CONFIGURATION VALIDATOR          ${c.reset}`);
+  console.log(`${c.cyan}${c.bold}      🔍 FARWARN MISSION CONTROL - CONFIGURATION VALIDATOR            ${c.reset}`);
   console.log(`${c.cyan}${c.bold}======================================================================${c.reset}\n`);
 
   const driftResult = checkEnvDocsDrift(ROOT);

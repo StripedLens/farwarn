@@ -101,7 +101,7 @@ Administrators can toggle the registration policy directly in the **Users** tab 
 
 ## 5. Deployment Options
 
-Region Alerts supports three deployment topologies depending on your operational requirements:
+FarWarn supports three deployment topologies depending on your operational requirements:
 
 ### Option A: Cloudflare Global Edge (Recommended for Low Latency & $0/mo Cost)
 Uses Cloudflare Workers and KV for edge execution with zero server maintenance:

@@ -2,7 +2,7 @@
 
 > Back to [README](../README.md) · See also: [Operations & Deployment](OPERATIONS_AND_DEPLOYMENT.md) · [System Specification](SYSTEM_SPECIFICATION.md)
 
-Region Alerts Mission Control features an automated, resumable interactive CLI installer (`npm run setup`, or `setup.bat` on Windows) that gathers credentials, verifies Cloudflare authentication, provisions KV storage, encrypts environment secrets, and deploys the edge worker in under 60 seconds.
+FarWarn Mission Control features an automated, resumable interactive CLI installer (`npm run setup`, or `setup.bat` on Windows) that gathers credentials, verifies Cloudflare authentication, provisions KV storage, encrypts environment secrets, and deploys the edge worker in under 60 seconds.
 
 Before launching the installer, review the credential requirements below to ensure your accounts and API permissions are prepared.
 
@@ -38,7 +38,7 @@ A valid technical contact or organization email address required by the National
 ### Optional Service APIs & Credentials
 
 #### Cloudflare API Token (Optional)
-Required for global serverless deployment to Cloudflare Workers and automated KV namespace binding. Optional if you are running Region Alerts Mission Control on-premise, in Docker, or via local standalone Node.js (`npm start`).
+Required for global serverless deployment to Cloudflare Workers and automated KV namespace binding. Optional if you are running FarWarn Mission Control on-premise, in Docker, or via local standalone Node.js (`npm start`).
 
 ##### Recommended: Official 1-Click Template
 The fastest, officially maintained way to create this token in Cloudflare:
@@ -212,7 +212,7 @@ Used by [`mcp/server.mjs`](../mcp/server.mjs) when connecting AI assistants (Cla
 
 ## Automated Installer Walkthrough (`npm run setup`)
 
-Region Alerts Mission Control includes a resilient, interactive CLI installer ([`scripts/setup.mjs`](../scripts/setup.mjs)) that automates the entire provisioning and deployment workflow. The installer executes with **upfront credential collection** and **incremental secret persistence**, ensuring zero data loss if your network or terminal disconnects midway.
+FarWarn Mission Control includes a resilient, interactive CLI installer ([`scripts/setup.mjs`](../scripts/setup.mjs)) that automates the entire provisioning and deployment workflow. The installer executes with **upfront credential collection** and **incremental secret persistence**, ensuring zero data loss if your network or terminal disconnects midway.
 
 ```bash
 # Clone the repository
@@ -252,7 +252,7 @@ npm run check:config
 
 ## Alternative: Zero-Cloud On-Premise & Local Setup
 
-If you prefer to operate entirely without Cloudflare, Region Alerts Mission Control runs natively anywhere Node.js 22.5+ or Docker is supported:
+If you prefer to operate entirely without Cloudflare, FarWarn Mission Control runs natively anywhere Node.js 22.5+ or Docker is supported:
 
 * **Local / Node.js Standalone** (or double-click [`start.bat`](../start.bat) on Windows):
   ```bash
@@ -296,9 +296,9 @@ Run the rewrite on a fresh mirror clone and keep a local backup before force-pus
 
 ```bash
 # 1. Create a fresh mirror clone and local backup
-git clone --mirror https://github.com/<OWNER>/<REPO>.git nws-mirror.git
-cp -a nws-mirror.git nws-mirror-backup.git
-cd nws-mirror.git
+git clone --mirror https://github.com/<OWNER>/<REPO>.git farwarn-mirror.git
+cp -a farwarn-mirror.git farwarn-mirror-backup.git
+cd farwarn-mirror.git
 
 # 2. Purge only the exact sensitive file paths across history and tags
 git-filter-repo --invert-paths \

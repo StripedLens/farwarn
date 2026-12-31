@@ -1,4 +1,4 @@
-# Region Alerts Mission Control — Alert Pipeline & Data Flow Reference
+# FarWarn Mission Control — Alert Pipeline & Data Flow Reference
 **Version:** 2.0 (High-Reliability Architecture)  
 **Scope:** Complete Ingestion-to-Notification Data Pipeline (Endpoints, Processing, Spatial Filtering, Classification, Rules, Toggles, and Dispatch Decision Trees)
 
@@ -6,7 +6,7 @@
 
 ## 1. High-Level Architectural Pipeline
 
-The Region Alerts Mission Control backend executes an automated, high-cadence monitoring loop (via Cloudflare Cron Triggers or Node.js Standalone Runner) that fetches live hazard alerts across **10 scheduled federal and scientific endpoints**, supplemented by **5 on-demand map-only browsable layers** (`iem` hurricane model tracks, `ndbc` ocean buoys, `rivers` USGS height gauges, `tides` NOAA CO-OPS coastal water levels, and `thermalHotspots` NASA/VIIRS 375m satellite thermal anomalies). 
+The FarWarn Mission Control backend executes an automated, high-cadence monitoring loop (via Cloudflare Cron Triggers or Node.js Standalone Runner) that fetches live hazard alerts across **10 scheduled federal and scientific endpoints**, supplemented by **5 on-demand map-only browsable layers** (`iem` hurricane model tracks, `ndbc` ocean buoys, `rivers` USGS height gauges, `tides` NOAA CO-OPS coastal water levels, and `thermalHotspots` NASA/VIIRS 375m satellite thermal anomalies). 
 
 The lifecycle follows an 8-stage funnel from raw ingestion to the notification gateway:
 
@@ -842,7 +842,7 @@ flowchart TD
    * **Held Alerts:** When a person has no phone that can receive and no other channel delivered, the alert is held instead of recorded as sent. A phone counts as refused only when FCM answers `UNREGISTERED` or rejects the token itself; it is skipped until it registers again, or for 24 hours. Once a phone works, active alerts are dispatched normally at the next check. Held alerts that ended (kept 7 days) are combined into one `subtle`, silent catch-up message that replaces their All-Clears.
 
 ### 5.2. Single-Instance Multi-User Architecture, Ownership & Tree Silencing
-Region Alerts runs as a single shared instance supporting strictly two roles (`admin` and `user`) with zero cross-user preference bleed and consolidated Cloudflare KV storage (`0–1` writes/cron):
+FarWarn runs as a single shared instance supporting strictly two roles (`admin` and `user`) with zero cross-user preference bleed and consolidated Cloudflare KV storage (`0–1` writes/cron):
 
 1. **Ownership & Mandatory Group Membership (`server/src/users.js`):**
    * Every facility must belong to a non-root operational group (`default:<uid>` auto-provisioned as `"My Locations"` under the user's hidden master root `root:<uid>`).

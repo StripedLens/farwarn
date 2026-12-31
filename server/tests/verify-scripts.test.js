@@ -2475,11 +2475,7 @@ test("CI/Workflow guardrails: ci.yml docker-build uses SHA-pinned Buildx actions
 
   assert.match(dockerJob, /^\s+context:\s*\.\s*$/m, "build-push-action must set context: .");
   assert.match(dockerJob, /^\s+load:\s*true\s*$/m, "build-push-action must set load: true for local smoke test");
-  assert.match(
-    dockerJob,
-    /^\s+tags:\s*nws-mission-control-alerts:ci\s*$/m,
-    "build-push-action must tag nws-mission-control-alerts:ci"
-  );
+  assert.match(dockerJob, /^\s+tags:\s*farwarn:ci\s*$/m, "build-push-action must tag farwarn:ci");
   assert.match(dockerJob, /^\s+cache-from:\s*type=gha\s*$/m, "build-push-action must set cache-from: type=gha");
   assert.match(
     dockerJob,
@@ -2488,7 +2484,7 @@ test("CI/Workflow guardrails: ci.yml docker-build uses SHA-pinned Buildx actions
   );
   assert.match(
     dockerJob,
-    /docker run -d --name farwarn-smoke -p 8787:8787 nws-mission-control-alerts:ci/,
+    /docker run -d --name farwarn-smoke -p 8787:8787 farwarn:ci/,
     "docker-build must preserve the container smoke test"
   );
   assert.match(dockerJob, /http:\/\/127\.0\.0\.1:8787\/api\/health/, "docker-build must preserve /api/health check");
