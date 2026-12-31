@@ -48,8 +48,8 @@ client/lib/
 ├── models/               # Immutable domain models (alert, alert_fetch_result, alert_tier, catalog, facility, feed_status, group, monitoring_readiness, notification_history, tropical_system, unified_settings)
 ├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
 ├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart) and `map_layers/` (map_layer_controller.dart, map_layer_http.dart, map_layer_models.dart, map_layer_sources.dart, radar_player.dart, storm_items.dart)
-├── utils/                # Shared helper utilities (alert_navigation.dart, facility_clusters.dart, geo_shapes.dart, iana_timezones.dart, notification_formatter.dart, tile_error_tracker.dart, triage_helpers.dart)
-└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, map_item_card.dart, map_layers_panel.dart, map_points_layer.dart, map_storm_layers.dart, monitoring_setup_sheet.dart, radar_bar.dart, radar_layer.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
+├── utils/                # Shared helper utilities (alert_navigation.dart, facility_clusters.dart, geo_shapes.dart, iana_timezones.dart, notification_formatter.dart, quiet_hours_gate.dart, tile_error_tracker.dart, triage_helpers.dart)
+└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, location_form_sheet.dart, map_item_card.dart, map_layers_panel.dart, map_points_layer.dart, map_storm_layers.dart, monitoring_setup_sheet.dart, radar_bar.dart, radar_layer.dart, snooze_controls_section.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```
 
 ---
@@ -145,7 +145,7 @@ flutter analyze
 flutter test
 ```
 
-`client/test/` currently contains **23 test files**:
+`client/test/` currently contains **25 test files**:
 
 - `android_channel_sync_test.dart`: 7-field Android channel ID parity with server across all tiers and modes, `PushService`/`ApiService` `androidChannels` registration and change-only re-sync, `applySyncedProfile` channel sync, and permanent manifest fallback channel preservation.
 - `alarm_overlay_test.dart`: Full-screen alarm overlay briefing card, small-viewport overflow checks, silence/dismiss, and detail handoff.
@@ -153,6 +153,7 @@ flutter test
 - `alert_tier_test.dart`: 4-level alert profile models (`critical`/`urgent`/`standard`/`subtle`/`off`), per-event routing defaults, scoped resets, and slider/filter sync.
 - `api_service_transport_test.dart`: Consolidated `ApiService` HTTP transport, client lifecycle non-disposal, facility-write status/error mapping, and timeout/network exception handling.
 - `json_compute_workers_test.dart`: Top-level `compute()` catalog/alert JSON workers, pre-serialized SQLite row reuse, deterministic SHA-256 digests, and `AlertStore` O(1) digest equality.
+- `local_quiet_hours_snooze_pause_test.dart`: Local polling quiet-hours/snooze gating, per-device push pause in `notifyNewAlerts` and `handleCompactPushMessage`, fail-open settings hydration, seen-level escalation tracking, hazard-group primary selection, and independent Snooze UI controls.
 - `location_management_test.dart`: Mobile location management sheet, CRUD flows, and empty-state CTA.
 - `map_screen_polygons_test.dart`: GeoJSON `Polygon` / `MultiPolygon` rendering and command map framing.
 - `map_layers_test.dart`: Map layers load only while the map can be seen, read saved real replies, keep old data when a source fails, and fit screens from 320 to 1280 px at normal and double text size.
@@ -165,6 +166,7 @@ flutter test
 - `onboarding_and_auth_gate_test.dart`: First-run onboarding flow, PKCE OAuth state handling, and auth gate transitions.
 - `onboarding_recovery_and_settings_validation_test.dart`: Onboarding recovery paths and connection/settings input validation.
 - `performance_caching_culling_test.dart`: `AlertStore.dataRevision` equality tracking, derived alert/facility search index memoization, `MapScreen` polygon caching and viewport marker culling, and `MainNavigationShell` hidden-tab rebuild gating.
+- `quiet_hours_gate_parity_test.dart`: Shared `shared/quiet-hours-gate-parity.json` fixture verification against Dart `resolveQuietHoursAndSnoozeGate` (same-day/overnight windows, DST transitions, `bypassLevels`, `snooze`, and unknown-timezone fail-open).
 - `quiet_hours_timezone_test.dart`: Explicit IANA timezone selector, auto-detect, and Quiet Hours timezone persistence.
 - `startup_performance_test.dart`: Parallel local startup ordering, post-frame push/permission deferral, `PushService` concurrency/timeout hardening, and non-blocking cold-launch OAuth handling.
 - `sync_status_test.dart`: Live vs. cached offline fallback banners, feed health propagation, and retry states.
