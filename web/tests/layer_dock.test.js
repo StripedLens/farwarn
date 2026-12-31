@@ -3,7 +3,10 @@
 // direct provider filter jumps, alert filter persistence copy, and mobile map click handling.
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -671,6 +674,8 @@ test("flight panel renders 10s auto-refresh without inline handlers, toggles no-
 function createNavMockElement(id = "", attrs = {}) {
   const listeners = new Map();
   const attrMap = new Map(Object.entries(attrs));
+  const scrollIntoViewCalls = [];
+  const scrollToCalls = [];
   return {
     id,
     hidden: false,
@@ -680,6 +685,8 @@ function createNavMockElement(id = "", attrs = {}) {
     scrollWidth: 460,
     style: {},
     classList: new MockClassList(attrs.class || ""),
+    scrollIntoViewCalls,
+    scrollToCalls,
     getAttribute(k) {
       return attrMap.has(k) ? attrMap.get(k) : null;
     },
@@ -689,13 +696,28 @@ function createNavMockElement(id = "", attrs = {}) {
     removeAttribute(k) {
       attrMap.delete(k);
     },
-    addEventListener(type, fn) {
+    addEventListener(type, fn, opts) {
       if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
+      listeners.get(type).push({ fn, opts });
+    },
+    hasListener(type) {
+      return (listeners.get(type) || []).length > 0;
+    },
+    getListeners(type) {
+      return listeners.get(type) || [];
     },
     dispatch(type, event = {}) {
-      for (const fn of listeners.get(type) || []) {
-        fn(event);
+      for (const entry of listeners.get(type) || []) {
+        entry.fn(event);
+      }
+    },
+    scrollIntoView(opts) {
+      scrollIntoViewCalls.push(opts);
+    },
+    scrollTo(opts) {
+      scrollToCalls.push(opts);
+      if (opts && typeof opts.left === "number") {
+        this.scrollLeft = opts.left;
       }
     },
     focus() {
@@ -707,11 +729,14 @@ function createNavMockElement(id = "", attrs = {}) {
   };
 }
 
-function setupMobileNavTestEnv(innerWidth = 390) {
-  const views = ["view-map", "view-groups", "view-users", "view-history", "view-settings"];
-  const navTabs = views.map((v, i) =>
-    createNavMockElement(`tab-${v}`, { "data-view": v, class: i === 0 ? "nav-tab active" : "nav-tab" })
-  );
+function setupMobileNavTestEnv(innerWidth = 390, { reducedMotion = false, includeHealth = false } = {}) {
+  const views = includeHealth
+    ? ["view-map", "view-groups", "view-users", "view-history", "view-health", "view-settings"]
+    : ["view-map", "view-groups", "view-users", "view-history", "view-settings"];
+  const navTabs = views.map((v, i) => {
+    const cls = v === "view-health" ? "nav-tab admin-only" : i === 0 ? "nav-tab active" : "nav-tab";
+    return createNavMockElement(`tab-${v}`, { "data-view": v, class: cls });
+  });
   const drawerItems = views.map((v, i) =>
     createNavMockElement(`drawer-${v}`, {
       "data-view": v,
@@ -752,6 +777,9 @@ function setupMobileNavTestEnv(innerWidth = 390) {
       replaceState: () => {},
       pushState: () => {}
     },
+    matchMedia: (query) => ({
+      matches: query === "(prefers-reduced-motion: reduce)" ? reducedMotion : false
+    }),
     addEventListener: () => {},
     toggleMobileLayerSheet: (val) => {
       if (val !== false) mobileLayerSheetOpenCalls += 1;
@@ -792,6 +820,8 @@ function setupMobileNavTestEnv(innerWidth = 390) {
     backdrop,
     navShell,
     primaryNav,
+    navTabs,
+    getTab: (view) => navTabs.find((t) => t.getAttribute("data-view") === view) || null,
     getMobileLayerSheetOpenCalls: () => mobileLayerSheetOpenCalls,
     getDesktopDockToggleCalls: () => desktopDockToggleCalls
   };
@@ -807,17 +837,28 @@ test("Mobile nav drawer (<=900px) toggles via #btn-toggle-layer-dock with scroll
   assert.ok(html.includes('id="mobile-nav-backdrop"'), "Expected #mobile-nav-backdrop");
   assert.ok(css.includes(".nav-scroll-shell::before"), "Expected left edge fade mask in CSS");
   assert.ok(css.includes(".nav-scroll-cue-right"), "Expected right scroll cue style in CSS");
+  assert.match(
+    css,
+    /@media\s*\(max-width:\s*900px\)\s*\{[\s\S]*?header\s+nav\s*\{[^}]*scroll-padding-left:\s*32px;[^}]*scroll-padding-right:\s*48px;/,
+    "Expected mobile header nav to define scroll-padding-left: 32px and scroll-padding-right: 48px"
+  );
 
   const mobileEnv = setupMobileNavTestEnv(390);
   const { state } = await import("../src/core/state.js");
   state.mapInstance = null;
-  const { initNav, toggleHeaderMenu, closeMobileNavDrawer, activateTab, syncHeaderMenuButton, updateNavScrollCues } =
-    await import("../src/core/nav.js");
+  const { initNav, toggleHeaderMenu, closeMobileNavDrawer, activateTab, syncHeaderMenuButton } = await import(
+    "../src/core/nav.js"
+  );
 
   initNav();
   assert.equal(mobileEnv.btnToggle.hidden, false);
   assert.equal(mobileEnv.btnToggle.getAttribute("aria-controls"), "mobile-nav-drawer");
   assert.equal(mobileEnv.navShell.classList.contains("can-scroll-right"), true);
+  assert.equal(
+    mobileEnv.primaryNav.getListeners("scrollend").some((entry) => entry.opts?.passive === true),
+    true,
+    "initNav must register a passive scrollend listener on #primary-nav"
+  );
 
   toggleHeaderMenu();
   assert.equal(mobileEnv.drawer.classList.contains("open"), true);
@@ -825,14 +866,75 @@ test("Mobile nav drawer (<=900px) toggles via #btn-toggle-layer-dock with scroll
   assert.equal(mobileEnv.btnToggle.getAttribute("aria-expanded"), "true");
   assert.equal(mobileEnv.getMobileLayerSheetOpenCalls(), 0, "Header menu must not open mobile map layer sheet");
 
-  activateTab("view-settings", false);
+  // Middle tabs center via inline: "center"
+  activateTab("view-history", false);
   assert.equal(mobileEnv.drawer.classList.contains("open"), false, "Selecting tab should close mobile nav drawer");
-  assert.equal(mobileEnv.btnToggle.hidden, false, "Header menu stays visible on mobile Settings tab");
+  assert.equal(mobileEnv.btnToggle.hidden, false, "Header menu stays visible on mobile History tab");
+  assert.deepEqual(mobileEnv.getTab("view-history").scrollIntoViewCalls.at(-1), {
+    behavior: "smooth",
+    block: "nearest",
+    inline: "center"
+  });
 
-  mobileEnv.primaryNav.scrollLeft = 94;
-  updateNavScrollCues();
+  // Rightmost visible tab scrolls #primary-nav to maxScrollLeft and sets .at-scroll-end
+  activateTab("view-settings", false);
+  assert.deepEqual(mobileEnv.primaryNav.scrollToCalls.at(-1), { left: 94, behavior: "smooth" });
+  assert.equal(mobileEnv.primaryNav.scrollLeft, 94);
   assert.equal(mobileEnv.navShell.classList.contains("can-scroll-left"), true);
   assert.equal(mobileEnv.navShell.classList.contains("at-scroll-end"), true);
+
+  // scrollend refreshes cues after scroll settles
+  mobileEnv.primaryNav.scrollLeft = 40;
+  mobileEnv.primaryNav.dispatch("scrollend");
+  assert.equal(mobileEnv.navShell.classList.contains("can-scroll-left"), true);
+  assert.equal(mobileEnv.navShell.classList.contains("can-scroll-right"), true);
+  assert.equal(mobileEnv.navShell.classList.contains("at-scroll-end"), false);
+
+  // Fallback timer refreshes cues when scrollend does not fire, and rapid switches replace pending timers
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const scheduled = [];
+  const cleared = [];
+  let nextTimerId = 100;
+  globalThis.setTimeout = (fn, ms) => {
+    const id = ++nextTimerId;
+    scheduled.push({ id, fn, ms });
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    cleared.push(id);
+  };
+  try {
+    activateTab("view-users", false);
+    const firstTimerId = scheduled.at(-1)?.id;
+    activateTab("view-groups", false);
+    assert.ok(cleared.includes(firstTimerId), "Rapid tab switch must cancel prior scroll cue fallback timer");
+    mobileEnv.primaryNav.scrollLeft = 0;
+    scheduled.at(-1).fn();
+    assert.equal(mobileEnv.navShell.classList.contains("can-scroll-left"), false);
+    assert.equal(mobileEnv.navShell.classList.contains("can-scroll-right"), true);
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+
+  // Respects prefers-reduced-motion and dynamically detects rightmost visible tab when trailing tab is hidden
+  const reducedEnv = setupMobileNavTestEnv(390, { reducedMotion: true, includeHealth: true });
+  state.currentUser = { role: "admin" };
+  reducedEnv.getTab("view-settings").style.display = "none";
+  activateTab("view-users", false);
+  assert.deepEqual(reducedEnv.getTab("view-users").scrollIntoViewCalls.at(-1), {
+    behavior: "instant",
+    block: "nearest",
+    inline: "center"
+  });
+  activateTab("view-health", false);
+  assert.deepEqual(
+    reducedEnv.primaryNav.scrollToCalls.at(-1),
+    { left: 94, behavior: "instant" },
+    "When Settings is hidden, Health is dynamically treated as the rightmost visible tab"
+  );
+  state.currentUser = null;
   closeMobileNavDrawer();
 
   // Desktop (>900px) hides #btn-toggle-layer-dock on non-map tabs
@@ -851,6 +953,259 @@ test("Mobile nav drawer (<=900px) toggles via #btn-toggle-layer-dock with scroll
   activateTab("view-map", false);
   assert.equal(desktopEnv.btnToggle.hidden, false);
   assert.equal(desktopEnv.btnToggle.style.display, "");
+});
+
+function findChromeBinary() {
+  const candidates = [
+    process.env.CHROME_BIN,
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser"
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p)) || null;
+}
+
+test("Mobile nav browser layout keeps every active tab clear of left fade and #nav-scroll-cue-right at 390x844 and 414x896", async (t) => {
+  const chromeBin = findChromeBinary();
+  if (!chromeBin || typeof globalThis.WebSocket !== "function") {
+    t.skip("Headless Chrome binary or WebSocket unavailable");
+    return;
+  }
+
+  const webDir = path.join(ROOT, "web");
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2"
+  };
+
+  let currentRole = "admin";
+  const server = http.createServer((req, res) => {
+    const reqPath = (req.url || "/").split("?")[0];
+    const sendJson = (obj) => {
+      const body = JSON.stringify(obj);
+      res.writeHead(200, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
+      res.end(body);
+    };
+    if (reqPath === "/api/auth/config") return sendJson({ authRequired: false, oauthEnabled: false });
+    if (reqPath === "/api/me") {
+      return sendJson({
+        authenticated: true,
+        user: { id: "u-1", email: "ops@farwarn.test", name: "Ops Lead", role: currentRole }
+      });
+    }
+    if (reqPath === "/api/facilities") return sendJson([]);
+    if (reqPath === "/api/alerts") return sendJson({ alerts: [], meta: { lastPoll: "2026-12-30T19:00:00Z" } });
+    if (reqPath === "/api/groups") return sendJson({ groups: [] });
+    if (reqPath === "/api/config") return sendJson({ quietHours: { enabled: false }, feeds: {} });
+    if (reqPath === "/api/user/preferences") return sendJson({ preferences: {} });
+    if (reqPath === "/api/users") return sendJson({ users: [] });
+    if (reqPath === "/api/invites") return sendJson({ invites: [] });
+    if (reqPath === "/api/history") return sendJson({ items: [], total: 0, page: 1, pageSize: 25 });
+    if (reqPath === "/api/health") return sendJson({ status: "ok", feeds: {}, kv: {}, worker: {} });
+    if (reqPath.startsWith("/api/")) return sendJson({});
+
+    const rel = reqPath === "/" ? "index.html" : reqPath.replace(/^\/+/, "");
+    const filePath = path.resolve(webDir, rel);
+    if (!filePath.startsWith(webDir) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not Found");
+      return;
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    fs.createReadStream(filePath).pipe(res);
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "farwarn-nav-cdp-"));
+
+  const chrome = spawn(
+    chromeBin,
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${userDataDir}`,
+      "about:blank"
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] }
+  );
+
+  let ws = null;
+  try {
+    const wsEndpoint = await new Promise((resolve, reject) => {
+      let stderrBuf = "";
+      const timer = setTimeout(() => reject(new Error(`Timed out waiting for Chrome DevTools: ${stderrBuf}`)), 15000);
+      chrome.stderr.on("data", (chunk) => {
+        stderrBuf += chunk.toString();
+        const match = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (match) {
+          clearTimeout(timer);
+          resolve(match[1]);
+        }
+      });
+      chrome.once("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Chrome exited early (${code}): ${stderrBuf}`));
+      });
+    });
+
+    const debugPort = new URL(wsEndpoint).port;
+    const targetsRes = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+    const targets = await targetsRes.json();
+    const pageTarget = targets.find((item) => item.type === "page");
+    assert.ok(pageTarget?.webSocketDebuggerUrl, "Expected a Chrome page target");
+
+    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    let cdpId = 0;
+    const pending = new Map();
+    ws.addEventListener("message", (event) => {
+      const msg = JSON.parse(String(event.data));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      }
+    });
+
+    const sendCdp = (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const id = ++cdpId;
+        pending.set(id, { resolve, reject });
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+
+    const evalJs = async (expression) => {
+      const res = await sendCdp("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true
+      });
+      if (res.exceptionDetails) {
+        throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+      }
+      return res.result?.value;
+    };
+
+    await sendCdp("Page.enable");
+    await sendCdp("Runtime.enable");
+    await sendCdp("Page.addScriptToEvaluateOnNewDocument", {
+      source: "localStorage.setItem('auth_token', 'test-token');"
+    });
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const measureExpr = `(() => {
+      const shell = document.getElementById('nav-scroll-shell');
+      const nav = document.getElementById('primary-nav');
+      const cue = document.getElementById('nav-scroll-cue-right');
+      const activeTab = document.querySelector('.nav-tab.active');
+      if (!shell || !nav || !cue || !activeTab) return null;
+      const shellRect = shell.getBoundingClientRect();
+      const tabRect = activeTab.getBoundingClientRect();
+      const cueRect = cue.getBoundingClientRect();
+      const canScrollLeft = shell.classList.contains('can-scroll-left');
+      const atScrollEnd = shell.classList.contains('at-scroll-end');
+      const cueOpacity = parseFloat(getComputedStyle(cue).opacity || '0');
+      const leftFadeOpacity = parseFloat(getComputedStyle(shell, '::before').opacity || '0');
+      const leftOverlap = canScrollLeft && leftFadeOpacity > 0.01
+        ? Math.max(0, Math.min(tabRect.right, shellRect.left + 28) - Math.max(tabRect.left, shellRect.left))
+        : 0;
+      const rightOverlap = (!atScrollEnd || cueOpacity > 0.01)
+        ? Math.max(0, Math.min(tabRect.right, cueRect.right) - Math.max(tabRect.left, cueRect.left))
+        : 0;
+      const clipLeft = Math.max(0, shellRect.left - tabRect.left);
+      const clipRight = Math.max(0, tabRect.right - shellRect.right);
+      return {
+        view: activeTab.getAttribute('data-view'),
+        atScrollEnd,
+        leftOverlap,
+        rightOverlap,
+        clipLeft,
+        clipRight
+      };
+    })()`;
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 414, height: 896 }
+    ]) {
+      currentRole = "admin";
+      await sendCdp("Emulation.setDeviceMetricsOverride", {
+        width: vp.width,
+        height: vp.height,
+        deviceScaleFactor: 1,
+        mobile: true
+      });
+      await sendCdp("Page.navigate", { url: `${baseUrl}/` });
+      await sleep(700);
+
+      const visibleViews = await evalJs(`Array.from(document.querySelectorAll('#primary-nav .nav-tab'))
+        .filter((el) => getComputedStyle(el).display !== 'none' && !el.hidden)
+        .map((el) => el.getAttribute('data-view'))`);
+      assert.equal(visibleViews.length, 6, `Expected 6 visible admin tabs at ${vp.width}x${vp.height}`);
+
+      for (const view of visibleViews) {
+        await evalJs(`document.querySelector('.nav-tab[data-view="${view}"]')?.click()`);
+        await sleep(550);
+        const m = await evalJs(measureExpr);
+        assert.equal(m.view, view);
+        assert.equal(m.leftOverlap, 0, `${view} overlapped 28px left fade at ${vp.width}x${vp.height}`);
+        assert.equal(m.rightOverlap, 0, `${view} overlapped #nav-scroll-cue-right at ${vp.width}x${vp.height}`);
+        assert.ok(m.clipLeft <= 0.5 && m.clipRight <= 0.5, `${view} clipped at ${vp.width}x${vp.height}`);
+        if (view === visibleViews[visibleViews.length - 1]) {
+          assert.equal(m.atScrollEnd, true, `Rightmost tab ${view} must trigger .at-scroll-end`);
+        }
+      }
+
+      // Verify ?tab=health deep link settles clear of both scroll cues
+      await sendCdp("Page.navigate", { url: `${baseUrl}/?tab=health` });
+      await sleep(700);
+      const deepLinkMetrics = await evalJs(measureExpr);
+      assert.equal(deepLinkMetrics.view, "view-health");
+      assert.equal(deepLinkMetrics.leftOverlap, 0, `?tab=health overlapped left fade at ${vp.width}x${vp.height}`);
+      assert.equal(deepLinkMetrics.rightOverlap, 0, `?tab=health overlapped right cue at ${vp.width}x${vp.height}`);
+    }
+  } finally {
+    try {
+      ws?.close();
+    } catch (_) {}
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      await new Promise((resolve) => {
+        const exitTimer = setTimeout(resolve, 2000);
+        chrome.once("exit", () => {
+          clearTimeout(exitTimer);
+          resolve();
+        });
+        try {
+          chrome.kill("SIGKILL");
+        } catch (_) {
+          clearTimeout(exitTimer);
+          resolve();
+        }
+      });
+    }
+    await new Promise((resolve) => server.close(resolve));
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (_) {}
+  }
 });
 
 test("Pipeline Explorer has collapsible 260px sidebar, nowrap header buttons, zero inline handlers, and byte-for-byte sync", () => {
