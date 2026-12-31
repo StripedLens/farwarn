@@ -774,6 +774,113 @@ void main() {
         });
       }
     }
+
+    for (final size in const [
+      Size(800, 360),
+      Size(667, 375),
+      Size(844, 390),
+    ]) {
+      testWidgets(
+          'compact landscape ${size.width.toInt()}x${size.height.toInt()} keeps horizontal map controls separated from Re-center and RadarBar',
+          (tester) async {
+        layers.setOn(MapLayerId.radar, true);
+        await show(tester, size: size);
+
+        // Pan camera to surface the Re-center FAB
+        await tester.drag(find.byType(FlutterMap), const Offset(80, 0));
+        await settle(tester);
+
+        void assertNoControlOverlap({required bool expectCompass}) {
+          const baseKeys = [
+            'map_recenter_button',
+            'map_layers_button',
+            'map_zoom_in_button',
+            'map_zoom_out_button',
+            'map_radar_bar',
+            'map_status_compact_pill',
+          ];
+          final keys = [
+            ...baseKeys,
+            if (expectCompass) 'map_compass_button',
+          ];
+          final rects = <String, Rect>{};
+          for (final key in keys) {
+            final finder = find.byKey(Key(key));
+            expect(finder, findsOneWidget,
+                reason: '$key should be visible on $size');
+            rects[key] = tester.getRect(finder);
+          }
+          if (!expectCompass) {
+            expect(find.byKey(const Key('map_compass_button')), findsNothing);
+          }
+
+          // Pairwise non-overlap across all floating controls
+          for (var i = 0; i < keys.length; i++) {
+            for (var j = i + 1; j < keys.length; j++) {
+              final aKey = keys[i];
+              final bKey = keys[j];
+              expect(
+                rects[aKey]!.overlaps(rects[bKey]!),
+                isFalse,
+                reason:
+                    '$aKey (${rects[aKey]}) overlaps $bKey (${rects[bKey]}) on $size (rotated=$expectCompass)',
+              );
+            }
+          }
+
+          // Horizontal arrangement and 44x44 minimum touch targets in top control bar
+          final zoomOut = rects['map_zoom_out_button']!;
+          final zoomIn = rects['map_zoom_in_button']!;
+          final layersBtn = rects['map_layers_button']!;
+          final layersBox = tester.getRect(
+            find
+                .ancestor(
+                  of: find.byKey(const Key('map_layers_button')),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+          expect(zoomOut.width, greaterThanOrEqualTo(44));
+          expect(zoomOut.height, greaterThanOrEqualTo(44));
+          expect(zoomIn.width, greaterThanOrEqualTo(44));
+          expect(zoomIn.height, greaterThanOrEqualTo(44));
+          expect(layersBox.width, greaterThanOrEqualTo(44));
+          expect(layersBox.height, greaterThanOrEqualTo(44));
+          expect(zoomOut.right, lessThanOrEqualTo(zoomIn.left));
+          expect(zoomIn.right, lessThanOrEqualTo(layersBtn.left));
+          if (expectCompass) {
+            final compass = rects['map_compass_button']!;
+            final compassBox = tester.getRect(
+              find
+                  .ancestor(
+                    of: find.byKey(const Key('map_compass_button')),
+                    matching: find.byType(Container),
+                  )
+                  .first,
+            );
+            expect(compassBox.width, greaterThanOrEqualTo(44));
+            expect(compassBox.height, greaterThanOrEqualTo(44));
+            expect(compass.right, lessThanOrEqualTo(zoomOut.left));
+          }
+        }
+
+        // Unrotated state
+        assertNoControlOverlap(expectCompass: false);
+
+        // Rotated state (surfaces compass button)
+        mapControllerOf(tester).rotate(35);
+        await tester.pump();
+        assertNoControlOverlap(expectCompass: true);
+
+        // Opening the layers side panel shrinks the status pill cleanly without overflow
+        await tester.tap(find.byKey(const Key('map_layers_button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('map_layers_side_panel')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await close(tester);
+      });
+    }
   });
 }
 
