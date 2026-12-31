@@ -73,7 +73,7 @@ The Web Command Center is authored as **46 modular ES modules** under [`web/src/
 2. [`scripts/sync-ui.mjs`](scripts/sync-ui.mjs) (`npm run build:ui`) runs `build-ui.mjs`, minifies `web/style.css` via `esbuild.transform`, computes SHA-256 strong ETags, and inlines `web/index.html`, minified `web/style.css`, `web/app.js`, all 17 generated `web/assets/` chunks, and [`docs/pipeline_explorer.html`](docs/pipeline_explorer.html) (served live at `/pipeline`) into generated [`server/src/ui.js`](server/src/ui.js) as 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`).
 3. [`version.json`](version.json) tracks the deployment version (incremented by `scripts/bump-version.mjs`), and Windows operators can use [`setup.bat`](setup.bat), [`start.bat`](start.bat), and [`deploy.bat`](deploy.bat).
 
-### Root `package.json` Scripts (18)
+### Root `package.json` Scripts (19)
 
 | Script | Action |
 | :--- | :--- |

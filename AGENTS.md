@@ -21,7 +21,7 @@ Run all commands from the repository root:
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm run verify` | Runs the full local verification pipeline (`scripts/verify.mjs`): Biome strict lint & format checks (`npm run lint`, `npm run format:check`), non-mutating UI sync check (`scripts/sync-ui.mjs --check`), handler, DOM ID, CSS, outbound-fetch, and GitHub Actions workflow timeout (`scripts/audit-workflow-timeouts.mjs`) audits, API docs audit (`npm run audit:api-docs`), env docs parity check (`npm run check:env-docs`), Flutter client version parity check (`npm run check:client-version`), repository hygiene & secret scan (`npm run lint:secrets`), all Node.js test suites (`scripts/run-tests.mjs`), and optional local `graft` rebuild if installed (skipped cleanly when `graft` is absent). |
+| `npm run verify` | Runs the full local verification pipeline (`scripts/verify.mjs`): Biome strict lint & format checks (`npm run lint`, `npm run format:check`), non-mutating UI sync check (`scripts/sync-ui.mjs --check`, covering `web/assets/*.js` and `server/src/ui-fonts.js`), handler, DOM ID, accessibility label (`scripts/audit-a11y-labels.mjs`), CSS, outbound-fetch, and GitHub Actions workflow timeout (`scripts/audit-workflow-timeouts.mjs`) audits, API docs audit (`npm run audit:api-docs`), env docs parity check (`npm run check:env-docs`), Flutter client version parity check (`npm run check:client-version`), repository hygiene & secret scan (`npm run lint:secrets`) plus Step 5b ruleset template validation (`validateRulesetTemplates`), all Node.js test suites (`scripts/run-tests.mjs`), and optional local `graft` rebuild if installed (skipped cleanly when `graft` is absent). |
 | `npm run lint` | Runs Biome linter in strict mode (`biome lint --error-on-warnings`) across `server/src/`, `server/tests/`, `web/src/`, `web/tests/`, `scripts/`, and `mcp/` (excluding generated `web/app.js`, `web/assets/`, `server/src/ui.js`, and `server/src/ui-fonts.js`). |
 | `npm run format:check` | Runs Biome formatter check (`biome format`) in strict mode; exits non-zero on formatting drift. |
 | `npm run lint:secrets` | Runs `scripts/scan-secrets.mjs` to scan tracked/staged files for plaintext credentials and forbidden artifacts (`*.tmp`, `client/android/local.properties`, `server/wrangler.toml`, `.env`, `.dev.vars`, keystores, etc.). |
@@ -65,9 +65,9 @@ Before pushing changes or opening a pull request, run the exact verification com
 npm ci
 
 # Run the full verification suite executed directly by the `server-and-web` CI job
-# (Biome lint/format, `scripts/sync-ui.mjs --check` including `web/assets/*.js`,
-# DOM/handler/CSS/outbound-fetch/workflow-timeout/API-docs/env-docs/client-version audits,
-# `npm run lint:secrets`, and all Node.js test suites via `npm test`)
+# (Biome lint/format, `scripts/sync-ui.mjs --check` including `web/assets/*.js` and `server/src/ui-fonts.js`,
+# DOM/handler/a11y-labels (`audit-a11y-labels.mjs`)/CSS/outbound-fetch/workflow-timeout/API-docs/env-docs/client-version audits,
+# `npm run lint:secrets`, Step 5b `validateRulesetTemplates`, and all Node.js test suites via `npm test`)
 npm run verify
 
 # Validate the Cloudflare Worker bundle without credentials

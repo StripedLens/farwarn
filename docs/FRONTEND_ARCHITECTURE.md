@@ -61,7 +61,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/main.js`](../web/src/main.js) | Application entry point: imports eagerly loaded domain modules, exposes delegated action handlers on `window.*`, runs `initDiagnostics()`, defines and executes `bootstrapApp()` (starting with `initDomEventDelegation()`), and starts the visibility-aware footer clock interval. |
 | [`web/src/constants.js`](../web/src/constants.js) | Global constants (`API_BASE`, `APP_VERSION`, `MAX_DIAGNOSTIC_LOGS`), `DROPDOWN_ALERT_CONFIG`, and `ALERT_TYPE_DEFINITIONS` (also aliased as `FEED_DEFINITIONS` and `ALERT_CATEGORIES`). |
 
-### Core Primitives & Infrastructure (`web/src/core/`, 19 modules)
+### Core Primitives & Infrastructure (`web/src/core/`, 20 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -119,7 +119,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/radar/tropical.js`](../web/src/radar/tropical.js) | Merged tropical cyclone tracks, forecast cones, NHC disturbance polygons (`tropicalLayerRegistry`), category styling, and real hurricane model tracks (`/api/storms/spaghetti`), refreshed every 30 minutes while a named storm is active. |
 | [`web/src/radar/flights.js`](../web/src/radar/flights.js) | Live ADS-B flight tracking layer, memoized multi-chip/wildcard filter engine, emergency/military/altitude filters, canvas/marker rendering, and flight list panel. |
 
-### Administration Consoles (`web/src/admin/`, 10 modules)
+### Administration Consoles (`web/src/admin/`, 11 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
@@ -131,7 +131,7 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/admin/health.js`](../web/src/admin/health.js) | Administrator Health page (`GET /api/admin/health`), refreshed every minute while open: the delivery answer, problems, people, check marks, totals by period, and limits. Its charts are plain HTML that can be read by pointer, touch, arrow keys or table. |
 | [`web/src/admin/settings_diagnostics.js`](../web/src/admin/settings_diagnostics.js) | Shared inline Passed / Failed / Testing diagnostic status strip and timestamp helpers (`formatCheckedAgo`, `renderTestDiagnosticStrip`) for 4-Screen Settings cards. |
 | [`web/src/admin/settings_dispatchers.js`](../web/src/admin/settings_dispatchers.js) | Unified Settings Screen 4 (Dispatchers — Admin-only): FCM v1 core status, optional Email/Telegram/WhatsApp/Signal gateway credentials with write-only secret badges, and simulated alert drills. |
-| [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 10 cron-ingested alerting feeds with live endpoint health tests (excluding the 5 map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`). |
+| [`web/src/admin/settings_feeds.js`](../web/src/admin/settings_feeds.js) | Unified Settings Screen 3 (Feed Endpoints — Admin-only): manages strictly the 10 cron-ingested alerting feeds with live endpoint health tests (omitting the 6 excluded map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `flights`, `thermalHotspots`). |
 | [`web/src/admin/settings_unified.js`](../web/src/admin/settings_unified.js) | Unified 4-Screen Settings orchestrator (sections, their sub-pages in `SUB_PAGES`, unsaved changes, and keeping focus and scroll position on redraw) coordinating Alerts (`/api/me/alerts`), Dispatch (`/api/me/contacts`), Feed Endpoints (`/api/admin/feeds`), and Dispatchers (`/api/admin/dispatchers`). |
 | [`web/src/admin/users.js`](../web/src/admin/users.js) | Admin user directory, pending user approval/role updates, disable/delete actions, and invite code creation/revocation. |
 
