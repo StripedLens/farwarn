@@ -181,6 +181,10 @@ class ApiService {
       String path, Map<String, dynamic> body)? putJsonOverride;
 
   @visibleForTesting
+  static Future<Map<String, dynamic>> Function(
+      String path, Map<String, dynamic> body)? postJsonOverride;
+
+  @visibleForTesting
   static Future<bool> Function(String token)? unregisterDevicePushTokenOverride;
 
   /// True when a test has installed a custom GET JSON handler.
@@ -1309,6 +1313,9 @@ class ApiService {
     Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 15),
   }) async {
+    if (postJsonOverride != null) {
+      return await postJsonOverride!(path, body);
+    }
     try {
       final res =
           await _sendRequest('POST', path, body: body, timeout: timeout);

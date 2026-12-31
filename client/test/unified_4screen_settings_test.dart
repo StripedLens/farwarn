@@ -2,6 +2,7 @@
 // Unit and widget tests for unified 4-Screen Settings models, Stitch 4-tab
 // mobile settings UI, and Stitch consolidated/expanded alert cards.
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -40,6 +41,7 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
+    ApiService.postJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
     ApiService.renameDeviceOverride = null;
     ApiService.syncCatalogOverride = null;
@@ -54,6 +56,7 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
+    ApiService.postJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
     ApiService.renameDeviceOverride = null;
     ApiService.syncCatalogOverride = null;
@@ -1180,6 +1183,373 @@ void main() {
           expect(fontSize, greaterThanOrEqualTo(AppThemeTokens.minFontSize));
         }
       }
+    });
+  });
+
+  group('AdminDispatchersTabContent drill confirmation & dispatchResult', () {
+    Future<void> pumpAdminDispatchers(WidgetTester tester) async {
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/admin/dispatchers') {
+          return {
+            'dispatchers': {
+              'push': {'configured': true},
+              'email': {'enabled': false, 'provider': 'ses'},
+            },
+          };
+        }
+        return {};
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const Scaffold(body: AdminDispatchersTabContent()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Simulated Alert Drill'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('canceling drill confirmation dialog sends no POST request',
+        (tester) async {
+      var postCount = 0;
+      ApiService.postJsonOverride = (path, body) async {
+        postCount++;
+        return {'success': true, 'dispatchResult': []};
+      };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dispatch Emergency Drill'), findsOneWidget);
+      expect(
+        find.textContaining('your enabled notification channels'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(postCount, 0);
+    });
+
+    testWidgets(
+        'confirming drill disables Launch while in flight and blocks duplicate taps',
+        (tester) async {
+      final completer = Completer<Map<String, dynamic>>();
+      var postCount = 0;
+      ApiService.postJsonOverride = (path, body) {
+        if (path == '/api/admin/drill') {
+          postCount++;
+          return completer.future;
+        }
+        return Future.value({'success': true});
+      };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pump();
+
+      expect(postCount, 1);
+      final busyBtn = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Dispatching...'),
+      );
+      expect(busyBtn.onPressed, isNull);
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Dispatching...'));
+      await tester.pump();
+      expect(postCount, 1);
+
+      completer.complete({
+        'success': true,
+        'dispatchResult': [
+          {'channel': 'fcm', 'success': true},
+        ],
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(OutlinedButton, 'Launch'), findsOneWidget);
+      expect(find.text('Drill sent to Mobile Push.'), findsOneWidget);
+    });
+
+    testWidgets('reports partial success and failure channels together',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {'channel': 'fcm', 'success': true},
+              {'channel': 'email', 'success': false, 'error': 'SMTP rejected'},
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Drill sent to Mobile Push, but failed on Email.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reports no phone registered when FCM returns waiting',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {
+                'channel': 'fcm',
+                'success': false,
+                'waiting': true,
+                'reason': 'Waiting for a phone',
+              },
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+            'Drill not delivered: no phone registered to receive push alerts.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reports muted devices when FCM is skipped as muted',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {
+                'channel': 'fcm',
+                'success': false,
+                'skipped': true,
+                'reason': 'all_devices_muted',
+              },
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Drill skipped: all registered devices are muted.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reports failed channel and HTTP failure clearly',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {'channel': 'email', 'success': false, 'error': 'timeout'},
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Drill failed on Email.'), findsOneWidget);
+
+      ScaffoldMessenger.of(
+              tester.element(find.byType(AdminDispatchersTabContent)))
+          .clearSnackBars();
+      await tester.pumpAndSettle();
+
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': false,
+            'message': 'Network error contacting server.',
+          };
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Network error contacting server.'), findsOneWidget);
+    });
+  });
+
+  group('AdminFeedsTabContent domain_whitelist allowedDomains', () {
+    Future<void> pumpAdminFeeds(
+      WidgetTester tester, {
+      String policy = 'invite_only',
+      String allowedDomains = '',
+      Size? surfaceSize,
+      double textScale = 1.0,
+    }) async {
+      if (surfaceSize != null) {
+        tester.view.physicalSize = surfaceSize;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+      }
+      if (textScale != 1.0) {
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+      }
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/admin/feeds') {
+          return {
+            'feeds': {
+              'feeds': {
+                'nws': {'enabled': true}
+              },
+              'feedStaleThresholdMinutes': 20,
+              'auth': {
+                'policy': policy,
+                'allowedDomains': allowedDomains,
+              },
+            },
+          };
+        }
+        return {};
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const Scaffold(body: AdminFeedsTabContent()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('System Policy & Outage Threshold'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+        'selecting Domain Whitelist keeps draft state, validates non-empty, normalizes, and saves atomically',
+        (tester) async {
+      final putCalls = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        if (path == '/api/admin/feeds') {
+          putCalls.add(body);
+          return {
+            'success': true,
+            'feeds': {
+              'feeds': {
+                'nws': {'enabled': true}
+              },
+              'feedStaleThresholdMinutes': 20,
+              'auth': body['auth'],
+            },
+          };
+        }
+        return {'success': true};
+      };
+
+      await pumpAdminFeeds(
+        tester,
+        policy: 'invite_only',
+        allowedDomains: 'existing.gov',
+      );
+
+      // Select Domain Whitelist from dropdown
+      final dropdown = find.byType(DropdownButtonFormField<String>);
+      await tester.ensureVisible(dropdown);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Domain Whitelist').last);
+      await tester.pumpAndSettle();
+
+      // Must NOT save immediately
+      expect(putCalls, isEmpty);
+
+      final domainsField =
+          find.byKey(const Key('admin_feeds_allowed_domains_field'));
+      final saveButton =
+          find.byKey(const Key('admin_feeds_save_domains_button'));
+      expect(domainsField, findsOneWidget);
+      expect(saveButton, findsOneWidget);
+
+      // Pre-populated with existing domains
+      expect(tester.widget<TextField>(domainsField).controller?.text,
+          'existing.gov');
+
+      // Clearing to whitespace / lone @ must block saving
+      await tester.enterText(domainsField, ' , @ , @@ ');
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(putCalls, isEmpty);
+      expect(
+        find.text('Enter at least one valid email domain before saving.'),
+        findsOneWidget,
+      );
+
+      // Valid input with spaces, capitals, leading @, and duplicates saves atomically
+      await tester.enterText(
+          domainsField, ' @Example.GOV, ops.test.org , @example.gov , ');
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(putCalls.length, 1);
+      expect(putCalls.first, {
+        'auth': {
+          'policy': 'domain_whitelist',
+          'allowedDomains': 'example.gov, ops.test.org',
+        },
+      });
+      expect(tester.widget<TextField>(domainsField).controller?.text,
+          'example.gov, ops.test.org');
+    });
+
+    testWidgets(
+        'allowedDomains input renders without overflow at 320x640 with 1.5x text scale',
+        (tester) async {
+      await pumpAdminFeeds(
+        tester,
+        policy: 'domain_whitelist',
+        allowedDomains: 'example.gov, ops.test.org',
+        surfaceSize: const Size(320, 640),
+        textScale: 1.5,
+      );
+
+      final domainsField =
+          find.byKey(const Key('admin_feeds_allowed_domains_field'));
+      final saveButton =
+          find.byKey(const Key('admin_feeds_save_domains_button'));
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(domainsField, findsOneWidget);
+      expect(saveButton, findsOneWidget);
     });
   });
 }
