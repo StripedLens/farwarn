@@ -3651,10 +3651,19 @@ function extractSetupNodeSteps(workflowText) {
  * Validates that `.node-version` declares a pinned Node.js version matching every
  * `FROM node:...` stage in `Dockerfile` (kept SHA-256 digest-pinned), that every
  * `actions/setup-node` step across Node workflows reads `node-version-file: ".node-version"`
- * without hardcoded `node-version:`, and (when provided) that `package.json`
- * `engines.node` aligns with the pinned major version.
+ * without hardcoded `node-version:`, that (when provided) `package.json`
+ * `engines.node` aligns with the pinned major version, and that covered docs
+ * and CLI scripts do not contain stale `Node.js N`, `Node N`, `Node >=N`, or
+ * `node:N-alpine` references.
  */
-export function validateNodeVersionParity({ nodeVersion, dockerfile, workflows = {}, packageJson }) {
+export function validateNodeVersionParity({
+  nodeVersion,
+  dockerfile,
+  workflows = {},
+  packageJson,
+  docs = {},
+  scripts = {}
+}) {
   const errors = [];
   const rawVersion = String(nodeVersion ?? "").trim();
   const versionMatch = rawVersion.match(/^(\d+)(?:\.\d+\.\d+)?$/);
@@ -3730,6 +3739,25 @@ export function validateNodeVersionParity({ nodeVersion, dockerfile, workflows =
     }
   }
 
+  if (pinnedMajor) {
+    const nodeRefPatterns = [/\bNode(?:\.js)?\s+(?:>=\s*)?(\d+)(?:\.\d+(?:\.\d+)?)?\+?/g, /\bnode:(\d+)-alpine\b/gi];
+    for (const [relPath, content] of Object.entries({ ...docs, ...scripts })) {
+      const lines = String(content || "").split(/\r?\n/);
+      for (let i = 0; i < lines.length; i += 1) {
+        for (const pattern of nodeRefPatterns) {
+          pattern.lastIndex = 0;
+          for (let match = pattern.exec(lines[i]); match !== null; match = pattern.exec(lines[i])) {
+            if (match[1] !== pinnedMajor) {
+              errors.push(
+                `${relPath}:${i + 1}: Node.js reference "${match[0]}" does not match .node-version (${rawVersion}).`
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
   return errors;
 }
 
@@ -3745,6 +3773,23 @@ test("Doc-Sync: .node-version matches Dockerfile, package.json engines.node, and
     workflows[`.github/workflows/${file}`] = fs.readFileSync(path.join(workflowsDir, file), "utf8");
   }
 
+  const docs = {
+    "README.md": fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8"),
+    "AGENTS.md": fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8")
+  };
+  const docsDir = path.join(REPO_ROOT, "docs");
+  for (const file of fs.readdirSync(docsDir).sort()) {
+    if (!file.endsWith(".md")) continue;
+    docs[`docs/${file}`] = fs.readFileSync(path.join(docsDir, file), "utf8");
+  }
+
+  const scripts = {};
+  const scriptsDir = path.join(REPO_ROOT, "scripts");
+  for (const file of fs.readdirSync(scriptsDir).sort()) {
+    if (!file.endsWith(".mjs")) continue;
+    scripts[`scripts/${file}`] = fs.readFileSync(path.join(scriptsDir, file), "utf8");
+  }
+
   for (const requiredWorkflow of [
     ".github/workflows/ci.yml",
     ".github/workflows/secret-scan.yml",
@@ -3753,11 +3798,25 @@ test("Doc-Sync: .node-version matches Dockerfile, package.json engines.node, and
     assert.ok(requiredWorkflow in workflows, `Expected ${requiredWorkflow} to exist`);
   }
 
+  for (const requiredDoc of ["docs/SYSTEM_SPECIFICATION.md", "docs/SETUP_AND_CREDENTIALS.md"]) {
+    assert.ok(requiredDoc in docs, `Expected ${requiredDoc} to exist`);
+  }
+
+  for (const requiredScript of [
+    "scripts/check-config.mjs",
+    "scripts/backup-sqlite.mjs",
+    "scripts/generate-tokens.mjs"
+  ]) {
+    assert.ok(requiredScript in scripts, `Expected ${requiredScript} to exist`);
+  }
+
   const errors = validateNodeVersionParity({
     nodeVersion,
     dockerfile,
     workflows,
-    packageJson
+    packageJson,
+    docs,
+    scripts
   });
   assert.deepEqual(errors, [], `Node.js version parity errors:\n${errors.join("\n")}`);
 });
@@ -3790,7 +3849,19 @@ test("Doc-Sync (Negative): .node-version / Dockerfile mismatch or hardcoded work
     workflows: {
       ".github/workflows/example.yml": hardcodedWorkflow
     },
-    packageJson: { engines: { node: ">=22.5.0" } }
+    packageJson: { engines: { node: ">=22.5.0" } },
+    docs: {
+      "docs/SYSTEM_SPECIFICATION.md": [
+        "Or run natively with Node.js 22+:",
+        "The Docker runtime image (node:22-alpine) uses Node 22.",
+        "Unrelated versions like Wrangler v4, HTTP 200, and TLS 1.3 are fine."
+      ].join("\n"),
+      "docs/SETUP_AND_CREDENTIALS.md": "Runs natively anywhere Node.js 22.5+ or Docker is supported."
+    },
+    scripts: {
+      "scripts/backup-sqlite.mjs": "// Zero-dependency Node 22 script for node:22-alpine",
+      "scripts/check-config.mjs": "Requires Node >=22.5.0 for native SQLite"
+    }
   });
 
   assert.ok(
@@ -3812,6 +3883,38 @@ test("Doc-Sync (Negative): .node-version / Dockerfile mismatch or hardcoded work
   assert.ok(
     errors.some((e) => e.includes("package.json") && e.includes(">=26.0.0")),
     `Expected package.json engines.node mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md:1") && e.includes("Node.js 22+")),
+    `Expected SYSTEM_SPECIFICATION.md Node.js 22+ mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md:2") && e.includes("node:22-alpine")),
+    `Expected SYSTEM_SPECIFICATION.md node:22-alpine mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md:2") && e.includes("Node 22")),
+    `Expected SYSTEM_SPECIFICATION.md Node 22 mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    !errors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md:3")),
+    `Unrelated version numbers must not trigger false positives, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md:1") && e.includes("Node.js 22.5+")),
+    `Expected SETUP_AND_CREDENTIALS.md Node.js 22.5+ mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("scripts/backup-sqlite.mjs:1") && e.includes("Node 22")),
+    `Expected backup-sqlite.mjs Node 22 mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("scripts/backup-sqlite.mjs:1") && e.includes("node:22-alpine")),
+    `Expected backup-sqlite.mjs node:22-alpine mismatch error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("scripts/check-config.mjs:1") && e.includes("Node >=22.5.0")),
+    `Expected check-config.mjs Node >=22.5.0 mismatch error, got: ${errors.join("; ")}`
   );
 
   const badNodeVersionErrors = validateNodeVersionParity({

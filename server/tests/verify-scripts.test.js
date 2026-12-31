@@ -20,6 +20,7 @@ import {
   parseUpdateServiceFallback,
   checkClientVersionParity
 } from "../../scripts/check-client-version.mjs";
+import { resolveRequiredNodeMajor, checkNodeRuntimeVersion } from "../../scripts/check-config.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -814,6 +815,54 @@ test("check-config.mjs: lets .env override process.env", () => {
     });
     assert.equal(result.status, 0, `Expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
     assert.match(result.stdout, /from\.\.\. length: 29/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("check-config.mjs: resolves .node-version from CWD with repo-root fallback and enforces major >= requiredMajor", () => {
+  const tmpDir = createTempDir("nws-check-config-nodever-");
+  try {
+    const repoPinnedMajor = Number(fs.readFileSync(path.join(REPO_ROOT, ".node-version"), "utf8").trim().split(".")[0]);
+    assert.equal(resolveRequiredNodeMajor(tmpDir), repoPinnedMajor);
+
+    writeFile(tmpDir, ".node-version", "28\n");
+    assert.equal(resolveRequiredNodeMajor(tmpDir), 28);
+
+    const pass26 = checkNodeRuntimeVersion("26.0.0", 26);
+    assert.equal(pass26.ok, true);
+    assert.equal(pass26.requiredSpec, ">=26.0.0");
+
+    const pass27 = checkNodeRuntimeVersion("27.1.0", 26);
+    assert.equal(pass27.ok, true);
+    assert.equal(pass27.requiredSpec, ">=26.0.0");
+
+    const fail22 = checkNodeRuntimeVersion("22.5.0", 26);
+    assert.equal(fail22.ok, false);
+    assert.equal(fail22.requiredSpec, ">=26.0.0");
+
+    writeFile(
+      tmpDir,
+      ".env",
+      "ADMIN_API_KEY=from_dotenv_secret_key_123456\r\nBOOTSTRAP_ADMIN_EMAIL=ops@example.com\r\n"
+    );
+    writeFile(tmpDir, ".env.example", "");
+    writeFile(tmpDir, "docs/SYSTEM_SPECIFICATION.md", "### 2.1\n");
+    writeFile(tmpDir, ".node-version", "99\n");
+
+    const failCli = runNodeScript(CHECK_CONFIG_SCRIPT, tmpDir);
+    assert.equal(failCli.status, 1, `Expected exit 1 for Node < 99, got ${failCli.status}\n${failCli.stdout}`);
+    assert.match(failCli.stdout, /Requires Node >=99\.0\.0/);
+
+    const currentMajor = Number(process.versions.node.split(".")[0]);
+    writeFile(tmpDir, ".node-version", `${currentMajor}\n`);
+    const passCli = runNodeScript(CHECK_CONFIG_SCRIPT, tmpDir);
+    assert.equal(
+      passCli.status,
+      0,
+      `Expected exit 0 for Node >= ${currentMajor}, got ${passCli.status}\n${passCli.stdout}`
+    );
+    assert.match(passCli.stdout, new RegExp(`>=${currentMajor}\\.0\\.0 requirement satisfied`));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

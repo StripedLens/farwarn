@@ -8,7 +8,40 @@ import { fileURLToPath } from "node:url";
 import { loadEnvFile } from "./env-utils.mjs";
 
 const ROOT = process.cwd();
+const SCRIPT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ENV_FILE = path.join(ROOT, ".env");
+
+export function resolveRequiredNodeMajor(rootDir = ROOT, fallbackRootDir = SCRIPT_REPO_ROOT) {
+  const candidates = [path.join(rootDir, ".node-version")];
+  if (fallbackRootDir && path.resolve(fallbackRootDir) !== path.resolve(rootDir)) {
+    candidates.push(path.join(fallbackRootDir, ".node-version"));
+  }
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    const raw = fs.readFileSync(candidate, "utf-8").trim();
+    const match = raw.match(/^v?(\d+)(?:\.\d+\.\d+)?$/);
+    if (match) {
+      return Number(match[1]);
+    }
+    throw new Error(`Invalid .node-version at ${candidate}: expected major or semver, got ${JSON.stringify(raw)}`);
+  }
+  throw new Error(`Unable to locate .node-version in ${candidates.join(" or ")}`);
+}
+
+export function checkNodeRuntimeVersion(
+  nodeVersion = process.versions.node,
+  requiredMajor = resolveRequiredNodeMajor()
+) {
+  const normalized = String(nodeVersion).replace(/^v/, "");
+  const [major] = normalized.split(".").map(Number);
+  const requiredSpec = `>=${requiredMajor}.0.0`;
+  return {
+    ok: Number.isFinite(major) && major >= requiredMajor,
+    currentVersion: normalized,
+    requiredMajor,
+    requiredSpec
+  };
+}
 
 export const IGNORED_ENV_KEYS = new Set([
   "DB",
@@ -166,12 +199,15 @@ function runCli() {
   let warnings = 0;
 
   // 1. Node runtime version check
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  if (major > 22 || (major === 22 && minor >= 5)) {
-    console.log(`  ${c.green}✔ Node.js Runtime:${c.reset} v${process.versions.node} (>=22.5.0 requirement satisfied)`);
+  const requiredNodeMajor = resolveRequiredNodeMajor(ROOT);
+  const nodeCheck = checkNodeRuntimeVersion(process.versions.node, requiredNodeMajor);
+  if (nodeCheck.ok) {
+    console.log(
+      `  ${c.green}✔ Node.js Runtime:${c.reset} v${nodeCheck.currentVersion} (${nodeCheck.requiredSpec} requirement satisfied)`
+    );
   } else {
     console.log(
-      `  ${c.red}✖ Node.js Runtime:${c.reset} v${process.versions.node} (Requires Node >=22.5.0 for native SQLite & Web Crypto)`
+      `  ${c.red}✖ Node.js Runtime:${c.reset} v${nodeCheck.currentVersion} (Requires Node ${nodeCheck.requiredSpec} for native SQLite & Web Crypto)`
     );
     issues++;
   }

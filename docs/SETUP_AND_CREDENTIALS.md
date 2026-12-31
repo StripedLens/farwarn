@@ -252,7 +252,7 @@ npm run check:config
 
 ## Alternative: Zero-Cloud On-Premise & Local Setup
 
-If you prefer to operate entirely without Cloudflare, Region Alerts Mission Control runs natively anywhere Node.js 22.5+ or Docker is supported:
+If you prefer to operate entirely without Cloudflare, Region Alerts Mission Control runs natively anywhere Node.js 26+ or Docker is supported:
 
 * **Local / Node.js Standalone** (or double-click [`start.bat`](../start.bat) on Windows):
   ```bash

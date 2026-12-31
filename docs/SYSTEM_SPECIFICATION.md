@@ -1114,7 +1114,7 @@ docker compose up -d --build
 ```
 The Docker container runs a built-in background timer and native `node:sqlite` storage adapter, honoring `PORT`, `HOST`, and `CRON_INTERVAL_MS` from `.env` (defaulting to `8787`, `0.0.0.0`, and `300000` when unset) with zero cloud dependencies.
 
-Or run natively with Node.js 22+:
+Or run natively with Node.js 26+:
 ```bash
 npm start
 ```
@@ -1163,7 +1163,7 @@ Mission Control is designed for uninterrupted continuous operation. Follow these
 When deployed via Docker or Node.js standalone, the entire state (facilities, group hierarchies, user approval directory, pre-approved invites, and persistent configurations) resides in the single SQLite database file (`./data/region_alerts.db` on the host, mounted to `/app/data/region_alerts.db` inside the container per `docker-compose.yml`):
 
 * **Online Hot Snapshot (Zero Downtime, No `sqlite3` CLI Required):**
-  `SqliteStorageAdapter` (`server/src/storage/sqlite.js`) enables SQLite Write-Ahead Logging (`PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;`). The Docker runtime image (`node:22-alpine`) intentionally ships without the `sqlite3` CLI package; instead, use the bundled zero-dependency Node 22 script [`scripts/backup-sqlite.mjs`](../scripts/backup-sqlite.mjs), which uses native `node:sqlite` (`DatabaseSync`) and `VACUUM INTO` to produce a consistent, integrity-checked (`PRAGMA integrity_check`) single-file snapshot:
+  `SqliteStorageAdapter` (`server/src/storage/sqlite.js`) enables SQLite Write-Ahead Logging (`PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;`). The Docker runtime image (`node:26-alpine`) intentionally ships without the `sqlite3` CLI package; instead, use the bundled zero-dependency Node 26 script [`scripts/backup-sqlite.mjs`](../scripts/backup-sqlite.mjs), which uses native `node:sqlite` (`DatabaseSync`) and `VACUUM INTO` to produce a consistent, integrity-checked (`PRAGMA integrity_check`) single-file snapshot:
   ```bash
   # Docker: create timestamped snapshot inside the running container (written to host ./data/)
   docker exec region_alerts_mission_control node scripts/backup-sqlite.mjs
@@ -1411,7 +1411,7 @@ Current Cloudflare Workers deployments use **KV-Only** (`HAZARD_KV`), while Dock
 
 # 7. Model Context Protocol (MCP) Server Summary
 
-Mission Control ships a zero-dependency Node.js 22.5+ MCP server at [`mcp/server.mjs`](../mcp/server.mjs) implementing JSON-RPC 2.0 over stdio (`initialize`, `ping`, `tools/list`, and `tools/call`) for AI assistants such as Claude Desktop, Cursor, Antigravity, and Windsurf.
+Mission Control ships a zero-dependency Node.js 26+ MCP server at [`mcp/server.mjs`](../mcp/server.mjs) implementing JSON-RPC 2.0 over stdio (`initialize`, `ping`, `tools/list`, and `tools/call`) for AI assistants such as Claude Desktop, Cursor, Antigravity, and Windsurf.
 
 * **Runtime & Version Metadata:** Runs directly with `node <path-to-repo>/mcp/server.mjs` using Node.js built-ins only and reports `serverInfo.version` dynamically from [`version.json`](../version.json).
 * **Authentication & Targeting:** Reads `REGION_ALERTS_API_URL` (fallback `APP_URL`; required — fails closed if both are unset) and `REGION_ALERTS_API_KEY` (fallback `ADMIN_API_KEY`, sent via `X-Admin-Key`).

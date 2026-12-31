@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // scripts/generate-tokens.mjs
-// Dependency-free Node 22 generator for Web CSS custom properties and Flutter AppTheme token constants.
+// Dependency-free Node 26 generator for Web CSS custom properties and Flutter AppTheme token constants.
 
 import fs from "node:fs";
 import path from "node:path";
