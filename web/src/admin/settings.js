@@ -112,6 +112,99 @@ export function closeExportSettingsModal() {
   closeModal("modal-export-settings");
 }
 
+function formatDrillChannelName(rawChannel) {
+  switch (
+    String(rawChannel || "")
+      .trim()
+      .toLowerCase()
+  ) {
+    case "fcm":
+    case "push":
+      return "Mobile Push";
+    case "email":
+      return "Email";
+    case "telegram":
+      return "Telegram";
+    case "whatsapp":
+      return "WhatsApp";
+    case "signal":
+      return "Signal";
+    default: {
+      const trimmed = String(rawChannel || "").trim();
+      return trimmed || "Channel";
+    }
+  }
+}
+
+function formatDrillDispatchOutcome(data) {
+  if (!data || data.success === false) {
+    const msg = String(data?.message || data?.error || "").trim();
+    return { message: msg || "Drill dispatch failed.", type: "error" };
+  }
+
+  const results = data.dispatchResult;
+  if (!Array.isArray(results)) {
+    const msg = String(data.message || "").trim();
+    return { message: msg || "⚡ Emergency drill dispatched successfully!", type: "success" };
+  }
+
+  const succeeded = [];
+  const failed = [];
+  const waiting = [];
+  const muted = [];
+  let allDevicesMuted = false;
+
+  for (const item of results) {
+    if (!item || typeof item !== "object") continue;
+    const label = formatDrillChannelName(item.channel);
+    const isWaiting = item.waiting === true;
+    const isSkipped = item.skipped === true || item.suppressed === true || item.status === "suppressed";
+    if (item.success === true) {
+      succeeded.push(label);
+    } else if (isWaiting) {
+      waiting.push(label);
+    } else if (isSkipped) {
+      muted.push(label);
+      if (item.reason === "all_devices_muted") {
+        allDevicesMuted = true;
+      }
+    } else {
+      failed.push(label);
+    }
+  }
+
+  if (succeeded.length > 0 && failed.length > 0) {
+    return {
+      message: `Drill sent to ${succeeded.join(", ")}, but failed on ${failed.join(", ")}.`,
+      type: "warning"
+    };
+  }
+  if (succeeded.length > 0) {
+    if (waiting.length > 0) {
+      return {
+        message: `Drill sent to ${succeeded.join(", ")} (no phone registered for ${waiting.join(", ")}).`,
+        type: "success"
+      };
+    }
+    return { message: `Drill sent to ${succeeded.join(", ")}.`, type: "success" };
+  }
+  if (failed.length > 0) {
+    return { message: `Drill failed on ${failed.join(", ")}.`, type: "error" };
+  }
+  if (waiting.length > 0) {
+    return { message: "Drill not delivered: no phone registered to receive push alerts.", type: "warning" };
+  }
+  if (muted.length > 0) {
+    return {
+      message: allDevicesMuted
+        ? "Drill skipped: all registered devices are muted."
+        : "Drill skipped: no active notification channels.",
+      type: "warning"
+    };
+  }
+  return { message: "Drill not delivered: no active channels or registered devices.", type: "warning" };
+}
+
 // --- EMERGENCY DRILLS ---
 export async function triggerEmergencyDrill() {
   const scenario = "custom";
@@ -120,7 +213,7 @@ export async function triggerEmergencyDrill() {
 
   const confirmed = await showConfirmDialog({
     title: "Dispatch Emergency Drill",
-    message: `This will send '${title}' across all enabled notification channels. Proceed?`,
+    message: `This will send '${title}' to your enabled notification channels and registered devices. Proceed?`,
     confirmLabel: "Dispatch Drill",
     danger: true
   });
@@ -133,7 +226,8 @@ export async function triggerEmergencyDrill() {
       method: "POST",
       body: { title, message, scenario }
     });
-    showToast("⚡ Emergency drill dispatched successfully!", "success");
+    const outcome = formatDrillDispatchOutcome(data);
+    showToast(outcome.message, outcome.type);
     console.log("Drill results:", data);
   } catch (err) {
     const msg = formatApiError(err, "Drill dispatch failed");
