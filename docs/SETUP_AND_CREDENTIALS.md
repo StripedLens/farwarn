@@ -94,7 +94,7 @@ Live Cloudflare GraphQL telemetry (`/api/telemetry/stats`) reads `CLOUDFLARE_API
   ```
   If these secrets are omitted, `/api/telemetry/stats` safely falls back to local in-memory counters without throwing.
 
-#### Firebase Authentication (Multi-Provider OAuth) & Push Relay (FCM v1)
+#### Firebase Authentication (Google OAuth) & Push Relay (FCM v1)
 Required for **Team Sign-In** (**Google** OAuth; Microsoft, Apple, GitHub and Facebook are coming soon) and instant **Google FCM Push Notifications**. Optional if signing in exclusively with the standalone Master Admin API Key.
 
 **Step 1 — Automated Config via One-Click Installer (`npm run setup`):**
@@ -102,14 +102,11 @@ Required for **Team Sign-In** (**Google** OAuth; Microsoft, Apple, GitHub and Fa
 2. If `firebase-tools` is not installed, confirm **`y`** to install it globally (`npm install -g firebase-tools`).
 3. Log in (`firebase login`), select or create your Firebase project, and let the installer register the Web App and automatically save `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, and `FIREBASE_AUTH_DOMAIN` to `.env` and Cloudflare Worker secrets.
 
-**Step 2 — Enable OAuth Sign-In Providers & Authorized Domains (Firebase Console):**
-1. Open **Firebase Console -> Authentication -> Sign-in method -> Add new provider** and enable any of:
+**Step 2 — Enable Google Sign-In & Authorized Domains (Firebase Console):**
+1. Open **Firebase Console -> Authentication -> Sign-in method -> Add new provider** and enable **Google**:
    * **Google**: Toggle Enable and set a Project support email (1-click, no external app registration needed).
-   * **Microsoft**: Enable and enter your Microsoft Entra ID (Azure AD) Application (client) ID & secret; copy the Firebase redirect URI into Azure App Registrations.
-   * **Apple**: Enable and enter your Apple Services ID, Team ID, Key ID, and `.p8` private key; add the Firebase redirect URI in Apple Developer Portal.
-   * **GitHub**: Enable and enter your GitHub OAuth App Client ID & Client Secret; set the Authorization callback URL to `https://<your-project>.firebaseapp.com/__/auth/handler`.
-   * **Facebook**: Enable and enter your Meta App ID & App Secret; add the Firebase OAuth redirect URI in Meta App Dashboard.
-   * *(Email/Password login is intentionally disabled in Mission Control; only verified third-party OAuth providers and Admin API Keys are accepted.)*
+   * *(Microsoft, Apple, GitHub, and Facebook OAuth providers are coming soon and do not need to be configured yet.)*
+   * *(Email/Password login is intentionally disabled in Mission Control; only verified Google OAuth and Admin API Keys are accepted.)*
 2. Open **Firebase Console -> Authentication -> Settings -> Authorized domains** and verify your production domain (e.g. `alerts.example.org`, `*.workers.dev`) and `localhost` are listed.
 
 **Step 3 — Security Enforcement (Automatic on Worker):**

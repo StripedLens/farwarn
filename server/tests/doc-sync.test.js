@@ -6191,3 +6191,130 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
   );
 });
+
+/**
+ * Validates that docs/SETUP_AND_CREDENTIALS.md reflects Google-only Firebase OAuth
+ * (with Microsoft, Apple, GitHub, and Facebook marked as coming soon) and that
+ * client/ios/Runner/AppDelegate.swift handles regionalerts://auth/callback rather
+ * than the legacy regionalerts://auth-callback host.
+ */
+export function validateOAuthSetupAndIosCallback({ setupDoc, iosAppDelegate }) {
+  const errors = [];
+  const doc = String(setupDoc || "");
+  const swift = String(iosAppDelegate || "");
+
+  // 1. docs/SETUP_AND_CREDENTIALS.md: Google-only OAuth heading and Step 2 instructions
+  if (/Multi-Provider OAuth/i.test(doc)) {
+    errors.push(
+      'docs/SETUP_AND_CREDENTIALS.md: stale "Multi-Provider OAuth" wording found; Firebase OAuth setup should document Google OAuth only'
+    );
+  }
+  if (!/^####\s+Firebase Authentication \(Google OAuth\) & Push Relay \(FCM v1\)$/m.test(doc)) {
+    errors.push(
+      'docs/SETUP_AND_CREDENTIALS.md: missing "#### Firebase Authentication (Google OAuth) & Push Relay (FCM v1)" heading'
+    );
+  }
+
+  const firebaseSectionMatch = doc.match(/(?:^|\n)(####\s+Firebase Authentication[\s\S]*?)(?=\n####\s+|\n---|$)/);
+  const firebaseSection = firebaseSectionMatch ? firebaseSectionMatch[1] : "";
+  if (!firebaseSection) {
+    errors.push("docs/SETUP_AND_CREDENTIALS.md: missing Firebase Authentication section");
+  } else {
+    if (!/\*\*Google\*\*:\s*Toggle Enable/i.test(firebaseSection)) {
+      errors.push("docs/SETUP_AND_CREDENTIALS.md: Step 2 must instruct enabling Google in Firebase Console");
+    }
+    if (!/Microsoft,\s*Apple,\s*GitHub,?\s+and\s+Facebook[\s\S]{0,80}coming soon/i.test(firebaseSection)) {
+      errors.push(
+        "docs/SETUP_AND_CREDENTIALS.md: Firebase OAuth section must note that Microsoft, Apple, GitHub, and Facebook are coming soon"
+      );
+    }
+    for (const provider of ["Microsoft", "Apple", "GitHub", "Facebook"]) {
+      const activeBulletPattern = new RegExp(`^\\s*\\*\\s*\\*\\*${provider}\\*\\*:`, "m");
+      if (activeBulletPattern.test(firebaseSection)) {
+        errors.push(
+          `docs/SETUP_AND_CREDENTIALS.md: Step 2 must not list active Firebase Console setup instructions for "${provider}"`
+        );
+      }
+    }
+  }
+
+  // 2. client/ios/Runner/AppDelegate.swift: regionalerts://auth/callback contract
+  if (/\bauth-callback\b/.test(swift)) {
+    errors.push(
+      'client/ios/Runner/AppDelegate.swift: stale "auth-callback" host check found; expected host "auth" and path "/callback"'
+    );
+  }
+  if (!/scheme\?\.lowercased\(\)/.test(swift) || !/"regionalerts"/.test(swift)) {
+    errors.push('client/ios/Runner/AppDelegate.swift: must check url.scheme case-insensitively against "regionalerts"');
+  }
+  if (!/host\?\.lowercased\(\)/.test(swift) || !/"auth"/.test(swift)) {
+    errors.push('client/ios/Runner/AppDelegate.swift: must check url.host case-insensitively against "auth"');
+  }
+  if (!/==\s*"\/callback"/.test(swift) || !/hasPrefix\("\/callback\/"\)/.test(swift)) {
+    errors.push('client/ios/Runner/AppDelegate.swift: must match path "/callback" or prefix "/callback/"');
+  }
+  if (!/authChannel/.test(swift) || !/initialAuthLink/.test(swift)) {
+    errors.push(
+      "client/ios/Runner/AppDelegate.swift: must preserve authChannel forwarding and initialAuthLink cold-start buffering"
+    );
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: SETUP_AND_CREDENTIALS.md documents Google-only OAuth and iOS AppDelegate.swift matches regionalerts://auth/callback", () => {
+  const setupDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "SETUP_AND_CREDENTIALS.md"), "utf8");
+  const iosAppDelegate = fs.readFileSync(path.join(REPO_ROOT, "client", "ios", "Runner", "AppDelegate.swift"), "utf8");
+  const errors = validateOAuthSetupAndIosCallback({ setupDoc, iosAppDelegate });
+  assert.deepEqual(errors, [], `OAuth setup docs / iOS callback drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): multi-provider Firebase setup steps or stale iOS auth-callback host fail validation", () => {
+  const setupDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "SETUP_AND_CREDENTIALS.md"), "utf8");
+  const iosAppDelegate = fs.readFileSync(path.join(REPO_ROOT, "client", "ios", "Runner", "AppDelegate.swift"), "utf8");
+
+  const mutatedSetupDoc = setupDoc
+    .replace(
+      "#### Firebase Authentication (Google OAuth) & Push Relay (FCM v1)",
+      "#### Firebase Authentication (Multi-Provider OAuth) & Push Relay (FCM v1)"
+    )
+    .replace(
+      "   * **Google**: Toggle Enable and set a Project support email (1-click, no external app registration needed).",
+      [
+        "   * **Google**: Toggle Enable and set a Project support email (1-click, no external app registration needed).",
+        "   * **Microsoft**: Enable and enter your Microsoft Entra ID client ID.",
+        "   * **GitHub**: Enable and enter your GitHub OAuth App Client ID."
+      ].join("\n")
+    );
+
+  const mutatedSwift = iosAppDelegate.replace(
+    /let scheme = url\.scheme\?\.lowercased\(\)[\s\S]*?hasPrefix\("\/callback\/"\)\)/,
+    'if url.scheme == "regionalerts" && url.host == "auth-callback"'
+  );
+
+  const errors = validateOAuthSetupAndIosCallback({
+    setupDoc: mutatedSetupDoc,
+    iosAppDelegate: mutatedSwift
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("Multi-Provider OAuth")),
+    `Expected Multi-Provider OAuth error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("Microsoft")),
+    `Expected active Microsoft bullet error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/SETUP_AND_CREDENTIALS.md") && e.includes("GitHub")),
+    `Expected active GitHub bullet error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/ios/Runner/AppDelegate.swift") && e.includes("auth-callback")),
+    `Expected stale auth-callback error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/ios/Runner/AppDelegate.swift") && e.includes("/callback")),
+    `Expected missing /callback path check error, got: ${errors.join("; ")}`
+  );
+});
