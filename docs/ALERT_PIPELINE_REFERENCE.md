@@ -75,6 +75,8 @@ flowchart TD
 
     subgraph S5["Stage 5: Multi-Dimensional Lifecycle Engine"]
         L_REC{"ALERT_RECORD in Storage?"}
+        L_DIST_QH{"NHC Disturbance &\nQuiet Hours?"}
+        L_PC{"Partial Contraction?\n(Dropped Facilities)"}
         L_ESC{"Tornado Escalated?\n(Radar to Verified)"}
         L_EXT{"👤 [USER] Time Extension Rule\n(notificationRules.extended)"}:::userControl
         L_EXP{"Geographic Expansion?\n(New Facilities)"}
@@ -84,6 +86,7 @@ flowchart TD
 
     subgraph S6["Stage 6: Dispatched Notification Types"]
         NOTIF_NEW["🚨 HAZARD ALERT (Immediate 24/7)"]
+        NOTIF_SUP["🔇 Suppressed (disturbance_quiet_hours)"]
         NOTIF_ESC["🚨 [ESCALATION] HAZARD ALERT"]
         NOTIF_EXT["⏳ [EXTENDED] HAZARD NOTICE"]
         NOTIF_EXP["⚠️ [EXPANDED WARNING AREA]"]
@@ -107,12 +110,17 @@ flowchart TD
     G_TYPE -- Allowed --> G_THRE
     G_THRE -- Passes --> L_REC
 
-    L_REC -- No Record --> NOTIF_NEW
-    L_REC -- Record Exists --> L_ESC
+    L_REC -- No Record --> L_DIST_QH
+    L_DIST_QH -- Yes --> NOTIF_SUP
+    L_DIST_QH -- No --> NOTIF_NEW
+    L_REC -- Record Exists --> L_PC
+    L_PC -- Dropped Facilities --> NOTIF_CLR
+    L_PC -- Active Facilities --> L_ESC
     L_ESC -- Yes --> NOTIF_ESC
     L_ESC -- No --> L_EXT
     L_EXT -- Yes --> NOTIF_EXT
-    L_EXT -- No --> L_EXP
+    NOTIF_EXT --> L_EXP
+    L_EXT -- No Extension / Suppressed --> L_EXP
     L_EXP -- Yes --> NOTIF_EXP
     L_EXP -- No --> L_QH
     L_QH -- Stepped Down --> NOTIF_SUB
@@ -383,6 +391,11 @@ flowchart TD
 
 ### 3.1. NOAA National Weather Service (`nws`)
 * **URL:** `https://api.weather.gov/alerts/active?status=actual&message_type=alert,update` (nationwide batch when >5 states or marine/territory zones are monitored) or per-state queries `https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update`.
+* **Fallback, Marine Partition Tracking & Selective Stale Retention (`server/src/feeds/nws.js`, `server/src/index.js`):**
+  * **Nationwide-to-State Fallback:** If the nationwide batch query (or a combined 2–5 state `?area=` query) fails, `nws.js` degrades to parallel per-state queries for valid US state/territory codes (`validStates`).
+  * **Empty `validStates` Failure (No `SC` Default):** When `validStates` is empty (no valid NWS area codes remain for per-state fallback), `nws.js` does **not** fall back to a default `SC` query; it returns `status: "failed"` with `failedPartitions: ["nationwide"]`.
+  * **Marine Partition Tracking:** During per-state fallback, each monitored marine/offshore code is recorded as `marine:<code>` in `failedPartitions` because `?area=` only accepts land/territory codes, yielding `status: "partial"` when land-state queries succeed (and `status: "failed"` if all queries fail).
+  * **Partition-Scoped Stale Retention (`alertMatchesFailedPartitions`):** On `partial` or `failed` NWS polls, `server/src/index.js` evaluates `alertMatchesFailedPartitions` against `nationwide`, `state:<ST>`, and `marine:<PREFIX>` entries in `failedPartitions` (matching facility `state` and 2-character `zoneUgc` prefixes) so only affected cached alerts are retained while healthy land-state facilities refresh normally.
 * **Operational Ingestion & VTEC Filtering (`server/src/feeds/nws.js`):**
   * **Status & Message Type Rejection:** Drops any feature where `properties.status` is non-`actual` (`Exercise`, `System`, `Test`, `Draft`) or `properties.messageType` is `cancel`, and skips expired bulletins where `ends <= sent`.
   * **Operational VTEC Enforcement:** Inspects `parameters.VTEC` and rejects any alert containing `/T.` test VTEC or non-`/O.` operational VTEC (including alerts whose only matched VTEC strings are non-`/O.` or terminal `CAN`/`EXP`/`UPG` actions). Test/drill products (`Practice/Demo Warning`, `Test Message`) are filtered out rather than dispatched as active alerts.
@@ -396,8 +409,8 @@ flowchart TD
   1. **Buffered Bounding-Box Fast-Reject (`expandBoundingBox`):** Before traversing polygon rings or segments, `pointNearGeometry` computes a latitude-aware, antimeridian-safe buffered bounding box to immediately skip distant facilities in $O(1)$.
   2. **Strict Polygon Priority:** If the alert provides a Polygon or MultiPolygon, ray-casting (`pointInGeometry` / `pointNearGeometry`) is tested with a configurable buffer (`config.nws.bufferMiles`, default `2.0 miles`). Facilities within the county but outside the polygon are **strictly unimpacted**.
   3. **UGC / SAME Fallback:** If and only if no polygon exists, the facility matches if its `zoneUgc`, `countyFips`, or `fireZone` is listed in the alert's `geocode.UGC` or `geocode.SAME`.
-* **Sub-Alert Classification & All 111 Official Event Types:**
-  * **13 Simplified Hazard Accordion Families:** In Mission Control System Settings and Map layers, all **111 official NOAA NWS hazard event types** (plus 10 Special Weather Statement sub-categories) are categorized into 13 collapsible accordion groups (collapsed by default for clean vertical hierarchy and optimal 3-column mosaic tiling):
+* **Sub-Alert Classification & All 109 Operational Event Types:**
+  * **13 Simplified Hazard Accordion Families:** In Mission Control System Settings and Map layers, all **109 operational NOAA NWS hazard event types** (plus 10 Special Weather Statement sub-categories) are categorized into 13 collapsible accordion groups (collapsed by default for clean vertical hierarchy and optimal 3-column mosaic tiling):
     1. `🌪️ Tornado` (4 types: Tornado Warning, Tornado Watch, Extreme Wind Warning, Severe Weather Statement)
     2. `⚡ Storms & Convective` (5 types: Severe Storm Warning, Severe Storm Watch, Flash Flood Statement, Severe Storm Winds/Hail SPS, Severe Storm Lightning/Rain SPS)
     3. `🌊 Flood` (8 types: Flash Flood Warning, Flash Flood Watch, Flood Warning, Flood Watch, Flood Advisory, Hydrologic Advisory, Flood Statement, Hydrologic Statement)

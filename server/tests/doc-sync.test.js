@@ -1356,6 +1356,19 @@ export function validatePipelineExplorerHtml(
     if (!text.includes("/T.") || !text.includes("/O.")) {
       errors.push(`Mismatch in ${fileLabel} (node e_nws): missing "/T." test and non-"/O." operational VTEC filtering`);
     }
+    for (const token of [
+      "validStates",
+      "failedPartitions",
+      "nationwide",
+      "marine:",
+      "partial",
+      "alertMatchesFailedPartitions",
+      "zoneUgc"
+    ]) {
+      if (!text.includes(token)) {
+        errors.push(`Mismatch in ${fileLabel} (node e_nws): missing NWS fallback/marine retention token "${token}"`);
+      }
+    }
   }
 
   const vtecNode = byId.get("p_vtec");
@@ -6014,13 +6027,21 @@ export function validatePipelineNwsOpenFemaLifecycleDocs(docContentsByPath) {
   const systemSpec = String(docContentsByPath["docs/SYSTEM_SPECIFICATION.md"] || "");
   const pipelineRef = String(docContentsByPath["docs/ALERT_PIPELINE_REFERENCE.md"] || "");
 
-  // 1. docs/SYSTEM_SPECIFICATION.md: NWS query filters, VTEC operational filtering, no active Practice/Demo or Test Message
+  // 1. docs/SYSTEM_SPECIFICATION.md: NWS query filters, VTEC operational filtering, fallback/marine retention, no active Practice/Demo or Test Message
   for (const token of [
     "https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update",
     "status=actual&message_type=alert,update",
     "/T.",
     "/O.",
-    "nws:<office>:<phenomena>:<significance>:<etn>"
+    "nws:<office>:<phenomena>:<significance>:<etn>",
+    "validStates",
+    "failedPartitions",
+    "nationwide",
+    "marine:",
+    "partial",
+    "alertMatchesFailedPartitions",
+    "state:",
+    "zoneUgc"
   ]) {
     if (!systemSpec.includes(token)) {
       errors.push(`docs/SYSTEM_SPECIFICATION.md: missing required NWS/VTEC documentation "${token}"`);
@@ -6033,13 +6054,22 @@ export function validatePipelineNwsOpenFemaLifecycleDocs(docContentsByPath) {
     errors.push('docs/SYSTEM_SPECIFICATION.md: must not list "Test Message" as an active supported alert');
   }
 
-  // 2. docs/ALERT_PIPELINE_REFERENCE.md: NWS state/nationwide query filters, VTEC filtering, no active Test Message in Civil Emergencies
+  // 2. docs/ALERT_PIPELINE_REFERENCE.md: NWS state/nationwide query filters, VTEC filtering, fallback/marine retention, 109 operational event count, no active Test Message in Civil Emergencies
   for (const token of [
     "https://api.weather.gov/alerts/active?status=actual&message_type=alert,update",
     "https://api.weather.gov/alerts/active?area={STATE}&status=actual&message_type=alert,update",
     "/T.",
     "/O.",
-    "nws:<office>:<phenomena>:<significance>:<etn>"
+    "nws:<office>:<phenomena>:<significance>:<etn>",
+    "validStates",
+    "failedPartitions",
+    "nationwide",
+    "marine:",
+    "partial",
+    "alertMatchesFailedPartitions",
+    "state:",
+    "zoneUgc",
+    "109 operational"
   ]) {
     if (!pipelineRef.includes(token)) {
       errors.push(`docs/ALERT_PIPELINE_REFERENCE.md: missing required NWS/VTEC documentation "${token}"`);
@@ -6050,6 +6080,34 @@ export function validatePipelineNwsOpenFemaLifecycleDocs(docContentsByPath) {
     errors.push('docs/ALERT_PIPELINE_REFERENCE.md: missing "Civil Emergencies" accordion line');
   } else if (/\bTest Message\b/i.test(civilLine)) {
     errors.push('docs/ALERT_PIPELINE_REFERENCE.md: "Civil Emergencies" accordion must not list "Test Message"');
+  }
+
+  // 2b. docs/ALERT_PIPELINE_REFERENCE.md Section 1.1 overview flowchart parity with Section 5
+  const section11Match = pipelineRef.match(/## 1\.1\.[\s\S]*?(?=\n## 1\.2\.)/);
+  const section11 = section11Match ? section11Match[0] : "";
+  if (!section11) {
+    errors.push("docs/ALERT_PIPELINE_REFERENCE.md: missing Section 1.1 overview flowchart");
+  } else {
+    if (/L_EXT\s*--\s*No\s*-->\s*L_EXP/.test(section11)) {
+      errors.push(
+        'docs/ALERT_PIPELINE_REFERENCE.md (Section 1.1): mutually exclusive edge "L_EXT -- No --> L_EXP" contradicts Section 5 sequential extension and expansion'
+      );
+    }
+    if (!/NOTIF_EXT\s*-->\s*L_EXP/.test(section11)) {
+      errors.push(
+        'docs/ALERT_PIPELINE_REFERENCE.md (Section 1.1): missing sequential edge "NOTIF_EXT --> L_EXP" aligning with Section 5'
+      );
+    }
+    if (!/Partial Contraction/i.test(section11)) {
+      errors.push(
+        'docs/ALERT_PIPELINE_REFERENCE.md (Section 1.1): missing "Partial Contraction" branch aligning with Section 5'
+      );
+    }
+    if (!section11.includes("disturbance_quiet_hours")) {
+      errors.push(
+        'docs/ALERT_PIPELINE_REFERENCE.md (Section 1.1): missing "disturbance_quiet_hours" NHC disturbance quiet-hours branch aligning with Section 5'
+      );
+    }
   }
 
   // 3. docs/ALERT_PIPELINE_REFERENCE.md Section 7 OpenFEMA matrix row
@@ -6189,5 +6247,93 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
   assert.ok(
     errors.some((e) => e.includes("Section 5") && e.includes("server/src/engine/lifecycle.js")),
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): stale 111 official count, L_EXT -- No --> L_EXP edge, or dropped NWS fallback/marine docs fail guards", () => {
+  // 1. Stale "111 official" string caught by validateBannedStrings
+  const bannedErrors = validateBannedStrings({
+    "docs/ALERT_PIPELINE_REFERENCE.md": "all 111 official NOAA NWS hazard event types"
+  });
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("111 official")),
+    `Expected banned string error for "111 official", got: ${bannedErrors.join("; ")}`
+  );
+
+  // 2. Dropped NWS fallback / marine partition tokens in pipeline_explorer.html caught by validatePipelineExplorerHtml
+  const docs = loadRepoDocs();
+  const mutatedHtml = docs["docs/pipeline_explorer.html"]
+    .replaceAll("marine:<code>", "offshore")
+    .replaceAll("marine:<PREFIX>", "offshore")
+    .replaceAll("failedPartitions", "errorPartitions")
+    .replaceAll("alertMatchesFailedPartitions", "matchStaleAlerts");
+  const explorerErrors = validatePipelineExplorerHtml(mutatedHtml);
+  assert.ok(
+    explorerErrors.some((e) => e.includes("e_nws") && e.includes("marine:")),
+    `Expected e_nws marine: error, got: ${explorerErrors.join("; ")}`
+  );
+  assert.ok(
+    explorerErrors.some((e) => e.includes("e_nws") && e.includes("failedPartitions")),
+    `Expected e_nws failedPartitions error, got: ${explorerErrors.join("; ")}`
+  );
+  assert.ok(
+    explorerErrors.some((e) => e.includes("e_nws") && e.includes("alertMatchesFailedPartitions")),
+    `Expected e_nws alertMatchesFailedPartitions error, got: ${explorerErrors.join("; ")}`
+  );
+
+  // 3. Reintroduced L_EXT -- No --> L_EXP edge, missing Section 1.1 branches, stale 109 count, or dropped fallback docs caught by validatePipelineNwsOpenFemaLifecycleDocs
+  const mutatedDocs = {
+    ...docs,
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
+      .replaceAll("marine:<code>", "coastal")
+      .replaceAll("marine:<PREFIX>", "coastal")
+      .replaceAll("failedPartitions", "droppedAreas"),
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"]
+      .replace("NOTIF_EXT --> L_EXP", "")
+      .replace("L_EXT -- No Extension / Suppressed --> L_EXP", "L_EXT -- No --> L_EXP")
+      .replace("Partial Contraction?\\n(Dropped Facilities)", "Legacy Check?")
+      .replace("Suppressed (disturbance_quiet_hours)", "Suppressed (legacy)")
+      .replace("109 operational", "111 official")
+      .replaceAll("alertMatchesFailedPartitions", "legacyRetention")
+      .replaceAll("marine:<code>", "coastal")
+      .replaceAll("marine:<PREFIX>", "coastal")
+  };
+
+  const mdErrors = validatePipelineNwsOpenFemaLifecycleDocs(mutatedDocs);
+  assert.ok(
+    mdErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("marine:")),
+    `Expected SYSTEM_SPECIFICATION.md marine: error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("failedPartitions")),
+    `Expected SYSTEM_SPECIFICATION.md failedPartitions error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("Section 1.1") && e.includes("L_EXT -- No --> L_EXP")),
+    `Expected ALERT_PIPELINE_REFERENCE.md Section 1.1 mutually exclusive edge error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("Section 1.1") && e.includes("NOTIF_EXT --> L_EXP")),
+    `Expected ALERT_PIPELINE_REFERENCE.md Section 1.1 sequential edge error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("Section 1.1") && e.includes("Partial Contraction")),
+    `Expected ALERT_PIPELINE_REFERENCE.md Section 1.1 Partial Contraction error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("Section 1.1") && e.includes("disturbance_quiet_hours")),
+    `Expected ALERT_PIPELINE_REFERENCE.md Section 1.1 disturbance_quiet_hours error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("109 operational")),
+    `Expected ALERT_PIPELINE_REFERENCE.md 109 operational error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("alertMatchesFailedPartitions")),
+    `Expected ALERT_PIPELINE_REFERENCE.md alertMatchesFailedPartitions error, got: ${mdErrors.join("; ")}`
+  );
+  assert.ok(
+    mdErrors.some((e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("marine:")),
+    `Expected ALERT_PIPELINE_REFERENCE.md marine: error, got: ${mdErrors.join("; ")}`
   );
 });
