@@ -512,10 +512,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: StitchStatusPill(
-                  label: _sectionScopeLabelForTab(activeTab),
-                  tone: StitchPillTone.healthy,
-                  monospace: false,
+                child: ValueListenableBuilder<SettingsSyncState>(
+                  valueListenable: SettingsStore.instance.syncStateNotifier,
+                  builder: (context, syncState, _) {
+                    final (String syncLabel, StitchPillTone syncTone) =
+                        switch (syncState) {
+                      SettingsSyncState.synced => (
+                          'Synced',
+                          StitchPillTone.healthy,
+                        ),
+                      SettingsSyncState.syncing => (
+                          'Syncing',
+                          StitchPillTone.primary,
+                        ),
+                      SettingsSyncState.pendingSync => (
+                          'Pending sync',
+                          StitchPillTone.warning,
+                        ),
+                    };
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _sectionScopeLabelForTab(activeTab),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        StitchStatusPill(
+                          key: const Key('settings_header_sync_pill'),
+                          label: syncLabel,
+                          tone: syncTone,
+                          monospace: false,
+                          showDot: true,
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

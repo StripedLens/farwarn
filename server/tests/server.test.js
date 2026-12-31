@@ -31511,6 +31511,43 @@ test("NHC match reasons: displayed in formatGroupedDispatchSummary, scoped in te
   assert.match(sentTelegram[0], /Honolulu Hub — in forecast cone/);
 });
 
+test("Tsunami: only the category itself decides the level, not the definition after it", async () => {
+  // Layout and wording of the NTWC feed on December 25, 2026
+  const feed = (category, definition) =>
+    `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>Tsunami ${category} Number 1</title><entry><title>20 miles E of Yakutat, Alaska</title><updated>2026-12-25T15:58:29Z</updated><geo:lat>59.600</geo:lat><geo:long>-139.100</geo:long><summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><strong>Category:</strong> ${category}<br/><strong>Bulletin Issue Time: </strong> 2026.12.25 15:58:29 UTC <br/><strong>Definition: </strong>${definition}</div></summary><id>urn:uuid:1</id><link rel="related" title="CapXML document" href="https://www.tsunami.gov/events/PAAQ/2026/12/25/tqlyja/1/WEAK53/PAAQCAP.xml" type="application/cap+xml" /></entry></feed>`;
+  const facilities = [{ id: "AK", state: "AK", zoneUgc: "AKZ325", lat: 58.3, lon: -134.4 }];
+  const origFetch = globalThis.fetch;
+  let bulletinReads = 0;
+  const check = async (xml) => {
+    bulletinReads = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("PAAQAtom")) return new Response(xml);
+      if (String(url).includes("PHEBAtom")) return new Response("<feed></feed>");
+      bulletinReads++;
+      return new Response("", { status: 503 });
+    };
+    return (await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2026-12-25T16:01:00Z") })).items;
+  };
+  try {
+    const info = feed(
+      "Information",
+      "An information statement indicates that an earthquake does not pose a tsunami threat, or that a tsunami warning, advisory, or watch has been issued for another section of the ocean."
+    );
+    assert.equal(parseTsunamiAtomXml(info)[0].summaryCategory, "Information");
+    assert.deepEqual(await check(info), []);
+    assert.equal(bulletinReads, 0);
+
+    const warning = await check(feed("Warning", "Warnings stay in effect until updated or cancelled."));
+    assert.deepEqual(
+      warning.map((a) => [a.event, a.isPreliminary, a.affectedFacilityIds]),
+      [["Tsunami Warning", true, ["AK"]]]
+    );
+    assert.deepEqual(await check(feed("Cancellation", "The tsunami warning is over.")), []);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("Tsunami: PTWC areas stay separate, and bulletins outlast the feed's newest message", async () => {
   // Shaped like the July 29-30, 2025 Kamchatka bulletins: Hawaii's and Guam's share one incident and identifier
   const base = "https://www.tsunami.gov/events/PHEB/2025/07/29/25210002";

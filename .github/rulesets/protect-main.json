@@ -1,0 +1,50 @@
+{
+  "name": "Protect main branch with required CI checks",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": [
+        "~DEFAULT_BRANCH"
+      ],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "required_status_checks": [
+          {
+            "context": "Server & Web (Node 26)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Flutter Client",
+            "integration_id": 15368
+          },
+          {
+            "context": "Docker Image Build",
+            "integration_id": 15368
+          },
+          {
+            "context": "Gitleaks Secret Scan",
+            "integration_id": 15368
+          },
+          {
+            "context": "Block Git PR Media & Verify Repo Hygiene",
+            "integration_id": 15368
+          }
+        ]
+      }
+    }
+  ],
+  "bypass_actors": []
+}
