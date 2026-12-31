@@ -140,7 +140,12 @@ import { _resetRiversMapCache, fetchUsgsMapRiverGauges, parseViewportBbox } from
 import { fetchSpaceWeather } from "../src/feeds/space.js";
 import { fetchSpcOutlooks } from "../src/feeds/spc.js";
 import { _resetTidesMapCache, _resetTidesStationCache, fetchCoOpsMapTides } from "../src/feeds/tides.js";
-import { fetchTsunamiAlerts, parseTsunamiAtomXml } from "../src/feeds/tsunami.js";
+import {
+  fetchTsunamiAlerts,
+  isAllowedTsunamiCapUrl,
+  parseTsunamiAtomXml,
+  parseTsunamiCapXml
+} from "../src/feeds/tsunami.js";
 import { fetchUsgsEarthquakes } from "../src/feeds/usgs.js";
 import { fetchWpcOutlooks } from "../src/feeds/wpc.js";
 import { ALERT_SOUND_CATALOG, HAZARD_CATALOG } from "../src/hazard-catalog.js";
@@ -3229,6 +3234,7 @@ test("WPC ERO: fetchWpcOutlooks parses NOAA Cloud GIS MapServer schema with star
 });
 
 test("Tsunami: parseTsunamiAtomXml and fetchTsunamiAlerts parse NTWC/PTWC warnings and match coastal facilities", async () => {
+  const futureExpires = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
   const sampleAtom = `<?xml version="1.0" encoding="utf-8"?>
   <feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
     <entry>
@@ -3240,7 +3246,7 @@ test("Tsunami: parseTsunamiAtomXml and fetchTsunamiAlerts parse NTWC/PTWC warnin
       <cap:urgency>Immediate</cap:urgency>
       <cap:areaDesc>Coastal South Carolina, Coastal Georgia, Coastal Florida</cap:areaDesc>
       <cap:polygon>32.0,-81.0 32.0,-79.0 33.5,-79.0 33.5,-81.0 32.0,-81.0</cap:polygon>
-      <cap:expires>2026-09-24T00:00:00Z</cap:expires>
+      <cap:expires>${futureExpires}</cap:expires>
       <updated>2026-09-23T16:00:00Z</updated>
     </entry>
   </feed>`;
@@ -31503,4 +31509,255 @@ test("NHC match reasons: displayed in formatGroupedDispatchSummary, scoped in te
   await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
   assert.ok(sentTelegram.length > 0, "Expected Telegram alert dispatch for Honolulu Hub");
   assert.match(sentTelegram[0], /Honolulu Hub — in forecast cone/);
+});
+
+test("Tsunami CAP enrichment: Dec 5, 2024 California Warning bulletins 1, 2, and 3 (UGC matching, dedup, cancellation, SSRF, and fallback)", async () => {
+  // Real Dec 5, 2024 M7.0 Cape Mendocino / Petrolia, CA NTWC bulletins 1, 2, and 3 (incident so1437)
+  const capUrl1 = "https://www.tsunami.gov/events/PAAQ/2024/12/05/so1437/1/WEAK51/PAAQCAP.xml";
+  const capUrl2 = "https://www.tsunami.gov/events/PAAQ/2024/12/05/so1437/2/WEAK51/PAAQCAP.xml";
+  const capUrl3 = "https://www.tsunami.gov/events/PAAQ/2024/12/05/so1437/3/WEAK51/PAAQCAP.xml";
+  const infoCapUrl = "https://www.tsunami.gov/events/PAAQ/2024/12/05/info99/1/WEAK53/PAAQCAP.xml";
+
+  const atomEntry1 = `
+  <entry>
+    <id>urn:uuid:dec5-2024-so1437-1</id>
+    <title>45 miles SW of Eureka, California</title>
+    <updated>2024-12-05T18:49:10Z</updated>
+    <summary type="html">Category: Warning; Magnitude 7.0 earthquake near Petrolia, California. Coastal California and Oregon.</summary>
+    <geo:lat>40.37</geo:lat>
+    <geo:long>-125.02</geo:long>
+    <link rel="related" type="application/cap+xml" href="${capUrl1}"/>
+  </entry>`;
+
+  const atomEntry2 = `
+  <entry>
+    <id>urn:uuid:dec5-2024-so1437-2</id>
+    <title>45 miles SW of Eureka, California</title>
+    <updated>2024-12-05T19:19:10Z</updated>
+    <summary type="html">Category: Warning; Tsunami Warning continues for Coastal California and Oregon.</summary>
+    <geo:lat>40.37</geo:lat>
+    <geo:long>-125.02</geo:long>
+    <link rel="related" type="application/cap+xml" href="${capUrl2}"/>
+  </entry>`;
+
+  const atomEntry3 = `
+  <entry>
+    <id>urn:uuid:dec5-2024-so1437-3</id>
+    <title>45 miles SW of Eureka, California</title>
+    <updated>2024-12-05T19:54:10Z</updated>
+    <summary type="html">Category: Cancellation; The Tsunami Warning is cancelled for Coastal California and Oregon.</summary>
+    <geo:lat>40.37</geo:lat>
+    <geo:long>-125.02</geo:long>
+    <link rel="related" type="application/cap+xml" href="${capUrl3}"/>
+  </entry>`;
+
+  const atomEntryInfo = `
+  <entry>
+    <id>urn:uuid:dec5-2024-info-1</id>
+    <title>100 miles S of Kodiak, Alaska</title>
+    <updated>2024-12-05T18:30:00Z</updated>
+    <summary type="html">Category: Information; No tsunami danger from this earthquake.</summary>
+    <geo:lat>56.20</geo:lat>
+    <geo:long>-152.40</geo:long>
+    <link rel="related" type="application/cap+xml" href="${infoCapUrl}"/>
+  </entry>`;
+
+  const capBulletin1 = `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-1-so1437</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2024-12-05T18:49:10-00:00</sent>
+  <status>Actual</status>
+  <msgType>Alert</msgType>
+  <scope>Public</scope>
+  <incidents>so1437</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Warning</event>
+    <urgency>Immediate</urgency>
+    <severity>Extreme</severity>
+    <certainty>Observed</certainty>
+    <expires>2024-12-05T20:49:10-00:00</expires>
+    <headline>Tsunami Warning for Coastal California and Oregon</headline>
+    <description>A Tsunami Warning is in effect for coastal areas from Davenport, CA to the Douglas/Lane County line, OR.</description>
+    <area>
+      <areaDesc>Coastal California from Davenport to the Oregon border; Coastal Oregon from the California border to the Douglas/Lane County line</areaDesc>
+      <geocode><valueName>UGC</valueName><value>CAZ006</value></geocode>
+      <geocode><valueName>UGC</valueName><value>ORZ021</value></geocode>
+    </area>
+  </info>
+</alert>`;
+
+  const capBulletin2 = `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-2-so1437</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2024-12-05T19:19:10-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <references>ntwc@noaa.gov,PAAQ-1-so1437,2024-12-05T18:49:10-00:00</references>
+  <incidents>so1437</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Warning</event>
+    <urgency>Immediate</urgency>
+    <severity>Extreme</severity>
+    <certainty>Observed</certainty>
+    <expires>2024-12-05T21:19:10-00:00</expires>
+    <headline>Tsunami Warning for Coastal California and Oregon</headline>
+    <description>Routine 30-minute update: Tsunami Warning remains in effect.</description>
+    <area>
+      <areaDesc>Coastal California from Davenport to the Oregon border; Coastal Oregon from the California border to the Douglas/Lane County line</areaDesc>
+      <geocode><valueName>UGC</valueName><value>CAZ006</value></geocode>
+      <geocode><valueName>UGC</valueName><value>ORZ021</value></geocode>
+    </area>
+  </info>
+</alert>`;
+
+  const capBulletin3 = `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-3-so1437</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2024-12-05T19:54:10-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <references>ntwc@noaa.gov,PAAQ-1-so1437,2024-12-05T18:49:10-00:00 ntwc@noaa.gov,PAAQ-2-so1437,2024-12-05T19:19:10-00:00</references>
+  <incidents>so1437</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Cancellation</event>
+    <urgency>Past</urgency>
+    <severity>Minor</severity>
+    <certainty>Observed</certainty>
+    <expires>2024-12-05T20:54:10-00:00</expires>
+    <headline>Tsunami Cancellation</headline>
+    <description>The Tsunami Warning is cancelled for the coastal areas of California and Oregon.</description>
+    <area>
+      <areaDesc>Coastal California and Oregon</areaDesc>
+      <geocode><valueName>UGC</valueName><value>CAZ006</value></geocode>
+      <geocode><valueName>UGC</valueName><value>ORZ021</value></geocode>
+    </area>
+  </info>
+</alert>`;
+
+  // 1. SSRF URL allowlist verification
+  assert.equal(isAllowedTsunamiCapUrl(capUrl1), true);
+  assert.equal(isAllowedTsunamiCapUrl("https://api.weather.gov/alerts/cap.xml"), true);
+  assert.equal(isAllowedTsunamiCapUrl("http://www.tsunami.gov/events/PAAQCAP.xml"), false);
+  assert.equal(isAllowedTsunamiCapUrl("https://evil.example.com/PAAQCAP.xml"), false);
+  assert.equal(isAllowedTsunamiCapUrl("https://tsunami.gov.evil.com/PAAQCAP.xml"), false);
+
+  // 2. Direct CAP & Atom parser verification (synthetic expires anchored to <updated> + 6h)
+  const parsedCap1 = parseTsunamiCapXml(capBulletin1);
+  assert.equal(parsedCap1.incidents, "so1437");
+  assert.equal(parsedCap1.event, "Tsunami Warning");
+  assert.deepEqual(parsedCap1.ugcCodes, ["CAZ006", "ORZ021"]);
+
+  const parsedAtom1 = parseTsunamiAtomXml(
+    `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}</feed>`
+  );
+  assert.equal(parsedAtom1.length, 1);
+  assert.equal(parsedAtom1[0].event, "Tsunami Warning");
+  assert.equal(parsedAtom1[0].capUrl, capUrl1);
+  assert.deepEqual(parsedAtom1[0].epicenterPoint, [-125.02, 40.37]);
+  assert.equal(parsedAtom1[0].expires, "2024-12-06T00:49:10.000Z");
+  assert.equal(parsedAtom1[0].expiresIsSynthetic, true);
+
+  const facilities = [
+    { id: "FAC-SF-COAST", name: "San Francisco Pier", state: "CA", zoneUgc: "CAZ006", lat: 37.8, lon: -122.42 },
+    { id: "FAC-OR-COAST", name: "Coos Bay Port", state: "OR", zoneUgc: "ORZ021", lat: 43.37, lon: -124.22 },
+    { id: "FAC-CA-INLAND", name: "Sacramento Inland Hub", state: "CA", zoneUgc: "CAZ017", lat: 38.58, lon: -121.49 },
+    { id: "FAC-OR-INLAND", name: "Portland Inland Hub", state: "OR", zoneUgc: "ORZ006", lat: 45.52, lon: -122.68 },
+    { id: "FAC-NV-INLAND", name: "Reno Inland Depot", state: "NV", zoneUgc: "NVZ003", lat: 39.53, lon: -119.81 },
+    { id: "FAC-CA-NO-UGC", name: "Eureka Dock (No UGC)", state: "CA", lat: 40.8, lon: -124.16 }
+  ];
+
+  const origFetch = globalThis.fetch;
+  try {
+    // 3. Bulletin 1 + Information-only entry: UGC matches CAZ006/ORZ021 + coastal fallback lacking zoneUgc;
+    //    excludes inland CAZ017/ORZ006/NVZ003; skips CAP fetch for Information-only entry.
+    const fetchedUrls = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      fetchedUrls.push(u);
+      if (u.includes("PAAQAtom.xml")) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}${atomEntryInfo}</feed>`,
+          { status: 200 }
+        );
+      }
+      if (u.includes("PHEBAtom.xml")) {
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><feed></feed>', { status: 200 });
+      }
+      if (u === capUrl1) {
+        return new Response(capBulletin1, { status: 200 });
+      }
+      throw new Error(`Unexpected fetch URL: ${u}`);
+    };
+
+    const res1 = await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2024-12-05T19:00:00Z") });
+    assert.equal(res1.status, "ok");
+    assert.equal(res1.length, 1);
+    assert.equal(res1[0].id, "tsunami:ntwc:so1437");
+    assert.equal(res1[0].event, "Tsunami Warning");
+    assert.equal(res1[0].isPreliminary, undefined);
+    assert.deepEqual(res1[0].affectedFacilityIds, ["FAC-SF-COAST", "FAC-OR-COAST", "FAC-CA-NO-UGC"]);
+    assert.ok(!fetchedUrls.includes(infoCapUrl), "Information-only Atom entry must skip CAP XML fetch");
+
+    // 4. Bulletins 1 + 2 + 3 present together: Bulletin 3 (msgType Update, event Tsunami Cancellation) wins and omits incident
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("PAAQAtom.xml")) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}${atomEntry2}${atomEntry3}</feed>`,
+          { status: 200 }
+        );
+      }
+      if (u.includes("PHEBAtom.xml")) {
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><feed></feed>', { status: 200 });
+      }
+      if (u === capUrl1) return new Response(capBulletin1, { status: 200 });
+      if (u === capUrl2) return new Response(capBulletin2, { status: 200 });
+      if (u === capUrl3) return new Response(capBulletin3, { status: 200 });
+      return new Response("", { status: 404 });
+    };
+
+    const res3 = await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2024-12-05T20:00:00Z") });
+    assert.equal(res3.status, "ok");
+    assert.equal(res3.length, 0, "Latest Tsunami Cancellation bulletin must omit incident from active alerts");
+
+    // 5. CAP HTTP 503 failure: graceful preliminary coastal fallback without marking partition partial
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("PAAQAtom.xml")) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}</feed>`,
+          { status: 200 }
+        );
+      }
+      if (u.includes("PHEBAtom.xml")) {
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><feed></feed>', { status: 200 });
+      }
+      if (u === capUrl1) return new Response("Service Unavailable", { status: 503 });
+      return new Response("", { status: 404 });
+    };
+
+    const resFallback = await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2024-12-05T19:00:00Z") });
+    assert.equal(resFallback.status, "ok", "CAP fetch failure must not report partial partition status");
+    assert.equal(resFallback.length, 1);
+    assert.equal(resFallback[0].id, "tsunami:ntwc:so1437");
+    assert.equal(resFallback[0].isPreliminary, true);
+    assert.equal(resFallback[0].certainty, "Possible");
+    assert.match(resFallback[0].headline, /^Preliminary:/);
+    assert.ok(resFallback[0].affectedFacilityIds.includes("FAC-SF-COAST"));
+    assert.ok(resFallback[0].affectedFacilityIds.includes("FAC-CA-INLAND"));
+    assert.ok(
+      !resFallback[0].affectedFacilityIds.includes("FAC-NV-INLAND"),
+      "Non-coastal state NV must remain excluded"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

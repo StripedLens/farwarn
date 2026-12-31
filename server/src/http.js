@@ -18,6 +18,7 @@ export const FETCH_TIMEOUTS = Object.freeze({
   space: 10000,
   nifc: 15000,
   tsunami: 10000,
+  tsunamiCap: 3500,
   ipaws: 12000,
 
   // Multi-request / fanout / sub-resource hazard feeds
