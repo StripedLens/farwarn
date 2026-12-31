@@ -291,12 +291,12 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **58** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **59** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
 
-* **Server & Tooling Suites (`server/tests/`, 22 files)**:
+* **Server & Tooling Suites (`server/tests/`, 23 files)**:
   * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
   * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
   * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
@@ -319,10 +319,11 @@ npm test
   * [`server/tests/mcp-contract.test.js`](../server/tests/mcp-contract.test.js): MCP stdio server JSON-RPC contract, 12-tool schema parity, and dynamic `version.json` loading.
   * [`server/tests/web-auth-polling.test.js`](../server/tests/web-auth-polling.test.js): Web auth interceptor 401 single-flight refresh, Firebase `onIdTokenChanged` startup wiring, and alert polling error surfacing.
   * [`server/tests/tornado-warning-normalization.test.js`](../server/tests/tornado-warning-normalization.test.js): Tornado Warning event key normalization in tier and rule lookups.
+  * [`server/tests/quiet-hours-gate-parity.test.js`](../server/tests/quiet-hours-gate-parity.test.js): Cross-platform `shared/quiet-hours-gate-parity.json` fixture verification for `resolveQuietHoursAndSnoozeGate` (DST transitions, overnight windows, `bypassLevels`, and `snooze`).
 * **Web Command Center Suites (`web/tests/`, 36 files)**:
   * `incremental_render.test.js`, `geocoder.test.js`, `batch_zone_enrichment.test.js`, `design_tokens.test.js`, `flights_filter_cache.test.js`, `polling.test.js`, `modal_controller.test.js`, `layer_dock.test.js`, `legacy_settings_payload.test.js`, `map_resilience.test.js`, `on_demand_map_layers.test.js`, `admin_groups_tree.test.js`, `api_request.test.js`, and `settings_4screen.test.js` (plus additional UI/map suites auto-discovered by `scripts/run-tests.mjs`).
 
-* **Flutter Client Suite (`client/test/`, 23 files)**:
+* **Flutter Client Suite (`client/test/`, 25 files)**:
   ```bash
   cd client && flutter test
   ```
@@ -342,7 +343,7 @@ npm run verify
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene & Secret-Pattern Scan (`runHygieneAudit`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns.
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **58** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **59** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 ### Standalone Script Usage Guide (`scripts/`)
