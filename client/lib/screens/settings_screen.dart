@@ -21,6 +21,7 @@ import '../services/update_service.dart';
 import '../theme.dart';
 import '../widgets/account_sync_card.dart';
 import '../widgets/dry_run_check_sheet.dart';
+import '../widgets/snooze_controls_section.dart';
 import '../widgets/stitch_alert_card.dart';
 import '../widgets/stitch_settings_components.dart';
 import 'admin_dispatchers_screen.dart';
@@ -74,10 +75,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const Map<String, List<String>> _feedCategoryMap = {
     'nws': [
       'nws_severe',
-      'nws_flood',
       'nws_tropical',
+      'nws_flood',
       'nws_winter',
-      'nws_fire_wind'
+      'nws_fire_wind',
+      'nws_marine_other',
     ],
     'usgs': ['usgs'],
     'nhc': ['nhc'],
@@ -90,6 +92,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
     'wpc': ['wpc_ero'],
     'tsunami': ['tsunami'],
   };
+
+  List<String> _categoryIdsForFeed(
+    AlertingFeedSpec feed,
+    CatalogGuideStore catalog,
+  ) {
+    final guide = catalog.feedGuide(feed.id);
+    if (guide != null && guide.categories.isNotEmpty) {
+      final seen = <String>{};
+      final ids = <String>[];
+      for (final cat in guide.categories) {
+        final normalized = cat.id == 'wpc' ? 'wpc_ero' : cat.id;
+        if (normalized.isNotEmpty && seen.add(normalized)) {
+          ids.add(normalized);
+        }
+      }
+      if (ids.isNotEmpty) return ids;
+    }
+    return _feedCategoryMap[feed.id] ?? [feed.id];
+  }
+
+  /// Turns a source on and sets its categories' levels in one request.
+  Future<void> _turnOnFeedAtLevels(
+      String feedId, Map<String, AlertTierKey> levels) async {
+    await AlertProfileService.instance.applyLocalCategoryDefaults(levels);
+    await SettingsStore.instance.saveAlertsSlice({
+      'feeds': {
+        feedId: {'enabled': true},
+      },
+      'mobileAlertProfile': {
+        'categoryDefaults': {
+          for (final entry in levels.entries) entry.key: entry.value.wire,
+        },
+      },
+    });
+  }
+
+  AlertTierKey _catalogDefaultForCategory(
+    String categoryId,
+    AlertingFeedSpec feed,
+    CatalogGuideStore catalog,
+  ) {
+    final guide = catalog.feedGuide(feed.id);
+    if (guide != null) {
+      for (final cat in guide.categories) {
+        final normalized = cat.id == 'wpc' ? 'wpc_ero' : cat.id;
+        if (normalized == categoryId &&
+            cat.defaultLevel != null &&
+            cat.defaultLevel != AlertTierKey.off) {
+          return cat.defaultLevel!;
+        }
+      }
+    }
+    return MobileAlertProfile.defaults().categoryDefaults[categoryId] ??
+        feed.defaultLevel;
+  }
 
   @override
   void initState() {
@@ -974,9 +1031,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildStitchAlertFeedsSection(BuildContext context) {
     final palette = context.palette;
     final allExpanded = _expandedFeeds.length == AlertingFeedSpec.all.length;
-    return ValueListenableBuilder<MobileAlertProfile>(
-      valueListenable: AlertProfileService.instance.profileNotifier,
-      builder: (context, profile, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        AlertProfileService.instance.profileNotifier,
+        SettingsStore.instance.rawAlertsNotifier,
+        SettingsStore.instance.feedStatusNotifier,
+        SettingsStore.instance.feedCatalogNotifier,
+      ]),
+      builder: (context, _) {
+        final profile = AlertProfileService.instance.profile;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1051,13 +1114,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     MobileAlertProfile profile,
   ) {
     final palette = context.palette;
-    final catIds = _feedCategoryMap[feed.id] ?? [feed.id];
-    final primaryCatId = catIds.first;
-    final primaryTier =
-        profile.categoryDefaults[primaryCatId] ?? feed.defaultLevel;
-    final isEnabled = catIds.any((id) =>
-        (profile.categoryDefaults[id] ?? feed.defaultLevel) !=
-        AlertTierKey.off);
+    final catalog = SettingsStore.instance.feedCatalogNotifier.value;
+    final catIds = _categoryIdsForFeed(feed, catalog);
+    final categoryTiers = [
+      for (final id in catIds)
+        profile.categoryDefaults[id] ??
+            _catalogDefaultForCategory(id, feed, catalog),
+    ];
+    final primaryTier = categoryTiers.first;
+    final isAdminDisabled =
+        SettingsStore.instance.isFeedDisabledByAdmin(feed.id);
+    final userFeedEnabled =
+        SettingsStore.instance.isFeedEnabledForUser(feed.id);
+    final allCategoriesOff =
+        categoryTiers.every((tier) => tier == AlertTierKey.off);
+    final isEnabled = !isAdminDisabled && userFeedEnabled && !allCategoriesOff;
+    final uniqueTiers = categoryTiers.toSet();
+    final isMixed = isEnabled && uniqueTiers.length > 1;
+    final headerTier = isEnabled
+        ? (isMixed ? AlertTierKey.standard : uniqueTiers.first)
+        : AlertTierKey.off;
     final isExpanded = _expandedFeeds.contains(feed.id);
     final accentColor = isEnabled
         ? MissionControlTheme.tierColor(primaryTier, palette: palette)
@@ -1067,240 +1143,286 @@ class _SettingsScreenState extends State<SettingsScreen> {
         .where((c) => catIds.contains(c.id))
         .toList();
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: palette.surfaceCardStitch,
-        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-        border: Border.all(
-          color: isExpanded ? palette.borderStrong : palette.borderHairline,
+    return Opacity(
+      opacity: isEnabled ? 1.0 : 0.72,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: palette.surfaceCardStitch,
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+          border: Border.all(
+            color: isExpanded ? palette.borderStrong : palette.borderHairline,
+          ),
         ),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            key: Key('stitch_feed_header_${feed.id}'),
-            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            onTap: () {
-              setState(() {
-                if (isExpanded) {
-                  _expandedFeeds.remove(feed.id);
-                } else {
-                  _expandedFeeds.add(feed.id);
-                }
-              });
-            },
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-              child: Row(
-                children: [
-                  Switch(
-                    value: isEnabled,
-                    onChanged: (on) async {
-                      final targetTier =
-                          on ? feed.defaultLevel : AlertTierKey.off;
-                      for (final id in catIds) {
-                        await AlertProfileService.instance
-                            .updateCategoryDefault(id, targetTier);
-                      }
-                    },
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: isEnabled
-                          ? MissionControlTheme.tierSoftBg(primaryTier,
-                              palette: palette)
-                          : palette.canvas,
-                      borderRadius:
-                          BorderRadius.circular(AppThemeTokens.radiusMd),
-                      border: Border.all(
-                          color: accentColor.withValues(alpha: 0.45)),
+        child: Column(
+          children: [
+            InkWell(
+              key: Key('stitch_feed_header_${feed.id}'),
+              borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+              onTap: () {
+                setState(() {
+                  if (isExpanded) {
+                    _expandedFeeds.remove(feed.id);
+                  } else {
+                    _expandedFeeds.add(feed.id);
+                  }
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      height: AppThemeTokens.minTouchTarget,
+                      child: Switch(
+                        key: Key('stitch_feed_switch_${feed.id}'),
+                        value: isEnabled,
+                        onChanged: isAdminDisabled
+                            ? null
+                            : (on) async {
+                                if (!on) {
+                                  await SettingsStore.instance.saveAlertsSlice({
+                                    'feeds': {
+                                      feed.id: {'enabled': false},
+                                    },
+                                  });
+                                  return;
+                                }
+                                if (allCategoriesOff) {
+                                  final restoredDefaults =
+                                      <String, AlertTierKey>{
+                                    for (final id in catIds)
+                                      id: _catalogDefaultForCategory(
+                                          id, feed, catalog),
+                                  };
+                                  await _turnOnFeedAtLevels(
+                                      feed.id, restoredDefaults);
+                                } else {
+                                  await SettingsStore.instance.saveAlertsSlice({
+                                    'feeds': {
+                                      feed.id: {'enabled': true},
+                                    },
+                                  });
+                                }
+                              },
+                      ),
                     ),
-                    child: Icon(
-                      resolveFeedMaterialIcon(feed.id),
-                      size: 16,
-                      color: isEnabled
-                          ? MissionControlTheme.tierSoftFg(primaryTier,
-                              palette: palette)
-                          : palette.textSubtle,
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: isEnabled
+                            ? MissionControlTheme.tierSoftBg(primaryTier,
+                                palette: palette)
+                            : palette.canvas,
+                        borderRadius:
+                            BorderRadius.circular(AppThemeTokens.radiusMd),
+                        border: Border.all(
+                            color: accentColor.withValues(alpha: 0.45)),
+                      ),
+                      child: Icon(
+                        resolveFeedMaterialIcon(feed.id),
+                        size: 16,
+                        color: isEnabled
+                            ? MissionControlTheme.tierSoftFg(primaryTier,
+                                palette: palette)
+                            : palette.textSubtle,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                feed.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: isEnabled
-                                      ? palette.textPrimary
-                                      : palette.textSubtle,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  feed.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isEnabled
+                                        ? palette.textPrimary
+                                        : palette.textSubtle,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: 2),
+                              Builder(
+                                builder: (_) {
+                                  final guide = catalog.feedGuide(feed.id);
+                                  return StitchHelpButton(
+                                    title: guide?.plainLabel.isNotEmpty == true
+                                        ? guide!.plainLabel
+                                        : feed.label,
+                                    description: guide
+                                                ?.description.isNotEmpty ==
+                                            true
+                                        ? guide!.description
+                                        : 'Monitors ${feed.label} updates for your tracked locations.',
+                                    helpText: guide?.helpText,
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            '${feed.id} · ${_formatCadence(feed.cadenceMinutes)}',
+                            style: MissionControlTheme.monoStyle(
+                              fontSize: 12,
+                              color: palette.textSubtle,
+                              palette: palette,
                             ),
-                            const SizedBox(width: 2),
-                            Builder(
-                              builder: (_) {
-                                final guide = SettingsStore
-                                    .instance.feedCatalogNotifier.value
-                                    .feedGuide(feed.id);
-                                return StitchHelpButton(
-                                  title: guide?.plainLabel.isNotEmpty == true
-                                      ? guide!.plainLabel
-                                      : feed.label,
-                                  description: guide?.description.isNotEmpty ==
-                                          true
-                                      ? guide!.description
-                                      : 'Monitors ${feed.label} updates for your tracked locations.',
-                                  helpText: guide?.helpText,
+                          ),
+                          if (isAdminDisabled) ...[
+                            const SizedBox(height: 4),
+                            const StitchStatusPill(
+                              label: 'Disabled by admin',
+                              tone: StitchPillTone.warning,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (!isExpanded && !isAdminDisabled) ...[
+                      StitchSeverityPickerPill(
+                        key: Key('stitch_feed_tier_pill_${feed.id}'),
+                        tier: headerTier,
+                        customLabel: isMixed ? 'Mixed' : null,
+                        compact: true,
+                        onTap: () {
+                          showStitchTierPickerSheet(
+                            context: context,
+                            title: '${feed.label} — Default Level',
+                            current: isMixed ? null : headerTier,
+                            allowInherit: false,
+                            onSelect: (tier) {
+                              if (tier == null) return;
+                              final levels = {
+                                for (final id in catIds) id: tier,
+                              };
+                              if (userFeedEnabled) {
+                                AlertProfileService.instance
+                                    .updateCategoryDefaults(levels);
+                              } else if (tier != AlertTierKey.off) {
+                                // Choosing a level also turns the source on
+                                _turnOnFeedAtLevels(feed.id, levels);
+                              }
+                            },
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Icon(
+                      isExpanded ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                      color: palette.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (isExpanded) ...[
+              Divider(height: 1, color: palette.borderHairline),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final cat in categories) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cat.label,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    cat.subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            StitchSeverityPickerPill(
+                              tier: profile.categoryDefaults[cat.id] ??
+                                  _catalogDefaultForCategory(
+                                      cat.id, feed, catalog),
+                              compact: true,
+                              onTap: () {
+                                showStitchTierPickerSheet(
+                                  context: context,
+                                  title: '${cat.label} — Level',
+                                  current: profile.categoryDefaults[cat.id] ??
+                                      _catalogDefaultForCategory(
+                                          cat.id, feed, catalog),
+                                  allowInherit: false,
+                                  onSelect: (tier) {
+                                    if (tier == null) return;
+                                    AlertProfileService.instance
+                                        .updateCategoryDefault(cat.id, tier);
+                                  },
                                 );
                               },
                             ),
                           ],
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          '${feed.id} · ${_formatCadence(feed.cadenceMinutes)}',
-                          style: MissionControlTheme.monoStyle(
-                            fontSize: 12,
-                            color: palette.textSubtle,
-                            palette: palette,
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: StitchParamTile(
+                            label: 'Poll Cadence',
+                            value:
+                                'Every ${_formatCadence(feed.cadenceMinutes)}',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: StitchParamTile(
+                            label: 'Default Tier',
+                            value: StitchSeverityPickerPill.tierLabel(
+                                feed.defaultLevel),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: StitchParamTile(
+                            label: 'Feed ID',
+                            value: feed.id,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  if (!isExpanded) ...[
-                    StitchSeverityPickerPill(
-                      tier: isEnabled ? primaryTier : AlertTierKey.off,
-                      compact: true,
-                      onTap: () {
-                        showStitchTierPickerSheet(
-                          context: context,
-                          title: '${feed.label} — Default Level',
-                          current: primaryTier,
-                          allowInherit: false,
-                          onSelect: (tier) {
-                            if (tier == null) return;
-                            AlertProfileService.instance
-                                .updateCategoryDefault(primaryCatId, tier);
-                          },
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 4),
                   ],
-                  Icon(
-                    isExpanded ? Icons.expand_less : Icons.expand_more,
-                    size: 18,
-                    color: palette.textSecondary,
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-          if (isExpanded) ...[
-            Divider(height: 1, color: palette.borderHairline),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final cat in categories) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  cat.label,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  cat.subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: palette.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          StitchSeverityPickerPill(
-                            tier: profile.categoryDefaults[cat.id] ??
-                                feed.defaultLevel,
-                            compact: true,
-                            onTap: () {
-                              showStitchTierPickerSheet(
-                                context: context,
-                                title: '${cat.label} — Level',
-                                current: profile.categoryDefaults[cat.id] ??
-                                    feed.defaultLevel,
-                                allowInherit: false,
-                                onSelect: (tier) {
-                                  if (tier == null) return;
-                                  AlertProfileService.instance
-                                      .updateCategoryDefault(cat.id, tier);
-                                },
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: StitchParamTile(
-                          label: 'Poll Cadence',
-                          value: 'Every ${_formatCadence(feed.cadenceMinutes)}',
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: StitchParamTile(
-                          label: 'Default Tier',
-                          value: StitchSeverityPickerPill.tierLabel(
-                              feed.defaultLevel),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: StitchParamTile(
-                          label: 'Feed ID',
-                          value: feed.id,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1328,12 +1450,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Expanded(
                     child: Row(
                       children: [
-                        Text(
-                          'Quiet Hours & Snooze',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textPrimary,
+                        Flexible(
+                          child: Text(
+                            'Quiet Hours & Snooze',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textPrimary,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -1374,6 +1500,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
+              const SnoozeControlsSection(),
             ],
           ),
         );

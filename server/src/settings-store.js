@@ -630,6 +630,7 @@ export function defaultUserAlerts(legacyPrefs = null) {
       src.disabledAlertTypes && typeof src.disabledAlertTypes === "object" ? { ...src.disabledAlertTypes } : {},
     notificationRules:
       src.notificationRules && typeof src.notificationRules === "object" ? { ...src.notificationRules } : {},
+    ...(src.notifyOnAlertEnded !== undefined ? { notifyOnAlertEnded: src.notifyOnAlertEnded !== false } : {}),
     mobileAlertProfile: sanitizeMobileAlertProfile(src.mobileAlertProfile, DEFAULT_MOBILE_ALERT_PROFILE)
   };
 }

@@ -1,7 +1,7 @@
 // server/src/feeds/nhc.js
 // Ponytail: Direct fetch to NOAA NHC CurrentStorms.json & official GTWO / Cyclone KMZ shapes.
 
-import { getFacilityCoords, haversineDistance } from "../engine/spatial.js";
+import { getFacilityCoords, haversineDistance, matchFacilitiesToGeometry } from "../engine/spatial.js";
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 import { runWithConcurrency } from "../concurrency.js";
 import { FEED_ENDPOINTS, FEED_DEFAULTS } from "../pipeline-metadata.js";
@@ -459,13 +459,23 @@ const NHC_STORM_KMZ_ASSETS = [
   {
     key: "coneGeometry",
     label: "Cone",
+    priority: 0,
     getSource: (storm) => storm.trackCone,
     parse: parseConeKml,
     defaultValue: () => null
   },
   {
+    key: "windData",
+    label: "Wind radii",
+    priority: 0,
+    getSource: (storm) => storm.initialWindExtent,
+    parse: parseWindRadiiKml,
+    defaultValue: () => []
+  },
+  {
     key: "trackData",
     label: "Forecast track",
+    priority: 1,
     getSource: (storm) => storm.forecastTrack,
     parse: parseForecastTrackKml,
     defaultValue: () => null
@@ -473,33 +483,80 @@ const NHC_STORM_KMZ_ASSETS = [
   {
     key: "bestData",
     label: "Best track",
+    priority: 1,
     getSource: (storm) => storm.bestTrackGIS,
     parse: parseBestTrackKml,
     defaultValue: () => null
-  },
-  {
-    key: "windData",
-    label: "Wind radii",
-    getSource: (storm) => storm.initialWindExtent,
-    parse: parseWindRadiiKml,
-    defaultValue: () => []
   }
 ];
 
 /** A storm's map files are fetched again when its advisory changes, or after an hour in case that wasn't noticed. */
 const STORM_FILE_REFRESH_MINUTES = 60;
+const STORM_FILE_REFRESH_MS = STORM_FILE_REFRESH_MINUTES * 60_000;
 /** The last copy of a file that can't be fetched is shown for this long. */
 const STORM_FILE_KEEP_MS = 12 * 3_600_000;
 /** Cloudflare allows 50 web requests per check, and 8 storms have 32 files. The rest follow on the next checks. */
 const STORM_FILES_PER_CHECK = 12;
 const OUTLOOK_REFRESH_MINUTES = 15;
+/** Maximum duration a previously matched facility can be held while awaiting consecutive clear advisories or fresh data. */
+const STORM_HOLD_MAX_MS = 24 * 3_600_000;
+const STORM_HOLD_RELEASE_ADVISORIES = 2;
 
 const stormFileKey = (storm, asset) => `${storm.id}:${asset.key}`;
 /** Changes with each advisory, even for files that keep the same address. */
 const stormFileVersion = (source) => JSON.stringify(source);
 
-/** The files to fetch now: missing ones first, then the nearest storms'. Files that keep failing wait behind others. */
-function chooseStormFiles(storms, files) {
+function isValidKmlDocument(kml) {
+  return typeof kml === "string" && /<kml\b[^>]*>[\s\S]*<\/kml>/i.test(kml);
+}
+
+export function deriveStormAdvisoryKey(storm) {
+  const pubAdv = storm?.publicAdvisory?.advNum;
+  if (pubAdv !== undefined && pubAdv !== null && String(pubAdv).trim() !== "") {
+    return `pub:${String(pubAdv).trim()}`;
+  }
+  const coneAdv = storm?.trackCone?.advNum;
+  if (coneAdv !== undefined && coneAdv !== null && String(coneAdv).trim() !== "") {
+    return `cone:${String(coneAdv).trim()}`;
+  }
+  const trackAdv = storm?.forecastTrack?.advNum;
+  if (trackAdv !== undefined && trackAdv !== null && String(trackAdv).trim() !== "") {
+    return `track:${String(trackAdv).trim()}`;
+  }
+  const issuance =
+    storm?.publicAdvisory?.issuance ||
+    storm?.trackCone?.issuance ||
+    storm?.forecastTrack?.issuance ||
+    storm?.lastUpdate ||
+    "";
+  if (String(issuance).trim() !== "") {
+    return `iss:${String(issuance).trim()}`;
+  }
+  return null;
+}
+
+function resolveNhcBufferMiles(config) {
+  const raw = config?.nhc?.bufferMiles;
+  if (raw === undefined || raw === null) return FEED_DEFAULTS.nhc.bufferMiles;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return num;
+}
+
+function needsProximityFallback(meta, allowNonePublished, now) {
+  if (!meta) return !allowNonePublished;
+  if (meta.status === "fresh" || meta.status === "cached_same_advisory") return false;
+  if (meta.status === "none_published") return !allowNonePublished;
+  if (meta.status === "failed" || meta.status === "stale_advisory") {
+    if (!meta.hasCachedCopy) return true;
+    if (meta.degradedSince != null && now - meta.degradedSince > STORM_FILE_REFRESH_MS) return true;
+    return false;
+  }
+  return false;
+}
+
+/** The files to fetch now: matching-critical assets (cone/wind) first, then missing ones, then nearest storms'. Files that keep failing wait behind others. */
+export function chooseStormFiles(storms, files) {
   const due = [];
   for (const { storm, distance } of storms) {
     for (const asset of NHC_STORM_KMZ_ASSETS) {
@@ -509,43 +566,121 @@ function chooseStormFiles(storms, files) {
       const file = files[key];
       if (file?.at && file.version === stormFileVersion(source) && !isDue(file.at, STORM_FILE_REFRESH_MINUTES))
         continue;
-      due.push({ key, failures: file?.failures || 0, missing: file?.at ? 0 : 1, distance });
+      due.push({
+        key,
+        failures: file?.failures || 0,
+        priority: asset.priority ?? 1,
+        missing: file?.at ? 0 : 1,
+        distance
+      });
     }
   }
-  due.sort((a, b) => a.failures - b.failures || b.missing - a.missing || a.distance - b.distance);
+  due.sort(
+    (a, b) => a.failures - b.failures || a.priority - b.priority || b.missing - a.missing || a.distance - b.distance
+  );
   return new Set(due.slice(0, STORM_FILES_PER_CHECK).map(({ key }) => key));
 }
 
 /**
- * A storm's map data. With `files`, only the `chosen` ones are fetched, and the others use their last copy.
+ * A storm's map data and per-asset freshness status. With `files`, only the `chosen` ones are fetched,
+ * and the others reuse their last copy for up to STORM_FILE_KEEP_MS.
  */
-async function fetchStormKmzAssets(storm, headers, files = null, chosen = null) {
+export async function fetchStormKmzAssets(storm, headers, files = null, chosen = null) {
   const results = {};
+  const assetStatus = {};
+  const now = Date.now();
   await Promise.all(
     NHC_STORM_KMZ_ASSETS.map(async (asset) => {
       results[asset.key] = asset.defaultValue();
       const source = asset.getSource(storm);
-      if (!source?.kmzFile) return;
+      if (!source?.kmzFile) {
+        assetStatus[asset.key] = {
+          status: "none_published",
+          hasCachedCopy: false,
+          degradedSince: null,
+          fetchedAt: null
+        };
+        return;
+      }
       const key = stormFileKey(storm, asset);
+      const version = stormFileVersion(source);
       if (!files || chosen.has(key)) {
         try {
           const res = await fetchWithTimeout(source.kmzFile, { headers }, FETCH_TIMEOUTS.nhcAsset);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const kml = await extractKmlFromKmz(await res.arrayBuffer());
           if (kml === null) throw new Error("not a map file");
-          results[asset.key] = asset.parse(kml);
-          if (files) files[key] = { version: stormFileVersion(source), at: Date.now(), data: results[asset.key] };
+          if (!isValidKmlDocument(kml)) throw new Error("invalid KML document");
+          const parsed = asset.parse(kml);
+          results[asset.key] = parsed;
+          const isEmptyWind = asset.key === "windData" && Array.isArray(parsed) && parsed.length === 0;
+          const isEmptyCone = asset.key === "coneGeometry" && parsed === null;
+          const status = isEmptyWind || isEmptyCone ? "none_published" : "fresh";
+          if (files) {
+            files[key] = {
+              version,
+              at: now,
+              data: parsed,
+              ...(isEmptyWind || isEmptyCone ? { empty: true } : {})
+            };
+          }
+          assetStatus[asset.key] = {
+            status,
+            hasCachedCopy: !isEmptyWind && !isEmptyCone,
+            degradedSince: null,
+            fetchedAt: now
+          };
           return;
         } catch (e) {
           console.warn(`[NHC] ${asset.label} problem for ${storm.id}:`, e?.message || e);
-          if (files) files[key] = { ...files[key], failures: (files[key]?.failures || 0) + 1 };
+          const prev = files?.[key];
+          const degradedSince = prev?.degradedSince ?? now;
+          if (files) files[key] = { ...prev, failures: (prev?.failures || 0) + 1, degradedSince };
+          const hasCachedCopy = Boolean(prev?.at && now - prev.at < STORM_FILE_KEEP_MS);
+          if (hasCachedCopy) {
+            results[asset.key] = prev.data ?? asset.defaultValue();
+          }
+          assetStatus[asset.key] = {
+            status: "failed",
+            hasCachedCopy,
+            degradedSince,
+            fetchedAt: prev?.at ?? null
+          };
+          return;
         }
       }
       const last = files?.[key];
-      if (last?.at && Date.now() - last.at < STORM_FILE_KEEP_MS) results[asset.key] = last.data ?? asset.defaultValue();
+      const hasCachedCopy = Boolean(last?.at && now - last.at < STORM_FILE_KEEP_MS);
+      if (hasCachedCopy) {
+        results[asset.key] = last.data ?? asset.defaultValue();
+      }
+      const sameAdvisory = Boolean(last?.at && last.version === version);
+      if (sameAdvisory && !isDue(last.at, STORM_FILE_REFRESH_MINUTES)) {
+        const status =
+          last.empty && (asset.key === "windData" || asset.key === "coneGeometry")
+            ? "none_published"
+            : "cached_same_advisory";
+        assetStatus[asset.key] = {
+          status,
+          hasCachedCopy: !last.empty && hasCachedCopy,
+          degradedSince: null,
+          fetchedAt: last.at
+        };
+      } else {
+        const degradedSince = last?.degradedSince ?? now;
+        if (files && last?.degradedSince == null) {
+          files[key] = { ...last, degradedSince };
+        }
+        assetStatus[asset.key] = {
+          status: "stale_advisory",
+          hasCachedCopy,
+          degradedSince,
+          fetchedAt: last?.at ?? null
+        };
+      }
     })
   );
-  return results;
+  return { ...results, assetStatus };
 }
 
 const NHC_CLASSIFICATION_LABELS = Object.freeze({
@@ -600,7 +735,8 @@ export async function fetchNhcTropical(config, facilities = [], { kept = null, f
   const trackEasternPacific = config?.nhc?.trackEasternPacific !== false;
   const trackCentralPacific = config?.nhc?.trackCentralPacific !== false;
 
-  const memo = kept ? { files: {}, outlooks: {}, ...(await kept.load()) } : null;
+  const memo = kept ? { files: {}, outlooks: {}, holds: {}, ...(await kept.load()) } : null;
+  if (memo && (!memo.holds || typeof memo.holds !== "object")) memo.holds = {};
   const memoBefore = memo && JSON.stringify(memo);
 
   const url = FEED_ENDPOINTS.nhc;
@@ -833,11 +969,17 @@ export async function fetchNhcTropical(config, facilities = [], { kept = null, f
   }
 
   const files = memo?.files;
+  const holds = memo?.holds;
+  const currentStormIds = new Set(eligibleStorms.map(({ stormId }) => stormId));
   if (files) {
-    const current = new Set(eligibleStorms.map(({ stormId }) => stormId));
-    for (const key of Object.keys(files)) if (!current.has(key.split(":")[0])) delete files[key];
+    for (const key of Object.keys(files)) if (!currentStormIds.has(key.split(":")[0])) delete files[key];
+  }
+  if (holds) {
+    for (const key of Object.keys(holds)) if (!currentStormIds.has(key)) delete holds[key];
   }
   const chosen = files && chooseStormFiles(eligibleStorms, files);
+  const bufferMiles = resolveNhcBufferMiles(config);
+  const facilityById = new Map(facilities.map((f) => [f.id, f]));
 
   const stormsPromise = runWithConcurrency(
     eligibleStorms,
@@ -846,29 +988,145 @@ export async function fetchNhcTropical(config, facilities = [], { kept = null, f
       const stormHeading = Number(storm.movementDir ?? storm.headingDeg ?? 0);
       const intensityMph = Number(storm.intensity ?? 0);
 
-      // Evaluate distance against facilities
-      let minDistance = Infinity;
-      const threatenedFacilityIds = [];
-
-      for (const f of facilities) {
-        const coords = getFacilityCoords(f);
-        if (!coords) continue;
-        const dist = haversineDistance(stormLat, stormLon, coords.lat, coords.lon);
-        if (dist <= FEED_DEFAULTS.nhc.proximityRadiusMiles) {
-          threatenedFacilityIds.push(f.id);
-        }
-        if (dist < minDistance) {
-          minDistance = dist;
-        }
-      }
-
       // Ingest rich NOAA KMZ GIS layers (5-day cone, forecast track, past track, wind radii) in parallel
-      const { coneGeometry, trackData, bestData, windData } = await fetchStormKmzAssets(
+      const { coneGeometry, trackData, bestData, windData, assetStatus } = await fetchStormKmzAssets(
         storm,
         NHC_HEADERS,
         files,
         chosen
       );
+
+      const now = Date.now();
+      const coneMeta = assetStatus.coneGeometry;
+      const windMeta = assetStatus.windData;
+      const useProximityFallback =
+        needsProximityFallback(coneMeta, false, now) || needsProximityFallback(windMeta, true, now);
+      const hasDegradedMatchingData =
+        coneMeta?.status === "failed" ||
+        coneMeta?.status === "stale_advisory" ||
+        windMeta?.status === "failed" ||
+        windMeta?.status === "stale_advisory";
+
+      // Evaluate cone and wind-radii polygon matches using configured bufferMiles
+      const coneMatchedIds = new Set(
+        coneGeometry ? matchFacilitiesToGeometry(facilities, coneGeometry, bufferMiles).map((f) => f.id) : []
+      );
+      const windSpeedByFacilityId = new Map();
+      for (const band of windData || []) {
+        if (!band?.geometry) continue;
+        const speedKts = Number(band.speedKts) || 0;
+        for (const fac of matchFacilitiesToGeometry(facilities, band.geometry, bufferMiles)) {
+          const prevSpeed = windSpeedByFacilityId.get(fac.id) || 0;
+          if (speedKts > prevSpeed) {
+            windSpeedByFacilityId.set(fac.id, speedKts);
+          }
+        }
+      }
+
+      // Evaluate per-facility threat matching (inner safety floor, wind radii, forecast cone, graded 500-mi fallback)
+      let minDistance = Infinity;
+      const distByFacilityId = new Map();
+      const threatenedFacilityIds = [];
+      const currentlyMatchedSet = new Set();
+      const matchReasonsByFacility = {};
+
+      for (const f of facilities) {
+        const coords = getFacilityCoords(f);
+        if (!coords) continue;
+        const dist = haversineDistance(stormLat, stormLon, coords.lat, coords.lon);
+        distByFacilityId.set(f.id, dist);
+        if (dist < minDistance) {
+          minDistance = dist;
+        }
+
+        const inInnerSafety = dist <= FEED_DEFAULTS.nhc.innerSafetyRadiusMiles;
+        const maxWindKts = windSpeedByFacilityId.get(f.id) || 0;
+        const inWind = maxWindKts > 0;
+        const inCone = coneMatchedIds.has(f.id);
+        const inFallback = useProximityFallback && dist <= FEED_DEFAULTS.nhc.proximityRadiusMiles;
+
+        if (inInnerSafety || inWind || inCone || inFallback) {
+          currentlyMatchedSet.add(f.id);
+          threatenedFacilityIds.push(f.id);
+          if (inWind) {
+            matchReasonsByFacility[f.id] = `in ${maxWindKts}-kt wind area`;
+          } else if (inInnerSafety) {
+            matchReasonsByFacility[f.id] = `near storm center (${Math.round(dist)} mi)`;
+          } else if (inCone) {
+            matchReasonsByFacility[f.id] = "in forecast cone";
+          } else {
+            matchReasonsByFacility[f.id] = `within 500-mi fallback (${Math.round(dist)} mi)`;
+          }
+        }
+      }
+
+      // Apply two-advisory cancellation hysteresis and missing/stale hold in memo.holds
+      if (holds) {
+        if (!holds[stormId] || typeof holds[stormId] !== "object") {
+          holds[stormId] = {};
+        }
+        const stormHolds = holds[stormId];
+        const advisoryKey = deriveStormAdvisoryKey(storm);
+
+        for (const fid of currentlyMatchedSet) {
+          stormHolds[fid] = {
+            matchedAt: now,
+            outsideSince: null,
+            outsideAdvisories: []
+          };
+        }
+
+        for (const fid of Object.keys(stormHolds)) {
+          if (currentlyMatchedSet.has(fid)) continue;
+          if (!facilityById.has(fid)) {
+            delete stormHolds[fid];
+            continue;
+          }
+          const entry = stormHolds[fid];
+          const outsideSince = entry.outsideSince ?? now;
+          if (now - outsideSince >= STORM_HOLD_MAX_MS) {
+            delete stormHolds[fid];
+            continue;
+          }
+          if (hasDegradedMatchingData) {
+            entry.outsideSince = outsideSince;
+            threatenedFacilityIds.push(fid);
+            matchReasonsByFacility[fid] = "held from prior advisory";
+            continue;
+          }
+
+          const seen = Array.isArray(entry.outsideAdvisories) ? entry.outsideAdvisories : [];
+          if (advisoryKey !== null) {
+            if (!seen.includes(advisoryKey)) seen.push(advisoryKey);
+          } else {
+            seen.push(`poll:${now}`);
+          }
+
+          if (seen.length >= STORM_HOLD_RELEASE_ADVISORIES) {
+            delete stormHolds[fid];
+          } else {
+            entry.outsideSince = outsideSince;
+            entry.outsideAdvisories = seen;
+            threatenedFacilityIds.push(fid);
+            matchReasonsByFacility[fid] = "held from prior advisory";
+          }
+        }
+
+        if (Object.keys(stormHolds).length === 0) {
+          delete holds[stormId];
+        }
+      }
+
+      const affectedFacilities = threatenedFacilityIds.map((fid) => {
+        const fac = facilityById.get(fid);
+        const dist = distByFacilityId.get(fid);
+        return {
+          facilityId: fid,
+          name: fac?.name || `Facility ${fid}`,
+          ...(Number.isFinite(dist) ? { distanceMiles: Math.round(dist) } : {}),
+          matchReason: matchReasonsByFacility[fid]
+        };
+      });
 
       const stormName = storm.name || "Tropical System";
       const classification = storm.classification || "Tropical Cyclone";
@@ -903,6 +1161,8 @@ export async function fetchNhcTropical(config, facilities = [], { kept = null, f
         position: { lat: stormLat, lon: stormLon },
         affectedFacilityIds: [...threatenedFacilityIds],
         threatenedFacilityIds,
+        affectedFacilities,
+        matchReasonsByFacility,
         advisoryUrl: sanitizeHttpUrl(storm.publicAdvisory?.url || storm.publicAdvisoryUrl) || null,
         coneGeometry,
         trackLine: trackData?.trackLine || null,

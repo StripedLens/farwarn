@@ -123,6 +123,42 @@ test("Auth Gate reads auth.policy and auth.allowedDomains from SYSTEM_FEEDS inst
     );
     assert.equal(goodRes.ok, false);
     assert.equal(goodRes.error, "account_pending_approval");
+
+    // 3. Leading '@' characters in stored allowedDomains are stripped cleanly
+    await storage.put(
+      KV_KEYS.SYSTEM_FEEDS,
+      JSON.stringify({
+        version: 1,
+        feeds: { nws: { enabled: true } },
+        auth: { policy: "domain_whitelist", allowedDomains: " @Example.GOV , @@ops.test.org " }
+      })
+    );
+    const atTok1 = await signJwt("field@example.gov", "uid-field-1");
+    const atRes1 = await authenticateAndAuthorize(
+      new Request("https://example.test/api/me", { headers: { Authorization: `Bearer ${atTok1}` } }),
+      env,
+      storage
+    );
+    assert.equal(atRes1.ok, false);
+    assert.equal(atRes1.error, "account_pending_approval");
+
+    const atTok2 = await signJwt("ops@ops.test.org", "uid-field-2");
+    const atRes2 = await authenticateAndAuthorize(
+      new Request("https://example.test/api/me", { headers: { Authorization: `Bearer ${atTok2}` } }),
+      env,
+      storage
+    );
+    assert.equal(atRes2.ok, false);
+    assert.equal(atRes2.error, "account_pending_approval");
+
+    const badAtTok = await signJwt("nope@blocked.org", "uid-blocked-2");
+    const badAtRes = await authenticateAndAuthorize(
+      new Request("https://example.test/api/me", { headers: { Authorization: `Bearer ${badAtTok}` } }),
+      env,
+      storage
+    );
+    assert.equal(badAtRes.ok, false);
+    assert.equal(badAtRes.error, "domain_not_allowed");
   } finally {
     globalThis.fetch = origFetch;
   }

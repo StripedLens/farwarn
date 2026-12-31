@@ -14,6 +14,7 @@ import '../models/unified_settings.dart';
 import '../utils/iana_timezones.dart';
 import 'alert_profile_service.dart';
 import 'api_service.dart';
+import 'notification_service.dart';
 
 enum SettingsSyncState { synced, syncing, pendingSync }
 
@@ -24,9 +25,29 @@ class SettingsStore {
   static const String prefAlertsKey = 's4_user_alerts_v1';
   static const String prefContactsKey = 's4_user_contacts_v1';
   static const String _prefCatalogKey = 's4_feed_catalog_v1';
+  static const String prefFeedStatusKey = 's4_feed_status_v1';
   static const String prefPendingAlertsPatchKey = 's4_pending_alerts_patch_v1';
 
+  static const Set<String> _knownFeedIds = {
+    'nws',
+    'usgs',
+    'nhc',
+    'nifc',
+    'spc',
+    'airnow',
+    'space',
+    'tides',
+    'ipaws',
+    'wpc',
+    'tsunami',
+  };
+
+  @visibleForTesting
+  Future<SharedPreferences> Function()? sharedPreferencesLoaderOverride;
+
   final ValueNotifier<Map<String, dynamic>> rawAlertsNotifier =
+      ValueNotifier<Map<String, dynamic>>({});
+  final ValueNotifier<Map<String, dynamic>> feedStatusNotifier =
       ValueNotifier<Map<String, dynamic>>({});
   final ValueNotifier<CatalogGuideStore> feedCatalogNotifier =
       ValueNotifier<CatalogGuideStore>(CatalogGuideStore.fallback());
@@ -56,6 +77,77 @@ class SettingsStore {
   Map<String, dynamic> _pendingAlertsPatch = {};
 
   bool get hasPendingAlertPatches => _pendingAlertsPatch.isNotEmpty;
+
+  /// True once `/api/me/alerts` settings have been loaded or saved into memory.
+  /// Used for fail-open local quiet-hours and feed gating so unloaded defaults never suppress alerts.
+  bool get hasLoadedAlertSettings => rawAlertsNotifier.value.isNotEmpty;
+
+  /// Normalizes a raw `sourceFeed` string to a canonical feed ID for gating.
+  /// Returns `null` when the source is missing, unknown, or `'fcm'` (fail-open).
+  static String? normalizeFeedId(String? rawSourceFeed) {
+    final normalized = (rawSourceFeed ?? '').trim().toLowerCase();
+    if (normalized.isEmpty || normalized == 'fcm') return null;
+    if (normalized == 'wpc_ero') return 'wpc';
+    if (normalized.startsWith('nws_')) return 'nws';
+    if (_knownFeedIds.contains(normalized)) return normalized;
+    return null;
+  }
+
+  /// Returns whether a feed is enabled in the user's alert settings.
+  /// Fails open (`true`) when the feed key is absent.
+  bool isFeedEnabledForUser(String feedId) {
+    final feeds = rawAlertsNotifier.value['feeds'];
+    if (feeds is Map) {
+      final entry = feeds[feedId];
+      if (entry is Map) {
+        return entry['enabled'] != false;
+      }
+    }
+    return true;
+  }
+
+  /// Returns whether an administrator has disabled [feedId] globally in `feedStatus`.
+  bool isFeedDisabledByAdmin(String feedId) {
+    final entry = feedStatusNotifier.value[feedId];
+    if (entry is Map) {
+      return entry['enabled'] == false;
+    }
+    return false;
+  }
+
+  /// Reloads saved alert settings from SharedPreferences (used by background push handlers
+  /// to observe feed toggles made in the main app isolate). Returns `false` when storage
+  /// cannot be read or contains invalid JSON so callers fail open.
+  Future<bool> reloadAlertsFromStorage({bool fromBackground = false}) async {
+    try {
+      final prefs = sharedPreferencesLoaderOverride != null
+          ? await sharedPreferencesLoaderOverride!()
+          : await SharedPreferences.getInstance();
+      await prefs.reload();
+      final aRaw = prefs.getString(prefAlertsKey);
+      if (aRaw == null || aRaw.isEmpty) {
+        return !fromBackground && hasLoadedAlertSettings;
+      }
+      final decoded = jsonDecode(aRaw);
+      if (decoded is Map) {
+        _applyAlertsMap(Map<String, dynamic>.from(decoded));
+        _cacheLoaded = true;
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Preserved `snooze.criticalBypass` flag (defaults to `true` when unset).
+  bool get snoozeCriticalBypass {
+    final snooze = rawAlertsNotifier.value['snooze'];
+    if (snooze is Map && snooze.containsKey('criticalBypass')) {
+      return snooze['criticalBypass'] != false;
+    }
+    return true;
+  }
 
   Map<String, dynamic> get pendingAlertsPatchSnapshot =>
       Map<String, dynamic>.from(_deepCloneMap(_pendingAlertsPatch));
@@ -140,6 +232,13 @@ class SettingsStore {
         final decoded = jsonDecode(catRaw);
         if (decoded is List) {
           feedCatalogNotifier.value = CatalogGuideStore.fromJson(decoded);
+        }
+      }
+      final fsRaw = prefs.getString(prefFeedStatusKey);
+      if (fsRaw != null && fsRaw.isNotEmpty) {
+        final decoded = jsonDecode(fsRaw);
+        if (decoded is Map) {
+          feedStatusNotifier.value = Map<String, dynamic>.from(decoded);
         }
       }
     } catch (_) {}
@@ -251,6 +350,15 @@ class SettingsStore {
           await prefs.setString(_prefCatalogKey, jsonEncode(rawCatalog));
         } catch (_) {}
       }
+      if (alertsRes != null && alertsRes['feedStatus'] is Map) {
+        final statusMap =
+            Map<String, dynamic>.from(alertsRes['feedStatus'] as Map);
+        feedStatusNotifier.value = statusMap;
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(prefFeedStatusKey, jsonEncode(statusMap));
+        } catch (_) {}
+      }
       if (alertsRes != null && alertsRes['alerts'] is Map) {
         final alertsMap = Map<String, dynamic>.from(alertsRes['alerts'] as Map);
         _applyAlertsMap(alertsMap);
@@ -315,6 +423,11 @@ class SettingsStore {
     _applyAlertsMap(next);
     await _saveAlertsCache(next);
 
+    if (patch.containsKey('feeds')) {
+      await NotificationService.instance
+          .syncSeenAlertLevelsForProfile(AlertProfileService.instance.profile);
+    }
+
     _pendingAlertsPatch = _deepMergeAlertsPatch(_pendingAlertsPatch, patch);
     pendingPatchCountNotifier.value = _pendingAlertsPatch.length;
     await _savePendingPatchCache();
@@ -327,6 +440,7 @@ class SettingsStore {
     _cacheLoaded = false;
     _pendingAlertsPatch = {};
     rawAlertsNotifier.value = {};
+    feedStatusNotifier.value = {};
     quietHoursNotifier.value = const QuietHoursConfig();
     timeZoneNotifier.value = defaultQuietHoursTimeZone;
     allClearNotifier.value = const AllClearConfig();
@@ -343,6 +457,7 @@ class SettingsStore {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(prefAlertsKey);
       await prefs.remove(prefContactsKey);
+      await prefs.remove(prefFeedStatusKey);
       await prefs.remove(prefPendingAlertsPatchKey);
     } catch (_) {}
   }
@@ -351,7 +466,10 @@ class SettingsStore {
   void resetForTesting() {
     _cacheLoaded = false;
     _pendingAlertsPatch = {};
+    sharedPreferencesLoaderOverride = null;
     rawAlertsNotifier.value = {};
+    feedStatusNotifier.value = {};
+    feedCatalogNotifier.value = CatalogGuideStore.fallback();
     quietHoursNotifier.value = const QuietHoursConfig();
     timeZoneNotifier.value = defaultQuietHoursTimeZone;
     allClearNotifier.value = const AllClearConfig();
@@ -384,12 +502,16 @@ class SettingsStore {
     return saveAlertsSlice({'displayRollup': enabled});
   }
 
-  Future<bool> setSnoozeHours(int hours) {
+  Future<bool> setSnoozeHours(int hours) async {
+    await ensureCacheLoaded();
     final untilIso = hours > 0
         ? DateTime.now().add(Duration(hours: hours)).toUtc().toIso8601String()
         : null;
     return saveAlertsSlice({
-      'snooze': {'untilIso': untilIso, 'criticalBypass': true}
+      'snooze': {
+        'untilIso': untilIso,
+        'criticalBypass': snoozeCriticalBypass,
+      }
     });
   }
 
@@ -426,6 +548,20 @@ class SettingsStore {
     contactsNotifier.value = now.withDevices([
       for (final d in now.devices)
         d['token'] == token ? {...d, 'name': name} : d,
+    ]);
+  }
+
+  /// Drops the "Not receiving" mark once the server has accepted this phone
+  /// again, without waiting for the next sync.
+  void clearNotReceiving(String token) {
+    final now = contactsNotifier.value;
+    if (!now.devices
+        .any((d) => d['token'] == token && d['notReceiving'] == true)) {
+      return;
+    }
+    contactsNotifier.value = now.withDevices([
+      for (final d in now.devices)
+        d['token'] == token ? ({...d}..remove('notReceiving')) : d,
     ]);
   }
 

@@ -89,21 +89,25 @@ class StitchStatusPill extends StatelessWidget {
             ),
             const SizedBox(width: 5),
           ],
-          Text(
-            label,
-            style: monospace
-                ? MissionControlTheme.monoStyle(
-                    fontSize: AppThemeTokens.fontSizeXs,
-                    color: fg,
-                    palette: palette,
-                    fontWeight: FontWeight.w600,
-                  )
-                : TextStyle(
-                    fontSize: AppThemeTokens.fontSizeXs,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
-                    letterSpacing: 0.2,
-                  ),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: monospace
+                  ? MissionControlTheme.monoStyle(
+                      fontSize: AppThemeTokens.fontSizeXs,
+                      color: fg,
+                      palette: palette,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : TextStyle(
+                      fontSize: AppThemeTokens.fontSizeXs,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                      letterSpacing: 0.2,
+                    ),
+            ),
           ),
         ],
       ),

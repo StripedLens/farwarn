@@ -884,6 +884,13 @@ export function filterAlertsForUser(
       if (Array.isArray(alert.affectedFacilities)) {
         scoped.affectedFacilities = alert.affectedFacilities.filter((f) => f && visibleSet.has(f.facilityId ?? f.id));
       }
+      if (alert.matchReasonsByFacility && typeof alert.matchReasonsByFacility === "object") {
+        const scopedReasons = {};
+        for (const fid of Object.keys(alert.matchReasonsByFacility)) {
+          if (visibleSet.has(fid)) scopedReasons[fid] = alert.matchReasonsByFacility[fid];
+        }
+        scoped.matchReasonsByFacility = scopedReasons;
+      }
       out.push(scoped);
       continue;
     }
@@ -893,6 +900,13 @@ export function filterAlertsForUser(
     const scoped = { ...alert, affectedFacilityIds: intersected };
     if (Array.isArray(alert.affectedFacilities)) {
       scoped.affectedFacilities = alert.affectedFacilities.filter((f) => f && visibleSet.has(f.facilityId ?? f.id));
+    }
+    if (alert.matchReasonsByFacility && typeof alert.matchReasonsByFacility === "object") {
+      const scopedReasons = {};
+      for (const fid of Object.keys(alert.matchReasonsByFacility)) {
+        if (visibleSet.has(fid)) scopedReasons[fid] = alert.matchReasonsByFacility[fid];
+      }
+      scoped.matchReasonsByFacility = scopedReasons;
     }
     out.push(scoped);
   }
@@ -914,6 +928,16 @@ export function filterTropicalStormsForVisibleFacilities(storms = [], visibleSet
     }
     if (Array.isArray(sanitized.threatenedFacilityIds)) {
       sanitized.threatenedFacilityIds = sanitized.threatenedFacilityIds.filter((fid) => allowed.has(fid));
+    }
+    if (Array.isArray(sanitized.affectedFacilities)) {
+      sanitized.affectedFacilities = sanitized.affectedFacilities.filter((f) => f && allowed.has(f.facilityId ?? f.id));
+    }
+    if (sanitized.matchReasonsByFacility && typeof sanitized.matchReasonsByFacility === "object") {
+      const scopedReasons = {};
+      for (const fid of Object.keys(sanitized.matchReasonsByFacility)) {
+        if (allowed.has(fid)) scopedReasons[fid] = sanitized.matchReasonsByFacility[fid];
+      }
+      sanitized.matchReasonsByFacility = scopedReasons;
     }
     return sanitized;
   });

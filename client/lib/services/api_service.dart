@@ -108,7 +108,7 @@ class ServerVerifyResult {
 
 /// What the server said about this phone's push token. [refused] means it was
 /// saved, but Google had refused it, so the phone needs a new one.
-enum PushRegistration { saved, refused, failed }
+enum PushRegistration { saved, refused, unauthenticated, forbidden, failed }
 
 class ApiService {
   static const String defaultApiUrl = String.fromEnvironment(
@@ -179,6 +179,10 @@ class ApiService {
   @visibleForTesting
   static Future<Map<String, dynamic>?> Function(
       String path, Map<String, dynamic> body)? putJsonOverride;
+
+  @visibleForTesting
+  static Future<Map<String, dynamic>> Function(
+      String path, Map<String, dynamic> body)? postJsonOverride;
 
   @visibleForTesting
   static Future<bool> Function(String token)? unregisterDevicePushTokenOverride;
@@ -1084,6 +1088,7 @@ class ApiService {
     String platform,
     String deviceName, {
     String name = '',
+    Map<String, String>? androidChannels,
     void Function(String name)? onSavedName,
     http.Client? client,
     Future<Map<String, String>> Function()? headersBuilder,
@@ -1098,12 +1103,16 @@ class ApiService {
           'platform': platform,
           'deviceName': deviceName,
           'name': name,
+          if (androidChannels != null && androidChannels.isNotEmpty)
+            'androidChannels': androidChannels,
         },
         client: client,
         headersBuilder: headersBuilder,
         baseUrlOverride: baseUrlOverride,
         timeout: const Duration(seconds: 10),
       );
+      if (res.statusCode == 401) return PushRegistration.unauthenticated;
+      if (res.statusCode == 403) return PushRegistration.forbidden;
       if (res.statusCode != 200) return PushRegistration.failed;
       final body = jsonDecode(res.body);
       final device = body is Map ? body['device'] : null;
@@ -1309,6 +1318,9 @@ class ApiService {
     Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 15),
   }) async {
+    if (postJsonOverride != null) {
+      return await postJsonOverride!(path, body);
+    }
     try {
       final res =
           await _sendRequest('POST', path, body: body, timeout: timeout);

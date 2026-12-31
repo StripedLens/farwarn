@@ -101,6 +101,7 @@ import {
   calculateClusterBoundingBoxes,
   clusterFacilities,
   expandBoundingBox,
+  extractFacilityState,
   extractFacilityStates,
   getFacilityCoords,
   getGeometryBoundingBox,
@@ -139,7 +140,12 @@ import { _resetRiversMapCache, fetchUsgsMapRiverGauges, parseViewportBbox } from
 import { fetchSpaceWeather } from "../src/feeds/space.js";
 import { fetchSpcOutlooks } from "../src/feeds/spc.js";
 import { _resetTidesMapCache, _resetTidesStationCache, fetchCoOpsMapTides } from "../src/feeds/tides.js";
-import { fetchTsunamiAlerts, parseTsunamiAtomXml } from "../src/feeds/tsunami.js";
+import {
+  fetchTsunamiAlerts,
+  isAllowedTsunamiCapUrl,
+  parseTsunamiAtomXml,
+  parseTsunamiCapXml
+} from "../src/feeds/tsunami.js";
 import { fetchUsgsEarthquakes } from "../src/feeds/usgs.js";
 import { fetchWpcOutlooks } from "../src/feeds/wpc.js";
 import { ALERT_SOUND_CATALOG, HAZARD_CATALOG } from "../src/hazard-catalog.js";
@@ -979,9 +985,9 @@ test("NWS: fetchNwsActiveAlerts executes pointInGeometry at most once per facili
   };
 
   const facilities = [
-    { id: "F_INSIDE", name: "Inside", state: "SC", lat: 34.25, lon: -81.75 }, // Inside polygon (1 access)
-    { id: "F_BUFFER", name: "Buffered", state: "SC", lat: 34.53, lon: -81.25 }, // ~2.1 mi north of notch edge (in AABB, outside polygon, inside 5 mi buffer: 1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
-    { id: "F_OUTSIDE_IN_AABB", name: "OutsideInAABB", state: "SC", lat: 34.95, lon: -81.05 } // Inside AABB, outside polygon and >5 mi from edges (1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+    { id: "F_INSIDE", name: "Inside", state: "SC", zoneUgc: "SCZ028", lat: 34.25, lon: -81.75 }, // Inside polygon (1 access)
+    { id: "F_BUFFER", name: "Buffered", state: "SC", zoneUgc: "SCZ028", lat: 34.53, lon: -81.25 }, // ~2.1 mi north of notch edge (in AABB, outside polygon, inside 5 mi buffer: 1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+    { id: "F_OUTSIDE_IN_AABB", name: "OutsideInAABB", state: "SC", zoneUgc: "SCZ028", lat: 34.95, lon: -81.05 } // Inside AABB, outside polygon and >5 mi from edges (1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
   ];
 
   const origFetch = globalThis.fetch;
@@ -3228,6 +3234,7 @@ test("WPC ERO: fetchWpcOutlooks parses NOAA Cloud GIS MapServer schema with star
 });
 
 test("Tsunami: parseTsunamiAtomXml and fetchTsunamiAlerts parse NTWC/PTWC warnings and match coastal facilities", async () => {
+  const futureExpires = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
   const sampleAtom = `<?xml version="1.0" encoding="utf-8"?>
   <feed xmlns="http://www.w3.org/2005/Atom" xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
     <entry>
@@ -3239,7 +3246,7 @@ test("Tsunami: parseTsunamiAtomXml and fetchTsunamiAlerts parse NTWC/PTWC warnin
       <cap:urgency>Immediate</cap:urgency>
       <cap:areaDesc>Coastal South Carolina, Coastal Georgia, Coastal Florida</cap:areaDesc>
       <cap:polygon>32.0,-81.0 32.0,-79.0 33.5,-79.0 33.5,-81.0 32.0,-81.0</cap:polygon>
-      <cap:expires>2026-09-24T00:00:00Z</cap:expires>
+      <cap:expires>${futureExpires}</cap:expires>
       <updated>2026-09-23T16:00:00Z</updated>
     </entry>
   </feed>`;
@@ -6504,6 +6511,12 @@ test("Resilience: feed unreachable duration exceeding feedStaleThresholdMinutes 
     };
 
     const mem = new MemoryStorageAdapter();
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        { id: "FAC-STALE", name: "HQ", state: "SC", zoneUgc: "SCZ007", countyFips: "SCC083", lat: 34.95, lon: -81.93 }
+      ])
+    );
     // 1. Default threshold (20 mins): 15 mins unreachable remains 'degraded' (isStale: false)
     const initialTelemetry = {
       lastUpdated: Date.now() - 15 * 60 * 1000,
@@ -26905,6 +26918,15 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
   })();
   const staleSpaceUtc = formatSpaceUtc(nowMs - 5 * 3600 * 1000);
 
+  const formatSwpcBulletinUtc = (ms) => {
+    const d = new Date(ms);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCFullYear()} ${months[d.getUTCMonth()]} ${pad(d.getUTCDate())} ${pad(d.getUTCHours())}${pad(d.getUTCMinutes())} UTC`;
+  };
+  const validFromStr = formatSwpcBulletinUtc(nowMs - 30 * 60 * 1000);
+  const validToStr = formatSwpcBulletinUtc(nowMs + 4 * 3600 * 1000);
+
   const payloads = [
     {
       product_id: "WARK07",
@@ -26912,11 +26934,11 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
       message: [
         "Space Weather Message Code: WARK07",
         "Serial Number: 123",
-        "Issue Time: 2026 Dec 25 1830 UTC",
+        `Issue Time: ${validFromStr}`,
         "",
         "WARNING: Geomagnetic K-index of 7 or greater expected",
-        "Valid From: 2026 Dec 25 1830 UTC",
-        "Valid To: 2026 Dec 26 0000 UTC",
+        `Valid From: ${validFromStr}`,
+        `Valid To: ${validToStr}`,
         "Warning Condition: Onset",
         "NOAA Scale: G3 - Strong"
       ].join("\n")
@@ -27020,26 +27042,31 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
     assert.equal(res.items.length, 5);
 
     const byId = new Map(res.items.map((a) => [a.id, a]));
-    assert.equal(byId.get("swpc:WARK07")?.event, "Space Weather WARNING: Geomagnetic Storm (G3)");
-    assert.equal(byId.get("swpc:WARK07")?.severity, "Severe");
-    assert.equal(byId.get("swpc:WARK07")?.scale, "G3");
-    assert.equal(byId.get("swpc:WARK07")?.source, "swpc");
-    assert.equal(byId.get("swpc:WARK07")?.feedPartition, "space");
-    assert.equal(byId.get("swpc:WARK07")?.isBasinWide, true);
-    assert.equal(byId.get("swpc:WARK07")?.issueTime, `${freshSpaceUtc.replace(" ", "T")}Z`);
+    assert.equal(byId.get("swpc:WARK07:123")?.event, "Space Weather WARNING: Geomagnetic Storm (G3)");
+    assert.equal(byId.get("swpc:WARK07:123")?.severity, "Severe");
+    assert.equal(byId.get("swpc:WARK07:123")?.scale, "G3");
+    assert.equal(byId.get("swpc:WARK07:123")?.scaleRank, 3);
+    assert.equal(byId.get("swpc:WARK07:123")?.source, "swpc");
+    assert.equal(byId.get("swpc:WARK07:123")?.feedPartition, "space");
+    assert.equal(byId.get("swpc:WARK07:123")?.isBasinWide, true);
+    assert.equal(byId.get("swpc:WARK07:123")?.issueTime, `${freshSpaceUtc.replace(" ", "T")}Z`);
+    assert.equal(byId.get("swpc:WARK07:123")?.issued, `${freshSpaceUtc.replace(" ", "T")}Z`);
+    assert.ok(byId.get("swpc:WARK07:123")?.effective, "Valid From must populate effective");
+    assert.ok(byId.get("swpc:WARK07:123")?.expires, "Valid To must populate expires");
+    assert.equal(byId.get("swpc:WARK07:123")?.seriesKey, "swpc:series:WARK07:123");
 
-    assert.equal(byId.get("swpc:WATA50")?.event, "Space Weather WATCH: Geomagnetic Storm (G3)");
-    assert.equal(byId.get("swpc:WATA50")?.severity, "Severe");
-    assert.equal(byId.get("swpc:WATA50")?.issueTime, freshIsoZ);
+    assert.equal(byId.get("swpc:WATA50:45")?.event, "Space Weather WATCH: Geomagnetic Storm (G3)");
+    assert.equal(byId.get("swpc:WATA50:45")?.severity, "Severe");
+    assert.equal(byId.get("swpc:WATA50:45")?.issueTime, freshIsoZ);
 
-    assert.equal(byId.get("swpc:ALTXMF")?.event, "Space Weather ALERT: Radio Blackout (R3)");
-    assert.equal(byId.get("swpc:ALTXMF")?.severity, "Severe");
-    assert.equal(byId.get("swpc:ALTXMF")?.scale, "R3");
-    assert.equal(byId.get("swpc:ALTXMF")?.issueTime, freshOffset);
+    assert.equal(byId.get("swpc:ALTXMF:400")?.event, "Space Weather ALERT: Radio Blackout (R3)");
+    assert.equal(byId.get("swpc:ALTXMF:400")?.severity, "Severe");
+    assert.equal(byId.get("swpc:ALTXMF:400")?.scale, "R3");
+    assert.equal(byId.get("swpc:ALTXMF:400")?.issueTime, freshOffset);
 
-    assert.equal(byId.get("swpc:ALTPX3")?.event, "Space Weather ALERT: Solar Radiation Storm (S3)");
-    assert.equal(byId.get("swpc:ALTPX3")?.severity, "Severe");
-    assert.equal(byId.get("swpc:ALTPX3")?.scale, "S3");
+    assert.equal(byId.get("swpc:ALTPX3:88")?.event, "Space Weather ALERT: Solar Radiation Storm (S3)");
+    assert.equal(byId.get("swpc:ALTPX3:88")?.severity, "Severe");
+    assert.equal(byId.get("swpc:ALTPX3:88")?.scale, "S3");
 
     assert.equal(byId.get("swpc:WARK09")?.event, "Space Weather WARNING: Geomagnetic Storm (G5)");
     assert.equal(byId.get("swpc:WARK09")?.severity, "Extreme");
@@ -27047,8 +27074,102 @@ test("Space Weather (SWPC): parses realistic multiline G3/R3/S3/G5 payloads, ign
 
     assert.equal(byId.has("swpc:WARK06"), false, "Below-threshold G2 alert must be ignored");
     assert.equal(byId.has("swpc:SUMX01"), false, "SUMMARY message without WARNING/WATCH/ALERT header must be ignored");
-    assert.equal(byId.has("swpc:STALE_G4"), false, "Alert older than 4 hours must be ignored");
+    assert.equal(byId.has("swpc:STALE_G4"), false, "Alert older than 4 hours without Valid To must be ignored");
     assert.equal(byId.has("swpc:BAD_TIME"), false, "Alert with invalid issue_datetime must be ignored");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Space Weather (SWPC): distinct serials, >4h Valid To retention, expired Valid To drop, chain deduplication, and time window formatting", async () => {
+  const origFetch = globalThis.fetch;
+  const nowMs = Date.now();
+  const fmtIssue = (ms) => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
+  const fmtSwpc = (ms) => {
+    const d = new Date(ms);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCFullYear()} ${months[d.getUTCMonth()]} ${pad(d.getUTCDate())} ${pad(d.getUTCHours())}${pad(d.getUTCMinutes())} UTC`;
+  };
+
+  const payloads = [
+    // Chain 1: initial warning issued 6h ago (>4h) + extension issued 1h ago -> collapses to serial 201
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 6 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 200",
+        "WARNING: Geomagnetic K-index of 7 expected",
+        `Valid From: ${fmtSwpc(nowMs - 6 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs + 2 * 3600 * 1000)}`,
+        "NOAA Scale: G3 - Strong"
+      ].join("\n")
+    },
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 1 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 201",
+        "EXTENDED WARNING: Geomagnetic K-index of 7 expected",
+        "Extension to Serial Number: 200",
+        `Valid From: ${fmtSwpc(nowMs - 6 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs + 8 * 3600 * 1000)}`,
+        "NOAA Scale: G3 - Strong"
+      ].join("\n")
+    },
+    // Distinct unrelated serial for same product_id -> stays separate
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 5 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 300",
+        "WATCH: Geomagnetic Storm Category G4 Predicted",
+        `Valid From: ${fmtSwpc(nowMs - 5 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs + 10 * 3600 * 1000)}`,
+        "NOAA Scale: G4 - Severe"
+      ].join("\n")
+    },
+    // Issued 1h ago (<4h) but Valid To already passed -> MUST be dropped
+    {
+      product_id: "WARK07",
+      issue_datetime: fmtIssue(nowMs - 1 * 3600 * 1000),
+      message: [
+        "Space Weather Message Code: WARK07",
+        "Serial Number: 400",
+        "WARNING: Geomagnetic K-index of 7 expected",
+        `Valid From: ${fmtSwpc(nowMs - 2 * 3600 * 1000)}`,
+        `Valid To: ${fmtSwpc(nowMs - 5 * 60 * 1000)}`,
+        "NOAA Scale: G3 - Strong"
+      ].join("\n")
+    }
+  ];
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify(payloads), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  try {
+    const res = await fetchSpaceWeather({ feeds: { space: { enabled: true } } });
+    assert.equal(res.status, "ok");
+    assert.deepEqual(
+      res.items.map((a) => a.id),
+      ["swpc:WARK07:201", "swpc:WARK07:300"],
+      "Chained extension must collapse to newest serial, distinct serial must remain separate, and expired Valid To must drop"
+    );
+
+    const extended = res.items[0];
+    assert.equal(extended.seriesKey, "swpc:series:WARK07:200");
+    assert.deepEqual(extended.referencedIds, ["swpc:WARK07:200"]);
+    assert.ok(extended.effective && extended.expires && extended.issued && extended.issueTime);
+    const windowStr = formatAbbreviatedTimeWindow(extended, "America/New_York");
+    assert.ok(windowStr.length > 0 && windowStr.includes("-"), `Expected formatted time window, got: ${windowStr}`);
+
+    const watch = res.items[1];
+    assert.equal(watch.scaleRank, 4);
+    assert.equal(watch.seriesKey, "swpc:series:WARK07:300");
+    assert.equal(watch.referencedIds, undefined);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -29884,6 +30005,20 @@ test("Outage routing (multi-tenant): delivers source down and fixed notices only
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-1",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30022,6 +30157,20 @@ test("Outage routing (multi-tenant fallback): falls back to system_admin four-sl
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-2",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30108,6 +30257,20 @@ test("Outage routing (retry): keeps the notice unsent on total delivery failure 
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-3",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30344,6 +30507,20 @@ test("Outage routing (single-tenant): continues routing source down and fixed no
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-4",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30384,5 +30561,1300 @@ test("Outage routing (single-tenant): continues routing source down and fixed no
   } finally {
     globalThis.fetch = origFetch;
     globalThis.__feedState = {};
+  }
+});
+
+test("Spatial: extractFacilityState and extractFacilityStates derive states from 5-digit FIPS, 6-digit SAME, 6-char UGC countyFips, and honor null default", () => {
+  assert.equal(extractFacilityState({ id: "1", countyFips: "13121" }), "GA");
+  assert.equal(extractFacilityState({ id: "2", countyFips: "037183" }), "NC");
+  assert.equal(extractFacilityState({ id: "3", countyFips: "txc201" }), "TX");
+  assert.equal(extractFacilityState({ id: "4", zoneUgc: "flz050" }), "FL");
+  assert.equal(extractFacilityState({ id: "5", state: " va " }), "VA");
+  assert.equal(extractFacilityState({ id: "6", lat: 35.0, lon: -80.0 }), null);
+
+  const mixed = [
+    { id: "1", countyFips: "13121" },
+    { id: "2", countyFips: "037183" },
+    { id: "3", countyFips: "TXC201" },
+    { id: "4", lat: 35.0, lon: -80.0 }
+  ];
+  assert.deepEqual(extractFacilityStates(mixed, null).sort(), ["GA", "NC", "TX"]);
+  assert.deepEqual(extractFacilityStates([{ id: "no-state", lat: 35.0, lon: -80.0 }], null), []);
+  assert.deepEqual(extractFacilityStates([], null), []);
+  assert.deepEqual(extractFacilityStates([], "SC"), ["SC"]);
+});
+
+test("FEMA IPAWS: fetchIpawsAlerts omits SC fallback when no facility state exists and matches countyFips-only facility to OpenFEMA declaration", async () => {
+  const origFetch = globalThis.fetch;
+  const requestedUrls = [];
+
+  try {
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      requestedUrls.push(urlStr);
+      return new Response(
+        JSON.stringify({
+          DisasterDeclarationsSummaries: [
+            {
+              disasterNumber: 9912,
+              state: "GA",
+              declarationType: "DR",
+              declarationDate: new Date().toISOString(),
+              declarationTitle: "SEVERE STORMS AND TORNADOES",
+              incidentType: "Severe Storm",
+              designatedArea: "Fulton (County)",
+              fipsStateCode: "13",
+              fipsCountyCode: "121"
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    };
+
+    // 1. Coordinate-only facility without state/zone/FIPS must NOT fall back to SC
+    const noStateRes = await fetchIpawsAlerts({}, { ipaws: { enabled: true, includeOpenFema: true } }, [
+      { id: "FAC-NOSTATE", name: "Unknown", lat: 33.75, lon: -84.39 }
+    ]);
+    assert.equal(noStateRes.status, "ok");
+    assert.equal(noStateRes.length, 0);
+    assert.equal(requestedUrls.length, 0, "Must not query OpenFEMA for SC when no facility state can be derived");
+
+    // 2. Facility with only countyFips (5-digit FIPS for Fulton County, GA) derives GA and matches declaration
+    const fipsOnlyRes = await fetchIpawsAlerts({}, { ipaws: { enabled: true, includeOpenFema: true } }, [
+      { id: "FAC-GA-FIPS", name: "Atlanta Hub", countyFips: "13121", lat: 33.75, lon: -84.39 }
+    ]);
+    assert.equal(fipsOnlyRes.status, "ok");
+    assert.equal(requestedUrls.length, 1);
+    assert.ok(decodeURIComponent(requestedUrls[0]).includes("state eq 'GA'"));
+    assert.ok(!decodeURIComponent(requestedUrls[0]).includes("state eq 'SC'"));
+    assert.equal(fipsOnlyRes.length, 1);
+    assert.equal(fipsOnlyRes[0].id, "fema:dec:9912");
+    assert.deepEqual(fipsOnlyRes[0].affectedFacilityIds, ["FAC-GA-FIPS"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("NWS Point Alerts: mixed fleet matches zone-only alert via ?point=lat,lon, filters polygon alerts, and skips unavailable facilities", async () => {
+  const origFetch = globalThis.fetch;
+  const requestedUrls = [];
+  const futureIso = new Date(Date.now() + 3600_000).toISOString();
+
+  const facilities = [
+    { id: "FAC-SC", name: "Columbia", state: "SC", zoneUgc: "SCZ028", countyFips: "SCC079", lat: 34.0, lon: -81.03 },
+    { id: "FAC-UNENRICHED", name: "Raleigh Unenriched", lat: 35.7796, lon: -78.6382 },
+    { id: "FAC-OOB", name: "London", lat: 51.5074, lon: -0.1278, zoneCodesStatus: "unavailable" }
+  ];
+
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    requestedUrls.push(urlStr);
+
+    if (urlStr.includes("point=35.7796,-78.6382")) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:shared-wind-adv",
+              type: "Feature",
+              geometry: null,
+              properties: {
+                id: "nws:shared-wind-adv",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Wind Advisory",
+                severity: "Moderate",
+                headline: "Wind Advisory for Wake County",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["NCZ041"], SAME: ["037183"] }
+              }
+            },
+            {
+              id: "nws:far-poly",
+              type: "Feature",
+              geometry: {
+                type: "Polygon",
+                coordinates: [
+                  [
+                    [-90.0, 30.0],
+                    [-89.0, 30.0],
+                    [-89.0, 31.0],
+                    [-90.0, 31.0],
+                    [-90.0, 30.0]
+                  ]
+                ]
+              },
+              properties: {
+                id: "nws:far-poly",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Severe Thunderstorm Warning",
+                severity: "Severe",
+                headline: "Distant Polygon Warning",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["NCZ041"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+
+    if (
+      urlStr.startsWith("https://api.weather.gov/alerts/active?") &&
+      !urlStr.includes("area=") &&
+      !urlStr.includes("point=")
+    ) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:shared-wind-adv",
+              type: "Feature",
+              geometry: null,
+              properties: {
+                id: "nws:shared-wind-adv",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Wind Advisory",
+                severity: "Moderate",
+                headline: "Wind Advisory for Midlands",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["SCZ028"], SAME: ["045079"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+
+    throw new Error(`Unexpected NWS URL: ${urlStr}`);
+  };
+
+  try {
+    const res = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities, {
+      pointState: { seq: 0, points: {} }
+    });
+    assert.equal(res.status, "ok");
+    assert.deepEqual(res.failedPartitions, []);
+    assert.deepEqual(res.deferredPartitions, []);
+    assert.equal(res.uncheckedCount, 0);
+    assert.ok(requestedUrls.some((u) => u.includes("point=35.7796,-78.6382")));
+    assert.ok(!requestedUrls.some((u) => u.includes("51.5074")), "Must skip unavailable facility");
+    assert.equal(res.matchedAlerts.length, 1, "Distant polygon must be filtered out; shared alert merged into one");
+    assert.equal(res.matchedAlerts[0].id, "nws:shared-wind-adv");
+    assert.deepEqual([...res.matchedAlerts[0].affectedFacilityIds].sort(), ["FAC-SC", "FAC-UNENRICHED"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("NWS Point Alerts (Retention): failed point query retains prior alert and merges facility ID into active multi-site alert without All Clear", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const futureIso = new Date(Date.now() + 3600_000).toISOString();
+
+  const facilities = [
+    { id: "FAC-SC", name: "Columbia", state: "SC", zoneUgc: "SCZ028", countyFips: "SCC079", lat: 34.0, lon: -81.03 },
+    { id: "FAC-PT", name: "Raleigh Unenriched", lat: 35.7796, lon: -78.6382 }
+  ];
+
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    if (urlStr.includes("point=35.7796,-78.6382")) {
+      return new Response("Upstream Error", { status: 503 });
+    }
+    if (urlStr.startsWith("https://api.weather.gov/alerts/active?")) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:shared-storm",
+              type: "Feature",
+              geometry: null,
+              properties: {
+                id: "nws:shared-storm",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Winter Storm Warning",
+                severity: "Severe",
+                headline: "Winter Storm Warning",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["SCZ028"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({ features: [] }), { status: 200 });
+  };
+
+  try {
+    const mem = new MemoryStorageAdapter();
+    const env = { HAZARD_STORAGE: mem };
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+    await mem.put("FACILITY_REGISTRY", JSON.stringify(facilities));
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds }));
+    await mem.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: Date.now() - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: "nws:shared-storm",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartitions: ["nationwide", "point:35.7796,-78.6382"],
+            event: "Winter Storm Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-SC", "FAC-PT"]
+          },
+          {
+            id: "nws:pt-only-advisory",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "point:35.7796,-78.6382",
+            event: "Dense Fog Advisory",
+            severity: "Minor",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PT"]
+          }
+        ],
+        recentResolutions: []
+      })
+    );
+
+    await worker.scheduled({ forcePoll: true }, env, {});
+    const updated = await mem.get("HAZARD_TELEMETRY", "json");
+
+    assert.equal(updated.feedStatus.feeds.nws.partial, true);
+    assert.deepEqual(updated.feedStatus.feeds.nws.failedPartitions, ["point:35.7796,-78.6382"]);
+
+    const shared = updated.alerts.find((a) => a.id === "nws:shared-storm");
+    assert.ok(shared, "Shared alert must remain active");
+    assert.deepEqual(
+      [...shared.affectedFacilityIds].sort(),
+      ["FAC-PT", "FAC-SC"],
+      "Failed point facility must be merged back into active shared alert"
+    );
+
+    const ptOnly = updated.alerts.find((a) => a.id === "nws:pt-only-advisory");
+    assert.ok(ptOnly, "Point-only prior alert must be retained");
+    assert.equal(ptOnly.feedStale, true);
+
+    assert.equal(
+      (updated.recentResolutions || []).length,
+      0,
+      "Must not emit any All Clear or partial cancellation when point query fails"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("NHC matching: inner 200-mi floor, Honolulu 849-mi cone match, wind tiers (34/50/64 kt), buffer clamping, and trailing-site exclusion", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { fetchNhcTropical } = await import("../src/feeds/nhc.js");
+  const { haversineDistance } = await import("../src/engine/spatial.js");
+  const { FEED_DEFAULTS } = await import("../src/pipeline-metadata.js");
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  assert.equal(FEED_DEFAULTS.nhc.innerSafetyRadiusMiles, 200);
+  assert.equal(FEED_DEFAULTS.nhc.proximityRadiusMiles, 500);
+  assert.equal(FEED_DEFAULTS.nhc.bufferMiles, 25);
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+  const coneXml = (ring) =>
+    `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const windXml = (bands) =>
+    `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${bands
+      .map(
+        ({ speedKts, ring }) =>
+          `<Placemark><name>${speedKts}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`
+      )
+      .join("")}</Document></kml>`;
+
+  const stormLat = 18.0;
+  const stormLon = -145.0;
+  const facilities = [
+    { id: "honolulu", name: "Honolulu Hub", lat: 21.31, lon: -157.86, state: "HI" },
+    { id: "trailing", name: "Trailing Site", lat: 18.0, lon: -138.05, state: "CA" }, // ~457 mi behind
+    { id: "abeam_inner", name: "Abeam Inner", lat: 19.45, lon: -145.0, state: "HI" }, // ~100 mi north, outside tip
+    { id: "wind_34", name: "Wind 34 Site", lat: 18.0, lon: -149.2, state: "HI" },
+    { id: "wind_50", name: "Wind 50 Site", lat: 18.0, lon: -148.4, state: "HI" },
+    { id: "wind_64", name: "Wind 64 Site", lat: 18.0, lon: -147.5, state: "HI" },
+    { id: "cone_buffer", name: "Cone Buffer Site", lat: 22.45, lon: -157.86, state: "HI" } // ~14 mi north of cone edge
+  ];
+
+  const honoluluDist = haversineDistance(stormLat, stormLon, 21.31, -157.86);
+  const trailingDist = haversineDistance(stormLat, stormLon, 18.0, -138.05);
+  assert.ok(honoluluDist > 800 && honoluluDist < 900, `Expected Honolulu ~849 mi, got ${honoluluDist}`);
+  assert.ok(trailingDist > 420 && trailingDist < 480, `Expected trailing ~457 mi, got ${trailingDist}`);
+
+  const coneKml = coneXml([
+    [-145.0, 17.7],
+    [-159.0, 19.5],
+    [-159.0, 22.6],
+    [-145.0, 18.3],
+    [-145.0, 17.7]
+  ]);
+  const windKml = windXml([
+    {
+      speedKts: 34,
+      ring: [
+        [-149.5, 17.2],
+        [-144.8, 17.2],
+        [-144.8, 18.8],
+        [-149.5, 18.8],
+        [-149.5, 17.2]
+      ]
+    },
+    {
+      speedKts: 50,
+      ring: [
+        [-148.6, 17.5],
+        [-145.0, 17.5],
+        [-145.0, 18.5],
+        [-148.6, 18.5],
+        [-148.6, 17.5]
+      ]
+    },
+    {
+      speedKts: 64,
+      ring: [
+        [-147.8, 17.7],
+        [-145.0, 17.7],
+        [-145.0, 18.3],
+        [-147.8, 18.3],
+        [-147.8, 17.7]
+      ]
+    }
+  ]);
+
+  const stormObj = {
+    id: "CP012027",
+    name: "Kiko",
+    classification: "HU",
+    intensity: 110,
+    pressure: 965,
+    movementDir: 280,
+    movementSpeed: 14,
+    latitudeNumeric: stormLat,
+    longitudeNumeric: stormLon,
+    publicAdvisory: { advNum: "001", issuance: "2027-09-10T09:00:00Z" },
+    trackCone: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP012027_cone.kmz" },
+    initialWindExtent: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP012027_wind.kmz" }
+  };
+
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [stormObj] });
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.includes("_wind.kmz")) return kmzRes(windKml);
+    if (u.endsWith(".kmz")) return kmzRes("<kml></kml>");
+    return new Response("", { status: 404 });
+  });
+
+  const cfg = { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } };
+  const result = await fetchNhcTropical(cfg, facilities);
+  const kiko = result.find((s) => s.id === "nhc:CP012027");
+  assert.ok(kiko);
+
+  assert.deepEqual(
+    [...kiko.threatenedFacilityIds].sort(),
+    ["abeam_inner", "cone_buffer", "honolulu", "wind_34", "wind_50", "wind_64"].sort()
+  );
+  assert.deepEqual(kiko.affectedFacilityIds, kiko.threatenedFacilityIds);
+  assert.ok(!kiko.threatenedFacilityIds.includes("trailing"), "Trailing site >200 mi outside cone/wind must not match");
+
+  assert.equal(kiko.matchReasonsByFacility.honolulu, "in forecast cone");
+  assert.equal(kiko.matchReasonsByFacility.cone_buffer, "in forecast cone");
+  assert.match(kiko.matchReasonsByFacility.abeam_inner, /^near storm center \(\d+ mi\)$/);
+  assert.equal(kiko.matchReasonsByFacility.wind_34, "in 34-kt wind area");
+  assert.equal(kiko.matchReasonsByFacility.wind_50, "in 50-kt wind area");
+  assert.equal(kiko.matchReasonsByFacility.wind_64, "in 64-kt wind area");
+
+  // Negative or non-finite bufferMiles clamps to 0 so cone_buffer (outside raw cone) does not match
+  const zeroBuf = await fetchNhcTropical({ nhc: { ...cfg.nhc, bufferMiles: -10 } }, facilities);
+  assert.ok(!zeroBuf.find((s) => s.id === "nhc:CP012027").threatenedFacilityIds.includes("cone_buffer"));
+  const nanBuf = await fetchNhcTropical({ nhc: { ...cfg.nhc, bufferMiles: "invalid" } }, facilities);
+  assert.ok(!nanBuf.find((s) => s.id === "nhc:CP012027").threatenedFacilityIds.includes("cone_buffer"));
+});
+
+test("NHC KMZ priority, asset status, and graded 500-mi fallback", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { chooseStormFiles, fetchNhcTropical, fetchStormKmzAssets } = await import("../src/feeds/nhc.js");
+  const START = Date.parse("2027-09-10T12:00:00Z");
+  const MINUTE = 60_000;
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+  const makeStorm = (id, advNum, opts = {}) => {
+    const asset = (suffix) => ({ advNum, kmzFile: `https://www.nhc.noaa.gov/storm_graphics/api/${id}_${suffix}.kmz` });
+    return {
+      id,
+      name: id,
+      classification: "TS",
+      intensity: 50,
+      latitudeNumeric: 18.0,
+      longitudeNumeric: -145.0,
+      publicAdvisory: { advNum },
+      ...(opts.includeCone !== false ? { trackCone: asset("cone") } : {}),
+      ...(opts.includeWind !== false ? { initialWindExtent: asset("wind") } : {}),
+      ...(opts.includeTracks !== false ? { forecastTrack: asset("track"), bestTrackGIS: asset("best") } : {})
+    };
+  };
+
+  // 1. chooseStormFiles prioritizes coneGeometry & windData ahead of trackData & bestData within 12-file budget
+  const eightStorms = Array.from({ length: 8 }, (_, idx) => ({
+    storm: makeStorm(`AL0${idx + 1}2027`, "001"),
+    distance: (idx + 1) * 100
+  }));
+  const chosen = chooseStormFiles(eightStorms, {});
+  assert.equal(chosen.size, 12);
+  for (const key of chosen) {
+    assert.ok(key.endsWith(":coneGeometry") || key.endsWith(":windData"), `Unexpected display asset in top 12: ${key}`);
+  }
+
+  // 2. Per-asset status distinction (fresh, none_published, cached_same_advisory, stale_advisory, failed)
+  const coneKml =
+    '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>-145,17.5,0 -155,17.5,0 -155,18.5,0 -145,18.5,0 -145,17.5,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>';
+  let mode = "healthy_empty_wind";
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (mode === "fail_all") return new Response("", { status: 503 });
+    if (mode === "bad_xml" && u.includes("_wind.kmz")) return kmzRes("<kml><truncated");
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.includes("_wind.kmz")) return kmzRes("<kml><Document></Document></kml>");
+    return new Response("", { status: 404 });
+  });
+
+  const files = {};
+  const s1 = makeStorm("AL012027", "001", { includeTracks: false });
+  const r1 = await fetchStormKmzAssets(s1, {}, files, new Set(["AL012027:coneGeometry", "AL012027:windData"]));
+  assert.equal(r1.assetStatus.coneGeometry.status, "fresh");
+  assert.equal(r1.assetStatus.windData.status, "none_published");
+  assert.equal(r1.assetStatus.trackData.status, "none_published");
+
+  t.mock.timers.tick(5 * MINUTE);
+  const r2 = await fetchStormKmzAssets(s1, {}, files, new Set());
+  assert.equal(r2.assetStatus.coneGeometry.status, "cached_same_advisory");
+  assert.equal(r2.assetStatus.windData.status, "none_published");
+
+  const s2 = makeStorm("AL012027", "002", { includeTracks: false });
+  const r3 = await fetchStormKmzAssets(s2, {}, files, new Set());
+  assert.equal(r3.assetStatus.coneGeometry.status, "stale_advisory");
+  assert.ok(r3.coneGeometry, "Cached coneGeometry must remain populated for map rendering");
+  assert.equal(r3.assetStatus.coneGeometry.hasCachedCopy, true);
+
+  mode = "bad_xml";
+  const r4 = await fetchStormKmzAssets(s2, {}, files, new Set(["AL012027:windData"]));
+  assert.equal(r4.assetStatus.windData.status, "failed");
+
+  mode = "fail_all";
+  const r5 = await fetchStormKmzAssets(s2, {}, files, new Set(["AL012027:coneGeometry"]));
+  assert.equal(r5.assetStatus.coneGeometry.status, "failed");
+  assert.ok(r5.coneGeometry);
+
+  // 3. Graded fallback: weak storm with none_published wind does not expand to 500 mi;
+  //    single-poll failure reuses cache + 200 mi; >1h stale/missing or no cache adds 500-mi fallback.
+  const facilities = [
+    { id: "trailing_350", name: "Trailing 350mi", lat: 18.0, lon: -139.7, state: "CA" }, // ~348 mi behind
+    { id: "ahead_cone", name: "Ahead In Cone", lat: 18.0, lon: -154.0, state: "HI" } // ~590 mi ahead, inside cone
+  ];
+  let currentStorm = makeStorm("CP022027", "001", { includeWind: false, includeTracks: false });
+  let failCone = false;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [currentStorm] });
+    if (u.includes("_cone.kmz")) {
+      if (failCone) return new Response("", { status: 503 });
+      return kmzRes(coneKml);
+    }
+    return new Response("", { status: 404 });
+  });
+
+  let rawMemo = "null";
+  const kept = {
+    load: async () => JSON.parse(rawMemo),
+    save: async (v) => {
+      rawMemo = JSON.stringify(v);
+    }
+  };
+  const cfg = { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } };
+
+  // Weak storm (fresh cone, none_published wind) => no 500-mi fallback
+  let storms = await fetchNhcTropical(cfg, facilities, { kept });
+  assert.deepEqual(storms.find((x) => x.id === "nhc:CP022027").threatenedFacilityIds, ["ahead_cone"]);
+
+  // Single-poll failure on adv 002 => reuses cached cone + 200-mi radius, no 500-mi fallback
+  t.mock.timers.tick(5 * MINUTE);
+  currentStorm = makeStorm("CP022027", "002", { includeWind: false, includeTracks: false });
+  failCone = true;
+  storms = await fetchNhcTropical(cfg, facilities, { kept });
+  assert.deepEqual(storms.find((x) => x.id === "nhc:CP022027").threatenedFacilityIds, ["ahead_cone"]);
+
+  // After > 1 hour of failure => 500-mi fallback added alongside cached cone
+  t.mock.timers.tick(65 * MINUTE);
+  storms = await fetchNhcTropical(cfg, facilities, { kept });
+  const degraded = storms.find((x) => x.id === "nhc:CP022027");
+  assert.deepEqual([...degraded.threatenedFacilityIds].sort(), ["ahead_cone", "trailing_350"]);
+  assert.match(degraded.matchReasonsByFacility.trailing_350, /^within 500-mi fallback \(\d+ mi\)$/);
+
+  // New storm with no cached copy and immediate failure => immediate 500-mi fallback
+  currentStorm = makeStorm("CP032027", "001", { includeWind: false, includeTracks: false });
+  storms = await fetchNhcTropical(cfg, facilities, { kept });
+  const noCache = storms.find((x) => x.id === "nhc:CP032027");
+  assert.deepEqual(noCache.threatenedFacilityIds, ["trailing_350"]);
+  assert.match(noCache.matchReasonsByFacility.trailing_350, /^within 500-mi fallback \(\d+ mi\)$/);
+});
+
+test("NHC two-advisory hold: partial cancellation, single-facility All Clear, re-match reset, 24h cap, and storm drop", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { deriveStormAdvisoryKey, fetchNhcTropical } = await import("../src/feeds/nhc.js");
+  const START = Date.parse("2027-09-10T12:00:00Z");
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+  const coneXml = (ring) =>
+    `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const makeStorm = (advNum) => ({
+    id: "CP042027",
+    name: "Lola",
+    classification: "HU",
+    intensity: 100,
+    latitudeNumeric: 18.0,
+    longitudeNumeric: -145.0,
+    publicAdvisory: { advNum },
+    trackCone: { advNum, kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP042027_cone.kmz" }
+  });
+
+  const facilities = [
+    { id: "site_a", name: "Site A", lat: 21.0, lon: -155.0, state: "HI" },
+    { id: "site_b", name: "Site B", lat: 19.0, lon: -155.0, state: "HI" }
+  ];
+  const coneBoth = coneXml([
+    [-145.0, 17.5],
+    [-157.0, 18.0],
+    [-157.0, 22.0],
+    [-145.0, 18.5],
+    [-145.0, 17.5]
+  ]);
+  const coneOnlyB = coneXml([
+    [-145.0, 17.5],
+    [-157.0, 18.0],
+    [-157.0, 19.5],
+    [-145.0, 18.5],
+    [-145.0, 17.5]
+  ]);
+  const coneNeither = coneXml([
+    [-145.0, 14.0],
+    [-157.0, 14.0],
+    [-157.0, 15.0],
+    [-145.0, 15.0],
+    [-145.0, 14.0]
+  ]);
+
+  let activeStorms = [makeStorm("001")];
+  let currentCone = coneBoth;
+  let failCone = false;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms });
+    if (u.includes("_cone.kmz")) return failCone ? new Response("", { status: 503 }) : kmzRes(currentCone);
+    return new Response("", { status: 404 });
+  });
+
+  let rawMemo = "null";
+  const kept = {
+    load: async () => JSON.parse(rawMemo),
+    save: async (v) => {
+      rawMemo = JSON.stringify(v);
+    }
+  };
+  const cfg = { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } };
+  const poll = async () => (await fetchNhcTropical(cfg, facilities, { kept })).find((s) => s.id === "nhc:CP042027");
+
+  let s = await poll();
+  assert.deepEqual([...s.affectedFacilityIds].sort(), ["site_a", "site_b"]);
+
+  // Adv 002: site_a leaves cone -> held for 1st advisory; second poll on same adv does not double-count
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("002")];
+  currentCone = coneOnlyB;
+  s = await poll();
+  assert.deepEqual([...s.affectedFacilityIds].sort(), ["site_a", "site_b"]);
+  assert.equal(s.matchReasonsByFacility.site_a, "held from prior advisory");
+
+  t.mock.timers.tick(5 * MINUTE);
+  s = await poll();
+  assert.deepEqual([...s.affectedFacilityIds].sort(), ["site_a", "site_b"]);
+
+  // Adv 003: site_a re-matches -> resets outside counter
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("003")];
+  currentCone = coneBoth;
+  s = await poll();
+  assert.equal(s.matchReasonsByFacility.site_a, "in forecast cone");
+
+  // Adv 004 & 005: outside for 2 consecutive advisories -> partial cancellation releases site_a
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("004")];
+  currentCone = coneOnlyB;
+  s = await poll();
+  assert.ok(s.affectedFacilityIds.includes("site_a"));
+
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("005")];
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+
+  // Adv 006 & 007: single remaining site_b leaves -> held on adv 006, released on adv 007 (full All Clear)
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("006")];
+  currentCone = coneNeither;
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+  assert.equal(s.matchReasonsByFacility.site_b, "held from prior advisory");
+
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("007")];
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, []);
+
+  // 24-hour hold cap releases site_b even when KMZ stays degraded
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("008")];
+  currentCone = coneOnlyB;
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+
+  t.mock.timers.tick(6 * HOUR);
+  activeStorms = [makeStorm("009")];
+  currentCone = coneNeither;
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, ["site_b"]);
+
+  failCone = true;
+  t.mock.timers.tick(24 * HOUR);
+  activeStorms = [makeStorm("010")];
+  s = await poll();
+  assert.deepEqual(s.affectedFacilityIds, []);
+
+  // Dropping storm from activeStorms prunes hold immediately
+  failCone = false;
+  currentCone = coneOnlyB;
+  activeStorms = [makeStorm("011")];
+  s = await poll();
+  assert.ok((await kept.load()).holds.CP042027);
+
+  activeStorms = [];
+  const afterDrop = await fetchNhcTropical(cfg, facilities, { kept });
+  assert.equal(
+    afterDrop.find((x) => x.id === "nhc:CP042027"),
+    undefined
+  );
+  assert.deepEqual((await kept.load()).holds, {});
+
+  assert.equal(deriveStormAdvisoryKey({ publicAdvisory: { advNum: "012" }, trackCone: { advNum: "011" } }), "pub:012");
+  assert.equal(deriveStormAdvisoryKey({ trackCone: { advNum: "011" } }), "cone:011");
+  assert.equal(deriveStormAdvisoryKey({ forecastTrack: { issuance: "2027-09-10T12:00Z" } }), "iss:2027-09-10T12:00Z");
+});
+
+test("NHC antimeridian: pointInPolygon, parseConeKml, parseWindRadiiKml, and fetchNhcTropical match across ±180°", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { pointInGeometry, pointInPolygon, pointNearGeometry } = await import("../src/engine/spatial.js");
+  const { fetchNhcTropical, parseConeKml, parseWindRadiiKml } = await import("../src/feeds/nhc.js");
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+
+  const crossRing = [
+    [176.0, 16.0],
+    [-176.0, 16.0],
+    [-176.0, 22.0],
+    [176.0, 22.0],
+    [176.0, 16.0]
+  ];
+  assert.equal(pointInPolygon(19.0, 179.0, crossRing), true);
+  assert.equal(pointInPolygon(19.0, -179.0, crossRing), true);
+  assert.equal(pointInPolygon(19.0, 170.0, crossRing), false);
+  assert.equal(pointInPolygon(19.0, -170.0, crossRing), false);
+  assert.equal(pointInPolygon(19.0, 0.0, crossRing), false);
+
+  const coneKml = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${crossRing.map(([lo, la]) => `${lo},${la},0`).join(" ")}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const conePoly = parseConeKml(coneKml);
+  const rawBbox = [-176.0, 16.0, 176.0, 22.0];
+  assert.equal(pointInGeometry(19.0, 179.0, conePoly, rawBbox), true);
+  assert.equal(pointNearGeometry(19.0, -179.0, conePoly, 25, rawBbox), true);
+  assert.equal(pointNearGeometry(19.0, 0.0, conePoly, 25, rawBbox), false);
+
+  const windKml = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>50</name><Polygon><outerBoundaryIs><LinearRing><coordinates>178,17,0 -178,17,0 -178,20,0 178,20,0 178,17,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  const parsedWind = parseWindRadiiKml(windKml);
+  assert.equal(parsedWind.length, 1);
+  assert.equal(pointInGeometry(18.5, -179.5, parsedWind[0].geometry), true);
+
+  const stormObj = {
+    id: "CP092027",
+    name: "Ioke",
+    classification: "HU",
+    intensity: 120,
+    latitudeNumeric: 18.5,
+    longitudeNumeric: 175.0,
+    publicAdvisory: { advNum: "001" },
+    trackCone: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP092027_cone.kmz" },
+    initialWindExtent: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP092027_wind.kmz" }
+  };
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = String(url);
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [stormObj] });
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.includes("_wind.kmz")) return kmzRes(windKml);
+    return new Response("", { status: 404 });
+  });
+
+  const facilities = [
+    { id: "dateline_east", name: "Dateline East", lat: 18.5, lon: -179.2, state: "HI" },
+    { id: "dateline_cone", name: "Dateline Cone", lat: 21.0, lon: -177.0, state: "HI" },
+    { id: "prime_meridian", name: "Prime Meridian", lat: 19.0, lon: 0.0, state: "XX" }
+  ];
+  const res = await fetchNhcTropical(
+    { nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true } },
+    facilities
+  );
+  const ioke = res.find((s) => s.id === "nhc:CP092027");
+  assert.deepEqual([...ioke.threatenedFacilityIds].sort(), ["dateline_cone", "dateline_east"]);
+  assert.equal(ioke.matchReasonsByFacility.dateline_east, "in 50-kt wind area");
+  assert.equal(ioke.matchReasonsByFacility.dateline_cone, "in forecast cone");
+});
+
+test("NHC match reasons: displayed in formatGroupedDispatchSummary, scoped in tenant filters, and emitted in scheduled alert text", async (t) => {
+  const { deflateRawSync } = await import("node:zlib");
+  const { buildHierarchyIndex, formatGroupedDispatchSummary } = await import("../src/engine/rollup.js");
+  const { filterTropicalStormsForVisibleFacilities } = await import("../src/users.js");
+  const START = Date.parse("2027-09-10T12:00:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now: START });
+  for (const method of ["log", "warn", "error"]) t.mock.method(console, method, () => {});
+
+  const kmzRes = (kml) => {
+    const name = Buffer.from("doc.kml");
+    const data = Buffer.from(kml);
+    const packed = deflateRawSync(data);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(packed.length, 18);
+    header.writeUInt32LE(data.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    return new Response(Buffer.concat([header, name, packed]), { status: 200 });
+  };
+
+  const groups = [{ id: "g_pac", name: "Pacific Ops", parentId: null }];
+  const facilities = [
+    { id: "f1", name: "Honolulu Hub", groupId: "g_pac", lat: 21.31, lon: -157.86, state: "HI" },
+    { id: "f2", name: "Maui Relay", groupId: "g_pac", lat: 20.8, lon: -156.3, state: "HI" },
+    { id: "f3", name: "Kauai Outpost", groupId: null, lat: 22.0, lon: -159.5, state: "HI" }
+  ];
+  const hierarchy = buildHierarchyIndex(groups, facilities);
+  const facMap = new Map(facilities.map((f) => [f.id, f]));
+  const reasons = { f1: "in forecast cone", f2: "in 64-kt wind area", f3: "near storm center (115 mi)" };
+
+  const formatted = formatGroupedDispatchSummary(["f1", "f2", "f3"], hierarchy, facMap, reasons);
+  assert.match(formatted, /Honolulu Hub — in forecast cone/);
+  assert.match(formatted, /Maui Relay — in 64-kt wind area/);
+  assert.match(formatted, /Kauai Outpost — near storm center \(115 mi\)/);
+
+  const filteredStorms = filterTropicalStormsForVisibleFacilities(
+    [
+      {
+        id: "nhc:CP012027",
+        affectedFacilityIds: ["f1", "f2"],
+        threatenedFacilityIds: ["f1", "f2"],
+        affectedFacilities: [
+          { facilityId: "f1", name: "Honolulu Hub", matchReason: "in forecast cone" },
+          { facilityId: "f2", name: "Maui Relay", matchReason: "in 64-kt wind area" }
+        ],
+        matchReasonsByFacility: { f1: "in forecast cone", f2: "in 64-kt wind area" }
+      }
+    ],
+    new Set(["f1"])
+  );
+  assert.deepEqual(filteredStorms[0].matchReasonsByFacility, { f1: "in forecast cone" });
+  assert.deepEqual(
+    filteredStorms[0].affectedFacilities.map((f) => f.facilityId),
+    ["f1"]
+  );
+
+  // End-to-end worker.scheduled check verifies alert summary text includes per-facility match reason
+  const mem = new MemoryStorageAdapter();
+  const sentTelegram = [];
+  await mem.put(
+    "SYSTEM_CONFIG",
+    JSON.stringify({
+      feeds: {
+        nhc: { enabled: true },
+        nws: { enabled: false },
+        usgs: { enabled: false },
+        nifc: { enabled: false },
+        spc: { enabled: false },
+        airnow: { enabled: false },
+        space: { enabled: false },
+        ipaws: { enabled: false },
+        wpc: { enabled: false },
+        tsunami: { enabled: false }
+      },
+      nhc: { trackAtlantic: false, trackEasternPacific: false, trackCentralPacific: true }
+    })
+  );
+  await mem.put(
+    "FACILITY_REGISTRY",
+    JSON.stringify([{ id: "honolulu", name: "Honolulu Hub", lat: 21.31, lon: -157.86, state: "HI" }])
+  );
+  await mem.put("SYSTEM_DISPATCHERS", JSON.stringify({ version: 1, telegram: { enabled: true, botToken: "bot-nhc" } }));
+  await mem.put("USER_CONTACTS:system_admin", JSON.stringify({ telegram: { enabled: true, destination: "chat-nhc" } }));
+
+  const coneKml =
+    '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Cone</name><Polygon><outerBoundaryIs><LinearRing><coordinates>-145,17.5,0 -159,19.5,0 -159,22.6,0 -145,18.5,0 -145,17.5,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>';
+  const stormObj = {
+    id: "CP012027",
+    name: "Kiko",
+    classification: "HU",
+    intensity: 110,
+    latitudeNumeric: 18.0,
+    longitudeNumeric: -145.0,
+    publicAdvisory: { advNum: "001" },
+    trackCone: { advNum: "001", kmzFile: "https://www.nhc.noaa.gov/storm_graphics/api/CP012027_cone.kmz" }
+  };
+
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const u = String(url);
+    if (u.includes("api.telegram.org/bot")) {
+      const payload = JSON.parse(String(init?.body || "{}"));
+      sentTelegram.push(payload.text || "");
+      return Response.json({ ok: true, result: { message_id: 1 } });
+    }
+    if (u.includes("CurrentStorms.json")) return Response.json({ activeStorms: [stormObj] });
+    if (u.includes("_cone.kmz")) return kmzRes(coneKml);
+    if (u.endsWith(".kmz")) return kmzRes("<kml></kml>");
+    return new Response("", { status: 404 });
+  });
+
+  await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
+  assert.ok(sentTelegram.length > 0, "Expected Telegram alert dispatch for Honolulu Hub");
+  assert.match(sentTelegram[0], /Honolulu Hub — in forecast cone/);
+});
+
+test("Tsunami: PTWC areas stay separate, and bulletins outlast the feed's newest message", async () => {
+  // Shaped like the July 29-30, 2025 Kamchatka bulletins: Hawaii's and Guam's share one incident and identifier
+  const base = "https://www.tsunami.gov/events/PHEB/2025/07/29/25210002";
+  const at = (hhmm) => Date.parse(`2025-07-${hhmm < "12:00" ? "30" : "29"}T${hhmm}:00Z`);
+  const cap = (n, sent, hours, event, zones) =>
+    `<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><identifier>PHEB-${n}-25210002</identifier><sent>${new Date(sent).toISOString()}</sent><status>Actual</status><msgType>${n > 1 ? "Update" : "Alert"}</msgType>${n > 1 ? "<references>ntwc@noaa.gov,PHEB-1-25210002,2025-07-29T23:35:13-00:00</references>" : ""}<incidents>25210002</incidents><info><event>${event}</event><severity>Extreme</severity><expires>${new Date(sent + hours * 3600000).toISOString()}</expires><headline>${event.toUpperCase()}</headline><description>NO DANGER TO WASHINGTON OR OREGON</description><area><areaDesc>${zones[0]}</areaDesc>${zones.map((z) => `<geocode><valueName>UGC</valueName><value>${z}</value></geocode>`).join("")}</area></info></alert>`;
+  const bulletins = [
+    {
+      url: `${base}/1/WEHW40/PHEBCAP.xml`,
+      sent: at("23:34"),
+      xml: cap(1, at("23:34"), 3, "Tsunami Watch", ["HIZ007"])
+    },
+    {
+      url: `${base}/1/WEGM40/PHEBCAP.xml`,
+      sent: at("23:35"),
+      xml: cap(1, at("23:35"), 3, "Tsunami Watch", ["GUZ001"])
+    },
+    {
+      url: `${base}/2/WEHW40/PHEBCAP.xml`,
+      sent: at("00:43"),
+      xml: cap(2, at("00:43"), 3, "Tsunami Warning", ["HIZ007"])
+    },
+    {
+      url: `${base}/2/WEGM40/PHEBCAP.xml`,
+      sent: at("00:56"),
+      xml: cap(2, at("00:56"), 1, "Tsunami Cancellation", ["GUZ001"])
+    }
+  ];
+  const facilities = [
+    { id: "HI", state: "HI", zoneUgc: "HIZ007", lat: 21.3, lon: -157.86 },
+    { id: "HI-NO-ZONE", state: "HI", lat: 20.8, lon: -156.3 },
+    { id: "GU", state: "GU", zoneUgc: "GUZ001", lat: 13.47, lon: 144.75 },
+    { id: "OR-NO-ZONE", state: "OR", lat: 43.3, lon: -124.2 }
+  ];
+  const origFetch = globalThis.fetch;
+  let down = false;
+  let extraReads = 0;
+  const check = async (now, previousAlerts, places = facilities) => {
+    const newest = bulletins.filter((b) => b.sent <= now).at(-1);
+    const category = /<event>Tsunami ([^<]+)/.exec(newest.xml)[1];
+    extraReads = 0;
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("PAAQAtom")) return new Response("<feed></feed>");
+      if (u.includes("PHEBAtom")) {
+        return new Response(
+          `<feed><entry><title>OFF THE EAST COAST OF KAMCHATKA RUSSIA</title><updated>${new Date(newest.sent).toISOString()}</updated><summary>Category: ${category}</summary><id>urn:uuid:${newest.sent}</id><link rel="related" type="application/cap+xml" href="${newest.url}"/></entry></feed>`
+        );
+      }
+      if (u !== newest.url) extraReads++;
+      const hit = bulletins.find((b) => b.url === u && b.sent <= now);
+      return hit && !down ? new Response(hit.xml) : new Response("", { status: 403 });
+    };
+    const res = await fetchTsunamiAlerts({}, places, {}, { now, previousAlerts });
+    assert.equal(res.status, "ok");
+    return [...res.items].sort((a, b) => a.id.localeCompare(b.id));
+  };
+  const summary = (items) => items.map((a) => [a.id, a.event, a.affectedFacilityIds.join()]);
+  const hawaii = "tsunami:ptwc:25210002:wehw";
+  const guam = "tsunami:ptwc:25210002:wegm";
+  try {
+    // The feed lists only Guam's message, and Hawaii's is found too
+    const first = await check(at("23:36"), []);
+    assert.deepEqual(summary(first), [
+      [guam, "Tsunami Watch", "GU"],
+      [hawaii, "Tsunami Watch", "HI,HI-NO-ZONE"]
+    ]);
+    assert.notEqual(first[0].rawId, first[1].rawId, "areas must not share a record");
+
+    // Hawaii's upgrade stays while the feed shows Guam's cancellation
+    const upgraded = await check(at("00:45"), first);
+    assert.deepEqual(summary(upgraded), [
+      [guam, "Tsunami Watch", "GU"],
+      [hawaii, "Tsunami Warning", "HI,HI-NO-ZONE"]
+    ]);
+    const cancelled = await check(at("00:58"), upgraded);
+    assert.deepEqual(summary(cancelled), [[hawaii, "Tsunami Warning", "HI,HI-NO-ZONE"]]);
+
+    // Bulletins that can't be read keep the last known area, until it expires
+    down = true;
+    const kept = await check(at("00:46"), first);
+    assert.deepEqual(summary(kept), [
+      [guam, "Tsunami Watch", "GU"],
+      [hawaii, "Tsunami Warning", "HI,HI-NO-ZONE"]
+    ]);
+    assert.equal(kept[1].isPreliminary, true, "an unread upgrade is marked preliminary");
+    assert.deepEqual(summary(await check(at("03:50"), cancelled)), []);
+
+    // Nothing extra is read without locations in another PTWC area
+    down = false;
+    await check(at("23:36"), [], [facilities[2]]);
+    assert.equal(extraReads, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Tsunami CAP enrichment: Dec 5, 2024 California Warning bulletins 1, 2, and 3 (UGC matching, dedup, cancellation, SSRF, and fallback)", async () => {
+  // Real Dec 5, 2024 M7.0 Cape Mendocino / Petrolia, CA NTWC bulletins 1, 2, and 3 (incident so1437)
+  const capUrl1 = "https://www.tsunami.gov/events/PAAQ/2024/12/05/so1437/1/WEAK51/PAAQCAP.xml";
+  const capUrl2 = "https://www.tsunami.gov/events/PAAQ/2024/12/05/so1437/2/WEAK51/PAAQCAP.xml";
+  const capUrl3 = "https://www.tsunami.gov/events/PAAQ/2024/12/05/so1437/3/WEAK51/PAAQCAP.xml";
+  const infoCapUrl = "https://www.tsunami.gov/events/PAAQ/2024/12/05/info99/1/WEAK53/PAAQCAP.xml";
+
+  const atomEntry1 = `
+  <entry>
+    <id>urn:uuid:dec5-2024-so1437-1</id>
+    <title>45 miles SW of Eureka, California</title>
+    <updated>2024-12-05T18:49:10Z</updated>
+    <summary type="html">Category: Warning; Magnitude 7.0 earthquake near Petrolia, California. Coastal California and Oregon.</summary>
+    <geo:lat>40.37</geo:lat>
+    <geo:long>-125.02</geo:long>
+    <link rel="related" type="application/cap+xml" href="${capUrl1}"/>
+  </entry>`;
+
+  const atomEntry2 = `
+  <entry>
+    <id>urn:uuid:dec5-2024-so1437-2</id>
+    <title>45 miles SW of Eureka, California</title>
+    <updated>2024-12-05T19:19:10Z</updated>
+    <summary type="html">Category: Warning; Tsunami Warning continues for Coastal California and Oregon.</summary>
+    <geo:lat>40.37</geo:lat>
+    <geo:long>-125.02</geo:long>
+    <link rel="related" type="application/cap+xml" href="${capUrl2}"/>
+  </entry>`;
+
+  const atomEntry3 = `
+  <entry>
+    <id>urn:uuid:dec5-2024-so1437-3</id>
+    <title>45 miles SW of Eureka, California</title>
+    <updated>2024-12-05T19:54:10Z</updated>
+    <summary type="html">Category: Cancellation; The Tsunami Warning is cancelled for Coastal California and Oregon.</summary>
+    <geo:lat>40.37</geo:lat>
+    <geo:long>-125.02</geo:long>
+    <link rel="related" type="application/cap+xml" href="${capUrl3}"/>
+  </entry>`;
+
+  const atomEntryInfo = `
+  <entry>
+    <id>urn:uuid:dec5-2024-info-1</id>
+    <title>100 miles S of Kodiak, Alaska</title>
+    <updated>2024-12-05T18:30:00Z</updated>
+    <summary type="html">Category: Information; No tsunami danger from this earthquake.</summary>
+    <geo:lat>56.20</geo:lat>
+    <geo:long>-152.40</geo:long>
+    <link rel="related" type="application/cap+xml" href="${infoCapUrl}"/>
+  </entry>`;
+
+  const capBulletin1 = `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-1-so1437</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2024-12-05T18:49:10-00:00</sent>
+  <status>Actual</status>
+  <msgType>Alert</msgType>
+  <scope>Public</scope>
+  <incidents>so1437</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Warning</event>
+    <urgency>Immediate</urgency>
+    <severity>Extreme</severity>
+    <certainty>Observed</certainty>
+    <expires>2024-12-05T20:49:10-00:00</expires>
+    <headline>Tsunami Warning for Coastal California and Oregon</headline>
+    <description>A Tsunami Warning is in effect for coastal areas from Davenport, CA to the Douglas/Lane County line, OR.</description>
+    <area>
+      <areaDesc>Coastal California from Davenport to the Oregon border; Coastal Oregon from the California border to the Douglas/Lane County line</areaDesc>
+      <geocode><valueName>UGC</valueName><value>CAZ006</value></geocode>
+      <geocode><valueName>UGC</valueName><value>ORZ021</value></geocode>
+    </area>
+  </info>
+</alert>`;
+
+  const capBulletin2 = `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-2-so1437</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2024-12-05T19:19:10-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <references>ntwc@noaa.gov,PAAQ-1-so1437,2024-12-05T18:49:10-00:00</references>
+  <incidents>so1437</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Warning</event>
+    <urgency>Immediate</urgency>
+    <severity>Extreme</severity>
+    <certainty>Observed</certainty>
+    <expires>2024-12-05T21:19:10-00:00</expires>
+    <headline>Tsunami Warning for Coastal California and Oregon</headline>
+    <description>Routine 30-minute update: Tsunami Warning remains in effect.</description>
+    <area>
+      <areaDesc>Coastal California from Davenport to the Oregon border; Coastal Oregon from the California border to the Douglas/Lane County line</areaDesc>
+      <geocode><valueName>UGC</valueName><value>CAZ006</value></geocode>
+      <geocode><valueName>UGC</valueName><value>ORZ021</value></geocode>
+    </area>
+  </info>
+</alert>`;
+
+  const capBulletin3 = `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>PAAQ-3-so1437</identifier>
+  <sender>ntwc@noaa.gov</sender>
+  <sent>2024-12-05T19:54:10-00:00</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <references>ntwc@noaa.gov,PAAQ-1-so1437,2024-12-05T18:49:10-00:00 ntwc@noaa.gov,PAAQ-2-so1437,2024-12-05T19:19:10-00:00</references>
+  <incidents>so1437</incidents>
+  <info>
+    <category>Geo</category>
+    <event>Tsunami Cancellation</event>
+    <urgency>Past</urgency>
+    <severity>Minor</severity>
+    <certainty>Observed</certainty>
+    <expires>2024-12-05T20:54:10-00:00</expires>
+    <headline>Tsunami Cancellation</headline>
+    <description>The Tsunami Warning is cancelled for the coastal areas of California and Oregon.</description>
+    <area>
+      <areaDesc>Coastal California and Oregon</areaDesc>
+      <geocode><valueName>UGC</valueName><value>CAZ006</value></geocode>
+      <geocode><valueName>UGC</valueName><value>ORZ021</value></geocode>
+    </area>
+  </info>
+</alert>`;
+
+  // 1. SSRF URL allowlist verification
+  assert.equal(isAllowedTsunamiCapUrl(capUrl1), true);
+  assert.equal(isAllowedTsunamiCapUrl("https://api.weather.gov/alerts/cap.xml"), true);
+  assert.equal(isAllowedTsunamiCapUrl("http://www.tsunami.gov/events/PAAQCAP.xml"), false);
+  assert.equal(isAllowedTsunamiCapUrl("https://evil.example.com/PAAQCAP.xml"), false);
+  assert.equal(isAllowedTsunamiCapUrl("https://tsunami.gov.evil.com/PAAQCAP.xml"), false);
+
+  // 2. Direct CAP & Atom parser verification (synthetic expires anchored to <updated> + 6h)
+  const parsedCap1 = parseTsunamiCapXml(capBulletin1);
+  assert.equal(parsedCap1.incidents, "so1437");
+  assert.equal(parsedCap1.event, "Tsunami Warning");
+  assert.deepEqual(parsedCap1.ugcCodes, ["CAZ006", "ORZ021"]);
+
+  const parsedAtom1 = parseTsunamiAtomXml(
+    `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}</feed>`
+  );
+  assert.equal(parsedAtom1.length, 1);
+  assert.equal(parsedAtom1[0].event, "Tsunami Warning");
+  assert.equal(parsedAtom1[0].capUrl, capUrl1);
+  assert.deepEqual(parsedAtom1[0].epicenterPoint, [-125.02, 40.37]);
+  assert.equal(parsedAtom1[0].expires, "2024-12-06T00:49:10.000Z");
+  assert.equal(parsedAtom1[0].expiresIsSynthetic, true);
+
+  const facilities = [
+    { id: "FAC-SF-COAST", name: "San Francisco Pier", state: "CA", zoneUgc: "CAZ006", lat: 37.8, lon: -122.42 },
+    { id: "FAC-OR-COAST", name: "Coos Bay Port", state: "OR", zoneUgc: "ORZ021", lat: 43.37, lon: -124.22 },
+    { id: "FAC-CA-INLAND", name: "Sacramento Inland Hub", state: "CA", zoneUgc: "CAZ017", lat: 38.58, lon: -121.49 },
+    { id: "FAC-OR-INLAND", name: "Portland Inland Hub", state: "OR", zoneUgc: "ORZ006", lat: 45.52, lon: -122.68 },
+    { id: "FAC-NV-INLAND", name: "Reno Inland Depot", state: "NV", zoneUgc: "NVZ003", lat: 39.53, lon: -119.81 },
+    { id: "FAC-CA-NO-UGC", name: "Eureka Dock (No UGC)", state: "CA", lat: 40.8, lon: -124.16 }
+  ];
+
+  const origFetch = globalThis.fetch;
+  try {
+    // 3. Bulletin 1 + Information-only entry: UGC matches CAZ006/ORZ021 + coastal fallback lacking zoneUgc;
+    //    excludes inland CAZ017/ORZ006/NVZ003; skips CAP fetch for Information-only entry.
+    const fetchedUrls = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      fetchedUrls.push(u);
+      if (u.includes("PAAQAtom.xml")) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}${atomEntryInfo}</feed>`,
+          { status: 200 }
+        );
+      }
+      if (u.includes("PHEBAtom.xml")) {
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><feed></feed>', { status: 200 });
+      }
+      if (u === capUrl1) {
+        return new Response(capBulletin1, { status: 200 });
+      }
+      throw new Error(`Unexpected fetch URL: ${u}`);
+    };
+
+    const res1 = await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2024-12-05T19:00:00Z") });
+    assert.equal(res1.status, "ok");
+    assert.equal(res1.length, 1);
+    assert.equal(res1[0].id, "tsunami:ntwc:so1437");
+    assert.equal(res1[0].event, "Tsunami Warning");
+    assert.equal(res1[0].isPreliminary, undefined);
+    assert.deepEqual(res1[0].affectedFacilityIds, ["FAC-SF-COAST", "FAC-OR-COAST", "FAC-CA-NO-UGC"]);
+    assert.ok(!fetchedUrls.includes(infoCapUrl), "Information-only Atom entry must skip CAP XML fetch");
+
+    // 4. Bulletins 1 + 2 + 3 present together: Bulletin 3 (msgType Update, event Tsunami Cancellation) wins and omits incident
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("PAAQAtom.xml")) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}${atomEntry2}${atomEntry3}</feed>`,
+          { status: 200 }
+        );
+      }
+      if (u.includes("PHEBAtom.xml")) {
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><feed></feed>', { status: 200 });
+      }
+      if (u === capUrl1) return new Response(capBulletin1, { status: 200 });
+      if (u === capUrl2) return new Response(capBulletin2, { status: 200 });
+      if (u === capUrl3) return new Response(capBulletin3, { status: 200 });
+      return new Response("", { status: 404 });
+    };
+
+    const res3 = await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2024-12-05T20:00:00Z") });
+    assert.equal(res3.status, "ok");
+    assert.equal(res3.length, 0, "Latest Tsunami Cancellation bulletin must omit incident from active alerts");
+
+    // 5. CAP HTTP 503 failure: graceful preliminary coastal fallback without marking partition partial
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("PAAQAtom.xml")) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>NTWC Tsunami Messages</title>${atomEntry1}</feed>`,
+          { status: 200 }
+        );
+      }
+      if (u.includes("PHEBAtom.xml")) {
+        return new Response('<?xml version="1.0" encoding="UTF-8"?><feed></feed>', { status: 200 });
+      }
+      if (u === capUrl1) return new Response("Service Unavailable", { status: 503 });
+      return new Response("", { status: 404 });
+    };
+
+    const resFallback = await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2024-12-05T19:00:00Z") });
+    assert.equal(resFallback.status, "ok", "CAP fetch failure must not report partial partition status");
+    assert.equal(resFallback.length, 1);
+    assert.equal(resFallback[0].id, "tsunami:ntwc:so1437");
+    assert.equal(resFallback[0].isPreliminary, true);
+    assert.equal(resFallback[0].certainty, "Possible");
+    assert.match(resFallback[0].headline, /^Preliminary:/);
+    assert.ok(resFallback[0].affectedFacilityIds.includes("FAC-SF-COAST"));
+    assert.ok(resFallback[0].affectedFacilityIds.includes("FAC-CA-INLAND"));
+    assert.ok(
+      !resFallback[0].affectedFacilityIds.includes("FAC-NV-INLAND"),
+      "Non-coastal state NV must remain excluded"
+    );
+  } finally {
+    globalThis.fetch = origFetch;
   }
 });
