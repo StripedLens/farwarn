@@ -133,8 +133,11 @@ function extractCapLinkHref(entryXml) {
 
 function extractSummaryCategory(summaryText) {
   if (!summaryText) return "";
-  const m = /\bCategory\s*:\s*([^\r\n;|<]+)/i.exec(summaryText);
-  return m ? m[1].trim() : "";
+  // Only the category itself: the definition after it mentions warnings and cancellations in every message
+  const m = /\bCategory\s*:\s*(?:Tsunami\s+)?(Warning|Watch|Advisory|Cancel[a-z]*|Information|Threat)\b/i.exec(
+    summaryText
+  );
+  return m ? m[1] : "";
 }
 
 function isInformationOnlyText(text) {
