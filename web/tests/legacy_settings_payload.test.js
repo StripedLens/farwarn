@@ -246,6 +246,7 @@ test("web/src/admin/settings.js: exports only the 8 active helpers and executes 
     if (evt === "click" && !confirmResponse) queueMicrotask(() => fn());
   };
 
+  let nextDrillResponse = { ok: true };
   globalThis.fetch = async (url, opts = {}) => {
     fetchCalls.push({ url: String(url), method: opts.method || "GET", body: opts.body });
     const u = String(url);
@@ -272,7 +273,7 @@ test("web/src/admin/settings.js: exports only the 8 active helpers and executes 
       });
     }
     if (u.endsWith("/api/admin/drill")) {
-      return new Response(JSON.stringify({ ok: true }), {
+      return new Response(JSON.stringify(nextDrillResponse), {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
@@ -341,9 +342,15 @@ test("web/src/admin/settings.js: exports only the 8 active helpers and executes 
     auth: { policy: "invite_only", allowedDomains: "example.org" }
   });
 
-  // 4. triggerEmergencyDrill uses default drill text without legacy DOM inputs
+  // 4. triggerEmergencyDrill uses accurate confirmation wording and reports real dispatchResult outcomes
   confirmResponse = true;
   await settingsMod.triggerEmergencyDrill();
+  const dialogMessageEl = domElements.get("shared-dialog-message");
+  assert.match(
+    dialogMessageEl.textContent,
+    /your enabled notification channels and registered devices/i,
+    "drill confirm dialog must state it sends to your enabled channels and registered devices"
+  );
   const drillPost = fetchCalls.find((c) => c.url.endsWith("/api/admin/drill") && c.method === "POST");
   assert.ok(drillPost, "triggerEmergencyDrill must POST /api/admin/drill");
   assert.deepEqual(JSON.parse(drillPost.body), {
@@ -352,4 +359,61 @@ test("web/src/admin/settings.js: exports only the 8 active helpers and executes 
     scenario: "custom"
   });
   assert.ok(toastContainer, "toast container used");
+
+  const runDrillCase = async (payload) => {
+    const beforeCount = createdNodes.length;
+    nextDrillResponse = payload;
+    await settingsMod.triggerEmergencyDrill();
+    const added = createdNodes.slice(beforeCount);
+    const lastToast = added.find((node) => String(node.className || "").includes("toast-item"));
+    assert.ok(lastToast, "expected a toast item");
+    return { className: lastToast.className, html: lastToast.innerHTML };
+  };
+
+  const sentToast = await runDrillCase({
+    success: true,
+    dispatchResult: [{ channel: "fcm", success: true }]
+  });
+  assert.match(sentToast.className, /toast-success/);
+  assert.match(sentToast.html, /Drill sent to Mobile Push\./);
+
+  const partialToast = await runDrillCase({
+    success: true,
+    dispatchResult: [
+      { channel: "fcm", success: true },
+      { channel: "email", success: false, error: "SMTP auth failed" }
+    ]
+  });
+  assert.match(partialToast.className, /toast-warning/);
+  assert.match(partialToast.html, /Mobile Push/);
+  assert.match(partialToast.html, /Email/);
+  assert.match(partialToast.html, /failed/i);
+
+  const waitingToast = await runDrillCase({
+    success: true,
+    dispatchResult: [{ channel: "fcm", success: false, waiting: true, reason: "Waiting for a phone" }]
+  });
+  assert.match(waitingToast.className, /toast-warning/);
+  assert.match(waitingToast.html, /no phone registered/i);
+
+  const mutedToast = await runDrillCase({
+    success: true,
+    dispatchResult: [{ channel: "fcm", success: false, skipped: true, reason: "all_devices_muted" }]
+  });
+  assert.match(mutedToast.className, /toast-warning/);
+  assert.match(mutedToast.html, /muted/i);
+
+  const emptyToast = await runDrillCase({
+    success: true,
+    dispatchResult: []
+  });
+  assert.match(emptyToast.className, /toast-warning/);
+  assert.match(emptyToast.html, /no active channels/i);
+
+  const failedToast = await runDrillCase({
+    success: true,
+    dispatchResult: [{ channel: "email", success: false, error: "timeout" }]
+  });
+  assert.match(failedToast.className, /toast-error/);
+  assert.match(failedToast.html, /Drill failed on Email\./);
 });

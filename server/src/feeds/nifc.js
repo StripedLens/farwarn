@@ -348,6 +348,7 @@ export function matchNifcWildfires(features = [], config = {}, facilities = [], 
         severity: acres && acres > 500 ? "Extreme" : "Severe",
         effective: new Date().toISOString(),
         expires: new Date(Date.now() + 12 * 3600 * 1000).toISOString(),
+        expiresIsSynthetic: true,
         geometry: feat.geometry,
         affectedFacilities: impactedFacilities,
         affectedFacilityIds: impactedFacilities.map((f) => f.facilityId)

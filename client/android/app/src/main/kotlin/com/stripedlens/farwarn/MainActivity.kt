@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "com.regionalerts.missioncontrol/alarm"
         private const val AUTH_CHANNEL = "com.regionalerts.missioncontrol/auth"
         private const val REQ_RINGTONE_PICKER = 9104
+        private const val DEFAULT_FALLBACK_CHANNEL_ID = "farwarn_default_alerts"
     }
 
     private var authChannel: MethodChannel? = null
@@ -42,6 +43,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ensureDefaultFallbackChannel()
         intent?.data?.toString()?.let { uri ->
             if (isAuthCallbackUri(uri)) {
                 initialAuthLink = uri
@@ -331,9 +333,33 @@ class MainActivity : FlutterActivity() {
         return audioStarted
     }
 
+    private fun ensureDefaultFallbackChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val ch = NotificationChannel(
+            DEFAULT_FALLBACK_CHANNEL_ID,
+            "General Alerts",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Default fallback channel for FarWarn hazard alerts"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 400)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), audioAttrs)
+        }
+        try {
+            nm.createNotificationChannel(ch)
+        } catch (_: Exception) {}
+    }
+
     private fun syncAndroidNotificationChannels(channels: List<Map<String, Any?>>) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        ensureDefaultFallbackChannel()
         val existing = nm.notificationChannels ?: emptyList()
 
         for (spec in channels) {
@@ -354,9 +380,13 @@ class MainActivity : FlutterActivity() {
             val customUri = spec["customSoundUri"] as? String
             val vibrateMode = spec["vibrate"] as? String ?: "once"
 
-            // Delete stale channel versions for this tier so Android applies new sound/vibrate/DND settings
+            // Delete stale channel versions for this tier so Android applies new sound/vibrate/DND settings.
+            // Never delete the permanent manifest fallback channel.
             for (old in existing) {
-                if (old.id.startsWith("tier_${tierKey}_") && old.id != id) {
+                if (old.id != DEFAULT_FALLBACK_CHANNEL_ID &&
+                    old.id.startsWith("tier_${tierKey}_") &&
+                    old.id != id
+                ) {
                     try { nm.deleteNotificationChannel(old.id) } catch (_: Exception) {}
                 }
             }
