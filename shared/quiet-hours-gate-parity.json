@@ -1,0 +1,606 @@
+{
+  "description": "Shared quiet-hours and snooze gating parity test cases consumed by both server/tests/quiet-hours-gate-parity.test.js and client/test/quiet_hours_gate_parity_test.dart.",
+  "cases": [
+    {
+      "name": "off level stays off during overnight quiet hours",
+      "initialLevel": "off",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "off",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "off level stays off during active snooze",
+      "initialLevel": "off",
+      "nowIso": "2026-06-15T18:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": false,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": {
+        "untilIso": "2026-06-15T19:00:00Z",
+        "criticalBypass": false
+      },
+      "expected": {
+        "effectiveLevel": "off",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "overnight quiet hours: 19:59 EDT is outside 20:00-08:00",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-15T23:59:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "urgent",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "overnight quiet hours: 20:00 EDT exact start boundary is inside 20:00-08:00",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-16T00:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "overnight quiet hours: 07:59 EDT is inside 20:00-08:00",
+      "initialLevel": "standard",
+      "nowIso": "2026-06-16T11:59:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "overnight quiet hours: 08:00 EDT exact end boundary is outside 20:00-08:00",
+      "initialLevel": "standard",
+      "nowIso": "2026-06-16T12:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "standard",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "same-day quiet hours: 08:59 is outside 09:00-17:00",
+      "initialLevel": "standard",
+      "nowIso": "2026-06-15T12:59:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "standard",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "same-day quiet hours: 09:00 exact start is inside 09:00-17:00",
+      "initialLevel": "standard",
+      "nowIso": "2026-06-15T13:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "same-day quiet hours: 17:00 exact end is outside 09:00-17:00",
+      "initialLevel": "standard",
+      "nowIso": "2026-06-15T21:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "09:00",
+        "endTime": "17:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "standard",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "equal start and end times never activate quiet hours",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-16T00:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "20:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "urgent",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "disabled quiet hours never step down",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": false,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "urgent",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "bypassLevels allows critical during quiet hours",
+      "initialLevel": "critical",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "critical",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "bypassLevels allows urgent when configured",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical", "urgent"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "urgent",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "empty bypassLevels steps critical down to subtle during quiet hours",
+      "initialLevel": "critical",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": []
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "already subtle during quiet hours marks suppressedByQuietHours without steppedDownByQuietHours",
+      "initialLevel": "subtle",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "DST spring-forward in America/New_York: 06:59Z is 01:59 EST (inside 01:00-03:00)",
+      "initialLevel": "urgent",
+      "nowIso": "2026-03-08T06:59:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "01:00",
+        "endTime": "03:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "DST spring-forward in America/New_York: 07:00Z jumps to 03:00 EDT (at end boundary of 01:00-03:00)",
+      "initialLevel": "urgent",
+      "nowIso": "2026-03-08T07:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "01:00",
+        "endTime": "03:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "urgent",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "DST fall-back in America/New_York: 05:30Z is 01:30 EDT (inside 01:00-02:00)",
+      "initialLevel": "standard",
+      "nowIso": "2026-11-01T05:30:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "01:00",
+        "endTime": "02:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "DST fall-back in America/New_York: 06:30Z is repeated 01:30 EST (still inside 01:00-02:00)",
+      "initialLevel": "standard",
+      "nowIso": "2026-11-01T06:30:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "01:00",
+        "endTime": "02:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "non-DST zone America/Phoenix stays UTC-7 in summer (03:00Z is 20:00 MST -> inside)",
+      "initialLevel": "urgent",
+      "nowIso": "2026-07-15T03:00:00Z",
+      "timeZone": "America/Phoenix",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "non-DST zone Asia/Tokyo (UTC+9): 11:00Z is 20:00 JST -> inside",
+      "initialLevel": "standard",
+      "nowIso": "2026-07-15T11:00:00Z",
+      "timeZone": "Asia/Tokyo",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "southern-hemisphere DST Australia/Sydney summer (UTC+11): 09:00Z is 20:00 AEDT -> inside",
+      "initialLevel": "urgent",
+      "nowIso": "2026-01-15T09:00:00Z",
+      "timeZone": "Australia/Sydney",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "southern-hemisphere DST Australia/Sydney winter (UTC+10): 09:00Z is 19:00 AEST -> outside",
+      "initialLevel": "urgent",
+      "nowIso": "2026-07-15T09:00:00Z",
+      "timeZone": "Australia/Sydney",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": null,
+      "expected": {
+        "effectiveLevel": "urgent",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "active snooze steps urgent down to subtle when quiet hours are off",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-15T18:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": false,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": {
+        "untilIso": "2026-06-15T19:00:00Z",
+        "criticalBypass": true
+      },
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": true,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "active snooze allows critical when criticalBypass is true",
+      "initialLevel": "critical",
+      "nowIso": "2026-06-15T18:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": false,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": {
+        "untilIso": "2026-06-15T19:00:00Z",
+        "criticalBypass": true
+      },
+      "expected": {
+        "effectiveLevel": "critical",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "active snooze steps critical down to subtle when criticalBypass is false",
+      "initialLevel": "critical",
+      "nowIso": "2026-06-15T18:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": false,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": {
+        "untilIso": "2026-06-15T19:00:00Z",
+        "criticalBypass": false
+      },
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": true,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "snooze exact expiry boundary (untilIso == nowIso) is not active",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-15T19:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": false,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical"]
+      },
+      "snooze": {
+        "untilIso": "2026-06-15T19:00:00Z",
+        "criticalBypass": true
+      },
+      "expected": {
+        "effectiveLevel": "urgent",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": false,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": false
+      }
+    },
+    {
+      "name": "snooze overrides quietHours bypassLevels for urgent during overnight quiet hours",
+      "initialLevel": "urgent",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": ["critical", "urgent"]
+      },
+      "snooze": {
+        "untilIso": "2026-06-16T04:00:00Z",
+        "criticalBypass": true
+      },
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": true,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": false,
+        "inQuietHours": true
+      }
+    },
+    {
+      "name": "snooze criticalBypass true still respects quietHours empty bypassLevels",
+      "initialLevel": "critical",
+      "nowIso": "2026-06-16T03:00:00Z",
+      "timeZone": "America/New_York",
+      "quietHours": {
+        "enabled": true,
+        "startTime": "20:00",
+        "endTime": "08:00",
+        "bypassLevels": []
+      },
+      "snooze": {
+        "untilIso": "2026-06-16T04:00:00Z",
+        "criticalBypass": true
+      },
+      "expected": {
+        "effectiveLevel": "subtle",
+        "suppressedBySnooze": false,
+        "suppressedByQuietHours": true,
+        "steppedDownByQuietHours": true,
+        "inQuietHours": true
+      }
+    }
+  ]
+}
