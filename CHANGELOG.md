@@ -7,7 +7,7 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 22 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 58 Node.js test suites (22 in `server/tests/` and 36 in `web/tests/`), and 23 Flutter test files.
 
 ### Added
 - Turning the phone sideways keeps the map's position and loaded layers. Before, it started over.
@@ -26,6 +26,11 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Added grouped weekly Dependabot updates in `.github/dependabot.yml` for `npm` (`npm-minor-and-patch`), `pub` (`pub-minor-and-patch`), and `gradle` (`gradle-minor-and-patch`) alongside `github-actions` and `docker`.
 
 ### Changed
+- Hurricane alerts go to locations within 200 miles of the storm, in the forecast cone or in the wind area, and say which. The old 500-mile circle is used only when the Hurricane Center's map files are missing or out of date. A location stays on alert until two advisories in a row leave it out.
+- An air quality alert that ends and comes back within 3 hours isn't sent again unless the air got worse.
+- Space weather alerts last until the time in the bulletin instead of always 4 hours, and extensions no longer send a second alert.
+- An alert drill in the phone app asks first, and the app and website say which channels it reached.
+- The phone app can edit the email domains allowed to register.
 - The phone app's Layers button opens a half-height sheet with the map visible above it, or a panel beside the map on tablets and sideways phones.
 - River gauges use the new USGS Water Data API on the website and in the app. The old service is planned to close on February 22, 2027.
 - The website's radar uses larger tiles and stays below RainViewer's limit of 100 requests a minute.
@@ -42,6 +47,10 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
 
 ### Fixed
+- Changed expiry times, instructions, storm positions and cones now reach the website and app. Before, they could stay old until another alert changed.
+- Notifications use the sound and vibration chosen for their alert level. The server and the phone app had different names for Android's notification channels.
+- Locations without a state, forecast zone or county get weather alerts for their exact position. Before, a missing state was treated as South Carolina.
+- Ended alerts are recorded as ended even when "alert ended" messages are off, so the same alert can be sent if it comes back.
 - Fire hotspots from the server had a detection time that was hours off.
 - Saving or syncing in the phone app's settings could put back an old sign-in after the app had renewed it, so syncing failed until the next renewal.
 - A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.

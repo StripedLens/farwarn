@@ -523,6 +523,7 @@ function buildExpectedFeedDefaultsMap(endpoints, defaults) {
     "usgs.maxAgeMinutes": String(defaults.usgs.maxAgeMinutes),
     "usgs.configMaxRadiusMiles": String(defaults.usgs.configMaxRadiusMiles),
     "usgs.globalMinMagnitude": String(defaults.usgs.globalMinMagnitude),
+    "nhc.innerSafetyRadiusMiles": String(defaults.nhc.innerSafetyRadiusMiles),
     "nhc.proximityRadiusMiles": String(defaults.nhc.proximityRadiusMiles),
     "nhc.bufferMiles": String(defaults.nhc.bufferMiles),
     "rivers.maxBboxAreaDeg2": String(defaults.rivers.maxBboxAreaDeg2),
