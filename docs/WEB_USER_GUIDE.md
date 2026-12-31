@@ -42,7 +42,8 @@ The **Map** view combines the full-screen Leaflet command map with the **Active 
 ### Active Hazard Feed & Daily Triage
 Located in the right-hand sidebar (or the **Hazard Feed** mobile tab):
 
-1. **Feed Health Diagnostics**: Click the feed status line directly under **Active Hazard Feed** (e.g., `Syncing feeds...` or active telemetry status) to open the feed diagnostics modal.
+1. **Feed Health Diagnostics**: Click the feed status line directly under **Active Hazard Feed** (e.g., `Syncing feeds...` or active telemetry status) to open the feed diagnostics modal (`#modal-feed-diagnostics`).
+   * **Administrator Recovery Controls**: Administrators also see **Force Poll Now** (`#btn-feed-diag-force-poll`) and **Feed Settings** (`#btn-feed-diag-settings`) in the modal footer. Clicking **Force Poll Now** calls `POST /api/admin/feeds/poll` to trigger an immediate live poll and refresh telemetry; if a sweep is already running or the endpoint is rate-limited (`HTTP 429`), the modal displays the retry wait-time feedback. Clicking **Feed Settings** closes the modal and jumps directly to **Settings > Feed Endpoints**.
 2. **Scope Filter Pills**: Narrow active hazards by geographic/domain scope:
    * **All Threats** — All active inland, marine, and tropical hazards.
    * **Inland** — Land-based weather, seismic, wildfire, air quality, and public safety alerts.
@@ -61,11 +62,11 @@ At the top right of the **Active Hazard Feed** header, use the split-action **Si
 
 ### Interactive Command Map & Layer Dock
 * **Top Map Search Bar**: Search monitored facilities or street addresses (`Search facilities or addresses...`) to pan to a location and drop a temporary search pin (click `✕` to clear).
-* **Map Resilience Status Bar**: Remains hidden when all map tile and overlay layers are healthy; automatically surfaces degraded-layer notices when an upstream tile or overlay provider is unreachable.
+* **Map Resilience Status Bar**: Remains hidden when all map tile and overlay layers are healthy; automatically surfaces degraded-layer notices when an upstream tile or overlay provider is unreachable, including a warning chip with a **Retry** action when animated radar falls back to static IEM tiles.
 * **Collapsible Layer Dock**: On desktop, toggle the left-side layer dock from the header sidebar button or switch between the expanded panel and compact icon rail. On mobile, open the bottom-sheet layer launcher.
 * **Layer Dock Flyouts**:
   * **Alert & Event Types (`flyout-alert-filters`)**: Filter displayed alert categories per provider (saved locally in your browser; click **↺ Reset** to restore your saved Settings defaults).
-  * **Doppler Radar Controls (`flyout-radar`)**: Toggle animated RainViewer Doppler radar (with automatic static IEM fallback), play/pause timeline scrubbing, and adjust radar opacity (`10%`–`100%`).
+  * **Doppler Radar Controls (`flyout-radar`)**: Toggle animated RainViewer Doppler radar, play/pause timeline scrubbing, and adjust radar opacity (`10%`–`100%`). If RainViewer is unavailable, radar automatically falls back to static IEM radar that switches regions across **CONUS**, **Alaska**, and **Hawaii** as you move the map and surfaces a **Map Resilience Status Bar** warning chip with a **Retry** button to retry animated radar.
   * **Facility Markers & Spotlight (`flyout-facilities`)**: Toggle facility pins, adjust marker dot size (`3px`–`20px`), and enable the **Asset Spotlight Mask** with configurable radius (`0.5`–`20 mi`) and opacity (`10%`–`100%`).
   * **On-Demand Map-Only Layers**: Browse **Thermal Hotspots** (`flyout-thermalHotspots`, VIIRS 375m with 24h/48h/7d windows), **River Gauges** (`flyout-rivers`, USGS stream heights when zoomed in), **Coastal Tides** (`flyout-tides`, NOAA CO-OPS stations), **USGS Seismic Hazards** (`flyout-earthquakes`), and **Past Tornadoes** (`flyout-pastTornadoes`). Map-only layers are for visual situational awareness and do not trigger automated alert dispatches.
 
@@ -113,9 +114,8 @@ The **Locations** view manages your organizational hierarchy and monitored facil
 
 ### Hierarchical Alert Groups
 * **Nested Tree (Up to 20 Levels)**: Organize facilities into nested regional or operational folders (for example, `Enterprise Root > East Region > Carolinas > Charleston District`). Automated cycle detection prevents circular parent-child links.
-* **Show Facilities in Groups**: Check this box to display individual facility items inline under their assigned group folders.
 * **Add Group**: Click **Add Group** to create a new folder and select its parent group.
-* **Edit Hierarchy (Batch Drag-and-Drop)**: Click **Edit Hierarchy** to enter drag-and-drop mode, drag folders to reorder or reparent them, and click **Save Changes** (or **Cancel** to discard).
+* **Edit Hierarchy (Drag-and-Drop & Keyboard Move)**: Click **Edit Hierarchy** to enter hierarchy edit mode. Reorganize folders or locations by dragging them, or use the accessible single-pointer and keyboard alternative: click **Move** on a location or **Move to Group** in a group's action menu to open the destination dialog (`#modal-move-hierarchy`) and choose a destination group. All moves remain staged until you click **Save Changes** (or **Cancel** to discard).
 * **Safe Deletion**: Deleting a group requires reassigning its facilities to another group and automatically reparents child sub-groups; a user's root/last remaining group cannot be deleted.
 
 ### Registered Facility Directory
@@ -165,38 +165,37 @@ The **History** view displays a rolling **7-day** audit log of per-channel alert
 
 ## 6. Settings View: 4-Screen Configuration & Drills
 
-The **Settings** view uses a unified four-screen architecture where each screen saves independently to avoid overwrite conflicts. When you modify settings, a sticky save bar appears at the bottom with **Discard** and **Save Changes** controls.
+The **Settings** view uses a unified four-screen architecture where each screen is split into dedicated sub-pages and saves independently to avoid overwrite conflicts. When you modify settings, a sticky save bar appears at the bottom with **Discard** and **Save Changes** controls.
 
 ### Personal Settings (All Approved Users)
 
 #### 1. Alerts (`Settings > Alerts`)
-* **Posture Presets**: Quickly apply **High-Alert (24/7)**, **Balanced**, or **Critical Only** defaults across hazard categories.
-* **Urgency Levels & Tone Previews**: Assign hazard feeds and event types to **Critical**, **Urgent**, **Standard**, **Subtle**, or **Off**, and preview alert tones directly in the browser.
-* **10-Feed Hazard Cards & Thresholds**: Expand individual scheduled alerting feeds (NWS, USGS Earthquakes, NHC Tropical Cyclones, NIFC Wildfires, SPC Convective Outlooks, WPC Excessive Rainfall, AirNow AQI, Space Weather, IPAWS, Tsunami) to tune feed-specific thresholds such as earthquake minimum magnitude/radius, wildfire proximity buffers, or convective risk levels.
-* **Quiet Hours & Snooze**: Configure a daily Quiet Hours schedule with per-level bypass toggles (default: `Critical` bypasses Quiet Hours) or enable a temporary Snooze window.
-* **All-Clear Controls**: Configure All-Clear resolution notices using either **Uniform** mode or **Per-Level** overrides.
+* **Alert types**: Apply **Posture Presets** (**High-Alert (24/7)**, **Balanced**, or **Critical Only**), search event types, and expand the 10 scheduled alerting feed cards (NWS, USGS Earthquakes, NHC Tropical Cyclones, NIFC Wildfires, SPC Convective Outlooks, WPC Excessive Rainfall, AirNow AQI, Space Weather, IPAWS, Tsunami) to assign urgency levels (**Critical**, **Urgent**, **Standard**, **Subtle**, or **Off**) and tune feed-specific thresholds such as earthquake minimum magnitude/radius, wildfire proximity buffers, or convective risk levels.
+* **Levels & sounds**: Review urgency level defaults and preview alert tones directly in the browser.
+* **Quiet hours & snooze**: Configure a daily Quiet Hours schedule with per-level bypass toggles (default: `Critical` bypasses Quiet Hours) or enable a temporary Snooze window.
+* **All-clear**: Configure All-Clear resolution notices using either **Uniform** mode or **Per-Level** overrides.
 
 #### 2. Dispatch (`Settings > Dispatch`)
-* **Always-On Connected App**: View mobile/desktop devices linked by signing into the FarWarn Flutter app (Android, iOS, or Windows), inspect device readiness and last-seen timestamps, and click **Test** on a registered device to verify FCM push delivery.
-* **Monitored Places Display Rollup**: Control how multi-facility rollup summaries are displayed.
-* **Personal Outbound Channels**: Enable and configure personal destinations for **Email**, **Telegram**, **WhatsApp**, and **Signal** (when enabled globally by an administrator), select which urgency levels (`Critical`, `Urgent`, `Standard`, `Subtle`) route to each channel, and send per-channel verification tests.
+* **Connected app**: View Always-On mobile/desktop devices linked by signing into the FarWarn Flutter app (Android, iOS, or Windows), inspect device readiness and last-seen timestamps, rename devices, and click **Test** on a registered device to verify FCM push delivery.
+* **Monitored places**: Control the **Monitored Places** display rollup (`displayRollup`) to configure how multi-facility rollup summaries are displayed.
+* **Other contact methods**: Enable and configure personal outbound destinations for **Email**, **Telegram**, **WhatsApp**, and **Signal** (when enabled globally by an administrator), select which urgency levels (`Critical`, `Urgent`, `Standard`, `Subtle`) route to each channel, and send per-channel verification tests.
 
 ### System Settings (Administrators Only)
 
 #### 3. Feed Endpoints (`Settings > Feed Endpoints`)
-* Enable or disable scheduled alerting feeds globally and inspect live upstream polling status.
-* Expand a feed card to configure feed-specific settings:
+* **Feeds**: Enable or disable scheduled alerting feeds globally, inspect live upstream polling status, and click **Force Poll All Feeds** to trigger an immediate live poll of all scheduled feeds via `POST /api/admin/feeds/poll` (with inline status and rate-limit feedback). Expand a feed card to configure feed-specific settings and test individual feed endpoints on demand:
   * **NWS**: Set the NOAA Fair-Use Compliance Email (`nws.contactEmail`).
   * **AirNow**: Save or clear the write-only EPA AirNow API key (saved secrets are redacted and never displayed again).
   * **IPAWS**: Configure an optional custom HTTPS alert feed URL and toggle **Include OpenFEMA Disaster Declarations**.
-* Test individual feed endpoints on demand and follow the link to **Users** to manage registration policies.
+* **Outage limit & export**: Configure the **Feed Outage / Stale Alert Threshold** (`feedStaleThresholdMinutes`, default `20 minutes`), click **Export Config Snapshot** to download a configuration snapshot, or click **Manage Access Policy in Users** to jump to **Users** for registration policies.
 
 #### 4. Dispatchers & Simulated Alert Drills (`Settings > Dispatchers`)
-* **Global Outbound Gateways**: Configure and test system-wide providers for **Push (FCM v1)**, **Email** (**Amazon SES**, **SMTP**, **Resend**, **SendGrid**, or **Postmark**), **Telegram**, **WhatsApp**, and **Signal**.
+* **Mobile push**: Configure and test the global Always-On **Push (FCM v1)** relay.
+* **Email & messaging gateways**: Configure and test system-wide outbound gateways for **Email** (**Amazon SES**, **SMTP**, **Resend**, **SendGrid**, or **Postmark**), **Telegram**, **WhatsApp**, and **Signal**.
   * Click **Configure** on any gateway card to update endpoint details or write-only credentials (**Save Key** / **Clear**), then click **Send Test** to verify connectivity.
   * Custom outbound URLs must use `https:` and cannot target private networks or HTTP redirects.
-* **Simulated Alert Drills (`Launch Drill`)**:
-  1. Scroll to the **Simulated Alert Drills** card at the bottom of **Settings > Dispatchers**.
+* **Test drills (`Launch Drill`)**:
+  1. Open **Settings > Dispatchers** and select the **Test drills** sub-page.
   2. Click **Launch Drill**.
   3. Confirm the **Dispatch Emergency Drill** dialog (`This will send '⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness' across all enabled notification channels. Proceed?`) by clicking **Dispatch Drill**.
   4. The Web Command Center sends a single `POST /api/admin/drill` request with the fixed `custom` scenario across all currently enabled notification channels and confirms delivery with a toast notification.
