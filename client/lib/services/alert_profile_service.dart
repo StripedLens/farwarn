@@ -133,6 +133,7 @@ class AlertProfileService {
     final merged = _attachLocalCustomSounds(remote, localUris);
     profileNotifier.value = merged;
     await _saveToCache(merged);
+    await NotificationService.instance.syncSeenAlertLevelsForProfile(merged);
     await NotificationService.instance.syncAndroidChannels(merged);
   }
 
@@ -146,6 +147,7 @@ class AlertProfileService {
     await _syncLocalCustomSoundsFromProfile(next);
     profileNotifier.value = next;
     await _saveToCache(next);
+    await NotificationService.instance.syncSeenAlertLevelsForProfile(next);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': next.toJson(),
     });
@@ -174,6 +176,8 @@ class AlertProfileService {
     final nextProfile = profile.copyWith(categoryDefaults: nextCats);
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {
@@ -194,6 +198,8 @@ class AlertProfileService {
     final nextProfile = profile.copyWith(eventOverrides: nextOverrides);
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'eventOverrides': {
@@ -213,6 +219,8 @@ class AlertProfileService {
     );
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {

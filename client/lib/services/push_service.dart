@@ -167,6 +167,18 @@ class PushService {
   }
 
   /// Loads per-device push toggle and device label from local SharedPreferences.
+  /// Reads only the pause setting, from storage, before showing anything. The
+  /// background message handler keeps its own copy, which misses a pause made in
+  /// the open app.
+  Future<void> refreshDevicePushEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final enabled = prefs.getBool(_prefDevicePushEnabled);
+      if (enabled != null) devicePushEnabled.value = enabled;
+    } catch (_) {}
+  }
+
   Future<void> loadLocalDevicePrefs() async {
     if (_prefsLoaded) return;
     _prefsLoaded = true;

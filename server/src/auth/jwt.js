@@ -1,9 +1,12 @@
 // server/src/auth/jwt.js
 // Ponytail: Native Web Crypto RS256 JWT verifier. Zero dependencies.
 
+import { waitForSharedWork } from "../concurrency.js";
 import { FETCH_TIMEOUTS, fetchWithTimeout } from "../http.js";
 
 const JWKS_CACHE_TTL_MS = 3600 * 1000;
+// How long to wait on another request's key fetch or import before doing it ourselves
+const SHARED_WORK_WAIT_MS = 2000;
 const MAX_CRYPTO_KEY_CACHE_SIZE = 32;
 
 const textDecoder = new TextDecoder();
@@ -33,8 +36,15 @@ async function getGooglePublicKeys() {
     return cachedJwks;
   }
 
-  if (inflightJwksPromise) {
-    return inflightJwksPromise;
+  while (inflightJwksPromise) {
+    const shared = inflightJwksPromise;
+    const outcome = await waitForSharedWork(shared, SHARED_WORK_WAIT_MS);
+    if (outcome.settled) return outcome.value;
+    // Abandoned by a cancelled request. The first to notice clears it; the rest join the replacement.
+    if (inflightJwksPromise === shared) inflightJwksPromise = null;
+  }
+  if (cachedJwks && Date.now() < jwksExpiresAt) {
+    return cachedJwks;
   }
 
   const refreshPromise = (async () => {
@@ -141,9 +151,17 @@ export async function verifyFirebaseIdToken(token, expectedProjectId) {
   let cryptoKey = cacheKey ? cryptoKeyCache.get(cacheKey) : null;
   if (!cryptoKey) {
     const inflightKey = cacheKey ? `${keysGeneration}:${cacheKey}` : null;
-    let importPromise = inflightKey ? inflightKeyImports.get(inflightKey) : null;
-    if (!importPromise) {
-      importPromise = (async () => {
+    while (!cryptoKey && inflightKey && inflightKeyImports.has(inflightKey)) {
+      const shared = inflightKeyImports.get(inflightKey);
+      const outcome = await waitForSharedWork(shared, SHARED_WORK_WAIT_MS);
+      if (outcome.settled) cryptoKey = outcome.value;
+      else {
+        if (inflightKeyImports.get(inflightKey) === shared) inflightKeyImports.delete(inflightKey);
+        cryptoKey = cryptoKeyCache.get(cacheKey);
+      }
+    }
+    if (!cryptoKey) {
+      const importPromise = (async () => {
         try {
           const imported = await crypto.subtle.importKey(
             "jwk",
@@ -168,8 +186,8 @@ export async function verifyFirebaseIdToken(token, expectedProjectId) {
       if (inflightKey) {
         inflightKeyImports.set(inflightKey, importPromise);
       }
+      cryptoKey = await importPromise;
     }
-    cryptoKey = await importPromise;
   }
 
   const signedData = textEncoder.encode(`${rawHeader}.${rawPayload}`);
