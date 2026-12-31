@@ -4,7 +4,7 @@
 // Shelter-in-Place orders, and OpenFEMA Disaster Declarations.
 
 import { isCountyCode, normalizeCountyName } from "../engine/county.js";
-import { extractFacilityStates } from "../engine/spatial.js";
+import { extractFacilityState, extractFacilityStates } from "../engine/spatial.js";
 import { buildCountyFips5, expandCountyCodeVariants, matchesWordBoundary, US_STATE_NAMES } from "../engine/states.js";
 import { fetchPinnedWithTimeout, fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 import { validateOutboundUrlPinned } from "../security/outbound.js";
@@ -115,7 +115,7 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
   }
 
   const activeAlerts = [];
-  const states = extractFacilityStates(facilities, "SC");
+  const states = extractFacilityStates(facilities, null);
   let succeededCount = 0;
   const failedPartitions = [];
   const errors = [];
@@ -147,7 +147,8 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
           const areaUpper = (a.areaDesc || "").toUpperCase();
           const matchedIds = facilities
             .filter((f) => {
-              if (f.state && areaUpper.includes(f.state.toUpperCase())) return true;
+              const facState = extractFacilityState(f);
+              if (facState && areaUpper.includes(facState)) return true;
               if (f.county && areaUpper.includes(f.county.toUpperCase())) return true;
               if (f.name && areaUpper.includes(f.name.toUpperCase())) return true;
               return false;
@@ -221,7 +222,7 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
         const confirmed = [];
         const unconfirmed = [];
         for (const f of facilities) {
-          if ((f.state || "").toUpperCase().trim() !== decState) continue;
+          if (extractFacilityState(f) !== decState) continue;
           if (coversWholeState) {
             confirmed.push(f);
             continue;

@@ -1,6 +1,8 @@
 // server/src/engine/spatial.js
 // Ponytail: stdlib math only. No turf.js, no gis bloat.
 
+import { STATE_FIPS_TO_CODE } from "./states.js";
+
 const EARTH_RADIUS_MILES = 3958.8;
 const EARTH_RADIUS_KM = 6371.0;
 const MILES_PER_DEGREE_LAT = 68.7;
@@ -377,13 +379,44 @@ export function getGeometryBoundingBox(geometry) {
 }
 
 /**
+ * Extracts a normalized 2-letter state/territory/marine code from a single facility,
+ * checking f.state, f.zoneUgc, and f.countyFips (5-digit FIPS, 6-digit SAME, 6-char UGC).
+ */
+export function extractFacilityState(facility) {
+  if (!facility || typeof facility !== "object") return null;
+
+  const rawState = typeof facility.state === "string" ? facility.state.trim().toUpperCase() : "";
+  if (rawState) return rawState;
+
+  const rawZoneUgc = typeof facility.zoneUgc === "string" ? facility.zoneUgc.trim().toUpperCase() : "";
+  if (rawZoneUgc.length >= 2) return rawZoneUgc.substring(0, 2);
+
+  const rawCountyFips = facility.countyFips != null ? String(facility.countyFips).trim().toUpperCase() : "";
+  if (rawCountyFips) {
+    // 5-digit FIPS: e.g. "45083" -> "SC"
+    const fips5Match = rawCountyFips.match(/^(\d{2})\d{3}$/);
+    if (fips5Match) return STATE_FIPS_TO_CODE[fips5Match[1]] || null;
+
+    // 6-digit SAME / FIPS6: e.g. "045083" -> "SC"
+    const sameMatch = rawCountyFips.match(/^\d(\d{2})\d{3}$/);
+    if (sameMatch) return STATE_FIPS_TO_CODE[sameMatch[1]] || null;
+
+    // 6-char UGC county code: e.g. "SCC083" -> "SC"
+    const ugcCountyMatch = rawCountyFips.match(/^([A-Z]{2})C\d{3}$/);
+    if (ugcCountyMatch) return ugcCountyMatch[1];
+  }
+
+  return null;
+}
+
+/**
  * Extracts normalized unique 2-letter state codes from facility list.
  */
 export function extractFacilityStates(facilities = [], defaultState = "SC") {
   const states = new Set();
   for (const f of facilities) {
-    if (f.state) states.add(f.state.toUpperCase().trim());
-    else if (f.zoneUgc && f.zoneUgc.length >= 2) states.add(f.zoneUgc.substring(0, 2).toUpperCase());
+    const state = extractFacilityState(f);
+    if (state) states.add(state);
   }
   if (states.size === 0 && defaultState) states.add(defaultState.toUpperCase().trim());
   return Array.from(states);

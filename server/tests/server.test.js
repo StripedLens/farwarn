@@ -101,6 +101,7 @@ import {
   calculateClusterBoundingBoxes,
   clusterFacilities,
   expandBoundingBox,
+  extractFacilityState,
   extractFacilityStates,
   getFacilityCoords,
   getGeometryBoundingBox,
@@ -979,9 +980,9 @@ test("NWS: fetchNwsActiveAlerts executes pointInGeometry at most once per facili
   };
 
   const facilities = [
-    { id: "F_INSIDE", name: "Inside", state: "SC", lat: 34.25, lon: -81.75 }, // Inside polygon (1 access)
-    { id: "F_BUFFER", name: "Buffered", state: "SC", lat: 34.53, lon: -81.25 }, // ~2.1 mi north of notch edge (in AABB, outside polygon, inside 5 mi buffer: 1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
-    { id: "F_OUTSIDE_IN_AABB", name: "OutsideInAABB", state: "SC", lat: 34.95, lon: -81.05 } // Inside AABB, outside polygon and >5 mi from edges (1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+    { id: "F_INSIDE", name: "Inside", state: "SC", zoneUgc: "SCZ028", lat: 34.25, lon: -81.75 }, // Inside polygon (1 access)
+    { id: "F_BUFFER", name: "Buffered", state: "SC", zoneUgc: "SCZ028", lat: 34.53, lon: -81.25 }, // ~2.1 mi north of notch edge (in AABB, outside polygon, inside 5 mi buffer: 1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
+    { id: "F_OUTSIDE_IN_AABB", name: "OutsideInAABB", state: "SC", zoneUgc: "SCZ028", lat: 34.95, lon: -81.05 } // Inside AABB, outside polygon and >5 mi from edges (1 pointInGeometry + 1 vertex/edge loop = 2 accesses)
   ];
 
   const origFetch = globalThis.fetch;
@@ -6504,6 +6505,12 @@ test("Resilience: feed unreachable duration exceeding feedStaleThresholdMinutes 
     };
 
     const mem = new MemoryStorageAdapter();
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        { id: "FAC-STALE", name: "HQ", state: "SC", zoneUgc: "SCZ007", countyFips: "SCC083", lat: 34.95, lon: -81.93 }
+      ])
+    );
     // 1. Default threshold (20 mins): 15 mins unreachable remains 'degraded' (isStale: false)
     const initialTelemetry = {
       lastUpdated: Date.now() - 15 * 60 * 1000,
@@ -29884,6 +29891,20 @@ test("Outage routing (multi-tenant): delivers source down and fixed notices only
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-1",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30022,6 +30043,20 @@ test("Outage routing (multi-tenant fallback): falls back to system_admin four-sl
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-2",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30108,6 +30143,20 @@ test("Outage routing (retry): keeps the notice unsent on total delivery failure 
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-3",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30344,6 +30393,20 @@ test("Outage routing (single-tenant): continues routing source down and fixed no
     const now = Date.now();
     const feeds = outageRoutingFeedsDisabledExcept("nws");
 
+    await mem.put(
+      "FACILITY_REGISTRY",
+      JSON.stringify([
+        {
+          id: "FAC-OUTAGE-4",
+          name: "HQ",
+          state: "SC",
+          zoneUgc: "SCZ007",
+          countyFips: "SCC083",
+          lat: 34.95,
+          lon: -81.93
+        }
+      ])
+    );
     await mem.put("SYSTEM_CONFIG", JSON.stringify({ feedStaleThresholdMinutes: 20, feeds }));
     await mem.put("SYSTEM_FEEDS", JSON.stringify({ feeds }));
     await mem.put(
@@ -30381,6 +30444,308 @@ test("Outage routing (single-tenant): continues routing source down and fixed no
     assert.equal(sentTelegram.length, 1);
     assert.equal(sentTelegram[0].chatId, "chat-single-tenant");
     assert.ok(sentTelegram[0].text.includes("Fixed: Weather Source Down: NWS"));
+  } finally {
+    globalThis.fetch = origFetch;
+    globalThis.__feedState = {};
+  }
+});
+
+test("Spatial: extractFacilityState and extractFacilityStates derive states from 5-digit FIPS, 6-digit SAME, 6-char UGC countyFips, and honor null default", () => {
+  assert.equal(extractFacilityState({ id: "1", countyFips: "13121" }), "GA");
+  assert.equal(extractFacilityState({ id: "2", countyFips: "037183" }), "NC");
+  assert.equal(extractFacilityState({ id: "3", countyFips: "txc201" }), "TX");
+  assert.equal(extractFacilityState({ id: "4", zoneUgc: "flz050" }), "FL");
+  assert.equal(extractFacilityState({ id: "5", state: " va " }), "VA");
+  assert.equal(extractFacilityState({ id: "6", lat: 35.0, lon: -80.0 }), null);
+
+  const mixed = [
+    { id: "1", countyFips: "13121" },
+    { id: "2", countyFips: "037183" },
+    { id: "3", countyFips: "TXC201" },
+    { id: "4", lat: 35.0, lon: -80.0 }
+  ];
+  assert.deepEqual(extractFacilityStates(mixed, null).sort(), ["GA", "NC", "TX"]);
+  assert.deepEqual(extractFacilityStates([{ id: "no-state", lat: 35.0, lon: -80.0 }], null), []);
+  assert.deepEqual(extractFacilityStates([], null), []);
+  assert.deepEqual(extractFacilityStates([], "SC"), ["SC"]);
+});
+
+test("FEMA IPAWS: fetchIpawsAlerts omits SC fallback when no facility state exists and matches countyFips-only facility to OpenFEMA declaration", async () => {
+  const origFetch = globalThis.fetch;
+  const requestedUrls = [];
+
+  try {
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      requestedUrls.push(urlStr);
+      return new Response(
+        JSON.stringify({
+          DisasterDeclarationsSummaries: [
+            {
+              disasterNumber: 9912,
+              state: "GA",
+              declarationType: "DR",
+              declarationDate: new Date().toISOString(),
+              declarationTitle: "SEVERE STORMS AND TORNADOES",
+              incidentType: "Severe Storm",
+              designatedArea: "Fulton (County)",
+              fipsStateCode: "13",
+              fipsCountyCode: "121"
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    };
+
+    // 1. Coordinate-only facility without state/zone/FIPS must NOT fall back to SC
+    const noStateRes = await fetchIpawsAlerts({}, { ipaws: { enabled: true, includeOpenFema: true } }, [
+      { id: "FAC-NOSTATE", name: "Unknown", lat: 33.75, lon: -84.39 }
+    ]);
+    assert.equal(noStateRes.status, "ok");
+    assert.equal(noStateRes.length, 0);
+    assert.equal(requestedUrls.length, 0, "Must not query OpenFEMA for SC when no facility state can be derived");
+
+    // 2. Facility with only countyFips (5-digit FIPS for Fulton County, GA) derives GA and matches declaration
+    const fipsOnlyRes = await fetchIpawsAlerts({}, { ipaws: { enabled: true, includeOpenFema: true } }, [
+      { id: "FAC-GA-FIPS", name: "Atlanta Hub", countyFips: "13121", lat: 33.75, lon: -84.39 }
+    ]);
+    assert.equal(fipsOnlyRes.status, "ok");
+    assert.equal(requestedUrls.length, 1);
+    assert.ok(decodeURIComponent(requestedUrls[0]).includes("state eq 'GA'"));
+    assert.ok(!decodeURIComponent(requestedUrls[0]).includes("state eq 'SC'"));
+    assert.equal(fipsOnlyRes.length, 1);
+    assert.equal(fipsOnlyRes[0].id, "fema:dec:9912");
+    assert.deepEqual(fipsOnlyRes[0].affectedFacilityIds, ["FAC-GA-FIPS"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("NWS Point Alerts: mixed fleet matches zone-only alert via ?point=lat,lon, filters polygon alerts, and skips unavailable facilities", async () => {
+  const origFetch = globalThis.fetch;
+  const requestedUrls = [];
+  const futureIso = new Date(Date.now() + 3600_000).toISOString();
+
+  const facilities = [
+    { id: "FAC-SC", name: "Columbia", state: "SC", zoneUgc: "SCZ028", countyFips: "SCC079", lat: 34.0, lon: -81.03 },
+    { id: "FAC-UNENRICHED", name: "Raleigh Unenriched", lat: 35.7796, lon: -78.6382 },
+    { id: "FAC-OOB", name: "London", lat: 51.5074, lon: -0.1278, zoneCodesStatus: "unavailable" }
+  ];
+
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    requestedUrls.push(urlStr);
+
+    if (urlStr.includes("point=35.7796,-78.6382")) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:shared-wind-adv",
+              type: "Feature",
+              geometry: null,
+              properties: {
+                id: "nws:shared-wind-adv",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Wind Advisory",
+                severity: "Moderate",
+                headline: "Wind Advisory for Wake County",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["NCZ041"], SAME: ["037183"] }
+              }
+            },
+            {
+              id: "nws:far-poly",
+              type: "Feature",
+              geometry: {
+                type: "Polygon",
+                coordinates: [
+                  [
+                    [-90.0, 30.0],
+                    [-89.0, 30.0],
+                    [-89.0, 31.0],
+                    [-90.0, 31.0],
+                    [-90.0, 30.0]
+                  ]
+                ]
+              },
+              properties: {
+                id: "nws:far-poly",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Severe Thunderstorm Warning",
+                severity: "Severe",
+                headline: "Distant Polygon Warning",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["NCZ041"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+
+    if (
+      urlStr.startsWith("https://api.weather.gov/alerts/active?") &&
+      !urlStr.includes("area=") &&
+      !urlStr.includes("point=")
+    ) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:shared-wind-adv",
+              type: "Feature",
+              geometry: null,
+              properties: {
+                id: "nws:shared-wind-adv",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Wind Advisory",
+                severity: "Moderate",
+                headline: "Wind Advisory for Midlands",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["SCZ028"], SAME: ["045079"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+
+    throw new Error(`Unexpected NWS URL: ${urlStr}`);
+  };
+
+  try {
+    const res = await fetchNwsActiveAlerts({}, { feeds: { nws: { enabled: true } } }, facilities, {
+      pointState: { seq: 0, points: {} }
+    });
+    assert.equal(res.status, "ok");
+    assert.deepEqual(res.failedPartitions, []);
+    assert.deepEqual(res.deferredPartitions, []);
+    assert.equal(res.uncheckedCount, 0);
+    assert.ok(requestedUrls.some((u) => u.includes("point=35.7796,-78.6382")));
+    assert.ok(!requestedUrls.some((u) => u.includes("51.5074")), "Must skip unavailable facility");
+    assert.equal(res.matchedAlerts.length, 1, "Distant polygon must be filtered out; shared alert merged into one");
+    assert.equal(res.matchedAlerts[0].id, "nws:shared-wind-adv");
+    assert.deepEqual([...res.matchedAlerts[0].affectedFacilityIds].sort(), ["FAC-SC", "FAC-UNENRICHED"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("NWS Point Alerts (Retention): failed point query retains prior alert and merges facility ID into active multi-site alert without All Clear", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.__feedState = {};
+  const futureIso = new Date(Date.now() + 3600_000).toISOString();
+
+  const facilities = [
+    { id: "FAC-SC", name: "Columbia", state: "SC", zoneUgc: "SCZ028", countyFips: "SCC079", lat: 34.0, lon: -81.03 },
+    { id: "FAC-PT", name: "Raleigh Unenriched", lat: 35.7796, lon: -78.6382 }
+  ];
+
+  globalThis.fetch = async (url) => {
+    const urlStr = String(url);
+    if (urlStr.includes("point=35.7796,-78.6382")) {
+      return new Response("Upstream Error", { status: 503 });
+    }
+    if (urlStr.startsWith("https://api.weather.gov/alerts/active?")) {
+      return new Response(
+        JSON.stringify({
+          type: "FeatureCollection",
+          features: [
+            {
+              id: "nws:shared-storm",
+              type: "Feature",
+              geometry: null,
+              properties: {
+                id: "nws:shared-storm",
+                status: "Actual",
+                messageType: "Alert",
+                event: "Winter Storm Warning",
+                severity: "Severe",
+                headline: "Winter Storm Warning",
+                sent: new Date().toISOString(),
+                expires: futureIso,
+                geocode: { UGC: ["SCZ028"] }
+              }
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({ features: [] }), { status: 200 });
+  };
+
+  try {
+    const mem = new MemoryStorageAdapter();
+    const env = { HAZARD_STORAGE: mem };
+    const feeds = outageRoutingFeedsDisabledExcept("nws");
+    await mem.put("FACILITY_REGISTRY", JSON.stringify(facilities));
+    await mem.put("SYSTEM_CONFIG", JSON.stringify({ feeds }));
+    await mem.put(
+      "HAZARD_TELEMETRY",
+      JSON.stringify({
+        lastUpdated: Date.now() - 5 * 60 * 1000,
+        alerts: [
+          {
+            id: "nws:shared-storm",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartitions: ["nationwide", "point:35.7796,-78.6382"],
+            event: "Winter Storm Warning",
+            severity: "Severe",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-SC", "FAC-PT"]
+          },
+          {
+            id: "nws:pt-only-advisory",
+            source: "nws",
+            sourceFeed: "nws",
+            feedPartition: "point:35.7796,-78.6382",
+            event: "Dense Fog Advisory",
+            severity: "Minor",
+            expires: futureIso,
+            affectedFacilityIds: ["FAC-PT"]
+          }
+        ],
+        recentResolutions: []
+      })
+    );
+
+    await worker.scheduled({ forcePoll: true }, env, {});
+    const updated = await mem.get("HAZARD_TELEMETRY", "json");
+
+    assert.equal(updated.feedStatus.feeds.nws.partial, true);
+    assert.deepEqual(updated.feedStatus.feeds.nws.failedPartitions, ["point:35.7796,-78.6382"]);
+
+    const shared = updated.alerts.find((a) => a.id === "nws:shared-storm");
+    assert.ok(shared, "Shared alert must remain active");
+    assert.deepEqual(
+      [...shared.affectedFacilityIds].sort(),
+      ["FAC-PT", "FAC-SC"],
+      "Failed point facility must be merged back into active shared alert"
+    );
+
+    const ptOnly = updated.alerts.find((a) => a.id === "nws:pt-only-advisory");
+    assert.ok(ptOnly, "Point-only prior alert must be retained");
+    assert.equal(ptOnly.feedStale, true);
+
+    assert.equal(
+      (updated.recentResolutions || []).length,
+      0,
+      "Must not emit any All Clear or partial cancellation when point query fails"
+    );
   } finally {
     globalThis.fetch = origFetch;
     globalThis.__feedState = {};
