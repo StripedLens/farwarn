@@ -752,7 +752,8 @@ const DEFAULT_BANNED_DOC_STRINGS = Object.freeze([
   "Emergency Drill & Test Dispatcher",
   "Live Drill & Test Dispatcher",
   "Enable Push Alerts on This Device",
-  "Interactive Hurricane Vector Trajectory Diagram"
+  "Interactive Hurricane Vector Trajectory Diagram",
+  "Advanced / Custom Server"
 ]);
 
 export function validateBannedStrings(docContentsByPath, bannedStrings = DEFAULT_BANNED_DOC_STRINGS) {
@@ -1153,6 +1154,82 @@ export const BANNED_CLIENT_ALARM_PATTERNS = Object.freeze([
   { label: "alert acknowledgment claim", regex: /\backnowledg(?:e|ed|es|ing|ment|ement)\b/i }
 ]);
 
+export const BANNED_CLIENT_DOC_PATTERNS = Object.freeze([
+  { label: "Advanced / Custom Server", regex: /Advanced\s*\/\s*Custom\s+Server/i },
+  {
+    label: "dark-only theme.dart wording",
+    regex: /theme\.dart[^\r\n]*(?:Shared\s+dark\s+Mission\s+Control|dark-only)/i
+  }
+]);
+
+export const REQUIRED_MONITORING_READINESS_STATES = Object.freeze([
+  "loading",
+  "authRequired",
+  "degraded",
+  "unauthenticatedEmpty",
+  "noFacilities",
+  "activeHazards",
+  "allClear"
+]);
+
+export const REQUIRED_CLIENT_BASEMAPS = Object.freeze(["darkCanvas", "street", "satelliteTopo"]);
+export const REQUIRED_THEME_MODES = Object.freeze(["System", "Dark", "Light"]);
+
+/**
+ * Extracts the number of AlertingFeedSpec entries in AlertingFeedSpec.all
+ * from client/lib/models/unified_settings.dart.
+ */
+export function extractAlertingFeedSpecCount(unifiedSettingsContent) {
+  const blockMatch = String(unifiedSettingsContent || "").match(
+    /static\s+const\s+List<AlertingFeedSpec>\s+all\s*=\s*\[([\s\S]*?)\];/
+  );
+  if (!blockMatch) {
+    return null;
+  }
+  const entries = blockMatch[1].match(/\bAlertingFeedSpec\s*\(/g);
+  return entries ? entries.length : 0;
+}
+
+/**
+ * Validates Section 6 (Cross-Platform Flutter Client) of docs/OPERATIONS_AND_DEPLOYMENT.md
+ * to ensure all 3 switchable ArcGIS basemaps, the brightness-aware light-mode street
+ * default, and dual light/dark themes are documented without dark-only tile claims.
+ */
+export function validateOperationsClientSectionDocs(opsDocContent) {
+  const errors = [];
+  const text = String(opsDocContent || "");
+  const sectionMatch = text.match(
+    /##\s+6\.\s+Cross-Platform Flutter Client[\s\S]*?(?=\r?\n##\s+7\.|\r?\n---\r?\n##\s+7\.|$)/
+  );
+  if (!sectionMatch) {
+    errors.push('Missing Section 6 ("Cross-Platform Flutter Client") in docs/OPERATIONS_AND_DEPLOYMENT.md');
+    return errors;
+  }
+  const section6 = sectionMatch[0];
+
+  if (/Renders\s+dark\s+gray\s+ArcGIS\s+tile\s+layers|dark-only/i.test(section6)) {
+    errors.push(
+      'Banned dark-only map tile wording ("Renders dark gray ArcGIS tile layers" / "dark-only") found in docs/OPERATIONS_AND_DEPLOYMENT.md Section 6'
+    );
+  }
+
+  for (const basemap of REQUIRED_CLIENT_BASEMAPS) {
+    if (!new RegExp(`\\b${basemap}\\b`).test(section6)) {
+      errors.push(`Missing ArcGIS basemap "${basemap}" in docs/OPERATIONS_AND_DEPLOYMENT.md Section 6`);
+    }
+  }
+
+  if (!(/light\s+mode/i.test(section6) && /\bstreet\b/.test(section6))) {
+    errors.push('Missing light-mode "street" basemap default in docs/OPERATIONS_AND_DEPLOYMENT.md Section 6');
+  }
+
+  if (!(/dual\s+(?:light\s*(?:&|and)\s*dark|theme)/i.test(section6) && /Daylight Field Light/i.test(section6))) {
+    errors.push("Missing dual light and dark theme coverage in docs/OPERATIONS_AND_DEPLOYMENT.md Section 6");
+  }
+
+  return errors;
+}
+
 /**
  * Extracts unique IPHONEOS_DEPLOYMENT_TARGET values from client/ios/Runner.xcodeproj/project.pbxproj.
  */
@@ -1527,8 +1604,10 @@ export function validateClientReadmeDocs({
   clientTestFiles,
   clientLibEntries,
   iosPbxprojContent,
+  unifiedSettingsContent,
   requiredBuildFlags = REQUIRED_CLIENT_BUILD_FLAGS,
-  bannedAlarmPatterns = BANNED_CLIENT_ALARM_PATTERNS
+  bannedAlarmPatterns = BANNED_CLIENT_ALARM_PATTERNS,
+  bannedDocPatterns = BANNED_CLIENT_DOC_PATTERNS
 }) {
   const errors = [];
 
@@ -1601,6 +1680,64 @@ export function validateClientReadmeDocs({
   for (const { label, regex } of bannedAlarmPatterns) {
     if (regex.test(clientReadmeContent)) {
       errors.push(`Banned stale claim "${label}" found in client/README.md`);
+    }
+  }
+
+  for (const { label, regex } of bannedDocPatterns) {
+    if (regex.test(clientReadmeContent)) {
+      errors.push(`Banned stale claim "${label}" found in client/README.md`);
+    }
+  }
+
+  const requiredOnboardingAndFeatureTokens = [
+    "shouldShowOnboardingOnStartup()",
+    "VERIFY SERVER",
+    "Sign in with Admin Key or Token",
+    "MonitoringReadiness",
+    "MonitoringSetupSheet",
+    "Calibrated Dark",
+    "Daylight Field Light",
+    "ThemeController"
+  ];
+  for (const token of requiredOnboardingAndFeatureTokens) {
+    if (!clientReadmeContent.includes(token)) {
+      errors.push(`Missing required mobile documentation token "${token}" in client/README.md`);
+    }
+  }
+
+  for (const state of REQUIRED_MONITORING_READINESS_STATES) {
+    if (!new RegExp(`\\b${state}\\b`).test(clientReadmeContent)) {
+      errors.push(`Missing MonitoringReadiness state "${state}" in client/README.md`);
+    }
+  }
+
+  for (const basemap of REQUIRED_CLIENT_BASEMAPS) {
+    if (!new RegExp(`\\b${basemap}\\b`).test(clientReadmeContent)) {
+      errors.push(`Missing ArcGIS basemap "${basemap}" in client/README.md`);
+    }
+  }
+
+  for (const mode of REQUIRED_THEME_MODES) {
+    if (!new RegExp(`\\b${mode}\\b`).test(clientReadmeContent)) {
+      errors.push(`Missing theme mode "${mode}" in client/README.md`);
+    }
+  }
+
+  if (typeof unifiedSettingsContent === "string") {
+    const expectedFeedCount = extractAlertingFeedSpecCount(unifiedSettingsContent);
+    if (expectedFeedCount === null || expectedFeedCount === 0) {
+      errors.push("Unable to extract AlertingFeedSpec.all count from client/lib/models/unified_settings.dart");
+    } else {
+      const feedCountMatch = clientReadmeContent.match(/\b(\d+)-feed\s+`?AlertingFeedSpec`?\b/i);
+      if (!feedCountMatch) {
+        errors.push(
+          `Missing "${expectedFeedCount}-feed AlertingFeedSpec" count in client/README.md (expected ${expectedFeedCount} from client/lib/models/unified_settings.dart)`
+        );
+      } else if (Number(feedCountMatch[1]) !== expectedFeedCount) {
+        errors.push(
+          `Mismatched AlertingFeedSpec feed count "${feedCountMatch[0]}" in client/README.md: expected ${expectedFeedCount}-feed (from client/lib/models/unified_settings.dart)`
+        );
+      }
     }
   }
 
@@ -2077,10 +2214,14 @@ test("Doc-Sync: client/README.md contains no banned stale Android signing claims
   assert.deepEqual(errors, [], `Stale Android signing claims found:\n${errors.join("\n")}`);
 });
 
-test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matches client/lib/ layout, documents APP_VERSION/APP_BUILD, OAuth callback URI, and iOS deployment target parity, and makes no alert acknowledgment claims", () => {
+test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matches client/lib/ layout, documents APP_VERSION/APP_BUILD, OAuth callback URI, iOS deployment target, onboarding/readiness/dual-theme/basemaps, and AlertingFeedSpec count parity", () => {
   const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
   const iosPbxprojContent = fs.readFileSync(
     path.join(REPO_ROOT, "client", "ios", "Runner.xcodeproj", "project.pbxproj"),
+    "utf8"
+  );
+  const unifiedSettingsContent = fs.readFileSync(
+    path.join(REPO_ROOT, "client", "lib", "models", "unified_settings.dart"),
     "utf8"
   );
   const clientTestFiles = fs
@@ -2093,7 +2234,8 @@ test("Doc-Sync: client/README.md lists all client/test/*_test.dart files, matche
     clientReadmeContent,
     clientTestFiles,
     clientLibEntries,
-    iosPbxprojContent
+    iosPbxprojContent,
+    unifiedSettingsContent
   });
   assert.deepEqual(errors, [], `Flutter client README drift found:\n${errors.join("\n")}`);
 });
@@ -5835,7 +5977,7 @@ export function validateFeedCountAndMapOnlyParity(
     /\b(\d+)\s+(?:active\s+)?scheduled\s+(?:cron\s+)?(?:alert(?:ing)?\s+|federal\s+and\s+scientific\s+)?(?:feeds?|providers?|endpoints?)\b/gi,
     /\b(\d+)\s+cron(?:-ingested(?:\s+alert(?:ing)?)?|\s+alert(?:ing)?)\s+(?:feeds?|providers?)\b/gi,
     /\b(\d+)\s+Cron\s+Providers\b/gi,
-    /(?<!#)\b(\d+)-feed(?!-)\b/gi,
+    /(?<!#)\b(\d+)-feed(?!-)(?!\s+`?AlertingFeedSpec`?)\b/gi,
     /\b(\d+)\s+ALERT\s+FEEDS\b/g
   ];
 
@@ -6189,5 +6331,132 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
   assert.ok(
     errors.some((e) => e.includes("Section 5") && e.includes("server/src/engine/lifecycle.js")),
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: docs/OPERATIONS_AND_DEPLOYMENT.md Section 6 documents 3 switchable ArcGIS basemaps, light-mode street default, and dual themes", () => {
+  const opsDocContent = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const errors = validateOperationsClientSectionDocs(opsDocContent);
+  assert.deepEqual(errors, [], `Operations guide Section 6 drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): reintroducing stale onboarding labels, dark-only theme.dart wording, or missing readiness/setup/dual-theme/basemap coverage in client/README.md fails clearly", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const unifiedSettingsContent = fs.readFileSync(
+    path.join(REPO_ROOT, "client", "lib", "models", "unified_settings.dart"),
+    "utf8"
+  );
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+
+  const mutatedReadme = clientReadmeContent
+    .replace("Sign in with Admin Key or Token", "Advanced / Custom Server")
+    .replaceAll("VERIFY SERVER", "CONNECT")
+    .replace(
+      "Mission Control Dual Theme (Calibrated Dark & Daylight Field Light) Material 3 color palettes",
+      "Shared dark Mission Control Material 3 color palette"
+    )
+    .replaceAll("MonitoringSetupSheet", "LegacySetupBanner")
+    .replaceAll("unauthenticatedEmpty", "signedOut")
+    .replaceAll("satelliteTopo", "imageryOnly");
+
+  const errors = validateClientReadmeDocs({
+    clientReadmeContent: mutatedReadme,
+    clientTestFiles,
+    unifiedSettingsContent
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("Advanced / Custom Server")),
+    `Expected Advanced / Custom Server error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("dark-only theme.dart wording")),
+    `Expected dark-only theme.dart wording error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("VERIFY SERVER")),
+    `Expected missing VERIFY SERVER error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("MonitoringSetupSheet")),
+    `Expected missing MonitoringSetupSheet error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("unauthenticatedEmpty")),
+    `Expected missing MonitoringReadiness state error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("client/README.md") && e.includes("satelliteTopo")),
+    `Expected missing satelliteTopo basemap error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): mismatched AlertingFeedSpec count in client/README.md fails naming client/README.md and expected count", () => {
+  const clientReadmeContent = fs.readFileSync(path.join(REPO_ROOT, "client", "README.md"), "utf8");
+  const unifiedSettingsContent = fs.readFileSync(
+    path.join(REPO_ROOT, "client", "lib", "models", "unified_settings.dart"),
+    "utf8"
+  );
+  const expectedCount = extractAlertingFeedSpecCount(unifiedSettingsContent);
+  const wrongCount = expectedCount + 1;
+  const clientTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "client", "test"))
+    .filter((f) => f.endsWith("_test.dart"))
+    .sort();
+
+  const mutatedReadme = clientReadmeContent.replace(
+    `${expectedCount}-feed \`AlertingFeedSpec\``,
+    `${wrongCount}-feed \`AlertingFeedSpec\``
+  );
+
+  const errors = validateClientReadmeDocs({
+    clientReadmeContent: mutatedReadme,
+    clientTestFiles,
+    unifiedSettingsContent
+  });
+
+  assert.ok(
+    errors.some(
+      (e) =>
+        e.includes("client/README.md") &&
+        e.includes(`${wrongCount}-feed`) &&
+        e.includes(`expected ${expectedCount}-feed`)
+    ),
+    `Expected AlertingFeedSpec feed count mismatch error naming client/README.md and ${expectedCount}-feed, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): dark-only map tile wording or omitted basemap/light-default/dual-theme coverage in docs/OPERATIONS_AND_DEPLOYMENT.md Section 6 fails clearly", () => {
+  const opsDocContent = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const mutatedOps = opsDocContent
+    .replace(
+      "Renders three switchable ArcGIS basemaps—`darkCanvas` (`World_Dark_Gray_Base` + `World_Dark_Gray_Reference`), `street` (`World_Street_Map`), and `satelliteTopo` (`World_Imagery` + `World_Boundaries_and_Places`)—with brightness-aware automatic basemap selection (`MapScreen.defaultBasemapForBrightness` defaults to `street` in light mode and `darkCanvas` in dark mode)",
+      "Renders dark gray ArcGIS tile layers (`World_Dark_Gray_Base` and `World_Dark_Gray_Reference`)"
+    )
+    .replace(
+      "* **Dual Light & Dark Themes (`ThemeController`)**: Ships the Mission Control Dual Theme (Calibrated Dark and Daylight Field Light in `client/lib/theme.dart`) with persistent `System`, `Dark`, and `Light` theme modes in Settings.\n",
+      ""
+    );
+
+  const errors = validateOperationsClientSectionDocs(mutatedOps);
+
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("dark-only")),
+    `Expected dark-only map tile error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("street")),
+    `Expected missing street basemap error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("satelliteTopo")),
+    `Expected missing satelliteTopo basemap error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("dual light and dark theme")),
+    `Expected missing dual theme error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
   );
 });
