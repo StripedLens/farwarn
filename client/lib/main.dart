@@ -266,6 +266,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   late final FacilityStore _facilityStore;
   late final bool _ownsFacilityStore;
   bool _isAlarmRouteOpen = false;
+
+  /// Keeps the pages, and the map's position, when the layout changes sideways.
+  final GlobalKey _pagesKey = GlobalKey();
   bool _isHandlingDeepLink = false;
   final ValueNotifier<MapFocusRequest?> _mapFocusNotifier =
       ValueNotifier<MapFocusRequest?>(null);
@@ -595,6 +598,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   Widget build(BuildContext context) {
     final isWideLayout = MediaQuery.sizeOf(context).width >= 600;
     final content = IndexedStack(
+      key: _pagesKey,
       index: _currentIndex,
       children: [
         MapScreen(

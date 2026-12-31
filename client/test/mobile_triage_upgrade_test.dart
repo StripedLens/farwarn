@@ -1543,6 +1543,17 @@ void main() {
       expect(navRailAfterFac.selectedIndex, 0);
       expect(controller.camera.center.latitude, closeTo(facWest.lat, 0.05));
       expect(controller.camera.center.longitude, closeTo(facWest.lon, 0.05));
+
+      // Turning the phone keeps the map as it was
+      final map = tester.state(find.byType(MapScreen));
+      final center = controller.camera.center;
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(420, 900);
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(tester.state(find.byType(MapScreen)), same(map));
+      expect(controller.camera.center.latitude, closeTo(center.latitude, 0.01));
     });
   });
 
