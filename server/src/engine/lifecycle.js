@@ -7,6 +7,46 @@ import { isInQuietHours } from "./time.js";
 
 export const OFFICIAL_BULLETIN_PROVIDERS = new Set(["nws", "nhc", "tsunami"]);
 export const SUBSTANTIAL_EXTENSION_MS = 15 * 60 * 1000;
+export const AIRNOW_RE_ALERT_COOLDOWN_MS = 3 * 3600 * 1000;
+
+/**
+ * Resolves the numeric EPA AirNow AQI category rank (1-6) from an alert, observation, or record.
+ * 1: Good (0-50), 2: Moderate (51-100), 3: USG (101-150), 4: Unhealthy (151-200),
+ * 5: Very Unhealthy (201-300), 6: Hazardous (301+).
+ *
+ * @param {object|null|undefined} input
+ * @returns {number|null}
+ */
+export function getAirNowCategoryRank(input) {
+  if (!input || typeof input !== "object") return null;
+  const direct = Number(input.aqiRank ?? input.categoryRank ?? input.Category?.Number);
+  if (Number.isFinite(direct) && direct >= 1) return Math.floor(direct);
+  const aqi = Number(input.aqi ?? input.AQI);
+  if (Number.isFinite(aqi) && aqi >= 0) {
+    if (aqi >= 301) return 6;
+    if (aqi >= 201) return 5;
+    if (aqi >= 151) return 4;
+    if (aqi >= 101) return 3;
+    if (aqi >= 51) return 2;
+    return 1;
+  }
+  return null;
+}
+
+/**
+ * Resolves the numeric NOAA SWPC G/R/S scale rank (1-5) from an alert or record.
+ *
+ * @param {object|null|undefined} input
+ * @returns {number|null}
+ */
+export function getSwpcScaleRank(input) {
+  if (!input || typeof input !== "object") return null;
+  const direct = Number(input.scaleRank);
+  if (Number.isFinite(direct) && direct >= 1 && direct <= 5) return Math.floor(direct);
+  const scaleMatch = typeof input.scale === "string" ? input.scale.match(/[GRS]([1-5])/i) : null;
+  if (scaleMatch) return Number(scaleMatch[1]);
+  return null;
+}
 
 /**
  * Resolves whether an alert comes from an official bulletin provider
@@ -87,7 +127,7 @@ export function mergeAlertRecords(baseRecord, incomingRecord) {
     tornadoClassification = "Verified";
   }
 
-  return {
+  const merged = {
     ...baseRecord,
     ...incomingRecord,
     firstSentAt,
@@ -100,6 +140,20 @@ export function mergeAlertRecords(baseRecord, incomingRecord) {
     genesisPercent:
       incomingRecord.genesisPercent !== undefined ? incomingRecord.genesisPercent : (baseRecord.genesisPercent ?? null)
   };
+
+  const aqiRank = incomingRecord.aqiRank !== undefined ? incomingRecord.aqiRank : baseRecord.aqiRank;
+  if (aqiRank !== undefined) merged.aqiRank = aqiRank;
+
+  const scaleRank = incomingRecord.scaleRank !== undefined ? incomingRecord.scaleRank : baseRecord.scaleRank;
+  if (scaleRank !== undefined) merged.scaleRank = scaleRank;
+
+  const suppressedByCooldown =
+    incomingRecord.suppressedByCooldown !== undefined
+      ? incomingRecord.suppressedByCooldown
+      : baseRecord.suppressedByCooldown;
+  if (suppressedByCooldown !== undefined) merged.suppressedByCooldown = suppressedByCooldown;
+
+  return merged;
 }
 
 /**
@@ -139,7 +193,35 @@ export function evaluateAlertLifecycle({
 
   const resolvedRecordKey = recordKey || `ALERT_RECORD:${alert.id}`;
 
+  const provider = getAlertProvider(alert);
+
   if (!record || record.status === "resolved") {
+    if (record?.status === "resolved" && provider === "airnow") {
+      const resolvedAtMs = parseTimestampMs(record.resolvedAt);
+      const withinCooldown = resolvedAtMs > 0 && now - resolvedAtMs < AIRNOW_RE_ALERT_COOLDOWN_MS;
+      if (withinCooldown) {
+        const currentRank = getAirNowCategoryRank(alert);
+        const recordedRank = getAirNowCategoryRank(record);
+        const isCategoryEscalation = currentRank !== null && recordedRank !== null && currentRank > recordedRank;
+        if (!isCategoryEscalation) {
+          suppressed.push({
+            type: "new",
+            reason: "airnow_cooldown",
+            alert
+          });
+          if (!record.suppressedByCooldown) {
+            recordMutation = {
+              ...record,
+              status: "resolved",
+              resolvedAt: record.resolvedAt,
+              suppressedByCooldown: true
+            };
+          }
+          return { dispatchItems, endedAlerts, recordMutation, suppressed };
+        }
+      }
+    }
+
     if (alert.isDisturbance) {
       const distCfg = scopeConfig.nhc?.disturbances || {};
       const isQuiet = distCfg.respectQuietHours !== false && isInQuietHours(now, scopeConfig);
@@ -213,6 +295,14 @@ export function evaluateAlertLifecycle({
   const prevTorClass = record?.tornadoClassification || null;
   const isTornadoEscalation = currentTorClass === "Verified" && prevTorClass === "Radar";
 
+  const currentSwpcScaleRank = provider === "space" ? getSwpcScaleRank(alert) : null;
+  const prevSwpcScaleRank = provider === "space" ? getSwpcScaleRank(record) : null;
+  const isSwpcScaleEscalation =
+    provider === "space" &&
+    currentSwpcScaleRank !== null &&
+    prevSwpcScaleRank !== null &&
+    currentSwpcScaleRank > prevSwpcScaleRank;
+
   if (alert.isDisturbance) {
     const distCfg = scopeConfig.nhc?.disturbances || {};
     const isQuiet = distCfg.respectQuietHours !== false && isInQuietHours(now, scopeConfig);
@@ -270,7 +360,7 @@ export function evaluateAlertLifecycle({
         record: effectiveRecord
       });
     }
-  } else if (isTornadoEscalation) {
+  } else if (isTornadoEscalation || isSwpcScaleEscalation) {
     dispatchItems.push({
       alert,
       dispatchType: "new",
@@ -279,6 +369,14 @@ export function evaluateAlertLifecycle({
       recordKey: resolvedRecordKey,
       record: effectiveRecord
     });
+  } else if (provider === "space") {
+    if (currentExpires > 0 && currentExpires !== recordedExpires) {
+      effectiveRecord = {
+        ...effectiveRecord,
+        expiresAt: alert.expires
+      };
+      recordMutation = { ...effectiveRecord };
+    }
   } else {
     const hasExtension = isOfficialBulletin && isSubstantiallyExtended;
     const hasExpansion = expanded.length > 0 && !alert.isBasinWide;

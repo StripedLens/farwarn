@@ -968,13 +968,19 @@ void main() {
     });
 
     test(
-        'Balanced is default calm profile, presets update tiers cleanly, and existing user customizations survive JSON upgrade',
+        'Defaults align with server DEFAULT_MOBILE_ALERT_PROFILE, presets update tiers cleanly, and existing user customizations survive JSON upgrade',
         () {
       final defaults = MobileAlertProfile.defaults();
-      expect(defaults.detectPreset(), AlertProfilePreset.balanced);
-      expect(defaults.tiers[AlertTierKey.urgent]?.overrideSilent, isFalse);
-      expect(defaults.tiers[AlertTierKey.urgent]?.bypassDnd, isFalse);
-      expect(defaults.tiers[AlertTierKey.critical]?.bypassDnd, isFalse);
+      expect(defaults.detectPreset(), AlertProfilePreset.highPriority);
+      expect(defaults.tiers[AlertTierKey.urgent]?.overrideSilent, isTrue);
+      expect(defaults.tiers[AlertTierKey.urgent]?.bypassDnd, isTrue);
+      expect(defaults.tiers[AlertTierKey.critical]?.bypassDnd, isTrue);
+
+      final balanced = defaults.applyPreset(AlertProfilePreset.balanced);
+      expect(balanced.detectPreset(), AlertProfilePreset.balanced);
+      expect(balanced.tiers[AlertTierKey.urgent]?.overrideSilent, isFalse);
+      expect(balanced.tiers[AlertTierKey.urgent]?.bypassDnd, isFalse);
+      expect(balanced.tiers[AlertTierKey.critical]?.bypassDnd, isFalse);
 
       final quiet = defaults.applyPreset(AlertProfilePreset.quiet);
       expect(quiet.detectPreset(), AlertProfilePreset.quiet);

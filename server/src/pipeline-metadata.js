@@ -51,6 +51,7 @@ export const FEED_DEFAULTS = Object.freeze({
     globalMinMagnitude: 6.5
   }),
   nhc: Object.freeze({
+    innerSafetyRadiusMiles: 200,
     proximityRadiusMiles: 500,
     bufferMiles: 25.0
   }),

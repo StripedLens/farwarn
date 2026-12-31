@@ -6,12 +6,17 @@ import {
   pointNearGeometry,
   expandBoundingBox,
   getGeometryBoundingBox,
+  extractFacilityState,
   extractFacilityStates,
   getFacilityCoords
 } from "../engine/spatial.js";
 import { parseHailAndWindTelemetry, classifyHailDamageThreat, classifyTornadoDetection } from "../engine/physics.js";
 import { expandCountyCodeVariants } from "../engine/states.js";
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
+import { getFacilityZoneStatus } from "../zones.js";
+
+export const MAX_NWS_POINT_QUERIES = 5;
+export const NWS_POINT_OVERDUE_MS = 30 * 60 * 1000;
 
 const VALID_NWS_AREAS = new Set([
   "AL",
@@ -571,14 +576,17 @@ function addFacilityToCodeIndex(indexMap, code, fac) {
   }
 }
 
-export async function fetchNwsActiveAlerts(env, config, facilities = []) {
-  if (config?.feeds?.nws?.enabled === false) {
+export async function fetchNwsActiveAlerts(env, config, facilities = [], options = {}) {
+  if (config?.feeds?.nws?.enabled === false || !Array.isArray(facilities) || facilities.length === 0) {
     return {
       matchedAlerts: [],
       facilityAlertMap: new Map(),
       items: [],
+      seen: 0,
       status: "ok",
       failedPartitions: [],
+      deferredPartitions: [],
+      uncheckedCount: 0,
       errors: [],
       isFeedResultEnvelope: true
     };
@@ -588,19 +596,101 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
     ? `(RegionAlertsMissionControl/2.0, ${contactEmail})`
     : env.NWS_USER_AGENT || `(RegionAlertsMissionControl/2.0, unattended-system@alerts.local)`;
 
-  const states = extractFacilityStates(facilities, "SC");
+  const states = extractFacilityStates(facilities, null);
   const validStates = states.filter((s) => VALID_NWS_AREAS.has(s));
   const marineCodes = states.filter((s) => !VALID_NWS_AREAS.has(s));
   const hasMarineOrTerritoryZones = marineCodes.length > 0;
+  const hasUnknownStateFacilities = facilities.some(
+    (f) => getFacilityZoneStatus(f) !== "unavailable" && !extractFacilityState(f)
+  );
 
-  let alertsGeojsonList = [];
+  // Deduplicate coordinate-only facilities lacking zoneUgc and countyFips by 4-decimal rounded point
+  const pointGroups = new Map();
+  let hasUncoveredUnknownStateWithoutCoords = false;
+  for (const fac of facilities) {
+    if (getFacilityZoneStatus(fac) === "unavailable") continue;
+    const coords = getFacilityCoords(fac);
+    const hasZoneUgc = typeof fac.zoneUgc === "string" && fac.zoneUgc.trim().length > 0;
+    const hasCountyFips = fac.countyFips != null && String(fac.countyFips).trim().length > 0;
+    if (!hasZoneUgc && !hasCountyFips) {
+      if (coords) {
+        const coordKey = `${coords.lat.toFixed(4)},${coords.lon.toFixed(4)}`;
+        const partition = `point:${coordKey}`;
+        let group = pointGroups.get(partition);
+        if (!group) {
+          group = { partition, coordKey, entries: [] };
+          pointGroups.set(partition, group);
+        }
+        group.entries.push({ fac, lat: coords.lat, lon: coords.lon });
+      } else if (!extractFacilityState(fac)) {
+        hasUncoveredUnknownStateWithoutCoords = true;
+      }
+    }
+  }
+
+  const now = Number.isFinite(options?.now) ? options.now : Date.now();
+  const externalPointState = options?.pointState && typeof options.pointState === "object" ? options.pointState : null;
+  if (!externalPointState && !globalThis.__nwsPointRotationState) {
+    globalThis.__nwsPointRotationState = { seq: 0, points: {} };
+  }
+  const pointState = externalPointState || globalThis.__nwsPointRotationState;
+  if (!pointState.points || typeof pointState.points !== "object") {
+    pointState.points = {};
+  }
+
+  for (const key of Object.keys(pointState.points)) {
+    if (!pointGroups.has(key)) delete pointState.points[key];
+  }
+  for (const partition of pointGroups.keys()) {
+    const existing = pointState.points[partition];
+    if (!existing || typeof existing !== "object") {
+      pointState.points[partition] = {
+        firstSeenAt: now,
+        lastAttemptedAt: null,
+        lastAttemptSeq: 0,
+        lastCheckedAt: null
+      };
+    } else {
+      if (!Number.isFinite(existing.firstSeenAt) || existing.firstSeenAt > now) {
+        existing.firstSeenAt = now;
+      }
+      if (Number.isFinite(existing.lastAttemptedAt) && existing.lastAttemptedAt > now) {
+        existing.lastAttemptedAt = null;
+      }
+      if (Number.isFinite(existing.lastCheckedAt) && existing.lastCheckedAt > now) {
+        existing.lastCheckedAt = null;
+      }
+      if (!Number.isFinite(existing.lastAttemptSeq)) {
+        existing.lastAttemptSeq = 0;
+      }
+    }
+  }
+
+  const sortedPointPartitions = Array.from(pointGroups.keys()).sort((a, b) => {
+    const ea = pointState.points[a];
+    const eb = pointState.points[b];
+    if (ea.lastAttemptSeq !== eb.lastAttemptSeq) return ea.lastAttemptSeq - eb.lastAttemptSeq;
+    const aChecked = ea.lastCheckedAt ?? -1;
+    const bChecked = eb.lastCheckedAt ?? -1;
+    if (aChecked !== bChecked) return aChecked - bChecked;
+    if (ea.firstSeenAt !== eb.firstSeenAt) return ea.firstSeenAt - eb.firstSeenAt;
+    return a.localeCompare(b);
+  });
+
+  const selectedPointPartitions = sortedPointPartitions.slice(0, MAX_NWS_POINT_QUERIES);
+  const deferredPartitions = sortedPointPartitions.slice(MAX_NWS_POINT_QUERIES);
+  const uncheckedCount = deferredPartitions.length;
+
+  const alertsGeojsonList = [];
   let succeededCount = 0;
+  let hasAreaCoverage = false;
+  let nationwideFailed = false;
   const failedPartitions = [];
   const errors = [];
 
-  // Scale optimization: If monitoring more than 5 states or marine/offshore waters, query nationwide batch endpoint
-  // to avoid hitting NWS rate limits (HTTP 429) and prevent HTTP 400 errors on marine UGC prefixes.
-  if (states.length > 5 || hasMarineOrTerritoryZones) {
+  // Scale optimization: If monitoring more than 5 states, marine/offshore waters, or unknown-state facilities,
+  // query nationwide batch endpoint to avoid rate limits and cover facilities without state metadata.
+  if (states.length > 5 || hasMarineOrTerritoryZones || hasUnknownStateFacilities) {
     try {
       const url = "https://api.weather.gov/alerts/active?status=actual&message_type=alert,update";
       const res = await fetchWithTimeout(
@@ -612,21 +702,30 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
       );
       if (res.ok) {
         const data = await res.json();
-        alertsGeojsonList = [{ partition: "nationwide", data }];
-        succeededCount = 1;
+        alertsGeojsonList.push({ partition: "nationwide", data });
+        succeededCount++;
+        hasAreaCoverage = true;
       } else {
         const errMsg = `NWS API nationwide error HTTP ${res.status}`;
         errors.push(errMsg);
-        console.warn(`Nationwide NWS query failed (${errMsg}), falling back to state queries`);
+        nationwideFailed = true;
+        console.warn(`Nationwide NWS query failed (${errMsg}), falling back to state/point queries`);
       }
     } catch (e) {
       errors.push(e?.message || "Nationwide NWS API request failed");
-      console.warn("Nationwide NWS query failed, falling back to state queries:", e.message);
+      nationwideFailed = true;
+      console.warn("Nationwide NWS query failed, falling back to state/point queries:", e.message);
     }
   }
 
   // One request covers up to 5 states. If it fails, each state is asked separately below.
-  if (validStates.length > 1 && states.length <= 5 && !hasMarineOrTerritoryZones) {
+  if (
+    !hasAreaCoverage &&
+    validStates.length > 1 &&
+    states.length <= 5 &&
+    !hasMarineOrTerritoryZones &&
+    !hasUnknownStateFacilities
+  ) {
     try {
       const res = await fetchWithTimeout(
         `https://api.weather.gov/alerts/active?area=${validStates.join(",")}&status=actual&message_type=alert,update`,
@@ -634,77 +733,145 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
         FETCH_TIMEOUTS.nws
       );
       if (!res.ok) throw new Error(`NWS API error HTTP ${res.status} for ${validStates.join(", ")}`);
-      alertsGeojsonList = [{ partition: "states", data: await res.json() }];
-      succeededCount = 1;
+      alertsGeojsonList.push({ partition: "states", data: await res.json() });
+      succeededCount++;
+      hasAreaCoverage = true;
     } catch (e) {
       errors.push(e?.message || "NWS API request failed");
       console.warn("Combined NWS query failed, falling back to state queries:", e?.message);
     }
   }
 
-  if (alertsGeojsonList.length === 0) {
-    if (validStates.length === 0) {
-      failedPartitions.push("nationwide");
-      if (errors.length === 0) {
-        errors.push("No valid NWS area codes available for fallback");
-      }
-      return {
-        matchedAlerts: [],
-        facilityAlertMap: new Map(),
-        items: [],
-        status: "failed",
-        failedPartitions,
-        errors,
-        isFeedResultEnvelope: true
-      };
-    }
-
-    if (hasMarineOrTerritoryZones) {
-      for (const code of marineCodes) {
-        failedPartitions.push(`marine:${code}`);
-      }
-    }
-
-    const stateQueries = await Promise.allSettled(
-      validStates.map(async (state) => {
-        const url = `https://api.weather.gov/alerts/active?area=${state}&status=actual&message_type=alert,update`;
+  // Always query /alerts/active?point=lat,lon for code-less facilities (up to 5 unique points per check)
+  // before the validStates.length === 0 early-return failure check.
+  if (selectedPointPartitions.length > 0) {
+    pointState.seq = (Number.isFinite(pointState.seq) ? pointState.seq : 0) + 1;
+    const seq = pointState.seq;
+    const pointQueries = await Promise.allSettled(
+      selectedPointPartitions.map(async (partition) => {
+        const group = pointGroups.get(partition);
+        const url = `https://api.weather.gov/alerts/active?point=${group.coordKey}&status=actual&message_type=alert,update`;
         const res = await fetchWithTimeout(
           url,
-          {
-            headers: { "User-Agent": userAgent, Accept: "application/geo+json" }
-          },
+          { headers: { "User-Agent": userAgent, Accept: "application/geo+json" } },
           FETCH_TIMEOUTS.nws
         );
         if (!res.ok) {
-          throw new Error(`NWS API error HTTP ${res.status} for state ${state}`);
+          throw new Error(`NWS API error HTTP ${res.status} for point ${group.coordKey}`);
         }
-        return { partition: `state:${state}`, data: await res.json() };
+        return { partition, data: await res.json() };
       })
     );
 
-    for (let i = 0; i < stateQueries.length; i++) {
-      const r = stateQueries[i];
-      const state = validStates[i];
+    for (let i = 0; i < pointQueries.length; i++) {
+      const r = pointQueries[i];
+      const partition = selectedPointPartitions[i];
+      const entry = pointState.points[partition];
+      if (entry) {
+        entry.lastAttemptedAt = now;
+        entry.lastAttemptSeq = seq;
+      }
       if (r.status === "fulfilled" && r.value) {
+        if (entry) entry.lastCheckedAt = now;
         succeededCount++;
         alertsGeojsonList.push(r.value);
       } else if (r.status === "rejected") {
-        failedPartitions.push(`state:${state}`);
-        errors.push(r.reason?.message || `NWS API request failed for state ${state}`);
+        failedPartitions.push(partition);
+        errors.push(r.reason?.message || `NWS API request failed for ${partition}`);
       }
     }
+  }
 
-    if (alertsGeojsonList.length === 0 && stateQueries.length > 0) {
-      return {
-        matchedAlerts: [],
-        facilityAlertMap: new Map(),
-        items: [],
-        status: "failed",
-        failedPartitions,
-        errors,
-        isFeedResultEnvelope: true
-      };
+  const normalizedPointState = Object.keys(pointState.points).length > 0 ? pointState : null;
+
+  if (!hasAreaCoverage) {
+    if (validStates.length === 0) {
+      if (
+        hasMarineOrTerritoryZones ||
+        hasUncoveredUnknownStateWithoutCoords ||
+        (nationwideFailed && pointGroups.size === 0)
+      ) {
+        failedPartitions.push("nationwide");
+        if (errors.length === 0) {
+          errors.push("No valid NWS area codes available for fallback");
+        }
+      }
+    } else {
+      if (hasMarineOrTerritoryZones) {
+        for (const code of marineCodes) {
+          failedPartitions.push(`marine:${code}`);
+        }
+      }
+      if (nationwideFailed && hasUncoveredUnknownStateWithoutCoords) {
+        failedPartitions.push("nationwide");
+      }
+
+      const stateQueries = await Promise.allSettled(
+        validStates.map(async (state) => {
+          const url = `https://api.weather.gov/alerts/active?area=${state}&status=actual&message_type=alert,update`;
+          const res = await fetchWithTimeout(
+            url,
+            {
+              headers: { "User-Agent": userAgent, Accept: "application/geo+json" }
+            },
+            FETCH_TIMEOUTS.nws
+          );
+          if (!res.ok) {
+            throw new Error(`NWS API error HTTP ${res.status} for state ${state}`);
+          }
+          return { partition: `state:${state}`, data: await res.json() };
+        })
+      );
+
+      for (let i = 0; i < stateQueries.length; i++) {
+        const r = stateQueries[i];
+        const state = validStates[i];
+        if (r.status === "fulfilled" && r.value) {
+          succeededCount++;
+          alertsGeojsonList.push(r.value);
+        } else if (r.status === "rejected") {
+          failedPartitions.push(`state:${state}`);
+          errors.push(r.reason?.message || `NWS API request failed for state ${state}`);
+        }
+      }
     }
+  }
+
+  // Flag deferred points as partial/failed only if an unchecked point has waited over 30 minutes
+  const overdueDeferred = [];
+  for (const partition of deferredPartitions) {
+    const entry = pointState.points[partition];
+    const waitingSince = entry?.lastCheckedAt ?? entry?.firstSeenAt ?? now;
+    if (now - waitingSince > NWS_POINT_OVERDUE_MS) {
+      overdueDeferred.push(partition);
+    }
+  }
+  if (overdueDeferred.length > 0) {
+    for (const partition of overdueDeferred) {
+      if (!failedPartitions.includes(partition)) {
+        failedPartitions.push(partition);
+      }
+    }
+    errors.push(
+      `${overdueDeferred.length} NWS point check(s) waited over ${Math.round(NWS_POINT_OVERDUE_MS / 60000)} minutes`
+    );
+  }
+
+  if (alertsGeojsonList.length === 0) {
+    const status = failedPartitions.length === 0 ? "ok" : "failed";
+    return {
+      matchedAlerts: [],
+      facilityAlertMap: new Map(),
+      items: [],
+      seen: 0,
+      status,
+      failedPartitions,
+      deferredPartitions,
+      uncheckedCount,
+      errors,
+      pointState: normalizedPointState,
+      isFeedResultEnvelope: true
+    };
   }
 
   const matchedAlertsMap = new Map();
@@ -764,6 +931,8 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
 
   for (const { partition, data: stateGeojson } of alertsGeojsonList) {
     const features = stateGeojson.features || [];
+    const pointGroup =
+      typeof partition === "string" && partition.startsWith("point:") ? pointGroups.get(partition) : null;
 
     for (const feat of features) {
       const props = feat.properties || {};
@@ -825,7 +994,27 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
       const hasPolygon = Boolean(geom && (geom.type === "Polygon" || geom.type === "MultiPolygon"));
       const impactedFacilities = [];
 
-      if (hasPolygon) {
+      if (pointGroup) {
+        if (hasPolygon) {
+          const featBbox = getGeometryBoundingBox(geom);
+          if (featBbox) {
+            for (let i = 0; i < pointGroup.entries.length; i++) {
+              const entry = pointGroup.entries[i];
+              const isImpacted =
+                nwsBufferMiles > 0
+                  ? pointNearGeometry(entry.lat, entry.lon, geom, nwsBufferMiles, featBbox)
+                  : pointInGeometry(entry.lat, entry.lon, geom, featBbox);
+              if (isImpacted) {
+                impactedFacilities.push(entry.fac);
+              }
+            }
+          }
+        } else {
+          for (let i = 0; i < pointGroup.entries.length; i++) {
+            impactedFacilities.push(pointGroup.entries[i].fac);
+          }
+        }
+      } else if (hasPolygon) {
         // Polygon takes STRICT priority: Ray-casting inside polygon or within configured NWS buffer.
         // Do NOT fall back to county UGC! Facilities in the county but outside the polygon are unimpacted.
         if (fleetBbox) {
@@ -1236,7 +1425,10 @@ export async function fetchNwsActiveAlerts(env, config, facilities = []) {
     seen: alertsGeojsonList.reduce((sum, list) => sum + (list.data?.features?.length || 0), 0),
     status,
     failedPartitions,
+    deferredPartitions,
+    uncheckedCount,
     errors,
+    pointState: normalizedPointState,
     isFeedResultEnvelope: true
   };
 }
