@@ -208,6 +208,8 @@ void main() {
         'AuthService uses PKCE S256 + state verification over HTTPS App Links and rejects raw custom-scheme tokens',
         () async {
       SharedPreferences.setMockInitialValues({});
+      // An earlier widget test may have left settings loading on its fake clock.
+      SettingsStore.instance.resetForTesting();
 
       // 1. Legacy unverified custom scheme with raw tokens is rejected
       final legacyOk = await AuthService.instance.handleCallbackUri(
