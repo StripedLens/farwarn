@@ -171,7 +171,7 @@ export async function toggleFacilityGridEditMode() {
     if (btn) {
       btn.innerHTML = `<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Save Grid</span>`;
       btn.classList.remove("btn-secondary");
-      btn.classList.add("btn-success");
+      btn.classList.add("btn-primary");
     }
     if (cancelBtn) cancelBtn.style.display = "inline-block";
     if (delSelBtn) {
@@ -195,7 +195,7 @@ export async function cancelFacilityGridEditMode() {
   const delSelBtn = document.getElementById("btn-delete-selected-facilities");
   if (btn) {
     btn.innerHTML = `<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span>`;
-    btn.classList.remove("btn-success");
+    btn.classList.remove("btn-primary", "btn-success");
     btn.classList.add("btn-secondary");
   }
   if (cancelBtn) cancelBtn.style.display = "none";
@@ -425,7 +425,7 @@ export async function saveFacilityGridChanges() {
     restoreCancelBtn();
     if (btn) {
       btn.innerHTML = `<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Edit Grid</span>`;
-      btn.classList.remove("btn-success");
+      btn.classList.remove("btn-primary", "btn-success");
       btn.classList.add("btn-secondary");
     }
     if (cancelBtn) cancelBtn.style.display = "none";
@@ -594,7 +594,9 @@ export function bindFacilitiesTableDelegation(tbody) {
     const btn = e.target?.closest?.("[data-action]");
     if (!btn || !tbody.contains(btn) || btn.disabled) return;
     const action = btn.dataset.action;
-    if (action === "zone-code-detail") {
+    if (action === "toggle-zone-popover") {
+      toggleZoneCodesPopover(e, btn);
+    } else if (action === "zone-code-detail") {
       openZoneCodeDetail(e, btn.dataset.zoneType, btn.dataset.zoneCode, btn.dataset.facId);
     } else if (action === "edit-facility") {
       editFacility(btn.dataset.facId);
@@ -638,6 +640,259 @@ export function bindZoneDetailDelegation(body) {
   });
 }
 
+const ZONE_SUMMARY_FIELDS = [
+  { type: "wfo", label: "WFO", keys: ["wfo"] },
+  { type: "county", label: "County", keys: ["county", "countyFips"] },
+  { type: "zone", label: "Forecast Zone", keys: ["zone", "zoneUgc"] },
+  { type: "fire", label: "Fire Zone", keys: ["fire", "fireZone"] },
+  { type: "radar", label: "Radar", keys: ["radar", "radarStation"] }
+];
+
+let activeZonePopoverTrigger = null;
+let zonePopoverListenersDoc = null;
+let zonePopoverBoundEl = null;
+
+export function extractFacilityZoneEntries(codes) {
+  if (!codes || typeof codes !== "object") return [];
+  const entries = [];
+  for (const field of ZONE_SUMMARY_FIELDS) {
+    let raw = "";
+    for (const key of field.keys) {
+      if (codes[key]) {
+        raw = String(codes[key]).trim();
+        if (raw) break;
+      }
+    }
+    if (raw) {
+      entries.push({ type: field.type, label: field.label, code: raw });
+    }
+  }
+  return entries;
+}
+
+function getZoneCodesForTrigger(trigger) {
+  if (!trigger) return { entries: [], facId: "", facName: "" };
+  const facId = trigger.dataset?.facId || "";
+  const fac = (state.currentFacilities || []).find((f) => f.id === facId) || null;
+  const facName = trigger.dataset?.facName || fac?.name || facId;
+
+  const fromDataset = {
+    wfo: trigger.dataset?.wfo || "",
+    county: trigger.dataset?.county || "",
+    zone: trigger.dataset?.zone || "",
+    fire: trigger.dataset?.fire || "",
+    radar: trigger.dataset?.radar || ""
+  };
+  const datasetEntries = extractFacilityZoneEntries(fromDataset);
+  if (datasetEntries.length > 0) {
+    return { entries: datasetEntries, facId, facName };
+  }
+
+  const cached = fac
+    ? fac.wfo || fac.countyFips || fac.zoneUgc || fac.fireZone || fac.radarStation
+      ? {
+          wfo: fac.wfo,
+          county: fac.countyFips,
+          zone: fac.zoneUgc,
+          fire: fac.fireZone,
+          radar: fac.radarStation
+        }
+      : fac.zoneCodes || facilityZoneCache.get(fac.id)
+    : facilityZoneCache.get(facId);
+  return { entries: extractFacilityZoneEntries(cached), facId, facName };
+}
+
+function ensureZonePopoverGlobalListeners() {
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+  if (zonePopoverListenersDoc === document) return;
+  zonePopoverListenersDoc = document;
+
+  document.addEventListener("click", (e) => {
+    if (!activeZonePopoverTrigger) return;
+    const popover = document.getElementById("zone-codes-popover");
+    if (!popover || popover.hidden) {
+      activeZonePopoverTrigger = null;
+      return;
+    }
+    const target = e.target;
+    if (popover.contains?.(target) || activeZonePopoverTrigger.contains?.(target)) return;
+    closeZoneCodesPopover({ restoreFocus: false });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !activeZonePopoverTrigger) return;
+    const popover = document.getElementById("zone-codes-popover");
+    if (!popover || popover.hidden) return;
+    e.preventDefault?.();
+    closeZoneCodesPopover({ restoreFocus: true });
+  });
+}
+
+function getOrCreateZoneCodesPopover() {
+  if (typeof document === "undefined") return null;
+  let popover = document.getElementById("zone-codes-popover");
+  if (!popover && typeof document.createElement === "function") {
+    popover = document.createElement("div");
+    popover.id = "zone-codes-popover";
+    popover.className = "zone-codes-popover";
+    popover.setAttribute?.("role", "dialog");
+    popover.hidden = true;
+    document.body?.appendChild?.(popover);
+  }
+  if (popover && zonePopoverBoundEl !== popover && typeof popover.addEventListener === "function") {
+    zonePopoverBoundEl = popover;
+    popover.addEventListener("click", (e) => {
+      const btn = e.target?.closest?.("[data-action]");
+      if (!btn || !popover.contains?.(btn)) return;
+      const action = btn.dataset?.action;
+      if (action === "close-zone-popover") {
+        e.stopPropagation?.();
+        closeZoneCodesPopover({ restoreFocus: true });
+      } else if (action === "copy-zone-code") {
+        e.stopPropagation?.();
+        copyZoneCodeToClipboard(btn.dataset.zoneCode);
+      } else if (action === "zone-code-detail") {
+        e.stopPropagation?.();
+        closeZoneCodesPopover({ restoreFocus: false });
+        openZoneCodeDetail(e, btn.dataset.zoneType, btn.dataset.zoneCode, btn.dataset.facId);
+      }
+    });
+  }
+  return popover;
+}
+
+function positionZoneCodesPopover(popover, trigger) {
+  if (!popover?.style || typeof trigger?.getBoundingClientRect !== "function") return;
+  const rect = trigger.getBoundingClientRect();
+  const vw = typeof window !== "undefined" ? window.innerWidth || 1280 : 1280;
+  const vh = typeof window !== "undefined" ? window.innerHeight || 800 : 800;
+  const popWidth = popover.offsetWidth || 316;
+  const popHeight = popover.offsetHeight || 220;
+
+  let left = rect.left;
+  if (left + popWidth > vw - 12) {
+    left = vw - popWidth - 12;
+  }
+  left = Math.max(12, left);
+
+  let top = rect.bottom + 6;
+  if (top + popHeight > vh - 12) {
+    top = Math.max(12, rect.top - popHeight - 6);
+  }
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+}
+
+export function closeZoneCodesPopover({ restoreFocus = false } = {}) {
+  const prevTrigger = activeZonePopoverTrigger;
+  activeZonePopoverTrigger = null;
+  if (prevTrigger && typeof prevTrigger.setAttribute === "function") {
+    prevTrigger.setAttribute("aria-expanded", "false");
+  }
+  if (typeof document !== "undefined") {
+    const popover = document.getElementById("zone-codes-popover");
+    if (popover) {
+      popover.hidden = true;
+      if (popover.style) popover.style.display = "none";
+    }
+  }
+  if (restoreFocus && prevTrigger && typeof prevTrigger.focus === "function") {
+    prevTrigger.focus();
+  }
+}
+
+export function openZoneCodesPopover(trigger) {
+  if (!trigger) return;
+  const popover = getOrCreateZoneCodesPopover();
+  if (!popover) return;
+  ensureZonePopoverGlobalListeners();
+
+  if (activeZonePopoverTrigger && activeZonePopoverTrigger !== trigger) {
+    activeZonePopoverTrigger.setAttribute?.("aria-expanded", "false");
+  }
+
+  const { entries, facId, facName } = getZoneCodesForTrigger(trigger);
+  const titleText = facName ? `NWS Codes · ${facName}` : "NWS Codes";
+  const escapedFacId = escapeHtml(facId);
+
+  const rowsHtml = entries
+    .map(({ type, label, code }) => {
+      const meta = ZONE_CODE_METADATA[type];
+      const rawDocUrl = meta?.docUrl ? meta.docUrl(code) : "";
+      const docUrl = sanitizeHttpUrl(rawDocUrl);
+      const escapedCode = escapeHtml(code);
+      const escapedLabel = escapeHtml(label);
+      return `
+        <div class="zone-popover-row">
+          <span class="zone-popover-row-info">
+            <span class="zone-popover-label">${escapedLabel}:</span>
+            <span class="zone-popover-code">${escapedCode}</span>
+          </span>
+          <span class="zone-popover-actions">
+            <button type="button" class="zone-popover-icon-btn"
+              data-action="copy-zone-code"
+              data-zone-code="${escapedCode}"
+              aria-label="Copy ${escapedLabel} ${escapedCode}"
+              title="Copy ${escapedCode}">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button type="button" class="zone-popover-icon-btn"
+              data-action="zone-code-detail"
+              data-zone-type="${escapeHtml(type)}"
+              data-zone-code="${escapedCode}"
+              data-fac-id="${escapedFacId}"
+              aria-label="Inspect ${escapedLabel} ${escapedCode} details"
+              title="View ${escapedLabel} details">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            </button>
+            ${
+              docUrl
+                ? `<a class="zone-popover-icon-btn"
+              href="${escapeHtml(docUrl)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open ${escapedLabel} ${escapedCode} on weather.gov"
+              title="Open on weather.gov">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </a>`
+                : ""
+            }
+          </span>
+        </div>
+      `;
+    })
+    .join("");
+
+  popover.setAttribute?.("aria-label", titleText);
+  popover.innerHTML = `
+    <div class="zone-popover-header">
+      <span class="zone-popover-title">${escapeHtml(titleText)}</span>
+      <button type="button" class="zone-popover-close" data-action="close-zone-popover" aria-label="Close NWS codes popover">&times;</button>
+    </div>
+    <div class="zone-popover-list">
+      ${rowsHtml || `<div class="zone-popover-row"><span class="zone-popover-label">No resolved NWS codes.</span></div>`}
+    </div>
+  `;
+
+  popover.hidden = false;
+  if (popover.style) popover.style.display = "block";
+  activeZonePopoverTrigger = trigger;
+  trigger.setAttribute?.("aria-expanded", "true");
+  positionZoneCodesPopover(popover, trigger);
+}
+
+export function toggleZoneCodesPopover(event, trigger) {
+  event?.stopPropagation?.();
+  if (!trigger) return;
+  const popover = typeof document !== "undefined" ? document.getElementById("zone-codes-popover") : null;
+  if (activeZonePopoverTrigger === trigger && popover && !popover.hidden) {
+    closeZoneCodesPopover({ restoreFocus: false });
+  } else {
+    openZoneCodesPopover(trigger);
+  }
+}
+
 /** Warns when a location cannot be matched to NWS alerts that are issued by county or zone. */
 export function renderZoneStatusWarningHtml(fac) {
   if (fac?.zoneCodesStatus === "pending") {
@@ -654,86 +909,25 @@ export function renderZoneBadgesHtml(codes, fac = null) {
   if (!codes) {
     return warning || `<span class="zone-badge loading">N/A</span>`;
   }
-  const badges = warning ? [warning] : [];
+
+  const entries = extractFacilityZoneEntries(codes);
+  if (entries.length === 0) {
+    return warning || `<span style="color: var(--text-dim); font-size: var(--font-size-xs);">—</span>`;
+  }
+
+  const byType = Object.fromEntries(entries.map((entry) => [entry.type, entry.code]));
+  const countLabel = entries.length === 1 ? "1 code" : `${entries.length} codes`;
+  const primaryText = byType.wfo ? `WFO ${byType.wfo}` : `${entries[0].label} ${entries[0].code}`;
+  const summaryText = `${primaryText} · ${countLabel}`;
+
   const escapedFacId = escapeHtml(fac?.id || "");
+  const escapedFacName = escapeHtml(fac?.name || fac?.id || "");
+  const dataAttrs = entries.map((entry) => `data-${entry.type}="${escapeHtml(entry.code)}"`).join(" ");
 
-  if (codes.wfo) {
-    const escapedWfo = escapeHtml(codes.wfo);
-    badges.push(`
-      <button type="button" class="zone-badge wfo interactive"
-        data-action="zone-code-detail"
-        data-zone-type="wfo"
-        data-zone-code="${escapedWfo}"
-        data-fac-id="${escapedFacId}"
-        title="Click or hover for WFO details">
-        WFO: ${escapedWfo}
-      </button>
-    `);
-  }
+  const triggerHtml = `<button type="button" class="zone-summary-trigger" data-action="toggle-zone-popover" data-fac-id="${escapedFacId}" data-fac-name="${escapedFacName}" ${dataAttrs} aria-haspopup="dialog" aria-expanded="false" aria-controls="zone-codes-popover" title="Inspect and copy NWS alert &amp; zone codes"><span>${escapeHtml(summaryText)}</span><span class="zone-summary-caret" aria-hidden="true">▾</span></button>`;
 
-  const ctyCode = codes.county || codes.countyFips;
-  if (ctyCode) {
-    const escapedCty = escapeHtml(ctyCode);
-    badges.push(`
-      <button type="button" class="zone-badge county interactive"
-        data-action="zone-code-detail"
-        data-zone-type="county"
-        data-zone-code="${escapedCty}"
-        data-fac-id="${escapedFacId}"
-        title="Click or hover for County Code details">
-        Cty: ${escapedCty}
-      </button>
-    `);
-  }
-
-  const zoneCode = codes.zone || codes.zoneUgc;
-  if (zoneCode) {
-    const escapedZone = escapeHtml(zoneCode);
-    badges.push(`
-      <button type="button" class="zone-badge zone interactive"
-        data-action="zone-code-detail"
-        data-zone-type="zone"
-        data-zone-code="${escapedZone}"
-        data-fac-id="${escapedFacId}"
-        title="Click or hover for Forecast Zone details">
-        Zone: ${escapedZone}
-      </button>
-    `);
-  }
-
-  const fireCode = codes.fire || codes.fireZone;
-  if (fireCode) {
-    const escapedFire = escapeHtml(fireCode);
-    badges.push(`
-      <button type="button" class="zone-badge fire interactive"
-        data-action="zone-code-detail"
-        data-zone-type="fire"
-        data-zone-code="${escapedFire}"
-        data-fac-id="${escapedFacId}"
-        title="Click or hover for Fire Zone details">
-        Fire: ${escapedFire}
-      </button>
-    `);
-  }
-
-  const radarCode = codes.radar || codes.radarStation;
-  if (radarCode) {
-    const escapedRadar = escapeHtml(radarCode);
-    badges.push(`
-      <button type="button" class="zone-badge radar interactive"
-        data-action="zone-code-detail"
-        data-zone-type="radar"
-        data-zone-code="${escapedRadar}"
-        data-fac-id="${escapedFacId}"
-        title="Click or hover for Doppler Radar details">
-        Radar: ${escapedRadar}
-      </button>
-    `);
-  }
-
-  return badges.length > 0
-    ? `<div class="zone-badges-container">${badges.join("")}</div>`
-    : `<span style="color: var(--text-dim); font-size: var(--font-size-xs);">—</span>`;
+  const parts = warning ? [warning, triggerHtml] : [triggerHtml];
+  return `<div class="zone-badges-container">${parts.join("")}</div>`;
 }
 
 export async function enrichFacilitiesBatchWithProgress(facilities, isImport = true, options = {}) {
@@ -1017,6 +1211,7 @@ function normalizeFacilityRecords(rawFacilities) {
 
 // --- FACILITY CRUD DIRECTORY ---
 export async function loadAdminFacilities({ reuseExisting = false } = {}) {
+  closeZoneCodesPopover({ restoreFocus: false });
   initAddressAutofill();
   const tbody = document.getElementById("facilities-table-body");
   bindFacilitiesTableDelegation(tbody);

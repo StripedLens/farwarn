@@ -215,8 +215,13 @@ const { bindAlertSidebarDelegation } = await import("../src/alerts/alerts.js");
 const { buildMultiAlertPopupHtml } = await import("../src/map/polygons.js");
 const { buildClusterPopupHtml } = await import("../src/map/facilities.js");
 await import("../src/map/map.js");
-const { renderZoneBadgesHtml, bindFacilitiesTableDelegation, bindZoneDetailDelegation, openZoneCodeDetail } =
-  await import("../src/admin/facilities.js");
+const {
+  renderZoneBadgesHtml,
+  bindFacilitiesTableDelegation,
+  bindZoneDetailDelegation,
+  openZoneCodeDetail,
+  closeZoneCodesPopover
+} = await import("../src/admin/facilities.js");
 const { buildFlightPopupContent } = await import("../src/radar/flights.js");
 const { bindDelegatedContainer, initDomEventDelegation } = await import("../src/core/delegation.js");
 
@@ -796,7 +801,70 @@ test("renderZoneBadgesHtml warns when a location's alert codes are missing or un
   assert.match(renderZoneBadgesHtml(null, { id: "a", zoneCodesStatus: "pending" }), /Alert codes missing, retrying/);
   const partial = renderZoneBadgesHtml({ wfo: "CAE" }, { id: "a", zoneCodesStatus: "pending" });
   assert.match(partial, /Alert codes missing/);
-  assert.match(partial, /WFO: CAE/);
+  assert.match(partial, /WFO CAE · 1 code/);
   assert.match(renderZoneBadgesHtml(null, { id: "a", zoneCodesStatus: "unavailable" }), /No NWS codes here/);
   assert.doesNotMatch(renderZoneBadgesHtml({ wfo: "CAE" }, { id: "a", zoneCodesStatus: "ok" }), /missing/);
+});
+
+test("renderZoneBadgesHtml renders one compact neutral summary trigger and toggles anchored zone popover", () => {
+  const html = renderZoneBadgesHtml(
+    { wfo: "CAE", county: "SCC079", zone: "SCZ028", fire: "SCZ028", radar: "KCAE" },
+    { id: "FAC-001", name: "Columbia Logistics HQ" }
+  );
+  assert.match(html, /class="zone-summary-trigger"/);
+  assert.match(html, /WFO CAE · 5 codes/);
+  assert.match(html, /data-action="toggle-zone-popover"/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(html, /zone-badge wfo|zone-badge county|zone-badge zone|zone-badge fire|zone-badge radar/);
+
+  const popover = createStubElement("DIV");
+  popover.id = "zone-codes-popover";
+  popover.hidden = true;
+  domRegistry.set("zone-codes-popover", popover);
+
+  const tbody = createStubElement("TBODY");
+  const trigger = createStubElement("BUTTON", {
+    dataset: {
+      action: "toggle-zone-popover",
+      facId: "FAC-001",
+      facName: "Columbia Logistics HQ",
+      wfo: "CAE",
+      county: "SCC079",
+      zone: "SCZ028",
+      fire: "SCZ028",
+      radar: "KCAE"
+    }
+  });
+  tbody.appendChild(trigger);
+  bindFacilitiesTableDelegation(tbody);
+
+  // Activate trigger -> opens popover with all 5 codes and NWS links
+  tbody.dispatchEvent({ type: "click", target: trigger, stopPropagation() {} });
+  assert.equal(popover.hidden, false);
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  assert.match(popover.innerHTML, /NWS Codes · Columbia Logistics HQ/);
+  assert.match(popover.innerHTML, /SCC079/);
+  assert.match(popover.innerHTML, /SCZ028/);
+  assert.match(popover.innerHTML, /KCAE/);
+  assert.match(popover.innerHTML, /https:\/\/www\.weather\.gov\/cae/);
+
+  // Delegated copy button inside popover copies code
+  const copyBtn = createStubElement("BUTTON", {
+    dataset: { action: "copy-zone-code", zoneCode: "SCC079" }
+  });
+  popover.appendChild(copyBtn);
+  popover.dispatchEvent({ type: "click", target: copyBtn, stopPropagation() {} });
+  assert.equal(globalThis.navigator.clipboard._copied, "SCC079");
+
+  // Re-activating same trigger closes popover
+  tbody.dispatchEvent({ type: "click", target: trigger, stopPropagation() {} });
+  assert.equal(popover.hidden, true);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+
+  // Re-open and close via closeZoneCodesPopover
+  tbody.dispatchEvent({ type: "click", target: trigger, stopPropagation() {} });
+  assert.equal(popover.hidden, false);
+  closeZoneCodesPopover({ restoreFocus: false });
+  assert.equal(popover.hidden, true);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
 });
