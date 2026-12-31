@@ -82,9 +82,21 @@ void main() {
       expect(resolved.tierConfig, isNull);
     });
 
-    test('steps down all-clears to Subtle while keeping expansions Critical',
+    test('stepDownFollowUps defaults to false matching server config', () {
+      expect(MobileAlertProfile.defaults().stepDownFollowUps, isFalse);
+      expect(MobileAlertProfile.fromJson({}).stepDownFollowUps, isFalse);
+      expect(
+        MobileAlertProfile.fromJson({'stepDownFollowUps': true})
+            .stepDownFollowUps,
+        isTrue,
+      );
+    });
+
+    test(
+        'steps down all-clears to Subtle when stepDownFollowUps is enabled while keeping expansions Critical',
         () {
-      final profile = MobileAlertProfile.defaults();
+      final profile =
+          MobileAlertProfile.defaults().copyWith(stepDownFollowUps: true);
       final tornadoClear = _makeAlert(
           event: 'Tornado Warning',
           sourceFeed: 'nws',
@@ -196,6 +208,8 @@ void main() {
         'AuthService uses PKCE S256 + state verification over HTTPS App Links and rejects raw custom-scheme tokens',
         () async {
       SharedPreferences.setMockInitialValues({});
+      // An earlier widget test may have left settings loading on its fake clock.
+      SettingsStore.instance.resetForTesting();
 
       // 1. Legacy unverified custom scheme with raw tokens is rejected
       final legacyOk = await AuthService.instance.handleCallbackUri(

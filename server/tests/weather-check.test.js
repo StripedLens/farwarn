@@ -412,9 +412,10 @@ test("Feed adapters: IPAWS (custom CAP & OpenFEMA), NIFC, USGS, Tsunami, and WPC
   };
   const tsunamiPoll1 = (await fetchTsunamiAlerts({}, facilities, {})).items;
   assert.equal(tsunamiPoll1[0].expiresIsSynthetic, true);
+  assert.equal(tsunamiPoll1[0].expires, "2026-06-15T17:50:00.000Z");
   fakeNow += 5 * 60 * 1000;
   const tsunamiPoll2 = (await fetchTsunamiAlerts({}, facilities, {})).items;
-  assert.notEqual(tsunamiPoll1[0].expires, tsunamiPoll2[0].expires);
+  assert.equal(tsunamiPoll1[0].expires, tsunamiPoll2[0].expires);
   assert.equal(
     computeAlertsSig(tsunamiPoll1),
     computeAlertsSig(tsunamiPoll2),

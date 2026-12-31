@@ -77,6 +77,7 @@ import {
   evaluateAlertLifecycle,
   getAirNowCategoryRank,
   getSwpcScaleRank,
+  getTsunamiTierRank,
   mergeAlertRecords
 } from "./engine/lifecycle.js";
 import { classifyTornadoDetection, normalizeHazardType } from "./engine/physics.js";
@@ -506,7 +507,7 @@ export function finalizeResponseHeaders(res, req, env = {}, parsedUrl = null) {
 export function corsHeaders(env = {}, req = null) {
   return {
     ...resolveCorsOriginHeaders(env, req),
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, If-None-Match",
     "Access-Control-Expose-Headers": "ETag",
     "Content-Type": "application/json",
@@ -754,7 +755,7 @@ function detectEndedAlerts(prevScopeAlerts, scopeAlerts, scopeConfig, now = Date
   // Build active hazard map per facility: facilityId -> Set of normalized hazard types currently active
   const activeHazardsByFacility = new Map();
   for (const active of activeList) {
-    if (!active) continue;
+    if (!active || isAlertDisabledByConfig(active, scopeConfig)) continue;
     const hazardKey = normalizeHazardType(active);
     if (!hazardKey) continue;
     const activeFacilityIds = Array.isArray(active.affectedFacilityIds) ? active.affectedFacilityIds : [];
@@ -904,12 +905,37 @@ async function runScopeLifecycleAndDispatch({
   settleHeld(phones, scopeAlerts, scopeConfig, scopeFacilityMap, now);
   const storageConcurrency = parseConcurrencyLimit(env.DISPATCH_STORAGE_CONCURRENCY, 5);
 
+  // Per-user deduplication: suppress tsunami_gov only for facilities already covered by an active,
+  // enabled NWS tsunami alert for this user (after isAlertDisabledByConfig filtering).
+  const nwsTsunamiCoveredFacilities = new Set();
+  for (const alert of scopeAlerts) {
+    if (!alert || isAlertDisabledByConfig(alert, scopeConfig)) continue;
+    if (getAlertProvider(alert) === "nws" && normalizeHazardType(alert) === "tsunami") {
+      for (const fid of alert.affectedFacilityIds || []) {
+        nwsTsunamiCoveredFacilities.add(fid);
+      }
+    }
+  }
+
+  const effectiveScopeAlerts = [];
+  for (const alert of scopeAlerts) {
+    if (!alert || isAlertDisabledByConfig(alert, scopeConfig)) continue;
+    if (getAlertProvider(alert) === "tsunami" && nwsTsunamiCoveredFacilities.size > 0 && !alert.isBasinWide) {
+      const uncoveredIds = (alert.affectedFacilityIds || []).filter((fid) => !nwsTsunamiCoveredFacilities.has(fid));
+      if (uncoveredIds.length === 0) continue;
+      if (uncoveredIds.length < (alert.affectedFacilityIds || []).length) {
+        effectiveScopeAlerts.push({ ...alert, affectedFacilityIds: uncoveredIds });
+        continue;
+      }
+    }
+    effectiveScopeAlerts.push(alert);
+  }
+
   const prefetchedRecords = new Map();
   if (persistRecordsToKv) {
     const missingKeysToPrefetch = new Set();
 
-    for (const alert of scopeAlerts) {
-      if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
+    for (const alert of effectiveScopeAlerts) {
       const affectedIds = alert.affectedFacilityIds || [];
       if (affectedIds.length === 0 && !alert.isBasinWide) continue;
       if (recordsMap[alert.id]) continue;
@@ -946,8 +972,7 @@ async function runScopeLifecycleAndDispatch({
   const suppressedRecordWrites = new Map();
   const suppressedRecordAlerts = new Map();
 
-  for (const alert of scopeAlerts) {
-    if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
+  for (const alert of effectiveScopeAlerts) {
     const affectedIds = alert.affectedFacilityIds || [];
     if (affectedIds.length === 0 && !alert.isBasinWide) continue;
 
@@ -1114,6 +1139,11 @@ async function runScopeLifecycleAndDispatch({
     } else if (provider === "space") {
       const scaleRank = getSwpcScaleRank(alert) ?? getSwpcScaleRank(record);
       if (scaleRank !== null) updatedRecord.scaleRank = scaleRank;
+    } else if (provider === "tsunami") {
+      const tsunamiTierRank = getTsunamiTierRank(alert) ?? getTsunamiTierRank(record);
+      if (tsunamiTierRank !== null) updatedRecord.tsunamiTierRank = tsunamiTierRank;
+      if (alert.event) updatedRecord.event = alert.event;
+      updatedRecord.isPreliminary = Boolean(alert.isPreliminary);
     }
 
     let alertTitle = `${titlePrefix} ${alert.event}`;
@@ -1269,6 +1299,7 @@ async function runScopeLifecycleAndDispatch({
   }
 
   const cooldownSuppressedEndedIds = new Set();
+  const neverNotifiedTsunamiIds = new Set();
 
   if (localEndedAlerts.length > 0) {
     // Unconditionally resolve every fully ended alert record before All-Clear gating and delivery,
@@ -1294,6 +1325,9 @@ async function runScopeLifecycleAndDispatch({
 
       // Nobody was told about this one, so its end must not start the AirNow quiet period
       if (!existingRecord && getAlertProvider(alert) === "airnow") continue;
+      if (!existingRecord && getAlertProvider(alert) === "tsunami") {
+        neverNotifiedTsunamiIds.add(alert.id);
+      }
 
       if (existingRecord?.suppressedByCooldown) {
         cooldownSuppressedEndedIds.add(alert.id);
@@ -1359,9 +1393,22 @@ async function runScopeLifecycleAndDispatch({
       }
     }
 
+    const endedNwsTsunamiFacilities = new Set();
+    for (const ended of localEndedAlerts) {
+      if (
+        ended?.alert &&
+        !ended.isCompletelyOngoing &&
+        !isAlertDisabledByConfig(ended.alert, scopeConfig) &&
+        getAlertProvider(ended.alert) === "nws" &&
+        normalizeHazardType(ended.alert) === "tsunami"
+      ) {
+        for (const fid of ended.affectedFacilityIds || []) endedNwsTsunamiFacilities.add(fid);
+      }
+    }
+
     const allClearDispatches = [];
     for (const ended of localEndedAlerts) {
-      const { alert, resolutionType, affectedFacilityIds, isCompletelyOngoing } = ended;
+      const { alert, resolutionType, affectedFacilityIds, isCompletelyOngoing, isPreliminaryCorrection } = ended;
       if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
       if (!isNotificationTriggerAllowed(alert, "ended", scopeConfig)) continue;
       if (isCompletelyOngoing) continue;
@@ -1371,14 +1418,22 @@ async function runScopeLifecycleAndDispatch({
       if (cooldownSuppressedEndedIds.has(alert.id)) continue;
 
       const hazardKey = normalizeHazardType(alert);
-      const safeSubsidedFacilityIds = (affectedFacilityIds || []).filter(
+      let safeSubsidedFacilityIds = (affectedFacilityIds || []).filter(
         (fid) => !newlyAlertingHazardsByFacility.get(fid)?.has(hazardKey)
       );
+      if (neverNotifiedTsunamiIds.has(alert.id) && endedNwsTsunamiFacilities.size > 0) {
+        safeSubsidedFacilityIds = safeSubsidedFacilityIds.filter((fid) => !endedNwsTsunamiFacilities.has(fid));
+      }
       if (safeSubsidedFacilityIds.length === 0 && !alert.isBasinWide) continue;
 
+      const isCorrection = resolutionType === "correction" || Boolean(isPreliminaryCorrection);
       const isCancelled = resolutionType === "cancelled";
-      const statusLabel = isCancelled ? "CANCELLED EARLY BY ISSUING AGENCY" : "NATURAL EXPIRATION / ALL-CLEAR";
-      const titlePrefix = isCancelled ? "🟢 [CANCELLED EARLY]" : "🟢 [ALL-CLEAR]";
+      const statusLabel = isCorrection
+        ? "CORRECTION — OFFICIAL BULLETIN AREA NARROWED"
+        : isCancelled
+          ? "CANCELLED EARLY BY ISSUING AGENCY"
+          : "NATURAL EXPIRATION / ALL-CLEAR";
+      const titlePrefix = isCorrection ? "ℹ️ [CORRECTION]" : isCancelled ? "🟢 [CANCELLED EARLY]" : "🟢 [ALL-CLEAR]";
 
       let summaryLines = "";
       if (alert.isBasinWide && safeSubsidedFacilityIds.length === 0) {
@@ -1391,12 +1446,17 @@ async function runScopeLifecycleAndDispatch({
         }
       }
 
-      const summaryText =
-        `The following hazard alert has officially ended:\n\n` +
-        `• Event: ${alert.event}\n` +
-        `• Status: ${statusLabel}\n` +
-        `• Area: ${alert.areaDesc || "Monitored Region"}\n\n` +
-        `Threat has subsided for monitored facilities:\n${summaryLines}`;
+      const summaryText = isCorrection
+        ? `An earlier preliminary ${alert.event} notice has been corrected after receiving the official bulletin:\n\n` +
+          `• Event: ${alert.event}\n` +
+          `• Status: ${statusLabel}\n` +
+          `• Official Area: ${alert.areaDesc || "Monitored Region"}\n\n` +
+          `The following monitored facilities are outside the official warning area:\n${summaryLines}`
+        : `The following hazard alert has officially ended:\n\n` +
+          `• Event: ${alert.event}\n` +
+          `• Status: ${statusLabel}\n` +
+          `• Area: ${alert.areaDesc || "Monitored Region"}\n\n` +
+          `Threat has subsided for monitored facilities:\n${summaryLines}`;
 
       allClearDispatches.push({
         alert: { ...alert, isAllClear: true, resolutionType },
@@ -3048,10 +3108,12 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
             const baseUser = uid !== "system_admin" ? stripEphemeralAuthFlags(currentUser) : null;
-            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null);
+            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null, {
+              mergePatch: req.method === "PATCH"
+            });
             // Keep legacy USER:<uid>.prefs synced for older adapters
             if (baseUser) {
               const nextPrefs = {
@@ -3152,9 +3214,11 @@ const worker = {
           if (req.method === "GET") {
             return jsonResponse({ contacts: await showRefused(env, uid, contacts), dispatcherAvailability }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser);
+            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser, {
+              mergePatch: req.method === "PATCH"
+            });
             return jsonResponse(
               { success: true, contacts: await showRefused(env, uid, saved), dispatcherAvailability },
               200,
@@ -3226,9 +3290,9 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemFeeds(storage, body, env);
+            const saved = await saveSystemFeeds(storage, body, env, { mergePatch: req.method === "PATCH" });
             return jsonResponse({ success: true, feeds: redactSystemFeedsForResponse(saved, env) }, 200, env);
           }
         }
@@ -3364,9 +3428,9 @@ const worker = {
             const sysDispatchers = await getSystemDispatchers(storage);
             return jsonResponse({ dispatchers: redactSystemDispatchersForResponse(sysDispatchers, env) }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemDispatchers(storage, body);
+            const saved = await saveSystemDispatchers(storage, body, { mergePatch: req.method === "PATCH" });
             return jsonResponse(
               { success: true, dispatchers: redactSystemDispatchersForResponse(saved, env) },
               200,
@@ -5909,7 +5973,7 @@ const worker = {
           runFeedIfDue("space", () => fetchSpaceWeather(config)),
           runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
           runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
-          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env))
+          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env, { previousAlerts: lastAlerts }))
         ]);
       const netFetchDuration = Date.now() - netFetchStart;
 
