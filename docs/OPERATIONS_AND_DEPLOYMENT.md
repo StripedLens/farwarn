@@ -32,7 +32,9 @@ The backend runs **10 scheduled cron alert feeds** in parallel (`Promise.allSett
 * **NOAA CO-OPS Coastal Tides ([`server/src/feeds/tides.js`](../server/src/feeds/tides.js), `mapOnly: true`)**: On-demand map-only browsable layer (`GET /api/map/tides?bbox=w,s,e,n`, 5-minute cache, `datum=MLLW`, up to 24 stations) querying NOAA CO-OPS water level observations. Never polled by cron or used for alerting.
 * **NASA / Esri VIIRS 375m Thermal Hotspots ([`server/src/feeds/nifc.js`](../server/src/feeds/nifc.js), `mapOnly: true`)**: Shipped on-demand satellite thermal anomaly map layer (`GET /api/map/thermal-hotspots?bbox=w,s,e,n&hours=24`, 5-minute cache, 24h/48h/7d lookback). Automated VIIRS alerting remains planned on the roadmap.
 * **Hurricane Model Tracks (`iem`, disabled in cron)**: Real tracks of up to 11 models (`GFS`, `HAFS-A`, `HAFS-B`, `HWRF`, `HMON`, `UKMET`, `CMC`, `NAVGEM`, `GEFS`, `TVCN`, `HCCA`) at `/api/storms/spaghetti`, from the National Hurricane Center's public ATCF model files. The weather check reads them at most every 30 minutes while a named storm is active.
-* **Live ADS-B Flight & Aircraft Tracking ([`server/src/feeds/flights.js`](../server/src/feeds/flights.js), `GET /api/flights`, [`web/src/radar/flights.js`](../web/src/radar/flights.js))**: Multi-provider zero-API-key ADS-B aircraft ingestion (OpenSky Network, Flightradar24, adsb.lol, adsb.fi) with validated callsign/registration/hex/squawk/type/airline lookups, emergency squawk detection (`7500`, `7600`, `7700`), and a dedicated live radar flight overlay on the Command Map.
+* **Live ADS-B Flight & Aircraft Tracking ([`server/src/feeds/flights.js`](../server/src/feeds/flights.js), `GET /api/flights`, [`web/src/radar/flights.js`](../web/src/radar/flights.js))**: One source at a time, chosen by an admin in Settings > Map data. **adsb.lol** is the default: no key, 500 requests a day for each internet address, and never asked more than every 30 seconds for an area. Cloudflare's addresses are shared, so the website may run out sooner; phones ask adsb.lol themselves. **FlyItalyADSB** needs one free key for the team (300,000 requests a month, 30 a minute) and is asked only by the server, which keeps the key write-only. Nearby viewers share answers. Aircraft can be found by callsign, registration, hex or squawk, and emergency codes (`7500`, `7600`, `7700`) stand out.
+* **Rotating Storms ([`server/src/feeds/storm-rotation.js`](../server/src/feeds/storm-rotation.js), `GET /api/map/storms`)**: Shortens NOAA's ProbSevere files for the map. It runs in a second `WEATHER_CHECK` object, so it can't delay alert checks, and only while someone is viewing. Nothing is stored.
+* **Past Tornado List ([`scripts/build-tornado-history.mjs`](../scripts/build-tornado-history.mjs))**: One small file for each year since 1950 in `web/public/tornadoes/`, served as static files that don't count as Worker requests. NOAA adds a year each spring; run the script then and commit the result. **Upgrading an existing install:** copy the `[assets]` block from [`server/wrangler.example.toml`](../server/wrangler.example.toml) into your local `server/wrangler.toml`. Without it, History shows only surveyed paths for past years.
 
 ---
 
@@ -292,12 +294,12 @@ Under **Settings > Dispatchers > Simulated Alert Drills**:
 
 ### Node.js & Flutter Test Suites
 
-Run all **59** native Node.js test suites (`node --test`, zero external test-runner dependencies):
+Run all **62** native Node.js test suites (`node --test`, zero external test-runner dependencies):
 ```bash
 npm test
 ```
 
-* **Server & Tooling Suites (`server/tests/`, 23 files)**:
+* **Server & Tooling Suites (`server/tests/`, 24 files)**:
   * [`server/tests/server.test.js`](../server/tests/server.test.js): Spatial/physics engines, 100% rollup, 20-level hierarchy cycle checks, auth/approval gate, feeds, and API handlers.
   * [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js): CSP `connect-src` allowlist assertions (NWS, Photon, Telegram), `MOBILE_AUTH_CSP` scope guard, and automated `web/src/` external `fetch()` origin parity check.
   * [`server/tests/doc-sync.test.js`](../server/tests/doc-sync.test.js): Structured docs metadata tables, banned stale strings, link & anchor hygiene, `README.md` script/utility parity, `package.json` vs `scripts/verify.mjs` test-list parity, inventory count guards, `client/README.md` signing doc checks, and repository hygiene checks ensuring zero files under `graft/` or `pr-assets/` are tracked while all 55 legitimate `client/` binary assets remain intact.
@@ -310,6 +312,7 @@ npm test
   * [`server/tests/web-requests.test.js`](../server/tests/web-requests.test.js): How often each source is fetched, how many web requests a check makes with many storms, and the remembered app version.
   * [`server/tests/held-alerts.test.js`](../server/tests/held-alerts.test.js): Phones Google refuses, alerts held until a phone reconnects, and the catch-up message.
   * [`server/tests/android-channel-sync.test.js`](../server/tests/android-channel-sync.test.js): 7-field Android notification channel ID parity, per-device `androidChannels` registration/preservation, and resolved `standard` tier settings test pushes.
+  * [`server/tests/map-data.test.js`](../server/tests/map-data.test.js): Flight sources, limits, usage and the write-only key, rotating storms from NOAA's ProbSevere files, and that a slow file can't delay a weather check.
   * [`server/tests/storm-models.test.js`](../server/tests/storm-models.test.js): Hurricane model tracks are exactly what the National Hurricane Center's files say, or absent.
   * [`server/tests/jwt.test.js`](../server/tests/jwt.test.js): Firebase RS256 JWKS verification, `kid` rotation handling, and per-`kid` `CryptoKey` caching.
   * [`server/tests/lifecycle.test.js`](../server/tests/lifecycle.test.js): Extracted alert lifecycle evaluator, VTEC/seriesKey deduplication, escalation, extension, expansion, and All-Clear resolution guards.
@@ -321,10 +324,10 @@ npm test
   * [`server/tests/web-auth-polling.test.js`](../server/tests/web-auth-polling.test.js): Web auth interceptor 401 single-flight refresh, Firebase `onIdTokenChanged` startup wiring, and alert polling error surfacing.
   * [`server/tests/tornado-warning-normalization.test.js`](../server/tests/tornado-warning-normalization.test.js): Tornado Warning event key normalization in tier and rule lookups.
   * [`server/tests/quiet-hours-gate-parity.test.js`](../server/tests/quiet-hours-gate-parity.test.js): Cross-platform `shared/quiet-hours-gate-parity.json` fixture verification for `resolveQuietHoursAndSnoozeGate` (DST transitions, overnight windows, `bypassLevels`, and `snooze`).
-* **Web Command Center Suites (`web/tests/`, 36 files)**:
+* **Web Command Center Suites (`web/tests/`, 38 files)**:
   * `incremental_render.test.js`, `geocoder.test.js`, `batch_zone_enrichment.test.js`, `design_tokens.test.js`, `flights_filter_cache.test.js`, `polling.test.js`, `modal_controller.test.js`, `layer_dock.test.js`, `legacy_settings_payload.test.js`, `map_resilience.test.js`, `on_demand_map_layers.test.js`, `admin_groups_tree.test.js`, `api_request.test.js`, and `settings_4screen.test.js` (plus additional UI/map suites auto-discovered by `scripts/run-tests.mjs`).
 
-* **Flutter Client Suite (`client/test/`, 25 files)**:
+* **Flutter Client Suite (`client/test/`, 26 files)**:
   ```bash
   cd client && flutter test
   ```
@@ -344,7 +347,7 @@ npm run verify
 3. **API Documentation & Link Audit (`node scripts/audit-api-docs.mjs`)**: Verifies every `/api/*` route in `server/src/index.js` is documented in `docs/AI_AGENT_API_GUIDE.md` with no ghost routes or local filesystem URIs.
 4. **Environment Variable & Client Version Parity (`node scripts/check-config.mjs --docs-only`, `node scripts/check-client-version.mjs`)**: Verifies all `env.*` / `process.env.*` keys referenced under `server/src/` and `mcp/` match `.env.example` and `docs/SYSTEM_SPECIFICATION.md`, and verifies `client/pubspec.yaml` declares valid `X.Y.Z+N` syntax matching fallback defaults in `client/lib/services/update_service.dart`.
 5. **Repository Hygiene, Secret-Pattern Scan & Ruleset Template Validation (`runHygieneAudit`, Step 5b `validateRulesetTemplates`)**: Scans tracked and staged files for forbidden local artifacts (`*.tmp`, `.env`, `server/wrangler.toml`, `client/android/local.properties`, keystores) and plaintext secret patterns, then validates all checked-in `.github/rulesets/*.json` templates in Step 5b (`validateRulesetTemplates`).
-6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **59** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
+6. **Native Node.js Test Execution (`node scripts/run-tests.mjs`)**: Executes the exact same **62** Node.js test files auto-discovered across `server/tests/` and `web/tests/`.
 7. **Optional Local Graft Context Graph Rebuild (`graft build`)**: Generates the local-only, gitignored `graft/` graph on demand when the `graft` CLI is installed, or logs a clean skip notice when absent.
 
 In CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `server-and-web` job), after `npm run verify` and the Wrangler dry-run check, GitHub Actions also runs the live Playwright + axe-core WCAG 2.2 SC 2.5.8 target-size regression audit (`PW_A11Y_PREFIX=/tmp/pw-a11y node scripts/audit-target-size.mjs`).
@@ -374,6 +377,7 @@ In CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `server-and-we
 | `backup-sqlite.mjs` | `node scripts/backup-sqlite.mjs [output_path] [--source <path>] [--out <path>] [--no-verify]` | Creates an online SQLite snapshot using Node 26 native `node:sqlite` (`VACUUM INTO`) without requiring the `sqlite3` CLI, defaults output to `<source_dir>/backup_<UTC_TIMESTAMP>.db`, automatically sets POSIX `0o600` permissions on non-Windows hosts, and runs `PRAGMA integrity_check` before atomic rename. |
 | `backup-kv.mjs` | `node scripts/backup-kv.mjs [output_path] [--binding HAZARD_KV] [--namespace-id <id>] [--env <name>] [--prefix <prefix>] [--remote \| --local] [--cwd <dir>] [--out <path>]` | Exports all keys and values from Cloudflare `HAZARD_KV` into a single JSON bundle via Wrangler v4 space-separated commands (`wrangler kv key list` and `wrangler kv key get`), defaults output to `./data/backups/kv_backup_<UTC_TIMESTAMP>.json`, and automatically enforces POSIX `0o600` permissions on non-Windows hosts. |
 | `generate-alert-tones.mjs` | `node scripts/generate-alert-tones.mjs` | Synthesizes all 8 offline PCM WAV alert tones (4 chimes + 4 alarm tones) into `client/assets/audio/`, `client/android/app/src/main/res/raw/`, and `client/ios/Runner/Sounds/`. |
+| `build-tornado-history.mjs` | `node scripts/build-tornado-history.mjs` | Downloads NOAA's tornado list and writes one small file for each year to `web/public/tornadoes/`. Run it each spring. |
 | `bump-version.mjs` | `npm run version:bump` or `node scripts/bump-version.mjs --set-version 2.130` | Increments `version.json` minor build counter by `+0.1` (or sets an explicit version via `--set-version` / `BUILD_VERSION`), injects it into `web/index.html`, `web/app.js`, `web/src/constants.js`, and `docs/pipeline_explorer.html`, sets the matching Flutter version in `client/pubspec.yaml` and `client/lib/services/update_service.dart` (raising the Android build number by one), and runs `scripts/sync-ui.mjs`. |
 | `setup.mjs` | `npm run setup` (or `node scripts/setup.mjs`) | Interactive, resumable Cloudflare Workers installer handling `.env` setup, `server/wrangler.toml` bootstrapping, `HAZARD_KV` provisioning, `wrangler secret put`, and initial Worker deployment. |
 | `deploy.mjs` | `npm run deploy` (or `node scripts/deploy.mjs`) | Checks local `server/wrangler.toml`, enforces a clean git working tree, runs `npm run verify`, loads `CLOUDFLARE_API_TOKEN` from environment or `.env`, and runs `npx wrangler deploy` in `server/` (version bumping is decoupled: run `npm run version:bump` and commit before deploying). |

@@ -15,20 +15,20 @@ shared/design-tokens.json
         ▼  scripts/generate-tokens.mjs  (invoked by scripts/sync-ui.mjs: regenerates
         │                                CSS custom-property token block in web/style.css
         │                                and Dart constants in client/lib/design_tokens.g.dart)
-web/src/main.js (+ 46 ES modules)
+web/src/main.js (+ 59 ES modules)
         │
         ▼  scripts/build-ui.mjs  (esbuild: format: "esm", splitting: true,
         │                         chunkNames: "assets/[name]-[hash]", target: ["es2022"],
         │                         minify: true, banner.js; sourcemaps opt-in via
         │                         DEBUG_SOURCEMAPS=1|true|yes, deletes stale
         │                         web/app.js.map & web/assets/*.js.map when disabled)
-   web/app.js  +  17 lazy chunks in web/assets/*.js
+   web/app.js  +  20 lazy chunks in web/assets/*.js
         │
         ▼  scripts/sync-ui.mjs   (runs generate-tokens.mjs; runs build-ui.mjs; minifies
         │                         web/index.html via minifyHtml() and web/style.css via
         │                         esbuild.transform; syncs docs/pipeline_explorer.html ->
         │                         web/pipeline_explorer.html; inlines HTML, CSS, web/app.js,
-        │                         15 web/assets/*.js chunks into UI_JS_CHUNKS, and
+        │                         20 web/assets/*.js chunks into UI_JS_CHUNKS, and
         │                         docs/pipeline_explorer.html + computes SHA-256 ETags;
         │                         also syncs web/fonts/*.woff2 -> server/src/ui-fonts.js)
  server/src/ui.js  (9 exports: HTML_PAGE, CSS_PAGE, JS_PAGE, UI_JS_CHUNKS,
@@ -42,7 +42,7 @@ web/src/main.js (+ 46 ES modules)
 | :--- | :--- | :--- |
 | `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) to regenerate the design-token block in [`web/style.css`](../web/style.css) and [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart) from [`shared/design-tokens.json`](../shared/design-tokens.json); runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`, `target: ["es2022"]`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 17 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/index.html` via `minifyHtml()` (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` blocks verbatim), minifies `web/style.css` via `esbuild.transform`, copies [`docs/pipeline_explorer.html`](pipeline_explorer.html) to [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), computes SHA-256 strong ETags, writes [`server/src/ui.js`](../server/src/ui.js) with 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`), and inlines `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js). |
 | `npm run check:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) `--check` | Non-mutating parity check verifying that `web/style.css` tokens, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js` are all in sync without modifying disk files. |
-| `npm test` | [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) | Runs all 59 Node.js test suites: 23 server/doc-sync/audit-script suites in `server/tests/` and all 36 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
+| `npm test` | [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) | Runs all 62 Node.js test suites: 24 server/doc-sync/audit-script suites in `server/tests/` and all 38 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
 | `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Non-mutating verification pipeline: Biome strict lint & format checks (`runBiomeChecks`) → non-mutating `scripts/sync-ui.mjs --check` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-a11y-labels.mjs` → `audit-css.mjs` → [`audit-outbound-fetch.mjs`](../scripts/audit-outbound-fetch.mjs) → [`audit-workflow-timeouts.mjs`](../scripts/audit-workflow-timeouts.mjs) → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → [`check-client-version.mjs`](../scripts/check-client-version.mjs) → repository hygiene & secret scan (`runHygieneAudit`) → GitHub ruleset template validation (`validateRulesetTemplates`) → [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) (all 59 Node.js test suites) → optional local `graft/` graph rebuild on demand when `graft` CLI is installed (gitignored, not checked into git). |
 | `npm run dev:web` | `npx serve web -p 3000` | Serves static `web/` assets locally during UI iteration. |
 
@@ -50,7 +50,7 @@ web/src/main.js (+ 46 ES modules)
 
 ---
 
-## 2. Module Layout (`web/src/`, 46 ES Modules)
+## 2. Module Layout (`web/src/`, 59 ES Modules)
 
 All frontend source code lives under [`web/src/`](../web/src/) organized by domain:
 
@@ -101,28 +101,46 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 | [`web/src/alerts/history.js`](../web/src/alerts/history.js) | Persistent 7-day Notification Delivery History view controller (`GET /api/notifications/history`), filter controls, expandable per-channel error details, and cursor pagination. |
 | [`web/src/alerts/telemetry.js`](../web/src/alerts/telemetry.js) | Human-readable alert telemetry formatter (`INTERNAL_TELEMETRY_KEYS`, `TELEMETRY_LABELS`) for NWS, WPC, and Tsunami payload metadata. |
 
-### Map & Spatial Layers (`web/src/map/`, 5 modules)
+### Map & Spatial Layers (`web/src/map/`, 6 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
 | [`web/src/map/map.js`](../web/src/map/map.js) | Leaflet initialization, basemap switching, collapsible layer dock & split-action icon rail, mobile bottom-sheet dock (`#mobile-layer-sheet`), dock filter flyouts, spotlight mask, and map settings saved per account in `localStorage` only (applied once sign-in is known by `applyAccountMapSettings`, no server reads or writes; optional layers stay off until then). |
+| [`web/src/map/basemaps.js`](../web/src/map/basemaps.js) | Background maps: OpenFreeMap street and dark maps drawn by MapLibre (loaded only when a map first needs it), and USGS satellite and terrain pictures. Saved choices from older versions move to the nearest one. |
 | [`web/src/map/facilities.js`](../web/src/map/facilities.js) | Facility loading, `O(F)` spatial hash grid clustering (`clusterFacilityItems`), signature-based incremental marker diffing (`facilityMarkerRegistry`, `renderFacilityMarkers`), cluster popups, and map top search bar. |
 | [`web/src/map/on-demand-layers.js`](../web/src/map/on-demand-layers.js) | On-demand, map-only environmental overlay renderers for Ocean Buoys (`GET /api/map/buoys`), River Height Gauges (`GET /api/map/rivers`), Coastal Tides (`GET /api/map/tides`), and NASA FIRMS / VIIRS Thermal Hotspots (`GET /api/map/thermal-hotspots`). |
-| [`web/src/map/polygons.js`](../web/src/map/polygons.js) | Hazard polygon rendering and diffing (`hazardPolygonRegistry`), multi-alert click intersection popups (`handleMapPointClick`, `findIntersectingMapItems`), past tornado history overlay, and viewport-wide alert inspection. |
+| [`web/src/map/polygons.js`](../web/src/map/polygons.js) | Hazard polygon rendering and diffing (`hazardPolygonRegistry`), multi-alert click intersection popups (`handleMapPointClick`, `findIntersectingMapItems`), and viewport-wide alert inspection. |
 | [`web/src/map/resilience.js`](../web/src/map/resilience.js) | Map Resilience Status Bar, debounced tile error tracker (`createTileErrorTracker`), per-layer offline/retry reporting, and Leaflet CDN fallback banner (`reloadLeafletMapEngine`). |
 
-### Radar, Tropical & Airspace Overlays (`web/src/radar/`, 3 modules)
+### Radar, Tropical & Airspace Overlays (`web/src/radar/`, 6 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
-| [`web/src/radar/radar.js`](../web/src/radar/radar.js) | RainViewer animated Doppler radar playback that keeps each frame until the next has fully loaded and then crossfades (one frame preloaded, stuck frames skipped after 8 s), timeline scrubbing, opacity controls, IEM fallback radar (`initIemFallbackRadar`), and tile retry countdowns. |
+| [`web/src/radar/radar.js`](../web/src/radar/radar.js) | NOAA radar. Loads the newest picture, and on play adds older ones one at a time, newest first, to a loop that grows to an hour. The picture on screen stays until the next is ready. It's kept with its age for up to an hour when NOAA fails, then radar is shown as unavailable. |
+| [`web/src/radar/radar-source.js`](../web/src/radar/radar-source.js) | Radar areas, picture times and addresses for the Weather Service's map server. One picture covers the whole view. |
+| [`web/src/radar/radar-canvas.js`](../web/src/radar/radar-canvas.js) | Draws one radar picture at a time on a canvas, in a single draw, so nothing fades or blinks. |
 | [`web/src/radar/tropical.js`](../web/src/radar/tropical.js) | Merged tropical cyclone tracks, forecast cones, NHC disturbance polygons (`tropicalLayerRegistry`), category styling, and real hurricane model tracks (`/api/storms/spaghetti`), refreshed every 30 minutes while a named storm is active. |
 | [`web/src/radar/flights.js`](../web/src/radar/flights.js) | Live ADS-B flight tracking layer, memoized multi-chip/wildcard filter engine, emergency/military/altitude filters, canvas/marker rendering, and flight list panel. |
+| [`web/src/radar/flight-usage.js`](../web/src/radar/flight-usage.js) | Wording for the flight source, its refresh rate and how long its free requests last. |
 
-### Administration Consoles (`web/src/admin/`, 11 modules)
+### Tornado Layers, History & Flood Zones (`web/src/tornado/`, 8 modules)
 
 | Module | Responsibility |
 | :--- | :--- |
+| [`web/src/tornado/tornado.js`](../web/src/tornado/tornado.js) | Runs the live layers and the map's History. Nothing loads unless its layer is on and the map can be seen. |
+| [`web/src/tornado/sources.js`](../web/src/tornado/sources.js) | Reads NOAA and Iowa State directly and turns each answer into plain items. Iowa State is asked one request at a time, with two more tries. |
+| [`web/src/tornado/draw.js`](../web/src/tornado/draw.js) | Draws the items. Every kind has its own shape, line or label, never color alone, and past ones are dashed. At most 300 per layer, strongest first. |
+| [`web/src/tornado/cards.js`](../web/src/tornado/cards.js) | The cards shown when something is tapped. |
+| [`web/src/tornado/panel.js`](../web/src/tornado/panel.js) | The Live / History switch, each layer's options, legend and status in the Layers panel. |
+| [`web/src/tornado/flood.js`](../web/src/tornado/flood.js) | FEMA flood zones from zoom 13: one picture of the view, and the zone at a tapped spot. |
+| [`web/src/tornado/geometry.js`](../web/src/tornado/geometry.js) | Small distance and shape helpers, such as a path's width and whether a damage area follows it. |
+| [`web/src/tornado/preferences.js`](../web/src/tornado/preferences.js) | Storm strength and default history range, saved in the browser. |
+
+### Administration Consoles (`web/src/admin/`, 12 modules)
+
+| Module | Responsibility |
+| :--- | :--- |
+| [`web/src/admin/settings_map.js`](../web/src/admin/settings_map.js) | Settings > Map data: storm and history defaults, the team's flight source, refresh rate, write-only key and usage, and credits. |
 | [`web/src/admin/facilities.js`](../web/src/admin/facilities.js) | Facility CRUD, inline grid edit mode, address autofill, batch NWS zone enrichment (`#modal-import-progress`), zone detail modal, and CSV template/import/export. |
 | [`web/src/admin/groups.js`](../web/src/admin/groups.js) | 20-level organizational group tree with each folder's locations nested beneath it (collapsed by default, `toggleGroupLocations`), drag-and-drop & touch reordering, cycle prevention, staged batch save, and group silence controls. |
 | [`web/src/admin/settings.js`](../web/src/admin/settings.js) | System config fetch (`fetchSystemConfig`), auth access policy (`loadAuthPolicyConfig`, `saveAuthPolicyFromDirectory`, `toggleDomainFieldVisibility`), backup export modal (`#modal-export-settings`), and live emergency drills (`triggerEmergencyDrill`). |
@@ -230,8 +248,8 @@ Shared visual tokens (dark/light palettes, overlays, typography, spacing, radii,
   - `script-src`: `'self'`, `https://unpkg.com`, `https://www.gstatic.com`, `https://apis.google.com` (no `'unsafe-inline'` scripts and zero inline HTML event handlers).
   - `style-src`: `'self'`, `'unsafe-inline'`, `https://unpkg.com`.
   - `frame-src`: `'self'`, `https://*.firebaseapp.com`, `https://accounts.google.com`, `https://appleid.apple.com`, `https://login.microsoftonline.com`, `https://github.com`, `https://www.facebook.com`.
-  - `connect-src`: `'self'`, Firebase/Google auth APIs (`*.firebaseio.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, `*.googleapis.com`), RainViewer (`api.rainviewer.com`, `tilecache.rainviewer.com`), geocoders (`nominatim.openstreetmap.org`, `geocoding.geo.census.gov`, `photon.komoot.io`), NWS (`api.weather.gov`), and Telegram (`api.telegram.org`).
-  - `img-src`: `'self'`, `data:`, `blob:`, Google avatars, OSM/USGS/ArcGIS/Fastly basemap tiles, `unpkg.com`, IEM NEXRAD fallback tiles, and RainViewer.
+  - `connect-src`: `'self'`, Firebase/Google auth APIs (`*.firebaseio.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`, `*.googleapis.com`), map data (`tiles.openfreemap.org`, `opengeo.ncep.noaa.gov`, `mapservices.weather.noaa.gov`, `services.dat.noaa.gov`, `www.ncei.noaa.gov`, `iem.weather.im`, `hazards.fema.gov`), geocoders (`nominatim.openstreetmap.org`, `geocoding.geo.census.gov`, `photon.komoot.io`), NWS (`api.weather.gov`), and Telegram (`api.telegram.org`).
+  - `img-src`: `'self'`, `data:`, `blob:`, Google avatars, USGS map pictures, FEMA flood zones, NOAA radar and `unpkg.com`.
   - `font-src`: `'self'`, `data:`, `https://unpkg.com`.
   - Whenever you add a new direct browser `fetch()` origin in `web/src/`, update `SECURITY_HEADERS` in [`server/src/index.js`](../server/src/index.js) and keep [`server/tests/csp-connect-src.test.js`](../server/tests/csp-connect-src.test.js) green.
 
@@ -244,7 +262,7 @@ Shared visual tokens (dark/light palettes, overlays, typography, spacing, radii,
   - The `beforeunload` handler prevents accidental tab close/reload (`e.preventDefault()`) while `state.isFacilityGridEditMode || state.isGroupEditMode` is true.
 - **Client Recovery Flows**:
   - **Leaflet CDN Reload ([`web/src/map/resilience.js`](../web/src/map/resilience.js))**: If Leaflet fails to load from CDN at startup, `initMap()` renders a resilience fallback banner with a one-click `reloadLeafletMapEngine()` retry, while `createTileErrorTracker()` surfaces degraded tile layers in the Map Resilience Status Bar.
-  - **IEM Radar Fallback ([`web/src/radar/radar.js`](../web/src/radar/radar.js))**: If RainViewer metadata or Doppler tiles fail, the radar controller automatically falls back to Iowa Environmental Mesonet (IEM) NEXRAD tiles (`initIemFallbackRadar()`) with tile retry countdowns.
+  - **Radar ([`web/src/radar/radar.js`](../web/src/radar/radar.js))**: NOAA is the only source. If it fails, the last picture stays with its age for up to an hour, then the panel says radar is unavailable and offers a retry. A listed picture without any data is treated as missing, never as "no rain".
   - **Geocoder Cascade ([`web/src/core/geocoder.js`](../web/src/core/geocoder.js))**: Executes US Census and Photon lookups in parallel (with `AbortSignal` cancellation, in-flight deduplication, and bounded LRU caching) and falls back to a rate-limited Nominatim queue when primary geocoders fail or return no match.
   - **Copy Fallback Dialog ([`web/src/core/dialogs.js`](../web/src/core/dialogs.js))**: `showCopyTextDialog()` attempts `navigator.clipboard.writeText()`, falls back to `document.execCommand("copy")`, and opens a read-only selectable textarea in `#modal-shared-dialog` whenever clipboard APIs are blocked.
 
@@ -272,7 +290,7 @@ To avoid tearing down DOM nodes, losing scroll position, or causing flicker duri
 - **Desktop Modes**: Supports an expanded panel dock and a compact **split-action icon rail** (`setLayerDockMode`, `toggleLayerDockMode`, persisted in `localStorage`).
 - **Mobile Bottom-Sheet Dock (`#mobile-layer-sheet`)**: On mobile viewports (`isMobileViewport()`), the dock collapses behind `#btn-mobile-layer-launcher` and expands into an accessible bottom sheet (`role="region" aria-label="Map Layers"`) controlled by `toggleMobileLayerSheet(forceState)` with a drag-handle bar and close button.
 - **Dock Filter Flyouts (`toggleDockFlyout`, `openAlertFiltersForProvider`, `hideFlyouts`)**:
-  - 9 dedicated `.dock-flyout-popover` panels rendered by `renderLayerDock()`: `flyout-alert-filters`, `flyout-radar`, `flyout-tropical`, `flyout-facilities`, `flyout-thermalHotspots`, `flyout-rivers`, `flyout-tides`, `flyout-earthquakes`, and `flyout-pastTornadoes`.
+  - 9 dedicated `.dock-flyout-popover` panels rendered by `renderLayerDock()`: `flyout-alert-filters`, `flyout-radar`, `flyout-tropical`, `flyout-facilities`, `flyout-thermalHotspots`, `flyout-rivers`, `flyout-tides`, `flyout-earthquakes`, and `flyout-tornado`.
   - Provider-scoped filter controls (`openAlertFiltersForProvider`) jump directly to and highlight provider sections inside `#flyout-alert-filters`, covering all active hazard feeds with search, master toggles, and settings-synced defaults.
 
 ---
@@ -298,10 +316,12 @@ Frontend logic is verified directly in **Node.js 26 (`node:test` + `node:assert/
 | [`web/tests/modal_controller.test.js`](../web/tests/modal_controller.test.js) | Unified `modal.js` stacking, z-index ordering, focus trapping, scroll lock, and markup invariants across all web modals. |
 | [`web/tests/map_click_unified_popup.test.js`](../web/tests/map_click_unified_popup.test.js) | Centralized map click hit-testing across overlapping facilities, hazards, and flights, muted alert filtering, deduplication, unified tabbed popups, and `focusAlert` popup opening. |
 | [`web/tests/map_pin_facility_modal.test.js`](../web/tests/map_pin_facility_modal.test.js) | Searched address pin and right-click map pin shortcuts into `#modal-facility`, coordinate/address prefill, NWS zone auto-resolution, and pin cleanup on save. |
-| [`web/tests/map_resilience.test.js`](../web/tests/map_resilience.test.js) | Map Resilience Status Bar, debounced tile error tracker, radar fallback controls, inline errors, and Leaflet CDN fallback banner. |
+| [`web/tests/map_resilience.test.js`](../web/tests/map_resilience.test.js) | Map Resilience Status Bar, debounced tile error tracker, radar retry controls, inline errors, and Leaflet CDN fallback banner. |
 | [`web/tests/polling.test.js`](../web/tests/polling.test.js) | Visibility-aware `createManagedInterval` controller, single-flight async guards, resume catch-up, and hidden-tab timer audits. |
 | [`web/tests/geocoder.test.js`](../web/tests/geocoder.test.js) | Shared `core/geocoder.js` concurrency, cancellation, LRU cache, Nominatim rate-limiting, and admin/map search integrations. |
 | [`web/tests/flights_filter_cache.test.js`](../web/tests/flights_filter_cache.test.js) | Flight filtering memoization, precompiled wildcard matchers, and sorting in `web/src/radar/flights.js`. |
+| [`web/tests/radar.test.js`](../web/tests/radar.test.js) | NOAA radar: which pictures are asked for, the order they load in, missing and old pictures, and what stays on screen meanwhile. |
+| [`web/tests/tornado.test.js`](../web/tests/tornado.test.js) | Live and past tornado data from short copies of real answers, damage area rules, duplicates, history dates, cards, flood zones and flight estimates. |
 | [`web/tests/health_page.test.js`](../web/tests/health_page.test.js) | Health page check marks, wording, the view before the first check, escaping, and administrator-only visibility. |
 | [`web/tests/notification_history.test.js`](../web/tests/notification_history.test.js) | Notification Delivery History tab filter queries, status/channel/resolution rendering, expandable per-channel error details, pagination, and zero-acknowledgment guardrails in `web/src/alerts/history.js`. |
 | [`web/tests/alert_telemetry_parity.test.js`](../web/tests/alert_telemetry_parity.test.js) | Unified alert telemetry parity: timezone-aware formatters, human-readable telemetry labels, collapsible Recent All-Clear Resolutions, modal verification/stale banners, SitRep exports, and compact map popups. |
