@@ -1012,13 +1012,32 @@ export function validateFrontendDocs({
     }
   }
 
-  // 5. Key frontend contracts: unusedInMain dead-bridge check, apiRequest acceptedStatuses, design-token codegen, and Coastal Tides layer
-  for (const token of ["unusedInMain", "acceptedStatuses"]) {
+  // 5. Key frontend contracts: unusedInMain dead-bridge check, apiRequest acceptedStatuses, design-token codegen, Coastal Tides layer, WCAG 2.2 accessibility primitives, map popup invariants, and CI target-size audit
+  for (const token of [
+    "unusedInMain",
+    "acceptedStatuses",
+    "setElementInert",
+    "setBackgroundInert",
+    "trapFocusInContainer",
+    "openPopover",
+    "openMenu",
+    "openMoveHierarchyModal",
+    "dismissMapOverlays",
+    "getMapPopupOptions",
+    "minPointerTarget",
+    "popupPane"
+  ]) {
     if (!new RegExp(`\\b${token}\\b`).test(frontendArchDoc)) {
       errors.push(`Missing frontend contract "${token}" in ${archFile}`);
     }
   }
-  for (const requiredRef of ["generate-tokens.mjs", "shared/design-tokens.json", "GET /api/map/tides"]) {
+  for (const requiredRef of [
+    "generate-tokens.mjs",
+    "shared/design-tokens.json",
+    "GET /api/map/tides",
+    "#modal-move-hierarchy",
+    "scripts/audit-target-size.mjs"
+  ]) {
     if (!String(frontendArchDoc || "").includes(requiredRef)) {
       errors.push(`Missing frontend contract "${requiredRef}" in ${archFile}`);
     }
@@ -2321,6 +2340,49 @@ test("Doc-Sync (Negative): missing token codegen/tides contracts or reintroducin
     errors.some((e) => e.includes("web/README.md") && e.includes("generate-tokens.mjs")),
     `Expected error naming web/README.md and generate-tokens.mjs, got: ${errors.join("; ")}`
   );
+});
+
+test("Doc-Sync (Negative): omitting WCAG accessibility, map popup, or target-size audit contracts fails clearly", () => {
+  const docs = loadRepoDocs();
+  const webTestFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "web", "tests"))
+    .filter((f) => f.endsWith(".test.js") || f.endsWith(".test.mjs"));
+  const uiExports = extractUiExports(fs.readFileSync(path.join(REPO_ROOT, "scripts", "sync-ui.mjs"), "utf8"));
+
+  const requiredTokens = [
+    "setElementInert",
+    "setBackgroundInert",
+    "trapFocusInContainer",
+    "openPopover",
+    "openMenu",
+    "openMoveHierarchyModal",
+    "dismissMapOverlays",
+    "getMapPopupOptions",
+    "minPointerTarget",
+    "popupPane",
+    "#modal-move-hierarchy",
+    "scripts/audit-target-size.mjs"
+  ];
+
+  let mutatedArch = docs["docs/FRONTEND_ARCHITECTURE.md"];
+  for (const token of requiredTokens) {
+    mutatedArch = mutatedArch.replaceAll(token, "REMOVED_CONTRACT_TOKEN");
+  }
+
+  const errors = validateFrontendDocs({
+    frontendArchDoc: mutatedArch,
+    webReadmeDoc: docs["web/README.md"],
+    readmeDoc: docs["README.md"],
+    webTestFiles,
+    uiExports
+  });
+
+  for (const token of requiredTokens) {
+    assert.ok(
+      errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md") && e.includes(token)),
+      `Expected error naming docs/FRONTEND_ARCHITECTURE.md and "${token}", got: ${errors.join("; ")}`
+    );
+  }
 });
 
 test("Doc-Sync: SCHEDULED_FEED_CADENCES and MAP_ONLY_PROVIDERS align with DEFAULT_CONFIG.feeds", () => {
