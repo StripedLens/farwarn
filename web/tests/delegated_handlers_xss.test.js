@@ -339,7 +339,6 @@ test("Popup builders emit zero inline handlers and bindDelegatedContainer dispat
   const multiHtml = buildMultiAlertPopupHtml(
     {
       alerts: [{ id: trickyId, event: "Tornado Warning", severity: "Extreme" }],
-      pastTornadoes: [],
       disturbances: [],
       storms: [],
       facilities: [{ id: trickyFacId, name: "Plant 'A'", lat: 34.0, lon: -81.0 }]
@@ -352,7 +351,6 @@ test("Popup builders emit zero inline handlers and bindDelegatedContainer dispat
   const alertPopupHtml = buildMultiAlertPopupHtml(
     {
       alerts: [{ id: trickyId, event: "Tornado Warning", severity: "Extreme" }],
-      pastTornadoes: [],
       disturbances: [],
       storms: [],
       facilities: []

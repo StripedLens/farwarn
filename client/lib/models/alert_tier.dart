@@ -488,7 +488,7 @@ class MobileAlertProfile {
     required this.tiers,
     required this.categoryDefaults,
     required this.eventOverrides,
-    this.stepDownFollowUps = true,
+    this.stepDownFollowUps = false,
   });
 
   factory MobileAlertProfile.defaults() {
@@ -521,9 +521,9 @@ class MobileAlertProfile {
           label: 'Urgent',
           mode: AlertDeliveryMode.notification,
           vibrate: VibratePattern.once,
-          overrideSilent: false,
+          overrideSilent: true,
           overrideVolume: 0.85,
-          bypassDnd: false,
+          bypassDnd: true,
           soundType: SoundSourceType.bundled,
           soundId: 'urgent_triad',
           alarmTimeoutSec: 60,
@@ -534,7 +534,7 @@ class MobileAlertProfile {
           vibrate: VibratePattern.constant,
           overrideSilent: true,
           overrideVolume: 1.0,
-          bypassDnd: false,
+          bypassDnd: true,
           soundType: SoundSourceType.bundled,
           soundId: 'eas_attention',
           alarmTimeoutSec: 60,
@@ -572,7 +572,7 @@ class MobileAlertProfile {
         'spc:HIGH': AlertTierKey.critical,
         'spc:MDT': AlertTierKey.urgent,
       },
-      stepDownFollowUps: true,
+      stepDownFollowUps: false,
     );
   }
 
@@ -808,7 +808,7 @@ class MobileAlertProfile {
       eventOverrides: parsedOverrides,
       stepDownFollowUps: json['stepDownFollowUps'] is bool
           ? json['stepDownFollowUps'] as bool
-          : true,
+          : false,
     );
   }
 

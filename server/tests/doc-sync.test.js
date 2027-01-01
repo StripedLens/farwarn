@@ -523,6 +523,7 @@ function buildExpectedFeedDefaultsMap(endpoints, defaults) {
     "usgs.maxAgeMinutes": String(defaults.usgs.maxAgeMinutes),
     "usgs.configMaxRadiusMiles": String(defaults.usgs.configMaxRadiusMiles),
     "usgs.globalMinMagnitude": String(defaults.usgs.globalMinMagnitude),
+    "nhc.innerSafetyRadiusMiles": String(defaults.nhc.innerSafetyRadiusMiles),
     "nhc.proximityRadiusMiles": String(defaults.nhc.proximityRadiusMiles),
     "nhc.bufferMiles": String(defaults.nhc.bufferMiles),
     "rivers.maxBboxAreaDeg2": String(defaults.rivers.maxBboxAreaDeg2),
@@ -1011,7 +1012,7 @@ export function validateFrontendDocs({
     }
   }
 
-  // 5. Key frontend contracts: unusedInMain dead-bridge check, apiRequest acceptedStatuses, design-token codegen, Coastal Tides layer, WCAG 2.2 accessibility primitives, map popup invariants, regional IEM radar, and CI target-size audit
+  // 5. Key frontend contracts: unusedInMain dead-bridge check, apiRequest acceptedStatuses, design-token codegen, Coastal Tides layer, WCAG 2.2 accessibility primitives, map popup invariants, and CI target-size audit
   for (const token of [
     "unusedInMain",
     "acceptedStatuses",
@@ -1023,8 +1024,6 @@ export function validateFrontendDocs({
     "openMoveHierarchyModal",
     "dismissMapOverlays",
     "getMapPopupOptions",
-    "IEM_RADAR_REGIONS",
-    "detectIemRadarRegion",
     "minPointerTarget",
     "popupPane"
   ]) {
@@ -2343,7 +2342,7 @@ test("Doc-Sync (Negative): missing token codegen/tides contracts or reintroducin
   );
 });
 
-test("Doc-Sync (Negative): omitting WCAG accessibility, map popup, regional IEM radar, or target-size audit contracts fails clearly", () => {
+test("Doc-Sync (Negative): omitting WCAG accessibility, map popup, or target-size audit contracts fails clearly", () => {
   const docs = loadRepoDocs();
   const webTestFiles = fs
     .readdirSync(path.join(REPO_ROOT, "web", "tests"))
@@ -2359,8 +2358,6 @@ test("Doc-Sync (Negative): omitting WCAG accessibility, map popup, regional IEM 
     "openMoveHierarchyModal",
     "dismissMapOverlays",
     "getMapPopupOptions",
-    "IEM_RADAR_REGIONS",
-    "detectIemRadarRegion",
     "minPointerTarget",
     "popupPane",
     "#modal-move-hierarchy",

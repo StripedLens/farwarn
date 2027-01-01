@@ -30,6 +30,7 @@ WORKDIR /app
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/server/package.json ./server/
 COPY --from=builder /app/server/src ./server/src
+COPY --from=builder /app/web/public ./web/public
 COPY --from=builder /app/scripts/backup-sqlite.mjs ./scripts/backup-sqlite.mjs
 
 # Prepare persistent data directory
