@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/retry.dart';
@@ -35,6 +34,18 @@ class LayerRequest {
     Uri uri, {
     Duration timeout = const Duration(seconds: 20),
     String accept = 'application/json',
+    void Function(Map<String, String> headers)? onHeaders,
+  }) async =>
+      utf8.decode(
+          await getBytes(uri,
+              timeout: timeout, accept: accept, onHeaders: onHeaders),
+          allowMalformed: true);
+
+  Future<Uint8List> getBytes(
+    Uri uri, {
+    Duration timeout = const Duration(seconds: 20),
+    String accept = '*/*',
+    void Function(Map<String, String> headers)? onHeaders,
   }) async {
     final stop = Completer<void>();
     void stopNow() {
@@ -45,8 +56,9 @@ class LayerRequest {
     final request = http.AbortableRequest('GET', uri, abortTrigger: stop.future)
       ..headers['User-Agent'] = mapUserAgent
       ..headers['Accept'] = accept;
-    Future<String> send() async {
+    Future<Uint8List> send() async {
       final response = await client.send(request);
+      onHeaders?.call(response.headers);
       if (response.statusCode != 200) {
         final wait = int.tryParse(response.headers['retry-after'] ?? '');
         stopNow();
@@ -60,7 +72,7 @@ class LayerRequest {
           throw const FormatException('Reply too large');
         }
       }
-      return utf8.decode(bytes.takeBytes(), allowMalformed: true);
+      return bytes.takeBytes();
     }
 
     try {
@@ -69,63 +81,6 @@ class LayerRequest {
       stopNow();
     }
   }
-}
-
-/// Lets at most [max] requests start in any [window]. Later ones wait their turn.
-class RequestLimiter {
-  final int max;
-  final Duration window;
-  final DateTime Function() _now;
-  final List<DateTime> _started = [];
-
-  RequestLimiter(this.max,
-      {this.window = const Duration(minutes: 1), DateTime Function()? now})
-      : _now = now ?? DateTime.now;
-
-  int get startedInWindow {
-    final cutoff = _now().subtract(window);
-    _started.removeWhere((t) => !t.isAfter(cutoff));
-    return _started.length;
-  }
-
-  /// Returns false if [aborted] completed before there was room.
-  Future<bool> take([Future<void>? aborted]) async {
-    var stopped = false;
-    unawaited(aborted?.then((_) => stopped = true));
-    // Lets an abort that already happened be seen
-    await null;
-    while (!stopped) {
-      if (startedInWindow < max) {
-        _started.add(_now());
-        return true;
-      }
-      final wait = _started.first.add(window).difference(_now()) +
-          const Duration(milliseconds: 5);
-      final turn = Completer<void>();
-      final timer = Timer(wait, turn.complete);
-      await Future.any([turn.future, if (aborted != null) aborted]);
-      timer.cancel();
-    }
-    return false;
-  }
-}
-
-class _LimitedClient extends http.BaseClient {
-  final http.Client _inner;
-  final RequestLimiter _limiter;
-  _LimitedClient(this._inner, this._limiter);
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final aborted = request is http.Abortable ? request.abortTrigger : null;
-    if (!await _limiter.take(aborted)) {
-      throw http.RequestAbortedException(request.url);
-    }
-    return _inner.send(request);
-  }
-
-  @override
-  void close() => _inner.close();
 }
 
 /// Where map pictures are kept on the phone. Tests replace it.
@@ -140,16 +95,3 @@ TileProvider basemapTileProvider() => _basemapTiles ??= NetworkTileProvider(
       httpClient: RetryClient(http.Client()),
       cachingProvider: _tileCache(),
     );
-
-/// RainViewer allows 100 requests a minute. Staying below leaves room for its list of pictures.
-final RequestLimiter radarLimiter = RequestLimiter(80);
-
-TileProvider? _radarTiles;
-TileProvider radarTileProvider() => _radarTiles ??= NetworkTileProvider(
-      httpClient: _LimitedClient(http.Client(), radarLimiter),
-      cachingProvider: _tileCache(),
-    );
-
-@visibleForTesting
-http.Client limitedClientForTest(http.Client inner, RequestLimiter limiter) =>
-    _LimitedClient(inner, limiter);

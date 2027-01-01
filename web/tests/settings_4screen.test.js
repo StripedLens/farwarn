@@ -2414,7 +2414,7 @@ test("renderFeedsScreen emits .s4-status-pill.error on runtime failures and desi
   assert.ok(exportModalHtml.includes('class="export-settings-action-box"'));
 });
 
-test("non-admin 4-screen settings renders 2-tab .s4-mobile-switcher with data-tab-count=2", async () => {
+test("non-admin settings renders 3-tab .s4-mobile-switcher with data-tab-count=3", async () => {
   const prevWindow = globalThis.window;
   const prevDocument = globalThis.document;
   const prevFetch = globalThis.fetch;
@@ -2464,9 +2464,9 @@ test("non-admin 4-screen settings renders 2-tab .s4-mobile-switcher with data-ta
     await load4ScreenSettings();
 
     assert.ok(rootEl.innerHTML.includes('class="s4-mobile-switcher"'));
-    assert.ok(rootEl.innerHTML.includes('data-tab-count="2"'));
+    assert.ok(rootEl.innerHTML.includes('data-tab-count="3"'));
     const tabMatches = rootEl.innerHTML.match(/class="s4-mobile-seg\b/g) || [];
-    assert.equal(tabMatches.length, 2);
+    assert.equal(tabMatches.length, 3);
   } finally {
     state.currentUser = prevUser;
     globalThis.window = prevWindow;

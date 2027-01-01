@@ -94,6 +94,21 @@ abstract final class AppThemeTokens {
   static const Color accentPurpleVivid = Color(0xFFA855F7);
   static const Color accentPurpleLight = Color(0xFFC084FC);
   static const Color accentRose = Color(0xFFF43F5E);
+  static const Color tornadoEf0 = Color(0xFF5FB4E6);
+  static const Color tornadoEf1 = Color(0xFF4FC46A);
+  static const Color tornadoEf2 = Color(0xFFF2D13C);
+  static const Color tornadoEf3 = Color(0xFFF59A2F);
+  static const Color tornadoEf4 = Color(0xFFEF5350);
+  static const Color tornadoEf5 = Color(0xFFC065E8);
+  static const Color tornadoEfUnknown = Color(0xFFAAB3C0);
+  static const Color tornadoRotation = Color(0xFFB794F6);
+  static const Color mapInk = Color(0xFF0B1220);
+  static const Color mapLabel = Color(0xFFB9C0CB);
+  static const Color mapLabelMinor = Color(0xFF8D96A3);
+  static const Color mapBoundary = Color(0xFF66707F);
+  static const Color floodHigh = Color(0xFF00B9F2);
+  static const Color floodway = Color(0xFFFF0000);
+  static const Color floodModerate = Color(0xFFE69800);
 
   // Typography tokens
   static const String fontFamily = 'Inter';
@@ -245,4 +260,19 @@ abstract final class AppThemeLightTokens {
   static const Color accentPurpleVivid = Color(0xFF7E22CE);
   static const Color accentPurpleLight = Color(0xFF7E22CE);
   static const Color accentRose = Color(0xFFBE123C);
+  static const Color tornadoEf0 = Color(0xFF5FB4E6);
+  static const Color tornadoEf1 = Color(0xFF4FC46A);
+  static const Color tornadoEf2 = Color(0xFFF2D13C);
+  static const Color tornadoEf3 = Color(0xFFF59A2F);
+  static const Color tornadoEf4 = Color(0xFFEF5350);
+  static const Color tornadoEf5 = Color(0xFFC065E8);
+  static const Color tornadoEfUnknown = Color(0xFFAAB3C0);
+  static const Color tornadoRotation = Color(0xFFB794F6);
+  static const Color mapInk = Color(0xFF0B1220);
+  static const Color mapLabel = Color(0xFFB9C0CB);
+  static const Color mapLabelMinor = Color(0xFF8D96A3);
+  static const Color mapBoundary = Color(0xFF66707F);
+  static const Color floodHigh = Color(0xFF00B9F2);
+  static const Color floodway = Color(0xFFFF0000);
+  static const Color floodModerate = Color(0xFFE69800);
 }

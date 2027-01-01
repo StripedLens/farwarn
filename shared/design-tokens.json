@@ -537,6 +537,96 @@
         "cssVar": "--accent-rose",
         "shared": false,
         "description": "Rose facility marker and critical callout accent"
+      },
+      "tornadoEf0": {
+        "value": "#5fb4e6",
+        "cssVar": "--tornado-ef-0",
+        "shared": true,
+        "description": "EF0 tornado path"
+      },
+      "tornadoEf1": {
+        "value": "#4fc46a",
+        "cssVar": "--tornado-ef-1",
+        "shared": true,
+        "description": "EF1 tornado path"
+      },
+      "tornadoEf2": {
+        "value": "#f2d13c",
+        "cssVar": "--tornado-ef-2",
+        "shared": true,
+        "description": "EF2 tornado path"
+      },
+      "tornadoEf3": {
+        "value": "#f59a2f",
+        "cssVar": "--tornado-ef-3",
+        "shared": true,
+        "description": "EF3 tornado path"
+      },
+      "tornadoEf4": {
+        "value": "#ef5350",
+        "cssVar": "--tornado-ef-4",
+        "shared": true,
+        "description": "EF4 tornado path"
+      },
+      "tornadoEf5": {
+        "value": "#c065e8",
+        "cssVar": "--tornado-ef-5",
+        "shared": true,
+        "description": "EF5 tornado path"
+      },
+      "tornadoEfUnknown": {
+        "value": "#aab3c0",
+        "cssVar": "--tornado-ef-unknown",
+        "shared": true,
+        "description": "Tornado path with no rating"
+      },
+      "tornadoRotation": {
+        "value": "#b794f6",
+        "cssVar": "--tornado-rotation",
+        "shared": true,
+        "description": "Past radar rotation ring"
+      },
+      "mapInk": {
+        "value": "#0b1220",
+        "cssVar": "--map-ink",
+        "shared": true,
+        "description": "Dark outline around map marks"
+      },
+      "mapLabel": {
+        "value": "#b9c0cb",
+        "cssVar": "--map-label",
+        "shared": true,
+        "description": "Place names on the dark map"
+      },
+      "mapLabelMinor": {
+        "value": "#8d96a3",
+        "cssVar": "--map-label-minor",
+        "shared": true,
+        "description": "Road and water names on the dark map"
+      },
+      "mapBoundary": {
+        "value": "#66707f",
+        "cssVar": "--map-boundary",
+        "shared": true,
+        "description": "Borders on the dark map"
+      },
+      "floodHigh": {
+        "value": "#00b9f2",
+        "cssVar": "--flood-high",
+        "shared": true,
+        "description": "FEMA high flood risk, as FEMA draws it"
+      },
+      "floodway": {
+        "value": "#ff0000",
+        "cssVar": "--floodway",
+        "shared": true,
+        "description": "FEMA floodway stripes, as FEMA draws them"
+      },
+      "floodModerate": {
+        "value": "#e69800",
+        "cssVar": "--flood-moderate",
+        "shared": true,
+        "description": "FEMA moderate flood risk, as FEMA draws it"
       }
     },
     "overlays": {
@@ -1220,6 +1310,81 @@
         "cssVar": "--accent-rose",
         "shared": false,
         "description": "Rose facility marker and critical callout accent"
+      },
+      "tornadoEf0": {
+        "value": "#5fb4e6",
+        "cssVar": "--tornado-ef-0",
+        "description": "EF0 tornado path"
+      },
+      "tornadoEf1": {
+        "value": "#4fc46a",
+        "cssVar": "--tornado-ef-1",
+        "description": "EF1 tornado path"
+      },
+      "tornadoEf2": {
+        "value": "#f2d13c",
+        "cssVar": "--tornado-ef-2",
+        "description": "EF2 tornado path"
+      },
+      "tornadoEf3": {
+        "value": "#f59a2f",
+        "cssVar": "--tornado-ef-3",
+        "description": "EF3 tornado path"
+      },
+      "tornadoEf4": {
+        "value": "#ef5350",
+        "cssVar": "--tornado-ef-4",
+        "description": "EF4 tornado path"
+      },
+      "tornadoEf5": {
+        "value": "#c065e8",
+        "cssVar": "--tornado-ef-5",
+        "description": "EF5 tornado path"
+      },
+      "tornadoEfUnknown": {
+        "value": "#aab3c0",
+        "cssVar": "--tornado-ef-unknown",
+        "description": "Tornado path with no rating"
+      },
+      "tornadoRotation": {
+        "value": "#b794f6",
+        "cssVar": "--tornado-rotation",
+        "description": "Past radar rotation ring"
+      },
+      "mapInk": {
+        "value": "#0b1220",
+        "cssVar": "--map-ink",
+        "description": "Dark outline around map marks"
+      },
+      "mapLabel": {
+        "value": "#b9c0cb",
+        "cssVar": "--map-label",
+        "description": "Place names on the dark map"
+      },
+      "mapLabelMinor": {
+        "value": "#8d96a3",
+        "cssVar": "--map-label-minor",
+        "description": "Road and water names on the dark map"
+      },
+      "mapBoundary": {
+        "value": "#66707f",
+        "cssVar": "--map-boundary",
+        "description": "Borders on the dark map"
+      },
+      "floodHigh": {
+        "value": "#00b9f2",
+        "cssVar": "--flood-high",
+        "description": "FEMA high flood risk, as FEMA draws it"
+      },
+      "floodway": {
+        "value": "#ff0000",
+        "cssVar": "--floodway",
+        "description": "FEMA floodway stripes, as FEMA draws them"
+      },
+      "floodModerate": {
+        "value": "#e69800",
+        "cssVar": "--flood-moderate",
+        "description": "FEMA moderate flood risk, as FEMA draws it"
       }
     },
     "overlaysLight": {

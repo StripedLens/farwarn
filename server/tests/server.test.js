@@ -4868,7 +4868,18 @@ test("Flights: GET /api/flights allows authenticated requests and enforces per-u
     outboundCalls++;
     return new Response(
       JSON.stringify({
-        f1: ["a1b2c3", 34.01, -81.01, 180, 32000, 440, "", "", "B738", "N123AA", 0, "", "", "AAL123", 0, 0, "AAL123"]
+        ac: [
+          {
+            hex: "a1b2c3",
+            flight: "AAL123 ",
+            r: "N123AA",
+            t: "B738",
+            lat: 34.01,
+            lon: -81.01,
+            alt_baro: 32000,
+            gs: 440
+          }
+        ]
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
@@ -4940,7 +4951,7 @@ test("Flights: GET /api/flights allows authenticated requests and enforces per-u
   }
 });
 
-test("Flights: fetchAircraft quantizes lat/lon to 2 decimals and uses LRU cache eviction above 200 entries", async () => {
+test("Flights: fetchAircraft shares one request for nearby views and uses LRU cache eviction above 200 entries", async () => {
   const { fetchAircraft } = await import("../src/feeds/flights.js");
   const originalFetch = globalThis.fetch;
   globalThis.__flightCache?.clear();
@@ -4951,17 +4962,17 @@ test("Flights: fetchAircraft quantizes lat/lon to 2 decimals and uses LRU cache 
     fetchedUrls.push(String(url));
     return new Response(
       JSON.stringify({
-        f1: ["d1e2f3", 34.0, -81.0, 90, 28000, 420, "", "", "A320", "N999DL", 0, "", "", "DAL999", 0, 0, "DAL999"]
+        ac: [{ hex: "d1e2f3", flight: "DAL999", r: "N999DL", t: "A320", lat: 34, lon: -81, alt_baro: 28000, gs: 420 }]
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
   };
 
   try {
-    // Nearby coordinates quantize to the same 2-decimal grid and hit the cache
+    // Nearby views round to the same area and share an answer
     await fetchAircraft({ lat: 34.0001, lon: -81.0001, radiusNm: 50 });
     await fetchAircraft({ lat: 34.004, lon: -81.004, radiusNm: 50 });
-    assert.equal(outboundCalls, 1, "Nearby pans within 0.01 deg should hit the quantized cache");
+    assert.equal(outboundCalls, 1, "Nearby views should share an answer");
 
     // Pre-populate cache to 200 entries (1 existing + 199 synthetic)
     const cache = globalThis.__flightCache;
@@ -8373,7 +8384,9 @@ test("Map Settings: getDefaultMapSettingsFromConfig accurately mirrors backend s
   );
   assert.equal(defaults.activeLayers.spotlight, false);
   assert.equal(defaults.activeLayers.flights, false);
-  assert.equal(defaults.activeLayers.pastTornadoes, false);
+  for (const key of ["tornadoAlerts", "stormRotation", "tornadoReports", "tornadoOutlook", "floodZones"]) {
+    assert.equal(defaults.activeLayers[key], false, `${key} starts off`);
+  }
   assert.equal(defaults.mapEarthquakeMinMag, 3.0);
   assert.equal(defaults.facilityRadiusMiles, 1.5);
 
@@ -12609,7 +12622,7 @@ test("HTTP Timeout Regression: all 10 scheduled feeds, 4 map layers, and 5 HTTP 
   // Verify explicit configured budgets
   assert.ok(DEFAULT_FETCH_TIMEOUT_MS >= 10000 && DEFAULT_FETCH_TIMEOUT_MS <= 15000);
   assert.equal(FETCH_TIMEOUTS.dispatch, 15000, "HTTP dispatchers must match 15000ms SMTP timeout");
-  assert.equal(FETCH_TIMEOUTS.flights, 3500, "Flights lookup must preserve 3500ms budget");
+  assert.equal(FETCH_TIMEOUTS.flights, 6000, "Flights lookup must keep its budget");
   assert.ok(
     FETCH_TIMEOUTS.wpc < FETCH_TIMEOUTS.usgs,
     "WPC retry-loop per-attempt timeout must be shorter than single-request feeds"
