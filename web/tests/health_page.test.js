@@ -5,7 +5,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { buildHealthView } from "../../server/src/health-page.js";
-import { buildHealthHtml, byHourOfDay, checkCells, duration, percent, typicalLead } from "../src/admin/health.js";
+import {
+  buildHealthErrorHtml,
+  buildHealthHtml,
+  byHourOfDay,
+  checkCells,
+  duration,
+  openHealthPage,
+  percent,
+  typicalLead
+} from "../src/admin/health.js";
 
 const MIN = 60 * 1000;
 const NOW = Date.UTC(2026, 11, 30, 12, 2);
@@ -130,5 +139,237 @@ test("page: the tab, drawer entry and page are for administrators only and start
   for (const tag of tags) {
     assert.match(tag, /admin-only/);
     assert.match(tag, /display: none/);
+  }
+  assert.match(html, /id="health-refresh-btn"[^>]*data-health-action="refresh"/);
+});
+
+test("page: tables include responsive-card-table class and data-label attributes on th and td cells", () => {
+  const html = buildHealthHtml(
+    buildHealthView({
+      now: NOW,
+      pushReady: true,
+      people: [{ uid: "a", name: "Alice", role: "admin", ways: ["phone"], phones: 1 }],
+      state: {
+        startedAt: NOW - 60 * MIN,
+        lastCheckAt: NOW - MIN,
+        sources: { nws: { state: "ok", okAt: NOW - MIN } }
+      },
+      log: {
+        checks: [{ at: NOW - MIN, ms: 2000, web: 10, sent: 1 }],
+        days: {
+          "2026-12-30": {
+            sources: { nws: { ok: 5, ms: 5000, maxMs: 1200 } },
+            messages: { sent: 2, channels: { push: { sent: 2 } } }
+          }
+        }
+      }
+    })
+  );
+  const tables = html.match(/<table class="[^"]*">/g) || [];
+  assert.ok(tables.length >= 3);
+  for (const tag of tables) {
+    assert.match(tag, /responsive-card-table/);
+  }
+  assert.match(html, /<th scope="row" data-label="Person">Alice<\/th>/);
+  assert.match(html, /<td data-label="Status">/);
+  assert.match(html, /<td data-label="Gets alerts by">/);
+  assert.match(html, /<td data-label="Last message sent">/);
+  assert.match(html, /<th scope="row" data-label="Source">National Weather Service<\/th>/);
+  assert.match(html, /<td data-label="Now">/);
+  assert.match(html, /<td data-label="Last success">/);
+});
+
+test("page: people and weather sources render semantic status dots instead of raw monochrome glyphs", () => {
+  const html = buildHealthHtml(
+    buildHealthView({
+      now: NOW,
+      pushReady: true,
+      people: [
+        { uid: "a", name: "Healthy User", role: "user", ways: ["phone"], phones: 1 },
+        { uid: "b", name: "Fallback User", role: "user", ways: ["email"], phones: 1, phonesOff: 1 },
+        { uid: "c", name: "Lost Phone User", role: "user", ways: [], phones: 1, phonesOff: 1 },
+        { uid: "d", name: "No Channel User", role: "user", ways: [], phones: 0 }
+      ],
+      state: {
+        startedAt: NOW - 60 * MIN,
+        lastCheckAt: NOW - MIN,
+        sources: {
+          nws: { state: "ok", okAt: NOW - MIN },
+          usgs: { state: "partial", okAt: NOW - 10 * MIN },
+          nhc: { state: "down", okAt: NOW - 20 * MIN },
+          custom: { state: "mystery", okAt: null }
+        }
+      }
+    })
+  );
+  assert.match(html, /health-status-dot-ok" aria-hidden="true"><\/span><span>Reachable<\/span>/);
+  assert.match(html, /health-status-dot-warn" aria-hidden="true"><\/span><span>Reachable, but not by phone<\/span>/);
+  assert.match(html, /health-status-dot-bad" aria-hidden="true"><\/span><span>Phone stopped receiving<\/span>/);
+  assert.match(html, /health-status-dot-bad" aria-hidden="true"><\/span><span>Can(&#0?39;|')t be reached<\/span>/);
+  assert.match(html, /health-status-dot-ok" aria-hidden="true"><\/span><span>Working<\/span>/);
+  assert.match(html, /health-status-dot-warn" aria-hidden="true"><\/span><span>Giving part of its data<\/span>/);
+  assert.match(html, /health-status-dot-bad" aria-hidden="true"><\/span><span>Not answering<\/span>/);
+  assert.match(html, /health-status-dot-unknown" aria-hidden="true"><\/span><span>Unknown<\/span>/);
+  assert.doesNotMatch(
+    html,
+    /✓ Reachable|✕ Phone stopped receiving|✕ Can't be reached|✓ Working|! Giving part|✕ Not answering/
+  );
+});
+
+test("page: verdict recovery actions appear for no, partly, and unknown verdicts and are omitted for yes", () => {
+  const unknownHtml = buildHealthHtml(buildHealthView({ now: NOW }));
+  assert.match(unknownHtml, /data-health-nav="view-users"[^>]*>Open Users</);
+  assert.match(unknownHtml, /data-health-nav="view-settings"[^>]*>Open Settings</);
+
+  const noHtml = buildHealthHtml(
+    buildHealthView({
+      now: NOW,
+      pushReady: true,
+      people: [{ uid: "a", name: "No Ways", role: "user", ways: [], phones: 0 }],
+      state: { startedAt: NOW - 60 * MIN, lastCheckAt: NOW - MIN }
+    })
+  );
+  assert.match(noHtml, /health-bad/);
+  assert.match(noHtml, /data-health-nav="view-users"[^>]*>Open Users</);
+  assert.match(noHtml, /data-health-nav="view-settings"[^>]*>Open Settings</);
+
+  const partlyHtml = buildHealthHtml(
+    buildHealthView({
+      now: NOW,
+      pushReady: true,
+      people: [
+        { uid: "a", name: "Reachable", role: "user", ways: ["phone"], phones: 1 },
+        { uid: "b", name: "Unreachable", role: "user", ways: [], phones: 0 }
+      ],
+      state: { startedAt: NOW - 60 * MIN, lastCheckAt: NOW - MIN }
+    })
+  );
+  assert.match(partlyHtml, /health-warn/);
+  assert.match(partlyHtml, /data-health-nav="view-users"[^>]*>Open Users</);
+  assert.match(partlyHtml, /data-health-nav="view-settings"[^>]*>Open Settings</);
+
+  const yesHtml = buildHealthHtml(
+    buildHealthView({
+      now: NOW,
+      pushReady: true,
+      people: [{ uid: "a", name: "Reachable", role: "user", ways: ["phone"], phones: 1 }],
+      state: { startedAt: NOW - 60 * MIN, lastCheckAt: NOW - MIN }
+    })
+  );
+  assert.match(yesHtml, /health-good/);
+  assert.doesNotMatch(yesHtml, /data-health-nav=/);
+});
+
+test("page: error state renders a manual Retry action and click delegation wires nav and retry", async () => {
+  const errHtml = buildHealthErrorHtml();
+  assert.match(errHtml, /id="health-retry-btn"/);
+  assert.match(errHtml, /data-health-action="retry"/);
+  assert.match(errHtml, />Retry<\/button>/);
+
+  const listeners = new Map();
+  const contentEl = {
+    innerHTML: "",
+    contains: () => false,
+    querySelectorAll: () => [],
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    }
+  };
+  const statusEl = { textContent: "" };
+  const refreshBtnEl = {
+    textContent: "Refresh",
+    addEventListener(type, fn) {
+      listeners.set(`refresh:${type}`, fn);
+    }
+  };
+  const activated = [];
+  let fetchCalls = 0;
+  let shouldFail = true;
+  const okPayload = buildHealthView({
+    now: NOW,
+    pushReady: true,
+    people: [{ uid: "a", name: "Admin", role: "admin", ways: ["phone"], phones: 1 }],
+    state: { startedAt: NOW - 60 * MIN, lastCheckAt: NOW - MIN }
+  });
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  try {
+    globalThis.document = {
+      activeElement: null,
+      getElementById(id) {
+        if (id === "health-content") return contentEl;
+        if (id === "health-status") return statusEl;
+        if (id === "health-refresh-btn") return refreshBtnEl;
+        return null;
+      }
+    };
+    globalThis.window = {
+      location: { origin: "http://127.0.0.1" },
+      activateTab(viewId, updateUrl) {
+        activated.push([viewId, updateUrl]);
+      }
+    };
+    globalThis.fetch = async () => {
+      fetchCalls += 1;
+      if (shouldFail) {
+        return {
+          ok: false,
+          status: 500,
+          headers: new Headers(),
+          json: async () => ({ error: "boom" }),
+          text: async () => "boom"
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => okPayload,
+        text: async () => JSON.stringify(okPayload)
+      };
+    };
+
+    await openHealthPage();
+    assert.equal(fetchCalls, 1);
+    assert.match(statusEl.textContent, /Couldn't load the Health page/);
+    assert.equal(refreshBtnEl.textContent, "Retry");
+    assert.match(contentEl.innerHTML, /data-health-action="retry"/);
+
+    // Click delegation: Open Users & Open Settings
+    const clickHandler = listeners.get("click");
+    assert.equal(typeof clickHandler, "function");
+    clickHandler({
+      target: {
+        closest: (sel) => (sel === "[data-health-nav]" ? { dataset: { healthNav: "view-users" } } : null)
+      }
+    });
+    clickHandler({
+      target: {
+        closest: (sel) => (sel === "[data-health-nav]" ? { dataset: { healthNav: "view-settings" } } : null)
+      }
+    });
+    assert.deepEqual(activated, [
+      ["view-users", true],
+      ["view-settings", true]
+    ]);
+
+    // Manual Retry recovers when API returns 200
+    shouldFail = false;
+    clickHandler({
+      target: {
+        closest: (sel) => (sel === "[data-health-action]" ? { dataset: { healthAction: "retry" } } : null)
+      }
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(fetchCalls, 2);
+    assert.equal(refreshBtnEl.textContent, "Refresh");
+    assert.match(statusEl.textContent, /Updated/);
+    assert.match(contentEl.innerHTML, /Would an alert reach people right now\?/);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
   }
 });

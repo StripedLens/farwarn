@@ -550,9 +550,12 @@
     <!-- Administrator Health page, drawn by web/src/admin/health.js -->
     <div id="view-health" class="view-panel admin-only" style="display: none;">
       <div class="console-container">
-        <div class="history-header">
-          <h1 class="history-title">Health</h1>
-          <p class="health-status" id="health-status" role="status"></p>
+        <div class="history-header health-header">
+          <div class="health-header-text">
+            <h1 class="history-title">Health</h1>
+            <p class="health-status" id="health-status" role="status"></p>
+          </div>
+          <button type="button" class="btn-secondary health-refresh-btn" id="health-refresh-btn" data-health-action="refresh">Refresh</button>
         </div>
         <div class="health-content" id="health-content"></div>
       </div>

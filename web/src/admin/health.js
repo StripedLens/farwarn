@@ -153,15 +153,25 @@ const tile = (label, value, note = "") => `
 
 const nothing = (text) => `<p class="health-empty">${text}</p>`;
 
+const statusLabel = (tone, text) =>
+  `<span class="health-status-cell"><span class="health-status-dot health-status-dot-${tone}" aria-hidden="true"></span><span>${escapeHtml(text)}</span></span>`;
+
 function table(caption, heads, rows) {
+  const safeCaption = escapeHtml(caption);
   return `
-    <div class="health-table-wrap" tabindex="0" role="region" aria-label="${caption}">
-      <table class="health-table">
-        <caption class="sr-only">${caption}</caption>
-        <thead><tr>${heads.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+    <div class="health-table-wrap" tabindex="0" role="region" aria-label="${safeCaption}">
+      <table class="health-table responsive-card-table">
+        <caption class="sr-only">${safeCaption}</caption>
+        <thead><tr>${heads.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join("")}</tr></thead>
         <tbody>${rows
           .map(
-            (cells) => `<tr>${cells.map((c, i) => (i ? `<td>${c}</td>` : `<th scope="row">${c}</th>`)).join("")}</tr>`
+            (cells) =>
+              `<tr>${cells
+                .map((c, i) => {
+                  const label = ` data-label="${escapeHtml(heads[i] || "")}"`;
+                  return i ? `<td${label}>${c}</td>` : `<th scope="row"${label}>${c}</th>`;
+                })
+                .join("")}</tr>`
           )
           .join("")}</tbody>
       </table>
@@ -223,13 +233,21 @@ const ANSWERS = {
 
 function verdictSection({ verdict, lastCheckAt, now }) {
   const [answer, tone, icon] = ANSWERS[verdict.answer] || ANSWERS.unknown;
+  const needsAction = verdict.answer !== "yes";
+  const actions = needsAction
+    ? `<div class="health-verdict-actions">
+        <button type="button" class="btn-primary health-action-btn" data-health-nav="view-users">Open Users</button>
+        <button type="button" class="btn-secondary health-action-btn" data-health-nav="view-settings">Open Settings</button>
+      </div>`
+    : "";
   return `
     <section class="card health-verdict ${tone}" aria-labelledby="health-title-verdict">
       <span class="health-verdict-icon" aria-hidden="true">${icon}</span>
-      <div>
+      <div class="health-verdict-body">
         <h2 class="health-verdict-question" id="health-title-verdict">Would an alert reach people right now?</h2>
         <p class="health-verdict-answer">${answer}</p>
         <ul class="health-reasons">${verdict.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>
+        ${actions}
         <p class="health-note">${lastCheckAt ? `Last weather check: ${ago(lastCheckAt, now)}` : "No weather check recorded yet"}</p>
       </div>
     </section>`;
@@ -260,11 +278,11 @@ function peopleSection({ people, now }) {
   const status = (p) =>
     p.reach === "ok"
       ? p.phoneLost
-        ? "✓ Reachable, but not by phone"
-        : "✓ Reachable"
+        ? statusLabel("warn", "Reachable, but not by phone")
+        : statusLabel("ok", "Reachable")
       : p.reach === "lost"
-        ? "✕ Phone stopped receiving"
-        : "✕ Can't be reached";
+        ? statusLabel("bad", "Phone stopped receiving")
+        : statusLabel("bad", "Can't be reached");
   const notes = (p) =>
     [
       p.phonesOff > 0 && p.phonesOff < p.phones && `${plural(p.phonesOff, "phone")} not receiving`,
@@ -449,13 +467,18 @@ function messagesSection(t) {
 
 function sourcesSection(data, t) {
   if (data.sources.length === 0) return section("sources", "Weather sources", nothing("Shown after the next check."));
-  const now = { ok: "✓ Working", partial: "! Giving part of its data", down: "✕ Not answering" };
+  const now = {
+    ok: statusLabel("ok", "Working"),
+    partial: statusLabel("warn", "Giving part of its data"),
+    down: statusLabel("bad", "Not answering")
+  };
+  const unknownStatus = statusLabel("unknown", "Unknown");
   const rows = data.sources.map((s) => {
     const n = t.sources?.[s.key] || {};
     const total = (n.ok || 0) + (n.partial || 0) + (n.down || 0);
     return [
       escapeHtml(s.name),
-      now[s.state] || "–",
+      now[s.state] || unknownStatus,
       percent(n.ok || 0, total),
       count((n.partial || 0) + (n.down || 0)),
       total ? duration(n.ms / total) : "–",
@@ -536,6 +559,17 @@ function limitsSection({ limits, checks, now }) {
   );
 }
 
+export function buildHealthErrorHtml() {
+  return `
+    <section class="card health-section health-error-card" aria-labelledby="health-title-error">
+      <h2 class="health-heading" id="health-title-error">Couldn't load the Health page</h2>
+      <p class="health-empty">The health status request failed. FarWarn retries automatically every minute, or you can try again now.</p>
+      <div class="health-verdict-actions">
+        <button type="button" class="btn-primary health-action-btn" id="health-retry-btn" data-health-action="retry">Retry</button>
+      </div>
+    </section>`;
+}
+
 export function buildHealthHtml(data) {
   const totals = data.ranges[view.range];
   return [
@@ -572,9 +606,16 @@ function render() {
   const el = panel();
   if (!el) return;
   const status = document.getElementById("health-status");
+  const refreshBtn = document.getElementById("health-refresh-btn");
+  if (refreshBtn) {
+    refreshBtn.textContent = view.failed ? "Retry" : "Refresh";
+  }
+  const focusedId = el.contains(document.activeElement) ? document.activeElement.id : "";
   if (!view.data) {
     if (status)
       status.textContent = view.failed ? "Couldn't load the Health page. It tries again every minute." : "Loading…";
+    el.innerHTML = view.failed ? buildHealthErrorHtml() : "";
+    if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
     return;
   }
   if (status) {
@@ -583,7 +624,6 @@ function render() {
       : `Updated ${time(view.data.now)}. Refreshes every minute.`;
   }
   // Redrawing keeps the reader's place
-  const focusedId = el.contains(document.activeElement) ? document.activeElement.id : "";
   const opened = Array.from(el.querySelectorAll("details[open]"), (d) => d.id);
   el.innerHTML = buildHealthHtml(view.data);
   for (const id of opened) document.getElementById(id)?.setAttribute("open", "");
@@ -602,6 +642,18 @@ function onPointer(event) {
 }
 
 function onClick(event) {
+  const navTarget = event.target.closest?.("[data-health-nav]")?.dataset.healthNav;
+  if (navTarget === "view-users" || navTarget === "view-settings") {
+    if (typeof window !== "undefined" && typeof window.activateTab === "function") {
+      window.activateTab(navTarget, true);
+    }
+    return;
+  }
+  const action = event.target.closest?.("[data-health-action]")?.dataset.healthAction;
+  if (action === "retry" || action === "refresh") {
+    refreshHealth();
+    return;
+  }
   const range = event.target.closest?.("[data-health-range]")?.dataset.healthRange;
   if (range && RANGES[range]) {
     view.range = range;
@@ -655,6 +707,7 @@ export function openHealthPage() {
     el.addEventListener("pointerover", onPointer);
     el.addEventListener("click", onClick);
     el.addEventListener("keydown", onKeydown);
+    document.getElementById("health-refresh-btn")?.addEventListener("click", onClick);
     refresher = createManagedInterval(refreshHealth, MINUTE, { shouldRun: isShowing });
   }
   render();

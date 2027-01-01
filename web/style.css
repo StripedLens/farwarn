@@ -7514,6 +7514,7 @@ button[aria-busy="true"] {
     padding: 10px 12px;
   }
 
+  .responsive-card-table tbody th,
   .responsive-card-table td {
     display: flex;
     flex-direction: column;
@@ -7530,11 +7531,13 @@ button[aria-busy="true"] {
     box-sizing: border-box;
   }
 
+  .responsive-card-table tbody th + td,
   .responsive-card-table td + td {
     border-top: 1px solid var(--overlay-border) !important;
     padding-top: 6px !important;
   }
 
+  .responsive-card-table tbody th[data-label]::before,
   .responsive-card-table td[data-label]::before {
     content: attr(data-label);
     font-size: var(--font-size-xs);
@@ -7543,6 +7546,10 @@ button[aria-busy="true"] {
     letter-spacing: 0.4px;
     color: var(--text-dim);
     line-height: 1.2;
+  }
+
+  .health-table-wrap {
+    overflow-x: visible;
   }
 
   .responsive-card-table td[colspan] {
@@ -11615,6 +11622,25 @@ button[aria-busy="true"] {
 /* ==========================================================================
    Administrator Health page
    ========================================================================== */
+.health-header {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.health-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.health-refresh-btn,
+.health-action-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 10px 16px;
+}
 .health-status { font-size: var(--font-size-xs); color: var(--text-muted); margin: 0; }
 .health-content { display: flex; flex-direction: column; gap: 16px; }
 .health-section { min-width: 0; }
@@ -11625,6 +11651,29 @@ button[aria-busy="true"] {
 .health-empty { font-size: var(--font-size-sm); color: var(--text-muted); margin: 8px 0; }
 
 .health-verdict { display: flex; gap: 16px; align-items: flex-start; }
+.health-verdict-body { flex: 1; min-width: 0; }
+.health-verdict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 10px;
+}
+.health-status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-main);
+}
+.health-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.health-status-dot-ok { background: var(--accent-healthy); }
+.health-status-dot-warn { background: var(--accent-amber); }
+.health-status-dot-bad { background: var(--accent-red); }
+.health-status-dot-unknown { background: var(--urgency-subtle); }
 .health-verdict-icon {
   flex: none;
   display: grid;
@@ -11654,7 +11703,15 @@ button[aria-busy="true"] {
   border-top: 1px solid var(--bg-border-hairline);
 }
 .health-details { margin-top: 12px; }
-.health-details summary { cursor: pointer; font-size: var(--font-size-sm); color: var(--text-muted); padding: 4px 0; }
+.health-details summary {
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+  min-height: 44px;
+  padding: 10px 0;
+  line-height: 24px;
+  box-sizing: border-box;
+}
 
 .health-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin: 8px 0; }
 .health-tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -11673,7 +11730,7 @@ button[aria-busy="true"] {
 .health-table thead th { font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 600; white-space: nowrap; }
 .health-table tbody th { font-weight: 600; }
 
-.health-strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; max-width: 720px; }
+.health-strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
 .health-hour { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .health-cell { display: block; height: 10px; border-radius: var(--radius-xs); }
 .health-cell-fine { background: var(--accent-healthy); }
@@ -11710,7 +11767,7 @@ button[aria-busy="true"] {
 .health-legend .health-cell { width: 14px; }
 .health-key { width: 10px; height: 10px; border-radius: var(--radius-xs); }
 
-.health-columns { display: flex; gap: 2px; max-width: 720px; }
+.health-columns { display: flex; gap: 2px; }
 .health-column { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: var(--radius-xs); }
 .health-bars {
   height: 120px;
@@ -11727,8 +11784,8 @@ button[aria-busy="true"] {
 .health-bar-failed { background: var(--accent-orange); }
 
 .health-ranges { display: flex; flex-direction: column; gap: 6px; }
-.health-range-buttons { display: flex; gap: 6px; max-width: 320px; }
-.health-range { min-height: 32px; }
+.health-range-buttons { display: flex; flex-wrap: wrap; gap: 6px; max-width: 360px; }
+.health-range { min-height: 44px; min-width: 44px; }
 .health-steps { list-style: none; margin: 0; padding: 0; }
 .health-steps li {
   display: flex;
@@ -11763,5 +11820,6 @@ button[aria-busy="true"] {
 @media (max-width: 600px) {
   .health-meters li { grid-template-columns: 1fr; gap: 4px; }
   .health-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .health-tiles > .health-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .health-strip { gap: 1px; }
 }
