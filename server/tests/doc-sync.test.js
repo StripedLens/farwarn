@@ -760,8 +760,15 @@ export function validateBannedStrings(docContentsByPath, bannedStrings = DEFAULT
   const errors = [];
   for (const [filePath, content] of Object.entries(docContentsByPath)) {
     const nonBacklogContent = filePath.endsWith(".md") ? stripFutureBacklogSections(content) : content;
+    const changelogUnreleasedContent =
+      filePath === "CHANGELOG.md" ? extractChangelogUnreleasedSection(content) : content;
     for (const banned of bannedStrings) {
-      const targetContent = banned === "mesonet.agron.iastate.edu" ? nonBacklogContent : content;
+      const targetContent =
+        banned === "mesonet.agron.iastate.edu"
+          ? nonBacklogContent
+          : filePath === "CHANGELOG.md" && banned === "Show Facilities in Groups"
+            ? changelogUnreleasedContent
+            : content;
       // Match whole word for identifier-like tokens (e.g. quietHours vs respectQuietHours)
       const isPlainIdentifier = /^[A-Za-z0-9_]+$/.test(banned);
       const pattern = isPlainIdentifier
@@ -5354,12 +5361,105 @@ test("Doc-Sync (Negative): omitting App Links keys or platform identifier split 
   );
 });
 
+export function extractSettingsSubPages(settingsUnifiedSource) {
+  const match = String(settingsUnifiedSource || "").match(/const\s+SUB_PAGES\s*=\s*Object\.freeze\((\{[\s\S]*?\})\);/);
+  if (!match) {
+    throw new Error("Could not locate SUB_PAGES in web/src/admin/settings_unified.js");
+  }
+  return vm.runInNewContext(`(${match[1]})`);
+}
+
+export function validateWebDocsAndScreen3Sync({ docs, settingsUnifiedSource }) {
+  const errors = [];
+  const guide = docs["docs/WEB_USER_GUIDE.md"] || "";
+  const specDoc = docs["docs/SYSTEM_SPECIFICATION.md"] || "";
+  const subPages = extractSettingsSubPages(settingsUnifiedSource);
+
+  // 1. Settings sub-page coverage in docs/WEB_USER_GUIDE.md Section 6
+  const settingsSectionMatch = guide.match(/##\s+6\.\s+Settings View[\s\S]*?(?=\n##\s+7\.|$)/);
+  const settingsSection = settingsSectionMatch ? settingsSectionMatch[0] : "";
+  if (!settingsSection) {
+    errors.push("docs/WEB_USER_GUIDE.md: missing Section 6 (Settings View)");
+  } else {
+    for (const [screenId, pages] of Object.entries(subPages)) {
+      for (const page of pages) {
+        if (!settingsSection.includes(page.label)) {
+          errors.push(
+            `docs/WEB_USER_GUIDE.md: Section 6 missing Settings sub-page label "${page.label}" (screen: ${screenId})`
+          );
+        }
+      }
+    }
+    if (!settingsSection.includes("Force Poll All Feeds")) {
+      errors.push('docs/WEB_USER_GUIDE.md: Section 6 missing "Force Poll All Feeds" control');
+    }
+    if (/bottom of\s+\*\*Settings > Dispatchers\*\*/i.test(settingsSection)) {
+      errors.push("docs/WEB_USER_GUIDE.md: Section 6 must not instruct users to scroll to the bottom of Dispatchers");
+    }
+  }
+
+  // 2. Feed Diagnostics recovery controls & rate-limit feedback in docs/WEB_USER_GUIDE.md
+  for (const token of [
+    "#modal-feed-diagnostics",
+    "Force Poll Now",
+    "#btn-feed-diag-force-poll",
+    "Feed Settings",
+    "#btn-feed-diag-settings",
+    "POST /api/admin/feeds/poll"
+  ]) {
+    if (!guide.includes(token)) {
+      errors.push(`docs/WEB_USER_GUIDE.md: missing Feed Diagnostics recovery reference "${token}"`);
+    }
+  }
+
+  // 3. NOAA radar & Retry warning chip in docs/WEB_USER_GUIDE.md
+  for (const token of ["NOAA radar", "Puerto Rico", "Guam", "Retry"]) {
+    if (!guide.includes(token)) {
+      errors.push(`docs/WEB_USER_GUIDE.md: missing NOAA radar / resilience reference "${token}"`);
+    }
+  }
+
+  // 4. Accessible keyboard hierarchy Move workflow in docs/WEB_USER_GUIDE.md
+  for (const token of ["Move to Group", "#modal-move-hierarchy"]) {
+    if (!guide.includes(token)) {
+      errors.push(`docs/WEB_USER_GUIDE.md: missing keyboard hierarchy move reference "${token}"`);
+    }
+  }
+  if (!/\*\*Move\*\*/.test(guide)) {
+    errors.push('docs/WEB_USER_GUIDE.md: missing "**Move**" location button reference for hierarchy edit mode');
+  }
+
+  // 5. Screen 3 POST /api/admin/feeds/poll and Card 5 Test drills in docs/SYSTEM_SPECIFICATION.md
+  const screen3Match = specDoc.match(/\*\s+\*\*Screen 3[^\n]*[\s\S]*?(?=\n\*\s+\*\*Screen 4|\n####\s+Card 5|$)/);
+  const screen3Section = screen3Match ? screen3Match[0] : "";
+  if (!screen3Section.includes("POST /api/admin/feeds/poll")) {
+    errors.push('docs/SYSTEM_SPECIFICATION.md: Screen 3 must document "POST /api/admin/feeds/poll"');
+  }
+
+  const card5Match = specDoc.match(/####\s+Card 5:[\s\S]*?(?=\n---|\n###\s+|$)/);
+  const card5Section = card5Match ? card5Match[0] : "";
+  if (!card5Section.includes("Test drills")) {
+    errors.push('docs/SYSTEM_SPECIFICATION.md: Card 5 must reference the "Test drills" sub-page');
+  }
+  if (/at the bottom of\s+\*\*Settings > Dispatchers\*\*/i.test(card5Section)) {
+    errors.push(
+      "docs/SYSTEM_SPECIFICATION.md: Card 5 must not place Simulated Alert Drills at the bottom of Dispatchers"
+    );
+  }
+
+  return errors;
+}
+
 test("Doc-Sync: Web Command Center user guide exists, is indexed in README.md, and docs stay free of removed tabs and phantom web UI controls", () => {
   const docs = loadRepoDocs();
   const guide = docs["docs/WEB_USER_GUIDE.md"];
   const readme = docs["README.md"] || "";
   const opsDoc = docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] || "";
   const specDoc = docs["docs/SYSTEM_SPECIFICATION.md"] || "";
+  const settingsUnifiedSource = fs.readFileSync(
+    path.join(REPO_ROOT, "web", "src", "admin", "settings_unified.js"),
+    "utf8"
+  );
 
   assert.ok(guide && guide.length > 0, "Expected docs/WEB_USER_GUIDE.md to exist and be non-empty");
   assert.match(
@@ -5384,6 +5484,9 @@ test("Doc-Sync: Web Command Center user guide exists, is indexed in README.md, a
     /\*\*Dry-Run Check \(`POST \/api\/me\/alerts\/check`\):\*\*/,
     "docs/SYSTEM_SPECIFICATION.md must not describe a phantom web Settings UI for POST /api/me/alerts/check"
   );
+
+  const webSyncErrors = validateWebDocsAndScreen3Sync({ docs, settingsUnifiedSource });
+  assert.deepEqual(webSyncErrors, [], `Web docs / Screen 3 drift found:\n${webSyncErrors.join("\n")}`);
 });
 
 test("Doc-Sync (Negative): removed web tab names and phantom web UI controls are rejected by validateBannedStrings", () => {
@@ -5395,13 +5498,70 @@ test("Doc-Sync (Negative): removed web tab names and phantom web UI controls are
     "Open Emergency Drill & Test Dispatcher.",
     "#### Card 5: Live Drill & Test Dispatcher",
     "Click Enable Push Alerts on This Device.",
-    "#### Section 2: Interactive Hurricane Vector Trajectory Diagram"
+    "#### Section 2: Interactive Hurricane Vector Trajectory Diagram",
+    "Check Show Facilities in Groups to list sites inline."
   ];
 
   for (const snippet of staleSnippets) {
     const errors = validateBannedStrings({ "docs/SAMPLE.md": snippet });
     assert.ok(errors.length > 0, `Expected validateBannedStrings to reject stale UI snippet: ${snippet}`);
   }
+});
+
+test("Doc-Sync (Negative): omitting Settings sub-pages, recovery controls, keyboard move docs, or Screen 3 force-poll endpoint fails validateWebDocsAndScreen3Sync", () => {
+  const docs = loadRepoDocs();
+  const settingsUnifiedSource = fs.readFileSync(
+    path.join(REPO_ROOT, "web", "src", "admin", "settings_unified.js"),
+    "utf8"
+  );
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/WEB_USER_GUIDE.md": docs["docs/WEB_USER_GUIDE.md"]
+      .replaceAll("Outage limit & export", "Legacy policy tab")
+      .replaceAll("Force Poll Now", "Manual Refresh")
+      .replaceAll("Force Poll All Feeds", "Refresh Feeds")
+      .replaceAll("Move to Group", "Drag to Folder")
+      .replaceAll("#modal-move-hierarchy", "#legacy-modal")
+      .replaceAll("Puerto Rico", "Caribbean"),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
+      .replaceAll("POST /api/admin/feeds/poll", "POST /api/admin/feeds/legacy")
+      .replaceAll("Test drills", "Bottom panel")
+  };
+
+  const errors = validateWebDocsAndScreen3Sync({ docs: mutatedDocs, settingsUnifiedSource });
+  assert.ok(
+    errors.some((e) => e.includes("Outage limit & export")),
+    `Expected missing Settings sub-page error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Force Poll Now")),
+    `Expected missing Force Poll Now error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Force Poll All Feeds")),
+    `Expected missing Force Poll All Feeds error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Move to Group")),
+    `Expected missing Move to Group error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("#modal-move-hierarchy")),
+    `Expected missing #modal-move-hierarchy error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Puerto Rico")),
+    `Expected missing NOAA radar coverage error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Screen 3") && e.includes("POST /api/admin/feeds/poll")),
+    `Expected missing Screen 3 POST /api/admin/feeds/poll error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("Card 5") && e.includes("Test drills")),
+    `Expected missing Card 5 Test drills error, got: ${errors.join("; ")}`
+  );
 });
 
 function loadApiContractParitySources() {

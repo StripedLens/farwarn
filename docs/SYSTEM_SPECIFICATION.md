@@ -330,15 +330,15 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 * **Screen 2 — Dispatch (`GET/PUT /api/me/contacts`, `POST /api/me/contacts/:method/test`, `USER_CONTACTS:<uid>`):**
   * **Always-On Connected App (FCM):** Displays registered mobile/desktop devices (`devices`) linked via the Flutter app and OS notification health flags (server-managed; tokens are never blindly overwritten by contact saves).
   * **Personal Outbound Destinations:** Configure personal destinations (`email`, `telegram`, `whatsapp`, `signal`), select per-channel urgency-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`), and send per-channel verification tests.
-* **Screen 3 — Feed Endpoints (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `SYSTEM_FEEDS`):**
-  * Toggle any of the **10 scheduled cron alerting feeds** globally, set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
+* **Screen 3 — Feed Endpoints (Admin, `GET/PUT /api/admin/feeds`, `POST /api/admin/feeds/:feedId/test`, `POST /api/admin/feeds/poll`, `SYSTEM_FEEDS`):**
+  * Toggle any of the **10 scheduled cron alerting feeds** globally, trigger an immediate admin force-poll across all scheduled feeds (`POST /api/admin/feeds/poll` via **Force Poll All Feeds** or **Force Poll Now** in Feed Diagnostics), set `nws.contactEmail`, `ipaws.feedUrl` / `includeOpenFema`, and `feedStaleThresholdMinutes` (default `20`). User registration policy (`auth.policy`, `auth.allowedDomains`) is managed in the **Users** tab and linked from this screen.
   * **Write-Only Secret Redaction:** The EPA AirNow API key is write-only; `GET` responses never return raw keys and instead return `{ configured: boolean, source: "env" | "saved" | null }`.
 * **Screen 4 — Dispatchers (Admin, `GET/PUT /api/admin/dispatchers`, `POST /api/admin/dispatchers/:channel/test`, `SYSTEM_DISPATCHERS`):**
   * Configure global outbound providers: Always-On FCM v1 push relay (`push`), Email (`ses`, `smtp`, `resend`, `sendgrid`, `postmark`), Telegram, WhatsApp Cloud API, and Signal REST Gateway.
   * **Write-Only Secret Redaction:** Raw API keys, bot tokens, Firebase service accounts, AWS secret keys, and SMTP passwords are never returned on `GET`; each secret field is redacted to `{ configured: boolean, source: "env" | "saved" | null }`.
 
-#### Card 5: Simulated Alert Drills (`Settings > Dispatchers`)
-* Rendered at the bottom of **Settings > Dispatchers** (`web/src/admin/settings_dispatchers.js`).
+#### Card 5: Simulated Alert Drills (`Settings > Dispatchers > Test drills`)
+* Rendered in the **Test drills** sub-page under **Settings > Dispatchers** (`web/src/admin/settings_dispatchers.js`).
 * Single **`Launch Drill`** button invokes `triggerEmergencyDrill()` (`web/src/admin/settings.js`), prompting an in-app confirmation dialog (`Dispatch Emergency Drill`) before posting a fixed `custom` scenario payload (`⚠️ DRILL / TEST ALERT: Facility Emergency Preparedness`) to `POST /api/admin/drill` across all enabled notification channels.
 * Custom drill payloads and scenario overrides are available programmatically via `POST /api/admin/drill` or the `trigger_emergency_drill` MCP tool (see [AI Agent & MCP Integration Guide](AI_AGENT_API_GUIDE.md)).
 
