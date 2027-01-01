@@ -484,7 +484,7 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: section ? 12 : 11,
+          fontSize: AppThemeTokens.fontSizeXs,
           fontWeight: section ? FontWeight.w600 : FontWeight.w500,
           color: palette.textSecondary,
           letterSpacing: 0.2,
@@ -924,7 +924,6 @@ class _LocationFormSheetState extends State<LocationFormSheet> {
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: palette.textPrimary,
                                     side: BorderSide(color: palette.textLight),
-                                    visualDensity: VisualDensity.compact,
                                   ),
                                   icon: const Icon(Icons.login, size: 16),
                                   label: const Text('Sign In with Google'),

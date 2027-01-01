@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,14 +16,23 @@ import 'package:region_alerts_client/models/facility.dart';
 import 'package:region_alerts_client/screens/facility_list_screen.dart';
 import 'package:region_alerts_client/screens/map_screen.dart';
 import 'package:region_alerts_client/screens/settings_screen.dart';
+import 'package:region_alerts_client/services/api_service.dart';
 import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
+import 'package:region_alerts_client/services/map_layers/map_layer_controller.dart';
+import 'package:region_alerts_client/services/map_layers/map_layer_models.dart';
+import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/services/theme_controller.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:region_alerts_client/utils/notification_formatter.dart';
+import 'package:region_alerts_client/widgets/map_layers_panel.dart';
+import 'package:region_alerts_client/widgets/radar_bar.dart';
 import 'package:region_alerts_client/widgets/stitch_alert_card.dart';
+import 'package:region_alerts_client/widgets/stitch_settings_components.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/fake_map_sources.dart';
 
 double _contrastRatio(Color a, Color b) {
   final la = a.computeLuminance();
@@ -418,6 +429,106 @@ void main() {
             'Found static dark color references in UI files:\n${violations.join('\n')}',
       );
     });
+
+    test(
+        'lightTheme and darkTheme enforce 44dp minimum hit targets and standard density',
+        () {
+      for (final theme in <ThemeData>[
+        MissionControlTheme.lightTheme,
+        MissionControlTheme.darkTheme,
+      ]) {
+        expect(theme.materialTapTargetSize, MaterialTapTargetSize.padded);
+        expect(theme.visualDensity, VisualDensity.standard);
+
+        final buttonStyles = <ButtonStyle?>[
+          theme.elevatedButtonTheme.style,
+          theme.textButtonTheme.style,
+          theme.outlinedButtonTheme.style,
+          theme.iconButtonTheme.style,
+        ];
+        for (final style in buttonStyles) {
+          expect(style, isNotNull);
+          final minSize = style!.minimumSize?.resolve(<WidgetState>{});
+          expect(minSize, isNotNull);
+          expect(minSize!.width,
+              greaterThanOrEqualTo(AppThemeTokens.minTouchTarget));
+          expect(minSize.height,
+              greaterThanOrEqualTo(AppThemeTokens.minTouchTarget));
+          expect(style.tapTargetSize, MaterialTapTargetSize.padded);
+        }
+
+        final overlayShape = theme.sliderTheme.overlayShape;
+        expect(overlayShape, isA<RoundSliderOverlayShape>());
+        final overlayRadius =
+            (overlayShape! as RoundSliderOverlayShape).overlayRadius;
+        expect(
+          overlayRadius * 2,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+      }
+    });
+
+    test(
+        'client/lib contains zero sub-12px fontSize literals, VisualDensity.compact, or MaterialTapTargetSize.shrinkWrap overrides',
+        () {
+      final dartFiles = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+
+      final compactViolations = <String>[];
+      final shrinkWrapViolations = <String>[];
+      final fontSizeViolations = <String>[];
+
+      final fontSizeExprRegex = RegExp(r'fontSize\s*:\s*([^,\)\n]+)');
+      final numberLiteralRegex = RegExp(r'\b(\d+(?:\.\d+)?)\b');
+
+      for (final file in dartFiles) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final rawLine = lines[i];
+          final codeLine = rawLine.split('//').first;
+          if (codeLine.contains('VisualDensity.compact')) {
+            compactViolations.add('${file.path}:${i + 1}: ${rawLine.trim()}');
+          }
+          if (codeLine.contains('MaterialTapTargetSize.shrinkWrap')) {
+            shrinkWrapViolations
+                .add('${file.path}:${i + 1}: ${rawLine.trim()}');
+          }
+          for (final match in fontSizeExprRegex.allMatches(codeLine)) {
+            final expr = match.group(1)!;
+            for (final numMatch in numberLiteralRegex.allMatches(expr)) {
+              final value = double.tryParse(numMatch.group(1)!);
+              if (value != null && value < AppThemeTokens.minFontSize) {
+                fontSizeViolations
+                    .add('${file.path}:${i + 1}: ${rawLine.trim()}');
+              }
+            }
+          }
+        }
+      }
+
+      expect(
+        compactViolations,
+        isEmpty,
+        reason:
+            'Found VisualDensity.compact overrides in client/lib:\n${compactViolations.join('\n')}',
+      );
+      expect(
+        shrinkWrapViolations,
+        isEmpty,
+        reason:
+            'Found MaterialTapTargetSize.shrinkWrap overrides in client/lib:\n${shrinkWrapViolations.join('\n')}',
+      );
+      expect(
+        fontSizeViolations,
+        isEmpty,
+        reason:
+            'Found fontSize declarations below ${AppThemeTokens.minFontSize}px in client/lib:\n${fontSizeViolations.join('\n')}',
+      );
+    });
   });
 
   group('Daylight Field light-mode widget rendering', () {
@@ -637,4 +748,340 @@ void main() {
       expect(afterBg, MissionControlPalette.light.canvas);
     });
   });
+
+  group('44dp mobile touch-target guardrails at 390x844', () {
+    late Database testDb;
+
+    setUpAll(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('xyz.luan/audioplayers.global'),
+              (call) async => null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+              const MethodChannel('xyz.luan/audioplayers'), (call) async {
+        if (call.method == 'create' && call.arguments is Map) {
+          final playerId = (call.arguments as Map)['playerId']?.toString();
+          if (playerId != null) {
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                .setMockMethodCallHandler(
+                    MethodChannel('xyz.luan/audioplayers/events/$playerId'),
+                    (c) async => null);
+          }
+        }
+        return null;
+      });
+      sqfliteFfiInit();
+      testDb =
+          await databaseFactoryFfiNoIsolate.openDatabase(inMemoryDatabasePath);
+      await DatabaseService.instance.setDatabaseForTesting(testDb);
+    });
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      AuthService.instance.userNotifier.value = null;
+      AuthService.instance.clearMessage();
+      AuthService.instance.isSyncingNotifier.value = false;
+      NotificationService.instance.isSirenPlaying.value = false;
+      DatabaseService.getFacilitiesOverride = null;
+      ApiService.fetchAlertsOverride = null;
+      await testDb.delete('facilities');
+      await testDb.delete('facility_groups');
+      await testDb.delete('cached_alerts');
+      await testDb.delete('sync_meta');
+    });
+
+    tearDown(() {
+      NotificationService.instance.isSirenPlaying.value = false;
+      DatabaseService.getFacilitiesOverride = null;
+      ApiService.fetchAlertsOverride = null;
+    });
+
+    tearDownAll(() async {
+      await DatabaseService.instance.setDatabaseForTesting(null);
+      await testDb.close();
+    });
+
+    Future<void> setMobileViewport(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+    }
+
+    for (final entry in <MapEntry<String, ThemeData>>[
+      MapEntry('dark', MissionControlTheme.darkTheme),
+      MapEntry('light', MissionControlTheme.lightTheme),
+    ]) {
+      testWidgets(
+          'key alert card, radar, map layers, alerts switcher, and settings controls meet 44dp height in ${entry.key} theme at 390x844',
+          (tester) async {
+        await setMobileViewport(tester);
+
+        // 1. Alert card: affected facility rows, View on Map, Copy Summary
+        const facility = Facility(
+          id: 'fac-touch-1',
+          name: 'Austin Distribution Hub',
+          lat: 30.2672,
+          lon: -97.7431,
+          city: 'Austin',
+          state: 'TX',
+        );
+        final alert = HazardAlert(
+          id: 'touch-card-1',
+          event: 'Tornado Warning',
+          severity: 'Extreme',
+          urgency: 'Immediate',
+          certainty: 'Observed',
+          headline: 'Tornado Warning for Travis County',
+          description: 'Take shelter immediately.',
+          areaDesc: 'Travis County, TX',
+          instruction: 'Move to an interior room.',
+          effective: DateTime.now().subtract(const Duration(minutes: 5)),
+          expires: DateTime.now().add(const Duration(minutes: 30)),
+          sourceFeed: 'nws',
+          affectedFacilityIds: const ['fac-touch-1'],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.value,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: StitchExpandedAlertCard(
+                  alert: alert,
+                  facilities: const [facility],
+                  onFacilityTap: (_) {},
+                  onViewOnMap: () {},
+                  onCopySummary: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        expect(
+          tester.getSize(find.byType(StitchTappableRow).first).height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+        expect(
+          tester
+              .getSize(find.byKey(const Key('alert_detail_view_on_map')))
+              .height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+        final copyButtonFinder = find.ancestor(
+          of: find.text('Copy Summary'),
+          matching: find.byType(TextButton),
+        );
+        expect(
+          tester.getSize(copyButtonFinder).height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+
+        // 2. RadarBar slider height >= 44dp
+        final layerController = MapLayerController(
+          client: FakeSources(),
+          now: () => fakeNow,
+        );
+        addTearDown(layerController.dispose);
+        layerController.setOn(MapLayerId.radar, true);
+        layerController.setRunning(true);
+        layerController.setView(
+          const GeoArea(-99, 29, -96, 32),
+          7,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.value,
+            home: Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: RadarBar(controller: layerController),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getSize(find.byKey(const Key('map_radar_time'))).height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+
+        // 3. MapLayersPanel credit links >= 44dp
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.value,
+            home: Scaffold(
+              body: MapLayersPanel(
+                layers: layerController,
+                onLayerChanged: (_, __) {},
+                onHotspotHours: (_) {},
+                radarOpacity: 0.75,
+                onRadarOpacity: (_) {},
+                floodOpacity: 0.75,
+                onFloodOpacity: (_) {},
+                hiddenAlertTypes: const {},
+                onAlertType: (_, __) {},
+                basemap: MapBasemap.dark,
+                onBasemap: (_) {},
+                showExtreme: true,
+                showSevere: true,
+                showModerateOther: true,
+                onShowExtreme: (_) {},
+                onShowSevere: (_) {},
+                onShowModerateOther: (_) {},
+                threatenedOnly: false,
+                onThreatenedOnly: (_) {},
+                onReset: null,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final firstCreditFinder = find.text(
+          'Radar, storms and tornado surveys: NOAA / National Weather Service',
+        );
+        await tester.scrollUntilVisible(
+          firstCreditFinder,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final creditRowFinder = find.ancestor(
+          of: firstCreditFinder,
+          matching: find.byType(StitchTappableRow),
+        );
+        expect(
+          tester.getSize(creditRowFinder).height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+
+        // 4. ActiveAlertsListScreen Active / History segments >= 44dp
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.value,
+            home: const ActiveAlertsListScreen(),
+          ),
+        );
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getSize(find.byKey(const Key('alerts_segment_active'))).height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+        expect(
+          tester
+              .getSize(find.byKey(const Key('alerts_segment_history')))
+              .height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+
+        // 5. SettingsScreen Save button and tab switcher items >= 44dp
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.value,
+            home: const SettingsScreen(),
+          ),
+        );
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .getSize(find.byKey(const Key('settings_header_save_button')))
+              .height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+        expect(
+          tester.getSize(find.byKey(const Key('settings_tab_alerts'))).height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+        expect(
+          tester.getSize(find.byKey(const Key('settings_tab_contacts'))).height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+
+        // 6. MapScreen SILENCE SIREN and basemap Retry buttons >= 44dp
+        SharedPreferences.setMockInitialValues({
+          'map_choices_v1': ['basemap:terrain'],
+        });
+        NotificationService.instance.isSirenPlaying.value = true;
+        DatabaseService.getFacilitiesOverride = () async => const [facility];
+        ApiService.fetchAlertsOverride = () async => AlertFetchResult(
+              alerts: const [],
+              source: AlertDataSource.live,
+              failureCategory: AlertFetchFailureKind.none,
+              lastSyncedAt: DateTime.now().toUtc(),
+            );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.value,
+            home: MapScreen(
+              mapController: MapController(),
+              tileProvider: _AlwaysFailingTileProvider(),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .getSize(find.byKey(const Key('map_silence_siren_button')))
+              .height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+        expect(
+          tester
+              .getSize(find.byKey(const Key('map_basemap_retry_button')))
+              .height,
+          greaterThanOrEqualTo(AppThemeTokens.minTouchTarget),
+        );
+      });
+    }
+  });
+}
+
+class _AlwaysFailingTileProvider extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    return const _FailingTileImageProvider();
+  }
+}
+
+class _FailingTileImageProvider
+    extends ImageProvider<_FailingTileImageProvider> {
+  const _FailingTileImageProvider();
+
+  @override
+  Future<_FailingTileImageProvider> obtainKey(
+          ImageConfiguration configuration) =>
+      SynchronousFuture<_FailingTileImageProvider>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _FailingTileImageProvider key,
+    ImageDecoderCallback decode,
+  ) {
+    return OneFrameImageStreamCompleter(
+      Future<ImageInfo>.error(Exception('Simulated tile load failure')),
+    );
+  }
 }

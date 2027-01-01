@@ -622,7 +622,6 @@ class _AdminFeedsTabContentState extends State<AdminFeedsTabContent> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: palette.onPrimarySoft,
                   side: BorderSide(color: palette.borderStrong),
-                  visualDensity: VisualDensity.compact,
                 ),
                 icon: _testingFeedId == feed.id
                     ? const SizedBox(

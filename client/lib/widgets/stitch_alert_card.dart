@@ -13,6 +13,7 @@ import '../design_tokens.g.dart';
 import '../theme.dart';
 import '../utils/notification_formatter.dart';
 import '../utils/triage_helpers.dart';
+import 'stitch_settings_components.dart';
 
 /// Maps a feed ID (nws, usgs, nhc, etc.) to a Material icon.
 IconData resolveFeedMaterialIcon(String feedId) {
@@ -561,33 +562,31 @@ class StitchExpandedAlertCard extends StatelessWidget {
                       : '${fac.name} (${locParts.join(', ')})');
               return Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: InkWell(
+                child: StitchTappableRow(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                   onTap: fac != null && onFacilityTap != null
                       ? () => onFacilityTap!(fac)
                       : null,
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '• $label',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: palette.textSecondary,
-                            ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '• $label',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.textSecondary,
                           ),
                         ),
-                        if (fac != null && onFacilityTap != null)
-                          Icon(
-                            Icons.map_outlined,
-                            size: 15,
-                            color: palette.onPrimarySoft,
-                          ),
-                      ],
-                    ),
+                      ),
+                      if (fac != null && onFacilityTap != null)
+                        Icon(
+                          Icons.map_outlined,
+                          size: 16,
+                          color: palette.onPrimarySoft,
+                        ),
+                    ],
                   ),
                 ),
               );
@@ -639,9 +638,12 @@ class StitchExpandedAlertCard extends StatelessWidget {
                     style: TextButton.styleFrom(
                       foregroundColor: palette.onPrimarySoft,
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          horizontal: 12, vertical: 10),
+                      minimumSize: const Size(
+                        AppThemeTokens.minTouchTarget,
+                        AppThemeTokens.minTouchTarget,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     icon: const Icon(Icons.map_outlined, size: 16),
                     label: const Text(
@@ -656,9 +658,12 @@ class StitchExpandedAlertCard extends StatelessWidget {
                     style: TextButton.styleFrom(
                       foregroundColor: palette.textPrimary,
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          horizontal: 12, vertical: 10),
+                      minimumSize: const Size(
+                        AppThemeTokens.minTouchTarget,
+                        AppThemeTokens.minTouchTarget,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     icon: const Icon(Icons.copy_outlined, size: 15),
                     label: const Text(
@@ -784,7 +789,7 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: compact ? 11 : 12,
+                fontSize: AppThemeTokens.fontSizeXs,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.4,
                 color: fg,
@@ -833,7 +838,7 @@ class AlertTelemetryChip extends StatelessWidget {
             child: Text(
               label,
               style: MissionControlTheme.monoStyle(
-                fontSize: compact ? 11 : 12,
+                fontSize: AppThemeTokens.fontSizeXs,
                 color: accentColor,
                 context: context,
                 fontWeight: FontWeight.w600,

@@ -28,6 +28,7 @@ import 'utils/alert_navigation.dart';
 import 'utils/triage_helpers.dart';
 import 'widgets/location_form_sheet.dart';
 import 'widgets/stitch_alert_card.dart';
+import 'widgets/stitch_settings_components.dart';
 import 'widgets/sync_status_banner.dart';
 import 'design_tokens.g.dart';
 import 'theme.dart';
@@ -1161,60 +1162,31 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
 
   Widget _buildSegmentedModeToggle() {
     final palette = context.palette;
-    return Container(
-      key: const Key('alerts_view_mode_toggle'),
-      margin: const EdgeInsets.symmetric(vertical: 10),
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: palette.surfaceCard,
-        borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        border: Border.all(color: palette.borderDark),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
+    return Center(
+      child: StitchSegmentedControl(
+        containerKey: const Key('alerts_view_mode_toggle'),
+        expandSegments: false,
+        padding: const EdgeInsets.all(2),
+        segmentPadding: const EdgeInsets.symmetric(horizontal: 10),
+        backgroundColor: palette.surfaceCard,
+        borderColor: palette.borderDark,
+        selectedBackgroundColor: palette.accentBlue,
+        selectedBorderColor: Colors.transparent,
+        selectedForegroundColor: palette.onAccent,
+        unselectedForegroundColor: palette.textMuted,
+        unselectedFontWeight: FontWeight.w700,
+        options: [
+          StitchSegmentedOption(
             key: const Key('alerts_segment_active'),
-            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+            label: 'Active',
+            selected: !_showHistoryTab,
             onTap: () => _selectAlertsViewMode(false),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
-              decoration: BoxDecoration(
-                color:
-                    !_showHistoryTab ? palette.accentBlue : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-              ),
-              child: Text(
-                'Active',
-                style: TextStyle(
-                  fontSize: AppThemeTokens.fontSizeXs,
-                  fontWeight: FontWeight.w700,
-                  color:
-                      !_showHistoryTab ? palette.onAccent : palette.textMuted,
-                ),
-              ),
-            ),
           ),
-          InkWell(
+          StitchSegmentedOption(
             key: const Key('alerts_segment_history'),
-            borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+            label: 'History',
+            selected: _showHistoryTab,
             onTap: () => _selectAlertsViewMode(true),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 9),
-              decoration: BoxDecoration(
-                color:
-                    _showHistoryTab ? palette.accentBlue : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-              ),
-              child: Text(
-                'History',
-                style: TextStyle(
-                  fontSize: AppThemeTokens.fontSizeXs,
-                  fontWeight: FontWeight.w700,
-                  color: _showHistoryTab ? palette.onAccent : palette.textMuted,
-                ),
-              ),
-            ),
           ),
         ],
       ),

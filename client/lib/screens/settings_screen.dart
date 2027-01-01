@@ -561,34 +561,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(
-            height: 32,
-            child: ElevatedButton(
-              key: const Key('settings_header_save_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: palette.primary,
-                foregroundColor: palette.onAccent,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                minimumSize: const Size(56, 32),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-                ),
+          ElevatedButton(
+            key: const Key('settings_header_save_button'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: palette.primary,
+              foregroundColor: palette.onAccent,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              minimumSize: const Size(56, AppThemeTokens.minTouchTarget),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
               ),
-              onPressed:
-                  _isSavingHeader ? null : () => _handleHeaderSave(activeTab),
-              child: _isSavingHeader
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: palette.onAccent),
-                    )
-                  : const Text(
-                      'Save',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
             ),
+            onPressed:
+                _isSavingHeader ? null : () => _handleHeaderSave(activeTab),
+            child: _isSavingHeader
+                ? SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: palette.onAccent),
+                  )
+                : const Text(
+                    'Save',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
           ),
         ],
       ),
@@ -605,59 +602,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           bottom: BorderSide(color: palette.borderHairline),
         ),
       ),
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: palette.surfaceCard,
-          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-          border: Border.all(color: palette.borderHairline),
-        ),
-        child: Row(
-          children: [
-            for (var i = 0; i < tabs.length; i++)
-              Expanded(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: Key('settings_tab_${tabs[i].toLowerCase()}'),
-                    borderRadius:
-                        BorderRadius.circular(AppThemeTokens.radiusMd),
-                    onTap: () => setState(() => _selectedTab = i),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      decoration: BoxDecoration(
-                        color: activeTab == i
-                            ? palette.primarySoft
-                            : Colors.transparent,
-                        borderRadius:
-                            BorderRadius.circular(AppThemeTokens.radiusMd),
-                        border: Border.all(
-                          color: activeTab == i
-                              ? palette.primary
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: Text(
-                        tabs[i],
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: activeTab == i
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: activeTab == i
-                              ? palette.onPrimarySoft
-                              : palette.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+      child: StitchSegmentedControl(
+        expandSegments: true,
+        options: [
+          for (var i = 0; i < tabs.length; i++)
+            StitchSegmentedOption(
+              key: Key('settings_tab_${tabs[i].toLowerCase()}'),
+              label: tabs[i],
+              selected: activeTab == i,
+              onTap: () => setState(() => _selectedTab = i),
+            ),
+        ],
       ),
     );
   }
@@ -1156,7 +1111,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 TextButton.icon(
                   style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   icon: const Icon(Icons.fact_check_outlined, size: 15),
@@ -1165,7 +1119,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 TextButton(
                   style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   onPressed: () {
@@ -1260,7 +1213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Row(
                   children: [
                     SizedBox(
-                      height: 44,
+                      height: AppThemeTokens.minTouchTarget,
                       child: Switch(
                         key: Key('stitch_feed_switch_${feed.id}'),
                         value: isEnabled,
@@ -1562,7 +1515,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   Switch(
                     value: qh.enabled,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     onChanged: (v) => SettingsStore.instance
                         .updateQuietHours(qh.copyWith(enabled: v)),
                   ),

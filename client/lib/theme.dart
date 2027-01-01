@@ -850,8 +850,14 @@ class MissionControlTheme {
   );
 
   static ThemeData get lightTheme {
+    const minTouchSize = Size(
+      AppThemeTokens.minTouchTarget,
+      AppThemeTokens.minTouchTarget,
+    );
     return ThemeData(
       brightness: Brightness.light,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
       scaffoldBackgroundColor: AppThemeLightTokens.bgDark,
       primaryColor: AppThemeLightTokens.accentBlue,
       colorScheme: const ColorScheme.light(
@@ -901,10 +907,35 @@ class MissionControlTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: AppThemeLightTokens.accentBlue,
           foregroundColor: AppThemeTokens.textWhite,
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      sliderTheme: const SliderThemeData(
+        overlayShape: RoundSliderOverlayShape(
+          overlayRadius: AppThemeTokens.minTouchTarget / 2,
         ),
       ),
       dividerColor: AppThemeLightTokens.borderDark,
@@ -914,8 +945,14 @@ class MissionControlTheme {
   }
 
   static ThemeData get darkTheme {
+    const minTouchSize = Size(
+      AppThemeTokens.minTouchTarget,
+      AppThemeTokens.minTouchTarget,
+    );
     return ThemeData(
       brightness: Brightness.dark,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
       scaffoldBackgroundColor: bgDark,
       primaryColor: accentBlue,
       colorScheme: const ColorScheme.dark(
@@ -964,10 +1001,35 @@ class MissionControlTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: accentBlue,
           foregroundColor: AppThemeTokens.textWhite,
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: minTouchSize,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      sliderTheme: const SliderThemeData(
+        overlayShape: RoundSliderOverlayShape(
+          overlayRadius: AppThemeTokens.minTouchTarget / 2,
         ),
       ),
       dividerColor: borderDark,

@@ -130,10 +130,8 @@ class MonitoringSetupSheet extends StatelessWidget {
                     _isUnauthenticated ? palette.onAccent : palette.primary,
                 foregroundColor:
                     _isUnauthenticated ? palette.inkOnWhite : palette.onAccent,
-                visualDensity: VisualDensity.compact,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                minimumSize: const Size(0, 34),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
                 ),

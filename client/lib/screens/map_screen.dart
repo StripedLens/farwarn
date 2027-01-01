@@ -1425,7 +1425,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   text: "COMMAND MAP",
                   style: TextStyle(
                     color: palette.accentBlue,
-                    fontSize: isNarrowAppBar ? 11 : 13,
+                    fontSize: isNarrowAppBar ? AppThemeTokens.fontSizeXs : 13,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -1447,18 +1447,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       backgroundColor: palette.alertRed,
                       foregroundColor: palette.onAccent,
                       padding: EdgeInsets.symmetric(
-                        horizontal: isNarrowAppBar ? 8 : 10,
-                        vertical: 4,
+                        horizontal: isNarrowAppBar ? 10 : 12,
+                        vertical: 8,
                       ),
-                      minimumSize: isNarrowAppBar ? const Size(0, 32) : null,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(
+                        AppThemeTokens.minTouchTarget,
+                        AppThemeTokens.minTouchTarget,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     icon:
-                        Icon(Icons.volume_off, size: isNarrowAppBar ? 14 : 16),
+                        Icon(Icons.volume_off, size: isNarrowAppBar ? 16 : 18),
                     label: Text(
                       isNarrowAppBar ? "SILENCE" : "SILENCE SIREN",
-                      style: TextStyle(
-                        fontSize: isNarrowAppBar ? 10 : 11,
+                      style: const TextStyle(
+                        fontSize: AppThemeTokens.fontSizeXs,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1681,10 +1684,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                       style: TextButton.styleFrom(
                                         foregroundColor: palette.primary,
                                         padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 2),
-                                        minimumSize: const Size(0, 28),
+                                            horizontal: 10, vertical: 8),
+                                        minimumSize: const Size(
+                                          AppThemeTokens.minTouchTarget,
+                                          AppThemeTokens.minTouchTarget,
+                                        ),
                                         tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
+                                            MaterialTapTargetSize.padded,
                                       ),
                                       child: const Text(
                                         'Retry',
@@ -1930,8 +1936,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   right: -11,
                   child: Container(
                     key: const Key('map_layers_count'),
-                    constraints: const BoxConstraints(minWidth: 17),
-                    height: 17,
+                    constraints: const BoxConstraints(minWidth: 18),
+                    height: 18,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
@@ -1944,7 +1950,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       textScaler: TextScaler.noScaling,
                       semanticsLabel: '${_layers.activeCount} layers on',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppThemeTokens.fontSizeXs,
                         height: 1,
                         fontWeight: FontWeight.bold,
                         color: palette.surface,
@@ -2218,7 +2224,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         const Text('Settings', style: TextStyle(fontSize: 12)),
                     style: TextButton.styleFrom(
                       foregroundColor: palette.textPrimary,
-                      visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 2),
                     ),
@@ -2232,7 +2237,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: dotColor,
                     side: BorderSide(color: dotColor.withValues(alpha: 0.7)),
-                    visualDensity: VisualDensity.compact,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                   ),

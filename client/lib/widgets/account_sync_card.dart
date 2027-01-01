@@ -428,7 +428,7 @@ class MyDevicesList extends StatelessWidget {
                       status,
                       key: const Key('this_device_push_status'),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppThemeTokens.fontSizeXs,
                         color: unhealthy
                             ? palette.onUrgencyExtremeSoft
                             : palette.textDim,
@@ -523,13 +523,16 @@ class _DeviceRow extends StatelessWidget {
                     registered,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: palette.textDim),
+                    style: TextStyle(
+                      fontSize: AppThemeTokens.fontSizeXs,
+                      color: palette.textDim,
+                    ),
                   ),
                 if (isThisDevice)
                   Text(
                     'This device',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: AppThemeTokens.fontSizeXs,
                       fontWeight: FontWeight.w600,
                       color: palette.onPrimarySoft,
                     ),
@@ -538,7 +541,9 @@ class _DeviceRow extends StatelessWidget {
                   Text(
                     warning!,
                     style: TextStyle(
-                        fontSize: 11, color: palette.onUrgencyExtremeSoft),
+                      fontSize: AppThemeTokens.fontSizeXs,
+                      color: palette.onUrgencyExtremeSoft,
+                    ),
                   ),
               ],
             ),
