@@ -410,7 +410,6 @@ function setupMapAndGroups(zoom = 8) {
     facilitySpotlight: new MockLayerGroup("facilitySpotlight"),
     viewportAlerts: new MockLayerGroup("viewportAlerts"),
     severe: new MockLayerGroup("severe"),
-    pastTornadoes: new MockLayerGroup("pastTornadoes"),
     earthquake: new MockLayerGroup("earthquake"),
     wildfire: new MockLayerGroup("wildfire"),
     river: new MockLayerGroup("river"),
@@ -938,7 +937,7 @@ test("Empty web sidebar, hazard map popups, and facility cluster popups display 
   // 2. Hazard map facility popup
   const fac = { id: "fac-1", name: "HQ Plant", city: "Columbia", state: "SC", lat: 34.0, lon: -81.0 };
   const mapPopupHtml = buildMultiAlertPopupHtml(
-    { alerts: [], pastTornadoes: [], disturbances: [], storms: [], facilities: [fac] },
+    { alerts: [], disturbances: [], storms: [], facilities: [fac] },
     { lat: 34.0, lng: -81.0 }
   );
   assert.ok(

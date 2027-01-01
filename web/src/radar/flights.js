@@ -11,16 +11,30 @@ import { isLayerActive } from "../map/map.js";
 import { reportMapLayerError, clearMapLayerError } from "../map/resilience.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
+import { FLIGHT_SOURCE_NAMES, flightUsageText } from "./flight-usage.js";
 
 const fState = state.flights;
-const POLL_INTERVAL_MS = 10000;
-const BLEND_DURATION_MS = 2200;
-const MAX_DEAD_RECKON_SEC = 12;
-const IS_LOW_POWER_DEVICE =
-  typeof navigator !== "undefined" &&
-  (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || "") ||
-    (Number(navigator.hardwareConcurrency) > 0 && Number(navigator.hardwareConcurrency) <= 4));
-const FRAME_INTERVAL_MS = IS_LOW_POWER_DEVICE ? 66 : 33; // 15 FPS mobile/low-spec, 30 FPS desktop
+/** Until the server says which source is used: adsb.lol, every 30 seconds. */
+const refreshMs = () => (fState.refreshSeconds || 30) * 1000;
+/** Moving to a new area loads it sooner, but never faster than this. */
+const NEW_AREA_WAIT_MS = 5000;
+const IDLE_MS = 10 * 60 * 1000;
+const BLEND_DURATION_MS = 4000;
+/** Planes are moved along their last heading for this long without news. */
+const MAX_DEAD_RECKON_SEC = 90;
+const FRAME_INTERVAL_MS = 33; // 30 frames a second
+
+const FLIGHT_CREDITS = {
+  adsblol:
+    'Flights: <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> ' +
+    '(<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>)',
+  flyitaly:
+    'Flight data: <a href="https://flyitalyadsb.com" target="_blank" rel="noopener">FlyItalyADSB (flyitalyadsb.com)</a>, CC BY-SA 4.0'
+};
+
+const lastRequest = { at: 0, lat: 0, lon: 0, radius: 0, lookup: "" };
+let waitTimer = null;
+let lastTouched = Date.now();
 
 const flightKinematics = new Map(); // hex -> kinematic interpolation state
 const spriteCache = new Map(); // color -> offscreen canvas
@@ -137,6 +151,7 @@ function getFlightCanvasLayerClass() {
   if (FlightCanvasLayer) return FlightCanvasLayer;
   if (typeof L !== "undefined" && L.Layer) {
     FlightCanvasLayer = L.Layer.extend({
+      getAttribution: () => FLIGHT_CREDITS[fState.source] || FLIGHT_CREDITS.adsblol,
       onAdd: function (map) {
         this._map = map;
         if (!this._canvas) {
@@ -436,13 +451,43 @@ function isFlightDataEmptyOrStale() {
   if (!fState.lastFetched) return true;
   const fetchedMs = fState.lastFetched instanceof Date ? fState.lastFetched.getTime() : Number(fState.lastFetched);
   if (!Number.isFinite(fetchedMs)) return true;
-  return Date.now() - fetchedMs >= POLL_INTERVAL_MS;
+  return Date.now() - fetchedMs >= refreshMs();
 }
 
 function maybeFetchFlightsIfStale() {
   if (isLayerActive("flights") && !fState.loading && isFlightDataEmptyOrStale()) {
-    fetchLiveFlights();
+    refreshFlights();
   }
+}
+
+/** Why flights aren't refreshing, or "" when they are. */
+export function flightPauseReason(now = Date.now()) {
+  if (typeof document === "undefined") return "";
+  if (document.hidden) return "hidden";
+  if (typeof document.hasFocus === "function" && !document.hasFocus()) return "unfocused";
+  return now - lastTouched > IDLE_MS ? "idle" : "";
+}
+
+/** Asks for flights when it's time. Too early, it waits and then asks, so the source's limit is respected. */
+function refreshFlights() {
+  clearTimeout(waitTimer);
+  waitTimer = null;
+  if (!isLayerActive("flights") || !shouldPollLiveFlights() || fState.loading) return;
+  if (flightPauseReason()) {
+    updateFlightSourceNote();
+    return;
+  }
+  const query = flightQuery();
+  const movedMiles = haversineDistance(lastRequest.lat, lastRequest.lon, query.lat, query.lon);
+  const sameArea =
+    lastRequest.at > 0 &&
+    query.radius === lastRequest.radius &&
+    query.lookup === lastRequest.lookup &&
+    movedMiles < query.radius * 0.25;
+  // Timers can fire a little early, which shouldn't skip a whole round
+  const wait = lastRequest.at + (sameArea ? refreshMs() - 500 : NEW_AREA_WAIT_MS) - Date.now();
+  if (wait > 0) waitTimer = setTimeout(refreshFlights, wait);
+  else fetchLiveFlights();
 }
 
 function handleFlightVisibilityChange() {
@@ -451,12 +496,37 @@ function handleFlightVisibilityChange() {
     stopFlightRefresh();
     stopFlightAnimationLoop();
   } else {
-    if (shouldPollLiveFlights()) {
-      fetchLiveFlights();
-    }
-    if (fState.autoRefresh) startFlightRefresh();
+    lastTouched = Date.now();
+    if (fState.autoRefresh) refreshFlights();
+    startFlightRefresh();
     startFlightAnimationLoop();
   }
+  updateFlightSourceNote();
+}
+
+/** Any use of the page ends a pause. */
+function handleFlightActivity() {
+  const wasPaused = Boolean(flightPauseReason());
+  lastTouched = Date.now();
+  if (wasPaused && fState.autoRefresh) refreshFlights();
+  if (wasPaused) updateFlightSourceNote();
+}
+
+/** The line under the flight options: source, pause, and how much of the free requests is left. */
+export function flightSourceNote() {
+  const source = FLIGHT_SOURCE_NAMES[fState.source] || FLIGHT_SOURCE_NAMES.adsblol;
+  const paused = { idle: "Paused. Move the mouse or tap to resume.", unfocused: "Paused. Click the page to resume." };
+  const parts = [
+    paused[flightPauseReason()] || "",
+    `Source: ${source}, every ${refreshMs() / 1000} seconds.`,
+    flightUsageText(fState.usage, refreshMs() / 1000)
+  ];
+  return parts.filter(Boolean).join(" ");
+}
+
+function updateFlightSourceNote() {
+  const note = typeof document !== "undefined" ? document.getElementById("flight-source-note") : null;
+  if (note) note.textContent = flightSourceNote();
 }
 
 export function enableFlightTrackingLayer() {
@@ -481,6 +551,13 @@ export function enableFlightTrackingLayer() {
   }
   if (typeof document !== "undefined" && !visibilityListenerAttached) {
     document.addEventListener("visibilitychange", handleFlightVisibilityChange);
+    for (const type of ["pointerdown", "pointermove", "keydown", "wheel"]) {
+      document.addEventListener(type, handleFlightActivity, { passive: true });
+    }
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("focus", handleFlightActivity);
+      window.addEventListener("blur", updateFlightSourceNote);
+    }
     visibilityListenerAttached = true;
   }
   const currentZoom = typeof state.mapInstance?.getZoom === "function" ? state.mapInstance.getZoom() : 8;
@@ -496,9 +573,7 @@ export function enableFlightTrackingLayer() {
     fState.showAllPausedByZoom = false;
   }
   updateFlightPanelUI();
-  if (shouldPollLiveFlights()) {
-    fetchLiveFlights();
-  }
+  refreshFlights();
   startFlightRefresh();
   startFlightAnimationLoop();
 }
@@ -532,9 +607,7 @@ export function onFlightMapMoveEnd() {
   fState.moveDebounceTimer = setTimeout(() => {
     fState.moveDebounceTimer = null;
     if (isLayerActive("flights")) {
-      if (shouldPollLiveFlights() && !fState.loading) {
-        fetchLiveFlights();
-      }
+      refreshFlights();
       startFlightRefresh();
     }
   }, 400);
@@ -584,15 +657,9 @@ export function startFlightRefresh() {
   stopFlightRefresh();
   if (!fState.autoRefresh) return;
   fState.timer = setInterval(() => {
-    if (typeof document !== "undefined" && document.hidden) return;
-    if (isLayerActive("flights")) {
-      if (shouldPollLiveFlights()) {
-        fetchLiveFlights();
-      }
-    } else {
-      stopFlightRefresh();
-    }
-  }, POLL_INTERVAL_MS);
+    if (isLayerActive("flights")) refreshFlights();
+    else stopFlightRefresh();
+  }, refreshMs());
 }
 
 export function stopFlightRefresh() {
@@ -600,6 +667,8 @@ export function stopFlightRefresh() {
     clearInterval(fState.timer);
     fState.timer = null;
   }
+  clearTimeout(waitTimer);
+  waitTimer = null;
   if (fState.moveDebounceTimer) {
     clearTimeout(fState.moveDebounceTimer);
     fState.moveDebounceTimer = null;
@@ -906,32 +975,31 @@ export function focusFlightOnMap(hex) {
   }
 }
 
+/** What to ask for: the middle of the map, the chosen radius and any exact searches. */
+function flightQuery() {
+  const center = state.mapInstance.getCenter();
+  const lookups = fState.searchChips
+    .filter((c) => ["callsign", "reg", "hex", "squawk"].includes(c.field) && c.value && !/[*?]/.test(c.value))
+    .map((c) => `${c.field}:${encodeURIComponent(c.value)}`);
+  return {
+    lat: Number(center.lat.toFixed(3)),
+    lon: Number(center.lng.toFixed(3)),
+    radius: fState.radiusNm,
+    lookup: lookups.slice(0, 10).join(",")
+  };
+}
+
 export async function fetchLiveFlights() {
   if (!state.mapInstance || !isLayerActive("flights")) return;
   fState.loading = true;
   updateFlightPanelUI();
 
   try {
-    const center = state.mapInstance.getCenter();
-    const lat = center.lat.toFixed(3);
-    const lon = center.lng.toFixed(3);
-    const radius = fState.radiusNm;
-
-    const lookupParts = [];
-    for (const chip of fState.searchChips) {
-      if (["callsign", "reg", "hex", "squawk"].includes(chip.field) && chip.value) {
-        if (!chip.value.includes("*") && !chip.value.includes("?")) {
-          lookupParts.push(`${chip.field}:${encodeURIComponent(chip.value)}`);
-        }
-      }
-    }
-    const lookupParam = lookupParts.slice(0, 10).join(",");
-
-    // The public flight services don't answer browsers directly, so the server asks them
-    let path = `/api/flights?lat=${lat}&lon=${lon}&radius=${radius}`;
-    if (lookupParam) {
-      path += `&lookup=${lookupParam}`;
-    }
+    const query = flightQuery();
+    Object.assign(lastRequest, query, { at: Date.now() });
+    // The flight services don't answer browsers directly, so the server asks them
+    let path = `/api/flights?lat=${query.lat}&lon=${query.lon}&radius=${query.radius}`;
+    if (query.lookup) path += `&lookup=${query.lookup}`;
 
     const headers = {};
     const adminKey = localStorage.getItem("admin_key") || localStorage.getItem("admin_api_key") || "";
@@ -945,6 +1013,19 @@ export async function fetchLiveFlights() {
     fState.data = aircraftList;
     fState.rawCount = fState.data.length;
     fState.lastFetched = new Date();
+    const source = data?.source || "adsblol";
+    if (source !== fState.source) {
+      fState.source = source;
+      // Adding the layer again shows the new source's credit
+      if (flightCanvasLayer && state.mapInstance?.hasLayer(flightCanvasLayer)) {
+        state.mapInstance.removeLayer(flightCanvasLayer).addLayer(flightCanvasLayer);
+      }
+    }
+    fState.usage = data?.usage || null;
+    if (data?.refreshSeconds > 0 && data.refreshSeconds !== fState.refreshSeconds) {
+      fState.refreshSeconds = data.refreshSeconds;
+      if (fState.timer) startFlightRefresh();
+    }
     updateFlightKinematics(fState.data);
   } catch (err) {
     const apiErr =
@@ -1268,7 +1349,7 @@ export function buildFlightPopupContent(ac) {
       </div>
       <div style="margin-top: 14px; padding-top: 6px; display: flex; gap: 8px; justify-content: flex-end;">
         <button type="button" class="btn-flight-action" data-click-action="addFlightFilterChip" data-action-arg="callsign" data-action-arg2="${escapeHtml(ac.callsign || ac.hex)}">➕ Filter Only This</button>
-        <a class="btn-flight-action" href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(ac.hex)}" target="_blank" rel="noopener noreferrer">🌐 ADS-B View</a>
+        <a class="btn-flight-action" href="https://adsb.lol/?icao=${encodeURIComponent(ac.hex)}" target="_blank" rel="noopener noreferrer">🌐 ADS-B View</a>
       </div>
     </div>
   `;
@@ -1441,6 +1522,8 @@ export function updateFlightPanelUI() {
       panelRefreshChk.checked = fState.autoRefresh;
     }
 
+    updateFlightSourceNote();
+
     const matchModeBtn = panel.querySelector(".flight-match-mode-btn");
     if (matchModeBtn) {
       matchModeBtn.textContent = fState.matchMode === "or" ? "Match: ANY (OR)" : "Match: ALL (AND)";
@@ -1497,8 +1580,8 @@ export function updateFlightPanelUI() {
           iconStyle: spinInlineStyle,
           attrs: { "data-click-action": "fetchLiveFlights" }
         })}
-        <button type="button" class="btn-flight-action ${fState.autoRefresh ? "active" : ""}" id="btn-flight-refresh-toggle" data-click-action="toggleFlightAutoRefresh" title="Toggle 10s Auto-Refresh">
-          ⏱️ 10s
+        <button type="button" class="btn-flight-action ${fState.autoRefresh ? "active" : ""}" id="btn-flight-refresh-toggle" data-click-action="toggleFlightAutoRefresh" title="Turn automatic refresh on or off">
+          ⏱️ Auto
         </button>
         ${renderIconButton({
           id: "btn-flight-settings-toggle",
@@ -1564,14 +1647,15 @@ export function updateFlightPanelUI() {
           </div>
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.06);">
-          <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">Auto-Refresh Airspace (10s):</span>
+          <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-light);">Refresh automatically</span>
           ${renderSwitchToggle({
             id: "chk-flight-panel-refresh",
-            label: "Auto-refresh airspace every 10 seconds",
+            label: "Refresh flights automatically",
             checked: Boolean(fState.autoRefresh),
             attrs: { "data-change-action": "toggleFlightAutoRefreshChecked" }
           })}
         </div>
+        <p id="flight-source-note" style="margin: 0; font-size: var(--font-size-xs); line-height: 1.4; color: var(--text-muted);">${escapeHtml(flightSourceNote())}</p>
       </div>
 
       <div id="flight-all-mode-banner" style="display: ${fState.showAll ? "block" : "none"}; padding: 6px 10px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); font-size: var(--font-size-xs); color: var(--accent-cyan); margin-bottom: 8px;">

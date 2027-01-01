@@ -178,11 +178,11 @@ test("map basemap sync: follows effective theme unless manually pinned by user",
     env.storage.set("preferred_basemap", "🛰️ Satellite Imagery (Esri)");
     env.storage.set(BASEMAP_PINNED_STORAGE_KEY, "true");
     assert.equal(isBasemapManuallyPinned(), true);
-    assert.equal(getResolvedBasemapName("dark"), "🛰️ Satellite Imagery (Esri)");
-    assert.equal(getResolvedBasemapName("light"), "🛰️ Satellite Imagery (Esri)");
+    assert.equal(getResolvedBasemapName("dark"), "🛰️ Satellite (US)");
+    assert.equal(getResolvedBasemapName("light"), "🛰️ Satellite (US)");
 
     syncBasemapWithTheme("dark");
-    assert.equal(getResolvedBasemapName("dark"), "🛰️ Satellite Imagery (Esri)");
+    assert.equal(getResolvedBasemapName("dark"), "🛰️ Satellite (US)");
   } finally {
     env.restore();
   }
