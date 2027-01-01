@@ -6192,3 +6192,222 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
   );
 });
+
+export function validateOutboundTransportDocs(docs) {
+  const errors = [];
+  const pipelineDoc = String(docs["docs/ALERT_PIPELINE_REFERENCE.md"] || "");
+  const specDoc = String(docs["docs/SYSTEM_SPECIFICATION.md"] || "");
+  const apiGuideDoc = String(docs["docs/AI_AGENT_API_GUIDE.md"] || "");
+
+  // 1. docs/ALERT_PIPELINE_REFERENCE.md Section 5.2 (FCM v1 401 OAuth2 refresh) & Section 5.3 (outbound wrappers)
+  const pipeline52Match = pipelineDoc.match(/###\s+5\.2\.[\s\S]*?(?=\n###\s+5\.3\.|$)/);
+  if (!pipeline52Match) {
+    errors.push("docs/ALERT_PIPELINE_REFERENCE.md: missing Section 5.2");
+  } else {
+    const section52 = pipeline52Match[0];
+    for (const token of [
+      "postFcmV1Message",
+      "invalidateCachedGoogleAccessToken",
+      "getGoogleAccessToken",
+      "fetchWithRetry",
+      "401"
+    ]) {
+      if (!section52.includes(token)) {
+        errors.push(`docs/ALERT_PIPELINE_REFERENCE.md (Section 5.2): missing FCM 401 refresh token "${token}"`);
+      }
+    }
+    if (!/cancels?\s+(?:the\s+)?401\s+response\s+body/i.test(section52)) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md (Section 5.2): must document cancelling the 401 response body before retry"
+      );
+    }
+    if (!/retr(?:y|ies)[\s\S]{0,40}\bonce\b/i.test(section52)) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md (Section 5.2): must document single-retry recovery on FCM v1 HTTP 401"
+      );
+    }
+  }
+
+  const pipeline53Match = pipelineDoc.match(/###\s+5\.3\.[\s\S]*?(?=\n##\s+6\.|$)/);
+  if (!pipeline53Match) {
+    errors.push("docs/ALERT_PIPELINE_REFERENCE.md: missing Section 5.3");
+  } else {
+    const section53 = pipeline53Match[0];
+    if (
+      /every\s+upstream\s+feed\s+poll\s+and\s+outbound\s+notification\s+transport\s+uses\s+`?fetchWithTimeout`?/i.test(
+        section53
+      )
+    ) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md (Section 5.3): must not claim every outbound notification transport uses fetchWithTimeout"
+      );
+    }
+    for (const token of [
+      "fetchPinnedWithRetry",
+      "fetchWithRetry",
+      "DISPATCH_RETRY_DEFAULTS",
+      "fetchWithTimeout",
+      "fetchPinnedWithTimeout",
+      'redirect: "error"'
+    ]) {
+      if (!section53.includes(token)) {
+        errors.push(`docs/ALERT_PIPELINE_REFERENCE.md (Section 5.3): missing transport wrapper token "${token}"`);
+      }
+    }
+    for (const channel of ["Signal", "FCM", "Telegram", "WhatsApp"]) {
+      if (!section53.includes(channel)) {
+        errors.push(`docs/ALERT_PIPELINE_REFERENCE.md (Section 5.3): missing outbound channel "${channel}"`);
+      }
+    }
+    if (!/DNS\s+pinning[\s\S]{0,120}retr(?:y|ies)/i.test(section53)) {
+      errors.push(
+        "docs/ALERT_PIPELINE_REFERENCE.md (Section 5.3): must state that Signal keeps DNS pinning active across retries"
+      );
+    }
+  }
+
+  // 2. docs/SYSTEM_SPECIFICATION.md Section 1.4 (fetchPinnedWithRetry + FCM 401 refresh)
+  const spec14Match = specDoc.match(/###\s+1\.4[\s\S]*?(?=\n#\s+2\.|$)/);
+  if (!spec14Match) {
+    errors.push("docs/SYSTEM_SPECIFICATION.md: missing Section 1.4");
+  } else {
+    const section14 = spec14Match[0];
+    for (const token of [
+      "fetchPinnedWithRetry",
+      'redirect: "error"',
+      "postFcmV1Message",
+      "invalidateCachedGoogleAccessToken",
+      "getGoogleAccessToken",
+      "401"
+    ]) {
+      if (!section14.includes(token)) {
+        errors.push(`docs/SYSTEM_SPECIFICATION.md (Section 1.4): missing transport/refresh token "${token}"`);
+      }
+    }
+    if (!/fetchPinnedWithRetry[\s\S]{0,160}retr(?:y|ies)/i.test(section14)) {
+      errors.push(
+        "docs/SYSTEM_SPECIFICATION.md (Section 1.4): must document fetchPinnedWithRetry preserving DNS pinning and redirect refusal on every retry attempt"
+      );
+    }
+    if (!/retr(?:y|ies)[\s\S]{0,40}\bonce\b/i.test(section14)) {
+      errors.push("docs/SYSTEM_SPECIFICATION.md (Section 1.4): must document single-retry recovery on FCM v1 HTTP 401");
+    }
+  }
+
+  // 3. docs/AI_AGENT_API_GUIDE.md Section 7 (fetchWithRetry vs fetchPinnedWithRetry + FCM 401 refresh)
+  const guide7Match = apiGuideDoc.match(/###\s+7\.[\s\S]*?(?=\n###\s+8\.|$)/);
+  if (!guide7Match) {
+    errors.push("docs/AI_AGENT_API_GUIDE.md: missing Section 7");
+  } else {
+    const section7 = guide7Match[0];
+    for (const token of [
+      "DISPATCH_RETRY_DEFAULTS",
+      "fetchWithRetry",
+      "fetchPinnedWithRetry",
+      'redirect: "error"',
+      "FCM",
+      "Telegram",
+      "WhatsApp",
+      "Signal",
+      "401",
+      "invalidateCachedGoogleAccessToken",
+      "getGoogleAccessToken"
+    ]) {
+      if (!section7.includes(token)) {
+        errors.push(`docs/AI_AGENT_API_GUIDE.md (Section 7): missing transport/refresh token "${token}"`);
+      }
+    }
+    if (!/fetchPinnedWithRetry[\s\S]{0,160}retr(?:y|ies)/i.test(section7)) {
+      errors.push(
+        "docs/AI_AGENT_API_GUIDE.md (Section 7): must document fetchPinnedWithRetry keeping DNS pinning and redirect refusal active across retries"
+      );
+    }
+    if (!/retr(?:y|ies)[\s\S]{0,40}\bonce\b/i.test(section7)) {
+      errors.push("docs/AI_AGENT_API_GUIDE.md (Section 7): must document single-retry recovery on FCM v1 HTTP 401");
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: outbound HTTP transport wrappers and FCM 401 OAuth2 token refresh match runtime across all three operator guides", () => {
+  const docs = loadRepoDocs();
+  const errors = validateOutboundTransportDocs(docs);
+  assert.deepEqual(errors, [], `Outbound transport documentation drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): reintroducing stale fetchWithTimeout claim or omitting fetchPinnedWithRetry or FCM 401 refresh fails validateOutboundTransportDocs", () => {
+  const docs = loadRepoDocs();
+
+  // 1. Reintroducing the stale fetchWithTimeout claim in ALERT_PIPELINE_REFERENCE.md
+  const stalePipeline = docs["docs/ALERT_PIPELINE_REFERENCE.md"].replace(
+    /1\. \*\*Per-Request Timeout Budgets[\s\S]*?\r?\n/,
+    "1. **Per-Request Timeout Budgets (`server/src/http.js`):** Every upstream feed poll and outbound notification transport uses `fetchWithTimeout` with explicit abort signals.\n"
+  );
+  const staleClaimErrors = validateOutboundTransportDocs({
+    ...docs,
+    "docs/ALERT_PIPELINE_REFERENCE.md": stalePipeline
+  });
+  assert.ok(
+    staleClaimErrors.some(
+      (e) =>
+        e.includes("docs/ALERT_PIPELINE_REFERENCE.md") &&
+        e.includes("must not claim every outbound notification transport uses fetchWithTimeout")
+    ),
+    `Expected stale fetchWithTimeout claim failure, got: ${staleClaimErrors.join("; ")}`
+  );
+
+  // 2. Omitting fetchPinnedWithRetry across all three guides
+  const missingPinnedErrors = validateOutboundTransportDocs({
+    ...docs,
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"].replaceAll(
+      "fetchPinnedWithRetry",
+      "fetchWithTimeout"
+    ),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"].replaceAll(
+      "fetchPinnedWithRetry",
+      "fetchPinnedWithTimeout"
+    ),
+    "docs/AI_AGENT_API_GUIDE.md": docs["docs/AI_AGENT_API_GUIDE.md"].replaceAll(
+      "fetchPinnedWithRetry",
+      "fetchWithRetry"
+    )
+  });
+  for (const docPath of [
+    "docs/ALERT_PIPELINE_REFERENCE.md",
+    "docs/SYSTEM_SPECIFICATION.md",
+    "docs/AI_AGENT_API_GUIDE.md"
+  ]) {
+    assert.ok(
+      missingPinnedErrors.some((e) => e.includes(docPath) && e.includes("fetchPinnedWithRetry")),
+      `Expected missing fetchPinnedWithRetry error for ${docPath}, got: ${missingPinnedErrors.join("; ")}`
+    );
+  }
+
+  // 3. Omitting FCM 401 OAuth2 token refresh details across all three guides
+  const missingFcm401Errors = validateOutboundTransportDocs({
+    ...docs,
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"].replace(
+      /Both FCM v1 sends[\s\S]*?retries the send once\./,
+      ""
+    ),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"].replace(
+      /\* \*\*FCM v1 OAuth2 Token Refresh[\s\S]*?\r?\n/,
+      ""
+    ),
+    "docs/AI_AGENT_API_GUIDE.md": docs["docs/AI_AGENT_API_GUIDE.md"].replace(
+      / For FCM v1 dispatches[\s\S]*?retries once\./,
+      ""
+    )
+  });
+  for (const docPath of [
+    "docs/ALERT_PIPELINE_REFERENCE.md",
+    "docs/SYSTEM_SPECIFICATION.md",
+    "docs/AI_AGENT_API_GUIDE.md"
+  ]) {
+    assert.ok(
+      missingFcm401Errors.some((e) => e.includes(docPath) && e.includes("invalidateCachedGoogleAccessToken")),
+      `Expected missing FCM 401 refresh error for ${docPath}, got: ${missingFcm401Errors.join("; ")}`
+    );
+  }
+});

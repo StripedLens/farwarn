@@ -705,7 +705,7 @@ Exports a JSON bundle containing **only** `config`, `groups`, and `facilities`.
 
 ### 7. Emergency Operations, Email & Channel Testing
 
-> **Outbound Alert Dispatch Retry Defaults (`server/src/http.js`):** Outbound HTTP alert dispatches use `DISPATCH_RETRY_DEFAULTS` (`maxRetries: 2`, `backoffMs: [500, 1500]`, `maxRetryAfterMs: 3000`) for retryable HTTP `429`/`5xx` responses and transient network errors.
+> **Outbound Alert Dispatch Retry Defaults (`server/src/http.js`):** Outbound HTTP alert dispatches use `DISPATCH_RETRY_DEFAULTS` (`maxRetries: 2`, `backoffMs: [500, 1500]`, `maxRetryAfterMs: 3000`) for retryable HTTP `429`/`5xx` responses and transient network errors: FCM v1 (message sends and Google OAuth2 token exchanges), Telegram, and WhatsApp use `fetchWithRetry`, while Signal uses `fetchPinnedWithRetry` so DNS pinning and `redirect: "error"` stay active across every retry attempt (email providers use `fetchWithTimeout` and custom SMTP HTTPS relays use `fetchPinnedWithTimeout`). For FCM v1 dispatches (`postFcmV1Message`), an HTTP `401` response cancels the response body, invalidates the cached OAuth2 token (`invalidateCachedGoogleAccessToken`), mints a fresh token (`getGoogleAccessToken`), and retries once.
 
 #### `POST /api/admin/drill`
 Triggers an immediate emergency drill dispatch across configured notification channels (Push, Email, Telegram, WhatsApp, Signal).
