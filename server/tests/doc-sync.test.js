@@ -739,6 +739,93 @@ function stripFutureBacklogSections(content) {
 }
 
 /**
+ * Strips "Brand and Legacy Identifier Policy" sections from markdown documents so the
+ * explicit policy table documenting preserved technical identifiers and disallowed legacy
+ * brand names is not flagged by the legacy brand guard.
+ */
+function stripBrandPolicySections(content) {
+  const lines = String(content || "").split(/\r?\n/);
+  const kept = [];
+  let skipLevel = 0;
+  let inFence = false;
+  let fenceChar = "";
+
+  for (const line of lines) {
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+      } else if (marker === fenceChar) {
+        inFence = false;
+        fenceChar = "";
+      }
+    }
+
+    if (!inFence) {
+      const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+      if (headingMatch) {
+        const level = headingMatch[1].length;
+        const title = headingMatch[2];
+        if (skipLevel > 0 && level <= skipLevel) {
+          skipLevel = 0;
+        }
+        if (skipLevel === 0 && /Brand and Legacy Identifier Policy/i.test(title)) {
+          skipLevel = level;
+          continue;
+        }
+      }
+    }
+    if (skipLevel === 0) {
+      kept.push(line);
+    }
+  }
+  return kept.join("\n");
+}
+
+/**
+ * Strips historical released version sections (e.g. `## [v2.126] - 2026-12-27`) from
+ * CHANGELOG.md while preserving the header and `## [Unreleased]` so historical release
+ * records remain immutable while active changelog entries are still checked.
+ */
+function stripReleasedChangelogSections(content) {
+  const lines = String(content || "").split(/\r?\n/);
+  const kept = [];
+  let inReleasedSection = false;
+  let inFence = false;
+  let fenceChar = "";
+
+  for (const line of lines) {
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+      } else if (marker === fenceChar) {
+        inFence = false;
+        fenceChar = "";
+      }
+    }
+
+    if (!inFence) {
+      const h2Match = line.match(/^##\s+\[([^\]]+)\]/);
+      if (h2Match) {
+        inReleasedSection = !/^unreleased$/i.test(h2Match[1].trim());
+      }
+    }
+
+    if (!inReleasedSection) {
+      kept.push(line);
+    }
+  }
+  return kept.join("\n");
+}
+
+const BRAND_BANNED_DOC_STRINGS = new Set(["Region Alerts Mission Control", "nws-mission-control-alerts:ci"]);
+
+/**
  * Checks a map of { relativePath: content } for banned stale strings.
  */
 const DEFAULT_BANNED_DOC_STRINGS = Object.freeze([
@@ -759,9 +846,19 @@ const DEFAULT_BANNED_DOC_STRINGS = Object.freeze([
 export function validateBannedStrings(docContentsByPath, bannedStrings = DEFAULT_BANNED_DOC_STRINGS) {
   const errors = [];
   for (const [filePath, content] of Object.entries(docContentsByPath)) {
-    const nonBacklogContent = filePath.endsWith(".md") ? stripFutureBacklogSections(content) : content;
+    const isMarkdown = filePath.endsWith(".md");
+    const nonBacklogContent = isMarkdown ? stripFutureBacklogSections(content) : content;
+    const isChangelog = filePath === "CHANGELOG.md" || filePath.endsWith("/CHANGELOG.md");
+    const brandCheckedContent = isMarkdown
+      ? stripBrandPolicySections(isChangelog ? stripReleasedChangelogSections(content) : content)
+      : content;
     for (const banned of bannedStrings) {
-      const targetContent = banned === "mesonet.agron.iastate.edu" ? nonBacklogContent : content;
+      let targetContent = content;
+      if (banned === "mesonet.agron.iastate.edu") {
+        targetContent = nonBacklogContent;
+      } else if (BRAND_BANNED_DOC_STRINGS.has(banned)) {
+        targetContent = brandCheckedContent;
+      }
       // Match whole word for identifier-like tokens (e.g. quietHours vs respectQuietHours)
       const isPlainIdentifier = /^[A-Za-z0-9_]+$/.test(banned);
       const pattern = isPlainIdentifier
@@ -1846,10 +1943,11 @@ test("Doc-Sync: structured metadata tables in ALERT_PIPELINE_REFERENCE.md and SY
   assert.deepEqual(errors, [], `Documentation metadata mismatches found:\n${errors.join("\n")}`);
 });
 
-test("Doc-Sync: banned stale strings do not appear in README.md, docs/*.md, or docs/pipeline_explorer.html", () => {
+test("Doc-Sync: banned stale strings do not appear in README.md, AGENTS.md, docs/*.md, or docs/pipeline_explorer.html", () => {
   const docs = loadRepoDocs();
   assert.ok("docs/pipeline_explorer.html" in docs, "Expected loadRepoDocs() to include docs/pipeline_explorer.html");
-  const errors = validateBannedStrings(docs);
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const errors = validateBannedStrings({ ...docs, "AGENTS.md": agentsDoc });
 
   assert.deepEqual(errors, [], `Banned stale strings found:\n${errors.join("\n")}`);
 });
@@ -6190,5 +6288,67 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
   assert.ok(
     errors.some((e) => e.includes("Section 5") && e.includes("server/src/engine/lifecycle.js")),
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: legacy brand phrases fail validateBannedStrings in active docs but are exempted in policy table and released CHANGELOG sections", () => {
+  const activeDocErrors = validateBannedStrings({
+    "docs/SAMPLE.md": "# Region Alerts Mission Control\n\nRun `docker build -t nws-mission-control-alerts:ci .`.\n",
+    "AGENTS.md": "Use `nws-mission-control-alerts:ci` for local builds.\n",
+    "CHANGELOG.md": [
+      "# Changelog",
+      "All notable changes to **FarWarn Mission Control** are documented in this file.",
+      "",
+      "## [Unreleased]",
+      "- Added Region Alerts Mission Control banner.",
+      "",
+      "## [v2.126] - 2026-12-27",
+      "- Historical Region Alerts Mission Control entry."
+    ].join("\n")
+  });
+
+  assert.ok(
+    activeDocErrors.some((e) => e.includes("docs/SAMPLE.md") && e.includes("Region Alerts Mission Control")),
+    `Expected active docs/SAMPLE.md brand error, got: ${activeDocErrors.join("; ")}`
+  );
+  assert.ok(
+    activeDocErrors.some((e) => e.includes("docs/SAMPLE.md") && e.includes("nws-mission-control-alerts:ci")),
+    `Expected active docs/SAMPLE.md image tag error, got: ${activeDocErrors.join("; ")}`
+  );
+  assert.ok(
+    activeDocErrors.some((e) => e.includes("AGENTS.md") && e.includes("nws-mission-control-alerts:ci")),
+    `Expected AGENTS.md image tag error, got: ${activeDocErrors.join("; ")}`
+  );
+  assert.ok(
+    activeDocErrors.some((e) => e.includes("CHANGELOG.md") && e.includes("Region Alerts Mission Control")),
+    `Expected CHANGELOG.md [Unreleased] brand error, got: ${activeDocErrors.join("; ")}`
+  );
+
+  const exemptedErrors = validateBannedStrings({
+    "README.md": [
+      "# FarWarn Mission Control Platform",
+      "",
+      "## 🏷️ Brand and Legacy Identifier Policy",
+      "Legacy names like `Region Alerts Mission Control` and `nws-mission-control-alerts:ci` are banned outside this policy table.",
+      "",
+      "## Documentation Index",
+      "All active guides use FarWarn Mission Control."
+    ].join("\n"),
+    "CHANGELOG.md": [
+      "# Changelog",
+      "All notable changes to **FarWarn Mission Control** are documented in this file.",
+      "",
+      "## [Unreleased]",
+      "- Standardized FarWarn branding.",
+      "",
+      "## [v2.126] - 2026-12-27",
+      "- Historical Region Alerts Mission Control and nws-mission-control-alerts:ci note."
+    ].join("\n")
+  });
+
+  assert.deepEqual(
+    exemptedErrors,
+    [],
+    `Expected policy table and released CHANGELOG sections to be exempted, got: ${exemptedErrors.join("; ")}`
   );
 });

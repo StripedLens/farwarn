@@ -21,8 +21,8 @@ RUN node scripts/sync-ui.mjs
 # Stage 2: Minimal production runtime (Zero external runtime dependencies, native node:sqlite and Web Crypto)
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
-LABEL maintainer="Region Alerts Team"
-LABEL description="Headless on-premise runner for Region Alerts Mission Control"
+LABEL maintainer="FarWarn Team"
+LABEL description="Headless on-premise runner for FarWarn Mission Control"
 
 WORKDIR /app
 

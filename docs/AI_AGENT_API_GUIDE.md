@@ -1,6 +1,6 @@
-# Region Alerts Mission Control — AI Agent & MCP Integration Guide
+# FarWarn Mission Control — AI Agent & MCP Integration Guide
 
-This guide provides everything an AI Agent (or developer) needs to programmatically interact with **Region Alerts Mission Control**.
+This guide provides everything an AI Agent (or developer) needs to programmatically interact with **FarWarn Mission Control**.
 
 You can integrate in two ways:
 1. **Model Context Protocol (MCP)**: Native tool calling for AI assistants (Claude Desktop, Cursor, Antigravity, Windsurf).

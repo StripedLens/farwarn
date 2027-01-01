@@ -109,10 +109,10 @@ flutter test
 For local builds, run:
 
 ```bash
-docker build -t nws-mission-control-alerts:ci .
+docker build -t farwarn:ci .
 ```
 
-In CI, the `docker-build` job in `.github/workflows/ci.yml` builds the same `nws-mission-control-alerts:ci` image using Docker Buildx with GitHub Actions layer caching (`cache-from: type=gha`, exporting `cache-to: type=gha,mode=max` on pushes to `main`).
+In CI, the `docker-build` job in `.github/workflows/ci.yml` builds the same `farwarn:ci` image using Docker Buildx with GitHub Actions layer caching (`cache-from: type=gha`, exporting `cache-to: type=gha,mode=max` on pushes to `main`).
 
 The `docker-build` CI job also starts the built image and verifies `GET /api/health` responds with HTTP 200.
 

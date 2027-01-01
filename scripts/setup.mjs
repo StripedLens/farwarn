@@ -138,7 +138,7 @@ const c = {
 function banner() {
   console.clear();
   console.log(`${c.cyan}${c.bold}======================================================================${c.reset}`);
-  console.log(`${c.cyan}${c.bold}   🌐 REGION ALERTS MISSION CONTROL: CLOUDFLARE ONE-CLICK INSTALLER   ${c.reset}`);
+  console.log(`${c.cyan}${c.bold}      🌐 FARWARN MISSION CONTROL: CLOUDFLARE ONE-CLICK INSTALLER      ${c.reset}`);
   console.log(`${c.cyan}${c.bold}======================================================================${c.reset}`);
   console.log(`${c.dim}Automated edge provisioning, KV discovery, secret encryption & deployment.${c.reset}\n`);
 }
@@ -375,10 +375,10 @@ async function main() {
               let webAppId = apps[0]?.appId || "";
               if (!webAppId) {
                 console.log(`${c.cyan}Registering Web App on ${firebaseProjectId}...${c.reset}`);
-                const createRaw = execSync(
-                  `firebase apps:create WEB "Region Alerts" --project ${firebaseProjectId} --json`,
-                  { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }
-                );
+                const createRaw = execSync(`firebase apps:create WEB "FarWarn" --project ${firebaseProjectId} --json`, {
+                  encoding: "utf-8",
+                  stdio: ["pipe", "pipe", "pipe"]
+                });
                 webAppId = JSON.parse(createRaw).result?.appId || "";
               }
               if (webAppId) {

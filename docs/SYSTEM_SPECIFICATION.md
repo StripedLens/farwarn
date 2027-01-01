@@ -1,4 +1,4 @@
-# Region Alerts Mission Control: Complete System Specification
+# FarWarn Mission Control: Complete System Specification
 
 **Document Version:** 1.0.0  
 **Target Systems:** Cloudflare Workers (Edge), Node.js/Docker (Headless), Flutter (Android, Windows, iOS, Web)  
@@ -1351,7 +1351,7 @@ Mission Control scales from 1 facility to 10,000+ facilities distributed across 
 # 6. Ingestion Roadmap & Candidate Feeds
 
 ### 6.1 Active Integrated Multi-Hazard Ingestion Pipeline (10 Scheduled Alert Feeds + On-Demand Map Layers)
-The Region Alerts Mission Control engine ingests, deduplicates, and evaluates spatial hazard models across **10 active scheduled cron alert feeds** (with exact `DEFAULT_CONFIG.feeds` intervals from [`server/src/config.js`](../server/src/config.js)):
+The FarWarn Mission Control engine ingests, deduplicates, and evaluates spatial hazard models across **10 active scheduled cron alert feeds** (with exact `DEFAULT_CONFIG.feeds` intervals from [`server/src/config.js`](../server/src/config.js)):
 
 <!-- DOC_SYNC:FEED_SCHEDULE:START -->
 | # | Feed ID | Feed / System | Ingestion Source | Agency / Protocol | Interval (min) | Status |

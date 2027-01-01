@@ -95,13 +95,13 @@ jobs:
         with:
           context: .
           load: true
-          tags: nws-mission-control-alerts:ci
+          tags: farwarn:ci
           cache-from: type=gha
           cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
 
       - name: Start container and check health endpoint
         run: |
-          docker run -d --name farwarn-smoke -p 8787:8787 nws-mission-control-alerts:ci
+          docker run -d --name farwarn-smoke -p 8787:8787 farwarn:ci
           for _ in $(seq 1 30); do
             if curl -fsS --max-time 5 http://127.0.0.1:8787/api/health; then
               docker exec farwarn-smoke node --version
