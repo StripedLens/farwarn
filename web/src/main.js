@@ -12,6 +12,9 @@ import {
 } from "./core/diagnostics.js";
 import { populateGroupSelect } from "./core/utils.js";
 
+import { loadTornadoModule } from "./core/lazy.js";
+import { state } from "./core/state.js";
+import { setMapPreference } from "./tornado/preferences.js";
 // Auth
 import {
   switchLoginTab,
@@ -72,12 +75,9 @@ import {
   handleMapPointClick,
   renderHazardPolygons,
   focusAlert,
-  loadPastTornadoes,
   highlightHazardGeometry,
   unhighlightHazardGeometry,
   registerHazardLayer,
-  setPastTornadoesHours,
-  togglePastTornadoesFilter,
   renderViewportAlerts,
   scheduleViewportAlertsRender,
   clearViewportAlerts,
@@ -240,12 +240,19 @@ window.clearMapTopSearch = clearMapTopSearch;
 window.removeSearchedAddressPin = removeSearchedAddressPin;
 window.placeContextMenuPin = placeContextMenuPin;
 window.openFacilityModalFromMapPin = openFacilityModalFromMapPin;
-window.loadPastTornadoes = loadPastTornadoes;
+// The tornado layers and History load the first time they're used
+const withTornado = (name) => (window[name] = async (...args) => (await loadTornadoModule())?.[name](...args));
+for (const name of ["setHistoryRange", "toggleHistoryLayer", "applyHistoryDates", "setOutlookDay", "setFloodOpacity"]) {
+  withTornado(name);
+}
+window.setMapTime = async (mode) => {
+  // Going back to live needs nothing when History was never opened
+  if (mode === "history" || state.tornado.history.on) (await loadTornadoModule())?.setMapTime(mode);
+};
+window.setMapPreference = setMapPreference;
 window.highlightHazardGeometry = highlightHazardGeometry;
 window.unhighlightHazardGeometry = unhighlightHazardGeometry;
 window.registerHazardLayer = registerHazardLayer;
-window.setPastTornadoesHours = setPastTornadoesHours;
-window.togglePastTornadoesFilter = togglePastTornadoesFilter;
 window.renderViewportAlerts = renderViewportAlerts;
 window.scheduleViewportAlertsRender = scheduleViewportAlertsRender;
 window.clearViewportAlerts = clearViewportAlerts;
