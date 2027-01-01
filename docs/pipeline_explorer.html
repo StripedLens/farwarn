@@ -1744,9 +1744,9 @@
         desc: "Collision-safe exact matching (Wind Advisory vs Lake Wind; Flood vs Flash Flood; High Surf Advisory vs Warning; exact SPS keys; 12 IPAWS codes)." },
 
       { id: "f_thresh", col: 2, row: 6, type: "filter", isUserControlled: true, label: "Threshold & Severity", sub: "minRisk, minAqi, minMag", color: "#06b6d4",
-        userHelp: "User Settings: Dropdowns and sliders defining the minimum threshold required to trigger an alert (spc.minRiskLevel, airnow.minAqi, usgs.minMagnitude, and feedStaleThresholdMinutes: 20 min default upstream outage alert threshold).",
-        rules: "spc.minRiskLevel, airnow.minAqi, usgs.minMagnitude, feedStaleThresholdMinutes (20m)",
-        desc: "Enforces per-user minimum severity thresholds after union ingestion." },
+        userHelp: "User Settings: Per-user severity thresholds (spc.minRiskLevel, airnow.minAqi, usgs.minMagnitude). Admin Feed Endpoints (SYSTEM_FEEDS): feedStaleThresholdMinutes (default 20 min) sets the upstream outage and staleness threshold, with NWS capped at min(10, feedStaleThresholdMinutes), partial outages at 30 min, and every feed clamped to Math.max(limit, feedIntervalMins) (e.g. 60 min for airnow and default ipaws).",
+        rules: "User: spc.minRiskLevel, airnow.minAqi, usgs.minMagnitude | Admin Feed Endpoints: feedStaleThresholdMinutes (20m default, NWS cap min(10, feedStaleThresholdMinutes), source_partial 30m, clamped via Math.max(limit, feedIntervalMins))",
+        desc: "Enforces per-user minimum severity thresholds after union ingestion, while Admin Feed Endpoints feedStaleThresholdMinutes governs upstream staleness (computeFeedFailureStaleness) and outage notice thresholds (source_down / source_partial) with the NWS cap and per-feed polling-interval clamp." },
 
       { id: "f_silence", col: 2, row: 8, type: "filter", isUserControlled: true, label: "Ownership & Tree Silence", sub: "silencedGroupIds (per user)", color: "#06b6d4",
         userHelp: "Locations Tree: Standard Users see/edit own facilities; Admins see all users' root:<uid> master trees. Clicking Silence on any group hides its pins and mutes its alerts ONLY for that user via /api/me/groups/:id/silence.",

@@ -23,6 +23,7 @@ import {
   SPAGHETTI_TRACK_METADATA,
   ALL_CLEAR_PREFIXES,
   NIFC_QUERY_FIELDS,
+  ADMIN_NOTICE_DEFAULTS,
   BANNED_DOC_STRINGS
 } from "../src/pipeline-metadata.js";
 import { DEFAULT_CONFIG } from "../src/config.js";
@@ -583,6 +584,25 @@ function buildExpectedScheduledFeedMap(defaultFeedConfigs) {
 }
 
 /**
+ * Builds the canonical expected key -> string value map for DOC_SYNC:ADMIN_NOTICES.
+ */
+function buildExpectedAdminNoticesMap(adminNoticeDefaults) {
+  return {
+    feedStaleThresholdMinutes: String(adminNoticeDefaults.feedStaleThresholdMinutes),
+    nwsOutageCapMinutes: String(adminNoticeDefaults.nwsOutageCapMinutes),
+    partialDataThresholdMinutes: String(adminNoticeDefaults.partialDataThresholdMinutes),
+    intervalClampFormula: String(adminNoticeDefaults.intervalClampFormula),
+    fallbackScopeUid: String(adminNoticeDefaults.fallbackScopeUid),
+    dispatchType: String(adminNoticeDefaults.dispatchType),
+    fcmTier: String(adminNoticeDefaults.fcmTier),
+    fcmQuietHoursApply: String(adminNoticeDefaults.fcmQuietHoursApply),
+    externalChannelsBypassQuietHoursAndLevelGating: String(
+      adminNoticeDefaults.externalChannelsBypassQuietHoursAndLevelGating
+    )
+  };
+}
+
+/**
  * Validates structured metadata tables in docs/ALERT_PIPELINE_REFERENCE.md and
  * docs/SYSTEM_SPECIFICATION.md against canonical metadata exports.
  * Returns an array of human-readable mismatch strings (empty means valid).
@@ -594,6 +614,7 @@ export function validateStructuredDocs({
   usgsSeverityTiers = USGS_SEVERITY_TIERS,
   feedEndpoints = FEED_ENDPOINTS,
   feedDefaults = FEED_DEFAULTS,
+  adminNoticeDefaults = ADMIN_NOTICE_DEFAULTS,
   activeKvKeys = ACTIVE_KV_SCHEMA_KEYS,
   authPolicy = AUTH_POLICY,
   defaultFeedConfigs = DEFAULT_CONFIG.feeds,
@@ -636,6 +657,21 @@ export function validateStructuredDocs({
     if (actualVal !== expectedVal) {
       errors.push(
         `Mismatch in ${pipelineFile} (DOC_SYNC:FEED_DEFAULTS) for key "${key}": expected "${expectedVal}", found "${actualVal ?? "<missing>"}"`
+      );
+    }
+  }
+
+  // 3b. Verify admin-notice and feed-staleness defaults table
+  const adminNoticeRows = parseMarkdownTableRows(
+    extractDelimitedBlock(alertPipelineDoc, "ADMIN_NOTICES", pipelineFile)
+  );
+  const adminNoticeDocMap = Object.fromEntries(adminNoticeRows.map(([k, v]) => [k, v]));
+  const expectedAdminNotices = buildExpectedAdminNoticesMap(adminNoticeDefaults);
+  for (const [key, expectedVal] of Object.entries(expectedAdminNotices)) {
+    const actualVal = adminNoticeDocMap[key];
+    if (actualVal !== expectedVal) {
+      errors.push(
+        `Mismatch in ${pipelineFile} (DOC_SYNC:ADMIN_NOTICES) for key "${key}": expected "${expectedVal}", found "${actualVal ?? "<missing>"}"`
       );
     }
   }
@@ -1392,6 +1428,26 @@ export function validatePipelineExplorerHtml(
   ]) {
     if (!lifecycleText.toLowerCase().includes(requiredToken.toLowerCase())) {
       errors.push(`Mismatch in ${fileLabel} (lifecycle nodes): missing "${requiredToken}"`);
+    }
+  }
+
+  // 3d. Threshold node (f_thresh): feedStaleThresholdMinutes is an Admin Feed Endpoints setting with NWS cap and interval clamp
+  const threshNode = byId.get("f_thresh");
+  if (!threshNode) {
+    errors.push(`Missing node "f_thresh" in ${fileLabel}`);
+  } else {
+    const text = nodeText(threshNode);
+    for (const requiredToken of [
+      "Admin Feed Endpoints",
+      "feedStaleThresholdMinutes",
+      "min(10, feedStaleThresholdMinutes)",
+      "Math.max(limit, feedIntervalMins)",
+      "computeFeedFailureStaleness",
+      "source_partial"
+    ]) {
+      if (!text.includes(requiredToken)) {
+        errors.push(`Mismatch in ${fileLabel} (node f_thresh): missing "${requiredToken}"`);
+      }
     }
   }
 
@@ -6190,5 +6246,206 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
   assert.ok(
     errors.some((e) => e.includes("Section 5") && e.includes("server/src/engine/lifecycle.js")),
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
+  );
+});
+
+/**
+ * Validates that operator documentation accurately describes admin problem-notice
+ * routing (`findAdministrators` + `system_admin` fallback), FCM quiet-hours gating
+ * versus external-channel bypass for `dispatchType: "system"`, and the per-feed
+ * polling-interval clamp (`Math.max(limit, feedIntervalMins)`).
+ */
+export function validateAdminNoticeAndStalenessDocs(docs) {
+  const errors = [];
+  const opsDoc = docs["docs/OPERATIONS_AND_DEPLOYMENT.md"] || "";
+  const pipelineRef = docs["docs/ALERT_PIPELINE_REFERENCE.md"] || "";
+  const systemSpec = docs["docs/SYSTEM_SPECIFICATION.md"] || "";
+
+  // 1. docs/OPERATIONS_AND_DEPLOYMENT.md: Problem Notices for Administrators section
+  const opsNoticeSectionMatch = opsDoc.match(/#### Problem Notices for Administrators[\s\S]*?(?=\n### |\n## |$)/);
+  const opsNoticeSection = opsNoticeSectionMatch ? opsNoticeSectionMatch[0] : "";
+  if (!opsNoticeSection) {
+    errors.push('docs/OPERATIONS_AND_DEPLOYMENT.md: missing "#### Problem Notices for Administrators" section');
+  } else {
+    for (const token of [
+      "sendAdminNotices",
+      'dispatchType: "system"',
+      "findAdministrators",
+      "system_admin",
+      "standard",
+      "quiet hours and snooze",
+      "bypass quiet hours",
+      "Math.max(limit, feedIntervalMins)",
+      "min(10, feedStaleThresholdMinutes)",
+      "source_down",
+      "source_partial",
+      "computeFeedFailureStaleness"
+    ]) {
+      if (!opsNoticeSection.toLowerCase().includes(token.toLowerCase())) {
+        errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md (Problem Notices for Administrators): missing "${token}"`);
+      }
+    }
+  }
+
+  // 2. docs/ALERT_PIPELINE_REFERENCE.md: feedStaleThresholdMinutes row in Section 4.3
+  const staleRow =
+    pipelineRef.match(/^\|\s*\*\*System Resilience\*\*\s*\|\s*`feedStaleThresholdMinutes`.*$/m)?.[0] || "";
+  if (!staleRow) {
+    errors.push("docs/ALERT_PIPELINE_REFERENCE.md: missing Section 4.3 row for feedStaleThresholdMinutes");
+  } else {
+    for (const token of [
+      "Admin Feed Endpoints",
+      "computeFeedFailureStaleness",
+      "firstFailureAt",
+      "min(10, feedStaleThresholdMinutes)",
+      "source_partial",
+      "Math.max(limit, feedIntervalMins)",
+      "findAdministrators",
+      "system_admin",
+      "bypass quiet hours"
+    ]) {
+      if (!staleRow.toLowerCase().includes(token.toLowerCase())) {
+        errors.push(`docs/ALERT_PIPELINE_REFERENCE.md (feedStaleThresholdMinutes row): missing "${token}"`);
+      }
+    }
+  }
+
+  // 3. docs/SYSTEM_SPECIFICATION.md: Screen 3 Feed Endpoints + Section 4.1
+  const screen3Match = systemSpec.match(/\* \*\*Screen 3 — Feed Endpoints[\s\S]*?(?=\n\* \*\*Screen 4)/);
+  const screen3 = screen3Match ? screen3Match[0] : "";
+  if (!screen3) {
+    errors.push("docs/SYSTEM_SPECIFICATION.md: missing Screen 3 — Feed Endpoints section");
+  } else {
+    for (const token of [
+      "feedStaleThresholdMinutes",
+      "min(10, feedStaleThresholdMinutes)",
+      "Math.max(limit, feedIntervalMins)"
+    ]) {
+      if (!screen3.includes(token)) {
+        errors.push(`docs/SYSTEM_SPECIFICATION.md (Screen 3 — Feed Endpoints): missing "${token}"`);
+      }
+    }
+  }
+
+  const section41Match = systemSpec.match(
+    /### 4\.1 Parallel Interval-Gated Ingestion Orchestration[\s\S]*?(?=\n```javascript)/
+  );
+  const section41 = section41Match ? section41Match[0] : "";
+  if (!section41) {
+    errors.push("docs/SYSTEM_SPECIFICATION.md: missing Section 4.1 Parallel Interval-Gated Ingestion Orchestration");
+  } else {
+    for (const token of [
+      "computeFeedFailureStaleness",
+      "firstFailureAt",
+      "Math.max(feedStaleThresholdMinutes, feedIntervalMins)",
+      "reportSource",
+      "source_partial",
+      "Math.max(limit, feedIntervalMins)",
+      "sendAdminNotices",
+      "findAdministrators",
+      "system_admin",
+      "bypasses quiet hours"
+    ]) {
+      if (!section41.toLowerCase().includes(token.toLowerCase())) {
+        errors.push(`docs/SYSTEM_SPECIFICATION.md (Section 4.1): missing "${token}"`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: admin problem notices, system_admin fallback, and feed staleness clamping match runtime across all four operator docs", () => {
+  const docs = loadRepoDocs();
+  const errors = validateAdminNoticeAndStalenessDocs(docs);
+  assert.deepEqual(errors, [], `Admin notice / staleness doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): mutating ADMIN_NOTICE_DEFAULTS or reintroducing contradictory quiet-hours phrasing fails validation", () => {
+  const docs = loadRepoDocs();
+  const mutatedDefaults = {
+    ...ADMIN_NOTICE_DEFAULTS,
+    nwsOutageCapMinutes: 15,
+    fallbackScopeUid: "legacy_admin"
+  };
+
+  const structErrors = validateStructuredDocs({
+    alertPipelineDoc: docs["docs/ALERT_PIPELINE_REFERENCE.md"],
+    systemSpecDoc: docs["docs/SYSTEM_SPECIFICATION.md"],
+    adminNoticeDefaults: mutatedDefaults
+  });
+  assert.ok(
+    structErrors.some(
+      (e) =>
+        e.includes("docs/ALERT_PIPELINE_REFERENCE.md") &&
+        e.includes("DOC_SYNC:ADMIN_NOTICES") &&
+        e.includes("nwsOutageCapMinutes")
+    ),
+    `Expected DOC_SYNC:ADMIN_NOTICES error for nwsOutageCapMinutes, got: ${structErrors.join("; ")}`
+  );
+  assert.ok(
+    structErrors.some(
+      (e) =>
+        e.includes("docs/ALERT_PIPELINE_REFERENCE.md") &&
+        e.includes("DOC_SYNC:ADMIN_NOTICES") &&
+        e.includes("fallbackScopeUid")
+    ),
+    `Expected DOC_SYNC:ADMIN_NOTICES error for fallbackScopeUid, got: ${structErrors.join("; ")}`
+  );
+
+  const contradictoryPhrase = "Notices use the standard level, and each administrator's quiet hours apply.";
+  const bannedErrors = validateBannedStrings({
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": contradictoryPhrase
+  });
+  assert.ok(
+    bannedErrors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes(contradictoryPhrase)),
+    `Expected validateBannedStrings to reject contradictory quiet-hours phrasing, got: ${bannedErrors.join("; ")}`
+  );
+});
+
+test("Doc-Sync (Negative): regressing f_thresh or omitting clamping/fallback details fails validation", () => {
+  const docs = loadRepoDocs();
+  const mutatedHtml = docs["docs/pipeline_explorer.html"]
+    .replaceAll("Admin Feed Endpoints", "User Settings")
+    .replaceAll("Math.max(limit, feedIntervalMins)", "20m");
+  const explorerErrors = validatePipelineExplorerHtml(mutatedHtml);
+  assert.ok(
+    explorerErrors.some((e) => e.includes("f_thresh") && e.includes("Admin Feed Endpoints")),
+    `Expected f_thresh Admin Feed Endpoints error, got: ${explorerErrors.join("; ")}`
+  );
+  assert.ok(
+    explorerErrors.some((e) => e.includes("f_thresh") && e.includes("Math.max(limit, feedIntervalMins)")),
+    `Expected f_thresh interval clamp error, got: ${explorerErrors.join("; ")}`
+  );
+
+  const mutatedDocs = {
+    ...docs,
+    "docs/OPERATIONS_AND_DEPLOYMENT.md": docs["docs/OPERATIONS_AND_DEPLOYMENT.md"].replaceAll(
+      "system_admin",
+      "default_scope"
+    ),
+    "docs/ALERT_PIPELINE_REFERENCE.md": docs["docs/ALERT_PIPELINE_REFERENCE.md"].replaceAll(
+      "Math.max(limit, feedIntervalMins)",
+      "fixed 20m"
+    ),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"].replaceAll(
+      "computeFeedFailureStaleness",
+      "legacyStaleCheck"
+    )
+  };
+  const docErrors = validateAdminNoticeAndStalenessDocs(mutatedDocs);
+  assert.ok(
+    docErrors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("system_admin")),
+    `Expected OPERATIONS_AND_DEPLOYMENT.md system_admin error, got: ${docErrors.join("; ")}`
+  );
+  assert.ok(
+    docErrors.some(
+      (e) => e.includes("docs/ALERT_PIPELINE_REFERENCE.md") && e.includes("Math.max(limit, feedIntervalMins)")
+    ),
+    `Expected ALERT_PIPELINE_REFERENCE.md clamp error, got: ${docErrors.join("; ")}`
+  );
+  assert.ok(
+    docErrors.some((e) => e.includes("docs/SYSTEM_SPECIFICATION.md") && e.includes("computeFeedFailureStaleness")),
+    `Expected SYSTEM_SPECIFICATION.md computeFeedFailureStaleness error, got: ${docErrors.join("; ")}`
   );
 });
