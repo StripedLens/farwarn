@@ -9,18 +9,11 @@ import '../services/map_layers/map_layer_controller.dart';
 import '../services/map_layers/map_layer_models.dart';
 import '../services/map_layers/map_layer_sources.dart';
 import '../theme.dart';
+import 'map_basemap_layer.dart';
 import 'map_points_layer.dart';
 import 'map_storm_layers.dart';
+import 'map_tornado_section.dart';
 import 'stitch_settings_components.dart';
-
-enum MapBasemap {
-  darkCanvas('Dark Canvas'),
-  street('Street'),
-  satelliteTopo('Satellite/Topo');
-
-  final String label;
-  const MapBasemap(this.label);
-}
 
 class MapLayersPanel extends StatelessWidget {
   final ScrollController? scrollController;
@@ -32,6 +25,8 @@ class MapLayersPanel extends StatelessWidget {
   final ValueChanged<int> onHotspotHours;
   final double radarOpacity;
   final ValueChanged<double> onRadarOpacity;
+  final double floodOpacity;
+  final ValueChanged<double> onFloodOpacity;
   final Set<MapAlertType> hiddenAlertTypes;
   final void Function(MapAlertType type, bool visible) onAlertType;
   final MapBasemap basemap;
@@ -57,6 +52,8 @@ class MapLayersPanel extends StatelessWidget {
     required this.onHotspotHours,
     required this.radarOpacity,
     required this.onRadarOpacity,
+    required this.floodOpacity,
+    required this.onFloodOpacity,
     required this.hiddenAlertTypes,
     required this.onAlertType,
     required this.basemap,
@@ -78,7 +75,11 @@ class MapLayersPanel extends StatelessWidget {
     MapLayerId.storms: 'Official track, cone, winds and past path',
     MapLayerId.stormModels: 'Where each computer model sends the storm',
     MapLayerId.outlooks: 'Areas to watch in the next 7 days',
-    MapLayerId.pastTornadoes: 'From the last 72 hours',
+    MapLayerId.tornadoAlerts: 'Everywhere in the US',
+    MapLayerId.stormRotation: 'Rotating storms and where they\'re going',
+    MapLayerId.tornadoReports: 'Last 24 hours, and surveyed paths of 7 days',
+    MapLayerId.tornadoOutlook: 'Chance of a tornado, today or tomorrow',
+    MapLayerId.floodZones: 'Flood risk, when zoomed in close',
     MapLayerId.hotspots: 'Heat seen from space',
     MapLayerId.rivers: 'Water levels',
     MapLayerId.buoys: 'Waves, wind and temperature',
@@ -87,23 +88,37 @@ class MapLayersPanel extends StatelessWidget {
   };
 
   static const List<(String, String)> _credits = [
-    ('Radar: RainViewer', 'https://www.rainviewer.com/'),
     (
-      'Backup radar: Iowa Environmental Mesonet',
+      'Radar, storms and tornado surveys: NOAA / National Weather Service',
+      'https://www.weather.gov/'
+    ),
+    (
+      'Past warnings and tornado reports: Iowa State University',
       'https://mesonet.agron.iastate.edu/'
+    ),
+    (
+      'Flood zones: FEMA',
+      'https://www.fema.gov/flood-maps/national-flood-hazard-layer'
     ),
     ('Rivers: USGS', 'https://waterdata.usgs.gov/'),
     ('Buoys: NOAA NDBC', 'https://www.ndbc.noaa.gov/'),
     ('Tides: NOAA CO-OPS', 'https://tidesandcurrents.noaa.gov/'),
-    ('Alerts: National Weather Service', 'https://www.weather.gov/'),
     ('Hurricanes: National Hurricane Center', 'https://www.nhc.noaa.gov/'),
     (
       'Hotspots: NASA VIIRS, Esri',
       'https://www.earthdata.nasa.gov/data/tools/firms'
     ),
-    ('Flights: adsb.fi', 'https://adsb.fi/'),
-    ('Backup flights: adsb.lol', 'https://www.adsb.lol/'),
-    ('Maps: Esri', 'https://www.esri.com/'),
+    ('Flights: adsb.lol (ODbL)', 'https://www.adsb.lol/'),
+    (
+      'Flight data: FlyItalyADSB (flyitalyadsb.com), CC BY-SA 4.0',
+      'https://flyitalyadsb.com'
+    ),
+    (
+      'Street and dark maps: OpenFreeMap © OpenMapTiles',
+      'https://openfreemap.org'
+    ),
+    ('Map data from OpenStreetMap', 'https://www.openstreetmap.org/copyright'),
+    ('Satellite and terrain maps: USGS', 'https://www.usgs.gov/'),
   ];
 
   @override
@@ -179,9 +194,27 @@ class MapLayersPanel extends StatelessWidget {
                 ),
               ),
             if (onClose == null) _title(palette),
-            _heading(palette, 'RADAR'),
-            _layer(palette, MapLayerId.radar),
-            if (layers.isOn(MapLayerId.radar)) _radarOptions(palette),
+            const SizedBox(height: 10),
+            MapTimeSwitch(
+                history: layers.history.on, onChanged: layers.setHistory),
+            if (layers.history.on) ...[
+              _heading(palette, 'TORNADO HISTORY'),
+              MapHistoryOptions(layers: layers),
+            ] else ...[
+              _heading(palette, 'RADAR'),
+              _layer(palette, MapLayerId.radar),
+              if (layers.isOn(MapLayerId.radar)) _radarOptions(palette),
+              _heading(palette, 'TORNADO'),
+              for (final id in const [
+                MapLayerId.tornadoAlerts,
+                MapLayerId.stormRotation,
+                MapLayerId.tornadoReports,
+                MapLayerId.tornadoOutlook,
+              ]) ...[
+                _layer(palette, id),
+                if (layers.isOn(id)) TornadoOptions(layers: layers, id: id),
+              ],
+            ],
             _heading(palette, 'STORMS & WARNINGS'),
             _alertType(palette, MapAlertType.severe),
             _alertType(palette, MapAlertType.heavyRain),
@@ -190,7 +223,6 @@ class MapLayersPanel extends StatelessWidget {
             _layer(palette, MapLayerId.stormModels),
             if (layers.modelTracks.isNotEmpty) _modelLegend(palette),
             _layer(palette, MapLayerId.outlooks),
-            _layer(palette, MapLayerId.pastTornadoes),
             _heading(palette, 'FIRE & QUAKES'),
             _alertType(palette, MapAlertType.wildfires),
             _alertType(palette, MapAlertType.earthquakes),
@@ -200,20 +232,22 @@ class MapLayersPanel extends StatelessWidget {
             _layer(palette, MapLayerId.rivers),
             _layer(palette, MapLayerId.buoys),
             _layer(palette, MapLayerId.tides),
-            _heading(palette, 'FLIGHTS'),
-            _layer(palette, MapLayerId.flights),
+            _layer(palette, MapLayerId.floodZones),
+            if (layers.isOn(MapLayerId.floodZones))
+              FloodOptions(opacity: floodOpacity, onOpacity: onFloodOpacity),
+            if (!layers.history.on) ...[
+              _heading(palette, 'FLIGHTS'),
+              _layer(palette, MapLayerId.flights),
+              if (layers.isOn(MapLayerId.flights)) _flightNote(palette),
+            ],
             _heading(palette, 'BASEMAP'),
             Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
-                for (final (choice, key) in const [
-                  (MapBasemap.darkCanvas, 'basemap_dark_canvas'),
-                  (MapBasemap.street, 'basemap_street'),
-                  (MapBasemap.satelliteTopo, 'basemap_satellite_topo'),
-                ])
+                for (final choice in MapBasemap.values)
                   ChoiceChip(
-                    key: Key(key),
+                    key: Key('basemap_${choice.name}'),
                     label: Text(choice.label),
                     selected: basemap == choice,
                     onSelected: (_) => onBasemap(choice),
@@ -381,36 +415,34 @@ class MapLayersPanel extends StatelessWidget {
                 ),
               ],
             ),
-            if (!layers.usingBackupRadar) ...[
-              Container(
-                height: 8,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
-                  // Close to the colors in the radar pictures
-                  gradient: LinearGradient(colors: [
-                    palette.accentCyan,
-                    palette.primary,
-                    palette.urgencyMedium,
-                    palette.alertOrange,
-                    palette.alertRed,
-                  ]),
-                ),
+            Container(
+              height: 8,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppThemeTokens.radiusSm),
+                // Close to the colors in the radar pictures
+                gradient: LinearGradient(colors: [
+                  palette.accentCyan,
+                  palette.primary,
+                  palette.urgencyMedium,
+                  palette.alertOrange,
+                  palette.alertRed,
+                ]),
               ),
-              const SizedBox(height: 2),
-              SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: 8,
-                    children: [
-                      for (final text in const ['Light', 'Heavy', 'Extreme'])
-                        Text(text,
-                            style: TextStyle(
-                                fontSize: AppThemeTokens.fontSizeXs,
-                                color: palette.textSecondary)),
-                    ],
-                  )),
-            ],
+            ),
+            const SizedBox(height: 2),
+            SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
+                    for (final text in const ['Light', 'Heavy', 'Extreme'])
+                      Text(text,
+                          style: TextStyle(
+                              fontSize: AppThemeTokens.fontSizeXs,
+                              color: palette.textSecondary)),
+                  ],
+                )),
           ],
         ),
       );
@@ -442,6 +474,21 @@ class MapLayersPanel extends StatelessWidget {
                 child: _legend(palette, color, '$storm: $model, run $time'),
               ),
           ],
+        ),
+      );
+
+  Widget _flightNote(MissionControlPalette palette) => Padding(
+        padding: const EdgeInsets.only(left: 36, bottom: 8),
+        child: Text(
+          [
+            'From ${layers.flights.name}, updated every '
+                '${layers.flights.refreshSeconds} seconds.',
+            if (layers.flights.usageText case final usage?) usage,
+          ].join(' '),
+          key: const Key('map_flight_usage'),
+          style: TextStyle(
+              fontSize: AppThemeTokens.fontSizeXs,
+              color: palette.textSecondary),
         ),
       );
 

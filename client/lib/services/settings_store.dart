@@ -14,6 +14,7 @@ import '../models/unified_settings.dart';
 import '../utils/iana_timezones.dart';
 import 'alert_profile_service.dart';
 import 'api_service.dart';
+import 'map_layers/flight_source.dart';
 import 'notification_service.dart';
 
 enum SettingsSyncState { synced, syncing, pendingSync }
@@ -27,6 +28,8 @@ class SettingsStore {
   static const String _prefCatalogKey = 's4_feed_catalog_v1';
   static const String prefFeedStatusKey = 's4_feed_status_v1';
   static const String prefPendingAlertsPatchKey = 's4_pending_alerts_patch_v1';
+  static const String prefPendingContactsPatchKey =
+      's4_pending_contacts_patch_v1';
 
   static const Set<String> _knownFeedIds = {
     'nws',
@@ -74,9 +77,29 @@ class SettingsStore {
   final ValueNotifier<int> pendingPatchCountNotifier = ValueNotifier<int>(0);
 
   bool _cacheLoaded = false;
+  Future<void>? _cacheLoad;
+
+  /// Goes up on sign-out, so a reply for the previous account is ignored.
+  int _generation = 0;
+
+  /// Go up with each local edit, so a refresh that started earlier can't put
+  /// the old value back.
+  int _alertsEdits = 0;
+  int _contactsEdits = 0;
+
+  /// The send in progress for each part. Edits made meanwhile join it.
+  Future<bool>? _alertsFlush;
+  Future<bool>? _contactsFlush;
   Map<String, dynamic> _pendingAlertsPatch = {};
+  Map<String, dynamic> _pendingContactsPatch = {};
 
   bool get hasPendingAlertPatches => _pendingAlertsPatch.isNotEmpty;
+  bool get hasPendingContactPatches => _pendingContactsPatch.isNotEmpty;
+  bool get hasPendingPatches =>
+      _pendingAlertsPatch.isNotEmpty || _pendingContactsPatch.isNotEmpty;
+
+  int get _totalPendingPatchCount =>
+      _pendingAlertsPatch.length + _pendingContactsPatch.length;
 
   /// True once `/api/me/alerts` settings have been loaded or saved into memory.
   /// Used for fail-open local quiet-hours and feed gating so unloaded defaults never suppress alerts.
@@ -152,6 +175,9 @@ class SettingsStore {
   Map<String, dynamic> get pendingAlertsPatchSnapshot =>
       Map<String, dynamic>.from(_deepCloneMap(_pendingAlertsPatch));
 
+  Map<String, dynamic> get pendingContactsPatchSnapshot =>
+      Map<String, dynamic>.from(_deepCloneMap(_pendingContactsPatch));
+
   static Map<String, dynamic> _deepCloneMap(Map<String, dynamic> source) {
     final out = <String, dynamic>{};
     source.forEach((key, value) {
@@ -166,18 +192,48 @@ class SettingsStore {
     return out;
   }
 
-  /// Deep-merges a sparse alerts patch into a target map.
-  /// `eventOverrides` is replaced wholesale so removals propagate cleanly.
-  static Map<String, dynamic> _deepMergeAlertsPatch(
+  /// Applies an RFC 7396 JSON Merge Patch to a concrete state map.
+  /// Merges nested maps (including `eventOverrides`) per key, deletes keys when
+  /// the patch value is `null`, and replaces lists whole.
+  static Map<String, dynamic> _applyJsonMergePatch(
     Map<String, dynamic> base,
     Map<String, dynamic> patch,
   ) {
     final result = _deepCloneMap(base);
     patch.forEach((key, value) {
-      if (key == 'eventOverrides' && value is Map) {
-        result[key] = _deepCloneMap(Map<String, dynamic>.from(value));
+      if (value == null) {
+        result.remove(key);
       } else if (value is Map && result[key] is Map) {
-        result[key] = _deepMergeAlertsPatch(
+        result[key] = _applyJsonMergePatch(
+          Map<String, dynamic>.from(result[key] as Map),
+          Map<String, dynamic>.from(value),
+        );
+      } else if (value is Map) {
+        result[key] = _applyJsonMergePatch(
+          <String, dynamic>{},
+          Map<String, dynamic>.from(value),
+        );
+      } else if (value is List) {
+        result[key] = List<dynamic>.from(value);
+      } else {
+        result[key] = value;
+      }
+    });
+    return result;
+  }
+
+  /// Merges an incoming sparse patch into a queued offline patch map.
+  /// Merges nested maps (including `eventOverrides`) per key and PRESERVES
+  /// explicit `null` tombstones so removals survive SharedPreferences persistence
+  /// until flushed via PATCH (or GET-merge-PUT fallback).
+  static Map<String, dynamic> _mergePendingPatch(
+    Map<String, dynamic> existing,
+    Map<String, dynamic> incoming,
+  ) {
+    final result = _deepCloneMap(existing);
+    incoming.forEach((key, value) {
+      if (value is Map && result[key] is Map) {
+        result[key] = _mergePendingPatch(
           Map<String, dynamic>.from(result[key] as Map),
           Map<String, dynamic>.from(value),
         );
@@ -192,9 +248,136 @@ class SettingsStore {
     return result;
   }
 
-  Future<void> ensureCacheLoaded() async {
-    if (_cacheLoaded) return;
+  /// The JSON Merge Patch that turns [base] into [next]: changed values, plus
+  /// `null` for each key that [next] no longer has.
+  static Map<String, dynamic> sparseDiff(
+    Map<String, dynamic> base,
+    Map<String, dynamic> next,
+  ) {
+    final diff = <String, dynamic>{
+      for (final key in base.keys)
+        if (!next.containsKey(key)) key: null,
+    };
+    next.forEach((key, value) {
+      final before = base[key];
+      if (value is Map && before is Map) {
+        final nested = sparseDiff(Map<String, dynamic>.from(before),
+            Map<String, dynamic>.from(value));
+        if (nested.isNotEmpty) diff[key] = nested;
+      } else if (!base.containsKey(key) ||
+          jsonEncode(before) != jsonEncode(value)) {
+        diff[key] = value;
+      }
+    });
+    return diff;
+  }
+
+  /// What is still unsent in [pending] once the server has accepted [sent].
+  /// A value changed again while it was being sent stays queued.
+  static Map<String, dynamic> _withoutSent(
+    Map<String, dynamic> pending,
+    Map<String, dynamic> sent,
+  ) {
+    final left = <String, dynamic>{};
+    pending.forEach((key, value) {
+      if (!sent.containsKey(key)) {
+        left[key] = value;
+        return;
+      }
+      final sentValue = sent[key];
+      if (value is Map && sentValue is Map) {
+        final nested = _withoutSent(Map<String, dynamic>.from(value),
+            Map<String, dynamic>.from(sentValue));
+        if (nested.isNotEmpty) left[key] = nested;
+      } else if (jsonEncode(value) != jsonEncode(sentValue)) {
+        left[key] = value;
+      }
+    });
+    return left;
+  }
+
+  void _showSettled() {
+    pendingPatchCountNotifier.value = _totalPendingPatchCount;
+    syncStateNotifier.value = hasPendingPatches
+        ? SettingsSyncState.pendingSync
+        : SettingsSyncState.synced;
+  }
+
+  static bool _isPatchRefusedStatus(int statusCode) =>
+      statusCode == 404 || statusCode == 405 || statusCode == 501;
+
+  /// Sends a sparse PATCH request, falling back to GET -> applyJsonMergePatch -> PUT
+  /// if an older server refuses PATCH (HTTP 404/405/501).
+  Future<Map<String, dynamic>?> _patchOrFallbackPut({
+    required String endpoint,
+    required String wrapKey,
+    required Map<String, dynamic> patch,
+    List<String> omitPutKeys = const [],
+  }) async {
+    final patchRes = await ApiService.patchJsonWithStatus(
+      endpoint,
+      {wrapKey: patch},
+    );
+    if (patchRes.body != null &&
+        patchRes.statusCode >= 200 &&
+        patchRes.statusCode < 300) {
+      return patchRes.body;
+    }
+    if (!_isPatchRefusedStatus(patchRes.statusCode)) {
+      return null;
+    }
+
+    final fresh = await ApiService.getJson(endpoint);
+    if (fresh == null) return null;
+    final freshSlice = fresh[wrapKey] is Map
+        ? Map<String, dynamic>.from(fresh[wrapKey] as Map)
+        : <String, dynamic>{};
+    final merged = _applyJsonMergePatch(freshSlice, patch);
+    for (final omit in omitPutKeys) {
+      merged.remove(omit);
+    }
+    return await ApiService.putJson(endpoint, {wrapKey: merged});
+  }
+
+  static Map<String, dynamic> _computeContactsSparseDiff(
+    UserContactsSettings prev,
+    UserContactsSettings next,
+  ) {
+    final prevJson = prev.toJson();
+    final nextJson = next.toJson();
+    final diff = <String, dynamic>{};
+    for (final method in const ['email', 'telegram', 'whatsapp', 'signal']) {
+      final p = prevJson[method] is Map
+          ? Map<String, dynamic>.from(prevJson[method] as Map)
+          : <String, dynamic>{};
+      final n = nextJson[method] is Map
+          ? Map<String, dynamic>.from(nextJson[method] as Map)
+          : <String, dynamic>{};
+      final methodDiff = <String, dynamic>{};
+      if (p['enabled'] != n['enabled']) {
+        methodDiff['enabled'] = n['enabled'];
+      }
+      if (p['destination'] != n['destination']) {
+        methodDiff['destination'] = n['destination'];
+      }
+      if (jsonEncode(p['levels']) != jsonEncode(n['levels'])) {
+        methodDiff['levels'] =
+            n['levels'] is List ? List<dynamic>.from(n['levels'] as List) : [];
+      }
+      if (methodDiff.isNotEmpty) {
+        diff[method] = methodDiff;
+      }
+    }
+    return diff;
+  }
+
+  Future<void> ensureCacheLoaded() {
+    if (_cacheLoaded) return _cacheLoad ?? Future<void>.value();
     _cacheLoaded = true;
+    return _cacheLoad = _loadCache();
+  }
+
+  Future<void> _loadCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final aRaw = prefs.getString(prefAlertsKey);
@@ -208,9 +391,19 @@ class SettingsStore {
         if (decoded is Map && decoded.isNotEmpty) {
           _pendingAlertsPatch =
               _deepCloneMap(Map<String, dynamic>.from(decoded));
-          pendingPatchCountNotifier.value = _pendingAlertsPatch.length;
-          syncStateNotifier.value = SettingsSyncState.pendingSync;
         }
+      }
+      final pcRaw = prefs.getString(prefPendingContactsPatchKey);
+      if (pcRaw != null && pcRaw.isNotEmpty) {
+        final decoded = jsonDecode(pcRaw);
+        if (decoded is Map && decoded.isNotEmpty) {
+          _pendingContactsPatch =
+              _deepCloneMap(Map<String, dynamic>.from(decoded));
+        }
+      }
+      if (hasPendingPatches) {
+        pendingPatchCountNotifier.value = _totalPendingPatchCount;
+        syncStateNotifier.value = SettingsSyncState.pendingSync;
       }
       final cRaw = prefs.getString(prefContactsKey);
       if (cRaw != null && cRaw.isNotEmpty) {
@@ -276,6 +469,18 @@ class SettingsStore {
     } catch (_) {}
   }
 
+  Future<void> _savePendingContactsPatchCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_pendingContactsPatch.isEmpty) {
+        await prefs.remove(prefPendingContactsPatchKey);
+      } else {
+        await prefs.setString(
+            prefPendingContactsPatchKey, jsonEncode(_pendingContactsPatch));
+      }
+    } catch (_) {}
+  }
+
   Future<void> _saveContactsCache(Map<String, dynamic> payload) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -283,97 +488,208 @@ class SettingsStore {
     } catch (_) {}
   }
 
-  /// Flushes any locally queued sparse alert patches to PUT /api/me/alerts.
+  Map<String, dynamic> _serializeContactsForCache(UserContactsSettings c) {
+    return {
+      'contacts': {
+        ...c.toJson(),
+        'devices': c.devices,
+      },
+      'dispatcherAvailability': {
+        for (final entry in c.availability.entries)
+          entry.key: {
+            'enabled': entry.value.enabled,
+            'configured': entry.value.configured,
+          },
+      },
+    };
+  }
+
+  /// Flushes any locally queued sparse alert patches to PATCH /api/me/alerts
+  /// (falling back to GET-merge-PUT if an older server refuses PATCH).
+  /// One send runs at a time, and it also sends edits made while it waits.
   Future<bool> flushPendingAlertPatches() async {
     await ensureCacheLoaded();
     if (_pendingAlertsPatch.isEmpty) {
-      pendingPatchCountNotifier.value = 0;
+      pendingPatchCountNotifier.value = _totalPendingPatchCount;
       return true;
     }
-
-    final payloadToPush = _deepCloneMap(_pendingAlertsPatch);
-    syncStateNotifier.value = SettingsSyncState.syncing;
-
-    final res =
-        await ApiService.putJson('/api/me/alerts', {'alerts': payloadToPush});
-    if (res != null && res['alerts'] is Map) {
-      final serverMap = Map<String, dynamic>.from(res['alerts'] as Map);
-      _pendingAlertsPatch = {};
-      await _savePendingPatchCache();
-      pendingPatchCountNotifier.value = 0;
-      _applyAlertsMap(serverMap);
-      await _saveAlertsCache(serverMap);
-      if (serverMap['mobileAlertProfile'] is Map) {
-        final parsed = MobileAlertProfile.fromJson(
-          Map<String, dynamic>.from(serverMap['mobileAlertProfile'] as Map),
-        );
-        await AlertProfileService.instance.applySyncedProfile(parsed);
-      }
-      lastSyncedAtNotifier.value = DateTime.now();
-      syncStateNotifier.value = SettingsSyncState.synced;
-      return true;
-    }
-
-    pendingPatchCountNotifier.value = _pendingAlertsPatch.length;
-    syncStateNotifier.value = SettingsSyncState.pendingSync;
-    return false;
+    return _alertsFlush ??= _sendPendingAlerts(_generation);
   }
 
-  /// Flushes pending offline alert patches first, then pulls all applicable slices from the server.
+  Future<bool> _sendPendingAlerts(int generation) async {
+    try {
+      while (_pendingAlertsPatch.isNotEmpty) {
+        final sent = _deepCloneMap(_pendingAlertsPatch);
+        syncStateNotifier.value = SettingsSyncState.syncing;
+        final res = await _patchOrFallbackPut(
+          endpoint: '/api/me/alerts',
+          wrapKey: 'alerts',
+          patch: sent,
+        );
+        if (generation != _generation) return false;
+        if (res == null || res['alerts'] is! Map) {
+          _showSettled();
+          return false;
+        }
+        _pendingAlertsPatch = _withoutSent(_pendingAlertsPatch, sent);
+        final shown = _applyJsonMergePatch(
+          Map<String, dynamic>.from(res['alerts'] as Map),
+          _pendingAlertsPatch,
+        );
+        _applyAlertsMap(shown);
+        await _savePendingPatchCache();
+        await _saveAlertsCache(shown);
+        if (generation != _generation) return false;
+        if (shown['mobileAlertProfile'] is Map) {
+          await AlertProfileService.instance.applySyncedProfile(
+            MobileAlertProfile.fromJson(
+              Map<String, dynamic>.from(shown['mobileAlertProfile'] as Map),
+            ),
+          );
+        }
+        if (generation != _generation) return false;
+        lastSyncedAtNotifier.value = DateTime.now();
+      }
+      _showSettled();
+      return true;
+    } finally {
+      if (generation == _generation) _alertsFlush = null;
+    }
+  }
+
+  /// Flushes any locally queued sparse contact patches to PATCH /api/me/contacts
+  /// (falling back to GET-merge-PUT if an older server refuses PATCH).
+  /// One send runs at a time, and it also sends edits made while it waits.
+  Future<bool> flushPendingContactPatches() async {
+    await ensureCacheLoaded();
+    if (_pendingContactsPatch.isEmpty) {
+      pendingPatchCountNotifier.value = _totalPendingPatchCount;
+      return true;
+    }
+    return _contactsFlush ??= _sendPendingContacts(_generation);
+  }
+
+  Future<bool> _sendPendingContacts(int generation) async {
+    try {
+      while (_pendingContactsPatch.isNotEmpty) {
+        final sent = _deepCloneMap(_pendingContactsPatch);
+        syncStateNotifier.value = SettingsSyncState.syncing;
+        final res = await _patchOrFallbackPut(
+          endpoint: '/api/me/contacts',
+          wrapKey: 'contacts',
+          patch: sent,
+          omitPutKeys: const ['devices'],
+        );
+        if (generation != _generation) return false;
+        if (res == null) {
+          _showSettled();
+          return false;
+        }
+        _pendingContactsPatch = _withoutSent(_pendingContactsPatch, sent);
+        final now = _serializeContactsForCache(contactsNotifier.value);
+        final shown = {
+          'contacts': _applyJsonMergePatch(
+            Map<String, dynamic>.from((res['contacts'] is Map
+                ? res['contacts']
+                : now['contacts']) as Map),
+            _pendingContactsPatch,
+          ),
+          'dispatcherAvailability': res['dispatcherAvailability'] is Map
+              ? res['dispatcherAvailability']
+              : now['dispatcherAvailability'],
+        };
+        contactsNotifier.value = UserContactsSettings.fromJson(
+          shown['contacts'] as Map<String, dynamic>,
+          availJson:
+              Map<String, dynamic>.from(shown['dispatcherAvailability'] as Map),
+        );
+        await _savePendingContactsPatchCache();
+        await _saveContactsCache(shown);
+        if (generation != _generation) return false;
+        lastSyncedAtNotifier.value = DateTime.now();
+      }
+      _showSettled();
+      return true;
+    } finally {
+      if (generation == _generation) _contactsFlush = null;
+    }
+  }
+
+  /// Flushes pending offline alert & contact patches independently, then pulls
+  /// each clean slice from the server without aborting unrelated slices.
   Future<bool> syncAll({bool isAdmin = false}) async {
     await ensureCacheLoaded();
     loadingNotifier.value = true;
     syncStateNotifier.value = SettingsSyncState.syncing;
     try {
       if (_pendingAlertsPatch.isNotEmpty) {
-        final flushed = await flushPendingAlertPatches();
-        if (!flushed) {
-          // Stay in pendingSync state without clobbering unsent local edits.
-          return false;
-        }
+        await flushPendingAlertPatches();
+      }
+      if (_pendingContactsPatch.isNotEmpty) {
+        await flushPendingContactPatches();
       }
 
+      final fetchAlerts = _pendingAlertsPatch.isEmpty;
+      final fetchContacts = _pendingContactsPatch.isEmpty;
+      final generation = _generation;
+      final alertsEdits = _alertsEdits;
+      final contactsEdits = _contactsEdits;
+
       final results = await Future.wait([
-        ApiService.getJson('/api/me/alerts'),
-        ApiService.getJson('/api/me/contacts'),
+        fetchAlerts
+            ? ApiService.getJson('/api/me/alerts')
+            : Future<Map<String, dynamic>?>.value(null),
+        fetchContacts
+            ? ApiService.getJson('/api/me/contacts')
+            : Future<Map<String, dynamic>?>.value(null),
         if (isAdmin) ApiService.getJson('/api/admin/feeds'),
         if (isAdmin) ApiService.getJson('/api/admin/dispatchers'),
       ]);
 
+      if (generation != _generation) return false;
+
       var alertsSynced = false;
       final alertsRes = results[0];
-      if (alertsRes != null && alertsRes['feedCatalog'] is List) {
-        final rawCatalog = alertsRes['feedCatalog'] as List;
-        feedCatalogNotifier.value = CatalogGuideStore.fromJson(rawCatalog);
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(_prefCatalogKey, jsonEncode(rawCatalog));
-        } catch (_) {}
-      }
-      if (alertsRes != null && alertsRes['feedStatus'] is Map) {
-        final statusMap =
-            Map<String, dynamic>.from(alertsRes['feedStatus'] as Map);
-        feedStatusNotifier.value = statusMap;
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(prefFeedStatusKey, jsonEncode(statusMap));
-        } catch (_) {}
-      }
-      if (alertsRes != null && alertsRes['alerts'] is Map) {
-        final alertsMap = Map<String, dynamic>.from(alertsRes['alerts'] as Map);
-        _applyAlertsMap(alertsMap);
-        await _saveAlertsCache(alertsMap);
-        if (alertsMap['mobileAlertProfile'] is Map) {
-          final parsed = MobileAlertProfile.fromJson(
-            Map<String, dynamic>.from(alertsMap['mobileAlertProfile'] as Map),
-          );
-          await AlertProfileService.instance.applySyncedProfile(parsed);
+      if (fetchAlerts && alertsRes != null) {
+        if (alertsRes['feedCatalog'] is List) {
+          final rawCatalog = alertsRes['feedCatalog'] as List;
+          feedCatalogNotifier.value = CatalogGuideStore.fromJson(rawCatalog);
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(_prefCatalogKey, jsonEncode(rawCatalog));
+          } catch (_) {}
         }
-        alertsSynced = true;
+        if (alertsRes['feedStatus'] is Map) {
+          final statusMap =
+              Map<String, dynamic>.from(alertsRes['feedStatus'] as Map);
+          feedStatusNotifier.value = statusMap;
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(prefFeedStatusKey, jsonEncode(statusMap));
+          } catch (_) {}
+        }
+        if (alertsRes['alerts'] is Map && alertsEdits != _alertsEdits) {
+          // Edited since this refresh began: saving the edit shows the result.
+          alertsSynced = true;
+        } else if (alertsRes['alerts'] is Map) {
+          final alertsMap =
+              Map<String, dynamic>.from(alertsRes['alerts'] as Map);
+          _applyAlertsMap(alertsMap);
+          await _saveAlertsCache(alertsMap);
+          if (alertsMap['mobileAlertProfile'] is Map) {
+            final parsed = MobileAlertProfile.fromJson(
+              Map<String, dynamic>.from(alertsMap['mobileAlertProfile'] as Map),
+            );
+            await AlertProfileService.instance.applySyncedProfile(parsed);
+          }
+          alertsSynced = true;
+        }
       }
 
       final contactsRes = results[1];
-      if (contactsRes != null) {
+      if (fetchContacts &&
+          contactsRes != null &&
+          contactsEdits == _contactsEdits) {
         final cMap = contactsRes['contacts'] is Map
             ? Map<String, dynamic>.from(contactsRes['contacts'] as Map)
             : <String, dynamic>{};
@@ -399,28 +715,32 @@ class SettingsStore {
         }
       }
 
-      if (alertsSynced) {
-        lastSyncedAtNotifier.value = DateTime.now();
-        syncStateNotifier.value = _pendingAlertsPatch.isEmpty
-            ? SettingsSyncState.synced
-            : SettingsSyncState.pendingSync;
+      pendingPatchCountNotifier.value = _totalPendingPatchCount;
+      if (hasPendingPatches) {
+        syncStateNotifier.value = SettingsSyncState.pendingSync;
       } else {
-        syncStateNotifier.value = _pendingAlertsPatch.isNotEmpty
-            ? SettingsSyncState.pendingSync
-            : SettingsSyncState.synced;
+        if (alertsSynced) {
+          lastSyncedAtNotifier.value = DateTime.now();
+        }
+        syncStateNotifier.value = SettingsSyncState.synced;
       }
-      return alertsSynced;
+      return alertsSynced && !hasPendingPatches;
     } finally {
       loadingNotifier.value = false;
     }
   }
 
   /// Optimistically applies a sparse patch locally, queues it in the offline dirty-patch
-  /// store, and pushes only the modified fields to PUT /api/me/alerts.
+  /// store (preserving null tombstones), and pushes only the modified fields to PATCH /api/me/alerts.
   Future<bool> saveAlertsSlice(Map<String, dynamic> patch) async {
     await ensureCacheLoaded();
-    final next = _deepMergeAlertsPatch(rawAlertsNotifier.value, patch);
+    // Queued before anything else waits, so a reply arriving now keeps it.
+    _alertsEdits++;
+    _pendingAlertsPatch = _mergePendingPatch(_pendingAlertsPatch, patch);
+    pendingPatchCountNotifier.value = _totalPendingPatchCount;
+    final next = _applyJsonMergePatch(rawAlertsNotifier.value, patch);
     _applyAlertsMap(next);
+    await _savePendingPatchCache();
     await _saveAlertsCache(next);
 
     if (patch.containsKey('feeds')) {
@@ -428,17 +748,18 @@ class SettingsStore {
           .syncSeenAlertLevelsForProfile(AlertProfileService.instance.profile);
     }
 
-    _pendingAlertsPatch = _deepMergeAlertsPatch(_pendingAlertsPatch, patch);
-    pendingPatchCountNotifier.value = _pendingAlertsPatch.length;
-    await _savePendingPatchCache();
-
     return await flushPendingAlertPatches();
   }
 
   /// Clears all local cached settings slices, pending dirty patches, and resets notifiers.
   Future<void> clearLocalCacheAndReset() async {
     _cacheLoaded = false;
+    _cacheLoad = null;
+    _generation++;
+    _alertsFlush = null;
+    _contactsFlush = null;
     _pendingAlertsPatch = {};
+    _pendingContactsPatch = {};
     rawAlertsNotifier.value = {};
     feedStatusNotifier.value = {};
     quietHoursNotifier.value = const QuietHoursConfig();
@@ -459,13 +780,19 @@ class SettingsStore {
       await prefs.remove(prefContactsKey);
       await prefs.remove(prefFeedStatusKey);
       await prefs.remove(prefPendingAlertsPatchKey);
+      await prefs.remove(prefPendingContactsPatchKey);
     } catch (_) {}
   }
 
   @visibleForTesting
   void resetForTesting() {
     _cacheLoaded = false;
+    _cacheLoad = null;
+    _generation++;
+    _alertsFlush = null;
+    _contactsFlush = null;
     _pendingAlertsPatch = {};
+    _pendingContactsPatch = {};
     sharedPreferencesLoaderOverride = null;
     rawAlertsNotifier.value = {};
     feedStatusNotifier.value = {};
@@ -516,22 +843,20 @@ class SettingsStore {
   }
 
   Future<bool> saveContacts(UserContactsSettings next) async {
-    contactsNotifier.value = next;
-    final res = await ApiService.putJson(
-        '/api/me/contacts', {'contacts': next.toJson()});
-    if (res != null) {
-      final cMap = res['contacts'] is Map
-          ? Map<String, dynamic>.from(res['contacts'] as Map)
-          : next.toJson();
-      final aMap = res['dispatcherAvailability'] is Map
-          ? Map<String, dynamic>.from(res['dispatcherAvailability'] as Map)
-          : null;
-      contactsNotifier.value =
-          UserContactsSettings.fromJson(cMap, availJson: aMap);
-      await _saveContactsCache(res);
-      return true;
+    await ensureCacheLoaded();
+    final diff = _computeContactsSparseDiff(contactsNotifier.value, next);
+    if (diff.isEmpty) {
+      // Nothing new, but an earlier change may still be waiting.
+      return flushPendingContactPatches();
     }
-    return false;
+    _contactsEdits++;
+    contactsNotifier.value = next;
+    _pendingContactsPatch = _mergePendingPatch(_pendingContactsPatch, diff);
+    pendingPatchCountNotifier.value = _totalPendingPatchCount;
+    await _savePendingContactsPatchCache();
+    await _saveContactsCache(_serializeContactsForCache(next));
+
+    return await flushPendingContactPatches();
   }
 
   /// Renames one of the person's devices. An empty name clears it.
@@ -607,6 +932,16 @@ class SettingsStore {
 
   Future<Map<String, dynamic>> testAdminFeed(String feedId) {
     return ApiService.postJson('/api/admin/feeds/$feedId/test', {});
+  }
+
+  Future<Map<String, dynamic>> testFlights() =>
+      ApiService.postJson('/api/admin/flights/test', {});
+
+  /// How many of its free flight requests the server has used.
+  Future<FlightUsage?> flightUsage() async {
+    final reply = await ApiService.getJson('/api/map/settings');
+    final flights = reply?['flights'];
+    return flights is Map ? FlightUsage.fromJson(flights['usage']) : null;
   }
 
   Future<bool> saveAdminDispatchers(Map<String, dynamic> payload) async {

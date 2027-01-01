@@ -25,22 +25,26 @@ class RadarBar extends StatelessWidget {
   Widget _bar(BuildContext context) {
     final palette = MissionControlTheme.paletteOf(context);
     final player = controller.player;
-    final frame = controller.radarFrame;
-    final backup = controller.usingBackupRadar;
-    final canPlay = !backup && frame != null && player.canPlay;
-    final newest = canPlay ? player.frames.last : frame;
-    final age = newest == null ? null : controller.now.difference(newest.time);
-    final warn = backup || age != null && age > const Duration(minutes: 25);
+    final newest = controller.radarTooOld ? null : player.newest;
+    final shown = newest == null ? null : player.shownTime ?? newest;
+    final canPlay = shown != null && player.canPlay;
+    final failed = controller.hasFailed(MapLayerId.radar);
+    final age = newest == null ? null : controller.now.difference(newest);
+    final warn = newest == null && failed ||
+        player.outside ||
+        controller.radarTooOld ||
+        age != null && age > const Duration(minutes: 15);
     String clock(DateTime t) =>
         TimeOfDay.fromDateTime(t.toLocal()).format(context);
-    final text = frame == null
-        ? (controller.hasFailed(MapLayerId.radar)
-            ? 'Radar unavailable'
-            : 'Loading radar…')
-        : backup
-            ? 'Backup radar, US only'
-            : 'Radar ${clock(frame.time)} · '
-                '${player.waiting ? 'loading…' : timeAgo(frame.time, controller.now)}';
+    final text = player.outside
+        ? 'No radar here, US only'
+        : shown == null
+            ? (failed || controller.radarTooOld
+                ? 'Radar unavailable'
+                : 'Loading radar…')
+            : 'Radar ${clock(shown)} · '
+                '${timeAgo(shown, controller.now)}'
+                '${player.loadingOlder ? ' · loading older…' : ''}';
     final label = Text(
       text,
       maxLines: 1,
@@ -91,11 +95,11 @@ class RadarBar extends StatelessWidget {
                         child: Slider(
                           key: const Key('map_radar_time'),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          max: player.frames.length - 1.0,
-                          divisions: player.frames.length - 1,
+                          max: player.times.length - 1.0,
+                          divisions: player.times.length - 1,
                           value: player.index.toDouble(),
                           semanticFormatterCallback: (v) =>
-                              clock(player.frames[v.round()].time),
+                              clock(player.times[v.round()]),
                           onChanged: (v) => player.show(v.round()),
                         ),
                       ),

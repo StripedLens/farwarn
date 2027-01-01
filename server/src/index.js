@@ -90,7 +90,7 @@ import {
 import { extractFacilityState, getFacilityCoords } from "./engine/spatial.js";
 import { formatAbbreviatedTimeWindow, resolveSimulatedPeriodTimestamp } from "./engine/time.js";
 import { fetchAirNowAqi } from "./feeds/airnow.js";
-import { fetchAircraft, parseLookups } from "./feeds/flights.js";
+import { fetchAircraft, getFlightUsage, parseLookups } from "./feeds/flights.js";
 import { fetchIpawsAlerts } from "./feeds/ipaws.js";
 import { fetchNdbcMapBuoys } from "./feeds/ndbc.js";
 import { fetchNhcTropical } from "./feeds/nhc.js";
@@ -104,6 +104,7 @@ import { fetchNwsActiveAlerts } from "./feeds/nws.js";
 import { isFeedResultEnvelope } from "./feeds/result.js";
 import { fetchUsgsMapRiverGauges, parseViewportBbox } from "./feeds/rivers.js";
 import { buildStormModelFeatures, refreshStormModels } from "./feeds/storm-models.js";
+import { StormRotation } from "./feeds/storm-rotation.js";
 import { isDue, START_MINUTES } from "./feeds/schedule.js";
 import { fetchSpaceWeather } from "./feeds/space.js";
 import { fetchSpcOutlooks } from "./feeds/spc.js";
@@ -123,6 +124,7 @@ import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSynta
 import {
   defaultUserAlerts,
   getSystemDispatchers,
+  effectiveFlightSettings,
   getSystemFeeds,
   getUserAlerts,
   cleanDeviceName,
@@ -176,7 +178,13 @@ import {
   sanitizeIncomingUserPrefs,
   saveUserRecord
 } from "./users.js";
-import { hasWeatherCheckObject, startWeatherCheck, tellObject, WeatherCheckObject } from "./weather-check.js";
+import {
+  askMapObjectForStorms,
+  hasWeatherCheckObject,
+  startWeatherCheck,
+  tellObject,
+  WeatherCheckObject
+} from "./weather-check.js";
 import {
   applyZoneLookup,
   buildNwsUserAgent,
@@ -325,7 +333,7 @@ export const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://api.rainviewer.com https://tilecache.rainviewer.com https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.weather.gov https://photon.komoot.io https://api.telegram.org; img-src 'self' data: blob: https://*.googleusercontent.com https://*.tile.openstreetmap.org https://*.tile.osm.org https://tile.openstreetmap.org https://basemap.nationalmap.gov https://server.arcgisonline.com https://*.fastly.net https://unpkg.com https://mesonet.agron.iastate.edu https://tilecache.rainviewer.com https://api.rainviewer.com; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+    "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://tiles.openfreemap.org https://opengeo.ncep.noaa.gov https://mapservices.weather.noaa.gov https://services.dat.noaa.gov https://www.ncei.noaa.gov https://iem.weather.im https://hazards.fema.gov https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.weather.gov https://photon.komoot.io https://api.telegram.org; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com https://basemap.nationalmap.gov https://unpkg.com https://tiles.openfreemap.org https://hazards.fema.gov; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
 };
 
 export const MOBILE_AUTH_CSP = `${[
@@ -507,7 +515,7 @@ export function finalizeResponseHeaders(res, req, env = {}, parsedUrl = null) {
 export function corsHeaders(env = {}, req = null) {
   return {
     ...resolveCorsOriginHeaders(env, req),
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, If-None-Match",
     "Access-Control-Expose-Headers": "ETag",
     "Content-Type": "application/json",
@@ -564,6 +572,45 @@ async function checkAndRecordChannelTestRateLimit(
   });
   return { allowed: true, remaining: limit - recent.length };
 }
+
+const stormRotation = new StormRotation();
+const STORMS_CACHE_SECONDS = 100;
+
+/** Shares one answer among everyone near the same Cloudflare location, so most requests don't reach the object. */
+async function getStormRotation(env, ctx) {
+  const cache = globalThis.caches?.default;
+  const key = "https://map-data.internal/storm-rotation";
+  const hit = await cache?.match(key).catch(() => null);
+  if (hit) return hit.json();
+  const answer = hasWeatherCheckObject(env) ? await askMapObjectForStorms(env) : await stormRotation.get();
+  if (cache) {
+    const saved = Response.json(answer, { headers: { "Cache-Control": `public, max-age=${STORMS_CACHE_SECONDS}` } });
+    const saving = cache.put(key, saved).catch(() => {});
+    if (typeof ctx?.waitUntil === "function") ctx.waitUntil(saving);
+  }
+  return answer;
+}
+
+const FLIGHT_SETTINGS_CACHE_MS = 60 * 1000;
+let flightSettingsCache = { at: 0, storage: null, settings: null };
+
+/** The flight source in use. Kept a minute, because flights refresh far more often than this changes. */
+async function getFlightSettings(storage, env) {
+  const now = Date.now();
+  const store = env?.HAZARD_KV || storage;
+  if (flightSettingsCache.storage !== store || now - flightSettingsCache.at > FLIGHT_SETTINGS_CACHE_MS) {
+    const settings = effectiveFlightSettings((await getSystemFeeds(storage, env)).flights);
+    flightSettingsCache = { at: now, storage: store, settings };
+  }
+  return flightSettingsCache.settings;
+}
+
+/** What browsers and phones may know about the flight source. Never includes the key. */
+const describeFlightSource = (flights) => ({
+  source: flights.source,
+  refreshSeconds: flights.refreshSeconds,
+  usage: getFlightUsage(flights.source)
+});
 
 const FLIGHT_RATE_LIMIT_MAX = 20;
 const FLIGHT_RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -2451,7 +2498,7 @@ const worker = {
         };
 
         // --- LIVE ADS-B FLIGHT TRACKING PROXY (/api/flights) ---
-        // Authenticated radar proxy (cached in RAM, per-user rate-limited, 0 KV writes)
+        // Signed-in viewers share answers from one flight source (kept in memory, limited per user, 0 KV writes)
         if (path === "/api/flights" && req.method === "GET") {
           let lookups;
           try {
@@ -2487,14 +2534,41 @@ const worker = {
           }
 
           try {
+            const flights = await getFlightSettings(storage, env);
             const result = await fetchAircraft({
               lat,
               lon,
               radiusNm: Number(url.searchParams.get("radius")) || 250,
-              lookups
+              lookups,
+              ...flights
             });
-            return jsonResponse({ ...result, fetchedAt: new Date().toISOString() }, 200, env);
+            return jsonResponse(
+              { ...result, ...describeFlightSource(flights), fetchedAt: new Date().toISOString() },
+              200,
+              env
+            );
           } catch (err) {
+            if (err?.code === "flight_limit") {
+              return jsonResponse({ error: err.code, message: err.message, retryAfter: err.retryAfter }, 429, env, {
+                "Retry-After": String(err.retryAfter)
+              });
+            }
+            return jsonResponse({ error: "upstream_unavailable", message: err.message }, 502, env);
+          }
+        }
+
+        // --- FLIGHT SOURCE IN USE, FOR THE MAP (/api/map/settings) ---
+        if (path === "/api/map/settings" && req.method === "GET") {
+          return jsonResponse({ flights: describeFlightSource(await getFlightSettings(storage, env)) }, 200, env);
+        }
+
+        // --- LIVE ROTATING STORMS FROM NOAA PROBSEVERE (/api/map/storms) ---
+        if (path === "/api/map/storms" && req.method === "GET") {
+          try {
+            return jsonResponse({ provider: "probsevere", ...(await getStormRotation(env, ctx)) }, 200, env);
+          } catch (err) {
+            console.error("Failed to load rotating storms:", err);
+            reportIssue("map_error", { detail: err?.message });
             return jsonResponse({ error: "upstream_unavailable", message: err.message }, 502, env);
           }
         }
@@ -3108,10 +3182,12 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
             const baseUser = uid !== "system_admin" ? stripEphemeralAuthFlags(currentUser) : null;
-            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null);
+            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null, {
+              mergePatch: req.method === "PATCH"
+            });
             // Keep legacy USER:<uid>.prefs synced for older adapters
             if (baseUser) {
               const nextPrefs = {
@@ -3212,9 +3288,11 @@ const worker = {
           if (req.method === "GET") {
             return jsonResponse({ contacts: await showRefused(env, uid, contacts), dispatcherAvailability }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser);
+            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser, {
+              mergePatch: req.method === "PATCH"
+            });
             return jsonResponse(
               { success: true, contacts: await showRefused(env, uid, saved), dispatcherAvailability },
               200,
@@ -3286,10 +3364,31 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemFeeds(storage, body, env);
+            const saved = await saveSystemFeeds(storage, body, env, { mergePatch: req.method === "PATCH" });
+            flightSettingsCache.at = 0;
             return jsonResponse({ success: true, feeds: redactSystemFeedsForResponse(saved, env) }, 200, env);
+          }
+        }
+
+        // Makes one real request with the saved key, which also shows this month's use
+        if (path === "/api/admin/flights/test" && req.method === "POST") {
+          if (currentUser.role !== "admin") {
+            return jsonResponse({ error: "forbidden", message: "Admin role required" }, 403, env);
+          }
+          const rateLimit = checkAndRecordFlightRateLimit(currentUser.uid || currentUser.email || "admin");
+          if (!rateLimit.allowed) {
+            return jsonResponse({ error: "rate_limited", retryAfter: rateLimit.retryAfter }, 429, env, {
+              "Retry-After": String(rateLimit.retryAfter)
+            });
+          }
+          const flights = effectiveFlightSettings((await getSystemFeeds(storage, env)).flights);
+          try {
+            await fetchAircraft({ lat: 39, lon: -77, radiusNm: 25, ...flights, refreshSeconds: 1 });
+            return jsonResponse({ success: true, ...describeFlightSource(flights) }, 200, env);
+          } catch (err) {
+            return jsonResponse({ success: false, ...describeFlightSource(flights), message: err.message }, 200, env);
           }
         }
 
@@ -3424,9 +3523,9 @@ const worker = {
             const sysDispatchers = await getSystemDispatchers(storage);
             return jsonResponse({ dispatchers: redactSystemDispatchersForResponse(sysDispatchers, env) }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemDispatchers(storage, body);
+            const saved = await saveSystemDispatchers(storage, body, { mergePatch: req.method === "PATCH" });
             return jsonResponse(
               { success: true, dispatchers: redactSystemDispatchersForResponse(saved, env) },
               200,
@@ -4051,7 +4150,12 @@ const worker = {
                   centerLat = Number(facilities[0].lat || 33.8);
                   centerLon = Number(facilities[0].lon || -81.0);
                 }
-                const res = await fetchAircraft({ lat: centerLat, lon: centerLon, radiusNm: 60, lookups: [] });
+                const res = await fetchAircraft({
+                  lat: centerLat,
+                  lon: centerLon,
+                  radiusNm: 60,
+                  ...(await getFlightSettings(storage, env))
+                });
                 records = res.aircraft || [];
               }
               lastCheck = Date.now();
@@ -6979,6 +7083,13 @@ export class WeatherCheck extends WeatherCheckObject {
 
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (path === "/storms") {
+      try {
+        return Response.json(await stormRotation.get());
+      } catch (err) {
+        return Response.json({ error: err?.message || "No storm data" }, { status: 502 });
+      }
+    }
     if (path === "/issues") {
       await this.keepForLater(await request.json());
       return Response.json({ ok: true });

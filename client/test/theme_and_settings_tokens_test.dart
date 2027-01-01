@@ -21,7 +21,6 @@ import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_controller.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_models.dart';
-import 'package:region_alerts_client/services/map_layers/map_layer_sources.dart';
 import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/services/theme_controller.dart';
 import 'package:region_alerts_client/theme.dart';
@@ -32,6 +31,8 @@ import 'package:region_alerts_client/widgets/stitch_alert_card.dart';
 import 'package:region_alerts_client/widgets/stitch_settings_components.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/fake_map_sources.dart';
 
 double _contrastRatio(Color a, Color b) {
   final la = a.computeLuminance();
@@ -294,7 +295,7 @@ void main() {
       );
       expect(
         MapScreen.defaultBasemapForBrightness(Brightness.dark),
-        MapBasemap.darkCanvas,
+        MapBasemap.dark,
       );
     });
 
@@ -885,24 +886,17 @@ void main() {
         );
 
         // 2. RadarBar slider height >= 44dp
-        final layerController = MapLayerController();
+        final layerController = MapLayerController(
+          client: FakeSources(),
+          now: () => fakeNow,
+        );
         addTearDown(layerController.dispose);
-        final now = DateTime.utc(2026, 6, 1, 14, 30);
         layerController.setOn(MapLayerId.radar, true);
+        layerController.setRunning(true);
         layerController.setView(
-          const GeoArea(29, -99, 32, -96),
+          const GeoArea(-99, 29, -96, 32),
           7,
         );
-        layerController.player.setFrames([
-          RadarFrame(
-            now.subtract(const Duration(minutes: 10)),
-            'https://example.invalid/radar/1/{z}/{x}/{y}.png',
-          ),
-          RadarFrame(
-            now,
-            'https://example.invalid/radar/2/{z}/{x}/{y}.png',
-          ),
-        ]);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -917,6 +911,7 @@ void main() {
             ),
           ),
         );
+        await tester.pump(const Duration(milliseconds: 600));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(
@@ -935,9 +930,11 @@ void main() {
                 onHotspotHours: (_) {},
                 radarOpacity: 0.75,
                 onRadarOpacity: (_) {},
+                floodOpacity: 0.75,
+                onFloodOpacity: (_) {},
                 hiddenAlertTypes: const {},
                 onAlertType: (_, __) {},
-                basemap: MapBasemap.darkCanvas,
+                basemap: MapBasemap.dark,
                 onBasemap: (_) {},
                 showExtreme: true,
                 showSevere: true,
@@ -953,7 +950,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final firstCreditFinder = find.text('Radar: RainViewer');
+        final firstCreditFinder = find.text(
+          'Radar, storms and tornado surveys: NOAA / National Weather Service',
+        );
         await tester.scrollUntilVisible(
           firstCreditFinder,
           200,
@@ -1019,6 +1018,9 @@ void main() {
         );
 
         // 6. MapScreen SILENCE SIREN and basemap Retry buttons >= 44dp
+        SharedPreferences.setMockInitialValues({
+          'map_choices_v1': ['basemap:terrain'],
+        });
         NotificationService.instance.isSirenPlaying.value = true;
         DatabaseService.getFacilitiesOverride = () async => const [facility];
         ApiService.fetchAlertsOverride = () async => AlertFetchResult(

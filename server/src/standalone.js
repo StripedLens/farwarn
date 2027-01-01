@@ -24,6 +24,21 @@ const BROTLI_COMPRESS_OPTIONS = {
   }
 };
 
+const TORNADO_LISTS = fileURLToPath(new URL("../../web/public/tornadoes/", import.meta.url));
+
+/** Past tornado lists. On Cloudflare these are static files, served before the Worker runs. */
+export function serveTornadoList(req, res) {
+  const year = /^\/tornadoes\/(\d{4})\.json$/.exec((req.url || "").split("?")[0])?.[1];
+  if (!year || !["GET", "HEAD"].includes(req.method)) return false;
+  fs.readFile(path.join(TORNADO_LISTS, `${year}.json`), (err, body) => {
+    res.statusCode = err ? 404 : 200;
+    res.setHeader("Content-Type", "application/json");
+    if (!err) res.setHeader("Cache-Control", "public, max-age=3600");
+    res.end(err || req.method === "HEAD" ? undefined : body);
+  });
+  return true;
+}
+
 export function isCompressibleContentType(contentType) {
   if (!contentType) return false;
   const mime = String(contentType).split(";")[0].trim().toLowerCase();
@@ -428,6 +443,7 @@ export async function startStandaloneServer(options = {}) {
 
   // Create HTTP Server
   const server = http.createServer((req, res) => {
+    if (serveTornadoList(req, res)) return;
     const url = `http://${req.headers.host || "localhost"}${req.url}`;
     const peerIp = normalizeClientIp(req.socket?.remoteAddress);
     const method = (req.method || "GET").toUpperCase();

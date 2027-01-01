@@ -1,6 +1,6 @@
 // server/src/settings-store.js
 // Manages the 4 isolated KV slices (zero overwrite races on eventually consistent Cloudflare KV):
-//   - SYSTEM_FEEDS          (Admin: 10 cron alerting feeds + write-only AirNow key + outage threshold + auth)
+//   - SYSTEM_FEEDS          (Admin: 10 cron alerting feeds + write-only AirNow and flight keys + outage threshold + auth)
 //   - SYSTEM_DISPATCHERS    (Admin: FCM always on + Email/Telegram/WhatsApp/Signal + write-only secrets)
 //   - USER_ALERTS:<uid>     (User: monitored places, displayRollup, 4 levels, hazard rules, quietHours, snooze, allClear)
 //   - USER_CONTACTS:<uid>   (User: destinations + 4-level checkboxes + registered devices & OS health flags)
@@ -16,6 +16,7 @@ import {
   isAdminUser,
   sanitizeMobileAlertProfile
 } from "./config.js";
+import { FLIGHT_SOURCES } from "./feeds/flights.js";
 import { ALERTING_FEED_IDS, ACTIVE_URGENCY_LEVELS } from "./hazard-catalog.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 
@@ -38,6 +39,53 @@ const DEFAULT_QUIET_HOURS = Object.freeze({
 });
 
 export const CONTACT_METHODS = Object.freeze(["email", "telegram", "whatsapp", "signal"]);
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * RFC 7396 JSON Merge Patch:
+ * - Plain objects merge recursively
+ * - `null` deletes the key from the target object
+ * - Arrays and primitives replace the target value whole
+ */
+export function applyJsonMergePatch(target, patch) {
+  if (!isPlainObject(patch)) {
+    return Array.isArray(patch) ? [...patch] : patch;
+  }
+  const result = isPlainObject(target) ? { ...target } : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    if (value === null) {
+      delete result[key];
+    } else if (isPlainObject(value)) {
+      result[key] = applyJsonMergePatch(isPlainObject(result[key]) ? result[key] : {}, value);
+    } else if (Array.isArray(value)) {
+      result[key] = [...value];
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+function normalizeEventOverridesPatchKeys(overridesPatch) {
+  if (!isPlainObject(overridesPatch)) return overridesPatch;
+  const out = {};
+  for (const [k, v] of Object.entries(overridesPatch)) {
+    const rawKey = String(k).slice(0, 120);
+    if (rawKey.startsWith("wpc:")) {
+      const migratedKey = `wpc_ero:${rawKey.slice(4)}`;
+      if (!Object.hasOwn(overridesPatch, migratedKey)) {
+        out[migratedKey] = v;
+      }
+    } else {
+      out[rawKey] = v;
+    }
+  }
+  return out;
+}
 
 function describeSecret(savedVal, envVal) {
   if (envVal && String(envVal).trim().length > 0) {
@@ -62,6 +110,30 @@ function applySecretUpdate(existingVal, incoming) {
   const str = String(incoming).trim();
   if (!str || str.includes("••••")) return existingVal;
   return str;
+}
+
+/** Flight map settings: one source at a time, its refresh rate, and the team's FlyItalyADSB key. */
+export function normalizeFlightSettings(raw) {
+  const source = Object.hasOwn(FLIGHT_SOURCES, raw?.source) ? raw.source : "adsblol";
+  const choices = FLIGHT_SOURCES.flyitaly.refreshSeconds;
+  const seconds = Number(raw?.refreshSeconds);
+  return { source, refreshSeconds: choices.includes(seconds) ? seconds : 15, apiKey: String(raw?.apiKey || "") };
+}
+
+/** What is used right now. Without a key FlyItalyADSB can't answer, so adsb.lol stays on. */
+export function effectiveFlightSettings(raw) {
+  const f = normalizeFlightSettings(raw);
+  if (f.source === "flyitaly" && f.apiKey) return f;
+  return { source: "adsblol", refreshSeconds: Math.max(30, f.refreshSeconds), apiKey: "" };
+}
+
+function updateFlightSettings(current, patch) {
+  const p = isPlainObject(patch) ? patch : {};
+  return normalizeFlightSettings({
+    source: p.source ?? current?.source,
+    refreshSeconds: p.refreshSeconds ?? current?.refreshSeconds,
+    apiKey: applySecretUpdate(current?.apiKey || "", p.apiKey)
+  });
 }
 
 function sanitizeLevelList(raw, fallback = ["critical", "urgent", "standard", "subtle"]) {
@@ -152,6 +224,7 @@ export function defaultSystemFeeds() {
     feeds,
     nws: { contactEmail: DEFAULT_CONFIG.nws?.contactEmail || "" },
     airnow: { apiKey: "" },
+    flights: normalizeFlightSettings(null),
     ipaws: { feedUrl: "", includeOpenFema: true },
     feedStaleThresholdMinutes: 20,
     auth: { ...DEFAULT_CONFIG.auth }
@@ -170,6 +243,7 @@ export async function getSystemFeeds(storage, env = {}, legacyConfig = null) {
       feeds: mergedFeeds,
       nws: { contactEmail: stored.nws?.contactEmail || "" },
       airnow: { apiKey: stored.airnow?.apiKey || "" },
+      flights: normalizeFlightSettings(stored.flights),
       ipaws: {
         feedUrl: stored.ipaws?.feedUrl || "",
         includeOpenFema: stored.ipaws?.includeOpenFema !== false
@@ -190,6 +264,7 @@ export async function getSystemFeeds(storage, env = {}, legacyConfig = null) {
     feeds,
     nws: { contactEmail: legacy.nws?.contactEmail || env.NWS_CONTACT_EMAIL || "" },
     airnow: { apiKey: legacy.feeds?.airnow?.apiKey || "" },
+    flights: normalizeFlightSettings(null),
     ipaws: {
       feedUrl: legacy.ipaws?.feedUrl || "",
       includeOpenFema: legacy.ipaws?.includeOpenFema !== false
@@ -211,6 +286,7 @@ export function redactSystemFeedsForResponse(systemFeeds, env = {}) {
     airnow: {
       apiKey: describeSecret(f.airnow?.apiKey, env.AIRNOW_API_KEY)
     },
+    flights: { ...normalizeFlightSettings(f.flights), apiKey: describeSecret(f.flights?.apiKey) },
     ipaws: {
       feedUrl: f.ipaws?.feedUrl || "",
       envFeedUrlConfigured: Boolean(env.IPAWS_OPEN_URL && String(env.IPAWS_OPEN_URL).trim()),
@@ -221,8 +297,62 @@ export function redactSystemFeedsForResponse(systemFeeds, env = {}) {
   };
 }
 
-export async function saveSystemFeeds(storage, updates = {}, env = {}) {
+export async function saveSystemFeeds(storage, updates = {}, env = {}, options = {}) {
   const current = await getSystemFeeds(storage, env);
+  const patch = isPlainObject(updates) ? updates : {};
+  if (options?.mergePatch === true) {
+    const defaults = defaultSystemFeeds();
+    const { airnow: patchAirnow, flights: patchFlights, ...nonSecretPatch } = patch;
+    const merged = applyJsonMergePatch(current, nonSecretPatch);
+    const nextFeeds = {};
+    for (const id of ALERTING_FEED_IDS) {
+      nextFeeds[id] = {
+        enabled:
+          merged.feeds?.[id]?.enabled !== undefined ? Boolean(merged.feeds[id].enabled) : defaults.feeds[id].enabled
+      };
+    }
+    const next = {
+      version: 1,
+      feeds: nextFeeds,
+      nws: {
+        contactEmail: String(merged.nws?.contactEmail ?? "")
+          .trim()
+          .slice(0, 160)
+      },
+      airnow: {
+        apiKey:
+          patchAirnow === null
+            ? ""
+            : applySecretUpdate(
+                current.airnow?.apiKey || "",
+                isPlainObject(patchAirnow) ? patchAirnow.apiKey : undefined
+              )
+      },
+      flights: updateFlightSettings(current.flights, patchFlights),
+      ipaws: {
+        feedUrl: String(merged.ipaws?.feedUrl ?? "")
+          .trim()
+          .slice(0, 512),
+        includeOpenFema: merged.ipaws?.includeOpenFema !== undefined ? Boolean(merged.ipaws.includeOpenFema) : true
+      },
+      feedStaleThresholdMinutes: Math.max(5, Math.min(120, Number(merged.feedStaleThresholdMinutes ?? 20) || 20)),
+      auth: {
+        ...DEFAULT_CONFIG.auth,
+        ...(isPlainObject(merged.auth)
+          ? {
+              policy: merged.auth.policy !== undefined ? String(merged.auth.policy) : DEFAULT_CONFIG.auth.policy,
+              allowedDomains:
+                merged.auth.allowedDomains !== undefined
+                  ? String(merged.auth.allowedDomains)
+                  : DEFAULT_CONFIG.auth.allowedDomains
+            }
+          : {})
+      }
+    };
+    await storage.put(KV_KEYS.SYSTEM_FEEDS, JSON.stringify(next));
+    return next;
+  }
+
   const nextFeeds = { ...current.feeds };
   if (updates.feeds && typeof updates.feeds === "object") {
     for (const id of ALERTING_FEED_IDS) {
@@ -245,6 +375,7 @@ export async function saveSystemFeeds(storage, updates = {}, env = {}) {
     airnow: {
       apiKey: applySecretUpdate(current.airnow?.apiKey || "", updates.airnow?.apiKey)
     },
+    flights: updateFlightSettings(current.flights, updates.flights),
     ipaws: {
       feedUrl:
         updates.ipaws?.feedUrl !== undefined
@@ -479,13 +610,47 @@ export function redactSystemDispatchersForResponse(d, env = {}) {
   };
 }
 
-export async function saveSystemDispatchers(storage, updates = {}) {
+export async function saveSystemDispatchers(storage, updates = {}, options = {}) {
   const cur = await getSystemDispatchers(storage);
-  const upPush = updates.push || {};
-  const upEm = updates.email || {};
-  const upTg = updates.telegram || {};
-  const upWa = updates.whatsapp || {};
-  const upSig = updates.signal || {};
+  const rawUpdates = isPlainObject(updates) ? updates : {};
+  const effectiveUpdates =
+    options?.mergePatch === true
+      ? {
+          push: rawUpdates.push === null ? { topic: "alerts-all", serviceAccount: null } : rawUpdates.push,
+          email:
+            rawUpdates.email === null
+              ? {
+                  enabled: false,
+                  provider: "ses",
+                  from: "",
+                  sesRegion: "us-east-1",
+                  sesKeyId: null,
+                  sesSecret: null,
+                  smtpHost: "",
+                  smtpPort: 587,
+                  smtpUser: "",
+                  smtpPass: null,
+                  resendKey: null,
+                  sendgridKey: null,
+                  postmarkKey: null
+                }
+              : rawUpdates.email,
+          telegram: rawUpdates.telegram === null ? { enabled: false, botToken: null } : rawUpdates.telegram,
+          whatsapp:
+            rawUpdates.whatsapp === null
+              ? { enabled: false, phoneNumberId: "", accessToken: null }
+              : rawUpdates.whatsapp,
+          signal:
+            rawUpdates.signal === null
+              ? { enabled: false, apiUrl: "", senderNumber: "", apiToken: null }
+              : rawUpdates.signal
+        }
+      : rawUpdates;
+  const upPush = effectiveUpdates.push || {};
+  const upEm = effectiveUpdates.email || {};
+  const upTg = effectiveUpdates.telegram || {};
+  const upWa = effectiveUpdates.whatsapp || {};
+  const upSig = effectiveUpdates.signal || {};
 
   const next = {
     version: 1,
@@ -655,26 +820,46 @@ export async function getUserAlerts(storage, uid = "system_admin", legacyUserPre
   return defaultUserAlerts(sysCfg);
 }
 
-export async function saveUserAlerts(storage, uid = "system_admin", updates = {}, legacyUserPrefs = null) {
+export async function saveUserAlerts(
+  storage,
+  uid = "system_admin",
+  updates = {},
+  legacyUserPrefs = null,
+  options = {}
+) {
   const current = await getUserAlerts(storage, uid, legacyUserPrefs);
-  const next = defaultUserAlerts({
-    ...current,
-    ...updates,
-    feeds: { ...current.feeds, ...(updates.feeds || {}) },
-    quietHours: updates.quietHours ? { ...current.quietHours, ...updates.quietHours } : current.quietHours,
-    snooze: updates.snooze ? { ...current.snooze, ...updates.snooze } : current.snooze,
-    allClear: updates.allClear
-      ? {
-          ...current.allClear,
-          ...updates.allClear,
-          perLevel: { ...current.allClear.perLevel, ...(updates.allClear.perLevel || {}) }
-        }
-      : current.allClear,
-    mobileAlertProfile:
-      updates.mobileAlertProfile !== undefined
-        ? sanitizeMobileAlertProfile(updates.mobileAlertProfile, current.mobileAlertProfile)
-        : current.mobileAlertProfile
-  });
+  const prevOverrides = current.mobileAlertProfile?.eventOverrides || {};
+  let next;
+  if (options?.mergePatch === true) {
+    const incoming = isPlainObject(updates) ? { ...updates } : {};
+    if (isPlainObject(incoming.mobileAlertProfile) && isPlainObject(incoming.mobileAlertProfile.eventOverrides)) {
+      incoming.mobileAlertProfile = {
+        ...incoming.mobileAlertProfile,
+        eventOverrides: normalizeEventOverridesPatchKeys(incoming.mobileAlertProfile.eventOverrides)
+      };
+    }
+    const merged = applyJsonMergePatch(current, incoming);
+    next = defaultUserAlerts(merged);
+  } else {
+    next = defaultUserAlerts({
+      ...current,
+      ...updates,
+      feeds: { ...current.feeds, ...(updates.feeds || {}) },
+      quietHours: updates.quietHours ? { ...current.quietHours, ...updates.quietHours } : current.quietHours,
+      snooze: updates.snooze ? { ...current.snooze, ...updates.snooze } : current.snooze,
+      allClear: updates.allClear
+        ? {
+            ...current.allClear,
+            ...updates.allClear,
+            perLevel: { ...current.allClear.perLevel, ...(updates.allClear.perLevel || {}) }
+          }
+        : current.allClear,
+      mobileAlertProfile:
+        updates.mobileAlertProfile !== undefined
+          ? sanitizeMobileAlertProfile(updates.mobileAlertProfile, current.mobileAlertProfile)
+          : current.mobileAlertProfile
+    });
+  }
 
   // Bi-directional sync: eventOverrides[key] === "off" <-> disabledAlertTypes[provider]
   const disabledByProvider = {};
@@ -686,6 +871,14 @@ export async function saveUserAlerts(storage, uid = "system_admin", updates = {}
     }
   }
   const overrides = next.mobileAlertProfile?.eventOverrides || {};
+  for (const [eventKey, prevLevel] of Object.entries(prevOverrides)) {
+    if (prevLevel !== "off" || overrides[eventKey] === "off") continue;
+    const idx = eventKey.indexOf(":");
+    if (idx <= 0) continue;
+    const prov = eventKey.slice(0, idx);
+    const name = eventKey.slice(idx + 1);
+    disabledByProvider[prov]?.delete(name);
+  }
   for (const [eventKey, level] of Object.entries(overrides)) {
     const idx = eventKey.indexOf(":");
     if (idx <= 0) continue;
@@ -780,7 +973,16 @@ export async function getUserContacts(storage, uid = "system_admin", user = null
 export async function saveUserContacts(storage, uid = "system_admin", updates = {}, user = null, options = {}) {
   const isSingleTenant = !uid || uid === "system_admin";
   const current = await getUserContacts(storage, uid, user);
-  const next = sanitizeUserContacts(updates, current, user, { isSingleTenant });
+  let next;
+  if (options?.mergePatch === true) {
+    const incoming = isPlainObject(updates) ? { ...updates } : {};
+    delete incoming.devices;
+    const merged = applyJsonMergePatch(current, incoming);
+    next = sanitizeUserContacts(merged, { devices: current.devices }, user, { isSingleTenant });
+    next.devices = normalizeDeviceList(current.devices);
+  } else {
+    next = sanitizeUserContacts(updates, current, user, { isSingleTenant });
+  }
   if (options?.allowDevicesUpdate === true && Array.isArray(updates?.devices)) {
     next.devices = normalizeDeviceList(updates.devices);
   }

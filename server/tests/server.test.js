@@ -4868,7 +4868,18 @@ test("Flights: GET /api/flights allows authenticated requests and enforces per-u
     outboundCalls++;
     return new Response(
       JSON.stringify({
-        f1: ["a1b2c3", 34.01, -81.01, 180, 32000, 440, "", "", "B738", "N123AA", 0, "", "", "AAL123", 0, 0, "AAL123"]
+        ac: [
+          {
+            hex: "a1b2c3",
+            flight: "AAL123 ",
+            r: "N123AA",
+            t: "B738",
+            lat: 34.01,
+            lon: -81.01,
+            alt_baro: 32000,
+            gs: 440
+          }
+        ]
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
@@ -4940,7 +4951,7 @@ test("Flights: GET /api/flights allows authenticated requests and enforces per-u
   }
 });
 
-test("Flights: fetchAircraft quantizes lat/lon to 2 decimals and uses LRU cache eviction above 200 entries", async () => {
+test("Flights: fetchAircraft shares one request for nearby views and uses LRU cache eviction above 200 entries", async () => {
   const { fetchAircraft } = await import("../src/feeds/flights.js");
   const originalFetch = globalThis.fetch;
   globalThis.__flightCache?.clear();
@@ -4951,17 +4962,17 @@ test("Flights: fetchAircraft quantizes lat/lon to 2 decimals and uses LRU cache 
     fetchedUrls.push(String(url));
     return new Response(
       JSON.stringify({
-        f1: ["d1e2f3", 34.0, -81.0, 90, 28000, 420, "", "", "A320", "N999DL", 0, "", "", "DAL999", 0, 0, "DAL999"]
+        ac: [{ hex: "d1e2f3", flight: "DAL999", r: "N999DL", t: "A320", lat: 34, lon: -81, alt_baro: 28000, gs: 420 }]
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
   };
 
   try {
-    // Nearby coordinates quantize to the same 2-decimal grid and hit the cache
+    // Nearby views round to the same area and share an answer
     await fetchAircraft({ lat: 34.0001, lon: -81.0001, radiusNm: 50 });
     await fetchAircraft({ lat: 34.004, lon: -81.004, radiusNm: 50 });
-    assert.equal(outboundCalls, 1, "Nearby pans within 0.01 deg should hit the quantized cache");
+    assert.equal(outboundCalls, 1, "Nearby views should share an answer");
 
     // Pre-populate cache to 200 entries (1 existing + 199 synthetic)
     const cache = globalThis.__flightCache;
@@ -8373,7 +8384,9 @@ test("Map Settings: getDefaultMapSettingsFromConfig accurately mirrors backend s
   );
   assert.equal(defaults.activeLayers.spotlight, false);
   assert.equal(defaults.activeLayers.flights, false);
-  assert.equal(defaults.activeLayers.pastTornadoes, false);
+  for (const key of ["tornadoAlerts", "stormRotation", "tornadoReports", "tornadoOutlook", "floodZones"]) {
+    assert.equal(defaults.activeLayers[key], false, `${key} starts off`);
+  }
   assert.equal(defaults.mapEarthquakeMinMag, 3.0);
   assert.equal(defaults.facilityRadiusMiles, 1.5);
 
@@ -12609,7 +12622,7 @@ test("HTTP Timeout Regression: all 10 scheduled feeds, 4 map layers, and 5 HTTP 
   // Verify explicit configured budgets
   assert.ok(DEFAULT_FETCH_TIMEOUT_MS >= 10000 && DEFAULT_FETCH_TIMEOUT_MS <= 15000);
   assert.equal(FETCH_TIMEOUTS.dispatch, 15000, "HTTP dispatchers must match 15000ms SMTP timeout");
-  assert.equal(FETCH_TIMEOUTS.flights, 3500, "Flights lookup must preserve 3500ms budget");
+  assert.equal(FETCH_TIMEOUTS.flights, 6000, "Flights lookup must keep its budget");
   assert.ok(
     FETCH_TIMEOUTS.wpc < FETCH_TIMEOUTS.usgs,
     "WPC retry-loop per-attempt timeout must be shorter than single-request feeds"
@@ -31509,6 +31522,43 @@ test("NHC match reasons: displayed in formatGroupedDispatchSummary, scoped in te
   await worker.scheduled({}, { HAZARD_STORAGE: mem }, {});
   assert.ok(sentTelegram.length > 0, "Expected Telegram alert dispatch for Honolulu Hub");
   assert.match(sentTelegram[0], /Honolulu Hub — in forecast cone/);
+});
+
+test("Tsunami: only the category itself decides the level, not the definition after it", async () => {
+  // Layout and wording of the NTWC feed on December 25, 2026
+  const feed = (category, definition) =>
+    `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><title>Tsunami ${category} Number 1</title><entry><title>20 miles E of Yakutat, Alaska</title><updated>2026-12-25T15:58:29Z</updated><geo:lat>59.600</geo:lat><geo:long>-139.100</geo:long><summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><strong>Category:</strong> ${category}<br/><strong>Bulletin Issue Time: </strong> 2026.12.25 15:58:29 UTC <br/><strong>Definition: </strong>${definition}</div></summary><id>urn:uuid:1</id><link rel="related" title="CapXML document" href="https://www.tsunami.gov/events/PAAQ/2026/12/25/tqlyja/1/WEAK53/PAAQCAP.xml" type="application/cap+xml" /></entry></feed>`;
+  const facilities = [{ id: "AK", state: "AK", zoneUgc: "AKZ325", lat: 58.3, lon: -134.4 }];
+  const origFetch = globalThis.fetch;
+  let bulletinReads = 0;
+  const check = async (xml) => {
+    bulletinReads = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("PAAQAtom")) return new Response(xml);
+      if (String(url).includes("PHEBAtom")) return new Response("<feed></feed>");
+      bulletinReads++;
+      return new Response("", { status: 503 });
+    };
+    return (await fetchTsunamiAlerts({}, facilities, {}, { now: Date.parse("2026-12-25T16:01:00Z") })).items;
+  };
+  try {
+    const info = feed(
+      "Information",
+      "An information statement indicates that an earthquake does not pose a tsunami threat, or that a tsunami warning, advisory, or watch has been issued for another section of the ocean."
+    );
+    assert.equal(parseTsunamiAtomXml(info)[0].summaryCategory, "Information");
+    assert.deepEqual(await check(info), []);
+    assert.equal(bulletinReads, 0);
+
+    const warning = await check(feed("Warning", "Warnings stay in effect until updated or cancelled."));
+    assert.deepEqual(
+      warning.map((a) => [a.event, a.isPreliminary, a.affectedFacilityIds]),
+      [["Tsunami Warning", true, ["AK"]]]
+    );
+    assert.deepEqual(await check(feed("Cancellation", "The tsunami warning is over.")), []);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 test("Tsunami: PTWC areas stay separate, and bulletins outlast the feed's newest message", async () => {
