@@ -123,6 +123,42 @@ test("Auth Gate reads auth.policy and auth.allowedDomains from SYSTEM_FEEDS inst
     );
     assert.equal(goodRes.ok, false);
     assert.equal(goodRes.error, "account_pending_approval");
+
+    // 3. Leading '@' characters in stored allowedDomains are stripped cleanly
+    await storage.put(
+      KV_KEYS.SYSTEM_FEEDS,
+      JSON.stringify({
+        version: 1,
+        feeds: { nws: { enabled: true } },
+        auth: { policy: "domain_whitelist", allowedDomains: " @Example.GOV , @@ops.test.org " }
+      })
+    );
+    const atTok1 = await signJwt("field@example.gov", "uid-field-1");
+    const atRes1 = await authenticateAndAuthorize(
+      new Request("https://example.test/api/me", { headers: { Authorization: `Bearer ${atTok1}` } }),
+      env,
+      storage
+    );
+    assert.equal(atRes1.ok, false);
+    assert.equal(atRes1.error, "account_pending_approval");
+
+    const atTok2 = await signJwt("ops@ops.test.org", "uid-field-2");
+    const atRes2 = await authenticateAndAuthorize(
+      new Request("https://example.test/api/me", { headers: { Authorization: `Bearer ${atTok2}` } }),
+      env,
+      storage
+    );
+    assert.equal(atRes2.ok, false);
+    assert.equal(atRes2.error, "account_pending_approval");
+
+    const badAtTok = await signJwt("nope@blocked.org", "uid-blocked-2");
+    const badAtRes = await authenticateAndAuthorize(
+      new Request("https://example.test/api/me", { headers: { Authorization: `Bearer ${badAtTok}` } }),
+      env,
+      storage
+    );
+    assert.equal(badAtRes.ok, false);
+    assert.equal(badAtRes.error, "domain_not_allowed");
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -1078,4 +1114,237 @@ test("POST /api/admin/feeds/poll runs forcePoll sweep, refreshes HAZARD_TELEMETR
     Date.now = realNow;
     globalThis.fetch = origFetch;
   }
+});
+
+test("CORS includes PATCH and all 4 settings endpoints support JSON Merge Patch concurrently while preserving legacy PUT", async () => {
+  const { storage, env } = createTestEnv();
+
+  // Verify CORS preflight advertises PATCH
+  const optRes = await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "OPTIONS",
+      headers: { Origin: "https://example.test" }
+    }),
+    env
+  );
+  assert.equal(optRes.status, 204);
+  assert.match(optRes.headers.get("Access-Control-Allow-Methods") || "", /\bPATCH\b/);
+
+  // Seed initial alerts with nested earthquakes fields and two eventOverrides (one "off")
+  const initAlertsRes = await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "PUT",
+      headers: adminHeaders(),
+      body: JSON.stringify({
+        alerts: {
+          earthquakes: { minMagnitude: 4.5, maxRadiusMiles: 100 },
+          mobileAlertProfile: {
+            eventOverrides: {
+              "nws:Flood Advisory": "off",
+              "nws:Tornado Warning": "critical"
+            }
+          }
+        }
+      })
+    }),
+    env
+  );
+  assert.equal(initAlertsRes.status, 200);
+  const initAlerts = (await initAlertsRes.json()).alerts;
+  assert.equal(initAlerts.mobileAlertProfile.eventOverrides["nws:Flood Advisory"], "off");
+  assert.ok(initAlerts.disabledAlertTypes.nws?.includes("Flood Advisory"));
+
+  // Test 1 (Alerts): Two independent concurrent PATCHes (nested threshold + new eventOverride) both survive
+  const patchAlerts1 = await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ alerts: { earthquakes: { minMagnitude: 5.2 } } })
+    }),
+    env
+  );
+  assert.equal(patchAlerts1.status, 200);
+  const afterAlerts1 = (await patchAlerts1.json()).alerts;
+  assert.equal(afterAlerts1.earthquakes.minMagnitude, 5.2);
+  assert.equal(afterAlerts1.earthquakes.maxRadiusMiles, 100, "Nested earthquakes.maxRadiusMiles must survive PATCH");
+
+  const patchAlerts2 = await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({
+        alerts: {
+          mobileAlertProfile: {
+            eventOverrides: { "nws:Heat Advisory": "subtle" }
+          }
+        }
+      })
+    }),
+    env
+  );
+  assert.equal(patchAlerts2.status, 200);
+  const afterAlerts2 = (await patchAlerts2.json()).alerts;
+  assert.equal(afterAlerts2.earthquakes.minMagnitude, 5.2);
+  assert.equal(afterAlerts2.mobileAlertProfile.eventOverrides["nws:Tornado Warning"], "critical");
+  assert.equal(afterAlerts2.mobileAlertProfile.eventOverrides["nws:Flood Advisory"], "off");
+  assert.equal(afterAlerts2.mobileAlertProfile.eventOverrides["nws:Heat Advisory"], "subtle");
+
+  // Test 2 (Same setting conflict): last-write-wins deterministically
+  await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ alerts: { timeZone: "America/Chicago" } })
+    }),
+    env
+  );
+  const lwwRes = await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ alerts: { timeZone: "America/Denver" } })
+    }),
+    env
+  );
+  assert.equal((await lwwRes.json()).alerts.timeZone, "America/Denver");
+
+  // Test 3 (Override removal): PATCH null removes "off" override AND clears disabledAlertTypes
+  const removeOffRes = await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({
+        alerts: {
+          mobileAlertProfile: {
+            eventOverrides: { "nws:Flood Advisory": null }
+          }
+        }
+      })
+    }),
+    env
+  );
+  assert.equal(removeOffRes.status, 200);
+  const afterRemoveOff = (await removeOffRes.json()).alerts;
+  assert.equal("nws:Flood Advisory" in afterRemoveOff.mobileAlertProfile.eventOverrides, false);
+  assert.equal(afterRemoveOff.mobileAlertProfile.eventOverrides["nws:Tornado Warning"], "critical");
+  assert.equal(afterRemoveOff.mobileAlertProfile.eventOverrides["nws:Heat Advisory"], "subtle");
+  assert.equal(
+    Boolean(afterRemoveOff.disabledAlertTypes.nws?.includes("Flood Advisory")),
+    false,
+    "Removing an 'off' override via PATCH null must also clear disabledAlertTypes"
+  );
+
+  // Test 4 (Legacy PUT compatibility): omitting an eventOverrides key removes it wholesale
+  const legacyPutRes = await worker.fetch(
+    new Request("https://example.test/api/me/alerts", {
+      method: "PUT",
+      headers: adminHeaders(),
+      body: JSON.stringify({
+        alerts: {
+          mobileAlertProfile: {
+            eventOverrides: { "nws:Tornado Warning": "critical" }
+          }
+        }
+      })
+    }),
+    env
+  );
+  assert.equal(legacyPutRes.status, 200);
+  const afterLegacyPut = (await legacyPutRes.json()).alerts;
+  assert.deepEqual(afterLegacyPut.mobileAlertProfile.eventOverrides, { "nws:Tornado Warning": "critical" });
+
+  // Test 1 & 7 (Contacts): concurrent PATCHes survive and never drop registered devices
+  await storage.put(
+    `${KV_KEYS.USER_CONTACTS_PREFIX}system_admin`,
+    JSON.stringify({
+      version: 1,
+      email: { enabled: false, destination: "old@example.com", levels: ["critical"] },
+      telegram: { enabled: false, destination: "", levels: ["critical"] },
+      whatsapp: { enabled: false, destination: "", levels: ["critical"] },
+      signal: { enabled: false, destination: "", levels: ["critical"] },
+      devices: [{ token: "fcm-keep-me", deviceName: "Ops Phone", platform: "android" }]
+    })
+  );
+  const patchContacts1 = await worker.fetch(
+    new Request("https://example.test/api/me/contacts", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ contacts: { email: { enabled: true, destination: "ops@example.com" }, devices: [] } })
+    }),
+    env
+  );
+  assert.equal(patchContacts1.status, 200);
+  const patchContacts2 = await worker.fetch(
+    new Request("https://example.test/api/me/contacts", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ contacts: { telegram: { enabled: true, destination: "-100123" } } })
+    }),
+    env
+  );
+  assert.equal(patchContacts2.status, 200);
+  const finalContacts = (await patchContacts2.json()).contacts;
+  assert.equal(finalContacts.email.enabled, true);
+  assert.equal(finalContacts.email.destination, "ops@example.com");
+  assert.equal(finalContacts.telegram.enabled, true);
+  assert.equal(finalContacts.telegram.destination, "-100123");
+  assert.equal(finalContacts.devices.length, 1);
+  assert.equal(finalContacts.devices[0].token, "fcm-keep-me");
+
+  // Test 1 & 7 (Admin Feeds & Dispatchers): concurrent PATCHes survive and preserve write-only secrets
+  await worker.fetch(
+    new Request("https://example.test/api/admin/feeds", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ airnow: { apiKey: { value: "AIRNOW_KEEP_SECRET" } }, feedStaleThresholdMinutes: 30 })
+    }),
+    env
+  );
+  const patchFeeds2 = await worker.fetch(
+    new Request("https://example.test/api/admin/feeds", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ feeds: { usgs: { enabled: false } } })
+    }),
+    env
+  );
+  assert.equal(patchFeeds2.status, 200);
+  const finalFeeds = (await patchFeeds2.json()).feeds;
+  assert.equal(finalFeeds.feedStaleThresholdMinutes, 30);
+  assert.equal(finalFeeds.feeds.usgs.enabled, false);
+  assert.equal(finalFeeds.airnow.apiKey.configured, true);
+  assert.equal(finalFeeds.airnow.apiKey.source, "saved");
+
+  await worker.fetch(
+    new Request("https://example.test/api/admin/dispatchers", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({
+        email: {
+          enabled: true,
+          provider: "ses",
+          sesKeyId: { value: "AKIA_KEEP_KEY" },
+          sesSecret: { value: "SECRET_KEEP_VAL" }
+        }
+      })
+    }),
+    env
+  );
+  const patchDisp2 = await worker.fetch(
+    new Request("https://example.test/api/admin/dispatchers", {
+      method: "PATCH",
+      headers: adminHeaders(),
+      body: JSON.stringify({ email: { from: "alerts@farwarn.org", sesKeyId: { value: "AKIA_ROTATED_KEY" } } })
+    }),
+    env
+  );
+  assert.equal(patchDisp2.status, 200);
+  const finalDisp = (await patchDisp2.json()).dispatchers;
+  assert.equal(finalDisp.email.enabled, true);
+  assert.equal(finalDisp.email.from, "alerts@farwarn.org");
+  assert.equal(finalDisp.email.sesKeyId.configured, true);
+  assert.equal(finalDisp.email.sesSecret.configured, true);
+  const storedDisp = await storage.get(KV_KEYS.SYSTEM_DISPATCHERS, "json");
+  assert.equal(storedDisp.email.sesKeyId, "AKIA_ROTATED_KEY");
+  assert.equal(storedDisp.email.sesSecret, "SECRET_KEEP_VAL");
 });

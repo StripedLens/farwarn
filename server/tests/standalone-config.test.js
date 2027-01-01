@@ -301,6 +301,7 @@ test("Docker build context: root .dockerignore uses default-deny allowlist and b
     "!web/pipeline_explorer.html",
     "!web/app.js",
     "!web/src/",
+    "!web/public/",
     "!shared/design-tokens.json",
     "!scripts/sync-ui.mjs",
     "!scripts/generate-tokens.mjs",

@@ -523,6 +523,7 @@ function buildExpectedFeedDefaultsMap(endpoints, defaults) {
     "usgs.maxAgeMinutes": String(defaults.usgs.maxAgeMinutes),
     "usgs.configMaxRadiusMiles": String(defaults.usgs.configMaxRadiusMiles),
     "usgs.globalMinMagnitude": String(defaults.usgs.globalMinMagnitude),
+    "nhc.innerSafetyRadiusMiles": String(defaults.nhc.innerSafetyRadiusMiles),
     "nhc.proximityRadiusMiles": String(defaults.nhc.proximityRadiusMiles),
     "nhc.bufferMiles": String(defaults.nhc.bufferMiles),
     "rivers.maxBboxAreaDeg2": String(defaults.rivers.maxBboxAreaDeg2),
@@ -1172,7 +1173,7 @@ export const REQUIRED_MONITORING_READINESS_STATES = Object.freeze([
   "allClear"
 ]);
 
-export const REQUIRED_CLIENT_BASEMAPS = Object.freeze(["darkCanvas", "street", "satelliteTopo"]);
+export const REQUIRED_CLIENT_BASEMAPS = Object.freeze(["street", "dark", "satellite", "terrain"]);
 export const REQUIRED_THEME_MODES = Object.freeze(["System", "Dark", "Light"]);
 
 /**
@@ -1192,8 +1193,8 @@ export function extractAlertingFeedSpecCount(unifiedSettingsContent) {
 
 /**
  * Validates Section 6 (Cross-Platform Flutter Client) of docs/OPERATIONS_AND_DEPLOYMENT.md
- * to ensure all 3 switchable ArcGIS basemaps, the brightness-aware light-mode street
- * default, and dual light/dark themes are documented without dark-only tile claims.
+ * to ensure all 4 switchable basemaps (street, dark, satellite, terrain), the brightness-aware
+ * light-mode street default, and dual light/dark themes are documented without dark-only tile claims.
  */
 export function validateOperationsClientSectionDocs(opsDocContent) {
   const errors = [];
@@ -1215,7 +1216,7 @@ export function validateOperationsClientSectionDocs(opsDocContent) {
 
   for (const basemap of REQUIRED_CLIENT_BASEMAPS) {
     if (!new RegExp(`\\b${basemap}\\b`).test(section6)) {
-      errors.push(`Missing ArcGIS basemap "${basemap}" in docs/OPERATIONS_AND_DEPLOYMENT.md Section 6`);
+      errors.push(`Missing basemap "${basemap}" in docs/OPERATIONS_AND_DEPLOYMENT.md Section 6`);
     }
   }
 
@@ -1713,7 +1714,7 @@ export function validateClientReadmeDocs({
 
   for (const basemap of REQUIRED_CLIENT_BASEMAPS) {
     if (!new RegExp(`\\b${basemap}\\b`).test(clientReadmeContent)) {
-      errors.push(`Missing ArcGIS basemap "${basemap}" in client/README.md`);
+      errors.push(`Missing basemap "${basemap}" in client/README.md`);
     }
   }
 
@@ -6334,7 +6335,7 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
   );
 });
 
-test("Doc-Sync: docs/OPERATIONS_AND_DEPLOYMENT.md Section 6 documents 3 switchable ArcGIS basemaps, light-mode street default, and dual themes", () => {
+test("Doc-Sync: docs/OPERATIONS_AND_DEPLOYMENT.md Section 6 documents 4 switchable basemaps, light-mode street default, and dual themes", () => {
   const opsDocContent = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
   const errors = validateOperationsClientSectionDocs(opsDocContent);
   assert.deepEqual(errors, [], `Operations guide Section 6 drift found:\n${errors.join("\n")}`);
@@ -6360,7 +6361,7 @@ test("Doc-Sync (Negative): reintroducing stale onboarding labels, dark-only them
     )
     .replaceAll("MonitoringSetupSheet", "LegacySetupBanner")
     .replaceAll("unauthenticatedEmpty", "signedOut")
-    .replaceAll("satelliteTopo", "imageryOnly");
+    .replaceAll("terrain", "imageryOnly");
 
   const errors = validateClientReadmeDocs({
     clientReadmeContent: mutatedReadme,
@@ -6389,8 +6390,8 @@ test("Doc-Sync (Negative): reintroducing stale onboarding labels, dark-only them
     `Expected missing MonitoringReadiness state error, got: ${errors.join("; ")}`
   );
   assert.ok(
-    errors.some((e) => e.includes("client/README.md") && e.includes("satelliteTopo")),
-    `Expected missing satelliteTopo basemap error, got: ${errors.join("; ")}`
+    errors.some((e) => e.includes("client/README.md") && e.includes("terrain")),
+    `Expected missing terrain basemap error, got: ${errors.join("; ")}`
   );
 });
 
@@ -6433,7 +6434,7 @@ test("Doc-Sync (Negative): dark-only map tile wording or omitted basemap/light-d
   const opsDocContent = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
   const mutatedOps = opsDocContent
     .replace(
-      "Renders three switchable ArcGIS basemaps—`darkCanvas` (`World_Dark_Gray_Base` + `World_Dark_Gray_Reference`), `street` (`World_Street_Map`), and `satelliteTopo` (`World_Imagery` + `World_Boundaries_and_Places`)—with brightness-aware automatic basemap selection (`MapScreen.defaultBasemapForBrightness` defaults to `street` in light mode and `darkCanvas` in dark mode)",
+      "Renders four switchable basemaps—`street` and `dark` from OpenFreeMap (drawn by `flutter_map_vector_tiles`), and `satellite` and `terrain` from USGS—with brightness-aware automatic basemap selection (`MapScreen.defaultBasemapForBrightness` defaults to `street` in light mode and `dark` in dark mode)",
       "Renders dark gray ArcGIS tile layers (`World_Dark_Gray_Base` and `World_Dark_Gray_Reference`)"
     )
     .replace(
@@ -6452,8 +6453,8 @@ test("Doc-Sync (Negative): dark-only map tile wording or omitted basemap/light-d
     `Expected missing street basemap error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
   );
   assert.ok(
-    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("satelliteTopo")),
-    `Expected missing satelliteTopo basemap error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
+    errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("terrain")),
+    `Expected missing terrain basemap error for docs/OPERATIONS_AND_DEPLOYMENT.md, got: ${errors.join("; ")}`
   );
   assert.ok(
     errors.some((e) => e.includes("docs/OPERATIONS_AND_DEPLOYMENT.md") && e.includes("dual light and dark theme")),

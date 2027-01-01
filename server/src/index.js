@@ -5,7 +5,10 @@ import { listReach, sendAdminNotices } from "./admin-notices.js";
 import {
   bumpAlertsCacheTelemetryVersion,
   bumpAlertsCacheWorkspaceVersion,
+  computeAlertsSig,
+  computeFeedStatusSig,
   computeNextAlertExpiryMs,
+  computeStormsSig,
   computeTelemetryVersion,
   getAlertsCacheScope,
   getAlertsCacheVersions,
@@ -40,7 +43,12 @@ import {
   formatAlertThreatAndHeadline
 } from "./dispatch/dispatcher.js";
 import { dispatchEmail } from "./dispatch/email.js";
-import { isKeyRejection, parseFirebaseServiceAccount, sendFcmTieredDeviceNotification } from "./dispatch/fcm.js";
+import {
+  isKeyRejection,
+  parseFirebaseServiceAccount,
+  sanitizeAndroidChannels,
+  sendFcmTieredDeviceNotification
+} from "./dispatch/fcm.js";
 import {
   appendNotificationHistory,
   buildDispatchHistoryEntry,
@@ -65,7 +73,13 @@ import {
 } from "./dispatch/held-alerts.js";
 import { sendTelegramMessage } from "./dispatch/telegram.js";
 import { cleanCountyName, isCountyCode, lookupCountyNameFromCode } from "./engine/county.js";
-import { evaluateAlertLifecycle, mergeAlertRecords } from "./engine/lifecycle.js";
+import {
+  evaluateAlertLifecycle,
+  getAirNowCategoryRank,
+  getSwpcScaleRank,
+  getTsunamiTierRank,
+  mergeAlertRecords
+} from "./engine/lifecycle.js";
 import { classifyTornadoDetection, normalizeHazardType } from "./engine/physics.js";
 import {
   buildHierarchyIndex,
@@ -73,10 +87,10 @@ import {
   formatGroupedDispatchSummary,
   validateGroupHierarchy
 } from "./engine/rollup.js";
-import { getFacilityCoords } from "./engine/spatial.js";
+import { extractFacilityState, getFacilityCoords } from "./engine/spatial.js";
 import { formatAbbreviatedTimeWindow, resolveSimulatedPeriodTimestamp } from "./engine/time.js";
 import { fetchAirNowAqi } from "./feeds/airnow.js";
-import { fetchAircraft, parseLookups } from "./feeds/flights.js";
+import { fetchAircraft, getFlightUsage, parseLookups } from "./feeds/flights.js";
 import { fetchIpawsAlerts } from "./feeds/ipaws.js";
 import { fetchNdbcMapBuoys } from "./feeds/ndbc.js";
 import { fetchNhcTropical } from "./feeds/nhc.js";
@@ -90,6 +104,7 @@ import { fetchNwsActiveAlerts } from "./feeds/nws.js";
 import { isFeedResultEnvelope } from "./feeds/result.js";
 import { fetchUsgsMapRiverGauges, parseViewportBbox } from "./feeds/rivers.js";
 import { buildStormModelFeatures, refreshStormModels } from "./feeds/storm-models.js";
+import { StormRotation } from "./feeds/storm-rotation.js";
 import { isDue, START_MINUTES } from "./feeds/schedule.js";
 import { fetchSpaceWeather } from "./feeds/space.js";
 import { fetchSpcOutlooks } from "./feeds/spc.js";
@@ -109,6 +124,7 @@ import { validateAwsRegion, validateOutboundHostSyntax, validateOutboundUrlSynta
 import {
   defaultUserAlerts,
   getSystemDispatchers,
+  effectiveFlightSettings,
   getSystemFeeds,
   getUserAlerts,
   cleanDeviceName,
@@ -162,7 +178,13 @@ import {
   sanitizeIncomingUserPrefs,
   saveUserRecord
 } from "./users.js";
-import { hasWeatherCheckObject, startWeatherCheck, tellObject, WeatherCheckObject } from "./weather-check.js";
+import {
+  askMapObjectForStorms,
+  hasWeatherCheckObject,
+  startWeatherCheck,
+  tellObject,
+  WeatherCheckObject
+} from "./weather-check.js";
 import {
   applyZoneLookup,
   buildNwsUserAgent,
@@ -187,6 +209,7 @@ export function _resetPastTornadoesCache() {
 
 export const MAX_GEOCODE_BATCH_SIZE = 500;
 export const MAX_ZONE_RESOLVE_BATCH_SIZE = 50;
+export { computeAlertsSig, computeFeedStatusSig, computeStormsSig };
 export {
   COUNTY_NAME_CACHE_MAX_ENTRIES,
   getBoundedCacheEntry,
@@ -310,7 +333,7 @@ export const SECURITY_HEADERS = {
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://api.rainviewer.com https://tilecache.rainviewer.com https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.weather.gov https://photon.komoot.io https://api.telegram.org; img-src 'self' data: blob: https://*.googleusercontent.com https://*.tile.openstreetmap.org https://*.tile.osm.org https://tile.openstreetmap.org https://basemap.nationalmap.gov https://server.arcgisonline.com https://*.fastly.net https://unpkg.com https://mesonet.agron.iastate.edu https://tilecache.rainviewer.com https://api.rainviewer.com; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+    "default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://login.microsoftonline.com https://github.com https://www.facebook.com; connect-src 'self' https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.googleapis.com https://tiles.openfreemap.org https://opengeo.ncep.noaa.gov https://mapservices.weather.noaa.gov https://services.dat.noaa.gov https://www.ncei.noaa.gov https://iem.weather.im https://hazards.fema.gov https://nominatim.openstreetmap.org https://geocoding.geo.census.gov https://api.weather.gov https://photon.komoot.io https://api.telegram.org; worker-src 'self' blob:; img-src 'self' data: blob: https://*.googleusercontent.com https://basemap.nationalmap.gov https://unpkg.com https://tiles.openfreemap.org https://hazards.fema.gov; font-src 'self' data: https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
 };
 
 export const MOBILE_AUTH_CSP = `${[
@@ -492,7 +515,7 @@ export function finalizeResponseHeaders(res, req, env = {}, parsedUrl = null) {
 export function corsHeaders(env = {}, req = null) {
   return {
     ...resolveCorsOriginHeaders(env, req),
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, If-None-Match",
     "Access-Control-Expose-Headers": "ETag",
     "Content-Type": "application/json",
@@ -549,6 +572,45 @@ async function checkAndRecordChannelTestRateLimit(
   });
   return { allowed: true, remaining: limit - recent.length };
 }
+
+const stormRotation = new StormRotation();
+const STORMS_CACHE_SECONDS = 100;
+
+/** Shares one answer among everyone near the same Cloudflare location, so most requests don't reach the object. */
+async function getStormRotation(env, ctx) {
+  const cache = globalThis.caches?.default;
+  const key = "https://map-data.internal/storm-rotation";
+  const hit = await cache?.match(key).catch(() => null);
+  if (hit) return hit.json();
+  const answer = hasWeatherCheckObject(env) ? await askMapObjectForStorms(env) : await stormRotation.get();
+  if (cache) {
+    const saved = Response.json(answer, { headers: { "Cache-Control": `public, max-age=${STORMS_CACHE_SECONDS}` } });
+    const saving = cache.put(key, saved).catch(() => {});
+    if (typeof ctx?.waitUntil === "function") ctx.waitUntil(saving);
+  }
+  return answer;
+}
+
+const FLIGHT_SETTINGS_CACHE_MS = 60 * 1000;
+let flightSettingsCache = { at: 0, storage: null, settings: null };
+
+/** The flight source in use. Kept a minute, because flights refresh far more often than this changes. */
+async function getFlightSettings(storage, env) {
+  const now = Date.now();
+  const store = env?.HAZARD_KV || storage;
+  if (flightSettingsCache.storage !== store || now - flightSettingsCache.at > FLIGHT_SETTINGS_CACHE_MS) {
+    const settings = effectiveFlightSettings((await getSystemFeeds(storage, env)).flights);
+    flightSettingsCache = { at: now, storage: store, settings };
+  }
+  return flightSettingsCache.settings;
+}
+
+/** What browsers and phones may know about the flight source. Never includes the key. */
+const describeFlightSource = (flights) => ({
+  source: flights.source,
+  refreshSeconds: flights.refreshSeconds,
+  usage: getFlightUsage(flights.source)
+});
 
 const FLIGHT_RATE_LIMIT_MAX = 20;
 const FLIGHT_RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -740,7 +802,7 @@ function detectEndedAlerts(prevScopeAlerts, scopeAlerts, scopeConfig, now = Date
   // Build active hazard map per facility: facilityId -> Set of normalized hazard types currently active
   const activeHazardsByFacility = new Map();
   for (const active of activeList) {
-    if (!active) continue;
+    if (!active || isAlertDisabledByConfig(active, scopeConfig)) continue;
     const hazardKey = normalizeHazardType(active);
     if (!hazardKey) continue;
     const activeFacilityIds = Array.isArray(active.affectedFacilityIds) ? active.affectedFacilityIds : [];
@@ -890,12 +952,37 @@ async function runScopeLifecycleAndDispatch({
   settleHeld(phones, scopeAlerts, scopeConfig, scopeFacilityMap, now);
   const storageConcurrency = parseConcurrencyLimit(env.DISPATCH_STORAGE_CONCURRENCY, 5);
 
+  // Per-user deduplication: suppress tsunami_gov only for facilities already covered by an active,
+  // enabled NWS tsunami alert for this user (after isAlertDisabledByConfig filtering).
+  const nwsTsunamiCoveredFacilities = new Set();
+  for (const alert of scopeAlerts) {
+    if (!alert || isAlertDisabledByConfig(alert, scopeConfig)) continue;
+    if (getAlertProvider(alert) === "nws" && normalizeHazardType(alert) === "tsunami") {
+      for (const fid of alert.affectedFacilityIds || []) {
+        nwsTsunamiCoveredFacilities.add(fid);
+      }
+    }
+  }
+
+  const effectiveScopeAlerts = [];
+  for (const alert of scopeAlerts) {
+    if (!alert || isAlertDisabledByConfig(alert, scopeConfig)) continue;
+    if (getAlertProvider(alert) === "tsunami" && nwsTsunamiCoveredFacilities.size > 0 && !alert.isBasinWide) {
+      const uncoveredIds = (alert.affectedFacilityIds || []).filter((fid) => !nwsTsunamiCoveredFacilities.has(fid));
+      if (uncoveredIds.length === 0) continue;
+      if (uncoveredIds.length < (alert.affectedFacilityIds || []).length) {
+        effectiveScopeAlerts.push({ ...alert, affectedFacilityIds: uncoveredIds });
+        continue;
+      }
+    }
+    effectiveScopeAlerts.push(alert);
+  }
+
   const prefetchedRecords = new Map();
   if (persistRecordsToKv) {
     const missingKeysToPrefetch = new Set();
 
-    for (const alert of scopeAlerts) {
-      if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
+    for (const alert of effectiveScopeAlerts) {
       const affectedIds = alert.affectedFacilityIds || [];
       if (affectedIds.length === 0 && !alert.isBasinWide) continue;
       if (recordsMap[alert.id]) continue;
@@ -932,13 +1019,13 @@ async function runScopeLifecycleAndDispatch({
   const suppressedRecordWrites = new Map();
   const suppressedRecordAlerts = new Map();
 
-  for (const alert of scopeAlerts) {
-    if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
+  for (const alert of effectiveScopeAlerts) {
     const affectedIds = alert.affectedFacilityIds || [];
     if (affectedIds.length === 0 && !alert.isBasinWide) continue;
 
     const recordKey = `ALERT_RECORD:${alert.id}`;
     let record = recordsMap[alert.id] || (persistRecordsToKv ? (prefetchedRecords.get(alert.id) ?? null) : null);
+    let matchedViaAlias = false;
 
     if (!record) {
       const potentialKeys = [
@@ -951,6 +1038,7 @@ async function runScopeLifecycleAndDispatch({
         const rec = recordsMap[k] || (persistRecordsToKv ? (prefetchedRecords.get(k) ?? null) : null);
         if (rec && rec.status !== "resolved") {
           record = rec;
+          matchedViaAlias = true;
           break;
         }
       }
@@ -983,6 +1071,15 @@ async function runScopeLifecycleAndDispatch({
 
     if (recordMutation) {
       suppressedRecordWrites.set(recordKey, recordMutation);
+      suppressedRecordAlerts.set(recordKey, alert);
+    } else if (
+      matchedViaAlias &&
+      dispatchItems.length === 0 &&
+      record &&
+      record.status !== "resolved" &&
+      getAlertProvider(alert) === "space"
+    ) {
+      suppressedRecordWrites.set(recordKey, { ...record });
       suppressedRecordAlerts.set(recordKey, alert);
     }
   }
@@ -1036,7 +1133,17 @@ async function runScopeLifecycleAndDispatch({
     } else if (alert.isBasinWide && idsToFormat.length === 0) {
       summaryLines = `• [All Facilities - Enterprise Wide]: ${alert.description || alert.event}`;
     } else {
-      summaryLines = formatGroupedDispatchSummary(idsToFormat, scopeHierarchyIndex, scopeFacilityMap);
+      const matchReasons =
+        alert.matchReasonsByFacility && typeof alert.matchReasonsByFacility === "object"
+          ? alert.matchReasonsByFacility
+          : Array.isArray(alert.affectedFacilities)
+            ? Object.fromEntries(
+                alert.affectedFacilities
+                  .filter((f) => f && (f.facilityId ?? f.id) && f.matchReason)
+                  .map((f) => [f.facilityId ?? f.id, f.matchReason])
+              )
+            : null;
+      summaryLines = formatGroupedDispatchSummary(idsToFormat, scopeHierarchyIndex, scopeFacilityMap, matchReasons);
       const lines = summaryLines.split("\n");
       if (lines.length > 35) {
         summaryLines =
@@ -1072,6 +1179,19 @@ async function runScopeLifecycleAndDispatch({
       prob7d: alert.prob7d !== undefined ? alert.prob7d : (record?.prob7d ?? null),
       genesisPercent: alert.genesisPercent !== undefined ? alert.genesisPercent : (record?.genesisPercent ?? null)
     };
+    const provider = getAlertProvider(alert);
+    if (provider === "airnow") {
+      const aqiRank = getAirNowCategoryRank(alert) ?? getAirNowCategoryRank(record);
+      if (aqiRank !== null) updatedRecord.aqiRank = aqiRank;
+    } else if (provider === "space") {
+      const scaleRank = getSwpcScaleRank(alert) ?? getSwpcScaleRank(record);
+      if (scaleRank !== null) updatedRecord.scaleRank = scaleRank;
+    } else if (provider === "tsunami") {
+      const tsunamiTierRank = getTsunamiTierRank(alert) ?? getTsunamiTierRank(record);
+      if (tsunamiTierRank !== null) updatedRecord.tsunamiTierRank = tsunamiTierRank;
+      if (alert.event) updatedRecord.event = alert.event;
+      updatedRecord.isPreliminary = Boolean(alert.isPreliminary);
+    }
 
     let alertTitle = `${titlePrefix} ${alert.event}`;
     if (alert.isDisturbance) {
@@ -1225,6 +1345,90 @@ async function runScopeLifecycleAndDispatch({
     recordsMutated = true;
   }
 
+  const cooldownSuppressedEndedIds = new Set();
+  const neverNotifiedTsunamiIds = new Set();
+
+  if (localEndedAlerts.length > 0) {
+    // Unconditionally resolve every fully ended alert record before All-Clear gating and delivery,
+    // skipping partial cancellations, ongoing/superseded alerts, and alerts currently held for phones.
+    const resolvedKvWrites = new Map();
+    for (const ended of localEndedAlerts) {
+      const {
+        alert,
+        resolutionType,
+        affectedFacilityIds,
+        originalFacilityIds,
+        isCompletelyOngoing,
+        isPartialCancellation
+      } = ended;
+      if (!alert?.id || isPartialCancellation || isCompletelyOngoing || phones.held[alert.id]) continue;
+
+      const existingRecord =
+        recordsMap[alert.id] ||
+        (alert.rawId ? recordsMap[alert.rawId] : null) ||
+        (alert.productId ? recordsMap[alert.productId] : null) ||
+        (alert.seriesKey ? recordsMap[alert.seriesKey] : null) ||
+        null;
+
+      // Nobody was told about this one, so its end must not start the AirNow quiet period
+      if (!existingRecord && getAlertProvider(alert) === "airnow") continue;
+      if (!existingRecord && getAlertProvider(alert) === "tsunami") {
+        neverNotifiedTsunamiIds.add(alert.id);
+      }
+
+      if (existingRecord?.suppressedByCooldown) {
+        cooldownSuppressedEndedIds.add(alert.id);
+      }
+
+      const keepExistingResolution = existingRecord?.status === "resolved" && Boolean(existingRecord?.resolvedAt);
+      const resolvedRecord = {
+        ...(existingRecord || {}),
+        firstSentAt: existingRecord?.firstSentAt || (alert.sent ? new Date(alert.sent).getTime() : now),
+        lastSentAt: existingRecord?.lastSentAt || now,
+        expiresAt: alert.expires || existingRecord?.expiresAt || null,
+        status: "resolved",
+        resolvedAt: keepExistingResolution ? existingRecord.resolvedAt : now,
+        resolutionType:
+          keepExistingResolution && existingRecord.resolutionType ? existingRecord.resolutionType : resolutionType,
+        notifiedFacilityIds:
+          existingRecord?.notifiedFacilityIds !== undefined
+            ? existingRecord.notifiedFacilityIds
+            : Array.isArray(originalFacilityIds)
+              ? originalFacilityIds
+              : affectedFacilityIds || []
+      };
+
+      const endedProvider = getAlertProvider(alert);
+      if (endedProvider === "airnow") {
+        const aqiRank = getAirNowCategoryRank(existingRecord) ?? getAirNowCategoryRank(alert);
+        if (aqiRank !== null) resolvedRecord.aqiRank = aqiRank;
+      } else if (endedProvider === "space") {
+        const scaleRank = getSwpcScaleRank(existingRecord) ?? getSwpcScaleRank(alert);
+        if (scaleRank !== null) resolvedRecord.scaleRank = scaleRank;
+      }
+
+      setAlertRecordInMap(alert, resolvedRecord);
+      recordsMutated = true;
+
+      const aliasKeys = new Set([alert.id, alert.rawId, alert.productId, alert.seriesKey].filter(Boolean));
+      for (const k of aliasKeys) {
+        resolvedKvWrites.set(`${KV_KEYS.ALERT_RECORD_PREFIX}${k}`, resolvedRecord);
+      }
+    }
+
+    if (saveRecordsToKv && resolvedKvWrites.size > 0) {
+      const writeEntries = Array.from(resolvedKvWrites.entries());
+      const putResults = await runWithConcurrency(writeEntries, storageConcurrency, ([k, rec]) =>
+        storage.put(k, JSON.stringify(rec), { expirationTtl: 86400 })
+      );
+      for (let i = 0; i < putResults.length; i++) {
+        if (putResults[i].status === "rejected") {
+          console.error(`[ALERT_RECORD Resolution Write Error] key=${writeEntries[i]?.[0]}:`, putResults[i].reason);
+        }
+      }
+    }
+  }
+
   if (scopeConfig.notifyOnAlertEnded !== false && localEndedAlerts.length > 0) {
     const newlyAlertingHazardsByFacility = new Map();
     for (const item of alertsToDispatch) {
@@ -1236,24 +1440,47 @@ async function runScopeLifecycleAndDispatch({
       }
     }
 
+    const endedNwsTsunamiFacilities = new Set();
+    for (const ended of localEndedAlerts) {
+      if (
+        ended?.alert &&
+        !ended.isCompletelyOngoing &&
+        !isAlertDisabledByConfig(ended.alert, scopeConfig) &&
+        getAlertProvider(ended.alert) === "nws" &&
+        normalizeHazardType(ended.alert) === "tsunami"
+      ) {
+        for (const fid of ended.affectedFacilityIds || []) endedNwsTsunamiFacilities.add(fid);
+      }
+    }
+
     const allClearDispatches = [];
     for (const ended of localEndedAlerts) {
-      const { alert, resolutionType, affectedFacilityIds, isCompletelyOngoing } = ended;
+      const { alert, resolutionType, affectedFacilityIds, isCompletelyOngoing, isPreliminaryCorrection } = ended;
       if (isAlertDisabledByConfig(alert, scopeConfig)) continue;
       if (!isNotificationTriggerAllowed(alert, "ended", scopeConfig)) continue;
       if (isCompletelyOngoing) continue;
       // Never sent, so it belongs in the catch-up message
       if (phones.held[alert.id]) continue;
+      // Occurrence was suppressed by AirNow cooldown, so skip All-Clear
+      if (cooldownSuppressedEndedIds.has(alert.id)) continue;
 
       const hazardKey = normalizeHazardType(alert);
-      const safeSubsidedFacilityIds = (affectedFacilityIds || []).filter(
+      let safeSubsidedFacilityIds = (affectedFacilityIds || []).filter(
         (fid) => !newlyAlertingHazardsByFacility.get(fid)?.has(hazardKey)
       );
+      if (neverNotifiedTsunamiIds.has(alert.id) && endedNwsTsunamiFacilities.size > 0) {
+        safeSubsidedFacilityIds = safeSubsidedFacilityIds.filter((fid) => !endedNwsTsunamiFacilities.has(fid));
+      }
       if (safeSubsidedFacilityIds.length === 0 && !alert.isBasinWide) continue;
 
+      const isCorrection = resolutionType === "correction" || Boolean(isPreliminaryCorrection);
       const isCancelled = resolutionType === "cancelled";
-      const statusLabel = isCancelled ? "CANCELLED EARLY BY ISSUING AGENCY" : "NATURAL EXPIRATION / ALL-CLEAR";
-      const titlePrefix = isCancelled ? "🟢 [CANCELLED EARLY]" : "🟢 [ALL-CLEAR]";
+      const statusLabel = isCorrection
+        ? "CORRECTION — OFFICIAL BULLETIN AREA NARROWED"
+        : isCancelled
+          ? "CANCELLED EARLY BY ISSUING AGENCY"
+          : "NATURAL EXPIRATION / ALL-CLEAR";
+      const titlePrefix = isCorrection ? "ℹ️ [CORRECTION]" : isCancelled ? "🟢 [CANCELLED EARLY]" : "🟢 [ALL-CLEAR]";
 
       let summaryLines = "";
       if (alert.isBasinWide && safeSubsidedFacilityIds.length === 0) {
@@ -1266,12 +1493,17 @@ async function runScopeLifecycleAndDispatch({
         }
       }
 
-      const summaryText =
-        `The following hazard alert has officially ended:\n\n` +
-        `• Event: ${alert.event}\n` +
-        `• Status: ${statusLabel}\n` +
-        `• Area: ${alert.areaDesc || "Monitored Region"}\n\n` +
-        `Threat has subsided for monitored facilities:\n${summaryLines}`;
+      const summaryText = isCorrection
+        ? `An earlier preliminary ${alert.event} notice has been corrected after receiving the official bulletin:\n\n` +
+          `• Event: ${alert.event}\n` +
+          `• Status: ${statusLabel}\n` +
+          `• Official Area: ${alert.areaDesc || "Monitored Region"}\n\n` +
+          `The following monitored facilities are outside the official warning area:\n${summaryLines}`
+        : `The following hazard alert has officially ended:\n\n` +
+          `• Event: ${alert.event}\n` +
+          `• Status: ${statusLabel}\n` +
+          `• Area: ${alert.areaDesc || "Monitored Region"}\n\n` +
+          `Threat has subsided for monitored facilities:\n${summaryLines}`;
 
       allClearDispatches.push({
         alert: { ...alert, isAllClear: true, resolutionType },
@@ -1280,15 +1512,7 @@ async function runScopeLifecycleAndDispatch({
         title: `${titlePrefix} ${alert.event}`,
         summaryText,
         affectedFacilityIds: safeSubsidedFacilityIds,
-        recordKey: `ALERT_RECORD:${alert.id}`,
-        updatedRecord: {
-          firstSentAt: alert.sent ? new Date(alert.sent).getTime() : now,
-          lastSentAt: now,
-          resolvedAt: now,
-          status: "resolved",
-          resolutionType,
-          notifiedFacilityIds: safeSubsidedFacilityIds
-        }
+        recordKey: `ALERT_RECORD:${alert.id}`
       });
     }
 
@@ -1296,22 +1520,6 @@ async function runScopeLifecycleAndDispatch({
       try {
         await sendOrHold(allClearDispatches, "all-clear");
         didDispatch = true;
-        if (saveRecordsToKv) {
-          const putResults = await runWithConcurrency(allClearDispatches, storageConcurrency, (item) =>
-            storage.put(item.recordKey, JSON.stringify(item.updatedRecord), { expirationTtl: 86400 })
-          );
-          for (let i = 0; i < putResults.length; i++) {
-            if (putResults[i].status === "rejected") {
-              console.error(
-                `[ALERT_RECORD All-Clear Write Error] key=${allClearDispatches[i]?.recordKey}:`,
-                putResults[i].reason
-              );
-            }
-          }
-        }
-        for (const item of allClearDispatches) {
-          recordsMap[item.alert.id] = item.updatedRecord;
-        }
       } catch (err) {
         if (err?.retryable) {
           throw err;
@@ -1347,7 +1555,13 @@ async function sendCatchUp({ env, scopeConfig, phones, chosen, pendingHistoryEnt
   // Low-priority messages wait until a sleeping phone wakes, so this one lasts a day
   const tier = {
     tierKey: "subtle",
-    tierConfig: { mode: "silent", soundType: "none" },
+    tierConfig: {
+      mode: "silent",
+      soundType: "none",
+      vibrate: "none",
+      overrideSilent: false,
+      bypassDnd: false
+    },
     ttlSeconds: 24 * 60 * 60
   };
   const settled = await runWithConcurrency(devices, 5, (device) =>
@@ -1500,11 +1714,20 @@ async function processUserDispatch({
     const out = [];
     for (const a of list || []) {
       if (a.isDisturbance || a.isGlobal || a.isBasinWide) {
-        if (filterByPreviousRecords && (!userRecords[a.id] || userRecords[a.id].status === "resolved")) continue;
+        const prevRec = userRecords[a.id] || (a.seriesKey ? userRecords[a.seriesKey] : null);
+        if (filterByPreviousRecords && (!prevRec || (prevRec.status === "resolved" && prevRec.resolvedAt !== now)))
+          continue;
         const matched = (a.affectedFacilityIds || []).filter((fid) => userFacSet.has(fid));
         const scoped = { ...a, affectedFacilityIds: matched };
         if (Array.isArray(a.affectedFacilities)) {
           scoped.affectedFacilities = a.affectedFacilities.filter((f) => f && userFacSet.has(f.facilityId ?? f.id));
+        }
+        if (a.matchReasonsByFacility && typeof a.matchReasonsByFacility === "object") {
+          const scopedReasons = {};
+          for (const fid of Object.keys(a.matchReasonsByFacility)) {
+            if (userFacSet.has(fid)) scopedReasons[fid] = a.matchReasonsByFacility[fid];
+          }
+          scoped.matchReasonsByFacility = scopedReasons;
         }
         out.push(scoped);
         continue;
@@ -1514,6 +1737,13 @@ async function processUserDispatch({
       const scoped = { ...a, affectedFacilityIds: intersected };
       if (Array.isArray(a.affectedFacilities)) {
         scoped.affectedFacilities = a.affectedFacilities.filter((f) => f && userFacSet.has(f.facilityId ?? f.id));
+      }
+      if (a.matchReasonsByFacility && typeof a.matchReasonsByFacility === "object") {
+        const scopedReasons = {};
+        for (const fid of Object.keys(a.matchReasonsByFacility)) {
+          if (userFacSet.has(fid)) scopedReasons[fid] = a.matchReasonsByFacility[fid];
+        }
+        scoped.matchReasonsByFacility = scopedReasons;
       }
       out.push(scoped);
     }
@@ -2268,7 +2498,7 @@ const worker = {
         };
 
         // --- LIVE ADS-B FLIGHT TRACKING PROXY (/api/flights) ---
-        // Authenticated radar proxy (cached in RAM, per-user rate-limited, 0 KV writes)
+        // Signed-in viewers share answers from one flight source (kept in memory, limited per user, 0 KV writes)
         if (path === "/api/flights" && req.method === "GET") {
           let lookups;
           try {
@@ -2304,14 +2534,41 @@ const worker = {
           }
 
           try {
+            const flights = await getFlightSettings(storage, env);
             const result = await fetchAircraft({
               lat,
               lon,
               radiusNm: Number(url.searchParams.get("radius")) || 250,
-              lookups
+              lookups,
+              ...flights
             });
-            return jsonResponse({ ...result, fetchedAt: new Date().toISOString() }, 200, env);
+            return jsonResponse(
+              { ...result, ...describeFlightSource(flights), fetchedAt: new Date().toISOString() },
+              200,
+              env
+            );
           } catch (err) {
+            if (err?.code === "flight_limit") {
+              return jsonResponse({ error: err.code, message: err.message, retryAfter: err.retryAfter }, 429, env, {
+                "Retry-After": String(err.retryAfter)
+              });
+            }
+            return jsonResponse({ error: "upstream_unavailable", message: err.message }, 502, env);
+          }
+        }
+
+        // --- FLIGHT SOURCE IN USE, FOR THE MAP (/api/map/settings) ---
+        if (path === "/api/map/settings" && req.method === "GET") {
+          return jsonResponse({ flights: describeFlightSource(await getFlightSettings(storage, env)) }, 200, env);
+        }
+
+        // --- LIVE ROTATING STORMS FROM NOAA PROBSEVERE (/api/map/storms) ---
+        if (path === "/api/map/storms" && req.method === "GET") {
+          try {
+            return jsonResponse({ provider: "probsevere", ...(await getStormRotation(env, ctx)) }, 200, env);
+          } catch (err) {
+            console.error("Failed to load rotating storms:", err);
+            reportIssue("map_error", { detail: err?.message });
             return jsonResponse({ error: "upstream_unavailable", message: err.message }, 502, env);
           }
         }
@@ -2925,10 +3182,12 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
             const baseUser = uid !== "system_admin" ? stripEphemeralAuthFlags(currentUser) : null;
-            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null);
+            const saved = await saveUserAlerts(storage, uid, body.alerts || body, baseUser?.prefs || null, {
+              mergePatch: req.method === "PATCH"
+            });
             // Keep legacy USER:<uid>.prefs synced for older adapters
             if (baseUser) {
               const nextPrefs = {
@@ -3029,9 +3288,11 @@ const worker = {
           if (req.method === "GET") {
             return jsonResponse({ contacts: await showRefused(env, uid, contacts), dispatcherAvailability }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser);
+            const saved = await saveUserContacts(storage, uid, body.contacts || body, currentUser, {
+              mergePatch: req.method === "PATCH"
+            });
             return jsonResponse(
               { success: true, contacts: await showRefused(env, uid, saved), dispatcherAvailability },
               200,
@@ -3069,15 +3330,19 @@ const worker = {
             );
           }
           const uid = currentUser.uid || "system_admin";
+          const userRec = uid !== "system_admin" ? stripEphemeralAuthFlags(currentUser) : null;
           const [runtime, contacts] = await Promise.all([
             loadRuntimeSystemConfig(storage, env),
             getUserContacts(storage, uid, currentUser, env)
           ]);
+          const userAlerts =
+            method === "push" ? await getUserAlerts(storage, uid, userRec?.prefs || runtime.systemConfig) : null;
           const testRes = await testUserContactMethod(method, {
             env,
             currentUser,
             runtimeConfig: runtime.systemConfig,
             contacts,
+            userAlerts,
             sysDispatchers: runtime.systemDispatchers
           });
           return jsonResponse(testRes.body, testRes.httpStatus, env);
@@ -3099,10 +3364,31 @@ const worker = {
               env
             );
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemFeeds(storage, body, env);
+            const saved = await saveSystemFeeds(storage, body, env, { mergePatch: req.method === "PATCH" });
+            flightSettingsCache.at = 0;
             return jsonResponse({ success: true, feeds: redactSystemFeedsForResponse(saved, env) }, 200, env);
+          }
+        }
+
+        // Makes one real request with the saved key, which also shows this month's use
+        if (path === "/api/admin/flights/test" && req.method === "POST") {
+          if (currentUser.role !== "admin") {
+            return jsonResponse({ error: "forbidden", message: "Admin role required" }, 403, env);
+          }
+          const rateLimit = checkAndRecordFlightRateLimit(currentUser.uid || currentUser.email || "admin");
+          if (!rateLimit.allowed) {
+            return jsonResponse({ error: "rate_limited", retryAfter: rateLimit.retryAfter }, 429, env, {
+              "Retry-After": String(rateLimit.retryAfter)
+            });
+          }
+          const flights = effectiveFlightSettings((await getSystemFeeds(storage, env)).flights);
+          try {
+            await fetchAircraft({ lat: 39, lon: -77, radiusNm: 25, ...flights, refreshSeconds: 1 });
+            return jsonResponse({ success: true, ...describeFlightSource(flights) }, 200, env);
+          } catch (err) {
+            return jsonResponse({ success: false, ...describeFlightSource(flights), message: err.message }, 200, env);
           }
         }
 
@@ -3237,9 +3523,9 @@ const worker = {
             const sysDispatchers = await getSystemDispatchers(storage);
             return jsonResponse({ dispatchers: redactSystemDispatchersForResponse(sysDispatchers, env) }, 200, env);
           }
-          if (req.method === "PUT" || req.method === "POST") {
+          if (req.method === "PUT" || req.method === "POST" || req.method === "PATCH") {
             const body = await req.json().catch(() => ({}));
-            const saved = await saveSystemDispatchers(storage, body);
+            const saved = await saveSystemDispatchers(storage, body, { mergePatch: req.method === "PATCH" });
             return jsonResponse(
               { success: true, dispatchers: redactSystemDispatchersForResponse(saved, env) },
               200,
@@ -3317,6 +3603,13 @@ const worker = {
           const entry = { token, platform, deviceName, updatedAt: new Date().toISOString() };
           if (name && name !== deviceName) entry.name = name;
           if (previous?.enabled === false) entry.enabled = false;
+          if (platform === "android") {
+            const incomingChannels = sanitizeAndroidChannels(body.androidChannels);
+            const preservedChannels =
+              body.androidChannels === undefined ? sanitizeAndroidChannels(previous?.androidChannels) : null;
+            const resolvedChannels = incomingChannels || preservedChannels;
+            if (resolvedChannels) entry.androidChannels = resolvedChannels;
+          }
           const filtered = existing
             .filter((d) => d && d.token !== token && !isOldEntry(d))
             .map(({ notReceiving: _shownOnly, ...d }) => d);
@@ -3857,7 +4150,12 @@ const worker = {
                   centerLat = Number(facilities[0].lat || 33.8);
                   centerLon = Number(facilities[0].lon || -81.0);
                 }
-                const res = await fetchAircraft({ lat: centerLat, lon: centerLon, radiusNm: 60, lookups: [] });
+                const res = await fetchAircraft({
+                  lat: centerLat,
+                  lon: centerLon,
+                  radiusNm: 60,
+                  ...(await getFlightSettings(storage, env))
+                });
                 records = res.aircraft || [];
               }
               lastCheck = Date.now();
@@ -5596,6 +5894,35 @@ const worker = {
 
       const isAlertIgnored = (alert, provider) => isAlertDisabledByConfig(alert, config, provider);
 
+      const facilityMatchesNwsPartitions = (fac, partitionSet) => {
+        if (!fac || !partitionSet || partitionSet.size === 0) return false;
+        if (partitionSet.has("nationwide")) return true;
+        for (const part of partitionSet) {
+          if (part.startsWith("state:")) {
+            const stateCode = part.slice(6).toUpperCase();
+            if (extractFacilityState(fac) === stateCode) {
+              return true;
+            }
+          } else if (part.startsWith("marine:")) {
+            const marinePrefix = part.slice(7).toUpperCase().trim();
+            if (!marinePrefix) continue;
+            const facState = (fac.state || "").toUpperCase().trim();
+            if (facState === marinePrefix) return true;
+            const facZoneUgc = typeof fac.zoneUgc === "string" ? fac.zoneUgc.trim() : "";
+            if (facZoneUgc.length >= 2 && facZoneUgc.substring(0, 2).toUpperCase() === marinePrefix) {
+              return true;
+            }
+          } else if (part.startsWith("point:")) {
+            const coordKey = part.slice(6);
+            const coords = getFacilityCoords(fac);
+            if (coordKey && coords && `${coords.lat.toFixed(4)},${coords.lon.toFixed(4)}` === coordKey) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+
       const alertMatchesFailedPartitions = (key, alert, failedSet, facMap) => {
         if (!alert || !failedSet || failedSet.size === 0) return false;
 
@@ -5610,30 +5937,7 @@ const worker = {
 
         if (key === "nws") {
           if (failedSet.has("nationwide")) return true;
-          for (const part of failedSet) {
-            if (part.startsWith("state:")) {
-              const stateCode = part.slice(6).toUpperCase();
-              if (affectedFacIds.some((fid) => (facMap.get(fid)?.state || "").toUpperCase() === stateCode)) {
-                return true;
-              }
-            } else if (part.startsWith("marine:")) {
-              const marinePrefix = part.slice(7).toUpperCase().trim();
-              if (
-                marinePrefix &&
-                affectedFacIds.some((fid) => {
-                  const fac = facMap.get(fid);
-                  if (!fac) return false;
-                  const facState = (fac.state || "").toUpperCase().trim();
-                  if (facState === marinePrefix) return true;
-                  const facZoneUgc = typeof fac.zoneUgc === "string" ? fac.zoneUgc.trim() : "";
-                  return facZoneUgc.length >= 2 && facZoneUgc.substring(0, 2).toUpperCase() === marinePrefix;
-                })
-              ) {
-                return true;
-              }
-            }
-          }
-          return false;
+          return affectedFacIds.some((fid) => facilityMatchesNwsPartitions(facMap.get(fid), failedSet));
         }
 
         if (key === "nhc") {
@@ -5727,7 +6031,24 @@ const worker = {
               if (failedPartitions && !alertMatchesFailedPartitions(key, prev, failedPartitions, facilityMap)) {
                 continue;
               }
-              retained.push(markStale ? { ...prev, feedStale: true, feedUnreachableMins: unreachableMins } : prev);
+              let nextAlert = prev;
+              if (
+                key === "nws" &&
+                failedPartitions &&
+                !failedPartitions.has("nationwide") &&
+                Array.isArray(prev.affectedFacilityIds) &&
+                prev.affectedFacilityIds.length > 0
+              ) {
+                const unknownIds = prev.affectedFacilityIds.filter((fid) =>
+                  facilityMatchesNwsPartitions(facilityMap.get(fid), failedPartitions)
+                );
+                if (unknownIds.length > 0 && unknownIds.length < prev.affectedFacilityIds.length) {
+                  nextAlert = { ...prev, affectedFacilityIds: unknownIds };
+                }
+              }
+              retained.push(
+                markStale ? { ...nextAlert, feedStale: true, feedUnreachableMins: unreachableMins } : nextAlert
+              );
             }
           }
         }
@@ -5737,7 +6058,11 @@ const worker = {
       const netFetchStart = Date.now();
       const [nwsRes, usgsRes, nhcRes, nifcRes, spcRes, aqiRes, spaceRes, ipawsRes, wpcRes, tsunamiRes] =
         await Promise.allSettled([
-          runFeedIfDue("nws", () => fetchNwsActiveAlerts(env, config, facilities)),
+          runFeedIfDue("nws", () =>
+            fetchNwsActiveAlerts(env, config, facilities, {
+              pointState: feedState.nws?.pointState ?? { seq: 0, points: {} }
+            })
+          ),
           runFeedIfDue("usgs", () => fetchUsgsEarthquakes(config, facilities)),
           runFeedIfDue("nhc", () =>
             fetchNhcTropical(config, facilities, { kept: stormMaps, forceOutlooks: Boolean(event?.forcePoll) })
@@ -5748,7 +6073,7 @@ const worker = {
           runFeedIfDue("space", () => fetchSpaceWeather(config)),
           runFeedIfDue("ipaws", () => fetchIpawsAlerts(env, config, facilities)),
           runFeedIfDue("wpc", () => fetchWpcOutlooks(config, facilities)),
-          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env))
+          runFeedIfDue("tsunami", () => fetchTsunamiAlerts(config, facilities, env, { previousAlerts: lastAlerts }))
         ]);
       const netFetchDuration = Date.now() - netFetchStart;
 
@@ -5809,8 +6134,35 @@ const worker = {
           return retained;
         }
 
+        const mergeRetainedAlerts = (baseItems, retainedItems) => {
+          if (!Array.isArray(retainedItems) || retainedItems.length === 0) return baseItems;
+          const merged = [...baseItems];
+          const byId = new Map();
+          for (const item of merged) {
+            if (item?.id) byId.set(item.id, item);
+          }
+          for (const ret of retainedItems) {
+            if (ret?.id && byId.has(ret.id)) {
+              const existing = byId.get(ret.id);
+              if (Array.isArray(ret.affectedFacilityIds) && ret.affectedFacilityIds.length > 0) {
+                existing.affectedFacilityIds = Array.from(
+                  new Set([...(existing.affectedFacilityIds || []), ...ret.affectedFacilityIds])
+                );
+              }
+              continue;
+            }
+            if (ret?.id) byId.set(ret.id, ret);
+            merged.push(ret);
+          }
+          return merged;
+        };
+
         const isEnvelope = res.status === "fulfilled" && isFeedResultEnvelope(res.value);
         const envelopeStatus = isEnvelope ? res.value.status : "ok";
+        const nextPointState =
+          res.status === "fulfilled" && res.value?.pointState !== undefined
+            ? res.value.pointState
+            : feedState[key]?.pointState;
 
         if (res.status === "fulfilled" && !res.value?.disabled && envelopeStatus === "ok") {
           const rawItems = parseItemsFn
@@ -5820,7 +6172,12 @@ const worker = {
               : Array.isArray(res.value)
                 ? res.value
                 : [];
-          const items = stampSourceFeed(rawItems, key);
+          let items = stampSourceFeed(rawItems, key);
+          const deferredPartitions = Array.isArray(res.value?.deferredPartitions) ? res.value.deferredPartitions : [];
+          if (deferredPartitions.length > 0) {
+            const retainedDeferred = stampSourceFeed(retainFn(false, 0, new Set(deferredPartitions)), key);
+            items = mergeRetainedAlerts(items, retainedDeferred);
+          }
           const feedMeta = res.value?._feedMeta;
           const healthEntry = {
             ok: true,
@@ -5840,7 +6197,8 @@ const worker = {
             firstFailureAt: null,
             lastError: null,
             isStale: false,
-            unreachableMins: 0
+            unreachableMins: 0,
+            ...(nextPointState ? { pointState: nextPointState } : {})
           };
           reportSource(key, "ok");
           return items;
@@ -5868,31 +6226,22 @@ const worker = {
             isStale,
             unreachableMins,
             failedPartitions,
-            downSince: null
+            downSince: null,
+            ...(nextPointState ? { pointState: nextPointState } : {})
           };
           reportSource(key, "partial", { since: firstFailureAt, detail: errMsg });
 
           const rawFresh = parseItemsFn ? parseItemsFn(res.value) : res.value.items;
           const freshItems = stampSourceFeed(rawFresh, key);
           const retainedItems = stampSourceFeed(retainFn(true, unreachableMins, failedSet), key);
+          let merged = mergeRetainedAlerts(freshItems, retainedItems);
 
-          const merged = [...freshItems];
-          const freshById = new Map();
-          for (const item of freshItems) {
-            if (item?.id) freshById.set(item.id, item);
-          }
-
-          for (const ret of retainedItems) {
-            if (ret?.id && freshById.has(ret.id)) {
-              const existing = freshById.get(ret.id);
-              if (Array.isArray(ret.affectedFacilityIds) && ret.affectedFacilityIds.length > 0) {
-                existing.affectedFacilityIds = Array.from(
-                  new Set([...(existing.affectedFacilityIds || []), ...ret.affectedFacilityIds])
-                );
-              }
-              continue;
-            }
-            merged.push(ret);
+          const nonFailedDeferred = (
+            Array.isArray(res.value?.deferredPartitions) ? res.value.deferredPartitions : []
+          ).filter((p) => !failedSet.has(p));
+          if (nonFailedDeferred.length > 0) {
+            const retainedDeferred = stampSourceFeed(retainFn(false, 0, new Set(nonFailedDeferred)), key);
+            merged = mergeRetainedAlerts(merged, retainedDeferred);
           }
 
           feedHealth.feeds[key] = {
@@ -5934,7 +6283,8 @@ const worker = {
           lastSuccessTime: prevSuccessTime,
           isStale,
           unreachableMins,
-          downSince
+          downSince,
+          ...(nextPointState ? { pointState: nextPointState } : {})
         };
         reportSource(key, "down", { since: downSince, detail: errMsg });
 
@@ -6100,45 +6450,17 @@ const worker = {
         lastUpdated: now
       };
 
-      // Stable signatures ignore volatile Date.now() timestamps in alert.expires or alert.effective
-      const computeAlertsSig = (list) => {
-        if (!Array.isArray(list)) return "";
-        return list
-          .map((a) => {
-            const facs = (a.affectedFacilityIds || []).slice().sort().join(",");
-            return `${a.id || ""}|${a.event || ""}|${a.severity || ""}|${facs}`;
-          })
-          .sort()
-          .join(";");
-      };
-
-      const computeStormsSig = (list) => {
-        if (!Array.isArray(list)) return "";
-        return list
-          .map(
-            (s) => `${s.id || s.name || ""}|${s.category || s.intensity || ""}|${s.bearing || ""}|${s.summary || ""}`
-          )
-          .sort()
-          .join(";");
-      };
-
-      const computeFeedStatusSig = (fs) => {
-        if (!fs?.feeds) return "";
-        return Object.entries(fs.feeds)
-          .map(
-            ([k, v]) => `${k}:${v.ok}:${v.status}:${v.isStale ? 1 : 0}:${v.truncated ? 1 : 0}:${v.omittedCount || 0}`
-          )
-          .sort()
-          .join(";");
-      };
-
       const computeFeedStateSig = (fs) => {
         if (!fs || typeof fs !== "object") return "";
         return Object.entries(fs)
           .map(([k, v]) => {
             const intervalMins = feedMinutes(k);
             const trackSuccessTime = intervalMins > 5 ? v?.lastSuccessTime || 0 : 0;
-            return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.lastError || ""}:${trackSuccessTime}`;
+            const pointSig =
+              v?.pointState?.points && Object.keys(v.pointState.points).length > 0
+                ? `:pts=${v.pointState.seq || 0}:${Object.keys(v.pointState.points).sort().join(",")}`
+                : "";
+            return `${k}:${v?.consecutiveFailures || 0}:${v?.firstFailureAt || 0}:${v?.isStale ? 1 : 0}:${v?.lastError || ""}:${trackSuccessTime}${pointSig}`;
           })
           .sort()
           .join(";");
@@ -6185,6 +6507,7 @@ const worker = {
 
       if (approvedUsers.length === 0) {
         // Legacy / headless single-tenant dispatch path (4-slice aware via system_admin)
+        const dispatchRecordsBefore = JSON.stringify(dispatchStatePayload.dispatchRecords);
         try {
           const scopeRes = await runScopeLifecycleAndDispatch({
             env,
@@ -6213,6 +6536,10 @@ const worker = {
           } else {
             throw err;
           }
+        }
+
+        if (JSON.stringify(dispatchStatePayload.dispatchRecords) !== dispatchRecordsBefore) {
+          dispatchRecordsChanged = true;
         }
 
         notePhones("system_admin", phoneSummary(everyonePhones));
@@ -6756,6 +7083,13 @@ export class WeatherCheck extends WeatherCheckObject {
 
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (path === "/storms") {
+      try {
+        return Response.json(await stormRotation.get());
+      } catch (err) {
+        return Response.json({ error: err?.message || "No storm data" }, { status: 502 });
+      }
+    }
     if (path === "/issues") {
       await this.keepForLater(await request.json());
       return Response.json({ ok: true });

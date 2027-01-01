@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/alert_tier.dart';
+import 'notification_service.dart';
 import 'settings_store.dart';
 
 class AlertProfileService {
@@ -124,13 +125,16 @@ class AlertProfileService {
     } catch (_) {}
   }
 
-  /// Applies a remotely synced profile while preserving device-local custom sound URIs
-  /// and persisting the synced profile into local SharedPreferences cache.
+  /// Applies a remotely synced profile while preserving device-local custom sound URIs,
+  /// persisting the synced profile into local SharedPreferences cache, and syncing
+  /// Android NotificationChannels so web-driven edits apply without an app restart.
   Future<void> applySyncedProfile(MobileAlertProfile remote) async {
     final localUris = await _loadLocalCustomSoundUris();
     final merged = _attachLocalCustomSounds(remote, localUris);
     profileNotifier.value = merged;
     await _saveToCache(merged);
+    await NotificationService.instance.syncSeenAlertLevelsForProfile(merged);
+    await NotificationService.instance.syncAndroidChannels(merged);
   }
 
   /// Pulls the latest profile via SettingsStore (/api/me/alerts) and updates local cache.
@@ -139,13 +143,37 @@ class AlertProfileService {
   }
 
   /// Updates local cache immediately and pushes the profile through SettingsStore (/api/me/alerts).
+  /// Only what changed is sent, with `null` for each removed event level, so a
+  /// reset clears them and changes made elsewhere are kept.
   Future<bool> updateProfile(MobileAlertProfile next) async {
+    await SettingsStore.instance.ensureCacheLoaded();
+    final saved =
+        SettingsStore.instance.rawAlertsNotifier.value['mobileAlertProfile'];
+    final nextJson = next.toJson();
+    final patch = saved is Map
+        ? SettingsStore.sparseDiff(
+            MobileAlertProfile.fromJson(Map<String, dynamic>.from(saved))
+                .toJson(),
+            nextJson,
+          )
+        : nextJson;
+    final removed = profile.eventOverrides.keys
+        .where((key) => !next.eventOverrides.containsKey(key));
+    if (removed.isNotEmpty) {
+      patch['eventOverrides'] = <String, dynamic>{
+        ...?(patch['eventOverrides'] as Map?),
+        for (final key in removed) key: null,
+      };
+    }
     await _syncLocalCustomSoundsFromProfile(next);
     profileNotifier.value = next;
     await _saveToCache(next);
-    return await SettingsStore.instance.saveAlertsSlice({
-      'mobileAlertProfile': next.toJson(),
-    });
+    await NotificationService.instance.syncSeenAlertLevelsForProfile(next);
+    if (patch.isEmpty) {
+      return await SettingsStore.instance.flushPendingAlertPatches();
+    }
+    return await SettingsStore.instance
+        .saveAlertsSlice({'mobileAlertProfile': patch});
   }
 
   Future<bool> updateTier(AlertTierKey key, AlertTierConfig config) async {
@@ -164,20 +192,37 @@ class AlertProfileService {
     });
   }
 
-  Future<bool> updateCategoryDefault(
-      String categoryId, AlertTierKey tierKey) async {
-    final nextCats = Map<String, AlertTierKey>.from(profile.categoryDefaults);
-    nextCats[categoryId] = tierKey;
+  /// Applies category defaults locally (in-memory, cache, and seen alert levels)
+  /// without sending a network request. Used when combining category restoration
+  /// with another sparse patch in a single atomic `SettingsStore.saveAlertsSlice`.
+  Future<void> applyLocalCategoryDefaults(
+      Map<String, AlertTierKey> updates) async {
+    if (updates.isEmpty) return;
+    final nextCats = Map<String, AlertTierKey>.from(profile.categoryDefaults)
+      ..addAll(updates);
     final nextProfile = profile.copyWith(categoryDefaults: nextCats);
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
+  }
+
+  /// Updates multiple category defaults in a single atomic `PUT /api/me/alerts` patch.
+  Future<bool> updateCategoryDefaults(Map<String, AlertTierKey> updates) async {
+    if (updates.isEmpty) return true;
+    await applyLocalCategoryDefaults(updates);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {
-          categoryId: tierKey.wire,
+          for (final entry in updates.entries) entry.key: entry.value.wire,
         },
       },
     });
+  }
+
+  Future<bool> updateCategoryDefault(
+      String categoryId, AlertTierKey tierKey) async {
+    return updateCategoryDefaults({categoryId: tierKey});
   }
 
   Future<bool> setEventOverride(String eventKey, AlertTierKey? tierKey) async {
@@ -191,11 +236,12 @@ class AlertProfileService {
     final nextProfile = profile.copyWith(eventOverrides: nextOverrides);
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'eventOverrides': {
-          for (final entry in nextOverrides.entries)
-            entry.key: entry.value.wire,
+          eventKey: tierKey?.wire,
         },
       },
     });
@@ -203,6 +249,7 @@ class AlertProfileService {
 
   Future<bool> resetRoutingOnly() async {
     final defaults = MobileAlertProfile.defaults();
+    final previousOverrideKeys = profile.eventOverrides.keys.toList();
     final nextProfile = profile.copyWith(
       categoryDefaults:
           Map<String, AlertTierKey>.from(defaults.categoryDefaults),
@@ -210,16 +257,21 @@ class AlertProfileService {
     );
     profileNotifier.value = nextProfile;
     await _saveToCache(nextProfile);
+    await NotificationService.instance
+        .syncSeenAlertLevelsForProfile(nextProfile);
+    final overridesPatch = <String, dynamic>{
+      for (final oldKey in previousOverrideKeys)
+        if (!defaults.eventOverrides.containsKey(oldKey)) oldKey: null,
+      for (final entry in defaults.eventOverrides.entries)
+        entry.key: entry.value.wire,
+    };
     return await SettingsStore.instance.saveAlertsSlice({
       'mobileAlertProfile': {
         'categoryDefaults': {
           for (final entry in defaults.categoryDefaults.entries)
             entry.key: entry.value.wire,
         },
-        'eventOverrides': {
-          for (final entry in defaults.eventOverrides.entries)
-            entry.key: entry.value.wire,
-        },
+        'eventOverrides': overridesPatch,
       },
     });
   }

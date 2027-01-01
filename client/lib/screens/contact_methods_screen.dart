@@ -106,9 +106,26 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
     setState(() => _saving = false);
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Saved locally — server sync failed.')),
+        const SnackBar(
+          content: Text('Saved offline — queued to sync when reconnected.'),
+        ),
       );
     }
+  }
+
+  void _commitDestination(
+    UserContactsSettings contacts,
+    String id,
+    ContactMethodEntry entry,
+    String rawValue,
+  ) {
+    final trimmed = rawValue.trim();
+    final currentDest = SettingsStore.instance.contactsNotifier.value
+        .methodById(id)
+        .destination;
+    if (trimmed == currentDest.trim()) return;
+    _saveContacts(
+        contacts.withMethod(id, entry.copyWith(destination: trimmed)));
   }
 
   Future<void> _testMethod(String method) async {
@@ -561,16 +578,13 @@ class _ContactsTabContentState extends State<ContactsTabContent> {
                       borderSide: BorderSide(color: palette.primary),
                     ),
                   ),
-                  onSubmitted: (val) => _saveContacts(contacts.withMethod(
-                      id, entry.copyWith(destination: val.trim()))),
                   onEditingComplete: () {
                     FocusScope.of(context).unfocus();
-                    _saveContacts(
-                      contacts.withMethod(
-                        id,
-                        entry.copyWith(
-                            destination: _destControllers[id]!.text.trim()),
-                      ),
+                    _commitDestination(
+                      contacts,
+                      id,
+                      entry,
+                      _destControllers[id]!.text,
                     );
                   },
                 ),

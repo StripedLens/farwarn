@@ -24,6 +24,25 @@ class FakeSources extends http.BaseClient {
   /// Replaces the normal replies.
   (int, String) Function(Uri uri)? reply;
 
+  /// The time the radar list is made for.
+  DateTime Function() clock = () => fakeNow;
+
+  /// What was asked of FarWarn's server, and its answers.
+  final List<String> askedServer = [];
+  Map<String, dynamic>? Function(String path)? serverReply;
+
+  Future<Map<String, dynamic>?> ownServer(String path) async {
+    askedServer.add(path);
+    if (serverReply != null) return serverReply!(path);
+    return path == '/api/map/storms'
+        ? {'time': clock().toIso8601String(), 'storms': const []}
+        : path == '/api/map/settings'
+            ? {
+                'flights': {'source': 'adsblol', 'refreshSeconds': 30}
+              }
+            : null;
+  }
+
   int count(String part) => asked.where((u) => '$u'.contains(part)).length;
 
   static final Map<String, String> _files = {};
@@ -32,9 +51,33 @@ class FakeSources extends http.BaseClient {
 
   (int, String) normal(Uri uri) {
     final url = '$uri';
-    if (url.contains('weather-maps.json')) {
-      return (200, _file('map_radar.json'));
+    if (url.contains('GetCapabilities')) {
+      // Every 2 minutes for the last hour and a half
+      final newest = clock().subtract(const Duration(minutes: 3));
+      final times = [
+        for (var m = 90; m >= 0; m -= 2)
+          newest.subtract(Duration(minutes: m)).toUtc().toIso8601String(),
+      ];
+      return (
+        200,
+        '<Dimension name="time" default="current">${times.join(',')}</Dimension>'
+      );
     }
+    if (url.contains('GetMap') || url.contains('/export')) {
+      return (200, 'picture');
+    }
+    if (url.contains('lsr.py')) {
+      return (200, 'VALID,VALID2,LAT,LON\r\n');
+    }
+    if (url.contains('services.dat.noaa.gov') ||
+        url.contains('SPC_wx_outlks') ||
+        url.contains('iem.weather.im') ||
+        url.contains('NFHL') ||
+        url.contains('sig%3D%27A%27')) {
+      return (200, '{"features":[]}');
+    }
+    if (url.contains('nx3tvs')) return (200, '{"result":[]}');
+    if (url.contains('tornadoes')) return (200, '[]');
     if (url.contains('latest-continuous')) {
       return (200, _file('map_rivers.json'));
     }
