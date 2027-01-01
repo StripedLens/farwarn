@@ -4,6 +4,7 @@
 import { state } from "../core/state.js";
 import { apiRequest } from "../core/api.js";
 import { escapeHtml, smoothGeoJsonGeometry, cloneGeometryWithLonOffset, formatWaypointTimeTag } from "../core/utils.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { registerTropicalModule } from "../core/lazy.js";
 import { createManagedInterval } from "../core/polling.js";
 import { parseTropicalDisturbanceProbabilities, getTropicalPctTier } from "../core/tropical_format.js";
@@ -512,7 +513,7 @@ export function renderTropicalOnMap(storms) {
             );
 
             dotMarker.bindTooltip(
-              `<strong>${pastTitle}</strong><br>📅 ${escapeHtml(timeText)}${pt.wind ? `<br>💨 ${escapeHtml(pt.wind)}` : ""}`,
+              `<strong>${pastTitle}</strong><br>${uiIcon("calendar", 12)} ${escapeHtml(timeText)}${pt.wind ? `<br>${uiIcon("wind", 12)} ${escapeHtml(pt.wind)}` : ""}`,
               { sticky: true }
             );
 
@@ -523,10 +524,10 @@ export function renderTropicalOnMap(storms) {
                   <span class="wp-badge" style="background:var(--urgency-high);">Past</span>
                   <strong>${pastTitle}</strong>
                 </div>
-                <div class="wp-time">📅 ${escapeHtml(timeText)}</div>
-                ${pt.wind ? `<div class="wp-winds">💨 <strong>${escapeHtml(pt.wind)}</strong></div>` : ""}
-                ${pt.pressure ? `<div class="wp-gusts">🧭 Pressure: <strong>${escapeHtml(pt.pressure)}</strong></div>` : ""}
-                <div class="wp-loc">📍 ${pLat.toFixed(2)}°N, ${pLon.toFixed(2)}°W</div>
+                <div class="wp-time">${uiIcon("calendar", 12)} ${escapeHtml(timeText)}</div>
+                ${pt.wind ? `<div class="wp-winds">${uiIcon("wind", 12)} <strong>${escapeHtml(pt.wind)}</strong></div>` : ""}
+                ${pt.pressure ? `<div class="wp-gusts">${uiIcon("compass", 12)} Pressure: <strong>${escapeHtml(pt.pressure)}</strong></div>` : ""}
+                <div class="wp-loc">${uiIcon("mapPin", 12)} ${pLat.toFixed(2)}°N, ${pLon.toFixed(2)}°W</div>
               </div>
             `,
               { autoPan: true }
@@ -652,17 +653,17 @@ export function renderTropicalOnMap(storms) {
                   ${badgeHtml}
                   <strong>${escapeHtml(stageTitle)}</strong>
                 </div>
-                <div class="wp-time">📅 ${escapeHtml(wp.validTime || wp.timeLabel || "Advisory Waypoint")}</div>
-                <div class="wp-winds">💨 <strong>${escapeHtml(wp.maxWind || "N/A")}</strong></div>
-                ${wp.gusts ? `<div class="wp-gusts">🌪️ Gusts: <strong>${escapeHtml(wp.gusts)}</strong></div>` : ""}
-                <div class="wp-loc">📍 ${wpLat.toFixed(2)}°N, ${wpLon.toFixed(2)}°W</div>
+                <div class="wp-time">${uiIcon("calendar", 12)} ${escapeHtml(wp.validTime || wp.timeLabel || "Advisory Waypoint")}</div>
+                <div class="wp-winds">${uiIcon("wind", 12)} <strong>${escapeHtml(wp.maxWind || "N/A")}</strong></div>
+                ${wp.gusts ? `<div class="wp-gusts">${uiIcon("tornado", 12)} Gusts: <strong>${escapeHtml(wp.gusts)}</strong></div>` : ""}
+                <div class="wp-loc">${uiIcon("mapPin", 12)} ${wpLat.toFixed(2)}°N, ${wpLon.toFixed(2)}°W</div>
               </div>
             `,
               { autoPan: true }
             );
 
             wpMarker.bindTooltip(
-              `<strong>${escapeHtml(stageTitle)}</strong><br>📅 ${escapeHtml(wp.timeLabel || wp.validTime || "")}<br>💨 ${escapeHtml(wp.maxWind || "")}`,
+              `<strong>${escapeHtml(stageTitle)}</strong><br>${uiIcon("calendar", 12)} ${escapeHtml(wp.timeLabel || wp.validTime || "")}<br>${uiIcon("wind", 12)} ${escapeHtml(wp.maxWind || "")}`,
               { sticky: true }
             );
 
@@ -689,7 +690,7 @@ export function renderTropicalOnMap(storms) {
               ▲
             </div>
             <div class="tropical-motion-pill">
-              🧭 ${heading}° @ ${speed} mph
+              ${uiIcon("compass", 12)} ${heading}° @ ${speed} mph
             </div>
           `,
           iconSize: [90, 26],
@@ -741,7 +742,7 @@ export function renderTropicalOnMap(storms) {
             </svg>
           </div>
         `
-        : `<span class="cyclone-spin">🌀</span>`;
+        : `<span class="cyclone-spin">${uiIcon("hurricane", 16)}</span>`;
 
       const stormIcon = L.divIcon({
         className: "tropical-storm-marker-icon",
@@ -882,7 +883,7 @@ export async function fetchAndRenderSpaghettiModels() {
         }).addTo(spGroup);
 
         layer.bindTooltip(
-          `<strong>🍝 ${escapeHtml(spec.modelName)}</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: var(--font-size-xs); color: var(--text-muted);">Run ${escapeHtml(spec.runTime)} &bull; National Hurricane Center</span>`,
+          `<strong>${uiIcon("waypoints", 12)} ${escapeHtml(spec.modelName)}</strong> &bull; ${escapeHtml(spec.stormName)}<br><span style="font-size: var(--font-size-xs); color: var(--text-muted);">Run ${escapeHtml(spec.runTime)} &bull; National Hurricane Center</span>`,
           { sticky: true }
         );
         layers.push(layer);

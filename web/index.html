@@ -160,7 +160,7 @@
               data-keydown-action="handleMapTopSearchKeydown"
               data-focus-action="handleMapTopSearchFocus"
             />
-            <span id="map-top-search-spinner" class="map-top-search-spinner" style="display: none;">⏳</span>
+            <span id="map-top-search-spinner" class="map-top-search-spinner" style="display: none;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
             <button
               type="button"
               id="map-top-search-clear"
@@ -666,7 +666,7 @@
   <!-- Lockout Screen (Pending Approval) -->
   <div id="lockout-screen" role="dialog" aria-modal="true" aria-labelledby="lockout-title" aria-hidden="true">
     <div class="lockout-box">
-      <div class="lockout-icon" id="lockout-icon">🛡️</div>
+      <div class="lockout-icon" id="lockout-icon"><svg class="ui-icon" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
       <h2 id="lockout-title" style="font-size: 20px;">Access Pending Administrator Authorization</h2>
       <p id="lockout-message" style="font-size: 13px; color: var(--text-muted); line-height: 1.6;">
         Your account has been registered with safety operations. For physical security reasons, access to active hazard telemetry and facility locations requires verification by a safety administrator.
@@ -682,7 +682,7 @@
   <div id="modal-facility" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="fac-modal-title">
     <div class="modal-box" style="max-width: 680px;">
       <div class="modal-header">
-        <h3 id="fac-modal-title">🏢 Add Monitored Facility</h3>
+        <h3 id="fac-modal-title"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg> Add Monitored Facility</h3>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeFacilityModal">&times;</button>
       </div>
       <div class="modal-body">
@@ -708,7 +708,7 @@
 
           <!-- Address & Location Section -->
           <div class="form-section-divider" style="margin: 14px 0 10px 0; border-bottom: 1px solid var(--bg-border); padding-bottom: 4px;">
-            <span class="form-section-title" style="font-size: 12px; font-weight: 700; color: var(--accent-blue-light);">📍 Physical Location &amp; Geocoding</span>
+            <span class="form-section-title" style="font-size: 12px; font-weight: 700; color: var(--accent-blue-light);"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Physical Location &amp; Geocoding</span>
           </div>
 
           <!-- Line 1: Street Address, City, State inline -->
@@ -717,7 +717,7 @@
               <label for="fac-address" class="form-label">Street Address <span class="helper-hint" style="font-size: var(--font-size-xs); color: var(--text-dim);">(auto-suggests)</span></label>
               <div class="address-input-container" style="position: relative; display: flex; align-items: center;">
                 <input type="text" id="fac-address" placeholder="e.g. 100 Main St" autocomplete="off" class="address-typeahead-input" style="width: 100%;">
-                <span id="fac-address-spinner" class="address-spinner" style="display: none; position: absolute; right: 8px;">⏳</span>
+                <span id="fac-address-spinner" class="address-spinner" style="display: none; position: absolute; right: 8px;"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
                 <button type="button" id="fac-address-clear-btn" class="address-clear-btn" style="display: none; position: absolute; right: 8px;" data-click-action="clearFacilityAddressInput" title="Clear address" aria-label="Clear address"><span aria-hidden="true">✕</span></button>
               </div>
               <div id="address-suggestions-list" class="address-suggestions-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; background: var(--bg-surface-elevated); border: 1px solid var(--bg-border); border-radius: 6px; max-height: 200px; overflow-y: auto;"></div>
@@ -754,7 +754,7 @@
 
           <!-- Line 3: NWS Alert Zones & Operational Codes (Auto-Resolved) -->
           <div class="form-section-divider" style="margin: 12px 0 8px 0; border-bottom: 1px dashed var(--bg-border); padding-bottom: 4px;">
-            <span class="form-section-title" style="font-size: var(--font-size-xs); font-weight: 700; color: var(--accent-purple-light);">📡 NWS Alert Zones &amp; Operational Codes <span id="fac-nws-status" style="font-weight: 400; font-size: var(--font-size-xs); color: var(--text-dim);">(auto-resolves from coordinates)</span></span>
+            <span class="form-section-title" style="font-size: var(--font-size-xs); font-weight: 700; color: var(--accent-purple-light);"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg> NWS Alert Zones &amp; Operational Codes <span id="fac-nws-status" style="font-weight: 400; font-size: var(--font-size-xs); color: var(--text-dim);">(auto-resolves from coordinates)</span></span>
           </div>
           <div class="form-row-grid five-cols" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px;">
             <div class="form-field-group">
@@ -781,7 +781,7 @@
 
           <!-- Privacy Notice: Location & NWS Zone Data Only -->
           <div id="fac-privacy-notice" class="fac-privacy-notice" role="note">
-            <span class="fac-privacy-notice-icon" aria-hidden="true">🔒</span>
+            <span class="fac-privacy-notice-icon" aria-hidden="true"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
             <span>Facility records store physical location and NWS alert zone data only. Personal contact names and phone numbers are not stored.</span>
           </div>
         </form>
@@ -789,7 +789,7 @@
       <!-- Action Buttons -->
       <div class="modal-footer form-actions-row">
         <button type="button" class="btn-secondary" data-click-action="closeFacilityModal">Cancel</button>
-        <button type="submit" form="form-facility" id="fac-submit-btn" class="btn-primary btn-save-facility">💾 Save Facility</button>
+        <button type="submit" form="form-facility" id="fac-submit-btn" class="btn-primary btn-save-facility"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> Save Facility</button>
       </div>
     </div>
   </div>
@@ -809,7 +809,7 @@
   <div id="modal-sitrep" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="sitrep-modal-title">
     <div class="modal-box" style="max-width: 600px;">
       <div class="modal-header">
-        <h3 id="sitrep-modal-title">📋 Dispatch Situation Report (SitRep)</h3>
+        <h3 id="sitrep-modal-title"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Dispatch Situation Report (SitRep)</h3>
         <button type="button" class="modal-close-btn" aria-label="Close dialog" data-click-action="closeSitRepModal">&times;</button>
       </div>
       <div class="modal-body">
@@ -830,7 +830,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-click-action="closeSitRepModal">Cancel</button>
-        <button type="button" id="btn-submit-sitrep" class="btn-primary" data-click-action="submitSitRepEmail">✉️ Dispatch SitRep Email</button>
+        <button type="button" id="btn-submit-sitrep" class="btn-primary" data-click-action="submitSitRepEmail"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg> Dispatch SitRep Email</button>
       </div>
     </div>
   </div>
@@ -839,7 +839,7 @@
   <div id="modal-add-group" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="add-group-modal-title">
     <div class="modal-box" style="max-width: 480px; width: 92vw;">
       <div class="modal-header">
-        <h3 id="add-group-modal-title" style="margin: 0; font-size: 16px;">➕ Add Group</h3>
+        <h3 id="add-group-modal-title" style="margin: 0; font-size: 16px;"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add Group</h3>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeAddGroupModal">&times;</button>
       </div>
       <div class="modal-body" style="padding: 16px 20px;">
@@ -896,7 +896,7 @@
     <div class="modal-box" style="max-width: 850px; width: 95vw; height: 80vh; max-height: 800px; display: flex; flex-direction: column;">
       <div class="modal-header" style="flex-shrink: 0;">
         <div style="display: flex; align-items: center; gap: 8px;">
-          <h3 id="diag-modal-title" style="margin: 0;">🛠️ System Activity & Diagnostics Log</h3>
+          <h3 id="diag-modal-title" style="margin: 0;"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg> System Activity &amp; Diagnostics Log</h3>
           <span class="footer-version-tag" id="diag-version-badge">v2.136</span>
         </div>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeDiagnosticsModal">&times;</button>
@@ -904,22 +904,22 @@
       <div class="modal-body" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 12px 16px;">
         <!-- Admin-only Cloudflare KV & Worker CPU Telemetry Summary Bar -->
         <div id="diagnostics-telemetry-bar" class="diag-telemetry-bar" style="display: none;">
-          <span id="diag-kv-writes" class="diag-telemetry-card" title="Cloudflare KV Writes today (1,000/day free limit)">📝 Writes: 0/1,000 (0%)</span>
-          <span id="diag-kv-deletes" class="diag-telemetry-card" title="Cloudflare KV Deletes / TTL prunes today (1,000/day free limit)">🗑️ Deletes: 0/1,000 (0%)</span>
-          <span id="diag-kv-reads" class="diag-telemetry-card" title="Cloudflare KV Reads today (100,000/day free limit)">📖 Reads: 0/100,000 (0%)</span>
-          <span id="diag-worker-runtime" class="diag-telemetry-card" title="Weather checks and website requests Cloudflare stopped early, from its own records. The Health page has more.">⚡ Cut off (24 h): not known</span>
+          <span id="diag-kv-writes" class="diag-telemetry-card" title="Cloudflare KV Writes today (1,000/day free limit)"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Writes: 0/1,000 (0%)</span>
+          <span id="diag-kv-deletes" class="diag-telemetry-card" title="Cloudflare KV Deletes / TTL prunes today (1,000/day free limit)"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Deletes: 0/1,000 (0%)</span>
+          <span id="diag-kv-reads" class="diag-telemetry-card" title="Cloudflare KV Reads today (100,000/day free limit)"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg> Reads: 0/100,000 (0%)</span>
+          <span id="diag-worker-runtime" class="diag-telemetry-card" title="Weather checks and website requests Cloudflare stopped early, from its own records. The Health page has more."><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Cut off (24 h): not known</span>
         </div>
         <!-- Filter bar -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
           <div style="display: flex; gap: 6px;">
             <button class="scope-filter-pill active" id="diag-filter-all" data-click-action="filterDiagLogs" data-action-arg="all">All (<span id="diag-count-all">0</span>)</button>
-            <button class="scope-filter-pill" id="diag-filter-error" data-click-action="filterDiagLogs" data-action-arg="error">❌ Errors (<span id="diag-count-error">0</span>)</button>
-            <button class="scope-filter-pill" id="diag-filter-api" data-click-action="filterDiagLogs" data-action-arg="api">🌐 Network/API (<span id="diag-count-api">0</span>)</button>
-            <button class="scope-filter-pill" id="diag-filter-info" data-click-action="filterDiagLogs" data-action-arg="info">ℹ️ Info (<span id="diag-count-info">0</span>)</button>
+            <button class="scope-filter-pill" id="diag-filter-error" data-click-action="filterDiagLogs" data-action-arg="error"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> Errors (<span id="diag-count-error">0</span>)</button>
+            <button class="scope-filter-pill" id="diag-filter-api" data-click-action="filterDiagLogs" data-action-arg="api"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> Network/API (<span id="diag-count-api">0</span>)</button>
+            <button class="scope-filter-pill" id="diag-filter-info" data-click-action="filterDiagLogs" data-action-arg="info"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg> Info (<span id="diag-count-info">0</span>)</button>
           </div>
           <div style="display: flex; gap: 8px;">
-            <button type="button" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="copyDiagnosticsLogs">📋 Copy Logs</button>
-            <button type="button" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="clearDiagnosticsLogs">🗑️ Clear</button>
+            <button type="button" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="copyDiagnosticsLogs"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Copy Logs</button>
+            <button type="button" class="btn-secondary" style="font-size: var(--font-size-xs); padding: 4px 10px;" data-click-action="clearDiagnosticsLogs"><svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Clear</button>
           </div>
         </div>
         <!-- Log viewer terminal -->
@@ -1035,7 +1035,8 @@
     <div class="modal-box" style="max-width: 640px; width: 92vw; max-height: 90vh; display: flex; flex-direction: column;">
       <div class="modal-header" style="flex-shrink: 0;">
         <h3 id="import-progress-title" style="margin: 0; display: flex; align-items: center; gap: 8px;">
-          <span>🚀 Processing &amp; Importing Facilities</span>
+          <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Processing &amp; Importing Facilities</span>
         </h3>
         <span class="badge" id="import-progress-badge" style="background: rgba(59, 130, 246, 0.2); color: var(--accent-blue-light);">0%</span>
       </div>
@@ -1050,7 +1051,7 @@
         <!-- Step-by-Step Itemized Checklist -->
         <div class="import-steps-checklist" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; font-size: 12px;">
           <div class="import-step-item" id="step-row-upload">
-            <span class="step-icon" id="step-icon-upload">⏳</span>
+            <span class="step-icon" id="step-icon-upload"><svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
             <span class="step-label">1. Uploading &amp; Reading File</span>
             <span class="step-status" id="step-status-upload" style="margin-left: auto; color: var(--text-dim);">In Progress</span>
           </div>
@@ -1078,7 +1079,7 @@
         <div id="import-outcome-report" class="import-outcome-report" style="display: none;"></div>
       </div>
       <div class="modal-footer" style="flex-shrink: 0; justify-content: space-between; align-items: center;">
-        <button type="button" id="btn-import-download-failed" class="btn-secondary" data-click-action="downloadFailedImportRowsCsv" style="display: none; padding: 7px 14px; font-weight: 600;">⬇️ Download Failed Rows CSV</button>
+        <button type="button" id="btn-import-download-failed" class="btn-secondary" data-click-action="downloadFailedImportRowsCsv" style="display: none; padding: 7px 14px; font-weight: 600;"><svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download Failed Rows CSV</button>
         <button type="button" id="btn-import-progress-close" class="btn-primary" data-click-action="closeImportProgressModal" style="display: none; margin-left: auto; padding: 7px 20px; font-weight: 700;">✓ Done / Close</button>
       </div>
     </div>
@@ -1118,7 +1119,7 @@
         <div>
           <div id="zone-detail-category" style="font-size: var(--font-size-xs); text-transform: uppercase; letter-spacing: 0.8px; font-weight: 700; color: var(--text-dim); margin-bottom: 2px;">Zone Telemetry Code</div>
           <h3 id="zone-detail-title" style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px;">
-            <span id="zone-detail-icon">📡</span> <span id="zone-detail-name">Zone Code Details</span>
+            <span id="zone-detail-icon"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg></span> <span id="zone-detail-name">Zone Code Details</span>
           </h3>
         </div>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeZoneDetailModal">&times;</button>
@@ -1134,7 +1135,7 @@
     <div class="modal-box export-settings-modal-box">
       <div class="modal-header export-settings-modal-header">
         <h3 id="export-settings-modal-title" class="export-settings-modal-title">
-          <span>📦 System Backup, Export &amp; Replication</span>
+          <span><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16.5 9.4-9-5.19"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg> System Backup, Export &amp; Replication</span>
         </h3>
         <button class="modal-close-btn" aria-label="Close dialog" data-click-action="closeExportSettingsModal">&times;</button>
       </div>
@@ -1145,7 +1146,7 @@
 
         <div class="export-settings-action-box">
           <button type="button" class="btn-primary export-settings-btn" data-click-action="exportAllSystemData">
-            📥 Export All Settings &amp; Data (.json)
+            <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Export All Settings &amp; Data (.json)
           </button>
           <span id="export-status-label" class="export-settings-status-label">Instant JSON download containing all environment variables, group hierarchies, and facility registries.</span>
         </div>

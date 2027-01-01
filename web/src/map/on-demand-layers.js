@@ -8,6 +8,7 @@
 import { state } from "../core/state.js";
 import { apiRequest, formatApiError } from "../core/api.js";
 import { escapeHtml, sanitizeHttpUrl, formatFeedTimeAgo } from "../core/utils.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { logDiagnostic } from "../core/diagnostics.js";
 import { reportMapLayerError, clearMapLayerError, reportMapLayerStatus, clearMapLayerStatus } from "./resilience.js";
 
@@ -161,7 +162,7 @@ function buildBuoyPopupHtml(props) {
   return `
     <div style="min-width: 210px; font-size: var(--font-size-xs); line-height: 1.45; color: var(--text-light);">
       <div style="font-weight: 700; color: var(--accent-cyan); margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
-        ⚓ NDBC Buoy ${stationId}
+        ${uiIcon("anchor", 13)} NDBC Buoy ${stationId}
       </div>
       <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;">
         <span style="color: var(--text-muted);">Wave Height:</span><strong>${waveText}</strong>
@@ -174,7 +175,7 @@ function buildBuoyPopupHtml(props) {
       ${
         safeUrl
           ? `<div style="margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.08);">
-              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">View NOAA NDBC Station ↗</a>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">View NOAA NDBC Station ${uiIcon("arrowUpRight", 12)}</a>
             </div>`
           : ""
       }
@@ -192,7 +193,7 @@ function buildRiverPopupHtml(props) {
   return `
     <div style="min-width: 215px; font-size: var(--font-size-xs); line-height: 1.45; color: var(--text-light);">
       <div style="font-weight: 700; color: var(--accent-cyan); margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
-        🌊 ${siteName}
+        ${uiIcon("waves", 13)} ${siteName}
       </div>
       <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;">
         <span style="color: var(--text-muted);">Site ID:</span><span>${siteCode}</span>
@@ -202,7 +203,7 @@ function buildRiverPopupHtml(props) {
       ${
         safeUrl
           ? `<div style="margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.08);">
-              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">Open USGS Water Data ↗</a>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); text-decoration: none; font-weight: 600;">Open USGS Water Data ${uiIcon("arrowUpRight", 12)}</a>
             </div>`
           : ""
       }
@@ -227,7 +228,7 @@ function buildThermalHotspotPopupHtml(props) {
   return `
     <div style="min-width: 205px; font-size: var(--font-size-xs); line-height: 1.45; color: var(--text-light);">
       <div style="font-weight: 700; color: var(--accent-orange-light); margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 4px;">
-        🛰️ VIIRS Thermal Hotspot
+        ${uiIcon("satellite", 13)} VIIRS Thermal Hotspot
       </div>
       <div style="display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;">
         <span style="color: var(--text-muted);">Fire Power (FRP):</span><strong>${frpText}</strong>
@@ -265,7 +266,7 @@ function buildTidePopupHtml(props) {
       ${
         safeUrl
           ? `<div style="margin-top: 7px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.08);">
-              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-green-light); text-decoration: none; font-weight: 600;">View NOAA CO-OPS Station ↗</a>
+              <a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-green-light); text-decoration: none; font-weight: 600;">View NOAA CO-OPS Station ${uiIcon("arrowUpRight", 12)}</a>
             </div>`
           : ""
       }

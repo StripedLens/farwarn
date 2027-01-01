@@ -1418,7 +1418,7 @@ test("addFacility prevents duplicate submits, sets busy state, restores on error
 
     assert.equal(submitBtn.disabled, false, "Submit button must be restored after error");
     assert.equal(submitBtn.getAttribute("aria-busy"), null);
-    assert.equal(submitBtn.textContent, "💾 Save Facility");
+    assert.match(submitBtn.innerHTML, /<svg[^>]*>[\s\S]*?<\/svg>\s*Save Facility/);
     assert.equal(closeBtn.disabled, false);
     assert.equal(cancelBtn.disabled, false);
     assert.equal(modal.style.display, "flex", "Modal remains open after error");

@@ -1,4 +1,6 @@
 import { getCssToken } from "./theme-tokens.js";
+import { uiIcon } from "./hazard_icons.js";
+import { escapeHtml } from "./utils.js";
 // web/src/core/modal.js
 // Shared modal lifecycle controller (open, close, Escape, backdrop) and progress-modal state machine.
 
@@ -758,35 +760,35 @@ export function setProgressStep(stepName, status, statusText = null, labelText =
 
   if (status === "done") {
     row.classList.add("done");
-    if (icon) icon.textContent = "✓";
+    if (icon) icon.innerHTML = uiIcon("checkCircle", 14);
     if (statusEl) {
       statusEl.textContent = statusText || "Completed";
       statusEl.style.color = getCssToken("--accent-green-light");
     }
   } else if (status === "warning") {
     row.classList.add("warning");
-    if (icon) icon.textContent = "⚠";
+    if (icon) icon.innerHTML = uiIcon("alert", 14);
     if (statusEl) {
       statusEl.textContent = statusText || "Completed with Warnings";
       statusEl.style.color = getCssToken("--accent-amber-light");
     }
   } else if (status === "active") {
     row.classList.add("active");
-    if (icon) icon.textContent = "⏳";
+    if (icon) icon.innerHTML = uiIcon("clock", 14);
     if (statusEl) {
       statusEl.textContent = statusText || "In Progress";
       statusEl.style.color = getCssToken("--accent-cyan");
     }
   } else if (status === "error") {
     row.classList.add("error");
-    if (icon) icon.textContent = "❌";
+    if (icon) icon.innerHTML = uiIcon("xCircle", 14);
     if (statusEl) {
       statusEl.textContent = statusText || "Failed";
       statusEl.style.color = getCssToken("--accent-red-light");
     }
   } else {
     row.classList.add("pending");
-    if (icon) icon.textContent = "○";
+    if (icon) icon.innerHTML = uiIcon("circle", 14);
     if (statusEl) {
       statusEl.textContent = statusText || "Pending";
       statusEl.style.color = "var(--text-dim)";
@@ -824,7 +826,7 @@ export function updateProgressModal({ title, percent, stepText, subtext } = {}) 
 }
 
 export function openProgressModal({
-  title = "🚀 Processing & Importing Facilities",
+  title = "Processing & Importing Facilities",
   stepText = "Initializing...",
   subtext = "",
   percent = 0,
@@ -984,7 +986,8 @@ export function failProgressModal({
     summaryEl.style.background = "rgba(239, 68, 68, 0.12)";
     summaryEl.style.borderColor = "rgba(239, 68, 68, 0.35)";
     summaryEl.style.color = getCssToken("--urgency-extreme-soft-fg");
-    summaryEl.textContent = `❌ ${errorText}`;
+    summaryEl.textContent = errorText;
+    summaryEl.innerHTML = `${uiIcon("xCircle", 14)} ${escapeHtml(errorText)}`;
     summaryEl.style.display = "block";
   }
 

@@ -11,6 +11,7 @@ import { isLayerActive } from "../map/map.js";
 import { reportMapLayerError, clearMapLayerError } from "../map/resilience.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { FLIGHT_SOURCE_NAMES, flightUsageText } from "./flight-usage.js";
 
 const fState = state.flights;
@@ -584,7 +585,7 @@ export function onFlightMapZoomChange() {
   if (currentZoom < 8 && fState.showAll) {
     fState.showAll = false;
     fState.showAllPausedByZoom = true;
-    showToast("✈️ Show All Flights disabled (zoom is wider than level 8)", "warning", 3500);
+    showToast("Show All Flights disabled (zoom is wider than level 8)", "warning", 3500);
     renderFlightMarkers();
   } else if (currentZoom >= 8 && fState.showAllPausedByZoom && !hasActiveFlightFilters()) {
     fState.showAll = true;
@@ -703,7 +704,7 @@ export function setFlightRadius(val) {
   const panelBadge = document.getElementById("flight-panel-radius-badge");
   if (panelBadge) panelBadge.textContent = `${fState.radiusNm} NM`;
   const modeRadiusBtn = document.getElementById("btn-flight-mode-radius");
-  if (modeRadiusBtn) modeRadiusBtn.textContent = `⚙️ ${fState.radiusNm} NM`;
+  if (modeRadiusBtn) modeRadiusBtn.innerHTML = `${uiIcon("settings", 12)} ${fState.radiusNm} NM`;
   if (isLayerActive("flights")) {
     fetchLiveFlights();
   }
@@ -1267,15 +1268,15 @@ export function buildFlightPopupContent(ac) {
   const vRate =
     ac.verticalRate != null
       ? ac.verticalRate > 100
-        ? ` ↗ +${ac.verticalRate} fpm`
+        ? ` ${uiIcon("arrowUpRight", 12)} +${ac.verticalRate} fpm`
         : ac.verticalRate < -100
-          ? ` ↘ ${ac.verticalRate} fpm`
-          : " ➔ level"
+          ? ` ${uiIcon("arrowDownRight", 12)} ${ac.verticalRate} fpm`
+          : ` ${uiIcon("arrowLeftRight", 12)} level`
       : "";
   const spdText = ac.speedKts != null ? `${ac.speedKts} kts (${Math.round(ac.speedKts * 1.15078)} mph)` : "Unknown";
   const trackText = ac.track != null ? `${ac.track}°` : "N/A";
   const squawkHtml = ac.emergency
-    ? `<span style="color: var(--accent-red-light); font-weight: 700;">🚨 ${escapeHtml(ac.squawk)} (EMERGENCY)</span>`
+    ? `<span style="color: var(--accent-red-light); font-weight: 700;">${uiIcon("alert", 12)} ${escapeHtml(ac.squawk)} (EMERGENCY)</span>`
     : escapeHtml(ac.squawk || "1200");
 
   let nearestFacHtml = "";
@@ -1296,7 +1297,7 @@ export function buildFlightPopupContent(ac) {
     if (closestFac && minMiles < 100) {
       nearestFacHtml = `
         <div style="grid-column: span 2; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.12); font-size: var(--font-size-xs); color: var(--text-muted);">
-          📍 <strong>${minMiles.toFixed(1)} mi</strong> from <span style="color: var(--accent-cyan);">${escapeHtml(closestFac.name)}</span>
+          ${uiIcon("mapPin", 12)} <strong>${minMiles.toFixed(1)} mi</strong> from <span style="color: var(--accent-cyan);">${escapeHtml(closestFac.name)}</span>
         </div>
       `;
     }
@@ -1348,8 +1349,8 @@ export function buildFlightPopupContent(ac) {
         ${nearestFacHtml}
       </div>
       <div style="margin-top: 14px; padding-top: 6px; display: flex; gap: 8px; justify-content: flex-end;">
-        <button type="button" class="btn-flight-action" data-click-action="addFlightFilterChip" data-action-arg="callsign" data-action-arg2="${escapeHtml(ac.callsign || ac.hex)}">➕ Filter Only This</button>
-        <a class="btn-flight-action" href="https://adsb.lol/?icao=${encodeURIComponent(ac.hex)}" target="_blank" rel="noopener noreferrer">🌐 ADS-B View</a>
+        <button type="button" class="btn-flight-action" data-click-action="addFlightFilterChip" data-action-arg="callsign" data-action-arg2="${escapeHtml(ac.callsign || ac.hex)}">${uiIcon("plus", 12)} Filter Only This</button>
+        <a class="btn-flight-action" href="https://adsb.lol/?icao=${encodeURIComponent(ac.hex)}" target="_blank" rel="noopener noreferrer">${uiIcon("globe", 12)} ADS-B View</a>
       </div>
     </div>
   `;
@@ -1378,14 +1379,14 @@ export function updateFlightPanelUI() {
       <div class="flight-panel-header">
         <button type="button" class="btn-reset flight-panel-title flight-panel-title-btn" data-click-action="toggleFlightBoxCollapse" aria-expanded="false">
           <span class="flight-live-dot"></span>
-          <span>✈️ LIVE FLIGHTS (${filtered.length}/${fState.rawCount})</span>
+          <span>${uiIcon("plane", 13)} LIVE FLIGHTS (${filtered.length}/${fState.rawCount})</span>
         </button>
         <div class="flight-panel-actions">
           ${renderIconButton({
             label: "Refresh flights",
             title: "Refresh Flights",
             className: "btn-flight-action",
-            icon: "🔄",
+            iconHtml: uiIcon("refresh", 13),
             iconStyle: spinInlineStyle,
             attrs: { "data-click-action": "fetchLiveFlights" }
           })}
@@ -1429,16 +1430,21 @@ export function updateFlightPanelUI() {
           .slice(0, 50)
           .map((ac) => {
             const altStr = ac.onGround ? "GND" : `${Math.round((ac.altitude || 0) / 1000)}k ft`;
-            const trend = ac.verticalRate > 100 ? "↗" : ac.verticalRate < -100 ? "↘" : "➔";
+            const trend =
+              ac.verticalRate > 100
+                ? uiIcon("arrowUpRight", 11)
+                : ac.verticalRate < -100
+                  ? uiIcon("arrowDownRight", 11)
+                  : uiIcon("arrowLeftRight", 11);
             const altColor = getAltitudeColor(ac);
             const isSelected = fState.selectedHex === ac.hex ? "selected" : "";
             return `
           <button type="button" class="btn-reset flight-item-row ${isSelected}" data-click-action="focusFlightOnMap" data-action-arg="${escapeHtml(ac.hex)}">
             <span class="flight-item-callsign">
-              <span style="color: ${altColor}; font-size: 12px;">✈️</span>
+              <span style="color: ${altColor}; font-size: 12px;">${uiIcon("plane", 12)}</span>
               <span>${escapeHtml(ac.callsign || ac.hex)}</span>
               ${ac.type ? `<span class="flight-item-type">${escapeHtml(ac.type)}</span>` : ""}
-              ${ac.emergency ? '<span style="color: var(--accent-red-light); font-weight: 800; font-size: var(--font-size-xs);">🚨 7700</span>' : ""}
+              ${ac.emergency ? `<span style="color: var(--accent-red-light); font-weight: 800; font-size: var(--font-size-xs);">${uiIcon("alert", 11)} 7700</span>` : ""}
               ${ac.military ? '<span style="color: var(--accent-amber); font-weight: 800; font-size: var(--font-size-xs);">MIL</span>' : ""}
             </span>
             <span style="display: flex; align-items: center; gap: 8px;">
@@ -1502,7 +1508,7 @@ export function updateFlightPanelUI() {
     }
     const modeRadiusBtn = document.getElementById("btn-flight-mode-radius");
     if (modeRadiusBtn) {
-      modeRadiusBtn.textContent = `⚙️ ${fState.radiusNm} NM`;
+      modeRadiusBtn.innerHTML = `${uiIcon("settings", 12)} ${fState.radiusNm} NM`;
       modeRadiusBtn.classList.toggle("active", fState.settingsOpen);
     }
     const headerRefreshBtn = document.getElementById("btn-flight-refresh-toggle");
@@ -1575,34 +1581,34 @@ export function updateFlightPanelUI() {
           label: "Refresh flights",
           title: "Refresh Now",
           className: "btn-flight-action",
-          icon: "🔄",
+          iconHtml: uiIcon("refresh", 13),
           iconClassName: "flight-refresh-spin",
           iconStyle: spinInlineStyle,
           attrs: { "data-click-action": "fetchLiveFlights" }
         })}
         <button type="button" class="btn-flight-action ${fState.autoRefresh ? "active" : ""}" id="btn-flight-refresh-toggle" data-click-action="toggleFlightAutoRefresh" title="Turn automatic refresh on or off">
-          ⏱️ Auto
+          ${uiIcon("clock", 12)} Auto
         </button>
         ${renderIconButton({
           id: "btn-flight-settings-toggle",
           label: "Flight options and coverage radius",
           title: "Flight Options & Coverage Radius",
           className: `btn-flight-action ${fState.settingsOpen ? "active" : ""}`.trim(),
-          icon: "⚙️",
+          iconHtml: uiIcon("settings", 13),
           attrs: { "data-click-action": "toggleFlightSettingsTray" }
         })}
         ${renderIconButton({
           label: "Minimize flights panel",
           title: "Minimize Panel",
           className: "btn-flight-action",
-          icon: "➖",
+          iconHtml: uiIcon("minus", 13),
           attrs: { "data-click-action": "toggleFlightBoxCollapse" }
         })}
         ${renderIconButton({
           label: "Disable flights layer",
           title: "Disable Flights Layer",
           className: "btn-flight-action",
-          icon: "✕",
+          iconHtml: uiIcon("x", 13),
           attrs: {
             "data-click-action": "toggleMapLayer",
             "data-action-arg": "flights",
@@ -1617,21 +1623,21 @@ export function updateFlightPanelUI() {
       <div class="flight-mode-bar" style="background: rgba(15, 23, 42, 0.6); padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.15); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
         <label style="display: flex; align-items: center; gap: 7px; cursor: ${isZoomPast8 ? "not-allowed" : "pointer"}; font-size: var(--font-size-xs); font-weight: 700; color: var(--text-main); user-select: none;">
           <input type="checkbox" id="chk-flight-show-all" ${fState.showAll ? "checked" : ""} ${isZoomPast8 ? "disabled" : ""} data-change-action="toggleFlightShowAll" style="cursor: pointer; width: 15px; height: 15px; accent-color: var(--accent-cyan);">
-          <span>🌐 Show All Flights</span>
+          <span>${uiIcon("globe", 13)} Show All Flights</span>
         </label>
         <div style="display: flex; align-items: center; gap: 6px;">
           <span id="flight-zoom-hint" style="font-size: var(--font-size-xs); color: var(--accent-amber); display: ${isZoomPast8 ? "inline" : "none"}; font-weight: 600;" title="Zoom into level 8 or closer to view all flights">
-            ⚠️ Zoom in to level 8+
+            ${uiIcon("alert", 12)} Zoom in to level 8+
           </span>
           <button type="button" class="btn-flight-action ${fState.settingsOpen ? "active" : ""}" id="btn-flight-mode-radius" data-click-action="toggleFlightSettingsTray" title="Configure coverage radius and display settings" style="padding: 2px 6px; font-size: var(--font-size-xs);">
-            ⚙️ ${fState.radiusNm} NM
+            ${uiIcon("settings", 12)} ${fState.radiusNm} NM
           </button>
         </div>
       </div>
 
       <div id="flight-settings-tray" style="display: ${fState.settingsOpen ? "flex" : "none"}; flex-direction: column; gap: 9px; background: rgba(8, 14, 26, 0.9); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px;">
         <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-          <span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">⚙️ Flight Layer Settings</span>
+          <span style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px;">${uiIcon("settings", 13)} Flight Layer Settings</span>
           <button type="button" class="btn-reset flight-settings-close-btn" data-click-action="toggleFlightSettingsTray">✕ Close</button>
         </div>
         <div>
@@ -1659,7 +1665,7 @@ export function updateFlightPanelUI() {
       </div>
 
       <div id="flight-all-mode-banner" style="display: ${fState.showAll ? "block" : "none"}; padding: 6px 10px; border-radius: 6px; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.3); font-size: var(--font-size-xs); color: var(--accent-cyan); margin-bottom: 8px;">
-        <span>🌐 <strong>Show All Active:</strong> Displaying all flights in viewport. Uncheck above to search or filter specific flights.</span>
+        <span>${uiIcon("globe", 13)} <strong>Show All Active:</strong> Displaying all flights in viewport. Uncheck above to search or filter specific flights.</span>
       </div>
 
       <div id="flight-search-section" style="display: ${fState.showAll ? "none" : "flex"}; flex-direction: column; gap: 8px;">
@@ -1700,10 +1706,10 @@ export function updateFlightPanelUI() {
         </div>
 
         <div class="flight-controls-row" style="gap: 4px;">
-          <button id="pill-flight-emergency" class="flight-filter-pill ${fState.emergencyOnly ? "active emergency" : ""}" data-click-action="toggleFlightEmergencyFilter">🚨 Emergency</button>
-          <button id="pill-flight-military" class="flight-filter-pill ${fState.militaryOnly ? "active" : ""}" data-click-action="toggleFlightMilitaryFilter">🎖️ Military</button>
-          <button id="pill-flight-airborne" class="flight-filter-pill ${fState.airborneOnly ? "active" : ""}" data-click-action="toggleFlightAirborneFilter">🛫 Airborne</button>
-          <button id="pill-flight-ground" class="flight-filter-pill ${fState.groundOnly ? "active" : ""}" data-click-action="toggleFlightGroundFilter">🛬 Ground</button>
+          <button id="pill-flight-emergency" class="flight-filter-pill ${fState.emergencyOnly ? "active emergency" : ""}" data-click-action="toggleFlightEmergencyFilter">${uiIcon("alert", 12)} Emergency</button>
+          <button id="pill-flight-military" class="flight-filter-pill ${fState.militaryOnly ? "active" : ""}" data-click-action="toggleFlightMilitaryFilter">${uiIcon("award", 12)} Military</button>
+          <button id="pill-flight-airborne" class="flight-filter-pill ${fState.airborneOnly ? "active" : ""}" data-click-action="toggleFlightAirborneFilter">${uiIcon("planeTakeoff", 12)} Airborne</button>
+          <button id="pill-flight-ground" class="flight-filter-pill ${fState.groundOnly ? "active" : ""}" data-click-action="toggleFlightGroundFilter">${uiIcon("planeLanding", 12)} Ground</button>
         </div>
       </div>
 

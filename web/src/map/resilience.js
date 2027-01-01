@@ -2,6 +2,7 @@
 // Map Resilience Status Bar, debounced tile error tracker, and Leaflet CDN fallback banner.
 
 import { escapeHtml } from "../core/utils.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { logDiagnostic } from "../core/diagnostics.js";
 
 const layerErrors = new Map();
@@ -221,7 +222,7 @@ export function renderMapResilienceBar() {
     const pill = document.createElement("button");
     pill.type = "button";
     pill.className = "map-resilience-collapsed-pill";
-    pill.textContent = `⚠ ${issueCount} Map ${issueCount === 1 ? "Issue" : "Issues"} ▾`;
+    pill.innerHTML = `${uiIcon("alert", 13)} ${issueCount} Map ${issueCount === 1 ? "Issue" : "Issues"} ▾`;
     if (typeof pill.addEventListener === "function") {
       pill.addEventListener("click", (evt) => {
         evt.preventDefault();

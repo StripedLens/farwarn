@@ -636,7 +636,7 @@ test("flight panel renders the refresh switch without inline handlers, toggles n
 
   // Initial full render
   updateFlightPanelUI();
-  assert.match(panel.innerHTML, /Auto/);
+  assert.match(panel.innerHTML, /<svg[^>]*>[\s\S]*?<\/svg>\s*Auto/);
   assert.match(panel.innerHTML, /data-click-action="toggleFlightAutoRefresh"/);
   assert.doesNotMatch(panel.innerHTML, /\bon(?:click|change|input|keydown)=/i);
 

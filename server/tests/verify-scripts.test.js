@@ -13,6 +13,8 @@ import {
   fetchLiveRulesets,
   formatRulesetDriftSummary,
   runBiomeChecks,
+  runWebEmojiAudit,
+  scanContentForWebEmojis,
   validateRulesetTemplates
 } from "../../scripts/verify.mjs";
 import {
@@ -2602,4 +2604,44 @@ test("CI/Workflow guardrails: ci.yml docker-build uses SHA-pinned Buildx actions
     "docker-build must preserve the container smoke test"
   );
   assert.match(dockerJob, /http:\/\/127\.0\.0\.1:8787\/api\/health/, "docker-build must preserve /api/health check");
+});
+
+test("web emoji guard: passes on repository HEAD with zero unallowlisted emojis", () => {
+  const result = runWebEmojiAudit(REPO_ROOT);
+  assert.ok(result.scannedFiles >= 20, `Expected at least 20 scanned web runtime files, got ${result.scannedFiles}`);
+  assert.deepEqual(result.findings, [], `Unexpected raw emojis in web UI files: ${JSON.stringify(result.findings)}`);
+});
+
+test("web emoji guard: flags raw emojis in web UI files and only honors allowlist annotations in outbound payload files", () => {
+  // 1. Raw emoji in a regular web UI file must be flagged even if annotated
+  const badUi = [
+    "// emoji-guard-allow: should be ignored outside allowlisted files",
+    'const label = "⚠️ Warning";',
+    'const clean = "Warning";'
+  ].join("\n");
+  const uiFindings = scanContentForWebEmojis("web/src/core/utils.js", badUi);
+  assert.equal(uiFindings.length, 1);
+  assert.equal(uiFindings[0].line, 2);
+
+  // 2. Annotated outbound notification payload in web/src/admin/settings.js is allowed
+  const allowedDrill = [
+    "// emoji-guard-allow: outbound drill notification payload",
+    'const title = "⚠️ DRILL / TEST ALERT";'
+  ].join("\n");
+  assert.deepEqual(scanContentForWebEmojis("web/src/admin/settings.js", allowedDrill), []);
+
+  // 3. Unannotated emoji in web/src/admin/settings.js is still flagged
+  const unannotatedDrill = 'const uiLabel = "⚠️ Settings";\n';
+  assert.equal(scanContentForWebEmojis("web/src/admin/settings.js", unannotatedDrill).length, 1);
+
+  // 4. Annotated block in web/src/alerts/alerts.js is allowed, while emojis outside the block are flagged
+  const sitrepFile = [
+    "// emoji-guard-allow-start: outbound SitRep payload",
+    'const subject = "🚨 SitRep";',
+    "// emoji-guard-allow-end",
+    'const uiText = "🚨 Unallowed UI";'
+  ].join("\n");
+  const sitrepFindings = scanContentForWebEmojis("web/src/alerts/alerts.js", sitrepFile);
+  assert.equal(sitrepFindings.length, 1);
+  assert.equal(sitrepFindings[0].line, 4);
 });

@@ -8,6 +8,7 @@ import { apiRequest } from "../core/api.js";
 import { resolveAlertTier } from "../core/alert_tiers.js";
 import { renderInlineError } from "../core/errorBanner.js";
 import { escapeHtml } from "../core/utils.js";
+import { uiIcon } from "../core/hazard_icons.js";
 
 const PAGE_LIMIT = 25;
 
@@ -271,7 +272,9 @@ export function renderNotificationHistory() {
 
   if (refreshBtn) {
     refreshBtn.disabled = historyState.loading;
-    refreshBtn.textContent = historyState.loading ? "⏳ Loading..." : "↻ Refresh";
+    refreshBtn.innerHTML = historyState.loading
+      ? `${uiIcon("clock", 13)} Loading...`
+      : `${uiIcon("refresh", 13)} Refresh`;
   }
 
   if (!tbody) return;

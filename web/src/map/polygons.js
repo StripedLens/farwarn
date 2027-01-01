@@ -29,6 +29,7 @@ import { reportMapLayerError, clearMapLayerError, reportMapLayerStatus, clearMap
 import { formatFacilityFullAddress } from "./facilities.js";
 
 import { getCssToken } from "../core/theme-tokens.js";
+import { uiIcon } from "../core/hazard_icons.js";
 
 // Interactive hazard geometry registry for map pulsing on popup hover/touch
 export const hazardLayersById = new Map();
@@ -549,13 +550,13 @@ function buildUnifiedFlightCardsHtml(flightHits) {
     const ac = hit?.ac || hit;
     if (!ac) continue;
     const altText = ac.onGround ? "On Ground" : ac.altitude != null ? `${ac.altitude.toLocaleString()} ft` : "Unknown";
-    const vRate =
+    const vRateHtml =
       ac.verticalRate != null
         ? ac.verticalRate > 100
-          ? ` ↗ +${ac.verticalRate}`
+          ? ` ${uiIcon("arrowUpRight", 11)} +${escapeHtml(String(ac.verticalRate))}`
           : ac.verticalRate < -100
-            ? ` ↘ ${ac.verticalRate}`
-            : " ➔"
+            ? ` ${uiIcon("arrowDownRight", 11)} ${escapeHtml(String(ac.verticalRate))}`
+            : ` ${uiIcon("arrowLeftRight", 11)}`
         : "";
     const spdText = ac.speedKts != null ? `${ac.speedKts} kts` : "Unknown";
     const trackText = ac.track != null ? `${Math.round(ac.track)}°` : "N/A";
@@ -567,21 +568,21 @@ function buildUnifiedFlightCardsHtml(flightHits) {
     html += `
       <div class="multi-alert-card flight-overlap-card">
         <div class="card-top">
-          <span class="badge flight-badge">✈ FLIGHT</span>
+          <span class="badge flight-badge">${uiIcon("plane", 12)} FLIGHT</span>
           <strong class="item-name">${escapeHtml(callsign)}</strong>
           ${ac.military ? '<span class="badge severe">MIL</span>' : ""}
           ${ac.emergency ? '<span class="badge extreme">EMERG</span>' : ""}
         </div>
         <div class="card-headline">${escapeHtml(operatorText)} &bull; ${escapeHtml(modelText)}</div>
         <div class="unified-flight-metrics">
-          <span><strong>Alt:</strong> ${escapeHtml(altText)}${escapeHtml(vRate)}</span>
+          <span><strong>Alt:</strong> ${escapeHtml(altText)}${vRateHtml}</span>
           <span><strong>Spd:</strong> ${escapeHtml(spdText)}</span>
           <span><strong>Hdg:</strong> ${escapeHtml(trackText)}</span>
           <span><strong>Sqwk:</strong> ${escapeHtml(squawkText)}</span>
         </div>
         <div class="card-actions unified-flight-actions">
-          <button type="button" class="btn-detail-sm btn-follow-flight" data-action="follow-flight" data-flight-hex="${escapeHtml(ac.hex)}">🎯 Follow Aircraft</button>
-          <button type="button" class="btn-detail-sm" data-action="add-flight-filter-chip" data-filter-field="callsign" data-filter-value="${escapeHtml(callsign)}">➕ Filter</button>
+          <button type="button" class="btn-detail-sm btn-follow-flight" data-action="follow-flight" data-flight-hex="${escapeHtml(ac.hex)}">${uiIcon("target", 12)} Follow Aircraft</button>
+          <button type="button" class="btn-detail-sm" data-action="add-flight-filter-chip" data-filter-field="callsign" data-filter-value="${escapeHtml(callsign)}">${uiIcon("plus", 12)} Filter</button>
           <a class="btn-detail-sm" href="https://adsb.lol/?icao=${encodeURIComponent(ac.hex || "")}" target="_blank" rel="noopener noreferrer">ADS-B &#8599;</a>
         </div>
       </div>
@@ -644,14 +645,14 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
             : "") +
           `</div>`;
       } else if (feedSummary.isDegraded) {
-        badgeStripHtml = `<div class="facility-badge-strip"><span class="facility-pill-badge degraded" title="Unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded">⚠</span></div>`;
+        badgeStripHtml = `<div class="facility-badge-strip"><span class="facility-pill-badge degraded" title="Unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded">${uiIcon("alert", 12)}</span></div>`;
       } else {
         badgeStripHtml = `<div class="facility-badge-strip"><span class="facility-pill-badge nominal" title="Nominal — No Active Threats">✓</span></div>`;
       }
 
       let alertsListHtml = "";
       if (!hasThreats && feedSummary.isDegraded) {
-        alertsListHtml = `<div style="margin: 4px 0 6px; padding: 5px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: var(--accent-amber-light); font-size: var(--font-size-xs);">⚠️ Status unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded</div>`;
+        alertsListHtml = `<div style="margin: 4px 0 6px; padding: 5px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); color: var(--accent-amber-light); font-size: var(--font-size-xs);">${uiIcon("alert", 13)} Status unverified — ${escapeHtml(feedSummary.namesText)} feed(s) degraded</div>`;
       } else if (hasThreats) {
         alertsListHtml = `
           <div class="facility-alerts-compact-list">
@@ -668,9 +669,9 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
                   </div>
                   ${a.headline ? `<div class="card-headline">${escapeHtml(a.headline)}</div>` : ""}
                   ${formatPopupStatusBadges(a)}
-                  ${tw ? `<div class="card-meta"><span>⏱️ ${escapeHtml(tw)}</span></div>` : ""}
-                  ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: var(--accent-cyan-dark); font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
-                  ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: var(--accent-amber); font-weight: 600;">💨 Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
+                  ${tw ? `<div class="card-meta"><span>${uiIcon("clock", 12)} ${escapeHtml(tw)}</span></div>` : ""}
+                  ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: var(--accent-cyan-dark); font-weight: 600;">${uiIcon("snowflake", 12)} Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
+                  ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: var(--accent-amber); font-weight: 600;">${uiIcon("wind", 12)} Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
                   <div class="card-actions">
                     <button type="button" class="btn-detail-sm" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}" data-alert-id="${escapeHtml(a.id)}">Telemetry & Safety &raquo;</button>
                   </div>
@@ -693,7 +694,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
             : "Coordinates on Map");
       const assignedGroup = resolveFacilityGroup(f);
       const groupDisplayHtml = assignedGroup
-        ? `<strong style="color: var(--accent-blue-light);">📁 ${escapeHtml(assignedGroup.name)}</strong>`
+        ? `<strong style="color: var(--accent-blue-light);">${uiIcon("folder", 12)} ${escapeHtml(assignedGroup.name)}</strong>`
         : `<strong>${escapeHtml(f.groupId || f.group || "Default Group")}</strong>`;
 
       facsHtml += `
@@ -707,7 +708,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
           ${alertsListHtml}
           <div class="facility-drawer-toggle">
             <button type="button" class="facility-drawer-btn" data-click-action="toggleFacilityDrawer" data-action-arg="${escapeHtml(f.id)}">
-              <span id="drawer-arrow-${escapeHtml(f.id)}">▶</span> View Remaining Facility Details
+              <span id="drawer-arrow-${escapeHtml(f.id)}">${uiIcon("chevronRight", 12)}</span> View Remaining Facility Details
             </button>
             <div id="drawer-content-${escapeHtml(f.id)}" class="facility-drawer-content" style="display: none;">
               <div><strong>Facility ID:</strong> ${escapeHtml(f.id)}</div>
@@ -747,11 +748,11 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
         ${a.headline ? `<div class="card-headline">${escapeHtml(a.headline)}</div>` : ""}
         ${formatPopupStatusBadges(a)}
         <div class="card-meta">
-          <span>📍 ${a.isBasinWide ? "All Facilities (Basin-Wide)" : `${facCount} Facilities Impacted`}</span>
-          ${exp ? `<span>⏱ Exp: ${escapeHtml(exp)}</span>` : ""}
+          <span>${uiIcon("mapPin", 12)} ${a.isBasinWide ? "All Facilities (Basin-Wide)" : `${facCount} Facilities Impacted`}</span>
+          ${exp ? `<span>${uiIcon("clock", 12)} Exp: ${escapeHtml(exp)}</span>` : ""}
         </div>
-        ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: var(--accent-cyan-dark); font-weight: 600;">🧊 Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
-        ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: var(--accent-amber); font-weight: 600;">💨 Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
+        ${a.telemetry?.maxHailSize ? `<div class="card-meta"><span style="color: var(--accent-cyan-dark); font-weight: 600;">${uiIcon("snowflake", 12)} Hail: ${escapeHtml(a.telemetry.maxHailSize)}${a.telemetry.hailLabel ? ` (${escapeHtml(a.telemetry.hailLabel)})` : ""}</span></div>` : ""}
+        ${a.telemetry?.maxWindGust ? `<div class="card-meta"><span style="color: var(--accent-amber); font-weight: 600;">${uiIcon("wind", 12)} Wind: ${escapeHtml(a.telemetry.maxWindGust)}</span></div>` : ""}
         <div class="card-actions">
           <button type="button" class="btn-detail-sm" data-click-action="showAlertDetailModal" data-action-arg="${escapeHtml(a.id)}" data-alert-id="${escapeHtml(a.id)}">Telemetry & Safety &raquo;</button>
         </div>
@@ -770,7 +771,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
            data-mouseenter-action="highlightHazardGeometry" data-mouseleave-action="unhighlightHazardGeometry" data-touchstart-action="highlightHazardGeometry" data-hover-arg="${escapeHtml(d.id || d.name)}">
         <div class="card-top">
           <span class="badge ${badgeClass}">${badgeText}</span>
-          <strong class="item-name">🟡 ${escapeHtml(d.name)}</strong>
+          <strong class="item-name">${uiIcon("hurricane", 13)} ${escapeHtml(d.name)}</strong>
         </div>
         <div class="card-headline">
           <span id="trop-short-${domKey}">${escapeHtml(shortText)}</span>
@@ -784,7 +785,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
           isLong
             ? `
         <div class="card-actions">
-          <button type="button" id="trop-btn-${domKey}" class="btn-detail-sm" data-click-action="toggleTropicalDesc" data-action-arg="${escapeHtml(domKey)}" data-stop-propagation="true">📄 Read Full Outlook ▾</button>
+          <button type="button" id="trop-btn-${domKey}" class="btn-detail-sm" data-click-action="toggleTropicalDesc" data-action-arg="${escapeHtml(domKey)}" data-stop-propagation="true">${uiIcon("fileText", 12)} Read Full Outlook ▾</button>
         </div>`
             : ""
         }
@@ -800,7 +801,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
       <div class="multi-alert-card tropical"
            data-mouseenter-action="highlightHazardGeometry" data-mouseleave-action="unhighlightHazardGeometry" data-touchstart-action="highlightHazardGeometry" data-hover-arg="${escapeHtml(s.id || s.name)}">
         <div class="card-top">
-          <span class="badge extreme">${isHu ? "🌀 HURRICANE" : "🌪️ TROPICAL STORM"}</span>
+          <span class="badge extreme">${isHu ? `${uiIcon("hurricane", 12)} HURRICANE` : `${uiIcon("tornado", 12)} TROPICAL STORM`}</span>
           <strong class="item-name">${escapeHtml(s.name)}</strong>
         </div>
         <div class="card-headline">Max Winds: ${winds} mph &bull; Heading ${s.headingDeg ?? 0}° at ${s.speedMph ?? 10} mph</div>
@@ -944,7 +945,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
     <div class="multi-alert-popup">
       <div class="multi-alert-header">
         <div class="multi-alert-title">${headerTitle}</div>
-        <div class="multi-alert-subtitle">📍 ${latStr}, ${lonStr}</div>
+        <div class="multi-alert-subtitle">${uiIcon("mapPin", 12)} ${latStr}, ${lonStr}</div>
       </div>
       <div class="multi-alert-items-list">
         ${threatsListHtml}
@@ -961,7 +962,11 @@ export function toggleTropicalDesc(domKey) {
   const isExpanding = fullEl.style.display === "none";
   shortEl.style.display = isExpanding ? "none" : "inline";
   fullEl.style.display = isExpanding ? "block" : "none";
-  if (btnEl) btnEl.textContent = isExpanding ? "📄 Show Less ▴" : "📄 Read Full Outlook ▾";
+  if (btnEl) {
+    btnEl.innerHTML = isExpanding
+      ? `${uiIcon("fileText", 12)} Show Less ▴`
+      : `${uiIcon("fileText", 12)} Read Full Outlook ▾`;
+  }
 }
 
 export function toggleFacilityDrawer(id) {
@@ -970,7 +975,7 @@ export function toggleFacilityDrawer(id) {
   if (!content) return;
   const isHidden = content.style.display === "none";
   content.style.display = isHidden ? "flex" : "none";
-  if (arrow) arrow.textContent = isHidden ? "▼" : "▶";
+  if (arrow) arrow.innerHTML = isHidden ? uiIcon("chevronDown", 12) : uiIcon("chevronRight", 12);
 }
 
 export function handleMapPointClick(latlng, directAlert = null, clickEvent = null) {

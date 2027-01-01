@@ -2108,6 +2108,7 @@ export function formatSitRepText({
   const nowStr = issuedAt instanceof Date ? formatDateTimeWithZone(issuedAt) : String(issuedAt);
   const trimmedNotes = String(notes || "").trim();
 
+  // emoji-guard-allow-start: outbound SitRep notification payload
   let text = "🚨 FARWARN MISSION CONTROL - SITUATION REPORT\n";
   text += `📅 Issued: ${nowStr}\n`;
   text += `📊 Active Threats: ${alertList.length}\n`;
@@ -2141,6 +2142,7 @@ export function formatSitRepText({
   if (origin) {
     text += `🔗 Live Command Map: ${origin}/\n`;
   }
+  // emoji-guard-allow-end
 
   return text;
 }
@@ -2159,7 +2161,7 @@ export async function copySitRep() {
       throw new Error("Clipboard API unavailable");
     }
     await navigator.clipboard.writeText(text);
-    showToast("📋 Situation Report copied to clipboard!", "success");
+    showToast("Situation Report copied to clipboard!", "success");
   } catch {
     await showCopyTextDialog({
       title: "Copy Situation Report",
@@ -2255,6 +2257,7 @@ export async function submitSitRepEmail() {
     origin
   });
 
+  // emoji-guard-allow-start: outbound SitRep HTML email payload
   let htmlBody = `
     <div style="font-family: Arial, sans-serif; color: var(--bg-slate); max-width: 650px; margin: 0 auto; line-height: 1.5;">
       <h2 style="color: var(--accent-red); border-bottom: 2px solid var(--accent-red); padding-bottom: 8px;">🚨 FARWARN MISSION CONTROL - SITUATION REPORT</h2>
@@ -2303,6 +2306,7 @@ export async function submitSitRepEmail() {
         text
       }
     });
+    // emoji-guard-allow-end
     if (data?.success) {
       showToast("Situation Report dispatched successfully via email!", "success");
       const notesEl = document.getElementById("sitrep-notes-input");

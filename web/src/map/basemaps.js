@@ -27,10 +27,10 @@ const OPENFREEMAP_CREDIT =
 const USGS_CREDIT = '<a href="https://www.usgs.gov/" target="_blank" rel="noopener">USGS</a> The National Map';
 
 export const BASEMAPS = Object.freeze({
-  street: "🗺️ Street",
-  dark: "🌑 Dark",
-  satellite: "🛰️ Satellite (US)",
-  terrain: "🏔️ Terrain (US)"
+  street: "Street",
+  dark: "Dark",
+  satellite: "Satellite (US)",
+  terrain: "Terrain (US)"
 });
 
 /** Choices saved before 2.136 move to the nearest of today's maps. */

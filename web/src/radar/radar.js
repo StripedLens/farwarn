@@ -3,6 +3,7 @@
 // the loop as they arrive. The picture on screen stays until the next one is ready.
 
 import { state } from "../core/state.js";
+import { uiIcon } from "../core/hazard_icons.js";
 import { createManagedInterval } from "../core/polling.js";
 import { clearMapLayerError, reportMapLayerError } from "../map/resilience.js";
 import { createRadarCanvasLayer } from "./radar-canvas.js";
@@ -358,7 +359,7 @@ export function syncRadarControlsUI() {
   const play = byId("radar-play-btn");
   if (play) {
     play.disabled = !canPlay;
-    play.textContent = state.radarIsPlaying ? "⏸" : "▶";
+    play.innerHTML = uiIcon(state.radarIsPlaying ? "pause" : "play", 13);
     play.setAttribute?.("aria-label", state.radarIsPlaying ? "Pause radar" : "Play the last hour of radar");
   }
   const slider = byId("radar-time-slider");
