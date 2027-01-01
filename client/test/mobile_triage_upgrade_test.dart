@@ -22,6 +22,7 @@ import 'package:region_alerts_client/services/database_service.dart';
 import 'package:region_alerts_client/services/notification_service.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:region_alerts_client/utils/tile_error_tracker.dart';
+import 'package:region_alerts_client/widgets/map_basemap_layer.dart';
 import 'package:region_alerts_client/utils/triage_helpers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1077,7 +1078,9 @@ void main() {
     testWidgets(
         'shows compact basemap error notice on tile load failure and hides it after Retry or refresh recovery',
         (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'map_choices_v1': ['basemap:terrain']
+      });
       final controller = MapController();
       final tileProvider = _SwitchableTileProvider(shouldFail: true);
 
@@ -1189,8 +1192,7 @@ void main() {
       expect(tracker.recentErrorCount, 0);
     });
 
-    testWidgets(
-        'configures per-layer maxNativeZoom across Dark Canvas, Street, and Satellite/Topo',
+    testWidgets('draws each background map from its own source',
         (tester) async {
       tester.view
         ..physicalSize = const Size(412, 915)
@@ -1227,47 +1229,46 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
 
-      // Dark Canvas: Base + Reference both capped at maxNativeZoom 16
-      final darkLayers =
+      List<MapStyleLook> drawn() => [
+            for (final l in tester
+                .widgetList<MapVectorLayer>(find.byType(MapVectorLayer)))
+              l.look,
+          ];
+      List<TileLayer> pictures() =>
           tester.widgetList<TileLayer>(find.byType(TileLayer)).toList();
-      expect(darkLayers, hasLength(2));
-      expect(darkLayers[0].urlTemplate, contains('World_Dark_Gray_Base'));
-      expect(darkLayers[0].maxNativeZoom, 16);
-      expect(darkLayers[1].urlTemplate, contains('World_Dark_Gray_Reference'));
-      expect(darkLayers[1].maxNativeZoom, 16);
 
-      // Switch to Street: maxNativeZoom 18
+      expect(drawn(), [MapStyleLook.dark]);
+      expect(pictures(), isEmpty);
+
       await tester.tap(find.byKey(const Key('map_layers_button')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('basemap_street')));
-      await tester.tap(find.byKey(const Key('basemap_street')));
-      await tester.pumpAndSettle();
+      Future<void> choose(String name) async {
+        await tester.ensureVisible(find.byKey(Key('basemap_$name')));
+        await tester.tap(find.byKey(Key('basemap_$name')));
+        await tester.pumpAndSettle();
+      }
 
-      final streetLayers =
-          tester.widgetList<TileLayer>(find.byType(TileLayer)).toList();
-      expect(streetLayers, hasLength(1));
-      expect(streetLayers[0].urlTemplate, contains('World_Street_Map'));
-      expect(streetLayers[0].maxNativeZoom, 18);
+      await choose('street');
+      expect(drawn(), [MapStyleLook.street]);
+      expect(pictures(), isEmpty);
 
-      // Switch to Satellite/Topo: Imagery + Boundaries both maxNativeZoom 18
-      await tester
-          .ensureVisible(find.byKey(const Key('basemap_satellite_topo')));
-      await tester.tap(find.byKey(const Key('basemap_satellite_topo')));
-      await tester.pumpAndSettle();
+      // Names are drawn over the satellite pictures
+      await choose('satellite');
+      expect(drawn(), [MapStyleLook.names]);
+      expect(pictures().single.urlTemplate, contains('USGSImageryOnly'));
+      expect(pictures().single.maxNativeZoom, 16);
 
-      final satLayers =
-          tester.widgetList<TileLayer>(find.byType(TileLayer)).toList();
-      expect(satLayers, hasLength(2));
-      expect(satLayers[0].urlTemplate, contains('World_Imagery'));
-      expect(satLayers[0].maxNativeZoom, 18);
-      expect(satLayers[1].urlTemplate, contains('World_Boundaries_and_Places'));
-      expect(satLayers[1].maxNativeZoom, 18);
+      await choose('terrain');
+      expect(drawn(), isEmpty);
+      expect(pictures().single.urlTemplate, contains('USGSTopo'));
     });
 
     testWidgets(
         'debounces transient tile failures below threshold and auto-recovers after sustained clean loads',
         (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'map_choices_v1': ['basemap:terrain']
+      });
       final controller = MapController();
       var fakeNow = DateTime.utc(2026, 1, 1, 12, 0, 0);
       final tileProvider = _SwitchableTileProvider(
@@ -1340,6 +1341,15 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final controller = MapController();
       final tileProvider = _SwitchableTileProvider(shouldFail: true);
+      final workingStyle = loadMapStyle;
+      forgetMapStyles();
+      loadMapStyle = (look) => tileProvider.shouldFail
+          ? Future.error('no internet')
+          : workingStyle(look);
+      addTearDown(() {
+        loadMapStyle = workingStyle;
+        forgetMapStyles();
+      });
       final themeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.dark);
       addTearDown(themeModeNotifier.dispose);
 
@@ -1378,80 +1388,64 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
 
-      // Initial Dark Canvas tiles fail -> error banner visible
-      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
-      final initialDarkKey =
-          tester.widgetList<TileLayer>(find.byType(TileLayer)).first.key;
-      expect(initialDarkKey, const ValueKey('tile_dark_base_0'));
+      // The dark map can't load -> error banner visible
+      final notice = find.byKey(const Key('map_basemap_error_notice'));
+      Key? mapKey() =>
+          tester.widget<MapVectorLayer>(find.byType(MapVectorLayer)).key;
+      Future<void> settle() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+      }
 
-      // 1) Switching basemap via ChoiceChip clears error and increments reload generation
+      expect(notice, findsOneWidget);
+      expect(mapKey(), const ValueKey('map_style_dark_0'));
+
+      // 1) Another background map clears the error
       tileProvider.shouldFail = false;
       await tester.tap(find.byKey(const Key('map_layers_button')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('basemap_street')));
-      await tester.tap(find.byKey(const Key('basemap_street')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
-
-      // Close the side panel
+      await tester.ensureVisible(find.byKey(const Key('basemap_terrain')));
+      await tester.tap(find.byKey(const Key('basemap_terrain')));
+      await settle();
       await tester.tap(find.byKey(const Key('map_layers_close_button')));
       await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      expect(tester.widget<TileLayer>(find.byType(TileLayer)).key,
+          const ValueKey('map_tiles_USGSTopo_1'));
 
-      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
-      final streetLayer = tester.widget<TileLayer>(find.byType(TileLayer));
-      expect(streetLayer.key, const ValueKey('tile_street_1'));
-
-      // 2) Fail Street tiles, then tap filter Reset -> reverts to Dark Canvas & clears error
+      // 2) Its pictures fail, and Reset goes back to the dark map
       tileProvider.shouldFail = true;
       await tester.drag(find.byType(FlutterMap), const Offset(120, 80));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
-
+      await settle();
+      expect(notice, findsOneWidget);
       tileProvider.shouldFail = false;
       await tester.tap(find.byKey(const Key('map_layers_button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('map_filters_reset_button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
-
+      await settle();
       await tester.tap(find.byKey(const Key('map_layers_close_button')));
       await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      expect(mapKey(), const ValueKey('map_style_dark_2'));
 
-      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
-      final resetDarkLayer =
-          tester.widgetList<TileLayer>(find.byType(TileLayer)).first;
-      expect(resetDarkLayer.key, const ValueKey('tile_dark_base_2'));
-
-      // 3) Fail Dark Canvas (now unpinned after Reset), then switch theme to light -> switches to Street & clears error
+      // 3) The light theme's map fails, and changing the theme clears that
       tileProvider.shouldFail = true;
-      await tester.drag(find.byType(FlutterMap), const Offset(-120, -80));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('map_basemap_error_notice')), findsOneWidget);
-
-      tileProvider.shouldFail = false;
       themeModeNotifier.value = ThemeMode.light;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('map_basemap_error_notice')), findsNothing);
-      final themeStreetLayer = tester.widget<TileLayer>(find.byType(TileLayer));
-      expect(themeStreetLayer.key, const ValueKey('tile_street_3'));
+      await settle();
+      expect(notice, findsOneWidget);
+      expect(mapKey(), const ValueKey('map_style_street_3'));
+      tileProvider.shouldFail = false;
+      themeModeNotifier.value = ThemeMode.dark;
+      await settle();
+      expect(notice, findsNothing);
+      expect(mapKey(), const ValueKey('map_style_dark_4'));
 
       // Re-triggering dependencies without changing brightness keeps reload generation intact
       tester.view.physicalSize = const Size(900, 700);
       addTearDown(tester.view.resetPhysicalSize);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<TileLayer>(find.byType(TileLayer)).key,
-        const ValueKey('tile_street_3'),
-      );
+      expect(mapKey(), const ValueKey('map_style_dark_4'));
     });
   });
 
@@ -1832,7 +1826,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.camera.zoom, closeTo(startZoom, 0.05));
 
-      // Verify initial 2 polygons, 2 markers, Dark Canvas tiles
+      // Verify initial 2 polygons, 2 markers, Dark map
       expect(
           tester
               .widget<PolygonLayer>(find.byType(PolygonLayer))
@@ -1842,10 +1836,9 @@ void main() {
       expect(
           tester.widget<MarkerLayer>(find.byType(MarkerLayer)).markers.length,
           2);
-      expect(
-        tester.widgetList<TileLayer>(find.byType(TileLayer)).first.urlTemplate,
-        contains('World_Dark_Gray_Base'),
-      );
+      MapStyleLook look() =>
+          tester.widget<MapVectorLayer>(find.byType(MapVectorLayer)).look;
+      expect(look(), MapStyleLook.dark);
 
       // Open Layers & Filters sheet
       await tester.tap(find.byKey(const Key('map_layers_button')));
@@ -1877,19 +1870,15 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('basemap_street')));
       await tester.tap(find.byKey(const Key('basemap_street')));
       await tester.pumpAndSettle();
-      expect(
-        tester.widgetList<TileLayer>(find.byType(TileLayer)).first.urlTemplate,
-        contains('World_Street_Map'),
-      );
+      expect(look(), MapStyleLook.street);
 
-      // Switch basemap to Satellite/Topo -> TileLayer updates
-      await tester
-          .ensureVisible(find.byKey(const Key('basemap_satellite_topo')));
-      await tester.tap(find.byKey(const Key('basemap_satellite_topo')));
+      // Switch basemap to Satellite -> TileLayer updates
+      await tester.ensureVisible(find.byKey(const Key('basemap_satellite')));
+      await tester.tap(find.byKey(const Key('basemap_satellite')));
       await tester.pumpAndSettle();
       expect(
         tester.widgetList<TileLayer>(find.byType(TileLayer)).first.urlTemplate,
-        contains('World_Imagery'),
+        contains('USGSImageryOnly'),
       );
     });
 

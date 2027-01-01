@@ -6,10 +6,10 @@ A resilient, offline-first emergency operations client for multi-hazard facility
 
 ## 🌟 Implemented Features
 
-- **Interactive Command Map (`flutter_map` + ArcGIS)**: Renders three switchable ArcGIS basemaps—`darkCanvas` (`World_Dark_Gray_Base` + `World_Dark_Gray_Reference`), `street` (`World_Street_Map`), and `satelliteTopo` (`World_Imagery` + `World_Boundaries_and_Places`)—with GeoJSON `Polygon` / `MultiPolygon` hazard overlays, automatic camera framing of synced facilities, and dynamically color-coded facility markers (Red = Active Threat, Green = Nominal live sync, Amber = Unverified/stale sync).
+- **Interactive Command Map (`flutter_map`)**: Four background maps (`street` and `dark` from OpenFreeMap, drawn by `flutter_map_vector_tiles`, and `satellite` and `terrain` from USGS) with GeoJSON `Polygon` / `MultiPolygon` hazard overlays, automatic camera framing of synced facilities, and dynamically color-coded facility markers (Red = Active Threat, Green = Nominal live sync, Amber = Unverified/stale sync).
 - **Offline SQLite Synchronization**: Caches the enterprise facility catalog, organizational groups, and recent hazard alerts into local SQLite (`sqflite` on Android/iOS, `sqflite_common_ffi` on Windows) via `/api/sync/catalog` and `/api/alerts`.
 - **First-Run Onboarding & Google OAuth (PKCE S256) Auth Gate**: Dedicated `OnboardingScreen` and `AuthService` implementing Google/Gmail OAuth through the backend `/auth/mobile` bridge with PKCE (`S256`), state verification, HTTPS App Link / `regionalerts://auth/callback` return handling, automatic Firebase ID token refresh, and fallback Admin API Key or JWT entry.
-- **Unified 4-Screen Settings**: Tabbed `SettingsScreen` organizing **Alerts** (4-level alert profiles, Quiet Hours with explicit IANA timezone selector, and All-Clear configuration), **Contacts** (`ContactMethodsScreen`), **Feeds** (`AdminFeedsScreen`, admin), and **Dispatch** (`AdminDispatchersScreen`, admin).
+- **Unified Settings**: Tabbed `SettingsScreen` organizing **Alerts** (4-level alert profiles, Quiet Hours with explicit IANA timezone selector, and All-Clear configuration), **Contacts** (`ContactMethodsScreen`), **Map** (`MapDataTabContent`: storm and history defaults, credits, and for admins the flight source and key), **Feeds** (`AdminFeedsScreen`, admin), and **Dispatch** (`AdminDispatchersScreen`, admin).
 - **Dry-Run Alert Check**: Interactive `DryRunCheckSheet` (`POST /api/me/alerts/check`) allowing operators to simulate whether a hazard event would notify immediately or be suppressed/bypassed during Quiet Hours.
 - **Granular 4-Level Alert Profiles**: Customizable `critical`, `urgent`, `standard`, and `subtle` alert levels (plus `off`) (`AlertTiersScreen`, `AlertProfileService`) synced through `SettingsStore` and `/api/me/alerts`. Each level configures delivery mode (`Notification` vs `Alarm`), vibration pattern (`none`, `once`, `constant`), silent-mode/volume override, Do Not Disturb (DND) bypass, sound source (bundled WAV, Android system ringtone, or custom audio file), and live **Test Tier** preview.
 - **Per-Category & Per-Event Hazard Routing**: `EventRoutingScreen` maps hazard categories and individual NWS/multi-hazard event types to specific alert tiers with search, tier filters, and category-default inheritance.
@@ -31,8 +31,8 @@ A resilient, offline-first emergency operations client for multi-hazard facility
 | --- | --- | --- | --- | --- |
 | **Android** (API 21+) | **Primary** | Native Android, `sqflite` persistent SQLite | Full FCM v1 background push, native `STREAM_ALARM`, DND bypass channels, system ringtone picker, full-screen alarm overlay, OTA APK self-updater | Requires local `google-services.json` (gitignored; copy from `google-services.example.json` or inject via `ANDROID_GOOGLE_SERVICES_JSON_BASE64` in CI) for FCM and `release.keystore` for release signing (see below). |
 | **iOS** (iOS 15.0+) | **Secondary** | Native iOS (`ios/Runner.xcodeproj`), `sqflite` persistent SQLite | FCM v1 push, iOS Critical Alerts & `AVAudioSession` mute-switch override (`ios/Runner/AppDelegate.swift`), bundled WAV sounds (`ios/Runner/Sounds/`) | **No OTA APK install**, **no Android DND channels or Android system ringtone picker**. Requires macOS + Xcode, Apple Developer signing, Apple Critical Alerts entitlement, and `ios/Runner/GoogleService-Info.plist`. |
-| **Windows** (Windows 10/11 x64) | **Secondary** | Win32 CMake runner (`windows/runner/`), `sqflite_common_ffi` persistent SQLite | Local API polling, `flutter_map` ArcGIS basemap, foreground `audioplayers` WAV/custom audio playback, SitRep copy | **No FCM push** (degrades gracefully to local polling via `PushService`), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
-| **Web** (Chrome, Edge, Safari, Firefox) | **Secondary** | Flutter Web (`web/index.html`, `web/manifest.json`), **ephemeral in-memory session cache** | Local API polling, `flutter_map` ArcGIS basemap, browser `audioplayers` playback, SitRep copy | **No persistent offline SQLite** (`sqflite` and `sqflite_common_ffi` target mobile/desktop runtimes; Web falls back to ephemeral in-memory storage cleared on reload). **No FCM push** (degrades to local polling), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
+| **Windows** (Windows 10/11 x64) | **Secondary** | Win32 CMake runner (`windows/runner/`), `sqflite_common_ffi` persistent SQLite | Local API polling, `flutter_map` basemaps, foreground `audioplayers` WAV/custom audio playback, SitRep copy | **No FCM push** (degrades gracefully to local polling via `PushService`), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
+| **Web** (Chrome, Edge, Safari, Firefox) | **Secondary** | Flutter Web (`web/index.html`, `web/manifest.json`), **ephemeral in-memory session cache** | Local API polling, `flutter_map` basemaps, browser `audioplayers` playback, SitRep copy | **No persistent offline SQLite** (`sqflite` and `sqflite_common_ffi` target mobile/desktop runtimes; Web falls back to ephemeral in-memory storage cleared on reload). **No FCM push** (degrades to local polling), **no native DND/silent override**, **no system ringtone picker**, **no OTA APK install**. |
 
 > **Note:** `macos/` and `linux/` platform runners are **not** included or maintained in this repository.
 
@@ -46,10 +46,10 @@ client/lib/
 ├── main.dart             # App entrypoint (bootstrapApp, shouldShowOnboardingOnStartup, MainNavigationShell, deep-link routing)
 ├── theme.dart            # Shared dark Mission Control Material 3 color palette and typography tokens
 ├── models/               # Immutable domain models (alert, alert_fetch_result, alert_tier, catalog, facility, feed_status, group, monitoring_readiness, notification_history, tropical_system, unified_settings)
-├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, onboarding, settings)
-├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart) and `map_layers/` (map_layer_controller.dart, map_layer_http.dart, map_layer_models.dart, map_layer_sources.dart, radar_player.dart, storm_items.dart)
+├── screens/              # Views (admin_dispatchers, admin_feeds, alarm_overlay, alert_detail, alert_tiers, contact_methods, event_routing, facility_list, map, map_data, onboarding, settings)
+├── services/             # State, storage & bridges (alert_profile_service.dart, alert_store.dart, api_service.dart, auth_service.dart, database_service.dart, facility_store.dart, json_compute_workers.dart, native_alarm_bridge.dart, notification_service.dart, push_service.dart, secure_token_storage.dart, settings_store.dart, theme_controller.dart, update_service.dart) and `map_layers/` (flight_source.dart, flood_source.dart, map_geometry.dart, map_history.dart, map_layer_controller.dart, map_layer_http.dart, map_layer_models.dart, map_layer_sources.dart, map_preferences.dart, radar_player.dart, radar_source.dart, storm_items.dart, tornado_sources.dart)
 ├── utils/                # Shared helper utilities (alert_navigation.dart, facility_clusters.dart, geo_shapes.dart, iana_timezones.dart, notification_formatter.dart, quiet_hours_gate.dart, tile_error_tracker.dart, triage_helpers.dart)
-└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, farwarn_app_bar.dart, location_form_sheet.dart, map_item_card.dart, map_layers_panel.dart, map_points_layer.dart, map_storm_layers.dart, monitoring_setup_sheet.dart, radar_bar.dart, radar_layer.dart, snooze_controls_section.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
+└── widgets/              # Reusable UI components (account_sync_card.dart, dry_run_check_sheet.dart, facility_detail_sheet.dart, farwarn_app_bar.dart, location_form_sheet.dart, map_basemap_layer.dart, map_item_card.dart, map_layers_panel.dart, map_picture_layer.dart, map_points_layer.dart, map_storm_layers.dart, map_tornado_layers.dart, map_tornado_section.dart, monitoring_setup_sheet.dart, radar_bar.dart, snooze_controls_section.dart, stitch_alert_card.dart, stitch_settings_components.dart, sync_status_banner.dart)
 ```
 
 ---
@@ -117,20 +117,28 @@ flutter pub get
 
 | Layer | Source | Asked again while visible | From zoom |
 | :--- | :--- | :--- | :--- |
-| Radar | RainViewer, with Iowa State University as the backup | 5 min | any |
+| Radar | The Weather Service's map server (`opengeo.ncep.noaa.gov`), for the US, Puerto Rico and Guam | 2 min | any |
 | All alerts in view | The National Weather Service's map of watches and warnings (`mapservices.weather.noaa.gov`). A tapped alert's text comes from api.weather.gov | 2 min | 6 |
 | Hurricanes and areas where one may form | `tropicalStorms` in the app's normal alert check | with the alerts | any |
 | Hurricane model tracks | `GET /api/storms/spaghetti` on FarWarn's server, only while a named storm is active | 30 min | any |
-| Past tornado warnings | api.weather.gov | 10 min | any |
+| Tornado warnings and watches | api.weather.gov and `mapservices.weather.noaa.gov` | 1 min | any |
+| Storm rotation | `GET /api/map/storms` on FarWarn's server, as NOAA's file is too large for phones | 2 min | any |
+| Tornado reports and paths | Iowa State University (reports, last 24 hours) and NOAA's survey map (paths, last 7 days) | 5 and 30 min | any |
+| Tornado outlook | The Storm Prediction Center, today or tomorrow | 30 min | any |
+| Flood zones | FEMA | when the map moves | 13 |
 | Fire hotspots | Esri's public VIIRS map service | 30 min | any |
 | Rivers | USGS Water Data API | 15 min | 7 |
 | Buoys | NOAA NDBC | 10 min | any |
 | Tides | NOAA CO-OPS, nearest 12 stations | 10 min | 6 |
-| Live flights | adsb.fi, then adsb.lol for 5 minutes if it fails (500 requests a day, so once a minute) | 15 s | 7 |
+| Live flights | adsb.lol directly, or `GET /api/flights` on FarWarn's server when the team uses FlyItalyADSB | 30 s, or 10 to 60 s with FlyItalyADSB | 7 |
 
-Only the model tracks ask FarWarn's server. Turning them on also turns on the official forecast, which is always the boldest line. Runs older than 12 hours are hidden, and nothing is drawn in their place.
+Only model tracks, storm rotation and the flight settings ask FarWarn's server. Turning on model tracks also turns on the official forecast, which is always the boldest line. Runs older than 12 hours are hidden, and nothing is drawn in their place.
 
-Radar starts as a still picture. Only playing loads the other pictures of the last hour, at most 80 requests a minute (`RadarPlayer`). It stops when the map can't be seen.
+Radar is one picture of the whole view for each time, drawn on the phone. It starts still. Playing loads older pictures, newest first, and adds each to the loop, up to an hour (`RadarPlayer`). The picture on screen stays until the next one is ready. A listed picture without data counts as missing, never as no rain. After an hour without news, radar is shown as unavailable.
+
+Planes move between updates (`FlightMotion`), ease into each new position, and stop after 90 seconds without one. Flights pause when nobody touches the map for 10 minutes. adsb.lol allows 500 requests a day, so moving the map never asks it sooner than every 30 seconds.
+
+**History** (`MapHistory`) replaces the live tornado layers with past ones, and hides radar and flights. It's always off when the map opens. Past tornado paths come from NOAA's survey map, then from the yearly lists on FarWarn's server (`/tornadoes/<year>.json`), without duplicates.
 
 A new layer needs a `MapLayerSource`, a `MapLayerId` and a row in `widgets/map_layers_panel.dart`.
 
@@ -145,7 +153,7 @@ flutter analyze
 flutter test
 ```
 
-`client/test/` currently contains **25 test files**:
+`client/test/` currently contains **26 test files**:
 
 - `android_channel_sync_test.dart`: 7-field Android channel ID parity with server across all tiers and modes, `PushService`/`ApiService` `androidChannels` registration and change-only re-sync, `applySyncedProfile` channel sync, and permanent manifest fallback channel preservation.
 - `alarm_overlay_test.dart`: Full-screen alarm overlay briefing card, small-viewport overflow checks, silence/dismiss, and detail handoff.
@@ -157,6 +165,7 @@ flutter test
 - `location_management_test.dart`: Mobile location management sheet, CRUD flows, and empty-state CTA.
 - `map_screen_polygons_test.dart`: GeoJSON `Polygon` / `MultiPolygon` rendering and command map framing.
 - `map_layers_test.dart`: Map layers load only while the map can be seen, read saved real replies, keep old data when a source fails, and fit screens from 320 to 1280 px at normal and double text size.
+- `map_tornado_test.dart`: Live and past tornado data from short copies of real answers, damage area rules, radar loading order and missing pictures, History, flood zones, the flight key settings, and screens from 320 to 1280 px at normal and double text size.
 - `map_storms_test.dart`: Hurricane Erin (2025) and its model tracks match the source files exactly, old or missing data is never replaced, shapes cross the date line, all alerts in view, and the radar player.
 - `alert_telemetry_parity_test.dart`: Unified alert telemetry parsing, SQLite v4 -> v5 migration, timezone formatting, tornado verification badges, stale-feed caveats, and collapsible Recent All-Clear Resolutions.
 - `mobile_triage_upgrade_test.dart`: Mobile alert triage workflows, severity sorting, and quick actions.

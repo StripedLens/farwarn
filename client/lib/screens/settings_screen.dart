@@ -1,5 +1,5 @@
 // client/lib/screens/settings_screen.dart
-// Unified 4-Screen Mobile Settings (Alerts, Contacts, Feeds, Dispatch),
+// Unified mobile Settings (Alerts, Contacts, Map, Feeds, Dispatch),
 // backend synchronization, and offline cache management following Stitch Design
 // (project 9548209150740247586).
 
@@ -30,6 +30,7 @@ import 'admin_feeds_screen.dart';
 import 'alert_tiers_screen.dart';
 import 'contact_methods_screen.dart';
 import 'event_routing_screen.dart';
+import 'map_data_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final Future<bool> Function()? onSyncCatalog;
@@ -274,8 +275,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Admin configuration changes save per card.')),
+            SnackBar(
+                content: Text(activeTab == 2
+                    ? 'Map choices save as you change them.'
+                    : 'Admin configuration changes save per card.')),
           );
         }
       }
@@ -317,7 +320,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await AuthService.instance.signOut();
     if (mounted) {
       setState(() {
-        if (_selectedTab >= 2) _selectedTab = 0;
+        if (_selectedTab >= 3) _selectedTab = 0;
       });
       await _loadPreferences();
     }
@@ -424,8 +427,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _sectionScopeLabelForTab(int tab) {
     switch (tab) {
-      case 2:
       case 3:
+      case 4:
         return 'System';
       default:
         return 'Personal';
@@ -438,10 +441,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       valueListenable: AuthService.instance.userNotifier,
       builder: (context, user, _) {
         final isAdmin = user?.role.toLowerCase() == 'admin';
-        final effectiveTab = (!isAdmin && _selectedTab >= 2) ? 0 : _selectedTab;
+        final effectiveTab = (!isAdmin && _selectedTab >= 3) ? 0 : _selectedTab;
         final tabs = isAdmin
-            ? const ['Alerts', 'Contacts', 'Feeds', 'Dispatch']
-            : const ['Alerts', 'Contacts'];
+            ? const ['Alerts', 'Contacts', 'Map', 'Feeds', 'Dispatch']
+            : const ['Alerts', 'Contacts', 'Map'];
 
         final palette = MissionControlTheme.paletteOf(context);
         return Scaffold(
@@ -456,11 +459,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: switch (effectiveTab) {
                     1 => ContactsTabContent(
                         onOpenAdminDispatchers: isAdmin
-                            ? () => setState(() => _selectedTab = 3)
+                            ? () => setState(() => _selectedTab = 4)
                             : null,
                       ),
-                    2 => const AdminFeedsTabContent(),
-                    3 => const AdminDispatchersTabContent(),
+                    2 => MapDataTabContent(isAdmin: isAdmin),
+                    3 => const AdminFeedsTabContent(),
+                    4 => const AdminDispatchersTabContent(),
                     _ => _buildAlertsTab(context, user, isAdmin),
                   },
                 ),

@@ -35,6 +35,14 @@ const {
 
 const fState = state.flights;
 
+/** Moves the clock, because requests for one area are at least 30 seconds apart. */
+const realNow = Date.now;
+let clockAhead = 0;
+Date.now = () => realNow() + clockAhead;
+const skipSeconds = (seconds) => {
+  clockAhead += seconds * 1000;
+};
+
 function resetFlightState(data = makeSampleAircraft()) {
   resetFlightStateFor(state, data);
 }
@@ -485,14 +493,16 @@ test("wide-zoom polling skips automatic fetches and resumes when showAll or a fi
     // Marking data stale and re-enabling showAll at zoom >= 8 triggers a fetch
     fState.emergencyOnly = false;
     fState.textFilter = "";
-    fState.lastFetched = new Date(Date.now() - 30000);
+    fState.lastFetched = new Date(Date.now());
+    skipSeconds(31);
     currentZoom = 9;
     toggleFlightShowAll(true);
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(fetchCalls, 2, "toggleFlightShowAll(true) should fetch when data is stale");
 
     // Adding a wildcard chip while data is stale triggers a fetch
-    fState.lastFetched = new Date(Date.now() - 30000);
+    fState.lastFetched = new Date(Date.now());
+    skipSeconds(31);
     addFlightFilterChip("reg", "N123*");
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(fetchCalls, 3, "addFlightFilterChip should fetch when data is stale");
@@ -508,6 +518,7 @@ test("zoom-in restores showAll after wide-zoom enable or zoom-out, respects expl
   const origFetch = globalThis.fetch;
 
   const setupMapEnv = (initialZoom) => {
+    skipSeconds(31);
     resetFlightState([]);
     fState.lastFetched = null;
     fState.loading = false;
@@ -616,7 +627,8 @@ test("zoom-in restores showAll after wide-zoom enable or zoom-out, respects expl
       assert.equal(shouldPollLiveFlights(), false);
       assert.equal(getFilteredFlights().length, 0);
 
-      fState.lastFetched = new Date(Date.now() - 30000);
+      fState.lastFetched = new Date(Date.now());
+      skipSeconds(31);
       env.setZoom(9);
       onFlightMapZoomChange();
       await new Promise((r) => setTimeout(r, 20));
