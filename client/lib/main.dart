@@ -1013,24 +1013,18 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
   }
 
   Future<void> _openLocationForm() async {
-    final palette = context.palette;
     final saved = await showLocationFormSheet(context: context);
     if (saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: palette.safeGreen,
-          content: Text(
-            'Location added successfully.',
-            style: TextStyle(color: palette.onAccent),
-          ),
-        ),
+      MissionControlSnackBar.show(
+        context,
+        message: 'Location added successfully.',
+        tone: MissionControlFeedbackTone.success,
       );
       await _loadData();
     }
   }
 
   Future<void> _syncCatalogNow() async {
-    final palette = context.palette;
     if (_isSyncingCatalog) return;
     setState(() => _isSyncingCatalog = true);
 
@@ -1045,16 +1039,14 @@ class _ActiveAlertsListScreenState extends State<ActiveAlertsListScreen>
 
     if (mounted) {
       setState(() => _isSyncingCatalog = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: synced ? palette.safeGreen : palette.alertRed,
-          content: Text(
-            synced
-                ? 'Facility catalog synced successfully.'
-                : 'Catalog sync failed. Check your server connection or sign in again.',
-            style: TextStyle(color: palette.onAccent),
-          ),
-        ),
+      MissionControlSnackBar.show(
+        context,
+        message: synced
+            ? 'Facility catalog synced successfully.'
+            : 'Catalog sync failed. Check your server connection or sign in again.',
+        tone: synced
+            ? MissionControlFeedbackTone.success
+            : MissionControlFeedbackTone.error,
       );
     }
   }

@@ -115,10 +115,9 @@ class StitchHazardIconBadge extends StatelessWidget {
       alert.severity,
       palette: palette,
     );
-    final isMedium = bg == palette.urgencyMedium;
-    final fg = isLight
-        ? palette.onAccent
-        : (isMedium ? palette.canvas : palette.textPrimary);
+    final useDarkInk = !isLight &&
+        (bg == palette.urgencyMedium || bg == palette.urgencySubtle);
+    final fg = useDarkInk ? palette.canvas : palette.onAccent;
 
     return Container(
       width: size,
@@ -741,25 +740,27 @@ class AlertTornadoVerificationBadge extends StatelessWidget {
     }
 
     final palette = MissionControlTheme.paletteOf(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
     final bool isEmergency = alert.isTornadoEmergency;
     final bool isVerified = alert.isTornadoVerified;
+    final bool isSolidVerified = isEmergency || isVerified;
     final String label = isEmergency
         ? 'TORNADO EMERGENCY'
         : (isVerified
             ? 'VERIFIED: SPOTTED ON GROUND'
             : 'RADAR: ROTATION INDICATED');
 
-    final Color verifiedFg =
-        isLight ? palette.onAccent : palette.onUrgencyExtremeSoft;
-    final Color bg = isVerified
-        ? palette.accentRedDark
-        : palette.urgencyHigh.withValues(alpha: 0.22);
-    final Color border = isVerified
+    final radarSurface = MissionControlTonalSurface.of(
+      MissionControlTonalTone.high,
+      palette,
+    );
+    final Color verifiedFg = palette.onAccent;
+    final Color bg =
+        isSolidVerified ? palette.accentRedDark : radarSurface.background;
+    final Color border = isSolidVerified
         ? verifiedFg.withValues(alpha: 0.65)
-        : palette.urgencyHigh.withValues(alpha: 0.65);
-    final Color fg = isVerified ? verifiedFg : palette.onUrgencyHighSoft;
-    final Color dotColor = isVerified ? verifiedFg : palette.urgencyHigh;
+        : radarSurface.border.withValues(alpha: 0.65);
+    final Color fg = isSolidVerified ? verifiedFg : radarSurface.foreground;
+    final Color dotColor = isSolidVerified ? verifiedFg : radarSurface.border;
 
     return Container(
       padding: EdgeInsets.symmetric(

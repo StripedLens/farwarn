@@ -746,7 +746,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _openLocationFormFromSetupSheet() async {
-    final palette = context.palette;
     if (_isModalSheetOpen) return;
     setState(() => _isModalSheetOpen = true);
     bool saved = false;
@@ -758,21 +757,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       }
     }
     if (saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: palette.safeGreen,
-          content: Text(
-            'Location added successfully.',
-            style: TextStyle(color: palette.onAccent),
-          ),
-        ),
+      MissionControlSnackBar.show(
+        context,
+        message: 'Location added successfully.',
+        tone: MissionControlFeedbackTone.success,
       );
       await _loadData();
     }
   }
 
   Future<void> _syncCatalogFromSetupSheet() async {
-    final palette = context.palette;
     if (_isSyncingCatalog) return;
     setState(() => _isSyncingCatalog = true);
 
@@ -787,16 +781,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     if (mounted) {
       setState(() => _isSyncingCatalog = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: synced ? palette.safeGreen : palette.alertRed,
-          content: Text(
-            synced
-                ? 'Facility catalog synced successfully.'
-                : 'Catalog sync failed. Check your server connection or sign in again.',
-            style: TextStyle(color: palette.onAccent),
-          ),
-        ),
+      MissionControlSnackBar.show(
+        context,
+        message: synced
+            ? 'Facility catalog synced successfully.'
+            : 'Catalog sync failed. Check your server connection or sign in again.',
+        tone: synced
+            ? MissionControlFeedbackTone.success
+            : MissionControlFeedbackTone.error,
       );
     }
   }
@@ -2601,15 +2593,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       existingFacility: facility,
     );
     if (saved && mounted) {
-      final palette = MissionControlTheme.paletteOf(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: palette.safeGreen,
-          content: Text(
-            'Location updated successfully.',
-            style: TextStyle(color: palette.onAccent),
-          ),
-        ),
+      MissionControlSnackBar.show(
+        context,
+        message: 'Location updated successfully.',
+        tone: MissionControlFeedbackTone.success,
       );
       await _facilityStore.refresh();
     }

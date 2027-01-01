@@ -54,7 +54,10 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
     final palette = MissionControlTheme.paletteOf(context);
     final degraded = snapshot.degradedFeeds;
     final total = snapshot.totalFeeds;
-    final Color accentColor = palette.alertAmber;
+    final surface = MissionControlTonalSurface.of(
+      MissionControlTonalTone.medium,
+      palette,
+    );
 
     final String title = total > 0
         ? 'Coverage Degraded — ${degraded.length} of $total Feed${total == 1 ? '' : 's'} Unreachable'
@@ -65,9 +68,9 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
       margin: widget.margin,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.12),
+        color: surface.background,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        border: Border.all(color: accentColor.withValues(alpha: 0.85)),
+        border: Border.all(color: surface.border.withValues(alpha: 0.85)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,7 +82,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
               Padding(
                 padding: const EdgeInsets.only(top: 1),
                 child: Icon(Icons.warning_amber_rounded,
-                    color: accentColor, size: 20),
+                    color: surface.foreground, size: 20),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -89,7 +92,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                     Text(
                       title,
                       style: TextStyle(
-                        color: accentColor,
+                        color: surface.foreground,
                         fontWeight: FontWeight.bold,
                         fontSize: 13.5,
                         height: 1.25,
@@ -130,8 +133,12 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
             const SizedBox(height: 8),
             ...degraded.map((feed) {
               final bool isStale = feed.isStaleOutage;
-              final Color statusColor =
-                  isStale ? palette.urgencyExtreme : palette.alertAmber;
+              final feedSurface = MissionControlTonalSurface.of(
+                isStale
+                    ? MissionControlTonalTone.extreme
+                    : MissionControlTonalTone.medium,
+                palette,
+              );
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
@@ -140,7 +147,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                       width: 7,
                       height: 7,
                       decoration: BoxDecoration(
-                        color: statusColor,
+                        color: feedSurface.border,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -159,14 +166,17 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.2),
+                        color: feedSurface.background,
                         borderRadius:
                             BorderRadius.circular(AppThemeTokens.radiusSm),
+                        border: Border.all(
+                          color: feedSurface.border.withValues(alpha: 0.45),
+                        ),
                       ),
                       child: Text(
                         feed.badgeLabel,
                         style: TextStyle(
-                          color: statusColor,
+                          color: feedSurface.foreground,
                           fontSize: AppThemeTokens.fontSizeXs,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 0.4,
@@ -204,8 +214,9 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                 icon: const Icon(Icons.refresh, size: 15),
                 label: const Text('Retry'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: accentColor,
-                  side: BorderSide(color: accentColor.withValues(alpha: 0.8)),
+                  foregroundColor: surface.foreground,
+                  side:
+                      BorderSide(color: surface.border.withValues(alpha: 0.8)),
                   visualDensity: VisualDensity.compact,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -231,8 +242,12 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
     final palette = MissionControlTheme.paletteOf(context);
     final bool isAuth = result.isAuthError;
     final bool isUnavailable = result.isUnavailable;
-    final Color accentColor =
-        (isAuth || isUnavailable) ? palette.urgencyExtreme : palette.alertAmber;
+    final surface = MissionControlTonalSurface.of(
+      (isAuth || isUnavailable)
+          ? MissionControlTonalTone.extreme
+          : MissionControlTonalTone.medium,
+      palette,
+    );
 
     final IconData icon = isAuth
         ? Icons.lock_outline
@@ -255,9 +270,9 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
       margin: widget.margin,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.14),
+        color: surface.background,
         borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
-        border: Border.all(color: accentColor.withValues(alpha: 0.7)),
+        border: Border.all(color: surface.border.withValues(alpha: 0.7)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,7 +281,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: accentColor, size: 18),
+              Icon(icon, color: surface.foreground, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -275,7 +290,7 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                     Text(
                       title,
                       style: TextStyle(
-                        color: accentColor,
+                        color: surface.foreground,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                       ),
@@ -327,8 +342,9 @@ class _AlertSyncStatusBannerState extends State<AlertSyncStatusBanner> {
                 icon: const Icon(Icons.refresh, size: 15),
                 label: const Text('Retry'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: accentColor,
-                  side: BorderSide(color: accentColor.withValues(alpha: 0.7)),
+                  foregroundColor: surface.foreground,
+                  side:
+                      BorderSide(color: surface.border.withValues(alpha: 0.7)),
                   visualDensity: VisualDensity.compact,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

@@ -59,6 +59,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color urgencyExtremeSoft;
   final Color onUrgencyExtremeSoft;
   final Color urgencyHigh;
+  final Color urgencyDegraded;
   final Color urgencyHighSoft;
   final Color onUrgencyHighSoft;
   final Color urgencyMedium;
@@ -115,6 +116,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     required this.urgencyExtremeSoft,
     required this.onUrgencyExtremeSoft,
     required this.urgencyHigh,
+    required this.urgencyDegraded,
     required this.urgencyHighSoft,
     required this.onUrgencyHighSoft,
     required this.urgencyMedium,
@@ -172,6 +174,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     urgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeTokens.urgencyExtremeSoftFg,
     urgencyHigh: AppThemeTokens.urgencyHigh,
+    urgencyDegraded: AppThemeTokens.urgencyDegraded,
     urgencyHighSoft: AppThemeTokens.urgencyHighSoft,
     onUrgencyHighSoft: AppThemeTokens.urgencyHighSoftFg,
     urgencyMedium: AppThemeTokens.alertYellow,
@@ -229,6 +232,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     urgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoft,
     onUrgencyExtremeSoft: AppThemeLightTokens.urgencyExtremeSoftFg,
     urgencyHigh: AppThemeLightTokens.urgencyHigh,
+    urgencyDegraded: AppThemeLightTokens.urgencyDegraded,
     urgencyHighSoft: AppThemeLightTokens.urgencyHighSoft,
     onUrgencyHighSoft: AppThemeLightTokens.urgencyHighSoftFg,
     urgencyMedium: AppThemeLightTokens.alertYellow,
@@ -287,6 +291,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
     Color? urgencyExtremeSoft,
     Color? onUrgencyExtremeSoft,
     Color? urgencyHigh,
+    Color? urgencyDegraded,
     Color? urgencyHighSoft,
     Color? onUrgencyHighSoft,
     Color? urgencyMedium,
@@ -343,6 +348,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       urgencyExtremeSoft: urgencyExtremeSoft ?? this.urgencyExtremeSoft,
       onUrgencyExtremeSoft: onUrgencyExtremeSoft ?? this.onUrgencyExtremeSoft,
       urgencyHigh: urgencyHigh ?? this.urgencyHigh,
+      urgencyDegraded: urgencyDegraded ?? this.urgencyDegraded,
       urgencyHighSoft: urgencyHighSoft ?? this.urgencyHighSoft,
       onUrgencyHighSoft: onUrgencyHighSoft ?? this.onUrgencyHighSoft,
       urgencyMedium: urgencyMedium ?? this.urgencyMedium,
@@ -407,6 +413,7 @@ class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
       onUrgencyExtremeSoft:
           Color.lerp(onUrgencyExtremeSoft, other.onUrgencyExtremeSoft, t)!,
       urgencyHigh: Color.lerp(urgencyHigh, other.urgencyHigh, t)!,
+      urgencyDegraded: Color.lerp(urgencyDegraded, other.urgencyDegraded, t)!,
       urgencyHighSoft: Color.lerp(urgencyHighSoft, other.urgencyHighSoft, t)!,
       onUrgencyHighSoft:
           Color.lerp(onUrgencyHighSoft, other.onUrgencyHighSoft, t)!,
@@ -529,7 +536,9 @@ class MissionControlTheme {
   static const Color onUrgencyExtremeSoft =
       AppThemeTokens.urgencyExtremeSoftFg; // #FCA5A5
 
-  static const Color urgencyHigh = AppThemeTokens.urgencyHigh; // #EA580C
+  static const Color urgencyHigh = AppThemeTokens.urgencyHigh; // #C2410C
+  static const Color urgencyDegraded =
+      AppThemeTokens.urgencyDegraded; // #B45309
   static const Color urgencyHighSoft =
       AppThemeTokens.urgencyHighSoft; // #431407
   static const Color onUrgencyHighSoft =
@@ -907,6 +916,108 @@ class MissionControlTheme {
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppThemeLightTokens.surfaceCard,
+        contentTextStyle: const TextStyle(
+          color: AppThemeLightTokens.textMain,
+          fontSize: AppThemeTokens.fontSizeSm,
+          fontFamily: AppThemeTokens.fontFamily,
+        ),
+        actionTextColor: AppThemeLightTokens.accentBlue,
+        behavior: SnackBarBehavior.floating,
+        elevation: AppThemeTokens.elevationMd,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: AppThemeLightTokens.borderDark),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppThemeLightTokens.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: const TextStyle(
+          color: AppThemeLightTokens.textMain,
+          fontSize: AppThemeTokens.fontSizeXl,
+          fontWeight: FontWeight.w700,
+          fontFamily: AppThemeTokens.fontFamily,
+        ),
+        contentTextStyle: const TextStyle(
+          color: AppThemeLightTokens.textMuted,
+          fontSize: AppThemeTokens.fontSizeMd,
+          fontFamily: AppThemeTokens.fontFamily,
+        ),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: AppThemeLightTokens.borderDark),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppThemeLightTokens.surfaceDark,
+        modalBackgroundColor: AppThemeLightTokens.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: AppThemeLightTokens.borderLight,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppThemeTokens.radiusXxl),
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppThemeLightTokens.surfaceDark,
+        hintStyle: const TextStyle(
+          color: AppThemeLightTokens.textDim,
+          fontSize: AppThemeTokens.fontSizeMd,
+        ),
+        labelStyle: const TextStyle(
+          color: AppThemeLightTokens.textMuted,
+          fontSize: AppThemeTokens.fontSizeMd,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(color: AppThemeLightTokens.borderDark),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(color: AppThemeLightTokens.borderDark),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(
+            color: AppThemeLightTokens.accentBlue,
+            width: 1.5,
+          ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(color: AppThemeLightTokens.alertRed),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(
+            color: AppThemeLightTokens.alertRed,
+            width: 1.5,
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppThemeLightTokens.surfaceDark,
+        selectedColor: AppThemeLightTokens.accentBlueSoft,
+        disabledColor: AppThemeLightTokens.urgencyOff,
+        side: const BorderSide(color: AppThemeLightTokens.borderDark),
+        labelStyle: const TextStyle(
+          color: AppThemeLightTokens.textMain,
+          fontSize: AppThemeTokens.fontSizeXs,
+          fontWeight: FontWeight.w600,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          color: AppThemeLightTokens.accentBlueSoftFg,
+          fontSize: AppThemeTokens.fontSizeXs,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusPill),
+        ),
+      ),
       dividerColor: AppThemeLightTokens.borderDark,
       fontFamily: AppThemeTokens.fontFamily,
       extensions: const <ThemeExtension<dynamic>>[MissionControlPalette.light],
@@ -970,9 +1081,288 @@ class MissionControlTheme {
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppThemeTokens.surfaceCard,
+        contentTextStyle: const TextStyle(
+          color: AppThemeTokens.textMain,
+          fontSize: AppThemeTokens.fontSizeSm,
+          fontFamily: AppThemeTokens.fontFamily,
+        ),
+        actionTextColor: AppThemeTokens.accentBlueSoftFg,
+        behavior: SnackBarBehavior.floating,
+        elevation: AppThemeTokens.elevationMd,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: AppThemeTokens.borderDark),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusLg),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppThemeTokens.bgSurfaceCard,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: const TextStyle(
+          color: AppThemeTokens.textMain,
+          fontSize: AppThemeTokens.fontSizeXl,
+          fontWeight: FontWeight.w700,
+          fontFamily: AppThemeTokens.fontFamily,
+        ),
+        contentTextStyle: const TextStyle(
+          color: AppThemeTokens.textMuted,
+          fontSize: AppThemeTokens.fontSizeMd,
+          fontFamily: AppThemeTokens.fontFamily,
+        ),
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: AppThemeTokens.borderDark),
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppThemeTokens.surfaceDark,
+        modalBackgroundColor: AppThemeTokens.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: AppThemeTokens.borderLight,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppThemeTokens.radiusXxl),
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppThemeTokens.surfaceCard,
+        hintStyle: const TextStyle(
+          color: AppThemeTokens.textDim,
+          fontSize: AppThemeTokens.fontSizeMd,
+        ),
+        labelStyle: const TextStyle(
+          color: AppThemeTokens.textMuted,
+          fontSize: AppThemeTokens.fontSizeMd,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(color: AppThemeTokens.borderDark),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(color: AppThemeTokens.borderDark),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(
+            color: AppThemeTokens.accentBlue,
+            width: 1.5,
+          ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(color: AppThemeTokens.alertRed),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
+          borderSide: const BorderSide(
+            color: AppThemeTokens.alertRed,
+            width: 1.5,
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppThemeTokens.surfaceDark,
+        selectedColor: AppThemeTokens.accentBlueSoft,
+        disabledColor: AppThemeTokens.urgencyOff,
+        side: const BorderSide(color: AppThemeTokens.borderDark),
+        labelStyle: const TextStyle(
+          color: AppThemeTokens.textMain,
+          fontSize: AppThemeTokens.fontSizeXs,
+          fontWeight: FontWeight.w600,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          color: AppThemeTokens.accentBlueSoftFg,
+          fontSize: AppThemeTokens.fontSizeXs,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppThemeTokens.radiusPill),
+        ),
+      ),
       dividerColor: borderDark,
       fontFamily: AppThemeTokens.fontFamily,
       extensions: const <ThemeExtension<dynamic>>[MissionControlPalette.dark],
     );
+  }
+}
+
+enum MissionControlFeedbackTone {
+  success,
+  warning,
+  error,
+  info,
+}
+
+class MissionControlSnackBar {
+  const MissionControlSnackBar._();
+
+  static Color backgroundFor(
+    MissionControlFeedbackTone tone,
+    MissionControlPalette palette,
+  ) {
+    switch (tone) {
+      case MissionControlFeedbackTone.success:
+        return palette.healthy;
+      case MissionControlFeedbackTone.warning:
+        return palette.urgencyDegraded;
+      case MissionControlFeedbackTone.error:
+        return palette.urgencyExtreme;
+      case MissionControlFeedbackTone.info:
+        return palette.surfaceElevated;
+    }
+  }
+
+  static Color foregroundFor(
+    MissionControlFeedbackTone tone,
+    MissionControlPalette palette,
+  ) {
+    switch (tone) {
+      case MissionControlFeedbackTone.success:
+      case MissionControlFeedbackTone.warning:
+      case MissionControlFeedbackTone.error:
+        return palette.onAccent;
+      case MissionControlFeedbackTone.info:
+        return palette.textPrimary;
+    }
+  }
+
+  static SnackBar build(
+    BuildContext context, {
+    required String message,
+    MissionControlFeedbackTone tone = MissionControlFeedbackTone.info,
+    Duration duration = const Duration(seconds: 4),
+    SnackBarAction? action,
+  }) {
+    final palette = MissionControlTheme.paletteOf(context);
+    final bg = backgroundFor(tone, palette);
+    final fg = foregroundFor(tone, palette);
+    return SnackBar(
+      backgroundColor: bg,
+      duration: duration,
+      action: action,
+      content: Text(
+        message,
+        style: TextStyle(color: fg),
+      ),
+    );
+  }
+
+  static ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? show(
+    BuildContext context, {
+    required String message,
+    MissionControlFeedbackTone tone = MissionControlFeedbackTone.info,
+    Duration duration = const Duration(seconds: 4),
+    SnackBarAction? action,
+    bool replaceCurrent = false,
+  }) {
+    if (!context.mounted) return null;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return null;
+    if (replaceCurrent) {
+      messenger.hideCurrentSnackBar();
+    }
+    return messenger.showSnackBar(
+      build(
+        context,
+        message: message,
+        tone: tone,
+        duration: duration,
+        action: action,
+      ),
+    );
+  }
+}
+
+enum MissionControlTonalTone {
+  extreme,
+  high,
+  medium,
+  low,
+  subtle,
+  healthy,
+}
+
+@immutable
+class MissionControlTonalSurface {
+  final Color background;
+  final Color foreground;
+  final Color border;
+
+  const MissionControlTonalSurface({
+    required this.background,
+    required this.foreground,
+    required this.border,
+  });
+
+  static MissionControlTonalSurface of(
+    MissionControlTonalTone tone,
+    MissionControlPalette palette,
+  ) {
+    switch (tone) {
+      case MissionControlTonalTone.extreme:
+        return MissionControlTonalSurface(
+          background: palette.urgencyExtremeSoft,
+          foreground: palette.onUrgencyExtremeSoft,
+          border: palette.urgencyExtreme,
+        );
+      case MissionControlTonalTone.high:
+        return MissionControlTonalSurface(
+          background: palette.urgencyHighSoft,
+          foreground: palette.onUrgencyHighSoft,
+          border: palette.urgencyHigh,
+        );
+      case MissionControlTonalTone.medium:
+        return MissionControlTonalSurface(
+          background: palette.urgencyMediumSoft,
+          foreground: palette.onUrgencyMediumSoft,
+          border: palette.alertAmber,
+        );
+      case MissionControlTonalTone.low:
+        return MissionControlTonalSurface(
+          background: palette.urgencyLowSoft,
+          foreground: palette.onUrgencyLowSoft,
+          border: palette.urgencyLow,
+        );
+      case MissionControlTonalTone.subtle:
+        return MissionControlTonalSurface(
+          background: palette.urgencySubtleSoft,
+          foreground: palette.onUrgencySubtleSoft,
+          border: palette.urgencySubtle,
+        );
+      case MissionControlTonalTone.healthy:
+        return MissionControlTonalSurface(
+          background: palette.healthySoft,
+          foreground: palette.onHealthySoft,
+          border: palette.healthy,
+        );
+    }
+  }
+
+  static MissionControlTonalSurface forSeverity(
+    String severity,
+    MissionControlPalette palette,
+  ) {
+    switch (severity.trim().toLowerCase()) {
+      case 'extreme':
+      case 'critical':
+        return of(MissionControlTonalTone.extreme, palette);
+      case 'severe':
+      case 'high':
+      case 'urgent':
+        return of(MissionControlTonalTone.high, palette);
+      case 'moderate':
+      case 'medium':
+      case 'standard':
+        return of(MissionControlTonalTone.medium, palette);
+      case 'minor':
+      case 'low':
+        return of(MissionControlTonalTone.low, palette);
+      default:
+        return of(MissionControlTonalTone.subtle, palette);
+    }
   }
 }
