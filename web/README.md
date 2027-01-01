@@ -33,4 +33,4 @@ Before writing new UI or API code, reuse the shared primitives in `src/core/` an
 
 ## Full Architecture Guide
 
-See [**`docs/FRONTEND_ARCHITECTURE.md`**](../docs/FRONTEND_ARCHITECTURE.md) for the complete 41-module reference, `bootstrapApp()` lifecycle, `auth/interceptor.js` 401 refresh contract, design-token codegen, CSP allowlists, `O(F)` spatial hash grid clustering, keyed sidebar reconciliation, mobile layer sheet/flyouts, and [`tests/`](tests/) documentation.
+See [**`docs/FRONTEND_ARCHITECTURE.md`**](../docs/FRONTEND_ARCHITECTURE.md) for the complete 59-module reference, `bootstrapApp()` lifecycle, `auth/interceptor.js` 401 refresh contract, design-token codegen, CSP allowlists, `O(F)` spatial hash grid clustering, keyed sidebar reconciliation, mobile layer sheet/flyouts, and [`tests/`](tests/) documentation.

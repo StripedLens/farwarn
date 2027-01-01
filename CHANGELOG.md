@@ -26,6 +26,8 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 25 `scripts/*.mjs
 - People can name their devices on the website (Settings > Contacts, or "My devices" in the account menu) and in the phone app. The registered name stays visible underneath, and clearing the name brings it back. `PATCH /api/devices/:token` takes `name`, `enabled` or both.
 - The phone app refreshes saved locations when opened, at most every 15 minutes, so changes made on the website arrive by themselves. If the server refuses the sign-in, the app renews it and tries once more before asking to sign in again.
 - Location details in the phone app show the county, forecast zone and fire zone codes, the weather office and the radar station. The whole sheet now scrolls.
+- Added unified `MonitoringReadiness` state model and docked `MapScreen` setup sheet in the Flutter client (`client/lib/models/monitoring_readiness.dart`, `client/lib/widgets/monitoring_setup_sheet.dart`, `client/test/monitoring_readiness_test.dart`, PR #110).
+- Added grouped weekly Dependabot updates in `.github/dependabot.yml` for `npm` (`npm-minor-and-patch`), `pub` (`pub-minor-and-patch`), and `gradle` (`gradle-minor-and-patch`) alongside `github-actions` and `docker`.
 
 ### Changed
 - Radar comes from the National Weather Service and covers only the US, Puerto Rico and Guam. It starts with the newest picture, adds older ones while playing, and never fades or blinks between them. A picture over an hour old is no longer shown.
@@ -45,6 +47,7 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 25 `scripts/*.mjs
 - Alert levels have new colors on the website, in the phone app and in notifications: Urgent is yellow-orange, Standard is blue, Subtle is grey-green and Off is grey. Critical stays red. They are separate `level*` colors in `shared/design-tokens.json`.
 - The phone app's account, devices, syncing and server settings are now one box, collapsed at first (`client/lib/widgets/account_sync_card.dart`).
 - Map locations in the phone app join a group once they overlap by about a tenth, instead of when they get close.
+- Reconciled pipeline documentation (`docs/ALERT_PIPELINE_REFERENCE.md`, `docs/SYSTEM_SPECIFICATION.md`, `docs/pipeline_explorer.html`, `server/src/pipeline-metadata.js`) and expanded `server/tests/doc-sync.test.js` doc-sync guards (PR #135).
 
 ### Removed
 - RainViewer and Iowa State radar, adsb.fi, OpenSky, Flightradar24, and the Esri and direct OpenStreetMap background maps, whose terms don't clearly allow commercial use. Radar outside the US is gone with them.

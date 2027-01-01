@@ -6192,3 +6192,405 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
   );
 });
+
+/**
+ * Validates that README.md's "Root `package.json` Scripts (N)" heading count
+ * matches the actual number of scripts defined in root package.json.
+ */
+export function validateReadmeRootScriptHeadingCount({ readmeContent, packageJson }) {
+  const errors = [];
+  const expectedCount = Object.keys(packageJson?.scripts || {}).length;
+  const headingMatch = String(readmeContent || "").match(/^#{2,6}\s+Root\s+`package\.json`\s+Scripts\s*\((\d+)\)/m);
+  if (!headingMatch) {
+    errors.push(
+      `README.md: missing "Root \`package.json\` Scripts (${expectedCount})" heading matching package.json scripts`
+    );
+  } else if (Number(headingMatch[1]) !== expectedCount) {
+    errors.push(
+      `README.md: stale root script heading count (${headingMatch[1]}): expected ${expectedCount} matching package.json`
+    );
+  }
+  return errors;
+}
+
+/**
+ * Validates docs/FRONTEND_ARCHITECTURE.md per-folder module counts (web/src/core/ and
+ * web/src/admin/), settings_feeds.js excluded map-only layer count/IDs against
+ * web/src/admin/settings_feeds.js, and web/README.md "<N>-module reference" count.
+ */
+export function validateFrontendSubmoduleAndExcludedLayersParity({
+  frontendArchDoc,
+  webReadmeDoc,
+  webSrcFiles,
+  settingsFeedsContent
+}) {
+  const errors = [];
+  const archText = String(frontendArchDoc || "");
+  const webReadmeText = String(webReadmeDoc || "");
+  const normalizedFiles = (webSrcFiles || []).map((f) => String(f).replace(/^web\/src\//, ""));
+
+  for (const subdir of ["core", "admin"]) {
+    const expectedSubCount = normalizedFiles.filter((f) => f.startsWith(`${subdir}/`)).length;
+    const headingRe = new RegExp(`\\(\`web/src/${subdir}/\`\\s*,\\s*(\\d+)\\s+modules\\)`, "i");
+    const match = archText.match(headingRe);
+    if (!match) {
+      errors.push(
+        `docs/FRONTEND_ARCHITECTURE.md: missing \`web/src/${subdir}/\` module count heading (expected ${expectedSubCount})`
+      );
+    } else if (Number(match[1]) !== expectedSubCount) {
+      errors.push(
+        `docs/FRONTEND_ARCHITECTURE.md: stale \`web/src/${subdir}/\` module count (${match[1]}): expected ${expectedSubCount}`
+      );
+    }
+  }
+
+  const excludedMatch = String(settingsFeedsContent || "").match(/Map-only\s+layers\s*\(([^)]+)\)/i);
+  if (!excludedMatch) {
+    errors.push("web/src/admin/settings_feeds.js: unable to parse excluded map-only layers header comment");
+  } else {
+    const excludedLayers = excludedMatch[1]
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const settingsFeedsRowMatch = archText.match(/^\|[^\n]*web\/src\/admin\/settings_feeds\.js[^\n]*$/m);
+    if (!settingsFeedsRowMatch) {
+      errors.push("docs/FRONTEND_ARCHITECTURE.md: missing table row for web/src/admin/settings_feeds.js");
+    } else {
+      const rowText = settingsFeedsRowMatch[0];
+      if (!new RegExp(`\\b${excludedLayers.length}\\b`).test(rowText)) {
+        errors.push(
+          `docs/FRONTEND_ARCHITECTURE.md: settings_feeds.js row must report ${excludedLayers.length} excluded map-only layers`
+        );
+      }
+      for (const layerId of excludedLayers) {
+        if (!new RegExp(`\`${layerId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\``).test(rowText)) {
+          errors.push(
+            `docs/FRONTEND_ARCHITECTURE.md: settings_feeds.js row missing excluded map-only layer \`${layerId}\``
+          );
+        }
+      }
+    }
+  }
+
+  const expectedTotal = normalizedFiles.length;
+  const webRefMatch = webReadmeText.match(/\b(\d+)-module\s+reference\b/i);
+  if (!webRefMatch) {
+    errors.push(`web/README.md: missing "${expectedTotal}-module reference" count`);
+  } else if (Number(webRefMatch[1]) !== expectedTotal) {
+    errors.push(
+      `web/README.md: stale module reference count "${webRefMatch[0]}": expected ${expectedTotal}-module reference`
+    );
+  }
+
+  return errors;
+}
+
+/**
+ * Extracts a Markdown ### subsection body by heading prefix up to the next ### or ## heading.
+ */
+function extractMarkdownSubsection(docText, headingPrefix) {
+  const text = String(docText || "");
+  const startIdx = text.indexOf(headingPrefix);
+  if (startIdx === -1) return null;
+  const afterHeading = text.slice(startIdx + headingPrefix.length);
+  const nextHeadingMatch = afterHeading.match(/\n#{2,3}\s+/);
+  return nextHeadingMatch ? afterHeading.slice(0, nextHeadingMatch.index) : afterHeading;
+}
+
+/**
+ * Validates that docs/OPERATIONS_AND_DEPLOYMENT.md's Standalone Script Usage Guide
+ * table documents every scripts/*.mjs file in the repository.
+ */
+export function validateOpsStandaloneScriptsCoverage({ opsDoc, scriptFiles }) {
+  const errors = [];
+  const section = extractMarkdownSubsection(opsDoc, "### Standalone Script Usage Guide");
+  if (!section) {
+    errors.push('docs/OPERATIONS_AND_DEPLOYMENT.md: missing "### Standalone Script Usage Guide" section');
+    return errors;
+  }
+
+  for (const scriptFile of (scriptFiles || []).filter((f) => f.endsWith(".mjs")).sort()) {
+    const escaped = scriptFile.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!new RegExp(`\\|\\s*\`${escaped}\`\\s*\\|`).test(section)) {
+      errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: Standalone Script Usage Guide table missing \`${scriptFile}\``);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Validates per-step audit parity between scripts/verify.mjs (plus ci.yml target-size audit),
+ * docs/OPERATIONS_AND_DEPLOYMENT.md, and AGENTS.md.
+ */
+export function validateVerifyPerStepAuditParity({ verifyScriptContent, opsDoc, agentsDoc, ciWorkflow }) {
+  const errors = [];
+  const verifyText = String(verifyScriptContent || "");
+  const mainStart = verifyText.indexOf("function main()");
+  if (mainStart === -1) {
+    errors.push("scripts/verify.mjs: unable to locate main()");
+    return errors;
+  }
+  const mainBody = verifyText.slice(mainStart);
+
+  const opsSection = extractMarkdownSubsection(opsDoc, "### Full Verification Pipeline");
+  if (!opsSection) {
+    errors.push('docs/OPERATIONS_AND_DEPLOYMENT.md: missing "### Full Verification Pipeline" section');
+    return errors;
+  }
+
+  const invokedScripts = new Set();
+  for (const match of mainBody.matchAll(/scripts\/([a-z0-9-]+\.mjs)/gi)) {
+    invokedScripts.add(match[1]);
+  }
+  for (const match of mainBody.matchAll(/path\.join\([^)]*["']scripts["']\s*,\s*["']([a-z0-9-]+\.mjs)["']\)/gi)) {
+    invokedScripts.add(match[1]);
+  }
+
+  for (const scriptName of [...invokedScripts].sort()) {
+    if (!opsSection.includes(scriptName)) {
+      errors.push(
+        `docs/OPERATIONS_AND_DEPLOYMENT.md: Full Verification Pipeline section missing scripts/verify.mjs check "${scriptName}"`
+      );
+    }
+  }
+
+  if (/validateRulesetTemplates\s*\(/.test(mainBody)) {
+    if (!opsSection.includes("validateRulesetTemplates")) {
+      errors.push(
+        'docs/OPERATIONS_AND_DEPLOYMENT.md: Full Verification Pipeline section missing Step 5b "validateRulesetTemplates"'
+      );
+    }
+    if (!String(agentsDoc || "").includes("validateRulesetTemplates")) {
+      errors.push('AGENTS.md: missing Step 5b "validateRulesetTemplates" in verification summary');
+    }
+  }
+
+  for (const uiToken of ["web/assets/*.js", "server/src/ui-fonts.js"]) {
+    if (!opsSection.includes(uiToken)) {
+      errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: Full Verification Pipeline Step 1 missing "${uiToken}"`);
+    }
+    if (!String(agentsDoc || "").includes(uiToken)) {
+      errors.push(`AGENTS.md: missing "${uiToken}" in verification summary`);
+    }
+  }
+
+  for (const auditScript of ["audit-a11y-labels.mjs", "audit-workflow-timeouts.mjs"]) {
+    if (invokedScripts.has(auditScript) && !String(agentsDoc || "").includes(auditScript)) {
+      errors.push(`AGENTS.md: missing "${auditScript}" in verification summary`);
+    }
+  }
+
+  if (String(ciWorkflow || "").includes("audit-target-size.mjs")) {
+    if (!opsSection.includes("audit-target-size.mjs")) {
+      errors.push(
+        'docs/OPERATIONS_AND_DEPLOYMENT.md: Full Verification Pipeline section missing CI "audit-target-size.mjs" step'
+      );
+    }
+    if (!String(agentsDoc || "").includes("audit-target-size.mjs")) {
+      errors.push('AGENTS.md: missing CI "audit-target-size.mjs" step');
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * Extracts protected path patterns from .github/CODEOWNERS and verifies every path
+ * is documented in docs/OPERATIONS_AND_DEPLOYMENT.md.
+ */
+export function validateCodeownersPathParity({ codeownersContent, opsDoc }) {
+  const errors = [];
+  const opsText = String(opsDoc || "");
+  const protectedPaths = String(codeownersContent || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"))
+    .map((line) => line.split(/\s+/)[0]);
+
+  if (protectedPaths.length === 0) {
+    errors.push(".github/CODEOWNERS: failed to parse any protected paths");
+    return errors;
+  }
+
+  for (const protectedPath of protectedPaths) {
+    if (!opsText.includes(`\`${protectedPath}\``)) {
+      errors.push(`docs/OPERATIONS_AND_DEPLOYMENT.md: CODEOWNERS summary missing protected path \`${protectedPath}\``);
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: README.md Root package.json Scripts heading count matches package.json", () => {
+  const readmeContent = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  const errors = validateReadmeRootScriptHeadingCount({ readmeContent, packageJson });
+  assert.deepEqual(errors, [], `README.md script heading count drift:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): stale README.md Root package.json Scripts heading count fails clearly", () => {
+  const readmeContent = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+  const expectedCount = Object.keys(packageJson.scripts).length;
+  const mutatedReadme = readmeContent.replace(
+    `Root \`package.json\` Scripts (${expectedCount})`,
+    `Root \`package.json\` Scripts (${expectedCount - 1})`
+  );
+  const errors = validateReadmeRootScriptHeadingCount({ readmeContent: mutatedReadme, packageJson });
+  assert.ok(
+    errors.some((e) => e.includes("README.md") && e.includes(String(expectedCount))),
+    `Expected stale script heading count error (${expectedCount}), got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: FRONTEND_ARCHITECTURE.md core/admin module counts, settings_feeds.js excluded layers, and web/README.md module reference match live code", () => {
+  const frontendArchDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "FRONTEND_ARCHITECTURE.md"), "utf8");
+  const webReadmeDoc = fs.readFileSync(path.join(REPO_ROOT, "web", "README.md"), "utf8");
+  const settingsFeedsContent = fs.readFileSync(
+    path.join(REPO_ROOT, "web", "src", "admin", "settings_feeds.js"),
+    "utf8"
+  );
+  const webSrcFiles = listWebSrcFiles(REPO_ROOT);
+
+  const errors = validateFrontendSubmoduleAndExcludedLayersParity({
+    frontendArchDoc,
+    webReadmeDoc,
+    webSrcFiles,
+    settingsFeedsContent
+  });
+  assert.deepEqual(errors, [], `Frontend module / excluded layer doc drift:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): stale core module count, missing flights excluded layer, or stale web/README.md module reference fails clearly", () => {
+  const frontendArchDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "FRONTEND_ARCHITECTURE.md"), "utf8");
+  const webReadmeDoc = fs.readFileSync(path.join(REPO_ROOT, "web", "README.md"), "utf8");
+  const settingsFeedsContent = fs.readFileSync(
+    path.join(REPO_ROOT, "web", "src", "admin", "settings_feeds.js"),
+    "utf8"
+  );
+  const webSrcFiles = listWebSrcFiles(REPO_ROOT);
+  const coreCount = webSrcFiles.filter((f) => f.startsWith("core/")).length;
+
+  const mutatedArch = frontendArchDoc
+    .replace(`(\`web/src/core/\`, ${coreCount} modules)`, `(\`web/src/core/\`, ${coreCount - 1} modules)`)
+    .replace(
+      "6 excluded map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `flights`, `thermalHotspots`",
+      "5 excluded map-only layers: `rivers`, `ndbc`, `tides`, `iem`, `thermalHotspots`"
+    );
+  const mutatedWebReadme = webReadmeDoc.replace(`${webSrcFiles.length}-module reference`, "41-module reference");
+
+  const errors = validateFrontendSubmoduleAndExcludedLayersParity({
+    frontendArchDoc: mutatedArch,
+    webReadmeDoc: mutatedWebReadme,
+    webSrcFiles,
+    settingsFeedsContent
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("web/src/core/") && e.includes(String(coreCount))),
+    `Expected web/src/core/ count error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("settings_feeds.js") && e.includes("flights")),
+    `Expected missing flights excluded layer error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md") && e.includes(String(webSrcFiles.length))),
+    `Expected web/README.md module reference count error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: docs/OPERATIONS_AND_DEPLOYMENT.md Standalone Script Usage Guide covers every scripts/*.mjs file", () => {
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const scriptFiles = fs
+    .readdirSync(path.join(REPO_ROOT, "scripts"))
+    .filter((f) => f.endsWith(".mjs"))
+    .sort();
+  const errors = validateOpsStandaloneScriptsCoverage({ opsDoc, scriptFiles });
+  assert.deepEqual(errors, [], `Standalone Script Usage Guide drift:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting a scripts/*.mjs file from Standalone Script Usage Guide fails clearly", () => {
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const scriptFiles = [
+    ...fs.readdirSync(path.join(REPO_ROOT, "scripts")).filter((f) => f.endsWith(".mjs")),
+    "audit-undocumented-check.mjs"
+  ];
+  const errors = validateOpsStandaloneScriptsCoverage({ opsDoc, scriptFiles });
+  assert.ok(
+    errors.some((e) => e.includes("OPERATIONS_AND_DEPLOYMENT.md") && e.includes("audit-undocumented-check.mjs")),
+    `Expected missing standalone script error, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: scripts/verify.mjs per-step audits and ci.yml target-size audit match OPERATIONS_AND_DEPLOYMENT.md and AGENTS.md", () => {
+  const verifyScriptContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "verify.mjs"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
+
+  const errors = validateVerifyPerStepAuditParity({ verifyScriptContent, opsDoc, agentsDoc, ciWorkflow });
+  assert.deepEqual(errors, [], `verify.mjs per-step audit doc drift:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting verify.mjs audits, Step 5b validateRulesetTemplates, or CI audit-target-size.mjs fails clearly", () => {
+  const verifyScriptContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "verify.mjs"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const agentsDoc = fs.readFileSync(path.join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
+
+  const mutatedOps = opsDoc
+    .replaceAll("audit-workflow-timeouts.mjs", "audit-removed.mjs")
+    .replaceAll("validateRulesetTemplates", "validateRemoved")
+    .replaceAll("audit-target-size.mjs", "audit-removed-size.mjs");
+  const mutatedAgents = agentsDoc
+    .replaceAll("audit-a11y-labels.mjs", "audit-removed-a11y.mjs")
+    .replaceAll("validateRulesetTemplates", "validateRemoved");
+
+  const errors = validateVerifyPerStepAuditParity({
+    verifyScriptContent,
+    opsDoc: mutatedOps,
+    agentsDoc: mutatedAgents,
+    ciWorkflow
+  });
+
+  assert.ok(
+    errors.some((e) => e.includes("OPERATIONS_AND_DEPLOYMENT.md") && e.includes("audit-workflow-timeouts.mjs")),
+    `Expected missing audit-workflow-timeouts.mjs error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("OPERATIONS_AND_DEPLOYMENT.md") && e.includes("validateRulesetTemplates")),
+    `Expected missing validateRulesetTemplates error in ops doc, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("OPERATIONS_AND_DEPLOYMENT.md") && e.includes("audit-target-size.mjs")),
+    `Expected missing audit-target-size.mjs error in ops doc, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("audit-a11y-labels.mjs")),
+    `Expected missing audit-a11y-labels.mjs error in AGENTS.md, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("AGENTS.md") && e.includes("validateRulesetTemplates")),
+    `Expected missing validateRulesetTemplates error in AGENTS.md, got: ${errors.join("; ")}`
+  );
+});
+
+test("Doc-Sync: docs/OPERATIONS_AND_DEPLOYMENT.md CODEOWNERS summary lists every protected path from .github/CODEOWNERS", () => {
+  const codeownersContent = fs.readFileSync(path.join(REPO_ROOT, ".github", "CODEOWNERS"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const errors = validateCodeownersPathParity({ codeownersContent, opsDoc });
+  assert.deepEqual(errors, [], `CODEOWNERS doc drift:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): omitting a .github/CODEOWNERS path from OPERATIONS_AND_DEPLOYMENT.md fails clearly", () => {
+  const codeownersContent = fs.readFileSync(path.join(REPO_ROOT, ".github", "CODEOWNERS"), "utf8");
+  const opsDoc = fs.readFileSync(path.join(REPO_ROOT, "docs", "OPERATIONS_AND_DEPLOYMENT.md"), "utf8");
+  const mutatedOps = opsDoc.replaceAll("`/biome.json`", "`/biome-omitted.json`");
+  const errors = validateCodeownersPathParity({ codeownersContent, opsDoc: mutatedOps });
+  assert.ok(
+    errors.some((e) => e.includes("OPERATIONS_AND_DEPLOYMENT.md") && e.includes("/biome.json")),
+    `Expected missing /biome.json CODEOWNERS error, got: ${errors.join("; ")}`
+  );
+});

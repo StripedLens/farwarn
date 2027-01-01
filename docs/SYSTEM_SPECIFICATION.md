@@ -1189,7 +1189,7 @@ Mission Control is designed for uninterrupted continuous operation. Follow these
 When deployed via Docker or Node.js standalone, the entire state (facilities, group hierarchies, user approval directory, pre-approved invites, and persistent configurations) resides in the single SQLite database file (`./data/region_alerts.db` on the host, mounted to `/app/data/region_alerts.db` inside the container per `docker-compose.yml`):
 
 * **Online Hot Snapshot (Zero Downtime, No `sqlite3` CLI Required):**
-  `SqliteStorageAdapter` (`server/src/storage/sqlite.js`) enables SQLite Write-Ahead Logging (`PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;`). The Docker runtime image (`node:22-alpine`) intentionally ships without the `sqlite3` CLI package; instead, use the bundled zero-dependency Node 22 script [`scripts/backup-sqlite.mjs`](../scripts/backup-sqlite.mjs), which uses native `node:sqlite` (`DatabaseSync`) and `VACUUM INTO` to produce a consistent, integrity-checked (`PRAGMA integrity_check`) single-file snapshot:
+  `SqliteStorageAdapter` (`server/src/storage/sqlite.js`) enables SQLite Write-Ahead Logging (`PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;`). The Docker runtime image (`node:22-alpine`) intentionally ships without the `sqlite3` CLI package; instead, use the bundled zero-dependency Node 22 script [`scripts/backup-sqlite.mjs`](../scripts/backup-sqlite.mjs), which uses native `node:sqlite` (`DatabaseSync`) and `VACUUM INTO` to produce a consistent, integrity-checked (`PRAGMA integrity_check`) single-file snapshot. When no output path is given, snapshots default to `<source_dir>/backup_<UTC_TIMESTAMP>.db`, and on non-Windows hosts `scripts/backup-sqlite.mjs` automatically enforces POSIX `0o600` permissions before atomic rename:
   ```bash
   # Docker: create timestamped snapshot inside the running container (written to host ./data/)
   docker exec region_alerts_mission_control node scripts/backup-sqlite.mjs
@@ -1224,12 +1224,20 @@ When deployed via Docker or Node.js standalone, the entire state (facilities, gr
 For Cloudflare edge deployments, persistent operational state resides in the `HAZARD_KV` namespace (pinned to Wrangler v4 in `server/package.json`):
 
 * **Export Complete KV Keys & Values via Wrangler v4 Script:**
-  Running `wrangler kv key list` alone outputs only key names without values. Use [`scripts/backup-kv.mjs`](../scripts/backup-kv.mjs), which runs Wrangler v4 `wrangler kv key list` followed by `wrangler kv key get` for every key and saves both keys and values (including expiration and metadata) into a single JSON bundle:
+  Running `wrangler kv key list` alone outputs only key names without values. Use [`scripts/backup-kv.mjs`](../scripts/backup-kv.mjs), which runs Wrangler v4 `wrangler kv key list` followed by `wrangler kv key get` for every key and saves both keys and values (including expiration and metadata) into a single JSON bundle (default output path: `./data/backups/kv_backup_<UTC_TIMESTAMP>.json`):
   ```bash
-  # Export all remote HAZARD_KV keys and values into a single JSON bundle
+  # Export all remote HAZARD_KV keys and values to the default timestamped path
+  node scripts/backup-kv.mjs
+
+  # Export with explicit binding and output file
   node scripts/backup-kv.mjs --binding HAZARD_KV --out kv_backup.json
+
+  # Target a specific namespace ID, Wrangler environment, key prefix, local preview KV, or wrangler.toml directory
+  node scripts/backup-kv.mjs --namespace-id <ID> --env production --prefix USER: --cwd server --out kv_users.json
+  node scripts/backup-kv.mjs --local --out kv_local_preview.json
   ```
-  > **Security Notice:** The KV bundle includes `SYSTEM_CONFIG`, `SYSTEM_FEEDS`, and `SYSTEM_DISPATCHERS` (which store unredacted channel credentials, API keys, bot tokens, and SMTP passwords in KV), plus `USERS_REGISTRY`, `USER:<uid>`, `USER_ALERTS:<uid>`, `USER_CONTACTS:<uid>`, and `INVITE:<email>`. Encrypt the file at rest and restrict filesystem permissions (`chmod 600 kv_backup.json`).
+  Supported options: `-b, --binding <name>` (default `HAZARD_KV`), `--namespace-id <id>` (overrides `--binding`), `--env <name>`, `--prefix <prefix>`, `--remote` (default), `--local` (local Wrangler preview KV), `--cwd <dir>` (default `server/`), and `-o, --out <path>` (default `./data/backups/kv_backup_<UTC_TIMESTAMP>.json`).
+  > **Security Notice:** The KV bundle includes `SYSTEM_CONFIG`, `SYSTEM_FEEDS`, and `SYSTEM_DISPATCHERS` (which store unredacted channel credentials, API keys, bot tokens, and SMTP passwords in KV), plus `USERS_REGISTRY`, `USER:<uid>`, `USER_ALERTS:<uid>`, `USER_CONTACTS:<uid>`, and `INVITE:<email>`. `scripts/backup-kv.mjs` automatically enforces POSIX `0o600` file permissions on non-Windows hosts; encrypt the file at rest and verify restricted permissions (`chmod 600 kv_backup.json`) on filesystems without POSIX mode support.
 
 * **Restore Complete KV Bundle to a Replacement Cloudflare Namespace:**
   Convert the bundle's `entries` array to Wrangler v4 bulk format (`key`/`value`) and upload with `wrangler kv bulk put` (or restore individual keys with `wrangler kv key put`):
