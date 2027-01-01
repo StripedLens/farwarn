@@ -34,10 +34,21 @@ export const state = {
   currentRecentResolutions: [],
   recentResolutionsExpanded: true,
   currentFeedStatus: null,
-  pastTornadoesData: null,
-  pastTornadoesShowRadar: true,
-  pastTornadoesShowVerified: true,
-  pastTornadoesHours: 24,
+  // Tornado layers and the map's History, which always starts off
+  tornado: {
+    status: {},
+    outlookDay: 1,
+    floodOpacity: 0.6,
+    history: {
+      on: false,
+      range: null, // hours, or "custom" with from and to
+      from: "",
+      to: "",
+      error: "",
+      loadedAt: 0,
+      show: { warnings: true, watches: true, paths: true, damage: false, rotation: false }
+    }
+  },
   thermalHotspotsHours: 24,
   activeAlertScope: "all", // "all" | "inland" | "marine"
   alertSearchQuery: "",
@@ -78,11 +89,7 @@ export const state = {
   radarIsPlaying: false,
   radarRefreshInterval: null,
   radarLayer: null,
-  radarMode: "animated", // "animated" | "static_fallback" | "unavailable"
-  radarFallbackRegion: null, // "conus" | "alaska" | "hawaii" | null
-  radarHost: "https://tilecache.rainviewer.com",
-  radarNextRetryAt: null,
-  radarCountdownTimer: null,
+  radarMode: "animated", // "animated" | "unavailable" | "outside" (no US radar here)
 
   // Leaflet map instance and layer groups
   mapInstance: null,
@@ -94,7 +101,6 @@ export const state = {
     facilitySpotlight: null,
     viewportAlerts: null,
     severe: null,
-    pastTornadoes: null,
     earthquake: null,
     wildfire: null,
     thermalHotspots: null,
@@ -133,6 +139,9 @@ export const state = {
     lastFetched: null,
     timer: null,
     autoRefresh: true,
+    source: "adsblol",
+    refreshSeconds: 30,
+    usage: null,
     radiusNm: 150,
     searchChips: [],
     matchMode: "or",

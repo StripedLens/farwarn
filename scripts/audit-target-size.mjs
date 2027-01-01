@@ -333,7 +333,7 @@ async function main() {
     await page.route("**/*", (route) => {
       const reqUrl = route.request().url();
       if (
-        /tile|arcgisonline|openstreetmap|cartocdn|weather\.gov|nhc\.noaa\.gov|rainviewer|mesonet|usgs\.gov|firms\.modaps/i.test(
+        /tile|arcgisonline|openstreetmap|cartocdn|weather\.gov|nhc\.noaa\.gov|openfreemap|ncep\.noaa|usgs\.gov|firms\.modaps/i.test(
           reqUrl
         )
       ) {
