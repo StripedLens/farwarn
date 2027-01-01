@@ -140,6 +140,12 @@ function scanClientFetchOrigins(webSrcDir = WEB_SRC_DIR) {
     const relPath = path.relative(REPO_ROOT, fullPath).replaceAll(path.sep, "/");
     const raw = fs.readFileSync(fullPath, "utf8");
     const code = stripJsComments(raw);
+
+    // Data sources kept in constants and loaded through a small helper, such as `const IEM = "https://..."`
+    for (const [, origin] of code.matchAll(/^const [A-Z_]+ =\s*"(https:\/\/[a-z0-9.-]+)/gm)) {
+      if (origin !== "https://unpkg.com") found.push({ origin, file: relPath }); // scripts, covered by script-src
+    }
+
     const fetchRegex = /(?<![.\w$])fetch\s*\(/g;
 
     for (const match of code.matchAll(fetchRegex)) {
@@ -258,7 +264,7 @@ test("CSP connect-src parity: every direct external fetch() origin in web/src/ i
   for (const expectedOrigin of [
     "https://api.weather.gov",
     "https://photon.komoot.io",
-    "https://api.rainviewer.com",
+    "https://iem.weather.im",
     "https://geocoding.geo.census.gov",
     "https://nominatim.openstreetmap.org"
   ]) {
@@ -283,7 +289,7 @@ test("CSP connect-src parity check detects drift when an allowlisted origin is r
   for (const [origin, expectedFile] of [
     ["https://api.weather.gov", "web/src/map/polygons.js"],
     ["https://photon.komoot.io", "web/src/admin/facilities.js"],
-    ["https://api.rainviewer.com", "web/src/radar/radar.js"]
+    ["https://iem.weather.im", "web/src/tornado/sources.js"]
   ]) {
     const degradedCsp = baseCsp.replace(` ${origin}`, "");
     const missing = findMissingConnectSrcOrigins(degradedCsp, clientFetchOrigins);

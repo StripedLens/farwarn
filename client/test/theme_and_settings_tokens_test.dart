@@ -284,7 +284,7 @@ void main() {
       );
       expect(
         MapScreen.defaultBasemapForBrightness(Brightness.dark),
-        MapBasemap.darkCanvas,
+        MapBasemap.dark,
       );
     });
 
