@@ -27,8 +27,10 @@ import { showUnsavedSettingsDialog } from "./dialogs.js";
 import { createManagedInterval } from "./polling.js";
 
 export const MOBILE_NAV_BREAKPOINT = 900;
+const NAV_SCROLL_CUE_FALLBACK_MS = 350;
 let mobileNavDrawerOpen = false;
 let mobileNavKeydownDoc = null;
+let navScrollCueTimer = null;
 
 function handleMobileNavKeydown(e) {
   if (!mobileNavDrawerOpen || getOpenModalStack().length > 0) return;
@@ -150,6 +152,54 @@ export function toggleHeaderMenu() {
   }
   if (typeof window !== "undefined" && typeof window.toggleLayerDockMode === "function") {
     window.toggleLayerDockMode();
+  }
+}
+
+function getNavScrollBehavior() {
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    try {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return "instant";
+      }
+    } catch (_) {}
+  }
+  return "smooth";
+}
+
+function isNavTabVisible(el) {
+  if (!el || el.hidden) return false;
+  if (el.style?.display === "none") return false;
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    try {
+      const computed = window.getComputedStyle(el);
+      if (computed && (computed.display === "none" || computed.visibility === "hidden")) {
+        return false;
+      }
+    } catch (_) {}
+  }
+  return true;
+}
+
+function clearNavScrollCueTimer() {
+  if (navScrollCueTimer !== null) {
+    clearTimeout(navScrollCueTimer);
+    navScrollCueTimer = null;
+  }
+}
+
+function handleNavScrollEnd() {
+  clearNavScrollCueTimer();
+  updateNavScrollCues();
+}
+
+function scheduleNavScrollCueRefresh() {
+  clearNavScrollCueTimer();
+  navScrollCueTimer = setTimeout(() => {
+    navScrollCueTimer = null;
+    updateNavScrollCues();
+  }, NAV_SCROLL_CUE_FALLBACK_MS);
+  if (navScrollCueTimer && typeof navScrollCueTimer.unref === "function") {
+    navScrollCueTimer.unref();
   }
 }
 
@@ -278,12 +328,34 @@ export function activateTab(targetView, updateUrl = true, options = {}) {
     closeMobileNavDrawer({ restoreFocus: false });
   }
   syncHeaderMenuButton(targetView);
-  if (isMobileNavViewport() && typeof tab.scrollIntoView === "function") {
-    try {
-      tab.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
-    } catch (_) {}
+  clearNavScrollCueTimer();
+  if (isMobileNavViewport()) {
+    const primaryNav = document.getElementById("primary-nav");
+    const visibleTabs = Array.from(document.querySelectorAll(".nav-tab")).filter(isNavTabVisible);
+    const rightmostVisibleTab = visibleTabs.length > 0 ? visibleTabs[visibleTabs.length - 1] : null;
+    const behavior = getNavScrollBehavior();
+
+    if (primaryNav && tab === rightmostVisibleTab) {
+      const maxScrollLeft = Math.max(0, (primaryNav.scrollWidth || 0) - (primaryNav.clientWidth || 0));
+      if (typeof primaryNav.scrollTo === "function") {
+        try {
+          primaryNav.scrollTo({ left: maxScrollLeft, behavior });
+        } catch (_) {
+          primaryNav.scrollLeft = maxScrollLeft;
+        }
+      } else {
+        primaryNav.scrollLeft = maxScrollLeft;
+      }
+    } else if (typeof tab.scrollIntoView === "function") {
+      try {
+        tab.scrollIntoView({ behavior, block: "nearest", inline: "center" });
+      } catch (_) {}
+    }
+    updateNavScrollCues();
+    scheduleNavScrollCueRefresh();
+  } else {
+    updateNavScrollCues();
   }
-  updateNavScrollCues();
 
   if (updateUrl) {
     const tabParam =
@@ -411,6 +483,7 @@ export function initNav() {
   const primaryNav = document.getElementById("primary-nav");
   if (primaryNav) {
     primaryNav.addEventListener("scroll", updateNavScrollCues, { passive: true });
+    primaryNav.addEventListener("scrollend", handleNavScrollEnd, { passive: true });
   }
 
   const initialDrawer = document.getElementById("mobile-nav-drawer");
