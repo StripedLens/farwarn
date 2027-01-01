@@ -14,10 +14,12 @@ import { POSTURE_PRESETS, previewLevelTone, renderAlertsFeedList, renderAlertsSc
 import { renderContactsScreen } from "./settings_contacts.js";
 import { renderDispatchersScreen } from "./settings_dispatchers.js";
 import { renderFeedsScreen } from "./settings_feeds.js";
+import { FLIGHT_SOURCE_NAMES } from "../radar/flight-usage.js";
+import { renderMapDataScreen } from "./settings_map.js";
 
 const s4 = {
   loaded: false,
-  activeTab: "alerts", // alerts | contacts | feeds | dispatchers
+  activeTab: "alerts", // alerts | contacts | map | feeds | dispatchers
   subPages: { alerts: "types", contacts: "app", feeds: "feeds", dispatchers: "push" },
   userAlerts: null,
   origUserAlerts: null,
@@ -45,7 +47,9 @@ const s4 = {
   savingAll: false,
   pendingMutations: new Set(),
   fieldErrors: {},
-  formError: ""
+  formError: "",
+  flightUsage: null,
+  flightTestMessage: ""
 };
 
 const boundSettingsInputRoots = new WeakSet();
@@ -70,6 +74,7 @@ export function getDirtySettingsLabels() {
 }
 
 const SUB_PAGES = Object.freeze({
+  map: [],
   alerts: [
     { id: "types", label: "Alert types" },
     { id: "levels", label: "Levels & sounds" },
@@ -93,6 +98,12 @@ const SUB_PAGES = Object.freeze({
 });
 
 const TAB_META = Object.freeze({
+  map: {
+    scopeLabel: "Map settings",
+    saveLabel: "Save Map data",
+    railTitle: "Map data",
+    railNote: "Free public sources. Most are loaded by your browser directly from the source."
+  },
   alerts: {
     scopeLabel: "Personal settings",
     saveLabel: "Save Alerts",
@@ -120,6 +131,7 @@ const TAB_META = Object.freeze({
 });
 
 const NAV_ICONS = Object.freeze({
+  map: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg>`,
   radar: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><line x1="12" y1="12" x2="18.5" y2="5.5"/></svg>`,
   alerts: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
   contacts: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
@@ -658,7 +670,8 @@ export function render4ScreenSettings() {
 
   const userNavItems = [
     { id: "alerts", label: "Alerts", shortLabel: "Alerts", icon: NAV_ICONS.alerts },
-    { id: "contacts", label: "Dispatch", shortLabel: "Dispatch", icon: NAV_ICONS.contacts }
+    { id: "contacts", label: "Dispatch", shortLabel: "Dispatch", icon: NAV_ICONS.contacts },
+    { id: "map", label: "Map data", shortLabel: "Map", icon: NAV_ICONS.map }
   ];
   const adminNavItems = admin
     ? [
@@ -690,6 +703,16 @@ export function render4ScreenSettings() {
       testResults: s4.testResults,
       testingKeys: s4.testingKeys,
       subPage
+    });
+  } else if (s4.activeTab === "map") {
+    bodyHtml = renderMapDataScreen({
+      systemFeeds: s4.systemFeeds,
+      isAdmin: admin,
+      usage: s4.flightUsage,
+      testMessage: s4.flightTestMessage,
+      testingKeys: s4.testingKeys,
+      pendingMutations: s4.pendingMutations,
+      fieldErrors: s4.fieldErrors
     });
   } else if (s4.activeTab === "feeds") {
     bodyHtml = renderFeedsScreen({
@@ -836,6 +859,43 @@ export function s4SwitchTab(tab, subPage = null) {
   s4.fieldErrors = {};
   s4.formError = "";
   render4ScreenSettings();
+  if (tab === "map" && isAdminUser()) void loadFlightUsage();
+}
+
+/** What the server last heard from the flight source about its free requests. */
+async function loadFlightUsage() {
+  try {
+    const res = await apiRequest("/api/map/settings", { logErrors: false });
+    s4.flightUsage = res?.flights?.usage || null;
+    if (s4.activeTab === "map") render4ScreenSettings();
+  } catch {}
+}
+
+/** Switching the source also picks a refresh rate that source allows. */
+export function s4SetFlightSource(source) {
+  setNested(s4.systemFeeds, "flights.source", source);
+  setNested(s4.systemFeeds, "flights.refreshSeconds", source === "flyitaly" ? 15 : 30);
+  s4.flightUsage = null;
+  s4.flightTestMessage = "";
+  markDirty("feeds");
+}
+
+export async function s4TestFlights() {
+  if (s4.testingKeys.has("flights")) return;
+  s4.testingKeys.add("flights");
+  s4.flightTestMessage = "";
+  render4ScreenSettings();
+  try {
+    const res = await apiRequest("/api/admin/flights/test", { method: "POST" });
+    const name = FLIGHT_SOURCE_NAMES[res.source] || "The flight source";
+    s4.flightUsage = res.usage || null;
+    s4.flightTestMessage = res.success ? `${name} is working.` : `${name} didn't answer: ${res.message}`;
+  } catch (err) {
+    s4.flightTestMessage = `The test didn't finish: ${err.message}`;
+  } finally {
+    s4.testingKeys.delete("flights");
+    render4ScreenSettings();
+  }
 }
 
 export function s4SetSearch(val) {
@@ -1225,7 +1285,8 @@ const SECRET_CREDENTIAL_LABELS = Object.freeze({
   "telegram.botToken": "Telegram Bot Token",
   "whatsapp.accessToken": "WhatsApp Cloud API Token",
   "signal.apiToken": "Signal API Token",
-  "airnow.apiKey": "AirNow API Key"
+  "airnow.apiKey": "AirNow API Key",
+  "flights.apiKey": "FlyItalyADSB key"
 });
 
 export async function s4SaveSesSecrets() {
@@ -1537,6 +1598,8 @@ if (typeof window !== "undefined") {
   window.s4ToggleAdminFeedConfig = s4ToggleAdminFeedConfig;
   window.s4UpdateAdminFeedField = s4UpdateAdminFeedField;
   window.s4TestAdminFeed = s4TestAdminFeed;
+  window.s4SetFlightSource = s4SetFlightSource;
+  window.s4TestFlights = s4TestFlights;
   window.s4ForcePollAllFeeds = s4ForcePollAllFeeds;
   window.s4ToggleDispatcherConfig = s4ToggleDispatcherConfig;
   window.s4UpdateDispatcherField = s4UpdateDispatcherField;

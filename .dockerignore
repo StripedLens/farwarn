@@ -25,6 +25,10 @@
 !web/src/
 !web/src/**
 
+# Tornado lists served as plain files
+!web/public/
+!web/public/**
+
 # Design token source required by scripts/sync-ui.mjs and scripts/generate-tokens.mjs
 !shared/design-tokens.json
 

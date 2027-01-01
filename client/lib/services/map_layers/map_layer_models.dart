@@ -15,7 +15,11 @@ enum MapLayerId {
   storms('Hurricanes and their forecast', Icons.cyclone),
   stormModels('Hurricane model tracks', Icons.timeline),
   outlooks('Where storms may form', Icons.blur_circular),
-  pastTornadoes('Past tornado warnings', Icons.tornado),
+  tornadoAlerts('Warnings and watches', Icons.tornado),
+  stormRotation('Storm rotation', Icons.rotate_right),
+  tornadoReports('Reports and paths', Icons.assignment_late),
+  tornadoOutlook('Tornado outlook', Icons.percent),
+  floodZones('Flood zones (FEMA)', Icons.flood),
   hotspots('Satellite fire hotspots', Icons.satellite_alt),
   rivers('River gauges', Icons.water),
   buoys('Ocean buoys', Icons.sailing),
@@ -134,8 +138,18 @@ class MapItem {
   /// The way something is moving, in degrees from north.
   final double? heading;
 
+  /// How fast, in knots, and when [point] was measured. The map moves it along from there.
+  final double? knots;
+  final DateTime? positionAt;
+
   /// The color of a model track, the same as on the website.
   final int? color;
+
+  /// Hidden from this time on, even if nothing newer can be loaded.
+  final DateTime? until;
+
+  /// How to draw it, for the tornado layers and History.
+  final TornadoMark? mark;
 
   const MapItem({
     required this.id,
@@ -154,7 +168,62 @@ class MapItem {
     this.level = 0,
     this.eventKey,
     this.heading,
+    this.knots,
+    this.positionAt,
     this.color,
+    this.until,
+    this.mark,
+  });
+}
+
+enum TornadoKind {
+  watch,
+  warning,
+  storm,
+  path,
+  report,
+  rotation,
+  outlook,
+  damage
+}
+
+/// How a tornado item looks on the map.
+@immutable
+class TornadoMark {
+  final TornadoKind kind;
+
+  /// Warnings: 1, PDS 2, emergency 3. Storms: 0 to 2 for how strongly they rotate.
+  final int level;
+
+  /// Ended: drawn dashed.
+  final bool past;
+
+  /// EF rating, or -1 when it isn't known.
+  final int ef;
+
+  /// The path comes from a damage survey, so it follows the ground. Others are straight and dashed.
+  final bool surveyed;
+  final int? yards;
+
+  /// Where a storm was, oldest first, and where it may be in 30 minutes.
+  final List<LatLng> trail;
+  final LatLng? ahead;
+  final String? badge;
+
+  /// The largest are drawn first when there are too many.
+  final double rank;
+
+  const TornadoMark(
+    this.kind, {
+    this.level = 0,
+    this.past = false,
+    this.ef = -1,
+    this.surveyed = true,
+    this.yards,
+    this.trail = const [],
+    this.ahead,
+    this.badge,
+    this.rank = 0,
   });
 }
 
@@ -166,7 +235,10 @@ class LayerData {
   /// The source had more than it sent.
   final bool truncated;
 
-  const LayerData(this.items, {this.truncated = false});
+  /// Something to add to the layer's status, such as a part that didn't load.
+  final String? note;
+
+  const LayerData(this.items, {this.truncated = false, this.note});
 }
 
 /// Text such as "12 min ago".
