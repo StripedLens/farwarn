@@ -1160,10 +1160,19 @@ flutter run -d windows   # or -d android / -d chrome
 ```
 
 #### Build Android APK:
+Android release builds strictly enforce release signing in `client/android/app/build.gradle.kts` (no fallback to debug signing; missing signing inputs throw a `GradleException`). Before running a release build:
+* Provide a non-empty release keystore at `client/android/release.keystore`.
+* Export the three signing environment variables in your shell: `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+* Pass `--build-name`, `--build-number`, `--dart-define="APP_VERSION=..."`, and `--dart-define="APP_BUILD=..."` matching `version: <X.Y.Z>+<N>` in `client/pubspec.yaml` so Android package metadata matches the in-app OTA updater in `client/lib/services/update_service.dart` (for local unsigned testing without a keystore, use `flutter build apk --debug`).
+
 ```bash
 cd client
 flutter pub get
-flutter build apk --release
+flutter build apk --release \
+  --build-name="<X.Y.Z>" \
+  --build-number="<N>" \
+  --dart-define="APP_VERSION=<X.Y.Z>" \
+  --dart-define="APP_BUILD=<N>"
 ```
 *Outputs: `client/build/app/outputs/flutter-apk/app-release.apk`*
 
@@ -1171,7 +1180,7 @@ flutter build apk --release
 ```bash
 flutter build windows --release
 ```
-*Outputs: `client/build/windows/runner/Release/region_alerts.exe`*
+*Outputs: `client/build/windows/runner/Release/region_alerts_client.exe`*
 
 #### Build iOS App (macOS required):
 ```bash
