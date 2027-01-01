@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/backup-sqlite.mjs
-// Zero-dependency Node 22 online SQLite backup script using native node:sqlite
-// DatabaseSync and VACUUM INTO. Safe to run inside the node:22-alpine Docker
+// Zero-dependency Node 26 online SQLite backup script using native node:sqlite
+// DatabaseSync and VACUUM INTO. Safe to run inside the node:26-alpine Docker
 // runtime container or directly on a standalone host without installing sqlite3.
 
 import fs from "node:fs";
@@ -157,7 +157,7 @@ export function backupSqlite({ sourcePath = resolveDefaultSourcePath(), outputPa
 function printUsage() {
   console.log(`Usage: node scripts/backup-sqlite.mjs [output_path] [options]
 
-Creates a consistent, online SQLite snapshot using Node 22 native node:sqlite
+Creates a consistent, online SQLite snapshot using Node 26 native node:sqlite
 (DatabaseSync + VACUUM INTO) and verifies it with PRAGMA integrity_check.
 
 Options:
