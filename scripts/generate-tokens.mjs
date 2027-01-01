@@ -94,6 +94,9 @@ export function generateWebTokensCss(tokens) {
     for (const entry of Object.values(tokens.colors.overlaysLight || {})) {
       lines.push(`  ${entry.cssVar}: ${String(entry.value).trim()};`);
     }
+    for (const [key, value] of Object.entries(tokens.shadowsLight || {})) {
+      lines.push(`  --shadow-${toKebabCase(key)}: ${String(value).trim()};`);
+    }
     lines.push("}");
 
     lines.push("");
@@ -101,6 +104,9 @@ export function generateWebTokensCss(tokens) {
     lines.push("  color-scheme: dark;");
     for (const [, entry] of Object.entries(tokens.colors.dark)) {
       lines.push(`  ${entry.cssVar}: ${normalizeHex(entry.value)};`);
+    }
+    for (const [key, value] of Object.entries(tokens.shadows || {})) {
+      lines.push(`  --shadow-${toKebabCase(key)}: ${String(value).trim()};`);
     }
     lines.push("}");
 
@@ -113,6 +119,9 @@ export function generateWebTokensCss(tokens) {
     }
     for (const entry of Object.values(tokens.colors.overlaysLight || {})) {
       lines.push(`    ${entry.cssVar}: ${String(entry.value).trim()};`);
+    }
+    for (const [key, value] of Object.entries(tokens.shadowsLight || {})) {
+      lines.push(`    --shadow-${toKebabCase(key)}: ${String(value).trim()};`);
     }
     lines.push("  }");
     lines.push("}");

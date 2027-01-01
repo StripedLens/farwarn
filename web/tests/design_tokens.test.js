@@ -919,3 +919,87 @@ test("design tokens: WCAG 2.2 SC 2.5.8 enforces >= 24px minimum pointer targets,
   assert.match(coarseGroupBtn.body, /min-width:\s*var\(--control-min-touch-target\)/);
   assert.match(coarseGroupBtn.body, /min-height:\s*var\(--control-min-touch-target\)/);
 });
+
+test("design tokens: light theme defines shadowsLight parity and removes hardcoded dark CSS leaks", () => {
+  const tokens = loadDesignTokens(ROOT_DIR);
+  assert.ok(tokens.shadowsLight, "Missing shadowsLight map in shared/design-tokens.json");
+  assert.deepEqual(
+    Object.keys(tokens.shadowsLight),
+    Object.keys(tokens.shadows),
+    "shadowsLight must define the exact same keys as shadows"
+  );
+
+  const generatedCss = generateWebTokensCss(tokens);
+  const lightBlockMatch = generatedCss.match(/\[data-theme="light"\]\s*\{([\s\S]*?)\}/);
+  const darkBlockMatch = generatedCss.match(/\[data-theme="dark"\]\s*\{([\s\S]*?)\}/);
+  const mediaLightMatch = generatedCss.match(
+    /@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root:not\(\[data-theme="dark"\]\)\s*\{([\s\S]*?)\}\s*\}/
+  );
+
+  assert.ok(lightBlockMatch, 'Missing [data-theme="light"] block in generated CSS');
+  assert.ok(darkBlockMatch, 'Missing [data-theme="dark"] block in generated CSS');
+  assert.ok(mediaLightMatch, "Missing @media (prefers-color-scheme: light) block in generated CSS");
+
+  for (const [key, lightVal] of Object.entries(tokens.shadowsLight)) {
+    const cssVar = `--shadow-${key.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase()}`;
+    assert.ok(
+      lightBlockMatch[1].includes(`${cssVar}: ${lightVal};`),
+      `[data-theme="light"] missing ${cssVar}: ${lightVal}`
+    );
+    assert.ok(
+      mediaLightMatch[1].includes(`${cssVar}: ${lightVal};`),
+      `@media (prefers-color-scheme: light) missing ${cssVar}: ${lightVal}`
+    );
+    assert.ok(
+      darkBlockMatch[1].includes(`${cssVar}: ${tokens.shadows[key]};`),
+      `[data-theme="dark"] missing restored dark ${cssVar}: ${tokens.shadows[key]}`
+    );
+  }
+
+  const styleCss = fs.readFileSync(path.join(ROOT_DIR, "web", "style.css"), "utf8");
+  const styleRules = extractCssStyleRules(styleCss);
+  const navScrollCue = styleRules.find((r) => r.selector === ".nav-scroll-cue-right");
+  assert.ok(navScrollCue, "Missing .nav-scroll-cue-right rule in web/style.css");
+  assert.doesNotMatch(navScrollCue.body, /rgba\(\s*15,\s*23,\s*42/i);
+  assert.match(navScrollCue.body, /linear-gradient\(to left,\s*var\(--bg-surface\)\s*40%,\s*transparent\)/);
+
+  const mobileNavDrawer = styleRules.find((r) => r.selector === ".mobile-nav-drawer");
+  assert.ok(mobileNavDrawer, "Missing .mobile-nav-drawer rule in web/style.css");
+  assert.match(mobileNavDrawer.body, /box-shadow:\s*var\(--shadow-xl\)/);
+
+  const facilityMoveBtn = styleRules.find((r) => r.selector === ".facility-move-btn");
+  assert.ok(facilityMoveBtn, "Missing .facility-move-btn rule in web/style.css");
+  assert.match(facilityMoveBtn.body, /background:\s*var\(--tint-cyan\)/);
+  assert.match(facilityMoveBtn.body, /border:\s*1px solid var\(--tint-cyan-border\)/);
+
+  const dangerOutline = styleRules.find((r) => r.selector === ".btn-danger-outline");
+  assert.ok(dangerOutline, "Missing .btn-danger-outline rule in web/style.css");
+  assert.match(dangerOutline.body, /border:\s*1px solid var\(--tint-red-border\)/);
+
+  const dangerOutlineHover = styleRules.find((r) => r.selector === ".btn-danger-outline:hover:not(:disabled)");
+  assert.ok(dangerOutlineHover, "Missing .btn-danger-outline:hover:not(:disabled) rule in web/style.css");
+  assert.match(dangerOutlineHover.body, /background:\s*var\(--tint-red\)/);
+
+  const pipelineHtml = fs.readFileSync(path.join(ROOT_DIR, "web", "pipeline_explorer.html"), "utf8");
+  const pipelineCss = [...pipelineHtml.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+  const pipelineRules = extractCssStyleRules(pipelineCss);
+
+  const skipLink = pipelineRules.find((r) => r.selector === ".skip-link");
+  assert.ok(skipLink, "Missing .skip-link rule in web/pipeline_explorer.html");
+  assert.match(skipLink.body, /box-shadow:\s*var\(--shadow-md\)/);
+
+  const sidebarBackdrop = pipelineRules.find((r) => r.selector === ".sidebar-backdrop");
+  assert.ok(sidebarBackdrop, "Missing .sidebar-backdrop rule in web/pipeline_explorer.html");
+  assert.match(sidebarBackdrop.body, /background:\s*var\(--surface-backdrop\)/);
+
+  const drawerClose = pipelineRules.find((r) => r.selector === ".drawer-close");
+  assert.ok(drawerClose, "Missing .drawer-close rule in web/pipeline_explorer.html");
+  assert.match(drawerClose.body, /background:\s*var\(--bg-surface-elevated\)/);
+  assert.doesNotMatch(drawerClose.body, /rgba\(\s*255,\s*255,\s*255/i);
+
+  const mobileUtilitySidebar = pipelineRules.find(
+    (r) => r.selector === ".utility-sidebar" && /max-width:\s*900px/.test(r.media)
+  );
+  assert.ok(mobileUtilitySidebar, "Missing mobile .utility-sidebar rule in web/pipeline_explorer.html");
+  assert.match(mobileUtilitySidebar.body, /box-shadow:\s*var\(--shadow-xl\)/);
+});
