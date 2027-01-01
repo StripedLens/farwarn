@@ -5,6 +5,8 @@
 import { forgetPersistedKvValues } from "./storage/kv.js";
 
 const OBJECT_NAME = "main";
+/** A second, separate object of the same class, so map work can never delay a weather check. */
+const MAP_OBJECT_NAME = "map-data";
 const OBJECT_URL = "https://weather-check";
 /** How long to wait for the object before running the check in the Worker. Normal checks take a few seconds. */
 export const OBJECT_TIMEOUT_MS = 2 * 60 * 1000;
@@ -20,6 +22,16 @@ async function post(namespace, path, body) {
   const res = await stub.fetch(`${OBJECT_URL}/${path}`, { method: "POST", body: JSON.stringify(body) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
+}
+
+/** Live rotating storms from the map object. NOAA's file is too large for a Worker's processing limit. */
+export async function askMapObjectForStorms(env, timeoutMs = 25 * 1000) {
+  const namespace = env.WEATHER_CHECK;
+  const stub = namespace.get(namespace.idFromName(MAP_OBJECT_NAME), { locationHint: "enam" });
+  const res = await withTimeout(stub.fetch(`${OBJECT_URL}/storms`), timeoutMs);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
+  return body;
 }
 
 /** Gives the object something to keep: "issues" from the website, or the "record" of a check the Worker ran. */

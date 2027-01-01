@@ -1,21 +1,36 @@
 // server/src/feeds/flights.js
-// Ponytail: Live ADS-B aircraft multi-provider engine (OpenSky, Flightradar24, adsb.lol, adsb.fi). Free, no API key.
+// Live aircraft for the map, from one source at a time: adsb.lol (default, no key) or FlyItalyADSB (the team's key).
 
 import { fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 
 const MAX_RADIUS_NM = 250;
 const MAX_LOOKUPS = 10;
-const CACHE_TTL_MS = 8000;
 const CACHE_MAX_ENTRIES = 200;
 
-// Whitelisted lookup fields -> upstream path segment per provider
+const AREA_STEP_DEG = 0.25;
+const RADIUS_STEPS_NM = [25, 50, 100, 150, 200, 250];
+
+export const FLIGHT_SOURCES = Object.freeze({
+  adsblol: Object.freeze({
+    name: "adsb.lol",
+    base: "https://api.adsb.lol/v2",
+    refreshSeconds: Object.freeze([30, 60])
+  }),
+  flyitaly: Object.freeze({
+    name: "FlyItalyADSB",
+    base: "https://api.flyitalyadsb.com/api/aircraft/v2",
+    refreshSeconds: Object.freeze([10, 15, 30, 60])
+  })
+});
+
+// Lookup fields people may search by, and the path both sources use for them
 const LOOKUP_PATHS = {
-  callsign: { lol: "callsign", fi: "callsign" },
-  reg: { lol: "reg", fi: "registration" },
-  hex: { lol: "hex", fi: "hex" },
-  squawk: { lol: "sqk", fi: "sqk" },
-  type: { lol: "type", fi: "type" },
-  airline: { lol: "callsign", fi: "callsign" }
+  callsign: "callsign",
+  reg: "reg",
+  hex: "hex",
+  squawk: "sqk",
+  type: "type",
+  airline: "callsign"
 };
 
 const SAFE_VALUE = /^[A-Za-z0-9*?-]{1,16}$/;
@@ -76,90 +91,6 @@ export function normalizeAircraft(ac) {
   };
 }
 
-/** Normalizes an OpenSky Network state vector into the app's flight schema. */
-export function normalizeOpenSkyState(state) {
-  if (!Array.isArray(state) || !state[0]) return null;
-  const hex = String(state[0]).toLowerCase();
-  const lon = Number(state[5]);
-  const lat = Number(state[6]);
-  if (Number.isNaN(lat) || Number.isNaN(lon)) return null;
-
-  const callsign = String(state[1] || "")
-    .trim()
-    .toUpperCase();
-  const onGround = Boolean(state[8]);
-  const altitudeM = state[7] != null ? Number(state[7]) : null;
-  const altitude = onGround ? 0 : altitudeM != null ? Math.round(altitudeM * 3.28084) : null;
-  const speedKts = state[9] != null ? Math.round(Number(state[9]) * 1.94384) : null;
-  const track = state[10] != null ? Math.round(Number(state[10])) : null;
-  const verticalRate = state[11] != null ? Math.round(Number(state[11]) * 196.85) : null;
-  const squawk = String(state[14] || "").trim();
-  const airlineMatch = callsign.match(/^([A-Z]{3})\d/);
-
-  return {
-    hex,
-    callsign,
-    registration: "",
-    type: "",
-    typeDesc: "",
-    operator: state[2] || "",
-    airline: airlineMatch ? airlineMatch[1] : "",
-    lat,
-    lon,
-    altitude,
-    onGround,
-    speedKts,
-    track,
-    verticalRate,
-    squawk,
-    emergency: ["7500", "7600", "7700"].includes(squawk),
-    category: "",
-    military: false,
-    seen: state[4] != null ? Math.max(0, Math.round(Date.now() / 1000 - Number(state[4]))) : null
-  };
-}
-
-/** Normalizes a Flightradar24 feed vector into the app's flight schema. */
-export function normalizeFlightradar(id, val) {
-  if (!Array.isArray(val) || val.length < 10) return null;
-  const lat = Number(val[1]);
-  const lon = Number(val[2]);
-  if (Number.isNaN(lat) || Number.isNaN(lon)) return null;
-
-  const hex = String(val[0] || id).toLowerCase();
-  const track = val[3] != null ? Number(val[3]) : null;
-  const altitude = val[4] != null ? Number(val[4]) : null;
-  const speedKts = val[5] != null ? Number(val[5]) : null;
-  const type = String(val[8] || "").toUpperCase();
-  const registration = String(val[9] || "").toUpperCase();
-  const callsign = String(val[16] || val[13] || id)
-    .trim()
-    .toUpperCase();
-  const airlineMatch = callsign.match(/^([A-Z]{3})\d/);
-
-  return {
-    hex,
-    callsign,
-    registration,
-    type,
-    typeDesc: "",
-    operator: "",
-    airline: airlineMatch ? airlineMatch[1] : "",
-    lat,
-    lon,
-    altitude,
-    onGround: altitude === 0,
-    speedKts,
-    track,
-    verticalRate: null,
-    squawk: "",
-    emergency: false,
-    category: "",
-    military: false,
-    seen: null
-  };
-}
-
 function matchWildcardPattern(str, pattern) {
   if (!str) return false;
   if (!pattern || pattern === "*") return true;
@@ -183,123 +114,113 @@ function matchWildcardPattern(str, pattern) {
   return s.includes(p);
 }
 
-async function fetchJsonCached(url, timeoutMs = FETCH_TIMEOUTS.flights) {
+const usageBySource = new Map(); // source -> { used, limit, remaining, period, at }
+
+/** What the flight service last said about its request allowance, or null before the first answer. */
+export function getFlightUsage(source) {
+  return usageBySource.get(source) || null;
+}
+
+const headerNumber = (headers, name) => {
+  const raw = headers?.get?.(name);
+  const n = raw === null || raw === undefined || raw === "" ? Number.NaN : Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Reads the allowance from the answer's headers: a month for FlyItalyADSB, a day for adsb.lol. */
+export function readFlightUsage(source, headers, now = Date.now()) {
+  const monthly = source === "flyitaly";
+  const limit = headerNumber(headers, monthly ? "X-FIA-Quota-Month" : "x-ratelimit-limit");
+  const used = monthly ? headerNumber(headers, "X-FIA-Used-Month") : null;
+  const left = monthly ? null : headerNumber(headers, "x-ratelimit-remaining");
+  if (limit === null || (used === null && left === null)) return null;
+  const remaining = Math.max(0, left ?? limit - used);
+  return { used: used ?? limit - remaining, limit, remaining, period: monthly ? "month" : "day", at: now };
+}
+
+/** The flight service refused because its request allowance is used up. */
+export class FlightLimitError extends Error {
+  constructor(source, retryAfter) {
+    super(
+      source === "flyitaly"
+        ? "FlyItalyADSB's request limit has been reached."
+        : "adsb.lol's free daily requests are used up. Switch to FlyItalyADSB in Settings > Map data, or try again later."
+    );
+    this.code = "flight_limit";
+    this.retryAfter = Math.max(1, Math.min(86400, Number(retryAfter) || 60));
+  }
+}
+
+async function fetchFlights(source, path, apiKey, ttlMs) {
+  const provider = FLIGHT_SOURCES[source];
+  const url = `${provider.base}/${path}`;
   if (!globalThis.__flightCache) globalThis.__flightCache = new Map();
   const cache = globalThis.__flightCache;
   const hit = cache.get(url);
-  if (hit && Date.now() - hit.t < CACHE_TTL_MS) {
-    // Refresh recency for LRU eviction
-    cache.delete(url);
-    cache.set(url, hit);
+  if (hit) cache.delete(url);
+  if (hit && Date.now() - hit.t < ttlMs) {
+    cache.set(url, hit); // most recently used
     return hit.data;
   }
-  if (hit) {
-    cache.delete(url);
-  }
 
-  const res = await fetchWithTimeout(
-    url,
-    {
-      headers: {
-        Accept: "application/json",
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-      }
-    },
-    timeoutMs
-  );
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`HTTP ${res.status}: ${errText.slice(0, 100)}`);
-  }
-  const data = await res.json();
-  if (cache.has(url)) {
-    cache.delete(url);
-  } else {
-    while (cache.size >= CACHE_MAX_ENTRIES) {
-      const oldestKey = cache.keys().next().value;
-      if (oldestKey === undefined) break;
-      cache.delete(oldestKey);
-    }
-  }
-  cache.set(url, { t: Date.now(), data });
+  // Viewers of the same area share one request, also while it is still loading
+  const data = (async () => {
+    const headers = { Accept: "application/json", "User-Agent": "FarWarn flight map" };
+    if (source === "flyitaly") headers["X-Api-Key"] = apiKey;
+    const res = await fetchWithTimeout(url, { headers }, FETCH_TIMEOUTS.flights);
+    const usage = readFlightUsage(source, res.headers);
+    if (usage) usageBySource.set(source, usage);
+    if (res.status === 429) throw new FlightLimitError(source, res.headers?.get?.("Retry-After"));
+    if (source === "flyitaly" && res.status === 401) throw new Error("FlyItalyADSB didn't accept the saved key.");
+    if (!res.ok) throw new Error(`${provider.name} answered HTTP ${res.status}`);
+    const body = await res.json();
+    return body.ac || body.aircraft || [];
+  })();
+  while (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value);
+  const entry = { t: Date.now(), data };
+  cache.set(url, entry);
+  data.catch(() => {
+    if (cache.get(url) === entry) cache.delete(url);
+  });
   return data;
 }
 
-// Point-based query trying Flightradar24 first (fast path <250ms), then OpenSky Network, then adsb.lol / adsb.fi
-async function fetchPointAircraft(lat, lon, radiusNm) {
-  const qLat = Math.round(lat * 100) / 100 || 0;
-  const qLon = Math.round(lon * 100) / 100 || 0;
-  const r = Math.max(1, Math.min(MAX_RADIUS_NM, Math.round(radiusNm || MAX_RADIUS_NM)));
-  const deltaLat = r / 60;
-  const cosLat = Math.max(0.01, Math.cos((qLat * Math.PI) / 180));
-  const deltaLon = r / (60 * cosLat);
-  const lamin = Math.max(-90, qLat - deltaLat).toFixed(2);
-  const lamax = Math.min(90, qLat + deltaLat).toFixed(2);
-  const lomin = Math.max(-180, qLon - deltaLon).toFixed(2);
-  const lomax = Math.min(180, qLon + deltaLon).toFixed(2);
-
-  // 1. Try Flightradar24 Public Feed (fast global CDN, <250ms latency)
-  try {
-    const frUrl = `https://data-cloud.flightradar24.com/zones/fcgi/feed.js?bounds=${lamax},${lamin},${lomin},${lomax}`;
-    const data = await fetchJsonCached(frUrl, 3000);
-    if (data && typeof data === "object") {
-      const list = [];
-      for (const [k, v] of Object.entries(data)) {
-        if (Array.isArray(v)) {
-          const ac = normalizeFlightradar(k, v);
-          if (ac) list.push(ac);
-        }
-      }
-      if (list.length > 0) return { list, provider: "flightradar24" };
-    }
-  } catch {
-    // try next provider
-  }
-
-  // 2. Try OpenSky Network (official academic open ADS-B API, bounded 2.5s timeout)
-  try {
-    const osUrl = `https://opensky-network.org/api/states/all?lamin=${lamin}&lomin=${lomin}&lamax=${lamax}&lomax=${lomax}`;
-    const data = await fetchJsonCached(osUrl, 2500);
-    if (Array.isArray(data.states)) {
-      const list = data.states.map(normalizeOpenSkyState).filter(Boolean);
-      if (list.length > 0) return { list, provider: "opensky" };
-    }
-  } catch {
-    // try next provider
-  }
-
-  // 3. Fall back to readsb/tar1090 endpoints (adsb.lol / adsb.fi)
-  const la = qLat.toFixed(2);
-  const lo = qLon.toFixed(2);
-  return await fetchWithFallback(`point/${la}/${lo}/${r}`, `lat/${la}/lon/${lo}/dist/${r}`);
-}
-
-async function fetchWithFallback(lolPath, fiPath) {
-  let lolErr = null;
-  try {
-    const data = await fetchJsonCached(`https://api.adsb.lol/v2/${lolPath}`, 2500);
-    return { list: data.ac || data.aircraft || [], provider: "adsb.lol" };
-  } catch (err) {
-    lolErr = err.message;
-  }
-
-  try {
-    const data = await fetchJsonCached(`https://opendata.adsb.fi/api/v2/${fiPath}`, 2500);
-    return { list: data.ac || data.aircraft || [], provider: "adsb.fi" };
-  } catch (fiErr) {
-    throw new Error(`[adsb.lol: ${lolErr}; adsb.fi: ${fiErr.message}]`);
-  }
+/** Rounds the area so people looking at nearly the same place share one request. The circle still covers the view. */
+export function sharedFlightArea(lat, lon, radiusNm) {
+  const snap = (v) => Math.round(v / AREA_STEP_DEG) * AREA_STEP_DEG || 0;
+  const qLat = snap(lat);
+  const qLon = snap(lon);
+  const kLon = Math.cos((lat * Math.PI) / 180);
+  const moved = Math.hypot(lat - qLat, (lon - qLon) * kLon) * 60;
+  const wanted = Math.max(1, Math.min(MAX_RADIUS_NM, Number(radiusNm) || MAX_RADIUS_NM)) + moved;
+  return {
+    lat: qLat.toFixed(2),
+    lon: qLon.toFixed(2),
+    radius: RADIUS_STEPS_NM.find((r) => r >= wanted) || MAX_RADIUS_NM
+  };
 }
 
 /**
  * Fetches aircraft around a point and/or by explicit global lookups, merged and deduped by hex.
- * @param {{ lat?: number, lon?: number, radiusNm?: number, lookups?: Array<{field,value}> }} opts
+ * @param {{ lat?: number, lon?: number, radiusNm?: number, lookups?: Array<{field,value}>,
+ *   source?: "adsblol"|"flyitaly", apiKey?: string, refreshSeconds?: number }} opts
  */
-export async function fetchAircraft({ lat, lon, radiusNm, lookups = [] } = {}) {
+export async function fetchAircraft({
+  lat,
+  lon,
+  radiusNm,
+  lookups = [],
+  source = "adsblol",
+  apiKey = "",
+  refreshSeconds = 30
+} = {}) {
+  // A second less than the refresh, so the next refresh always gets new positions
+  const ttlMs = Math.max(5, refreshSeconds - 1) * 1000;
+  const ask = (path) => fetchFlights(source, path, apiKey, ttlMs);
   const tasks = [];
   if (typeof lat === "number" && typeof lon === "number") {
-    tasks.push(fetchPointAircraft(lat, lon, radiusNm));
+    const area = sharedFlightArea(lat, lon, radiusNm);
+    tasks.push(ask(`point/${area.lat}/${area.lon}/${area.radius}`));
   }
 
   const wildcardLookups = [];
@@ -309,31 +230,26 @@ export async function fetchAircraft({ lat, lon, radiusNm, lookups = [] } = {}) {
     } else {
       const p = LOOKUP_PATHS[field];
       if (p) {
-        const v = encodeURIComponent(value);
-        tasks.push(fetchWithFallback(`${p.lol}/${v}`, `${p.fi}/${v}`));
+        tasks.push(ask(`${p}/${encodeURIComponent(value)}`));
       }
     }
   }
 
   const results = await Promise.allSettled(tasks);
   const byHex = new Map();
-  const providers = new Set();
   let failures = 0;
   for (const r of results) {
     if (r.status !== "fulfilled") {
       failures++;
       continue;
     }
-    providers.add(r.value.provider);
-    for (const raw of r.value.list) {
-      // Could already be normalized if from OpenSky/Flightradar
-      const ac = raw.hex && raw.lat != null ? raw : normalizeAircraft(raw);
+    for (const raw of r.value) {
+      const ac = normalizeAircraft(raw);
       if (ac?.hex) byHex.set(ac.hex, ac);
     }
   }
   if (tasks.length > 0 && failures === tasks.length) {
-    const reasons = results.map((r) => r.reason?.message || String(r.reason)).join(", ");
-    throw new Error(`All ADS-B upstream providers failed: ${reasons}`);
+    throw results.find((r) => r.reason instanceof FlightLimitError)?.reason || results[0].reason;
   }
 
   let list = Array.from(byHex.values());
@@ -352,5 +268,5 @@ export async function fetchAircraft({ lat, lon, radiusNm, lookups = [] } = {}) {
     });
   }
 
-  return { aircraft: list, providers: Array.from(providers), failures };
+  return { aircraft: list, source, providers: [FLIGHT_SOURCES[source].name], failures };
 }

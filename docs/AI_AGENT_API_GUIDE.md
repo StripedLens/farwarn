@@ -126,7 +126,7 @@ Receives inbound WhatsApp Cloud API webhook events (also mounted at `/webhook`).
 - **Response**: `200 text/plain` `"EVENT_RECEIVED"`.
 
 #### `GET /api/flights`
-Live ADS-B airspace radar proxy (RAM-cached, per-user rate-limited, 0 KV writes) returning aircraft within a nautical-mile radius of coordinates and/or matching specific flight lookups.
+Live aircraft near a point or matching flight lookups, from the source chosen in Settings > Map data: `adsblol` (default) or `flyitaly`. Answers are shared by nearby viewers until the refresh time has passed.
 - **Auth**: `Authenticated` (per-user sliding-window rate limited)
 - **Rate Limit**: 20 requests per 60 seconds per user (sliding window tracked in volatile isolate memory with a 500-key cap, returning `429` with `Retry-After` when exceeded).
 - **Query Parameters** (must provide `lat` + `lon`, or `lookup`):
@@ -134,7 +134,7 @@ Live ADS-B airspace radar proxy (RAM-cached, per-user rate-limited, 0 KV writes)
   - `lon`: Center longitude (`-180` to `180`).
   - `radius`: Nautical miles (default: `250`).
   - `lookup`: Optional comma-separated callsigns, ICAO hex codes, or registrations.
-- **Response** (`200`): Aircraft list and metadata with `fetchedAt` ISO timestamp (`400` on invalid/missing parameters; `401`/`403` if unauthenticated or unapproved; `429` with `Retry-After` if rate-limited; `502` if upstream is unavailable).
+- **Response** (`200`): `source`, `aircraft`, `refreshSeconds`, `usage` (`{used, limit, remaining, period: "day" | "month"}`, or `null` when not known) and `fetchedAt` (`400` on invalid/missing parameters; `401`/`403` if unauthenticated or unapproved; `429` `rate_limited` with `Retry-After` when one person asks too often; `429` `flight_limit` with `retryAfter` when the source's free requests are used up; `502` if the source is unavailable).
 
 ---
 
@@ -485,6 +485,16 @@ On-demand map-only browsable layer returning live Esri/NASA FIRMS VIIRS 375m sat
   - `bbox`: Optional viewport `west,south,east,north` in decimal degrees.
   - `hours`: Lookback window (`24`, `48`, or `168`; default `24`, max `168`).
 - **Response** (`200`): GeoJSON `FeatureCollection` (`success`, `provider: "thermal_hotspots"`, `mapOnly: true`, `hours`, `generatedAt`, `count`, `truncated`, `features` capped at 500).
+
+#### `GET /api/map/settings`
+The flight source in use, so maps know whether to ask adsb.lol themselves or go through this server. Never includes the key.
+- **Auth**: `Authenticated`
+- **Response** (`200`): `{"flights": {"source": "adsblol" | "flyitaly", "refreshSeconds": 30, "usage": {...} | null}}`
+
+#### `GET /api/map/storms`
+Storms with rotation or a tornado chance, from NOAA's ProbSevere files (new about every 2 minutes). Read only while someone is viewing, and not stored. This is a computer estimate from radar, **not a warning**.
+- **Auth**: `Authenticated`
+- **Response** (`200`): `provider: "probsevere"`, `time` and `storms`. Each storm has `id`, `level` (`0` any, `1` rotating, `2` strong rotation), chances in percent for the next hour (`tornado`, `severe`, `hail`, `wind`), `shear`, `hailInches`, `mph`, `toward` (degrees), `center`, `ring` (outline) and `trail` (`[lon, lat, minutesAgo]`, newest first). `502` `upstream_unavailable` when NOAA's files can't be read.
 
 #### `GET /api/sync/catalog`
 High-speed offline catalog synchronization returning the caller's visible facilities and group hierarchy for local client pre-caching.
@@ -846,7 +856,8 @@ Fetches the signed-in user's isolated alert rules (`USER_ALERTS:<uid>`), includi
 
 #### `PUT /api/me/alerts`
 #### `POST /api/me/alerts`
-Saves the signed-in user's isolated alert rules (`USER_ALERTS:<uid>`) without overwriting contacts or admin settings, and syncs legacy `USER:<uid>.prefs` fields for non-`system_admin` accounts.
+#### `PATCH /api/me/alerts`
+Saves the signed-in user's isolated alert rules (`USER_ALERTS:<uid>`) without overwriting contacts or admin settings, and syncs legacy `USER:<uid>.prefs` fields for non-`system_admin` accounts. `PATCH` applies RFC 7396 JSON Merge Patch semantics: nested objects (including per-feed thresholds and `mobileAlertProfile.eventOverrides`) merge recursively per key, `null` removes the key (removing an `"off"` override also clears it from `disabledAlertTypes`), and arrays replace whole. `PUT`/`POST` retain legacy full-slice semantics for compatibility with older clients.
 - **Auth**: `Authenticated`
 - **Request Body**: Either `{"alerts": { ... }}` or the alert rules object directly (supports `feeds`, `mobileAlertProfile`, `quietHours`, `snooze`, `allClear`, `displayRollup`, `disabledAlertTypes`, `notificationRules`, `timeZone`, and per-feed thresholds).
 - **Response** (`200`):
@@ -919,7 +930,8 @@ Fetches the signed-in user's contact methods (`USER_CONTACTS:<uid>`), registered
 
 #### `PUT /api/me/contacts`
 #### `POST /api/me/contacts`
-Saves per-method `enabled`, `destination`, and 4-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`) for `email`, `telegram`, `whatsapp`, and `signal`.
+#### `PATCH /api/me/contacts`
+Saves per-method `enabled`, `destination`, and 4-level routing checkboxes (`critical`, `urgent`, `standard`, `subtle`) for `email`, `telegram`, `whatsapp`, and `signal`. `PATCH` applies RFC 7396 JSON Merge Patch semantics per method/field (arrays such as `levels` replace whole) while preserving server-managed registered `devices` and non-admin pinned email rules.
 - **Auth**: `Authenticated`
 - **Request Body**: Either `{"contacts": { ... }}` or the contacts object directly (e.g., `{"email": {"enabled": true, "destination": "ops@company.com", "levels": ["critical", "urgent"]}}`).
 - **Response** (`200`):
@@ -969,7 +981,8 @@ Returns the 10 cron-ingested alerting feed settings (`SYSTEM_FEEDS`) with write-
 
 #### `PUT /api/admin/feeds`
 #### `POST /api/admin/feeds`
-Updates `SYSTEM_FEEDS` enabled flags, non-secret config, outage threshold, auth policy, and write-only credentials (`{ value }` / `{ clear: true }`).
+#### `PATCH /api/admin/feeds`
+Updates `SYSTEM_FEEDS` enabled flags, non-secret config, outage threshold, auth policy, and write-only credentials (`{ value }` / `{ clear: true }`). `PATCH` applies RFC 7396 JSON Merge Patch semantics for sparse updates while preserving untouched write-only credentials.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Request Body**: Partial or full `SYSTEM_FEEDS` update object.
 - **Response** (`200`):
@@ -1005,6 +1018,12 @@ Runs a live upstream HTTP probe against one of the 10 alerting feeds (`ALERTING_
   - `400`: `{"feedId": "<id>", "success": false, "status": "misconfigured", "latencyMs": 0, "checkedAt": "...", "message": "...", "error": "missing_airnow_api_key" | "<policy error>"}`
   - `429`: `{"success": false, "status": "error", "latencyMs": 0, "checkedAt": "...", "error": "rate_limited", "message": "...", "retryAfter": <seconds>}` (includes `Retry-After` header)
   - `502`: `{"feedId": "<id>", "httpStatusCode": 503, "success": false, "status": "error", "latencyMs": 420, "checkedAt": "...", "message": "...", "error": "http_503" | "<sanitized error>"}` when the upstream HTTP probe returns a non-OK status or fails.
+
+#### `POST /api/admin/flights/test`
+Asks the chosen flight source once and reports whether it answered. Counts as one of its free requests. Choose the source and save its key with `PATCH /api/admin/feeds` (`{"flights": {"source": "flyitaly", "refreshSeconds": 15, "apiKey": {"value": "..."}}}`).
+- **Auth**: `Admin` (`403` for non-admin callers)
+- **Rate Limit**: shares the limit of `GET /api/flights`.
+- **Response** (`200`): `success`, `source`, `refreshSeconds`, `usage`, and `message` when it failed.
 
 #### `POST /api/admin/feeds/poll`
 Triggers an immediate on-demand sweep across all enabled alerting feeds (`scheduled({ forcePoll: true })`), persists refreshed `HAZARD_TELEMETRY` status while preserving cached alerts for unreachable feeds, and returns the updated `feedStatus` and `polledAt` timestamp.
@@ -1043,7 +1062,8 @@ Returns `SYSTEM_DISPATCHERS` gateway settings (`push`, `email`, `telegram`, `wha
 
 #### `PUT /api/admin/dispatchers`
 #### `POST /api/admin/dispatchers`
-Updates `SYSTEM_DISPATCHERS` enabled flags, email provider settings, and write-only gateway credentials (`{ value }` / `{ clear: true }`).
+#### `PATCH /api/admin/dispatchers`
+Updates `SYSTEM_DISPATCHERS` enabled flags, email provider settings, and write-only gateway credentials (`{ value }` / `{ clear: true }`). `PATCH` applies RFC 7396 JSON Merge Patch semantics for sparse updates while preserving untouched write-only credentials.
 - **Auth**: `Admin` (`403` for non-admin callers)
 - **Request Body**: Partial or full `SYSTEM_DISPATCHERS` update object.
 - **Response** (`200`):

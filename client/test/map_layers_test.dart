@@ -11,14 +11,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:region_alerts_client/models/facility.dart';
 import 'package:region_alerts_client/screens/map_screen.dart';
 import 'package:region_alerts_client/services/api_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
+import 'package:region_alerts_client/services/map_layers/flight_source.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_controller.dart';
-import 'package:region_alerts_client/services/map_layers/map_layer_http.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_models.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_sources.dart';
 import 'package:region_alerts_client/theme.dart';
@@ -47,8 +46,12 @@ void main() {
       {bool start = true}) {
     fakeAsync((time) {
       final web = FakeSources();
+      web.clock = () => time.getClock(fakeNow).now();
       final c = MapLayerController(
-          client: web, now: () => time.getClock(fakeNow).now());
+          client: web,
+          now: web.clock,
+          ownServer: web.ownServer,
+          serverAddress: () async => 'https://farwarn.test');
       if (start) c.setRunning(true);
       c.setView(_carolina, 9);
       body(time, c, web);
@@ -89,7 +92,8 @@ void main() {
         }
         time.elapse(const Duration(seconds: 5));
         final first = web.asked.length;
-        expect(web.count('rainviewer'), 1);
+        expect(web.count('GetCapabilities'), 1);
+        expect(web.count('GetMap'), 1, reason: 'only the newest picture');
         expect(web.count('latest-continuous'), 1);
         expect(web.count('latest_obs'), 1);
 
@@ -137,7 +141,8 @@ void main() {
         c.setOn(MapLayerId.buoys, true);
         c.setOn(MapLayerId.hotspots, true);
         time.elapse(const Duration(minutes: 59));
-        expect(web.count('rainviewer'), 12);
+        expect(web.count('GetCapabilities'), 30);
+        expect(web.count('GetMap'), 30);
         expect(web.count('latest-continuous'), 4);
         expect(web.count('latest_obs'), 6);
         expect(web.count('arcgis'), 2);
@@ -177,24 +182,34 @@ void main() {
       });
     });
 
-    test('layers never ask FarWarn\'s server and send nothing personal', () {
+    test(
+        'only storms and the flight choice come from FarWarn\'s server, and '
+        'nothing personal is sent', () {
       withLayers((time, c, web) {
         for (final id in MapLayerId.values) {
           c.setOn(id, true);
         }
-        time.elapse(const Duration(hours: 1));
+        c.setView(const GeoArea(-81.02, 34, -81, 34.02), 14);
+        time.elapse(const Duration(minutes: 59));
         const allowed = {
-          'api.rainviewer.com',
+          'opengeo.ncep.noaa.gov',
           'api.weather.gov',
           'api.waterdata.usgs.gov',
           'www.ndbc.noaa.gov',
           'api.tidesandcurrents.noaa.gov',
           'services9.arcgis.com',
+          'services.dat.noaa.gov',
           'mapservices.weather.noaa.gov',
-          'opendata.adsb.fi',
+          'iem.weather.im',
+          'hazards.fema.gov',
+          'api.adsb.lol',
         };
         expect(web.asked.map((u) => u.host).toSet(), allowed);
         expect(web.asked.every((u) => u.scheme == 'https'), isTrue);
+        expect(
+            web.askedServer.toSet(), {'/api/map/storms', '/api/map/settings'});
+        expect(
+            web.askedServer.where((p) => p.endsWith('storms')), hasLength(30));
         for (final headers in web.headers) {
           expect(headers.keys.map((k) => k.toLowerCase()).toSet(),
               {'user-agent', 'accept'});
@@ -255,21 +270,22 @@ void main() {
       });
     });
 
-    test('radar changes to the backup and back', () {
+    test('radar keeps its last picture, then says it is unavailable', () {
       withLayers((time, c, web) {
-        web.reply = (_) => (503, '');
         c.setOn(MapLayerId.radar, true);
         time.elapse(const Duration(seconds: 1));
-        expect(c.usingBackupRadar, isTrue);
-        expect(c.radarFrame!.tiles, contains('mesonet.agron.iastate.edu'));
+        expect(c.radarPicture, isNotNull);
+        expect(c.statusOf(MapLayerId.radar), 'Picture from 3 min ago');
+        web.reply = (_) => (503, '');
+        time.elapse(const Duration(minutes: 20));
+        expect(c.radarPicture, isNotNull);
+        expect(c.statusOf(MapLayerId.radar), startsWith('Can\'t update.'));
+        time.elapse(const Duration(minutes: 60));
+        expect(c.radarPicture, isNull);
+        expect(c.statusOf(MapLayerId.radar), startsWith('Unavailable'));
         web.reply = null;
-        time.elapse(const Duration(minutes: 1));
-        expect(c.usingBackupRadar, isFalse);
-        expect(c.radarFrame!.tiles, contains('rainviewer.com'));
-        c.radarTilesFailed();
-        expect(c.usingBackupRadar, isTrue);
-        time.elapse(const Duration(minutes: 5));
-        expect(c.usingBackupRadar, isFalse);
+        time.elapse(const Duration(minutes: 17));
+        expect(c.radarPicture, isNotNull);
       });
     });
 
@@ -372,58 +388,11 @@ void main() {
       expect(data.items.first.facts.first, ('Heat', '31.5 MW'));
     });
 
-    test('radar: only pictures from RainViewer itself are used', () {
-      final frames = RadarSource.parse(fixture('map_radar.json'));
-      expect(frames, hasLength(13));
-      expect(frames.last.time.isAfter(frames.first.time), isTrue);
-      expect(frames.last.tiles, endsWith('/512/{z}/{x}/{y}/2/1_1.png'));
-      expect(
-          () => RadarSource.parse(
-              '{"host":"https://example.com","radar":{"past":[{"time":1,"path":"/a"}]}}'),
-          throwsFormatException);
-    });
-
-    test('past tornadoes: radar only or confirmed, each once', () {
-      Map<String, dynamic> warning(String id, String text,
-              {bool outline = true}) =>
-          {
-            'geometry': outline
-                ? {
-                    'type': 'Polygon',
-                    'coordinates': [
-                      [
-                        [-81.0, 34.0],
-                        [-80.5, 34.0],
-                        [-80.5, 34.5],
-                        [-81.0, 34.0],
-                      ]
-                    ],
-                  }
-                : null,
-            'properties': {
-              'id': id,
-              'event': 'Tornado Warning',
-              'description': text,
-              'areaDesc': 'Kershaw, SC',
-              'effective': '2026-12-29T10:00:00-05:00',
-            },
-          };
-      final data = PastTornadoSource.parse(jsonEncode({
-        'features': [
-          warning('a', 'HAZARD...Tornado. SOURCE...Radar indicated rotation.'),
-          warning('b', 'TORNADO...OBSERVED'),
-          warning('b', 'TORNADO...OBSERVED'),
-          warning('c', 'x', outline: false),
-        ],
-      }));
-      expect({for (final i in data.items) i.id: i.strong},
-          {'a': false, 'b': true});
-    });
-
     test('flights: a real reply, only aircraft in the air', () {
       final raw =
           (jsonDecode(fixture('map_flights.json')) as Map)['ac'] as List;
-      final items = FlightSource.parse(fixture('map_flights.json')).items;
+      final items =
+          FlightSource.parse(fixture('map_flights.json'), fakeNow).items;
       expect(items, hasLength(40));
       expect(raw, hasLength(greaterThan(40)));
       final plane = items.firstWhere((i) => i.id == 'acb636');
@@ -448,60 +417,190 @@ void main() {
             'alt_baro': 1000,
             ...?more,
           };
-      final items = FlightSource.parse(jsonEncode({
-        'ac': [
-          f('a'),
-          f('b', {'seen_pos': 61}),
-          f('c', {'lat': 95}),
-          f('d', {'alt_baro': 'ground'}),
-          f('e', {'squawk': '7700'}),
-          f('', {}),
-          'x',
-        ]
-      })).items;
+      final items = FlightSource.parse(
+              jsonEncode({
+                'ac': [
+                  f('a'),
+                  f('b', {'seen_pos': 61}),
+                  f('c', {'lat': 95}),
+                  f('d', {'alt_baro': 'ground'}),
+                  f('e', {'squawk': '7700'}),
+                  f('', {}),
+                  'x',
+                ]
+              }),
+              fakeNow)
+          .items;
       expect(items.map((i) => i.id), ['e', 'a']);
       expect(items.first.strong, isTrue);
       expect(items.first.facts.first, ('Signals', 'Emergency code 7700'));
     });
 
-    test('flights: every 15 seconds, and the backup once a minute', () {
+    test('flights: every 30 seconds, and moving the map doesn\'t ask sooner',
+        () {
       withLayers((time, c, web) {
         c.setOn(MapLayerId.flights, true);
-        time.elapse(const Duration(seconds: 59));
-        expect(web.count('opendata.adsb.fi'), 4);
+        time.elapse(const Duration(seconds: 89));
+        expect(web.count('api.adsb.lol'), 3);
         expect(c.itemsIn(MapLayerId.flights, GeoArea.world), isNotEmpty);
-        web.reply = (uri) =>
-            uri.host == 'opendata.adsb.fi' ? (503, '') : web.normal(uri);
-        time.elapse(const Duration(minutes: 5));
-        expect(web.count('opendata.adsb.fi'), 5);
-        expect(web.count('api.adsb.lol'), inInclusiveRange(4, 6));
-        expect(c.hasFailed(MapLayerId.flights), isFalse);
-        web.reply = null;
-        time.elapse(const Duration(minutes: 2));
-        expect(web.count('opendata.adsb.fi'), greaterThan(7));
+        for (var i = 0; i < 20; i++) {
+          c.setView(GeoArea(-82.0 + i * 3, 33, -80.0 + i * 3, 35), 9);
+          time.elapse(const Duration(seconds: 3));
+        }
+        expect(web.count('api.adsb.lol'), 5);
+        // Nor do turning it off and on, hiding the map, or the refresh button
+        for (var i = 0; i < 10; i++) {
+          c
+            ..setOn(MapLayerId.flights, false)
+            ..setOn(MapLayerId.flights, true)
+            ..setRunning(false)
+            ..setRunning(true)
+            ..refresh();
+          time.elapse(const Duration(seconds: 3));
+        }
+        expect(web.count('api.adsb.lol'), lessThanOrEqualTo(6));
 
         // Positions that can't be renewed disappear
         web.reply = (_) => (500, '');
         time.elapse(const Duration(minutes: 3));
         expect(c.itemsIn(MapLayerId.flights, GeoArea.world), isEmpty);
         expect(c.statusOf(MapLayerId.flights), startsWith('Can\'t load'));
-        final asked = web.asked.length;
-        c.setRunning(false);
-        time.elapse(const Duration(minutes: 10));
-        expect(web.asked, hasLength(asked));
       });
     });
 
-    test('flights: moving the map quickly asks at most once a second', () {
+    test('flights: stop when nobody touches the map for 10 minutes', () {
       withLayers((time, c, web) {
         c.setOn(MapLayerId.flights, true);
-        for (var i = 0; i < 20; i++) {
-          c.setView(GeoArea(-82.0 + i * 3, 33, -80.0 + i * 3, 35), 9);
-          time.elapse(const Duration(milliseconds: 550));
-        }
-        expect(web.count('opendata.adsb.fi'), lessThanOrEqualTo(11));
-        expect(c.hasFailed(MapLayerId.flights), isFalse);
+        c.setOn(MapLayerId.tornadoAlerts, true);
+        time.elapse(const Duration(minutes: 9));
+        c.touched();
+        time.elapse(const Duration(minutes: 9));
+        expect(c.flightsPaused, isFalse);
+        time.elapse(const Duration(minutes: 2));
+        expect(c.flightsPaused, isTrue);
+        expect(
+            c.statusOf(MapLayerId.flights), 'Paused. Touch the map to resume.');
+        final asked = web.count('api.adsb.lol');
+        final warnings = web.count('api.weather.gov');
+        time.elapse(const Duration(hours: 1));
+        expect(web.count('api.adsb.lol'), asked);
+        expect(web.count('api.weather.gov'), warnings + 60,
+            reason: 'warnings never pause');
+        c.touched();
+        time.elapse(const Duration(seconds: 1));
+        expect(web.count('api.adsb.lol'), asked + 1);
       });
+    });
+
+    test('flights: usage is shown, and running out is explained', () {
+      withLayers((time, c, web) {
+        web.replyHeaders = {
+          'x-ratelimit-limit': '500',
+          'x-ratelimit-remaining': '490',
+        };
+        c.setOn(MapLayerId.flights, true);
+        time.elapse(const Duration(seconds: 1));
+        expect(
+            c.flights.usageText,
+            '10 of 500 requests used today. About 4.1 viewing hours left at '
+            '30 seconds.');
+        web.reply = (_) => (429, '');
+        time.elapse(const Duration(minutes: 1));
+        expect(c.statusOf(MapLayerId.flights),
+            startsWith('Today\'s free flight requests are used up.'));
+      });
+    });
+
+    test('flights: a team key means asking only the server, never adsb.lol',
+        () {
+      withLayers((time, c, web) {
+        final flights = {
+          'source': 'flyitaly',
+          'refreshSeconds': 10,
+          'usage': {'used': 300, 'limit': 300000, 'period': 'month'},
+        };
+        web.serverReply = (path) => path == '/api/map/settings'
+            ? {'flights': flights}
+            : {
+                ...flights,
+                'aircraft': [
+                  {
+                    'hex': 'acb636',
+                    'callsign': 'AAL1121',
+                    'registration': 'N918US',
+                    'type': 'A321',
+                    'typeDesc': 'AIRBUS A-321',
+                    'lat': 34,
+                    'lon': -81,
+                    'altitude': 28275,
+                    'onGround': false,
+                    'speedKts': 439,
+                    'track': 57,
+                    'verticalRate': -960,
+                    'squawk': '',
+                    'seen': 1,
+                  },
+                  {'hex': 'b', 'lat': 34, 'lon': -81, 'onGround': true},
+                ],
+              };
+        c.setOn(MapLayerId.flights, true);
+        time.elapse(const Duration(seconds: 59));
+        expect(web.asked, isEmpty);
+        expect(web.askedServer.where((p) => p.startsWith('/api/flights')),
+            hasLength(6));
+        final plane = c.itemsIn(MapLayerId.flights, GeoArea.world).single;
+        expect(plane.title, 'Flight AAL1121');
+        expect(plane.facts, [
+          ('Aircraft', 'AIRBUS A-321'),
+          ('Altitude', '28,275 ft'),
+          ('Descending', '960 ft a minute'),
+          ('Speed', '505 mph'),
+          ('Heading', 'NE'),
+          ('Registration', 'N918US'),
+        ]);
+        expect(c.flights.usageText, contains('300 of 300,000'));
+        expect(c.flights.usageText, contains('833 viewing hours'));
+        web.serverReply = (_) => {'error': 'flight_limit', 'retryAfter': 300};
+        time.elapse(const Duration(seconds: 15));
+        expect(c.statusOf(MapLayerId.flights), contains('used up for now'));
+      });
+    });
+
+    test('flights move between updates without jumps, then stop', () {
+      MapItem plane(DateTime at, double lon) => MapItem(
+            id: 'a',
+            layer: MapLayerId.flights,
+            point: LatLng(34, lon),
+            title: '',
+            facts: const [],
+            knots: 600,
+            heading: 90,
+            positionAt: at,
+          );
+      final motion = FlightMotion();
+      final first = plane(fakeNow, -81);
+      motion.update([first], fakeNow);
+      double at(MapItem p, int ms) => motion
+          .poseOf(p, fakeNow.add(Duration(milliseconds: ms)))
+          .point
+          .longitude;
+      expect(at(first, 0), -81);
+      // 600 knots is about 11.5 miles in a minute
+      expect((at(first, 60000) + 81) * 57.3, closeTo(11.5, 0.2));
+      expect(at(first, 90000), at(first, 600000));
+
+      // The new position is a little behind where the plane was drawn
+      final later = fakeNow.add(const Duration(seconds: 30));
+      final next = plane(later, at(first, 30000) - 0.01);
+      final before = at(first, 30000);
+      motion.update([next], later);
+      var last = before;
+      for (var ms = 30000; ms <= 33000; ms += 33) {
+        final lon = at(next, ms);
+        expect((lon - last).abs(), lessThan(0.001), reason: 'at $ms');
+        last = lon;
+      }
+      expect(at(next, 33000), closeTo(next.point.longitude + 0.01005, 0.0005));
     });
 
     test('a crowded map shows at most 300 points, from the whole area', () {
@@ -546,41 +645,6 @@ void main() {
     });
   });
 
-  test('the limiter never lets more than its number start in a minute', () {
-    fakeAsync((time) {
-      DateTime now() => time.getClock(fakeNow).now();
-      final started = <DateTime>[];
-      final web = FakeSources()..reply = (_) => (200, '');
-      final client = limitedClientForTest(web, RequestLimiter(80, now: now));
-      for (var i = 0; i < 200; i++) {
-        unawaited(client
-            .get(Uri.parse('https://tilecache.rainviewer.com/$i'))
-            .then((_) => started.add(now())));
-      }
-      // One that is no longer needed gives up its place
-      final stop = Completer<void>();
-      Object? error;
-      unawaited(client
-          .send(http.AbortableRequest(
-              'GET', Uri.parse('https://tilecache.rainviewer.com/late'),
-              abortTrigger: stop.future))
-          .then((_) {}, onError: (Object e) => error = e));
-      time.elapse(const Duration(seconds: 10));
-      expect(started, hasLength(80));
-      stop.complete();
-      time.flushMicrotasks();
-      expect(error, isA<http.RequestAbortedException>());
-      time.elapse(const Duration(minutes: 3));
-      expect(started, hasLength(200));
-      for (final t in started) {
-        final inMinute = started.where((o) =>
-            !o.isBefore(t) && o.difference(t) < const Duration(minutes: 1));
-        expect(inMinute.length, lessThanOrEqualTo(80));
-      }
-      expect(web.asked.any((u) => u.path == '/late'), isFalse);
-    });
-  });
-
   group('on the map screen', () {
     late FakeSources web;
     late MapLayerController layers;
@@ -589,7 +653,8 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({});
       await ApiService.setAuthToken('valid-token');
       web = FakeSources();
-      layers = MapLayerController(client: web, now: () => fakeNow);
+      layers = MapLayerController(
+          client: web, now: () => fakeNow, ownServer: web.ownServer);
       DatabaseService.getFacilitiesOverride = () async => const [
             Facility(
                 id: 'f1', name: 'Home', lat: 32.2, lon: -81.1, state: 'SC'),
@@ -712,7 +777,8 @@ void main() {
           .getStringList('map_choices_v1');
       expect(saved, contains('layer:rivers'));
 
-      layers = MapLayerController(client: web, now: () => fakeNow);
+      layers = MapLayerController(
+          client: web, now: () => fakeNow, ownServer: web.ownServer);
       await show(tester);
       expect(layers.isOn(MapLayerId.rivers), isTrue);
       await close(tester);
@@ -758,7 +824,9 @@ void main() {
           await show(tester, size: size);
           expect(find.byKey(const Key('map_radar_bar')), findsOneWidget);
           await tester.tap(find.byKey(const Key('map_layers_button')));
-          await tester.pumpAndSettle();
+          // Planes never stop moving, so this doesn't wait for that
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
           for (final key in [
             for (final id in MapLayerId.values) 'map_layer_${id.name}',
             'map_radar_opacity',

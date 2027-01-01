@@ -788,7 +788,7 @@ void main() {
 
       await choose('map_filters_reset_button');
       await restart();
-      expect(chip('basemap_dark_canvas'), isTrue);
+      expect(chip('basemap_dark'), isTrue);
       expect(chip('map_filter_moderate_other'), isTrue);
       expect(threatenedOnly(), isFalse);
     });

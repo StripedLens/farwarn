@@ -98,6 +98,7 @@ export async function fetchUsgsEarthquakes(config, facilities = []) {
       time: timeIso,
       effective: timeIso,
       expires: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      expiresIsSynthetic: true,
       url: props.url || "",
       epicenter: { lat, lon },
       geometry: {

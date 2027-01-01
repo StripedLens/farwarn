@@ -12,6 +12,26 @@ export function parseConcurrencyLimit(rawValue, fallback, max = 64) {
 }
 
 /**
+ * Waits for work another request started, but only for `waitMs`.
+ *
+ * On Cloudflare Workers, a request that is cancelled takes its unfinished work with it: the promise never settles and
+ * its `finally` never runs. Anyone awaiting that promise directly would hang for the life of the isolate.
+ *
+ * Returns { settled: true, value } (or throws what the work threw), or { settled: false } once the wait runs out.
+ */
+export async function waitForSharedWork(promise, waitMs) {
+  let timer;
+  const gaveUp = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ settled: false }), waitMs);
+  });
+  try {
+    return await Promise.race([promise.then((value) => ({ settled: true, value })), gaveUp]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Runs an async `workerFn(item, index)` across `items` with at most `concurrency`
  * operations in flight at a time.
  *

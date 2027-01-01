@@ -68,6 +68,14 @@ export function loadTropicalModule({ silent = false } = {}) {
   return loadChunk("tropical", "Tropical Storm Overlay", () => import("../radar/tropical.js"), { silent });
 }
 
+export function loadTornadoModule() {
+  return loadChunk("tornado", "tornado layers", () => import("../tornado/tornado.js"));
+}
+
+export function getLoadedTornadoModule() {
+  return loadedModules.get("tornado") || null;
+}
+
 export function registerFlightsModule(mod) {
   if (mod) {
     loadedModules.set("flights", mod);

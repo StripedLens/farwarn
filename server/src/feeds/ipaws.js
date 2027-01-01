@@ -4,7 +4,7 @@
 // Shelter-in-Place orders, and OpenFEMA Disaster Declarations.
 
 import { isCountyCode, normalizeCountyName } from "../engine/county.js";
-import { extractFacilityStates } from "../engine/spatial.js";
+import { extractFacilityState, extractFacilityStates } from "../engine/spatial.js";
 import { buildCountyFips5, expandCountyCodeVariants, matchesWordBoundary, US_STATE_NAMES } from "../engine/states.js";
 import { fetchPinnedWithTimeout, fetchWithTimeout, FETCH_TIMEOUTS } from "../http.js";
 import { validateOutboundUrlPinned } from "../security/outbound.js";
@@ -43,6 +43,8 @@ export function parseCapXmlAlerts(xmlText) {
     const expiresMatch = block.match(/<(?:[a-zA-Z0-9_-]+:)?expires>(.*?)<\/(?:[a-zA-Z0-9_-]+:)?expires>/i);
 
     if (idMatch && eventMatch) {
+      const rawExpires = expiresMatch ? expiresMatch[1].trim() : "";
+      const expiresIsSynthetic = !rawExpires;
       alerts.push({
         id: `ipaws:${idMatch[1].trim()}`,
         source: "fema_ipaws",
@@ -52,7 +54,8 @@ export function parseCapXmlAlerts(xmlText) {
         severity: severityMatch ? severityMatch[1].trim() : "Severe",
         urgency: urgencyMatch ? urgencyMatch[1].trim() : "Immediate",
         areaDesc: areaDescMatch ? areaDescMatch[1].trim() : "Regional Civil Area",
-        expires: expiresMatch ? expiresMatch[1].trim() : new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+        expires: rawExpires || new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+        ...(expiresIsSynthetic ? { expiresIsSynthetic: true } : {}),
         effective: new Date().toISOString()
       });
     }
@@ -112,7 +115,7 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
   }
 
   const activeAlerts = [];
-  const states = extractFacilityStates(facilities, "SC");
+  const states = extractFacilityStates(facilities, null);
   let succeededCount = 0;
   const failedPartitions = [];
   const errors = [];
@@ -144,7 +147,8 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
           const areaUpper = (a.areaDesc || "").toUpperCase();
           const matchedIds = facilities
             .filter((f) => {
-              if (f.state && areaUpper.includes(f.state.toUpperCase())) return true;
+              const facState = extractFacilityState(f);
+              if (facState && areaUpper.includes(facState)) return true;
               if (f.county && areaUpper.includes(f.county.toUpperCase())) return true;
               if (f.name && areaUpper.includes(f.name.toUpperCase())) return true;
               return false;
@@ -197,6 +201,7 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
           certainty: "Observed",
           effective: dec.declarationDate || new Date().toISOString(),
           expires: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+          expiresIsSynthetic: true,
           affectedFacilityIds: matched.map((f) => f.id)
         });
       };
@@ -217,7 +222,7 @@ export async function fetchIpawsAlerts(env = {}, config = {}, facilities = []) {
         const confirmed = [];
         const unconfirmed = [];
         for (const f of facilities) {
-          if ((f.state || "").toUpperCase().trim() !== decState) continue;
+          if (extractFacilityState(f) !== decState) continue;
           if (coversWholeState) {
             confirmed.push(f);
             continue;
