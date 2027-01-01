@@ -3,6 +3,10 @@ main = "src/worker.js"
 compatibility_date = "2024-04-05"
 compatibility_flags = ["nodejs_compat"]
 
+# Past tornado lists (1950-2025), served as free static files without running the Worker
+[assets]
+directory = "../web/public"
+
 [vars]
 # Non-secret public configuration only.
 # Store API tokens and secrets via `wrangler secret put <NAME>` — never commit secrets under [vars].

@@ -14,6 +14,7 @@ import '../models/unified_settings.dart';
 import '../utils/iana_timezones.dart';
 import 'alert_profile_service.dart';
 import 'api_service.dart';
+import 'map_layers/flight_source.dart';
 import 'notification_service.dart';
 
 enum SettingsSyncState { synced, syncing, pendingSync }
@@ -931,6 +932,16 @@ class SettingsStore {
 
   Future<Map<String, dynamic>> testAdminFeed(String feedId) {
     return ApiService.postJson('/api/admin/feeds/$feedId/test', {});
+  }
+
+  Future<Map<String, dynamic>> testFlights() =>
+      ApiService.postJson('/api/admin/flights/test', {});
+
+  /// How many of its free flight requests the server has used.
+  Future<FlightUsage?> flightUsage() async {
+    final reply = await ApiService.getJson('/api/map/settings');
+    final flights = reply?['flights'];
+    return flights is Map ? FlightUsage.fromJson(flights['usage']) : null;
   }
 
   Future<bool> saveAdminDispatchers(Map<String, dynamic> payload) async {

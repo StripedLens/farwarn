@@ -1,6 +1,6 @@
 // server/src/settings-store.js
 // Manages the 4 isolated KV slices (zero overwrite races on eventually consistent Cloudflare KV):
-//   - SYSTEM_FEEDS          (Admin: 10 cron alerting feeds + write-only AirNow key + outage threshold + auth)
+//   - SYSTEM_FEEDS          (Admin: 10 cron alerting feeds + write-only AirNow and flight keys + outage threshold + auth)
 //   - SYSTEM_DISPATCHERS    (Admin: FCM always on + Email/Telegram/WhatsApp/Signal + write-only secrets)
 //   - USER_ALERTS:<uid>     (User: monitored places, displayRollup, 4 levels, hazard rules, quietHours, snooze, allClear)
 //   - USER_CONTACTS:<uid>   (User: destinations + 4-level checkboxes + registered devices & OS health flags)
@@ -16,6 +16,7 @@ import {
   isAdminUser,
   sanitizeMobileAlertProfile
 } from "./config.js";
+import { FLIGHT_SOURCES } from "./feeds/flights.js";
 import { ALERTING_FEED_IDS, ACTIVE_URGENCY_LEVELS } from "./hazard-catalog.js";
 import { KV_KEYS } from "./pipeline-metadata.js";
 
@@ -111,6 +112,30 @@ function applySecretUpdate(existingVal, incoming) {
   return str;
 }
 
+/** Flight map settings: one source at a time, its refresh rate, and the team's FlyItalyADSB key. */
+export function normalizeFlightSettings(raw) {
+  const source = Object.hasOwn(FLIGHT_SOURCES, raw?.source) ? raw.source : "adsblol";
+  const choices = FLIGHT_SOURCES.flyitaly.refreshSeconds;
+  const seconds = Number(raw?.refreshSeconds);
+  return { source, refreshSeconds: choices.includes(seconds) ? seconds : 15, apiKey: String(raw?.apiKey || "") };
+}
+
+/** What is used right now. Without a key FlyItalyADSB can't answer, so adsb.lol stays on. */
+export function effectiveFlightSettings(raw) {
+  const f = normalizeFlightSettings(raw);
+  if (f.source === "flyitaly" && f.apiKey) return f;
+  return { source: "adsblol", refreshSeconds: Math.max(30, f.refreshSeconds), apiKey: "" };
+}
+
+function updateFlightSettings(current, patch) {
+  const p = isPlainObject(patch) ? patch : {};
+  return normalizeFlightSettings({
+    source: p.source ?? current?.source,
+    refreshSeconds: p.refreshSeconds ?? current?.refreshSeconds,
+    apiKey: applySecretUpdate(current?.apiKey || "", p.apiKey)
+  });
+}
+
 function sanitizeLevelList(raw, fallback = ["critical", "urgent", "standard", "subtle"]) {
   if (!Array.isArray(raw)) return [...fallback];
   const valid = new Set(ACTIVE_URGENCY_LEVELS);
@@ -199,6 +224,7 @@ export function defaultSystemFeeds() {
     feeds,
     nws: { contactEmail: DEFAULT_CONFIG.nws?.contactEmail || "" },
     airnow: { apiKey: "" },
+    flights: normalizeFlightSettings(null),
     ipaws: { feedUrl: "", includeOpenFema: true },
     feedStaleThresholdMinutes: 20,
     auth: { ...DEFAULT_CONFIG.auth }
@@ -217,6 +243,7 @@ export async function getSystemFeeds(storage, env = {}, legacyConfig = null) {
       feeds: mergedFeeds,
       nws: { contactEmail: stored.nws?.contactEmail || "" },
       airnow: { apiKey: stored.airnow?.apiKey || "" },
+      flights: normalizeFlightSettings(stored.flights),
       ipaws: {
         feedUrl: stored.ipaws?.feedUrl || "",
         includeOpenFema: stored.ipaws?.includeOpenFema !== false
@@ -237,6 +264,7 @@ export async function getSystemFeeds(storage, env = {}, legacyConfig = null) {
     feeds,
     nws: { contactEmail: legacy.nws?.contactEmail || env.NWS_CONTACT_EMAIL || "" },
     airnow: { apiKey: legacy.feeds?.airnow?.apiKey || "" },
+    flights: normalizeFlightSettings(null),
     ipaws: {
       feedUrl: legacy.ipaws?.feedUrl || "",
       includeOpenFema: legacy.ipaws?.includeOpenFema !== false
@@ -258,6 +286,7 @@ export function redactSystemFeedsForResponse(systemFeeds, env = {}) {
     airnow: {
       apiKey: describeSecret(f.airnow?.apiKey, env.AIRNOW_API_KEY)
     },
+    flights: { ...normalizeFlightSettings(f.flights), apiKey: describeSecret(f.flights?.apiKey) },
     ipaws: {
       feedUrl: f.ipaws?.feedUrl || "",
       envFeedUrlConfigured: Boolean(env.IPAWS_OPEN_URL && String(env.IPAWS_OPEN_URL).trim()),
@@ -273,7 +302,7 @@ export async function saveSystemFeeds(storage, updates = {}, env = {}, options =
   const patch = isPlainObject(updates) ? updates : {};
   if (options?.mergePatch === true) {
     const defaults = defaultSystemFeeds();
-    const { airnow: patchAirnow, ...nonSecretPatch } = patch;
+    const { airnow: patchAirnow, flights: patchFlights, ...nonSecretPatch } = patch;
     const merged = applyJsonMergePatch(current, nonSecretPatch);
     const nextFeeds = {};
     for (const id of ALERTING_FEED_IDS) {
@@ -299,6 +328,7 @@ export async function saveSystemFeeds(storage, updates = {}, env = {}, options =
                 isPlainObject(patchAirnow) ? patchAirnow.apiKey : undefined
               )
       },
+      flights: updateFlightSettings(current.flights, patchFlights),
       ipaws: {
         feedUrl: String(merged.ipaws?.feedUrl ?? "")
           .trim()
@@ -345,6 +375,7 @@ export async function saveSystemFeeds(storage, updates = {}, env = {}, options =
     airnow: {
       apiKey: applySecretUpdate(current.airnow?.apiKey || "", updates.airnow?.apiKey)
     },
+    flights: updateFlightSettings(current.flights, updates.flights),
     ipaws: {
       feedUrl:
         updates.ipaws?.feedUrl !== undefined

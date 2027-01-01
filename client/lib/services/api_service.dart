@@ -1296,6 +1296,18 @@ class ApiService {
     return null;
   }
 
+  /// Like [getJson], but also returns what the server says when it refuses, such as used-up flight requests.
+  static Future<Map<String, dynamic>?> getJsonOrError(String path) async {
+    if (getJsonOverride != null) return await getJsonOverride!(path);
+    try {
+      final res =
+          await _sendRequest('GET', path, timeout: const Duration(seconds: 15));
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return null;
+  }
+
   /// Generic authenticated PUT helper returning decoded JSON map on success or null on failure.
   static Future<Map<String, dynamic>?> putJson(
     String path,

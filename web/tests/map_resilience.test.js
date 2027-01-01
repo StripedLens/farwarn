@@ -1,6 +1,6 @@
 // web/tests/map_resilience.test.js
 // Unit tests for Map Resilience Status Bar, debounced tile error tracker,
-// honest radar fallback controls, live flights inline errors, overlay API errors,
+// background maps, live flights inline errors, overlay API errors,
 // and Leaflet CDN unavailable fallback banner.
 
 import test from "node:test";
@@ -423,6 +423,13 @@ function installMockLeaflet() {
     tileLayer(url, opts) {
       return createMockTileLayer(url, opts);
     },
+    Layer: {
+      extend(def) {
+        return function MockLayer() {
+          Object.assign(this, createMockTileLayer("", {}), def);
+        };
+      }
+    },
     layerGroup() {
       return createMockLayerGroup();
     }
@@ -446,21 +453,7 @@ const {
   renderMapEngineUnavailableBanner,
   clearMapEngineUnavailableBanner
 } = await import("../src/map/resilience.js");
-const {
-  IEM_RADAR_REGIONS,
-  detectIemRadarRegion,
-  formatRadarFallbackNotice,
-  initAnimatedRadar,
-  initIemFallbackRadar,
-  retryAnimatedRadar,
-  showRadarFrame,
-  setRadarOpacity,
-  toggleRadarAnimation,
-  toggleRadarLayer,
-  onRadarTimeSlider,
-  advanceRadarPlayback,
-  stopRadarTimers
-} = await import("../src/radar/radar.js");
+const { toggleRadarLayer, stopRadarTimers } = await import("../src/radar/radar.js");
 const {
   applyAccountMapSettings,
   initMap,
@@ -473,8 +466,8 @@ const {
   frameMapRegion,
   toggleRegionFrameControlMenu
 } = await import("../src/map/map.js");
-const { getActiveControllerCount } = await import("../src/core/polling.js");
-const { loadPastTornadoes, focusAlert } = await import("../src/map/polygons.js");
+const { BASEMAPS, adjustStyle, currentBasemapName } = await import("../src/map/basemaps.js");
+const { focusAlert } = await import("../src/map/polygons.js");
 const { loadFacilitiesOnMap } = await import("../src/map/facilities.js");
 const { fetchLiveFlights, updateFlightPanelUI } = await import("../src/radar/flights.js");
 
@@ -506,18 +499,15 @@ function resetTestEnv() {
   globalThis.localStorage._map.clear();
   delete globalThis.window.initAnimatedRadar;
   state.radarMode = "animated";
-  state.radarFallbackRegion = null;
   state.radarFrames = [];
   state.radarFrameIndex = 0;
   state.radarIsPlaying = false;
-  state.radarNextRetryAt = null;
   state.radarLayer = null;
   state.radarEnabled = true;
   state.radarOpacity = 0.55;
   state.baseMaps = {};
   state.activeBaseMapLayer = null;
   state.mapInstance = null;
-  state.pastTornadoesData = null;
   state.currentFacilities = [];
   state.facilitiesLoaded = false;
   state.flights.error = null;
@@ -525,7 +515,6 @@ function resetTestEnv() {
   state.flights.rawCount = 0;
   state.flights.loading = false;
   state.layerGroups.radar = createMockLayerGroup();
-  state.layerGroups.pastTornadoes = createMockLayerGroup();
   state.layerGroups.flights = createMockLayerGroup();
 }
 
@@ -630,85 +619,6 @@ test("Map Resilience Status Bar stays hidden when healthy, renders chips on erro
 });
 
 // ---------------------------------------------------------------------------
-// 3. Honest Radar Fallback on empty frames & HTTP error + Retry Animated recovery
-// ---------------------------------------------------------------------------
-test("initAnimatedRadar falls back to static IEM on empty frames, disables playback controls, schedules refresh, and recovers on retryAnimatedRadar", async () => {
-  resetTestEnv();
-  installMockLeaflet();
-  state.mapInstance = {
-    hasLayer: () => true,
-    addLayer() {},
-    removeLayer() {}
-  };
-
-  const badge = registerElement("span", "radar-mode-badge");
-  const notice = registerElement("p", "radar-fallback-notice");
-  const controlsWrap = registerElement("div", "radar-playback-controls");
-  const playBtn = registerElement("button", "radar-play-btn");
-  const slider = registerElement("input", "radar-time-slider");
-  const tsEl = registerElement("span", "radar-timestamp");
-  const retryBtn = registerElement("button", "radar-retry-btn");
-
-  const origFetch = globalThis.fetch;
-  try {
-    // Empty radar.past array should trigger IEM fallback instead of returning early
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ host: "https://tilecache.rainviewer.com", radar: { past: [] } })
-    });
-
-    const okEmpty = await initAnimatedRadar();
-    assert.equal(okEmpty, false);
-    assert.equal(state.radarMode, "static_fallback");
-    assert.ok(state.radarRefreshInterval, "radarRefreshInterval must be scheduled in fallback mode");
-    assert.ok(state.radarNextRetryAt > Date.now(), "radarNextRetryAt should be set for countdown");
-    assert.equal(badge.textContent, "Static Fallback (IEM)");
-    assert.equal(playBtn.disabled, true);
-    assert.equal(slider.disabled, true);
-    assert.equal(controlsWrap.classList.contains("radar-playback-disabled"), true);
-    assert.equal(tsEl.textContent, "PAUSED (STATIC)");
-    assert.equal(retryBtn.style.display, "block");
-    assert.match(notice.textContent, /Animated RainViewer unavailable/);
-
-    // Clicking play or scrubbing in static fallback stays safely disabled
-    toggleRadarAnimation();
-    assert.equal(state.radarIsPlaying, false);
-    onRadarTimeSlider("3");
-    assert.equal(state.radarFrameIndex, 0);
-
-    // Restore RainViewer and click Retry Animated
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        host: "https://tilecache.rainviewer.com",
-        radar: {
-          past: [
-            { time: 1700000000, path: "/v2/radar/1700000000" },
-            { time: 1700000600, path: "/v2/radar/1700000600" }
-          ]
-        }
-      })
-    });
-
-    const recovered = await retryAnimatedRadar();
-    assert.equal(recovered, true);
-    assert.equal(state.radarMode, "animated");
-    assert.equal(state.radarFrames.length, 2);
-    assert.equal(playBtn.disabled, false);
-    assert.equal(slider.disabled, false);
-    assert.equal(slider.max, "1");
-    assert.equal(badge.style.display, "none");
-    assert.equal(retryBtn.style.display, "none");
-    assert.match(tsEl.textContent, /^Live:/);
-  } finally {
-    globalThis.fetch = origFetch;
-    resetTestEnv();
-  }
-});
-
-// ---------------------------------------------------------------------------
 // 4. Live Flights HTTP 500 -> state.flights.error + renderInlineError + chip
 // ---------------------------------------------------------------------------
 test("fetchLiveFlights records HTTP 500 in state.flights.error, renders inline error in #flight-radar-panel, and clears on recovery", async () => {
@@ -773,7 +683,7 @@ test("fetchLiveFlights records HTTP 500 in state.flights.error, renders inline e
 // ---------------------------------------------------------------------------
 // 5. Past Tornadoes & Facilities HTTP 500 -> resilience chips with Retry
 // ---------------------------------------------------------------------------
-test("loadPastTornadoes and loadFacilitiesOnMap surface HTTP 500 as Map Resilience chips and clear on retry", async () => {
+test("loadFacilitiesOnMap surfaces HTTP 500 as a Map Resilience chip and clears on retry", async () => {
   resetTestEnv();
   installMockLeaflet();
   state.mapInstance = {
@@ -791,28 +701,17 @@ test("loadPastTornadoes and loadFacilitiesOnMap surface HTTP 500 as Map Resilien
       statusText: "Internal Server Error"
     });
 
-    await loadPastTornadoes(true);
     await loadFacilitiesOnMap(false);
 
     const errors = getMapLayerErrors();
-    const torErr = errors.find((e) => e.key === "pastTornadoes");
     const facErr = errors.find((e) => e.key === "facilities");
-    assert.ok(torErr, "pastTornadoes chip should be reported");
-    assert.equal(torErr.statusText, "HTTP 500");
-    assert.equal(typeof torErr.onRetry, "function");
-
     assert.ok(facErr, "facilities chip should be reported");
     assert.equal(facErr.statusText, "HTTP 500");
     assert.equal(typeof facErr.onRetry, "function");
 
-    // Retry both with 200 responses
-    globalThis.fetch = async (url) => ({
-      ok: true,
-      status: 200,
-      json: async () => (String(url).includes("/api/tornadoes/past") ? { features: [] } : [])
-    });
+    // Retry with a good answer
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => [] });
 
-    await torErr.onRetry();
     await facErr.onRetry();
     assert.equal(getMapLayerErrors().length, 0);
   } finally {
@@ -841,286 +740,58 @@ test("initMap renders Map Engine Unavailable banner inside #map-container when L
 });
 
 // ---------------------------------------------------------------------------
-// 7. Buffered radar frame layers without setUrl, opacity isolation, and pruning
-// ---------------------------------------------------------------------------
-test("showRadarFrame caches per-frame layers without setUrl, swaps opacity, updates active opacity only, and prunes stale frames on refresh", async () => {
-  resetTestEnv();
-  installMockLeaflet();
-  state.mapInstance = createMockLeafletMap();
-  state.radarOpacity = 0.6;
-
-  const origFetch = globalThis.fetch;
-  try {
-    let frames = [
-      { time: 1700000000, path: "/v2/radar/frame-a" },
-      { time: 1700000600, path: "/v2/radar/frame-b" }
-    ];
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ host: "https://tilecache.rainviewer.com", radar: { past: frames } })
-    });
-
-    await initAnimatedRadar();
-    const layerB = state.radarLayer;
-    assert.ok(layerB, "initial active frame layer should be created");
-    assert.equal(layerB._opacity, 0.6);
-    assert.equal(layerB._setUrlCalls, 0);
-    assert.equal(state.layerGroups.radar.layers.size, 1);
-
-    // Step to frame A: new layer created at opacity 0 then activated; layerB muted to 0
-    showRadarFrame(0);
-    const layerA = state.radarLayer;
-    assert.notEqual(layerA, layerB, "each frame.path should have its own buffered L.tileLayer");
-    assert.equal(layerA._opacity, 0.6);
-    assert.equal(layerB._opacity, 0);
-    assert.equal(layerA._setUrlCalls, 0);
-    assert.equal(layerB._setUrlCalls, 0);
-    assert.equal(state.layerGroups.radar.layers.size, 2);
-
-    // Step back to frame B: reuses cached layerB with zero setUrl calls
-    showRadarFrame(1);
-    assert.equal(state.radarLayer, layerB);
-    assert.equal(layerB._opacity, 0.6);
-    assert.equal(layerA._opacity, 0);
-    assert.equal(layerB._setUrlCalls, 0);
-    assert.equal(state.layerGroups.radar.layers.size, 2);
-
-    // setRadarOpacity adjusts only the active frame, leaving inactive buffered frames at 0
-    setRadarOpacity(80);
-    assert.equal(layerB._opacity, 0.8);
-    assert.equal(layerA._opacity, 0);
-
-    // 5-minute refresh rotates out frame-a and adds frame-c -> frame-a pruned, frame-b retained
-    frames = [
-      { time: 1700000600, path: "/v2/radar/frame-b" },
-      { time: 1700001200, path: "/v2/radar/frame-c" }
-    ];
-    await initAnimatedRadar();
-    const layerC = state.radarLayer;
-    assert.notEqual(layerC, layerB);
-    assert.equal(state.layerGroups.radar.hasLayer(layerA), false, "stale frame-a must be pruned from radar group");
-    assert.equal(state.layerGroups.radar.hasLayer(layerB), true, "retained frame-b must remain cached");
-    assert.equal(state.layerGroups.radar.hasLayer(layerC), true, "new frame-c must be added");
-    assert.equal(layerB._opacity, 0);
-    assert.equal(layerC._opacity, 0.8);
-
-    // Switching to retained frame-b reuses the same instance without setUrl
-    showRadarFrame(0);
-    assert.equal(state.radarLayer, layerB);
-    assert.equal(layerB._setUrlCalls, 0);
-  } finally {
-    globalThis.fetch = origFetch;
-    resetTestEnv();
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 8. Previous-layer listener detachment in attachRadarTileResilience
-// ---------------------------------------------------------------------------
-test("attachRadarTileResilience detaches tile listeners from the previous layer on frame swap and IEM fallback", async () => {
-  resetTestEnv();
-  installMockLeaflet();
-  state.mapInstance = createMockLeafletMap();
-
-  const origFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        host: "https://tilecache.rainviewer.com",
-        radar: {
-          past: [
-            { time: 1700000000, path: "/v2/radar/detach-1" },
-            { time: 1700000600, path: "/v2/radar/detach-2" }
-          ]
-        }
-      })
-    });
-
-    await initAnimatedRadar();
-    const layer2 = state.radarLayer;
-    // Every frame also keeps one listener that counts requests
-    assert.equal(layer2.listenerCount(), 5, "active frame layer should have 4 tile tracker listeners");
-
-    showRadarFrame(0);
-    const layer1 = state.radarLayer;
-    assert.equal(layer2.listenerCount(), 1, "previous frame layer must have all tile listeners detached");
-    assert.equal(layer1.listenerCount(), 5, "new active frame layer should have 4 tile tracker listeners");
-
-    // Transition to IEM fallback must detach listeners and remove all buffered RainViewer layers
-    initIemFallbackRadar();
-    const iemLayer = state.radarLayer;
-    assert.equal(layer1.listenerCount(), 1, "RainViewer layer listeners must be detached on IEM fallback");
-    assert.equal(state.layerGroups.radar.hasLayer(layer1), false);
-    assert.equal(state.layerGroups.radar.hasLayer(layer2), false);
-    assert.equal(state.layerGroups.radar.hasLayer(iemLayer), true);
-    assert.equal(iemLayer.listenerCount(), 4);
-  } finally {
-    globalThis.fetch = origFetch;
-    resetTestEnv();
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 8b. Radar holds the current image until the next one has loaded
-// ---------------------------------------------------------------------------
-test("radar keeps the visible image until the next one loads, skips stuck frames, and honours the newest scrub", async () => {
-  resetTestEnv();
-  installMockLeaflet();
-  state.mapInstance = createMockLeafletMap();
-  const slider = registerElement("input", "radar-time-slider");
-  const stamp = registerElement("span", "radar-timestamp");
-
-  // Layers stay "loading" until finish() is called, like real tiles on a slow connection
-  const layers = new Map();
-  const makeLayer = globalThis.L.tileLayer;
-  globalThis.L.tileLayer = (url, opts) => {
-    const layer = makeLayer(url, opts);
-    let loading = true;
-    const loadHandlers = new Set();
-    const { on, off } = layer;
-    layer.isLoading = () => loading;
-    layer.on = (evt, fn) => void (evt === "load" ? loadHandlers.add(fn) : on.call(layer, evt, fn));
-    layer.off = (evt, fn) => void (evt === "load" ? loadHandlers.delete(fn) : off.call(layer, evt, fn));
-    layer.finish = () => {
-      loading = false;
-      for (const fn of [...loadHandlers]) fn();
-    };
-    layers.set(url.match(/frame-\w/)[0], layer);
-    return layer;
-  };
-
-  const origFetch = globalThis.fetch;
-  const origNow = Date.now;
-  let clock = origNow();
-  Date.now = () => clock;
-  let ids = ["a", "b", "c", "d"];
-  globalThis.fetch = async () => ({
-    ok: true,
-    status: 200,
-    json: async () => ({
-      host: "https://tilecache.rainviewer.com",
-      radar: { past: ids.map((id) => ({ time: 1700000000 + id.charCodeAt(0) * 600, path: `/v2/radar/frame-${id}` })) }
-    })
-  });
-
-  try {
-    await initAnimatedRadar();
-    const d = layers.get("frame-d");
-    assert.equal(state.radarLayer, d, "the first image has nothing to wait behind");
-    d.finish();
-    const liveLabel = stamp.textContent;
-
-    // Fast scrubbing: only the last choice is ever shown
-    onRadarTimeSlider("0");
-    onRadarTimeSlider("1");
-    assert.equal(state.radarLayer, d);
-    assert.equal(d._opacity, state.radarOpacity, "old image stays fully visible while the next loads");
-    assert.equal(layers.get("frame-b")._opacity, 0);
-    assert.equal(stamp.textContent, liveLabel, "the time label belongs to the visible image");
-    layers.get("frame-a").finish();
-    assert.equal(state.radarLayer, d, "an abandoned scrub position must not appear");
-    layers.get("frame-b").finish();
-    assert.equal(state.radarLayer, layers.get("frame-b"));
-    assert.equal(d._opacity, 0);
-    assert.notEqual(stamp.textContent, liveLabel);
-
-    // Playback waits for a loading frame and preloads only one ahead
-    state.radarIsPlaying = true;
-    advanceRadarPlayback(); // -> c, still loading
-    assert.equal(state.radarLayer, layers.get("frame-b"));
-    clock += 700;
-    advanceRadarPlayback();
-    assert.equal(state.radarFrameIndex, 2, "playback must not move on while a frame is loading");
-    clock += 8000;
-    advanceRadarPlayback(); // c is stuck -> d is already loaded
-    assert.equal(state.radarLayer, d);
-    assert.equal(slider.value, "3");
-    state.radarIsPlaying = false;
-
-    // Refresh: the visible image leaves the feed but stays on the map until its replacement is ready
-    ids = ["e", "f"];
-    await initAnimatedRadar();
-    const f = layers.get("frame-f");
-    assert.equal(state.radarLayer, d);
-    assert.equal(state.layerGroups.radar.hasLayer(d), true);
-    assert.equal(d._opacity, state.radarOpacity);
-    f.finish();
-    assert.equal(state.radarLayer, f);
-    await new Promise((r) => setTimeout(r, 300));
-    assert.equal(state.layerGroups.radar.hasLayer(d), false, "the replaced image is removed after the crossfade");
-  } finally {
-    Date.now = origNow;
-    globalThis.fetch = origFetch;
-    resetTestEnv();
-  }
-});
-
-// ---------------------------------------------------------------------------
 // 9. Deferred radar startup when saved off & lazy load on toggle-on
 // ---------------------------------------------------------------------------
-test("initMap skips initAnimatedRadar when saved settings disable radar, and lazily initializes once on toggle-on", async () => {
+test("a map saved with radar off doesn't ask NOAA for radar until it's turned on", async () => {
   resetTestEnv();
   installMockLeaflet();
-
-  // Save map settings with radar disabled (and facilities active so self-heal keeps settings)
   localStorage.setItem(
     getMapSettingsStorageKey(),
-    JSON.stringify({
-      version: 1,
-      activeLayers: { facilities: true, radar: false }
-    })
+    JSON.stringify({ version: 1, activeLayers: { facilities: true, radar: false } })
   );
-
-  let fetchCalls = 0;
+  const asked = [];
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async () => {
-    fetchCalls += 1;
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        host: "https://tilecache.rainviewer.com",
-        radar: { past: [{ time: 1700000000, path: "/v2/radar/lazy-1" }] }
-      })
-    };
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return { ok: false, status: 503 };
   };
-  globalThis.window.initAnimatedRadar = initAnimatedRadar;
+  const view = { west: -100, south: 35, east: -95, north: 40 };
+  const addView = () => {
+    state.mapInstance.getSize = () => ({ x: 800, y: 600 });
+    state.mapInstance.getBounds = () => ({
+      getWest: () => view.west,
+      getSouth: () => view.south,
+      getEast: () => view.east,
+      getNorth: () => view.north,
+      pad() {
+        return this;
+      }
+    });
+  };
 
   try {
     initMap();
-    assert.equal(state.radarEnabled, false, "saved settings should disable radar during initMap");
-    assert.equal(fetchCalls, 0, "initMap must not fetch RainViewer metadata when radar is saved off");
-    assert.equal(state.radarLayer, null);
+    addView();
+    assert.equal(state.radarEnabled, false);
+    assert.deepEqual(asked, []);
     assert.equal(state.radarRefreshInterval, null);
 
-    // Lazily enable via toggleMapLayer
     toggleMapLayer("radar", true);
     await new Promise((r) => setTimeout(r, 15));
     assert.equal(state.radarEnabled, true);
-    assert.equal(fetchCalls, 1, "toggling radar on should lazily fetch RainViewer metadata once");
-    assert.ok(state.radarLayer, "radar layer should be loaded after lazy toggle-on");
-    const firstIntervalId = state.radarRefreshInterval;
-    assert.ok(firstIntervalId, "refresh interval should be started on lazy init");
+    assert.equal(asked.length, 1);
+    assert.match(asked[0], /^https:\/\/opengeo\.ncep\.noaa\.gov\//);
+    const chip = getMapLayerErrors().find((e) => e.key === "radar");
+    assert.equal(chip.statusText, "Unavailable");
+    assert.equal(typeof chip.onRetry, "function");
 
-    // Toggling off and back on when already loaded does not refetch or duplicate intervals
-    toggleMapLayer("radar", false);
-    toggleMapLayer("radar", true);
-    await new Promise((r) => setTimeout(r, 15));
-    assert.equal(fetchCalls, 1);
-
-    // Also test toggleRadarLayer lazy load when radar starts unloaded
-    stopRadarTimers();
-    state.radarLayer = null;
-    state.mapInstance.removeLayer(state.layerGroups.radar);
-    state.radarEnabled = false;
     toggleRadarLayer();
-    await new Promise((r) => setTimeout(r, 15));
-    assert.equal(state.radarEnabled, true);
-    assert.equal(fetchCalls, 2, "toggleRadarLayer should lazily call initAnimatedRadar when radarLayer is null");
-    assert.ok(state.radarLayer);
+    assert.equal(state.radarEnabled, false);
+    assert.equal(state.radarRefreshInterval, null);
+    assert.equal(
+      getMapLayerErrors().some((e) => e.key === "radar"),
+      false
+    );
   } finally {
     globalThis.fetch = origFetch;
     resetTestEnv();
@@ -1202,7 +873,7 @@ test("saved map layers are applied after sign-in, buoys go off once, and all-off
 // ---------------------------------------------------------------------------
 // 10. Basemap tile error trackers in initMap & recovery / basemap switch
 // ---------------------------------------------------------------------------
-test("initMap attaches tile error trackers to all five basemaps, reports active outages, recovers, and resets on selectBasemap", () => {
+test("initMap attaches tile error trackers to all four background maps, reports active outages, recovers, and resets on selectBasemap", () => {
   resetTestEnv();
   installMockLeaflet();
   localStorage.setItem(
@@ -1213,11 +884,14 @@ test("initMap attaches tile error trackers to all five basemaps, reports active 
   try {
     initMap();
     const basemapLayers = Object.values(state.baseMaps);
-    assert.equal(basemapLayers.length, 5, "all five basemap layers should be registered");
+    assert.equal(basemapLayers.length, 4, "all four background maps should be registered");
     for (const layer of basemapLayers) {
-      assert.equal(layer.listenerCount(), 4, "every basemap tile layer should have a tile error tracker attached");
+      for (const event of ["loading", "tileload", "tileerror", "load"]) {
+        assert.equal(layer.listenerCount(event), 1, "every background map should have a tile error tracker attached");
+      }
     }
 
+    selectBasemap(BASEMAPS.terrain);
     const activeLayer = state.activeBaseMapLayer;
     const inactiveLayer = basemapLayers.find((l) => l !== activeLayer);
     assert.ok(activeLayer && inactiveLayer);
@@ -1266,7 +940,7 @@ test("initMap attaches tile error trackers to all five basemaps, reports active 
     activeLayer.fire("tileerror");
     assert.ok(getMapLayerErrors().some((e) => e.key === "basemap"));
 
-    selectBasemap("🗺️ Street Map (OpenStreetMap)");
+    selectBasemap(BASEMAPS.satellite);
     assert.equal(
       getMapLayerErrors().some((e) => e.key === "basemap"),
       false,
@@ -1308,92 +982,58 @@ test("toggleMapLayer clears stale radar resilience chip when disabling radar", (
 });
 
 // ---------------------------------------------------------------------------
-// 12. initIemFallbackRadar stops radarAnimationController & stopRadarTimers clears countdown
-// ---------------------------------------------------------------------------
-test("initIemFallbackRadar stops radarAnimationController and stopRadarTimers clears radarCountdownTimer", async () => {
-  resetTestEnv();
-  installMockLeaflet();
-  state.mapInstance = createMockLeafletMap();
-
-  const origFetch = globalThis.fetch;
-  try {
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        host: "https://tilecache.rainviewer.com",
-        radar: {
-          past: [
-            { time: 1700000000, path: "/v2/radar/anim-1" },
-            { time: 1700000600, path: "/v2/radar/anim-2" }
-          ]
-        }
-      })
-    });
-
-    await initAnimatedRadar();
-    toggleRadarAnimation();
-    assert.equal(state.radarIsPlaying, true);
-    assert.ok(state.radarAnimationTimer, "animation timer should be running");
-    const countWithAnim = getActiveControllerCount();
-    assert.ok(countWithAnim >= 2, "refresh and animation controllers should both be active");
-
-    // Falling back to IEM must stop radarAnimationController so visibility resume cannot revive it
-    initIemFallbackRadar();
-    assert.equal(state.radarIsPlaying, false);
-    assert.equal(state.radarAnimationTimer, null);
-    assert.equal(
-      getActiveControllerCount(),
-      countWithAnim - 1,
-      "radarAnimationController must be stopped and unregistered on IEM fallback"
-    );
-    assert.ok(state.radarCountdownTimer, "IEM fallback should start the 1-second countdown timer");
-
-    // Simulating visibilitychange resume must NOT restart animation timer
-    document.hidden = true;
-    document.dispatchEvent({ type: "visibilitychange" });
-    document.hidden = false;
-    document.dispatchEvent({ type: "visibilitychange" });
-    assert.equal(state.radarAnimationTimer, null);
-
-    // stopRadarTimers must stop refresh controller AND clear radarCountdownTimer
-    stopRadarTimers();
-    assert.equal(state.radarRefreshInterval, null);
-    assert.equal(state.radarCountdownTimer, null, "stopRadarTimers must clear radarCountdownTimer");
-    assert.equal(getActiveControllerCount(), 0);
-  } finally {
-    globalThis.fetch = origFetch;
-    resetTestEnv();
-  }
-});
-
-// ---------------------------------------------------------------------------
 // 13. Basemap zoom configuration (usgsTopo maxNativeZoom & high-zoom coverage)
 // ---------------------------------------------------------------------------
-test("initMap configures usgsTopo with maxNativeZoom 16 and maxZoom 19, and all basemaps support maxZoom >= 19", () => {
+test("USGS maps enlarge zoom 16 pictures up to zoom 19, and older saved choices move to the nearest map", () => {
   resetTestEnv();
   installMockLeaflet();
-  localStorage.setItem(
-    getMapSettingsStorageKey(),
-    JSON.stringify({ version: 1, activeLayers: { facilities: true, radar: false } })
-  );
-
   try {
     initMap();
-    const usgsTopo = state.baseMaps["Topographic Relief (USGS)"];
-    assert.ok(usgsTopo, "USGS Topographic Relief basemap should be registered");
-    assert.equal(usgsTopo.options.maxNativeZoom, 16, "usgsTopo should cap native tile requests at zoom 16");
-    assert.equal(usgsTopo.options.maxZoom, 19, "usgsTopo should upscale tiles up to map maxZoom 19");
-
-    for (const [name, layer] of Object.entries(state.baseMaps)) {
-      assert.ok(
-        layer.options.maxZoom >= 19,
-        `basemap "${name}" must support maxZoom >= 19 to avoid high-zoom dead zones (got ${layer.options.maxZoom})`
-      );
+    for (const name of [BASEMAPS.satellite, BASEMAPS.terrain]) {
+      const { options, url } = state.baseMaps[name];
+      assert.match(url, /^https:\/\/basemap\.nationalmap\.gov\//);
+      assert.equal(options.maxNativeZoom, 16);
+      assert.equal(options.maxZoom, 19);
     }
   } finally {
     resetTestEnv();
   }
+  assert.equal(currentBasemapName("🛰️ Satellite Imagery (Esri)"), BASEMAPS.satellite);
+  assert.equal(currentBasemapName("🏔️ Topographic Relief (USGS)"), BASEMAPS.terrain);
+  assert.equal(currentBasemapName("🌑 Dark Matter (Carto)"), BASEMAPS.dark);
+  assert.equal(currentBasemapName("🗺️ Street Map (OpenStreetMap)"), BASEMAPS.street);
+  assert.equal(currentBasemapName(BASEMAPS.dark), BASEMAPS.dark);
+  assert.equal(currentBasemapName(null), "");
+});
+
+test("the dark map's names are brightened, and the satellite map keeps only names and borders", () => {
+  const style = {
+    version: 8,
+    layers: [
+      { id: "water", type: "fill" },
+      { id: "boundary_state", type: "line", paint: { "line-width": 1 } },
+      {
+        id: "place_city",
+        type: "symbol",
+        layout: { "text-field": "x", "text-size": 10, "icon-image": "circle-11" },
+        paint: { "text-color": "black" }
+      }
+    ]
+  };
+  const dark = adjustStyle(style, { dark: true });
+  assert.deepEqual(
+    dark.layers.map((l) => l.id),
+    ["water", "boundary_state", "place_city"]
+  );
+  assert.notEqual(dark.layers[2].paint["text-color"], "black");
+  const names = adjustStyle(style, { namesOnly: true });
+  assert.deepEqual(
+    names.layers.map((l) => l.id),
+    ["boundary_state", "place_city"]
+  );
+  assert.equal(names.layers[1].paint["text-color"], "white");
+  assert.deepEqual(names.layers[1].layout, { "text-field": "x", "text-size": 12 });
+  assert.equal(style.layers[2].paint["text-color"], "black", "the original style isn't changed");
 });
 
 // ---------------------------------------------------------------------------
@@ -1444,7 +1084,7 @@ test("neutral #map-status-strip renders with aria-live=polite outside #map-resil
   assert.equal(getMapLayerErrors().length, 1);
 });
 
-test("initMap creates telemetryMarkerPane at z-index 580 above tornado/flights panes and below facilityPane (650)", () => {
+test("initMap creates telemetryMarkerPane at z-index 580 above the flights pane and below facilityPane (650)", () => {
   resetTestEnv();
   installMockLeaflet();
   localStorage.setItem(
@@ -1456,13 +1096,11 @@ test("initMap creates telemetryMarkerPane at z-index 580 above tornado/flights p
     initMap();
     const map = state.mapInstance;
     const telemetryPane = map.getPane("telemetryMarkerPane");
-    const verifiedPane = map.getPane("pastTornadoesVerifiedPane");
     const flightsPane = map.getPane("flightsPane");
     const facilityPane = map.getPane("facilityPane");
 
     assert.ok(telemetryPane, "telemetryMarkerPane must be created during initMap");
     assert.equal(telemetryPane.style.zIndex, "580");
-    assert.ok(Number(telemetryPane.style.zIndex) > Number(verifiedPane.style.zIndex));
     assert.ok(Number(telemetryPane.style.zIndex) > Number(flightsPane.style.zIndex));
     assert.ok(Number(telemetryPane.style.zIndex) < 600, "telemetryMarkerPane must stay below default markerPane (600)");
     assert.ok(Number(telemetryPane.style.zIndex) < Number(facilityPane.style.zIndex));
@@ -1584,209 +1222,6 @@ test("frameMapRegion and basin-wide focusAlert frame active facilities or US reg
   } finally {
     state.currentFacilities = [];
     state.currentAlerts = [];
-    resetTestEnv();
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 15. Regional IEM fallback radar: viewport selection, maxNativeZoom,
-//     moveend switching, resilience bar warning chip, and cleanup
-// ---------------------------------------------------------------------------
-test("detectIemRadarRegion maps CONUS, Alaska (including antimeridian), and Hawaii viewports accurately", () => {
-  assert.equal(detectIemRadarRegion({ lat: 39.8283, lng: -98.5795 }), "conus");
-  assert.equal(detectIemRadarRegion({ lat: 47.6062, lng: -122.3321 }), "conus");
-  assert.equal(detectIemRadarRegion({ lat: 61.2181, lng: -149.9003 }), "alaska");
-  assert.equal(detectIemRadarRegion({ lat: 58.3019, lng: -134.4197 }), "alaska");
-  assert.equal(detectIemRadarRegion({ lat: 52.8, lng: 173.0 }), "alaska");
-  assert.equal(detectIemRadarRegion({ lat: 52.8, lng: -187.0 }), "alaska");
-  assert.equal(detectIemRadarRegion({ lat: 21.3069, lng: -157.8583 }), "hawaii");
-  assert.equal(detectIemRadarRegion({ lat: 19.7297, lng: -155.09 }), "hawaii");
-  assert.equal(detectIemRadarRegion(null), "conus");
-});
-
-test("IEM fallback loads regional product with maxNativeZoom, swaps on moveend only on region change, preserves opacity, and keeps tile resilience", () => {
-  resetTestEnv();
-  installMockLeaflet();
-  const map = createMockLeafletMap();
-  state.mapInstance = map;
-  state.radarOpacity = 0.72;
-
-  const badge = registerElement("span", "radar-mode-badge");
-  const notice = registerElement("p", "radar-fallback-notice");
-
-  try {
-    // Start in Alaska
-    map.setCenter({ lat: 61.2181, lng: -149.9003 });
-    initIemFallbackRadar("RainViewer radar tiles failed");
-
-    const akLayer = state.radarLayer;
-    assert.ok(akLayer, "Alaska IEM layer should be mounted");
-    assert.equal(state.radarFallbackRegion, "alaska");
-    assert.equal(akLayer.url, IEM_RADAR_REGIONS.alaska.url);
-    assert.equal(akLayer.options.maxNativeZoom, IEM_RADAR_REGIONS.alaska.maxNativeZoom);
-    assert.equal(akLayer.options.maxZoom, 19);
-    assert.equal(akLayer._opacity, 0.72);
-    assert.equal(state.layerGroups.radar.layers.size, 1);
-    assert.equal(map.listenerCount("moveend"), 1);
-    assert.equal(badge.textContent, "Static Fallback (IEM)");
-    assert.match(notice.textContent, /Alaska/);
-
-    // Panning within Alaska must NOT swap the layer
-    map.setCenter({ lat: 64.8378, lng: -147.7164 });
-    map.fire("moveend");
-    assert.equal(state.radarLayer, akLayer, "same-region moveend must not recreate the IEM layer");
-    assert.equal(state.layerGroups.radar.layers.size, 1);
-
-    // Panning to Hawaii swaps to Hawaii product, preserves opacity, detaches old layer listeners
-    map.setCenter({ lat: 21.3069, lng: -157.8583 });
-    map.fire("moveend");
-    const hiLayer = state.radarLayer;
-    assert.notEqual(hiLayer, akLayer);
-    assert.equal(state.radarFallbackRegion, "hawaii");
-    assert.equal(hiLayer.url, IEM_RADAR_REGIONS.hawaii.url);
-    assert.equal(hiLayer.options.maxNativeZoom, IEM_RADAR_REGIONS.hawaii.maxNativeZoom);
-    assert.equal(hiLayer.options.maxZoom, 19);
-    assert.equal(hiLayer._opacity, 0.72);
-    assert.equal(state.layerGroups.radar.layers.size, 1, "only one active IEM layer may remain mounted");
-    assert.equal(state.layerGroups.radar.hasLayer(akLayer), false);
-    assert.equal(state.layerGroups.radar.hasLayer(hiLayer), true);
-    assert.equal(akLayer.listenerCount(), 0, "old regional IEM layer must have tile listeners detached");
-    assert.equal(hiLayer.listenerCount(), 4, "new regional IEM layer must have tile resilience attached");
-    assert.match(notice.textContent, /Hawaii/);
-
-    // Panning to CONUS swaps to CONUS product
-    map.setCenter({ lat: 39.8283, lng: -98.5795 });
-    map.fire("moveend");
-    const conusLayer = state.radarLayer;
-    assert.equal(state.radarFallbackRegion, "conus");
-    assert.equal(conusLayer.url, IEM_RADAR_REGIONS.conus.url);
-    assert.equal(conusLayer.options.maxNativeZoom, IEM_RADAR_REGIONS.conus.maxNativeZoom);
-    assert.equal(conusLayer.options.maxZoom, 19);
-    assert.equal(conusLayer._opacity, 0.72);
-    assert.equal(state.layerGroups.radar.layers.size, 1);
-    assert.match(notice.textContent, /CONUS/);
-
-    // Genuine IEM outage (>=3 tile errors) still transitions to unavailable error chip
-    conusLayer.fire("loading");
-    conusLayer.fire("tileerror");
-    conusLayer.fire("tileerror");
-    conusLayer.fire("tileerror");
-    assert.equal(state.radarMode, "unavailable");
-    const outageChip = getMapLayerErrors().find((e) => e.key === "radar");
-    assert.ok(outageChip);
-    assert.equal(outageChip.severity, "error");
-    assert.match(notice.textContent, /Radar tile feeds unavailable \(CONUS\)/);
-
-    // Clean IEM tile load recovers back to static_fallback warning chip (not healthy animated)
-    conusLayer.fire("loading");
-    conusLayer.fire("tileload");
-    conusLayer.fire("load");
-    assert.equal(state.radarMode, "static_fallback");
-    const warningChip = getMapLayerErrors().find((e) => e.key === "radar");
-    assert.ok(warningChip);
-    assert.equal(warningChip.severity, "warning");
-    assert.match(warningChip.statusText, /CONUS/);
-  } finally {
-    resetTestEnv();
-  }
-});
-
-test("IEM fallback reports warning chip with Retry in #map-resilience-bar and cleans up on recovery or layer disable", async () => {
-  resetTestEnv();
-  installMockLeaflet();
-  const map = createMockLeafletMap();
-  state.mapInstance = map;
-  map.addLayer(state.layerGroups.radar);
-  map.setCenter({ lat: 21.3069, lng: -157.8583 });
-
-  const bar = document.getElementById("map-resilience-bar");
-  const origFetch = globalThis.fetch;
-
-  try {
-    // 1. Trigger fallback via RainViewer failure -> warning chip appears in #map-resilience-bar
-    globalThis.fetch = async () => ({
-      ok: false,
-      status: 503
-    });
-    const ok = await initAnimatedRadar();
-    assert.equal(ok, false);
-    assert.equal(state.radarMode, "static_fallback");
-    assert.equal(state.radarFallbackRegion, "hawaii");
-    assert.equal(map.listenerCount("moveend"), 1);
-
-    assert.equal(bar.style.display, "flex");
-    const radarErr = getMapLayerErrors().find((e) => e.key === "radar");
-    assert.ok(radarErr, "radar warning chip must be reported in #map-resilience-bar");
-    assert.equal(radarErr.severity, "warning");
-    assert.match(radarErr.statusText, /Hawaii/);
-    assert.match(radarErr.statusText, /RainViewer HTTP 503/);
-    assert.equal(typeof radarErr.onRetry, "function");
-
-    const retryBtn = bar.querySelector(".map-resilience-btn");
-    assert.ok(retryBtn, "Retry button should render inside #map-resilience-bar chip");
-
-    // 2. Disabling radar via toggleMapLayer clears chip and detaches moveend listener
-    toggleMapLayer("radar", false);
-    assert.equal(state.radarEnabled, false);
-    assert.equal(bar.style.display, "none");
-    assert.equal(
-      getMapLayerErrors().some((e) => e.key === "radar"),
-      false
-    );
-    assert.equal(map.listenerCount("moveend"), 0, "disabling radar must detach viewport moveend listener");
-
-    // Panning to Alaska while radar is disabled must NOT swap layer
-    const layerBeforePan = state.radarLayer;
-    map.setCenter({ lat: 61.2181, lng: -149.9003 });
-    map.fire("moveend");
-    assert.equal(state.radarLayer, layerBeforePan);
-
-    // Re-enabling radar re-attaches listener, syncs region to Alaska, and restores warning chip
-    toggleMapLayer("radar", true);
-    assert.equal(state.radarEnabled, true);
-    assert.equal(state.radarFallbackRegion, "alaska");
-    assert.equal(state.radarLayer.url, IEM_RADAR_REGIONS.alaska.url);
-    assert.equal(map.listenerCount("moveend"), 1);
-    assert.ok(getMapLayerErrors().some((e) => e.key === "radar" && e.severity === "warning"));
-
-    // Disabling via toggleRadarLayer also clears chip and detaches listener
-    toggleRadarLayer();
-    assert.equal(state.radarEnabled, false);
-    assert.equal(map.listenerCount("moveend"), 0);
-    assert.equal(
-      getMapLayerErrors().some((e) => e.key === "radar"),
-      false
-    );
-
-    // Re-enable and recover animated RainViewer via resilience bar Retry button
-    toggleRadarLayer();
-    assert.equal(state.radarEnabled, true);
-    assert.equal(map.listenerCount("moveend"), 1);
-
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        host: "https://tilecache.rainviewer.com",
-        radar: { past: [{ time: 1700000000, path: "/v2/radar/recovered-1" }] }
-      })
-    });
-
-    const recovered = await getMapLayerErrors()
-      .find((e) => e.key === "radar")
-      .onRetry();
-    assert.equal(recovered, true);
-    assert.equal(state.radarMode, "animated");
-    assert.equal(state.radarFallbackRegion, null);
-    assert.equal(map.listenerCount("moveend"), 0, "animated recovery must detach viewport moveend listener");
-    assert.equal(
-      getMapLayerErrors().some((e) => e.key === "radar"),
-      false
-    );
-    assert.equal(bar.style.display, "none");
-    assert.equal(formatRadarFallbackNotice("animated", null, null), "");
-  } finally {
-    globalThis.fetch = origFetch;
     resetTestEnv();
   }
 });

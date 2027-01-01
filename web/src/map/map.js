@@ -11,7 +11,10 @@ import { state } from "../core/state.js";
 import { getEffectiveTheme, onThemeChange } from "../core/theme.js";
 import { getCssToken } from "../core/theme-tokens.js";
 import { escapeHtml, getFacilityCoords, isFeedMasterDisabled, showToast } from "../core/utils.js";
-import { formatRadarFallbackNotice, syncRadarControllers } from "../radar/radar.js";
+import { formatRadarNotice, formatRadarTime, syncRadarControllers } from "../radar/radar.js";
+import { getLoadedTornadoModule, loadTornadoModule } from "../core/lazy.js";
+import { renderTornadoSection } from "../tornado/panel.js";
+import { BASEMAPS, createBasemaps, currentBasemapName } from "./basemaps.js";
 import { clearOnDemandLayerState } from "./on-demand-layers.js";
 import {
   clearMapEngineUnavailableBanner,
@@ -142,10 +145,38 @@ export const MAP_LAYERS = {
     category: "assets",
     default: false
   },
-  pastTornadoes: {
-    name: "Tornados (Past)",
+  tornadoAlerts: {
+    name: "Tornado Warnings and Watches",
     icon: "tornado",
-    group: () => state.layerGroups.pastTornadoes,
+    group: () => state.layerGroups.tornadoAlerts,
+    category: "inland",
+    default: false
+  },
+  stormRotation: {
+    name: "Storm Rotation",
+    icon: "tornado",
+    group: () => state.layerGroups.stormRotation,
+    category: "inland",
+    default: false
+  },
+  tornadoReports: {
+    name: "Tornado Reports and Paths",
+    icon: "tornado",
+    group: () => state.layerGroups.tornadoReports,
+    category: "inland",
+    default: false
+  },
+  tornadoOutlook: {
+    name: "Tornado Outlook",
+    icon: "tornado",
+    group: () => state.layerGroups.tornadoOutlook,
+    category: "inland",
+    default: false
+  },
+  floodZones: {
+    name: "Flood Zones (FEMA)",
+    icon: "waves",
+    group: () => state.layerGroups.floodZones,
     category: "inland",
     default: false
   },
@@ -334,6 +365,30 @@ export function isLayerActive(key) {
   return grp ? state.mapInstance.hasLayer(grp) : false;
 }
 
+const TORNADO_LAYER_KEYS = ["tornadoAlerts", "stormRotation", "tornadoReports", "tornadoOutlook", "floodZones"];
+/** Live pictures that would mislead next to past data, so History switches them off for a while. */
+const LIVE_ONLY_LAYER_KEYS = ["radar", "flights", "tornadoAlerts", "stormRotation", "tornadoReports", "tornadoOutlook"];
+let pausedLayers = null;
+
+/** Switches live layers off for History, then back on. The saved choices don't change. */
+export function pauseLiveLayers(paused) {
+  const wasApplying = isApplyingMapSettings;
+  isApplyingMapSettings = true;
+  try {
+    if (paused && !pausedLayers) {
+      const active = LIVE_ONLY_LAYER_KEYS.filter((key) => isLayerActive(key));
+      for (const key of active) toggleMapLayer(key, false);
+      pausedLayers = active;
+    } else if (!paused && pausedLayers) {
+      const active = pausedLayers;
+      pausedLayers = null;
+      for (const key of active) toggleMapLayer(key, true);
+    }
+  } finally {
+    isApplyingMapSettings = wasApplying;
+  }
+}
+
 export const MAP_SETTINGS_STORAGE_KEY = "mission_control_map_settings";
 const MAP_SETTINGS_VERSION = 2;
 // Layers that fetch their own data when shown. They wait until the account's saved choices are known.
@@ -342,7 +397,7 @@ const ON_DEMAND_LAYER_KEYS = [
   "rivers",
   "tides",
   "thermalHotspots",
-  "pastTornadoes",
+  ...TORNADO_LAYER_KEYS,
   "flights",
   "viewportAlerts"
 ];
@@ -361,23 +416,19 @@ export function hasUserStoredMapSettings() {
   }
 }
 
-export const LIGHT_DEFAULT_BASEMAP = "Street Map (OpenStreetMap)";
-export const DARK_DEFAULT_BASEMAP = "Dark Mode (OpenStreetMap)";
+export const LIGHT_DEFAULT_BASEMAP = BASEMAPS.street;
+export const DARK_DEFAULT_BASEMAP = BASEMAPS.dark;
 export const BASEMAP_PINNED_STORAGE_KEY = "preferred_basemap_pinned";
 
 const BASEMAP_ICON_NAMES = Object.freeze({
-  "Street Map (OpenStreetMap)": "map",
-  "Dark Mode (OpenStreetMap)": "moon",
-  "Satellite Imagery (ESRI)": "satellite",
-  "Topographic Relief (USGS)": "mountain",
-  "World Topographic (ESRI)": "compass"
+  [BASEMAPS.street]: "map",
+  [BASEMAPS.dark]: "moon",
+  [BASEMAPS.satellite]: "satellite",
+  [BASEMAPS.terrain]: "mountain"
 });
 
 export function normalizeBasemapName(name) {
-  const raw = String(name || "").trim();
-  if (!raw) return raw;
-  const cleaned = raw.replace(/^[^\p{L}\p{N}(]+/u, "").trim();
-  return Object.hasOwn(BASEMAP_ICON_NAMES, cleaned) ? cleaned : raw;
+  return currentBasemapName(name) || String(name || "").trim();
 }
 
 let themeBasemapUnsubscribe = null;
@@ -397,8 +448,8 @@ export function isBasemapManuallyPinned() {
 
 export function getResolvedBasemapName(theme = getEffectiveTheme()) {
   if (isBasemapManuallyPinned() && typeof localStorage !== "undefined") {
-    const pinned = localStorage.getItem("preferred_basemap");
-    if (pinned) return normalizeBasemapName(pinned);
+    const pinned = currentBasemapName(localStorage.getItem("preferred_basemap"));
+    if (pinned) return pinned;
   }
   return getDefaultBasemapForTheme(theme);
 }
@@ -461,7 +512,11 @@ export function getDefaultMapSettingsFromConfig(cfg) {
       buoys: false,
       severe: isFeedEnabled("nws"),
       viewportAlerts: false,
-      pastTornadoes: false,
+      tornadoAlerts: false,
+      stormRotation: false,
+      tornadoReports: false,
+      tornadoOutlook: false,
+      floodZones: false,
       earthquakes: isFeedEnabled("usgs"),
       wildfires: isFeedEnabled("nifc"),
       thermalHotspots: false,
@@ -476,9 +531,6 @@ export function getDefaultMapSettingsFromConfig(cfg) {
     mapEarthquakeMinMag: cfg?.earthquakes?.minMagnitude ?? 2.8,
     tropicalPastEnabled: true,
     tropicalPastDays: 10,
-    pastTornadoesHours: 24,
-    pastTornadoesShowRadar: true,
-    pastTornadoesShowVerified: true,
     thermalHotspotsHours: 24,
     preferredBasemap: getResolvedBasemapName(),
     layerDockMode:
@@ -496,7 +548,7 @@ export function getDefaultMapSettingsFromConfig(cfg) {
 export function getUserMapSettings() {
   const activeLayers = {};
   for (const k of Object.keys(MAP_LAYERS)) {
-    activeLayers[k] = isLayerActive(k);
+    activeLayers[k] = isLayerActive(k) || Boolean(pausedLayers?.includes(k));
   }
 
   return {
@@ -510,9 +562,6 @@ export function getUserMapSettings() {
     mapEarthquakeMinMag: state.mapEarthquakeMinMag,
     tropicalPastEnabled: state.tropicalPastEnabled,
     tropicalPastDays: state.tropicalPastDays,
-    pastTornadoesHours: state.pastTornadoesHours,
-    pastTornadoesShowRadar: state.pastTornadoesShowRadar,
-    pastTornadoesShowVerified: state.pastTornadoesShowVerified,
     thermalHotspotsHours: state.thermalHotspotsHours,
     preferredBasemap: getResolvedBasemapName(),
     layerDockMode:
@@ -535,6 +584,7 @@ export function saveUserMapSettings() {
 
 export function applyMapSettings(settings) {
   if (!settings) return;
+  window.setMapTime?.("live");
   isApplyingMapSettings = true;
   try {
     // 1. Active layers
@@ -548,9 +598,7 @@ export function applyMapSettings(settings) {
 
     // 2. Basemap (respect manual pin; otherwise follow active theme brightness)
     const desiredBasemap =
-      isBasemapManuallyPinned() && settings.preferredBasemap && state.baseMaps?.[settings.preferredBasemap]
-        ? settings.preferredBasemap
-        : getDefaultBasemapForTheme();
+      (isBasemapManuallyPinned() && currentBasemapName(settings.preferredBasemap)) || getDefaultBasemapForTheme();
     if (desiredBasemap && state.baseMaps?.[desiredBasemap]) {
       selectBasemap(desiredBasemap, { manual: false });
     }
@@ -599,19 +647,6 @@ export function applyMapSettings(settings) {
     }
 
     // 9. Past tornadoes settings
-    if (typeof settings.pastTornadoesHours === "number" && typeof window.setPastTornadoesHours === "function") {
-      window.setPastTornadoesHours(settings.pastTornadoesHours);
-    }
-    if (typeof settings.pastTornadoesShowRadar === "boolean") {
-      state.pastTornadoesShowRadar = settings.pastTornadoesShowRadar;
-      const chkR = document.getElementById("chk-past-tornadoes-radar");
-      if (chkR) chkR.checked = settings.pastTornadoesShowRadar;
-    }
-    if (typeof settings.pastTornadoesShowVerified === "boolean") {
-      state.pastTornadoesShowVerified = settings.pastTornadoesShowVerified;
-      const chkV = document.getElementById("chk-past-tornadoes-verified");
-      if (chkV) chkV.checked = settings.pastTornadoesShowVerified;
-    }
     if (typeof settings.thermalHotspotsHours === "number") {
       state.thermalHotspotsHours = [24, 48, 168].includes(settings.thermalHotspotsHours)
         ? settings.thermalHotspotsHours
@@ -721,6 +756,7 @@ function ensureProviderAlertTypesEnabledOnManualToggle(layerKey) {
 
 export function toggleMapLayer(key, forceState) {
   if (!state.mapInstance || !MAP_LAYERS[key]) return;
+  if (pausedLayers && LIVE_ONLY_LAYER_KEYS.includes(key)) return;
   const grp = MAP_LAYERS[key].group();
   const currentState = isLayerActive(key);
   const nextState = forceState !== undefined ? Boolean(forceState) : !currentState;
@@ -750,21 +786,6 @@ export function toggleMapLayer(key, forceState) {
     } else {
       if (grp && state.mapInstance.hasLayer(grp)) state.mapInstance.removeLayer(grp);
       if (typeof window.disableFlightTrackingLayer === "function") window.disableFlightTrackingLayer();
-    }
-  } else if (key === "pastTornadoes") {
-    if (nextState) {
-      if (!state.pastTornadoesShowRadar && !state.pastTornadoesShowVerified) {
-        state.pastTornadoesShowRadar = true;
-        state.pastTornadoesShowVerified = true;
-        const chkR = document.getElementById("chk-past-tornadoes-radar");
-        const chkV = document.getElementById("chk-past-tornadoes-verified");
-        if (chkR) chkR.checked = true;
-        if (chkV) chkV.checked = true;
-      }
-      if (grp && !state.mapInstance.hasLayer(grp)) state.mapInstance.addLayer(grp);
-      if (typeof window.loadPastTornadoes === "function") window.loadPastTornadoes();
-    } else {
-      if (grp && state.mapInstance.hasLayer(grp)) state.mapInstance.removeLayer(grp);
     }
   } else if (key === "viewportAlerts") {
     const nextBool = forceState !== undefined ? Boolean(forceState) : !state.viewportAlertsUserEnabled;
@@ -833,6 +854,11 @@ export function toggleMapLayer(key, forceState) {
       window.initAnimatedRadar();
     }
     syncRadarControllers();
+  }
+
+  if (TORNADO_LAYER_KEYS.includes(key) && nextState !== currentState) {
+    if (nextState) void loadTornadoModule().then((mod) => mod?.syncTornadoLayers());
+    else getLoadedTornadoModule()?.syncTornadoLayers();
   }
 
   // Synchronize UI Checkboxes, Switch Toggles, and Rail Buttons
@@ -1569,6 +1595,7 @@ export function renderLayerDock() {
   const mapEl = document.getElementById("map-container");
   const viewMapEl = document.getElementById("view-map");
   const isMobile = isMobileViewport();
+  const isRail = !isMobile && state.layerDockMode === "icon-rail";
 
   if (mapEl) {
     mapEl.classList.toggle("dock-mode-drawer", !isMobile && state.layerDockMode !== "icon-rail");
@@ -1595,20 +1622,8 @@ export function renderLayerDock() {
     const maxRadarFrame = state.radarFrames && state.radarFrames.length > 0 ? state.radarFrames.length - 1 : 0;
     const isRadarAnimated =
       state.radarMode === "animated" && Array.isArray(state.radarFrames) && state.radarFrames.length > 0;
-    const isRadarFallback = state.radarMode === "static_fallback";
-    const isRadarUnavailable = state.radarMode === "unavailable";
-    const radarBadgeText = isRadarFallback ? "Static Fallback (IEM)" : isRadarUnavailable ? "Radar Unavailable" : "";
-    const radarBadgeClass = isRadarFallback
-      ? "radar-mode-badge static-fallback"
-      : isRadarUnavailable
-        ? "radar-mode-badge unavailable"
-        : "radar-mode-badge";
-    const radarNoticeText = formatRadarFallbackNotice(
-      state.radarMode,
-      state.radarFallbackRegion,
-      state.radarNextRetryAt
-    );
-    const radarTimestampText = isRadarAnimated ? "Live Radar" : isRadarUnavailable ? "UNAVAILABLE" : "PAUSED (STATIC)";
+    const radarNoticeText = formatRadarNotice();
+    const radarTimestampText = formatRadarTime();
 
     const flyoutBackBtn = `<button type="button" class="btn-flyout-back" data-click-action="hideFlyouts" data-stop-propagation="true" aria-label="Back to Layers">‹ Layers</button>`;
     const flyoutCloseBtn = `<button type="button" class="btn-flyout-close" data-click-action="closeDockFlyout" data-stop-propagation="true" title="Close" aria-label="Close panel">✕</button>`;
@@ -1652,7 +1667,6 @@ export function renderLayerDock() {
         ${flyoutBackBtn}
         <span class="dock-flyout-title radar-flyout-title" style="display: inline-flex; align-items: center; gap: 6px;">${uiIcon("radar", 14)}<span>Doppler Radar Controls</span></span>
         <span class="dock-flyout-header-actions">
-          <span id="radar-mode-badge" class="${radarBadgeClass}" style="display: ${radarBadgeText ? "inline-flex" : "none"};">${escapeHtml(radarBadgeText)}</span>
           ${renderSwitchToggle({
             id: "flyout-toggle-radar",
             label: "Toggle Doppler Radar layer",
@@ -1665,7 +1679,7 @@ export function renderLayerDock() {
         </span>
       </div>
       <div style="display: flex; flex-direction: column; gap: 10px;">
-        <p id="radar-fallback-notice" class="radar-fallback-notice" style="display: ${radarNoticeText ? "block" : "none"};">${escapeHtml(radarNoticeText)}</p>
+        <p id="radar-notice" class="radar-fallback-notice" style="display: ${radarNoticeText ? "block" : "none"};">${escapeHtml(radarNoticeText)}</p>
         <div id="radar-playback-controls" class="${isRadarAnimated ? "" : "radar-playback-disabled"}">
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Playback Timeline:</span>
@@ -1674,12 +1688,8 @@ export function renderLayerDock() {
           <div class="radar-playback-compact-row" style="display: flex; align-items: center; gap: 8px;">
             ${renderIconButton({
               id: "radar-play-btn",
-              label: isRadarAnimated
-                ? state.radarIsPlaying
-                  ? "Pause radar animation"
-                  : "Play radar animation"
-                : "Radar playback unavailable in static fallback mode",
-              title: isRadarAnimated ? "Play/Pause" : "Playback unavailable in static fallback mode",
+              label: state.radarIsPlaying ? "Pause radar" : "Play the last hour of radar",
+              title: "Play or pause the last hour",
               className: "btn-radar-mini",
               iconHtml: uiIcon(state.radarIsPlaying && isRadarAnimated ? "pause" : "play", 13),
               disabled: !isRadarAnimated,
@@ -1688,7 +1698,7 @@ export function renderLayerDock() {
             <input type="range" id="radar-time-slider" aria-label="Radar playback timeline" min="0" max="${maxRadarFrame}" value="${isRadarAnimated ? state.radarFrameIndex : 0}" step="1" data-input-action="onRadarTimeSlider" class="mini-slider" style="flex: 1;" ${isRadarAnimated ? "" : "disabled"}>
           </div>
         </div>
-        <button type="button" id="radar-retry-btn" class="btn-primary radar-retry-btn" style="display: ${isRadarAnimated ? "none" : "block"};" data-click-action="retryAnimatedRadar">Retry Animated</button>
+        <button type="button" id="radar-retry-btn" class="btn-primary radar-retry-btn" style="display: ${state.radarMode === "unavailable" ? "block" : "none"};" data-click-action="retryAnimatedRadar">Try again</button>
         <div class="radar-opacity-section">
           <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">Radar Opacity:</span>
@@ -1917,60 +1927,25 @@ export function renderLayerDock() {
       </div>
     </div>
 
-    <!-- FLYOUT 12: PAST TORNADO WARNINGS (HISTORICAL) -->
-    <div id="flyout-pastTornadoes" class="dock-flyout-popover" style="min-width: 290px; max-width: 330px;">
+    ${
+      isRail
+        ? `<!-- FLYOUT 12: TORNADO LAYERS AND HISTORY -->
+    <div id="flyout-tornado" class="dock-flyout-popover" style="min-width: 290px; max-width: 330px;">
       <div class="dock-flyout-header">
         ${flyoutBackBtn}
-        <span class="dock-flyout-title" style="color: var(--accent-yellow-light); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("tornado", 14)}<span>Historical Tornado Warnings</span></span>
+        <span class="dock-flyout-title" style="color: var(--accent-yellow-light); display: inline-flex; align-items: center; gap: 6px;">${uiIcon("tornado", 14)}<span>Tornado and flood</span></span>
         <span class="dock-flyout-header-actions">${flyoutCloseBtn}</span>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 10px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
-          <div>
-            <div style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-main);">Tornado Layer Active</div>
-            <div style="font-size: var(--font-size-xs); color: var(--text-muted);">Show past tracks on map</div>
-          </div>
-          ${renderSwitchToggle({
-            id: "flyout-toggle-pastTornadoes",
-            label: "Toggle Historical Tornado Warnings layer",
-            checked: isLayerActive("pastTornadoes"),
-            stopPropagation: true,
-            attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "pastTornadoes" }
-          })}
-        </div>
-        <div>
-          <div class="panel-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: var(--font-size-xs); font-weight: 600; color: var(--text-muted);">History Window:</span>
-            <span id="past-tornadoes-hours-badge" class="panel-badge" style="background: rgba(250, 204, 21, 0.2); color: var(--accent-yellow-light); border-color: rgba(250, 204, 21, 0.4);">${state.pastTornadoesHours} Hours</span>
-          </div>
-          <input type="range" id="past-tornadoes-hours-slider" aria-label="Historical tornado warnings history window" min="1" max="72" step="1" value="${state.pastTornadoesHours}" data-input-action="setPastTornadoesHours" class="mini-slider" style="width: 100%; accent-color: var(--accent-yellow-light);">
-          <div style="display: flex; justify-content: space-between; font-size: var(--font-size-xs); color: var(--text-dim); margin-top: 2px;">
-            <span>1 hr</span>
-            <span>24 hrs</span>
-            <span>48 hrs</span>
-            <span>72 hrs</span>
-          </div>
-        </div>
-        <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px;">
-          <div style="font-size: var(--font-size-xs); font-weight: 700; color: var(--text-light); margin-bottom: 6px;">Detection Types:</div>
-          <div style="display: flex; flex-direction: column; gap: 6px;">
-            <label style="display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); color: var(--text-slate-light); cursor: pointer;">
-              <input type="checkbox" id="chk-past-tornadoes-radar" ${state.pastTornadoesShowRadar ? "checked" : ""} data-change-action="togglePastTornadoesFilter" data-action-arg="radar">
-              <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent-yellow-light); border: 1px dashed var(--accent-yellow-dark);"></span>
-              <span>Radar-Indicated Rotation</span>
-            </label>
-            <label style="display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); color: var(--text-slate-light); cursor: pointer;">
-              <input type="checkbox" id="chk-past-tornadoes-verified" ${state.pastTornadoesShowVerified ? "checked" : ""} data-change-action="togglePastTornadoesFilter" data-action-arg="verified">
-              <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent-orange); border: 1px dashed var(--urgency-high);"></span>
-              <span>Confirmed / Verified on Ground</span>
-            </label>
-          </div>
-        </div>
-      </div>
-    </div>
+      <div class="dock-section" id="tornado-section">${renderTornadoSection()}</div>
+    </div>`
+        : ""
+    }
   `;
 
     const drawerSectionsHtml = `
+          <!-- 0. LIVE OR HISTORY, AND TORNADO LAYERS -->
+          <div class="dock-section" id="tornado-section">${renderTornadoSection()}</div>
+
           <!-- 1. ASSETS & VIEWPORT OVERLAYS (TOP OPTION) -->
           <div class="dock-section">
             <div class="dock-section-title assets">${renderIcon("mapPin", { size: 13 })}<span>ASSETS &amp; VIEWPORT OVERLAYS</span></div>
@@ -2033,21 +2008,6 @@ export function renderLayerDock() {
                 label: "Toggle Severe Warnings (TOR/SVR) layer",
                 checked: isLayerActive("severe"),
                 attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "severe" }
-              })}
-            </div>
-            <div class="dock-layer-row has-flyout">
-              <button type="button" class="btn-reset dock-layer-trigger" data-click-action="toggleDockFlyout" data-action-arg="pastTornadoes" aria-expanded="false" aria-controls="flyout-pastTornadoes">
-                <span class="dock-layer-info">
-                  ${renderIcon("tornado", { size: 15 })}
-                  <span>Tornados (Past)</span>
-                </span>
-                <span class="dock-layer-chevron" aria-hidden="true">›</span>
-              </button>
-              ${renderSwitchToggle({
-                id: "drawer-toggle-pastTornadoes",
-                label: "Toggle Tornados (Past) layer",
-                checked: isLayerActive("pastTornadoes"),
-                attrs: { "data-change-action": "toggleMapLayerChecked", "data-action-arg": "pastTornadoes" }
               })}
             </div>
             <div class="dock-layer-row has-flyout">
@@ -2307,7 +2267,7 @@ export function renderLayerDock() {
         <button type="button" class="rail-btn has-chevron" id="rail-btn-alert-filters" data-click-action="toggleDockFlyout" data-action-arg="alert-filters" aria-expanded="false" aria-controls="flyout-alert-filters" title="Filter Alert &amp; Hazard Types ›"><span class="rail-btn-icon">${renderIcon("zap", { size: 16 })}</span><span class="rail-btn-label">Filters</span></button>
         <div class="rail-divider"></div>
         ${renderSplitFilterItem("severe", "nws", renderIcon("tornado", { size: 16 }), "Severe", "Toggle Severe Warnings", "Filter NWS Severe Alert Types")}
-        ${renderSplitFlyoutItem("pastTornadoes", renderIcon("clock", { size: 16 }), "Past", "Toggle Historical Tornado Warnings", "Historical Tornado Warning Controls")}
+        <button type="button" class="rail-btn has-chevron" id="rail-btn-tornado" data-click-action="toggleDockFlyout" data-action-arg="tornado" aria-expanded="false" aria-controls="flyout-tornado" title="Tornado layers, flood zones and history"><span class="rail-btn-icon">${renderIcon("tornado", { size: 16 })}</span><span class="rail-btn-label">Tornado</span></button>
         ${renderSplitFlyoutItem("earthquakes", renderIcon("activity", { size: 16 }), "Quakes", "Toggle Earthquakes", "USGS Seismic Controls")}
         ${renderSplitFilterItem("wildfires", "nifc", renderIcon("flame", { size: 16 }), "Fires", "Toggle Wildfires", "Filter NIFC Wildfire Alert Types")}
         ${renderSplitFlyoutItem("thermalHotspots", renderIcon("satellite", { size: 16 }), "Thermal", "Toggle Thermal Hotspots (VIIRS)", "Thermal Hotspots Controls")}
@@ -3051,51 +3011,18 @@ export function initMap() {
   });
   // BasemapControl added right after state.baseMaps is populated below
 
-  const osmStandard = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19
+  const secondaryAction = { label: "Switch Basemap", onClick: () => toggleBasemapControlMenu() };
+  state.baseMaps = createBasemaps({
+    onReady: () => clearMapLayerError("basemap"),
+    onProblem: () =>
+      reportMapLayerError("basemap", {
+        label: "Background map",
+        statusText: "Didn't load",
+        severity: "warning",
+        onRetry: () => state.activeBaseMapLayer?.redraw?.(),
+        secondaryAction
+      })
   });
-
-  const osmDark = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19,
-    className: "leaflet-osm-dark"
-  });
-
-  const usgsTopo = L.tileLayer(
-    "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}",
-    {
-      attribution: '&copy; <a href="https://www.usgs.gov/">USGS</a> The National Map',
-      maxNativeZoom: 16,
-      maxZoom: 19
-    }
-  );
-
-  const esriImagery = L.tileLayer(
-    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    {
-      attribution:
-        "Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community",
-      maxZoom: 19
-    }
-  );
-
-  const esriTopo = L.tileLayer(
-    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
-    {
-      attribution:
-        "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), and the GIS User Community",
-      maxZoom: 19
-    }
-  );
-
-  state.baseMaps = {
-    "Street Map (OpenStreetMap)": osmStandard,
-    "Dark Mode (OpenStreetMap)": osmDark,
-    "Satellite Imagery (ESRI)": esriImagery,
-    "Topographic Relief (USGS)": usgsTopo,
-    "World Topographic (ESRI)": esriTopo
-  };
 
   for (const [prevLayer, prevTracker] of basemapTileTrackers.entries()) {
     prevTracker.detach(prevLayer);
@@ -3117,12 +3044,7 @@ export function initMap() {
               tileLayer.redraw();
             }
           },
-          secondaryAction: {
-            label: "Switch Basemap",
-            onClick: () => {
-              toggleBasemapControlMenu();
-            }
-          }
+          secondaryAction
         });
       },
       onRecovered: () => {
@@ -3136,7 +3058,7 @@ export function initMap() {
   new BasemapControl().addTo(map);
 
   const savedBasemapName = getResolvedBasemapName();
-  state.activeBaseMapLayer = state.baseMaps[savedBasemapName] || state.baseMaps[getDefaultBasemapForTheme()] || osmDark;
+  state.activeBaseMapLayer = state.baseMaps[savedBasemapName] || state.baseMaps[getDefaultBasemapForTheme()];
   state.activeBaseMapLayer.addTo(map);
 
   if (themeBasemapUnsubscribe) {
@@ -3166,17 +3088,6 @@ export function initMap() {
       </defs>
     `;
     document.body.appendChild(svgDefs);
-  }
-
-  // Dedicated panes for past tornadoes to control z-axis layering:
-  // Both panes sit above standard overlayPane (400), with Verified (460) layered above Radar (450)
-  if (!map.getPane("pastTornadoesRadarPane")) {
-    const radarPane = map.createPane("pastTornadoesRadarPane");
-    radarPane.style.zIndex = "450";
-  }
-  if (!map.getPane("pastTornadoesVerifiedPane")) {
-    const verifiedPane = map.createPane("pastTornadoesVerifiedPane");
-    verifiedPane.style.zIndex = "460";
   }
 
   // Dedicated pane for Live Flights canvas so aircraft render above tornado overlays (450/460)
@@ -3218,7 +3129,8 @@ export function initMap() {
   state.layerGroups.tropicalDisturbances = L.layerGroup().addTo(map);
   state.layerGroups.spaghetti = L.layerGroup().addTo(map);
   state.layerGroups.flights = L.layerGroup();
-  state.layerGroups.pastTornadoes = L.layerGroup();
+  for (const key of TORNADO_LAYER_KEYS) state.layerGroups[key] = L.layerGroup();
+  state.layerGroups.tornadoHistory = L.layerGroup();
 
   loadAndApplyMapSettings();
 

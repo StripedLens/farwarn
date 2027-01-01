@@ -197,7 +197,7 @@ test("Web Auth Interceptor: shouldInterceptAuthRequest scopes strictly to same-o
   );
   assert.equal(
     shouldInterceptAuthRequest(
-      "https://api.rainviewer.com/public/weather-maps.json",
+      "https://tiles.openfreemap.org/styles/liberty",
       { headers: { Authorization: "Bearer tok1" } },
       origin
     ),

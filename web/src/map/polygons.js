@@ -2,7 +2,6 @@
 // Hazard polygons rendering, multi-alert intersection detection, and click popups
 
 import { state } from "../core/state.js";
-import { apiRequest } from "../core/api.js";
 import {
   escapeHtml,
   sanitizeHttpUrl,
@@ -14,7 +13,7 @@ import {
   getDegradedFeedSummary,
   resolveFacilityGroup
 } from "../core/utils.js";
-import { getLoadedFlightsModule } from "../core/lazy.js";
+import { getLoadedFlightsModule, getLoadedTornadoModule } from "../core/lazy.js";
 import {
   parseTropicalDisturbanceProbabilities,
   truncateTropicalSummary,
@@ -23,7 +22,6 @@ import {
 import {
   isAlertDisabledOnMap,
   isTropicalDisabledOnMap,
-  isLayerActive,
   frameActiveFacilitiesOrDefault,
   getMapPopupOptions
 } from "./map.js";
@@ -357,14 +355,13 @@ function isPointGeometryHit(normalizedLatLng, geometry, radiusPx = 18) {
 
 export function findIntersectingMapItems(latlng, clickEvent = null) {
   if (typeof L === "undefined") {
-    return { alerts: [], pastTornadoes: [], disturbances: [], storms: [], facilities: [], flights: [] };
+    return { alerts: [], disturbances: [], storms: [], facilities: [], flights: [] };
   }
   const normLng = ((((latlng.lng + 180) % 360) + 360) % 360) - 180;
   const normalizedLatLng = L.latLng(latlng.lat, normLng);
 
   const matches = {
     alerts: [],
-    pastTornadoes: [],
     disturbances: [],
     storms: [],
     facilities: [],
@@ -491,31 +488,7 @@ export function findIntersectingMapItems(latlng, clickEvent = null) {
     }
   }
 
-  // 3. Past Tornado Warnings (if layer is enabled and active)
-  if (isLayerActive("pastTornadoes") && state.pastTornadoesData?.features) {
-    const cutoffTime = Date.now() - (state.pastTornadoesHours || 24) * 60 * 60 * 1000;
-    const seenTorIds = new Set();
-    for (const feat of state.pastTornadoesData.features) {
-      if (!feat.geometry) continue;
-      const props = feat.properties || {};
-      const featId = props.id || feat.id;
-      if (seenTorIds.has(featId)) continue;
-
-      const isVerified = Boolean(props.isVerified);
-      if (isVerified && !state.pastTornadoesShowVerified) continue;
-      if (!isVerified && !state.pastTornadoesShowRadar) continue;
-
-      const eff = props.effective ? new Date(props.effective).getTime() : 0;
-      if (eff > 0 && eff < cutoffTime) continue;
-
-      if (pointInGeoJsonGeometry(normalizedLatLng, feat.geometry)) {
-        seenTorIds.add(featId);
-        matches.pastTornadoes.push(feat);
-      }
-    }
-  }
-
-  // 4. Tropical disturbances & active cyclones
+  // 3. Tropical disturbances & active cyclones
   for (const storm of state.currentTropicalStorms || []) {
     if (isTropicalDisabledOnMap(storm)) continue;
     if (storm.isDisturbance) {
@@ -610,7 +583,7 @@ function buildUnifiedFlightCardsHtml(flightHits) {
         <div class="card-actions unified-flight-actions">
           <button type="button" class="btn-detail-sm btn-follow-flight" data-action="follow-flight" data-flight-hex="${escapeHtml(ac.hex)}">${uiIcon("target", 12)} Follow Aircraft</button>
           <button type="button" class="btn-detail-sm" data-action="add-flight-filter-chip" data-filter-field="callsign" data-filter-value="${escapeHtml(callsign)}">${uiIcon("plus", 12)} Filter</button>
-          <a class="btn-detail-sm" href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(ac.hex || "")}" target="_blank" rel="noopener noreferrer">ADS-B &#8599;</a>
+          <a class="btn-detail-sm" href="https://adsb.lol/?icao=${encodeURIComponent(ac.hex || "")}" target="_blank" rel="noopener noreferrer">ADS-B &#8599;</a>
         </div>
       </div>
     `;
@@ -621,7 +594,6 @@ function buildUnifiedFlightCardsHtml(flightHits) {
 export function buildMultiAlertPopupHtml(matches, latlng) {
   const matchedFacilities = Array.isArray(matches.facilities) ? matches.facilities : [];
   const matchedAlerts = Array.isArray(matches.alerts) ? matches.alerts : [];
-  const matchedPastTornadoes = Array.isArray(matches.pastTornadoes) ? matches.pastTornadoes : [];
   const matchedDisturbances = Array.isArray(matches.disturbances) ? matches.disturbances : [];
   const matchedStorms = Array.isArray(matches.storms) ? matches.storms : [];
   const matchedFlights = Array.isArray(matches.flights) ? matches.flights : [];
@@ -758,8 +730,7 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
   const deduplicatedAlerts = matchedAlerts.filter(
     (a) => !isAlertDisabledOnMap(a) && !shownFacilityAlertIds.has(String(a.id))
   );
-  const hazardCount =
-    deduplicatedAlerts.length + matchedPastTornadoes.length + matchedDisturbances.length + matchedStorms.length;
+  const hazardCount = deduplicatedAlerts.length + matchedDisturbances.length + matchedStorms.length;
   const flightsCount = matchedFlights.length;
 
   let threatsListHtml = "";
@@ -787,54 +758,6 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
         </div>
       </div>
     `;
-  }
-
-  // Render matching Past Tornado Warnings in the popup
-  if (matchedPastTornadoes.length > 0) {
-    for (const t of matchedPastTornadoes) {
-      const props = t.properties || {};
-      const isVerified = Boolean(props.isVerified);
-      const color = isVerified ? getCssToken("--accent-orange") : getCssToken("--accent-yellow-light");
-      const title = props.event || (isVerified ? "Tornado Warning - Verified" : "Tornado Warning - Radar");
-      const statusLabel = isVerified ? "Confirmed / Spotted on Ground" : "Radar Indicated Rotation";
-      const timeStr = props.effective
-        ? new Date(props.effective).toLocaleString([], {
-            month: "numeric",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit"
-          })
-        : "";
-      const expStr = props.expires
-        ? new Date(props.expires).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-        : "";
-      const featId = props.id || t.id;
-
-      threatsListHtml += `
-        <div class="multi-alert-card ${isVerified ? "severe" : "moderate"}"
-             data-mouseenter-action="highlightHazardGeometry" data-mouseleave-action="unhighlightHazardGeometry" data-touchstart-action="highlightHazardGeometry" data-hover-arg="${escapeHtml(featId)}">
-          <div class="card-top">
-            <span class="badge ${isVerified ? "severe" : "moderate"}" style="background: ${color}; color: var(--bg-primary); font-weight: 700;">${isVerified ? "VERIFIED" : "RADAR"}</span>
-            <strong class="item-name">${uiIcon("tornado", 13)} ${escapeHtml(title)}</strong>
-          </div>
-          <div class="card-headline">${escapeHtml(props.headline || statusLabel)}</div>
-          <div class="card-meta">
-            <span style="color: ${color}; font-weight: 600;">Status: ${escapeHtml(statusLabel)}</span>
-            ${props.areaDesc ? `<span>${uiIcon("mapPin", 12)} Area: ${escapeHtml(props.areaDesc)}</span>` : ""}
-            <span>${uiIcon("clock", 12)} Issued: ${escapeHtml(timeStr)}${expStr ? ` | Expired: ${escapeHtml(expStr)}` : ""}</span>
-          </div>
-          ${
-            props.description
-              ? `
-            <div style="margin-top: 4px; font-size: var(--font-size-xs); color: var(--text-muted); max-height: 90px; overflow-y: auto; white-space: pre-wrap; background: rgba(0,0,0,0.25); padding: 5px 7px; border-radius: 4px;">
-              ${escapeHtml(props.description)}
-            </div>
-          `
-              : ""
-          }
-        </div>
-      `;
-    }
   }
 
   for (let dIdx = 0; dIdx < matchedDisturbances.length; dIdx++) {
@@ -956,9 +879,6 @@ export function buildMultiAlertPopupHtml(matches, latlng) {
           : `${deduplicatedAlerts.length} Hazard Alerts`
       );
     }
-    if (matchedPastTornadoes.length > 0) {
-      summaryParts.push(`${matchedPastTornadoes.length} Past Tornado${matchedPastTornadoes.length > 1 ? "es" : ""}`);
-    }
     if (matchedDisturbances.length > 0) {
       summaryParts.push(
         `${matchedDisturbances.length} Tropical Disturbance${matchedDisturbances.length > 1 ? "s" : ""}`
@@ -1067,11 +987,7 @@ export function handleMapPointClick(latlng, directAlert = null, clickEvent = nul
       matches.alerts.unshift(directAlert);
     }
   }
-  const hazardTotal =
-    matches.alerts.length +
-    (matches.pastTornadoes ? matches.pastTornadoes.length : 0) +
-    matches.disturbances.length +
-    matches.storms.length;
+  const hazardTotal = matches.alerts.length + matches.disturbances.length + matches.storms.length;
   const facilityTotal = matches.facilities.length;
   const flightTotal = matches.flights ? matches.flights.length : 0;
   const total = hazardTotal + facilityTotal + flightTotal;
@@ -1081,6 +997,7 @@ export function handleMapPointClick(latlng, directAlert = null, clickEvent = nul
     if (flightsMod?.isFollowingFlight?.()) {
       flightsMod.stopFollowingFlight?.(true);
     }
+    void getLoadedTornadoModule()?.showFloodZone(latlng);
     return;
   }
 
@@ -2060,153 +1977,6 @@ export function focusAlert(alertId) {
     if (targetLatLng) {
       const directAlert = isAlertDisabledOnMap(alert) ? null : alert;
       setTimeout(() => handleMapPointClick(targetLatLng, directAlert), 250);
-    }
-  }
-}
-
-export function setPastTornadoesHours(val) {
-  const hours = Number(val);
-  state.pastTornadoesHours = Number.isNaN(hours) ? 24 : Math.max(1, Math.min(72, Math.round(hours)));
-  const text = `${state.pastTornadoesHours} ${state.pastTornadoesHours === 1 ? "Hour" : "Hours"}`;
-
-  const badge = document.getElementById("past-tornadoes-hours-badge");
-  if (badge) badge.textContent = text;
-  const slider = document.getElementById("past-tornadoes-hours-slider");
-  if (slider) slider.value = String(state.pastTornadoesHours);
-
-  if (state.pastTornadoesData) {
-    renderPastTornadoes(state.pastTornadoesData);
-  }
-  if (typeof window.saveUserMapSettings === "function") window.saveUserMapSettings();
-}
-
-export function togglePastTornadoesFilter(type, checked) {
-  if (type === "radar") {
-    state.pastTornadoesShowRadar = Boolean(checked);
-  } else if (type === "verified") {
-    state.pastTornadoesShowVerified = Boolean(checked);
-  }
-
-  // If both are disabled, then the tornado layer as a whole should also disable
-  if (!state.pastTornadoesShowRadar && !state.pastTornadoesShowVerified) {
-    if (typeof window.toggleMapLayer === "function") {
-      window.toggleMapLayer("pastTornadoes", false);
-    }
-  } else {
-    // If at least one is enabled, ensure the layer is active on the map
-    if (typeof window.isLayerActive === "function" && !window.isLayerActive("pastTornadoes")) {
-      if (typeof window.toggleMapLayer === "function") {
-        window.toggleMapLayer("pastTornadoes", true);
-      }
-    }
-  }
-
-  if (state.pastTornadoesData) {
-    renderPastTornadoes(state.pastTornadoesData);
-  }
-  if (typeof window.saveUserMapSettings === "function") window.saveUserMapSettings();
-}
-
-export async function loadPastTornadoes(force = false) {
-  if (!state.mapInstance) return;
-  if (!force && state.pastTornadoesData) {
-    clearMapLayerError("pastTornadoes");
-    renderPastTornadoes(state.pastTornadoesData);
-    return;
-  }
-  try {
-    const data = await apiRequest("/api/tornadoes/past?hours=72", { logErrors: false });
-    state.pastTornadoesData = data;
-    clearMapLayerError("pastTornadoes");
-    renderPastTornadoes(data);
-  } catch (err) {
-    if (!err?.status) console.warn("Failed to load past tornado warnings:", err);
-    reportMapLayerError("pastTornadoes", {
-      label: "Past Tornadoes",
-      statusText: err?.status ? `HTTP ${err.status}` : "Offline",
-      severity: "error",
-      onRetry: () => loadPastTornadoes(true)
-    });
-  }
-}
-
-export function renderPastTornadoes(data) {
-  if (typeof L === "undefined" || !state.mapInstance) return;
-  const grp = state.layerGroups.pastTornadoes;
-  if (!grp) return;
-  grp.clearLayers();
-
-  const rawFeatures = data?.features || [];
-  if (!Array.isArray(rawFeatures) || rawFeatures.length === 0) return;
-
-  // Unregister previous past tornado layer elements
-  for (const f of rawFeatures) {
-    const id = f.properties?.id || f.id;
-    unregisterHazardLayer(id);
-  }
-
-  // Ensure dedicated z-index panes exist so past tornadoes sit strictly above other polygons
-  // and verified (460) sits strictly above radar-indicated (450)
-  if (!state.mapInstance.getPane("pastTornadoesRadarPane")) {
-    const radarPane = state.mapInstance.createPane("pastTornadoesRadarPane");
-    radarPane.style.zIndex = "450";
-  }
-  if (!state.mapInstance.getPane("pastTornadoesVerifiedPane")) {
-    const verifiedPane = state.mapInstance.createPane("pastTornadoesVerifiedPane");
-    verifiedPane.style.zIndex = "460";
-  }
-
-  const cutoffTime = Date.now() - (state.pastTornadoesHours || 24) * 60 * 60 * 1000;
-
-  // Filter features based on radar/verified toggles and history slider
-  const features = rawFeatures.filter((feat) => {
-    const props = feat.properties || {};
-    const isVerified = Boolean(props.isVerified);
-    if (isVerified && !state.pastTornadoesShowVerified) return false;
-    if (!isVerified && !state.pastTornadoesShowRadar) return false;
-
-    const eff = props.effective ? new Date(props.effective).getTime() : 0;
-    if (eff > 0 && eff < cutoffTime) return false;
-    return true;
-  });
-
-  // Sort so radar-indicated are added to the DOM first and verified are added on top
-  features.sort((a, b) => {
-    const aVer = a.properties?.isVerified ? 1 : 0;
-    const bVer = b.properties?.isVerified ? 1 : 0;
-    return aVer - bVer;
-  });
-
-  for (const feat of features) {
-    if (!feat.geometry) continue;
-    const props = feat.properties || {};
-    const isVerified = Boolean(props.isVerified);
-    const featId = props.id || feat.id;
-
-    // Color scheme: Confirmed/Verified is Orange (--accent-orange), Radar indicated is Yellow (--accent-yellow-light)
-    // "make the historical tornado tracks like all other polygons, filled, but with dotted line border, thinner like it was before."
-    const color = isVerified ? getCssToken("--accent-orange") : getCssToken("--accent-yellow-light");
-    const targetPane = isVerified ? "pastTornadoesVerifiedPane" : "pastTornadoesRadarPane";
-
-    const lonOffsets = [0, -360, 360];
-    for (const off of lonOffsets) {
-      const shiftedGeom = cloneGeometryWithLonOffset(feat.geometry, off);
-      L.geoJSON(shiftedGeom, {
-        pane: targetPane,
-        interactive: true,
-        style: {
-          color: color,
-          weight: 2,
-          dashArray: "4, 5",
-          opacity: 0.9,
-          fill: true,
-          fillColor: color,
-          fillOpacity: 0.25
-        },
-        onEachFeature: (_f, layer) => {
-          registerHazardLayer(featId, layer);
-        }
-      }).addTo(grp);
     }
   }
 }

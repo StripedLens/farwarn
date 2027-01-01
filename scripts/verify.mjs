@@ -412,7 +412,8 @@ export function scanContentForWebEmojis(relPath, content) {
     allowNextLine = false;
     if (isAllowed || !lineText) continue;
 
-    const matches = lineText.match(/\p{Extended_Pictographic}/gu);
+    // Exclude standard legal typographic symbols (©, ®, ™) unless explicitly emoji-presented (U+FE0F).
+    const matches = lineText.match(/(?![©®™](?!\uFE0F))\p{Extended_Pictographic}/gu);
     if (matches && matches.length > 0) {
       findings.push({
         file: normalized,

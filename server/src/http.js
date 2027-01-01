@@ -35,8 +35,9 @@ export const FETCH_TIMEOUTS = Object.freeze({
   wpc: 7000,
 
   // On-demand map layers & flight lookups
-  flights: 3500,
+  flights: 6000,
   thermalHotspots: 10000,
+  stormRotation: 10000,
 
   // Outbound HTTP alert dispatchers (matches SMTP sock.setTimeout(15000))
   dispatch: 15000,
