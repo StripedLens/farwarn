@@ -147,6 +147,27 @@ function buildContrastHarnessHtml() {
 
     <div class="facility-cluster-badge degraded" data-contrast-check="facility-cluster-degraded">7</div>
   </section>
+
+  <section id="view-groups-contrast" class="harness-section">
+    <div class="page-header">
+      <h1 class="page-title" data-contrast-check="locations-page-title">Locations &amp; Monitored Facilities</h1>
+      <p class="page-subtitle" data-contrast-check="locations-page-subtitle">Manage alert groups and monitored facility zone codes</p>
+    </div>
+    <button type="button" class="zone-summary-trigger" data-contrast-check="zone-summary-trigger">WFO CAE · 5 codes ▾</button>
+    <div class="zone-codes-popover" style="position: static;">
+      <div class="zone-popover-header">
+        <span class="zone-popover-title" data-contrast-check="zone-popover-title">NWS Codes · Columbia Logistics HQ</span>
+      </div>
+      <div class="zone-popover-list">
+        <div class="zone-popover-row">
+          <span class="zone-popover-row-info">
+            <span class="zone-popover-label" data-contrast-check="zone-popover-label">WFO:</span>
+            <span class="zone-popover-code" data-contrast-check="zone-popover-code">CAE</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
 </body>
 </html>`;
 }

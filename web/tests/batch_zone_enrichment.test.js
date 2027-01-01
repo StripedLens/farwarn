@@ -619,9 +619,12 @@ test("queueResolveFacilityZones resolves 40 rows in 2 POST /api/zones/resolve ba
 
     for (const fac of facilities) {
       const cell = domElements.get(`fac-zone-${fac.id}`);
-      assert.ok(cell.innerHTML.includes("WFO: CAE"), `Cell fac-zone-${fac.id} should render WFO badge`);
-      assert.ok(cell.innerHTML.includes("Zone: SCZ028"), `Cell fac-zone-${fac.id} should render Zone badge`);
-      assert.ok(cell.innerHTML.includes("Radar: KCAE"), `Cell fac-zone-${fac.id} should render Radar badge`);
+      assert.ok(
+        cell.innerHTML.includes("WFO CAE · 5 codes"),
+        `Cell fac-zone-${fac.id} should render zone summary trigger`
+      );
+      assert.ok(cell.innerHTML.includes('data-zone="SCZ028"'), `Cell fac-zone-${fac.id} should carry Zone code`);
+      assert.ok(cell.innerHTML.includes('data-radar="KCAE"'), `Cell fac-zone-${fac.id} should carry Radar code`);
     }
 
     // Second invocation for the same 40 facilities must hit facilityZoneCache (0 additional requests)

@@ -668,8 +668,8 @@ test("Semantic shell a11y: skip links, landmarks, per-view h1s, table scopes/cap
 
   // 4. Per-view h1 headings and semantic card h2 headings
   assert.match(indexHtml, /id="view-map"[\s\S]*?<h1 class="sr-only">/);
-  assert.match(indexHtml, /id="view-groups"[\s\S]*?<h1 class="sr-only">/);
-  assert.match(indexHtml, /id="view-users"[\s\S]*?<h1 class="sr-only">/);
+  assert.match(indexHtml, /id="view-groups"[\s\S]*?<h1 class="page-title">/);
+  assert.match(indexHtml, /id="view-users"[\s\S]*?<h1 class="page-title">/);
   assert.match(indexHtml, /id="view-history"[\s\S]*?<h1 class="history-title">/);
   assert.match(settingsUnifiedJs, /<h1 class="s4-header-title">Settings<\/h1>/);
   assert.match(pipelineHtml, /<h1>Alert Pipeline & Ingestion Explorer<\/h1>/);
