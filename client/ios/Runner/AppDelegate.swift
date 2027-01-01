@@ -78,7 +78,10 @@ import UserNotifications
         open url: URL,
         options: [UIApplication.OpenURLOptionsKey: Any] = [:]
     ) -> Bool {
-        if url.scheme == "regionalerts" && url.host == "auth-callback" {
+        let scheme = url.scheme?.lowercased()
+        let host = url.host?.lowercased()
+        let path = url.path
+        if scheme == "regionalerts" && host == "auth" && (path == "/callback" || path.hasPrefix("/callback/")) {
             let uriStr = url.absoluteString
             if let ch = authChannel {
                 ch.invokeMethod("onAuthCallback", arguments: uriStr)
