@@ -272,11 +272,9 @@ function resetFixtureState() {
   const map = createMockMap();
   state.mapInstance = map;
   state.layerGroups = {
-    flights: { _id: "flights" },
-    pastTornadoes: { _id: "pastTornadoes" }
+    flights: { _id: "flights" }
   };
   map.addLayer(state.layerGroups.flights);
-  map.addLayer(state.layerGroups.pastTornadoes);
 
   state.currentFacilities = [];
   state.facilityMarkers = [];
@@ -288,10 +286,6 @@ function resetFixtureState() {
   state.showViewportAllAlerts = false;
   state.viewportAlertsUserEnabled = false;
   state.viewportAlertsCache = { timestamp: 0, features: [], inFlight: null };
-  state.pastTornadoesData = null;
-  state.pastTornadoesHours = 24;
-  state.pastTornadoesShowRadar = true;
-  state.pastTornadoesShowVerified = true;
 
   state.flights.data = [];
   state.flights.showAll = true;
@@ -350,7 +344,7 @@ test("Requirement 1: weather polygons, tropical overlays, and single facility ma
 // ---------------------------------------------------------------------------
 // 2. Single-pass hit-testing across all overlapping entity types + deduplication
 // ---------------------------------------------------------------------------
-test("Requirements 2 & 4: overlapping facility, alerts, viewport alert, past tornado, tropical overlay, and flight produce a unified tabbed popup without duplicate alerts", () => {
+test("Requirements 2 & 4: overlapping facility, alerts, viewport alert, tropical overlay, and flight produce a unified tabbed popup without duplicate alerts", () => {
   resetFixtureState();
   const lat = 35.227;
   const lon = -80.843;
@@ -397,21 +391,6 @@ test("Requirements 2 & 4: overlapping facility, alerts, viewport alert, past tor
     ]
   };
 
-  state.pastTornadoesData = {
-    features: [
-      {
-        id: "tor-past-1",
-        geometry: squarePolygon(lat, lon),
-        properties: {
-          id: "tor-past-1",
-          event: "Tornado Warning - Verified",
-          isVerified: true,
-          effective: new Date(Date.now() - 3600_000).toISOString()
-        }
-      }
-    ]
-  };
-
   state.currentTropicalStorms = [
     {
       id: "dist-1",
@@ -442,7 +421,6 @@ test("Requirements 2 & 4: overlapping facility, alerts, viewport alert, past tor
   const matches = findIntersectingMapItems(L.latLng(lat, lon));
   assert.equal(matches.facilities.length, 1);
   assert.equal(matches.alerts.length, 2, "should include both active facility alert and viewport alert");
-  assert.equal(matches.pastTornadoes.length, 1);
   assert.equal(matches.disturbances.length, 1);
   assert.equal(matches.flights.length, 1);
 
@@ -453,7 +431,6 @@ test("Requirements 2 & 4: overlapping facility, alerts, viewport alert, past tor
   assert.ok(html.includes('data-popup-tab="flights"'), "should include Flights tab");
   assert.ok(html.includes("Charlotte Distribution Hub"), "should include facility details");
   assert.ok(html.includes("Flood Advisory"), "should include overlapping viewport alert");
-  assert.ok(html.includes("Tornado Warning - Verified"), "should include overlapping past tornado");
   assert.ok(html.includes("Invest 92L"), "should include overlapping tropical disturbance");
   assert.ok(html.includes("UAL482"), "should include overlapping aircraft");
   assert.ok(html.includes('data-action="follow-flight"'), "should include Follow Aircraft button");

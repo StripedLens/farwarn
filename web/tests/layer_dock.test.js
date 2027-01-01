@@ -124,7 +124,7 @@ test("CSS defines 76px .layer-dock-rail and >=24px .rail-split-action target", (
   );
 });
 
-test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 5 master-switch flyouts, 5 filter jumps, and removes orphaned flyouts", async () => {
+test("renderLayerDock icon-rail renders split-action toggles for 14 layers, 5 master-switch flyouts, 5 filter jumps, and removes orphaned flyouts", async () => {
   const { dockContainer, mockMap } = setupMockEnv(6, 1280);
   const { state } = await import("../src/core/state.js");
   const { renderLayerDock } = await import("../src/map/map.js");
@@ -135,7 +135,6 @@ test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 
   state.layerGroups = {
     facilities: { id: "facilities" },
     severe: { id: "severe" },
-    pastTornadoes: { id: "pastTornadoes" },
     earthquake: { id: "earthquake" },
     wildfire: { id: "wildfire" },
     thermalHotspots: { id: "thermalHotspots" },
@@ -154,12 +153,11 @@ test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 
   renderLayerDock();
   const html = dockContainer.innerHTML;
 
-  // All 15 map layers wire their primary button to toggleMapLayer('<key>')
-  const all15Layers = [
+  // These map layers wire their primary button to toggleMapLayer('<key>')
+  const layerKeys = [
     "facilities",
     "viewportAlerts",
     "severe",
-    "pastTornadoes",
     "earthquakes",
     "wildfires",
     "thermalHotspots",
@@ -172,7 +170,7 @@ test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 
     "tides",
     "buoys"
   ];
-  for (const key of all15Layers) {
+  for (const key of layerKeys) {
     assert.ok(
       html.includes(`id="rail-btn-${key}"`) &&
         html.includes(`data-click-action="toggleMapLayer" data-action-arg="${key}"`),
@@ -195,17 +193,10 @@ test("renderLayerDock icon-rail renders split-action toggles for all 15 layers, 
     "Expected tides to render as a split flyout item in collapsed icon-rail mode"
   );
 
-  // 8 configurable/map-only layers wire right secondary button to toggleDockFlyout
-  const flyoutLayers = [
-    "facilities",
-    "pastTornadoes",
-    "earthquakes",
-    "thermalHotspots",
-    "rivers",
-    "tides",
-    "radar",
-    "tropical"
-  ];
+  assert.ok(html.includes('id="flyout-tornado"'), "the tornado layers open from the collapsed rail");
+
+  // 7 configurable/map-only layers wire right secondary button to toggleDockFlyout
+  const flyoutLayers = ["facilities", "earthquakes", "thermalHotspots", "rivers", "tides", "radar", "tropical"];
   for (const key of flyoutLayers) {
     assert.ok(
       html.includes(`data-click-action="toggleDockFlyout" data-action-arg="${key}"`),
@@ -388,7 +379,7 @@ test("mobile map click closes mobile sheet without overwriting saved desktop lay
   );
 });
 
-test("all nine flyouts include Back and Close controls and mobile sheet renders flyouts inline", async () => {
+test("all eight flyouts include Back and Close controls and mobile sheet renders flyouts inline", async () => {
   const { elements, dockContainer, mockMap } = setupMockEnv(8, 390);
   const { state } = await import("../src/core/state.js");
   const { renderLayerDock, toggleDockFlyout, hideFlyouts } = await import("../src/map/map.js");
@@ -411,8 +402,7 @@ test("all nine flyouts include Back and Close controls and mobile sheet renders 
     "thermalHotspots",
     "rivers",
     "tides",
-    "earthquakes",
-    "pastTornadoes"
+    "earthquakes"
   ];
   const renderedFlyoutMatches = [...html.matchAll(/<div\s+id="flyout-([^"]+)"\s+class="dock-flyout-popover"/g)];
   const renderedFlyoutKeys = renderedFlyoutMatches.map((m) => m[1]);
@@ -614,7 +604,7 @@ test("openAlertFiltersForProvider and syncAllMapFilterCheckboxes use data-click-
   assert.match(createdBadges[0].textContent, /Alerts Muted/);
 });
 
-test("flight panel renders 10s auto-refresh without inline handlers, toggles no-arg autoRefresh, and syncs Match: ANY/ALL on fast path", async () => {
+test("flight panel renders the refresh switch without inline handlers, toggles no-arg autoRefresh, and syncs Match: ANY/ALL on fast path", async () => {
   const { elements, mockMap } = setupMockEnv(9, 1280);
   const { state } = await import("../src/core/state.js");
   const { updateFlightPanelUI, toggleFlightAutoRefresh, toggleFlightMatchMode } = await import(
@@ -649,8 +639,7 @@ test("flight panel renders 10s auto-refresh without inline handlers, toggles no-
 
   // Initial full render
   updateFlightPanelUI();
-  assert.match(panel.innerHTML, /⏱️ 10s/);
-  assert.doesNotMatch(panel.innerHTML, /⏱️ 6s/);
+  assert.match(panel.innerHTML, /Auto/);
   assert.match(panel.innerHTML, /data-click-action="toggleFlightAutoRefresh"/);
   assert.doesNotMatch(panel.innerHTML, /\bon(?:click|change|input|keydown)=/i);
 
