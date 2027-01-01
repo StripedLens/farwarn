@@ -82,9 +82,21 @@ void main() {
       expect(resolved.tierConfig, isNull);
     });
 
-    test('steps down all-clears to Subtle while keeping expansions Critical',
+    test('stepDownFollowUps defaults to false matching server config', () {
+      expect(MobileAlertProfile.defaults().stepDownFollowUps, isFalse);
+      expect(MobileAlertProfile.fromJson({}).stepDownFollowUps, isFalse);
+      expect(
+        MobileAlertProfile.fromJson({'stepDownFollowUps': true})
+            .stepDownFollowUps,
+        isTrue,
+      );
+    });
+
+    test(
+        'steps down all-clears to Subtle when stepDownFollowUps is enabled while keeping expansions Critical',
         () {
-      final profile = MobileAlertProfile.defaults();
+      final profile =
+          MobileAlertProfile.defaults().copyWith(stepDownFollowUps: true);
       final tornadoClear = _makeAlert(
           event: 'Tornado Warning',
           sourceFeed: 'nws',
@@ -196,6 +208,8 @@ void main() {
         'AuthService uses PKCE S256 + state verification over HTTPS App Links and rejects raw custom-scheme tokens',
         () async {
       SharedPreferences.setMockInitialValues({});
+      // An earlier widget test may have left settings loading on its fake clock.
+      SettingsStore.instance.resetForTesting();
 
       // 1. Legacy unverified custom scheme with raw tokens is rejected
       final legacyOk = await AuthService.instance.handleCallbackUri(
@@ -968,13 +982,19 @@ void main() {
     });
 
     test(
-        'Balanced is default calm profile, presets update tiers cleanly, and existing user customizations survive JSON upgrade',
+        'Defaults align with server DEFAULT_MOBILE_ALERT_PROFILE, presets update tiers cleanly, and existing user customizations survive JSON upgrade',
         () {
       final defaults = MobileAlertProfile.defaults();
-      expect(defaults.detectPreset(), AlertProfilePreset.balanced);
-      expect(defaults.tiers[AlertTierKey.urgent]?.overrideSilent, isFalse);
-      expect(defaults.tiers[AlertTierKey.urgent]?.bypassDnd, isFalse);
-      expect(defaults.tiers[AlertTierKey.critical]?.bypassDnd, isFalse);
+      expect(defaults.detectPreset(), AlertProfilePreset.highPriority);
+      expect(defaults.tiers[AlertTierKey.urgent]?.overrideSilent, isTrue);
+      expect(defaults.tiers[AlertTierKey.urgent]?.bypassDnd, isTrue);
+      expect(defaults.tiers[AlertTierKey.critical]?.bypassDnd, isTrue);
+
+      final balanced = defaults.applyPreset(AlertProfilePreset.balanced);
+      expect(balanced.detectPreset(), AlertProfilePreset.balanced);
+      expect(balanced.tiers[AlertTierKey.urgent]?.overrideSilent, isFalse);
+      expect(balanced.tiers[AlertTierKey.urgent]?.bypassDnd, isFalse);
+      expect(balanced.tiers[AlertTierKey.critical]?.bypassDnd, isFalse);
 
       final quiet = defaults.applyPreset(AlertProfilePreset.quiet);
       expect(quiet.detectPreset(), AlertProfilePreset.quiet);

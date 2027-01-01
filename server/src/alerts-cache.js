@@ -52,6 +52,221 @@ export function computeNextAlertExpiryMs(alerts) {
   return earliest;
 }
 
+function stableJson(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    const parts = new Array(value.length);
+    for (let i = 0; i < value.length; i++) {
+      parts[i] = value[i] === undefined ? "null" : stableJson(value[i]);
+    }
+    return `[${parts.join(",")}]`;
+  }
+  try {
+    const keys = Object.keys(value).sort();
+    const parts = [];
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const v = value[k];
+      if (v === undefined) continue;
+      parts.push(`${JSON.stringify(k)}:${stableJson(v)}`);
+    }
+    return `{${parts.join(",")}}`;
+  } catch {
+    return "";
+  }
+}
+
+function formatCoord(pt) {
+  if (!Array.isArray(pt) || pt.length < 2) return "";
+  return `${pt[0]},${pt[1]}`;
+}
+
+function summarizeCoordSequence(coords) {
+  if (!Array.isArray(coords)) return "0";
+  const n = coords.length;
+  if (n === 0) return "0";
+  const first = formatCoord(coords[0]);
+  if (n === 1) return `1:${first}`;
+  const mid = formatCoord(coords[n >> 1]);
+  const last = formatCoord(coords[n - 1]);
+  return `${n}:${first}|${mid}|${last}`;
+}
+
+function summarizePolygonRings(rings) {
+  if (!Array.isArray(rings)) return "0";
+  const ringCount = rings.length;
+  if (ringCount === 0) return "0";
+  if (ringCount === 1) return `1:${summarizeCoordSequence(rings[0])}`;
+  return `${ringCount}:${summarizeCoordSequence(rings[0])}|${summarizeCoordSequence(rings[ringCount >> 1])}|${summarizeCoordSequence(rings[ringCount - 1])}`;
+}
+
+export function summarizeGeometry(geom, depth = 0) {
+  if (!geom || typeof geom !== "object" || !geom.type) return "";
+  const type = String(geom.type);
+  const bbox = Array.isArray(geom.bbox) ? `|b:${geom.bbox.join(",")}` : "";
+  const coords = geom.coordinates;
+
+  if (type === "Point") {
+    return `Point:${formatCoord(coords)}${bbox}`;
+  }
+  if (type === "MultiPoint" || type === "LineString") {
+    return `${type}:${summarizeCoordSequence(coords)}${bbox}`;
+  }
+  if (type === "MultiLineString") {
+    if (!Array.isArray(coords) || coords.length === 0) return `MultiLineString:0${bbox}`;
+    const count = coords.length;
+    if (count === 1) return `MultiLineString:1:${summarizeCoordSequence(coords[0])}${bbox}`;
+    return `MultiLineString:${count}:${summarizeCoordSequence(coords[0])}|${summarizeCoordSequence(coords[count >> 1])}|${summarizeCoordSequence(coords[count - 1])}${bbox}`;
+  }
+  if (type === "Polygon") {
+    return `Polygon:${summarizePolygonRings(coords)}${bbox}`;
+  }
+  if (type === "MultiPolygon") {
+    if (!Array.isArray(coords) || coords.length === 0) return `MultiPolygon:0${bbox}`;
+    const polyCount = coords.length;
+    if (polyCount === 1) return `MultiPolygon:1:${summarizePolygonRings(coords[0])}${bbox}`;
+    return `MultiPolygon:${polyCount}:${summarizePolygonRings(coords[0])}|${summarizePolygonRings(coords[polyCount >> 1])}|${summarizePolygonRings(coords[polyCount - 1])}${bbox}`;
+  }
+  if (type === "GeometryCollection") {
+    const geoms = geom.geometries;
+    if (!Array.isArray(geoms) || geoms.length === 0) return `GeometryCollection:0${bbox}`;
+    const count = geoms.length;
+    if (depth >= 4) return `GeometryCollection:${count}${bbox}`;
+    if (count === 1) return `GeometryCollection:1:${summarizeGeometry(geoms[0], depth + 1)}${bbox}`;
+    return `GeometryCollection:${count}:${summarizeGeometry(geoms[0], depth + 1)}|${summarizeGeometry(geoms[count >> 1], depth + 1)}|${summarizeGeometry(geoms[count - 1], depth + 1)}${bbox}`;
+  }
+  return `${type}:${Array.isArray(coords) ? coords.length : 0}${bbox}`;
+}
+
+function summarizePointSample(pt) {
+  if (!pt || typeof pt !== "object") return "";
+  return `${pt.lat ?? ""},${pt.lon ?? ""},${pt.time ?? pt.validTime ?? ""},${pt.stage ?? ""},${pt.category ?? ""},${pt.maxWind ?? pt.wind ?? ""},${pt.pressure ?? ""}`;
+}
+
+function summarizePointList(points) {
+  if (!Array.isArray(points) || points.length === 0) return "0";
+  const n = points.length;
+  if (n === 1) return `1:${summarizePointSample(points[0])}`;
+  if (n === 2) return `2:${summarizePointSample(points[0])}|${summarizePointSample(points[1])}`;
+  return `${n}:${summarizePointSample(points[0])}|${summarizePointSample(points[n >> 1])}|${summarizePointSample(points[n - 1])}`;
+}
+
+function summarizeWindRadii(windRadii) {
+  if (!windRadii) return "";
+  if (Array.isArray(windRadii)) {
+    if (windRadii.length === 0) return "";
+    const out = new Array(windRadii.length);
+    for (let i = 0; i < windRadii.length; i++) {
+      const wr = windRadii[i];
+      out[i] = wr ? `${wr.speedKts ?? ""}:${summarizeGeometry(wr.geometry)}` : "";
+    }
+    return out.sort().join(";");
+  }
+  return summarizeGeometry(windRadii);
+}
+
+/**
+ * Canonical alert signature for HAZARD_TELEMETRY KV write gating.
+ * Includes authoritative expires (omitting synthetic poll-relative fallbacks),
+ * safety instructions, headline, threat metrics, telemetry, and compact geometry.
+ * Excludes description-only narrative edits and volatile effective timestamps.
+ */
+export function computeAlertsSig(list) {
+  if (!Array.isArray(list) || list.length === 0) return "";
+  return list
+    .map((a) => {
+      if (!a || typeof a !== "object") return "";
+      const facs = Array.isArray(a.affectedFacilityIds) ? a.affectedFacilityIds.slice().sort().join(",") : "";
+      const telem = a.telemetry != null ? stableJson(a.telemetry) : "";
+      const geom = summarizeGeometry(a.geometry);
+      const expires = a.expiresIsSynthetic ? "" : (a.expires ?? "");
+      return [
+        a.id ?? "",
+        a.event ?? "",
+        a.severity ?? "",
+        facs,
+        a.headline ?? "",
+        a.instruction ?? "",
+        a.hailSize ?? "",
+        a.maxWindGust ?? "",
+        a.acres ?? "",
+        a.magnitude ?? "",
+        telem,
+        geom,
+        expires
+      ].join("\x1f");
+    })
+    .sort()
+    .join("\x1e");
+}
+
+/**
+ * Canonical NHC tropical cyclone and disturbance signature for HAZARD_TELEMETRY KV write gating.
+ */
+export function computeStormsSig(list) {
+  if (!Array.isArray(list) || list.length === 0) return "";
+  return list
+    .map((s) => {
+      if (!s || typeof s !== "object") return "";
+      const lat = s.lat ?? s.position?.lat ?? "";
+      const lon = s.lon ?? s.position?.lon ?? "";
+      const facs = Array.isArray(s.affectedFacilityIds) ? s.affectedFacilityIds.slice().sort().join(",") : "";
+      return [
+        s.id ?? "",
+        s.name ?? "",
+        s.classification ?? "",
+        s.severity ?? "",
+        lat,
+        lon,
+        s.intensityMph ?? "",
+        s.pressureMb ?? "",
+        s.headingDeg ?? "",
+        s.speedMph ?? "",
+        facs,
+        s.advisoryUrl ?? "",
+        summarizeGeometry(s.coneGeometry),
+        summarizeGeometry(s.trackLine),
+        summarizeGeometry(s.pastTrackLine),
+        summarizePointList(s.pastPoints),
+        summarizePointList(s.waypoints),
+        summarizeWindRadii(s.windRadii),
+        s.genesisPercent48h ?? "",
+        s.genesisPercent7d ?? "",
+        s.summary ?? "",
+        summarizeGeometry(s.geometry)
+      ].join("\x1f");
+    })
+    .sort()
+    .join("\x1e");
+}
+
+/**
+ * Canonical feed health signature for HAZARD_TELEMETRY KV write gating.
+ * Excludes volatile outage duration counters (unreachableMins, feedUnreachableMins)
+ * and poll timestamps (lastCheck, lastSuccessTime) so ongoing outages do not churn KV.
+ */
+export function computeFeedStatusSig(fs) {
+  if (!fs?.feeds || typeof fs.feeds !== "object") return "";
+  return Object.entries(fs.feeds)
+    .map(([k, v]) => {
+      const failedPartitions = Array.isArray(v?.failedPartitions) ? v.failedPartitions.slice().sort().join(",") : "";
+      return [
+        k,
+        v?.ok ? 1 : 0,
+        v?.status ?? "",
+        v?.isStale ? 1 : 0,
+        v?.truncated ? 1 : 0,
+        v?.omittedCount || 0,
+        v?.error ?? "",
+        v?.partial ? 1 : 0,
+        failedPartitions
+      ].join("\x1f");
+    })
+    .sort()
+    .join("\x1e");
+}
+
 /**
  * Computes a deterministic, synchronous version marker for a HAZARD_TELEMETRY write.
  * Uses 64-bit FNV-1a over the canonical signatures and resolution metadata so identical

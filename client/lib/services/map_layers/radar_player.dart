@@ -1,133 +1,239 @@
 // client/lib/services/map_layers/radar_player.dart
-// Plays the last hour of radar. It starts still, and only playing loads the other pictures.
+// Loads and plays radar. It starts still. Playing loads older pictures from newest to oldest, and each joins the loop when
+// it starts again. The picture on screen stays until the next one is ready, so nothing fades or blinks.
 
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import 'map_layer_sources.dart';
+import 'map_layer_http.dart';
+import 'map_layer_models.dart';
+import 'radar_source.dart';
 
 class RadarPlayer extends ChangeNotifier {
-  /// Ten minutes apart, so seven cover an hour.
-  static const int frameCount = 7;
   static const Duration step = Duration(milliseconds: 500);
   static const Duration holdLast = Duration(milliseconds: 1500);
 
-  /// A picture that takes longer is skipped, and tried again on the next round.
-  static const Duration longestWait = Duration(seconds: 12);
-  static const Duration _look = Duration(milliseconds: 200);
+  List<DateTime> _times = const [];
+  final Map<DateTime, (MapPicture, RadarArea)> _pictures = {};
 
-  List<RadarFrame> _frames = const [];
-  RadarFrame? _shown;
+  /// Times NOAA lists without any data.
+  final Set<DateTime> _missing = {};
+  RadarArea? _area;
+  double _zoom = 0;
+  DateTime? _shownTime;
+  MapPicture? _shown;
+  bool _outside = false;
   bool _playing = false;
-  bool _waiting = false;
   bool _disposed = false;
-  Duration _waited = Duration.zero;
   Timer? _timer;
-  final Map<String, ({int tiles, int loading})> _tiles = {};
+  LayerRequest Function()? _request;
+  Completer<void>? _olderStop;
+  int _generation = 0;
 
-  List<RadarFrame> get frames => _frames;
-  bool get canPlay => _frames.length > 1;
+  List<DateTime> get times => _times;
   bool get playing => _playing;
+  bool get canPlay => _times.length > 1;
 
-  /// The next picture is still loading.
-  bool get waiting => _waiting;
+  /// The map is somewhere NOAA's radar doesn't cover.
+  bool get outside => _outside;
+  DateTime? get newest => _times.lastOrNull;
+  DateTime? get shownTime => _shownTime;
 
-  RadarFrame? get shown => _shown ?? (_frames.isEmpty ? null : _frames.last);
+  /// What to draw. After the map moves, this is the old picture in its old place until a new one arrives.
+  MapPicture? get shown => _shown;
+
+  List<DateTime> get _ready => [
+        for (final t in _times)
+          if (_pictures.containsKey(t)) t
+      ];
+
+  /// Older pictures are still on their way.
+  bool get loadingOlder =>
+      _playing &&
+      _ready.length < _times.where((t) => !_missing.contains(t)).length;
+
   int get index {
-    final i = _frames.indexWhere((f) => f.tiles == shown?.tiles);
-    return i < 0 ? _frames.length - 1 : i;
+    final i = _shownTime == null ? -1 : _times.indexOf(_shownTime!);
+    return i < 0 ? _times.length - 1 : i;
   }
 
-  void setFrames(List<RadarFrame> all) {
-    _frames =
-        all.length <= frameCount ? all : all.sublist(all.length - frameCount);
-    if (!_frames.any((f) => f.tiles == _shown?.tiles)) _shown = null;
-    if (!canPlay) stop();
-    if (!_disposed) notifyListeners();
+  /// Whether the pictures still cover [view] at the right detail.
+  bool covers(GeoArea view, double zoom) => _outside
+      ? RadarRegion.forView(view) == null
+      : _area != null && _area!.view.contains(view) && (zoom - _zoom).abs() < 1;
+
+  /// Gets the list of pictures and the newest one. [request] is asked for again when older pictures are needed.
+  Future<void> load(
+      GeoArea view, double zoom, LayerRequest Function() request) async {
+    _request = request;
+    final mine = ++_generation;
+    bool replaced() => _disposed || mine != _generation;
+    _stopOlder();
+    final area = RadarArea.of(view.withMargin(0.25), zoom);
+    if (area == null || area.region != _area?.region) {
+      _pictures.clear();
+      _times = const [];
+      _shown = null;
+      _shownTime = null;
+    }
+    _area = area;
+    _zoom = zoom;
+    _outside = area == null;
+    if (area == null) {
+      pause();
+      _changed();
+      return;
+    }
+    final asked = request();
+    final times = pickRadarTimes(parseRadarTimes(
+        await asked.get(radarTimesUrl(area.region), accept: 'text/xml')));
+    while (times.isNotEmpty && !await _loadPicture(times.last, area, asked)) {
+      if (replaced()) return;
+      times.removeLast();
+    }
+    if (replaced()) return;
+    if (times.isEmpty) throw const FormatException('No radar pictures');
+    final wasNewest = _shownTime == null || _shownTime == newest;
+    _pictures.removeWhere((t, _) => !times.contains(t));
+    _missing.removeWhere((t) => t.isBefore(times.first));
+    _times = times;
+    if (wasNewest || !_showTime(_shownTime!)) _showTime(times.last);
+    if (_playing) unawaited(_loadOlder());
+    _changed();
+  }
+
+  /// Returns false when NOAA has no data for that time.
+  Future<bool> _loadPicture(
+      DateTime time, RadarArea area, LayerRequest request) async {
+    if (_missing.contains(time)) return false;
+    if (identical(_pictures[time]?.$2, area)) return true;
+    final picture =
+        await loadMapPicture(radarPictureUrl(area, time), area.view, request);
+    // There is always rain somewhere on the mainland, so a blank picture is checked there
+    if (picture.blank &&
+        area.region == RadarRegion.conus &&
+        (await loadMapPicture(
+                radarProbeUrl(time), RadarRegion.conus.box, request))
+            .blank) {
+      _missing.add(time);
+      return false;
+    }
+    if (identical(area, _area)) _pictures[time] = (picture, area);
+    return true;
+  }
+
+  Future<void> _loadOlder() async {
+    final request = _request;
+    final area = _area;
+    if (request == null || area == null) return;
+    _stopOlder();
+    final stop = _olderStop = Completer<void>();
+    final asked = LayerRequest(request().client, stop.future);
+    for (final time in _times.reversed.skip(1)) {
+      if (stop.isCompleted || !_playing) return;
+      try {
+        await _loadPicture(time, area, asked);
+      } catch (e) {
+        if (stop.isCompleted) return;
+        if (kDebugMode) debugPrint('One radar picture was skipped: $e');
+      }
+      _changed();
+    }
+  }
+
+  void _stopOlder() {
+    if (_olderStop?.isCompleted == false) _olderStop!.complete();
+    _olderStop = null;
+  }
+
+  bool _showTime(DateTime time) {
+    final picture = _pictures[time];
+    if (picture == null) return false;
+    _shownTime = time;
+    _shown = picture.$1;
+    return true;
   }
 
   void play() {
     if (_playing || !canPlay || _disposed) return;
     _playing = true;
-    _waited = Duration.zero;
-    _schedule(Duration.zero);
-    notifyListeners();
+    _timer?.cancel();
+    _timer = Timer(step, _advance);
+    unawaited(_loadOlder());
+    _changed();
   }
 
   void pause() {
     if (!_playing) return;
     _halt();
-    notifyListeners();
+    _changed();
   }
 
-  /// Stops, and goes back to the newest picture.
+  /// Stops everything, such as when the map is hidden. The newest picture is shown again later.
   void stop() {
-    if (!_playing && _shown == null) return;
+    _generation++;
     _halt();
+    if (newest case final time?) _showTime(time);
+    _changed();
+  }
+
+  /// Forgets everything, when the layer is turned off.
+  void clear() {
+    stop();
+    _pictures.clear();
+    _missing.clear();
+    _times = const [];
+    _area = null;
+    _outside = false;
     _shown = null;
-    if (!_disposed) notifyListeners();
+    _shownTime = null;
+    _changed();
   }
 
   void show(int index) {
-    if (index < 0 || index >= _frames.length) return;
+    if (index < 0 || index >= _times.length) return;
     _halt();
-    _shown = _frames[index];
-    notifyListeners();
+    final time = _times[index];
+    final area = _area;
+    final request = _request;
+    if (!_showTime(time) && area != null && request != null) {
+      final stop = _olderStop = Completer<void>();
+      unawaited(
+          _loadPicture(time, area, LayerRequest(request().client, stop.future))
+              .then((loaded) {
+        if (loaded && !stop.isCompleted && _showTime(time)) _changed();
+      }, onError: (_) {}));
+    }
+    _changed();
   }
 
   void _halt() {
     _timer?.cancel();
     _timer = null;
     _playing = false;
-    _waiting = false;
+    _stopOlder();
   }
 
-  void _schedule(Duration wait) {
-    _timer?.cancel();
-    _timer = Timer(wait, _advance);
-  }
-
+  /// One step of the loop over the pictures that are ready.
   void _advance() {
     if (!_playing) return;
-    final next = (index + 1) % _frames.length;
-    if (!isReady(_frames[next]) && _waited < longestWait) {
-      _waited += _look;
-      // Short waits aren't worth a message
-      if (!_waiting && _waited > step) {
-        _waiting = true;
-        notifyListeners();
-      }
-      _schedule(_look);
-      return;
+    final ready = _ready;
+    if (ready.length > 1) {
+      final at = _shownTime == null ? -1 : ready.indexOf(_shownTime!);
+      _showTime(ready[(at + 1) % ready.length]);
     }
-    _waited = Duration.zero;
-    _waiting = false;
-    _shown = _frames[next];
-    _schedule(next == _frames.length - 1 ? holdLast : step);
-    notifyListeners();
+    _timer = Timer(_shownTime == ready.lastOrNull ? holdLast : step, _advance);
+    _changed();
   }
 
-  // --- What the map has loaded ---
-
-  bool isReady(RadarFrame frame) {
-    final t = _tiles[frame.tiles];
-    return t != null && t.tiles > 0 && t.loading == 0;
-  }
-
-  /// Called by the tiles of a picture as they come, load and go.
-  void countTiles(String picture, {int tiles = 0, int loading = 0}) {
-    final old = _tiles[picture] ?? (tiles: 0, loading: 0);
-    final now = (tiles: old.tiles + tiles, loading: old.loading + loading);
-    if (now.tiles <= 0) {
-      _tiles.remove(picture);
-    } else {
-      _tiles[picture] = now;
-    }
+  void _changed() {
+    if (!_disposed) notifyListeners();
   }
 
   @override
   void dispose() {
+    _generation++;
     _disposed = true;
     _halt();
     super.dispose();

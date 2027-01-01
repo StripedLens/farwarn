@@ -27,6 +27,9 @@ import { toggleMapLayer } from "../src/map/map.js";
 import { loadActiveAlerts, resetAlertsEtag, resetAlertRenderState } from "../src/alerts/alerts.js";
 import { defaultLoadFirebaseSdk, stopActivePollingTimers } from "../src/auth/auth.js";
 import { collectStaticModulePreloads, injectModulePreloads } from "../../scripts/sync-ui.mjs";
+import { installRadarFakes, makeRadarMap, radarTimes, settle } from "./radar.helpers.js";
+
+const HAWAII = { west: -161, south: 18, east: -154, north: 23 };
 
 function createFakeTimerHarness(startTime = 1_700_000_000_000) {
   let nowMs = startTime;
@@ -446,160 +449,54 @@ test("Telemetry polling: 0 fetches before login, for non-admin, or in SQLite mod
   });
 });
 
-test("Radar controllers: hiding tab or toggling radar off via toggleRadarLayer / toggleMapLayer pauses metadata refresh and 700ms frame playback, and re-enabling resumes playback", async () => {
+test("Radar: hiding the tab or turning the layer off stops its requests and playback, and coming back resumes both", async () => {
   await withTestEnv(async ({ harness, doc }) => {
-    let rainviewerFetches = 0;
-    let setUrlCalls = 0;
-    let frameActivations = 0;
+    const noaa = installRadarFakes({ times: radarTimes(harness.now(), 3) });
     const layersOnMap = new Set();
-
-    const mockRadarGroup = {
-      layers: [],
-      addLayer(l) {
-        this.layers.push(l);
-      },
-      removeLayer(l) {
-        const idx = this.layers.indexOf(l);
-        if (idx >= 0) this.layers.splice(idx, 1);
-      },
-      hasLayer(l) {
-        return this.layers.includes(l);
-      }
-    };
-    layersOnMap.add(mockRadarGroup);
-
-    state.layerGroups.radar = mockRadarGroup;
-    state.mapInstance = {
+    const group = { addLayer() {} };
+    layersOnMap.add(group);
+    state.layerGroups.radar = group;
+    state.mapInstance = Object.assign(makeRadarMap(HAWAII), {
       hasLayer: (l) => layersOnMap.has(l),
       addLayer: (l) => layersOnMap.add(l),
       removeLayer: (l) => layersOnMap.delete(l)
+    });
+    const quietFor = (minutes, why) => {
+      const [lists, shown] = [noaa.lists.length, noaa.shown.length];
+      assert.equal(state.radarAnimationTimer, null, why);
+      assert.equal(state.radarRefreshInterval, null, why);
+      harness.advance(minutes * 60 * 1000);
+      assert.equal(noaa.lists.length, lists, `${why}: no requests`);
+      assert.equal(noaa.shown.length, shown, `${why}: no new pictures on the map`);
     };
 
-    globalThis.L = {
-      tileLayer: (url) => ({
-        url,
-        setUrl(nextUrl) {
-          this.url = nextUrl;
-          setUrlCalls++;
-        },
-        setOpacity(op) {
-          this._opacity = op;
-          if (op > 0) frameActivations++;
-        },
-        addTo() {}
-      })
-    };
-
-    globalThis.fetch = async (url) => {
-      if (String(url).includes("rainviewer.com")) {
-        rainviewerFetches++;
-        return new Response(
-          JSON.stringify({
-            host: "https://tilecache.rainviewer.com",
-            radar: {
-              past: [
-                { time: 1700000000, path: "/v2/radar/1" },
-                { time: 1700000300, path: "/v2/radar/2" },
-                { time: 1700000600, path: "/v2/radar/3" }
-              ]
-            }
-          }),
-          { status: 200 }
-        );
-      }
-      return new Response("{}", { status: 200 });
-    };
-
-    // Initial load + start radar playback
     await initAnimatedRadar();
-    assert.equal(rainviewerFetches, 1);
-    assert.ok(state.radarRefreshInterval !== null);
-    frameActivations = 0;
-
     toggleRadarAnimation();
-    assert.equal(state.radarIsPlaying, true);
-    assert.ok(state.radarAnimationTimer !== null);
+    await settle();
+    assert.equal(noaa.lists.length, 1);
+    const shown = noaa.shown.length;
+    harness.advance(1000);
+    assert.equal(noaa.shown.length, shown + 2, "two steps a second");
 
-    harness.advance(1400);
-    assert.equal(setUrlCalls, 0, "Buffered radar playback must not mutate tile layers via setUrl()");
-    assert.equal(frameActivations, 2, "Radar animation should advance 2 frames in 1400ms while visible and enabled");
-
-    // 1. Hide tab -> stops both 700ms frame playback and 5m RainViewer metadata refresh
     doc.dispatchVisibilityChange(true);
-    assert.equal(state.radarAnimationTimer, null);
-    assert.equal(state.radarRefreshInterval, null);
-    harness.advance(10 * 60 * 1000);
-    assert.equal(frameActivations, 2, "Hidden tab must emit 0 radar frame updates");
-    assert.equal(rainviewerFetches, 1, "Hidden tab must emit 0 RainViewer metadata fetches");
-
-    // Return to visible -> refreshes stale metadata and resumes playback
+    quietFor(5, "hidden tab");
     doc.dispatchVisibilityChange(false);
-    await flushAsync();
-    assert.equal(rainviewerFetches, 2, "Returning after 10m hidden should refresh stale RainViewer metadata once");
-    assert.ok(state.radarAnimationTimer !== null, "Playback timer should resume on return");
-
-    const framesBeforeDisable = frameActivations;
-    const rvBeforeDisable = rainviewerFetches;
-
-    // 2. Disable radar via toggleRadarLayer() -> stops animation and metadata refresh while preserving radarIsPlaying
-    toggleRadarLayer();
-    assert.equal(state.radarEnabled, false);
-    assert.equal(state.radarIsPlaying, true);
-    assert.equal(state.radarAnimationTimer, null);
-    assert.equal(state.radarRefreshInterval, null);
-
-    harness.advance(10 * 60 * 1000);
-    assert.equal(
-      frameActivations,
-      framesBeforeDisable,
-      "Disabled radar via toggleRadarLayer() must emit 0 radar frame updates"
-    );
-    assert.equal(
-      rainviewerFetches,
-      rvBeforeDisable,
-      "Disabled radar via toggleRadarLayer() must emit 0 metadata fetches"
-    );
-
-    // Re-enable radar via toggleRadarLayer() -> resumes playback and refreshes stale metadata
-    toggleRadarLayer();
-    await flushAsync();
-    assert.equal(state.radarEnabled, true);
+    await settle();
+    assert.equal(noaa.lists.length, 2, "one catch-up request");
     assert.ok(state.radarAnimationTimer !== null);
-    assert.equal(rainviewerFetches, rvBeforeDisable + 1, "Re-enabling radar after 10m should refresh stale metadata");
 
-    const framesBeforeDockOff = frameActivations;
-    const rvBeforeDockOff = rainviewerFetches;
+    toggleRadarLayer();
+    assert.equal(state.radarIsPlaying, true, "the choice to play is kept");
+    quietFor(3, "radar off");
+    toggleRadarLayer();
+    await settle();
+    assert.equal(noaa.lists.length, 3);
 
-    // 3. Disable radar via toggleMapLayer("radar", false) -> stops both timers
     toggleMapLayer("radar", false);
-    assert.equal(state.radarEnabled, false);
-    assert.equal(state.radarAnimationTimer, null);
-    assert.equal(state.radarRefreshInterval, null);
-
-    harness.advance(10 * 60 * 1000);
-    assert.equal(
-      frameActivations,
-      framesBeforeDockOff,
-      "Disabled radar via toggleMapLayer() must emit 0 radar frame updates"
-    );
-    assert.equal(
-      rainviewerFetches,
-      rvBeforeDockOff,
-      "Disabled radar via toggleMapLayer() must emit 0 metadata fetches"
-    );
-
-    // Re-enable via toggleMapLayer("radar", true) -> resumes playback
+    quietFor(1, "radar off from the layer list");
     toggleMapLayer("radar", true);
-    await flushAsync();
-    assert.equal(state.radarEnabled, true);
+    await settle();
     assert.ok(state.radarAnimationTimer !== null);
-    harness.advance(700);
-    assert.ok(
-      frameActivations > framesBeforeDockOff,
-      "Re-enabling radar via toggleMapLayer() must resume frame updates"
-    );
-    assert.equal(setUrlCalls, 0);
-
     stopRadarTimers();
   });
 });
@@ -637,13 +534,10 @@ test("loadActiveAlerts: single-flight guard prevents overlapping fetches", async
   });
 });
 
-test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0 clock DOM mutations while hidden", async () => {
+test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar pictures, and 0 clock DOM mutations while hidden", async () => {
   await withTestEnv(async ({ harness, doc }) => {
     let alertPolls = 0;
     let telemetryPolls = 0;
-    let rainviewerPolls = 0;
-    let radarSetUrlCalls = 0;
-    let radarFrameSwaps = 0;
 
     state.authToken = "admin-token";
     state.currentUser = { uid: "admin-1", role: "admin" };
@@ -652,27 +546,11 @@ test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0
     const mockRadarGroup = { addLayer() {} };
     const layersOnMap = new Set([mockRadarGroup]);
     state.layerGroups.radar = mockRadarGroup;
-    state.mapInstance = {
-      hasLayer: (l) => layersOnMap.has(l),
-      addLayer: (l) => layersOnMap.add(l),
-      removeLayer: (l) => layersOnMap.delete(l)
-    };
-    globalThis.L = {
-      tileLayer: (url) => ({
-        url,
-        setUrl(nextUrl) {
-          this.url = nextUrl;
-          radarSetUrlCalls++;
-        },
-        setOpacity(op) {
-          this._opacity = op;
-          if (op > 0) radarFrameSwaps++;
-        },
-        addTo() {}
-      })
-    };
+    state.mapInstance = Object.assign(makeRadarMap(HAWAII), { hasLayer: (l) => layersOnMap.has(l) });
+    const noaa = installRadarFakes({ times: radarTimes(harness.now(), 3) });
+    const askNoaa = globalThis.fetch;
 
-    globalThis.fetch = async (url) => {
+    globalThis.fetch = async (url, options) => {
       const s = String(url);
       if (s.includes("/api/alerts")) {
         alertPolls++;
@@ -684,22 +562,7 @@ test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0
         telemetryPolls++;
         return new Response(JSON.stringify({ writes: 5, storageMode: "kv" }), { status: 200 });
       }
-      if (s.includes("rainviewer.com")) {
-        rainviewerPolls++;
-        return new Response(
-          JSON.stringify({
-            host: "https://tilecache.rainviewer.com",
-            radar: {
-              past: [
-                { time: 1700000000, path: "/v2/radar/1" },
-                { time: 1700000300, path: "/v2/radar/2" }
-              ]
-            }
-          }),
-          { status: 200 }
-        );
-      }
-      return new Response("{}", { status: 200 });
+      return askNoaa(url, options);
     };
 
     // Start all 5 managed loops (footer clock, telemetry, alerts, radar refresh, radar animation)
@@ -722,18 +585,18 @@ test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0
     clockEl._textContentWrites = 0;
     alertPolls = 0;
     telemetryPolls = 0;
-    rainviewerPolls = 0;
-    radarSetUrlCalls = 0;
-    radarFrameSwaps = 0;
+    await settle();
+    noaa.lists.length = 0;
+    noaa.pictures.length = 0;
+    noaa.shown.length = 0;
 
     // Hide tab for 1 full hour (3,600,000 ms)
     doc.dispatchVisibilityChange(true);
     harness.advance(60 * 60 * 1000);
 
-    const totalHiddenHttpPolls = alertPolls + telemetryPolls + rainviewerPolls;
+    const totalHiddenHttpPolls = alertPolls + telemetryPolls + noaa.lists.length + noaa.pictures.length;
     assert.equal(totalHiddenHttpPolls, 0, "Expected 0 HTTP polls per hour while hidden (down from 192/hr)");
-    assert.equal(radarSetUrlCalls, 0, "Expected 0 radar setUrl() calls per hour while hidden (down from 5,142/hr)");
-    assert.equal(radarFrameSwaps, 0, "Expected 0 radar frame swaps per hour while hidden");
+    assert.equal(noaa.shown.length, 0, "Expected no radar pictures drawn while hidden");
     assert.equal(
       clockEl._textContentWrites,
       0,
@@ -746,7 +609,7 @@ test("1-hour hidden-tab timer audit: 0 HTTP polls, 0 radar setUrl() calls, and 0
     assert.equal(clockEl._textContentWrites, 1, "Clock must update immediately on tab return");
     assert.equal(alertPolls, 1, "Stale alert poller must run 1 catch-up fetch on return");
     assert.equal(telemetryPolls, 1, "Stale telemetry poller must run 1 catch-up fetch on return");
-    assert.equal(rainviewerPolls, 1, "Stale RainViewer poller must run 1 catch-up fetch on return");
+    assert.equal(noaa.lists.length, 1, "Stale radar must run 1 catch-up fetch on return");
 
     // Clean teardown
     clockCtrl.stop();

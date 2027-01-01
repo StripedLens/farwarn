@@ -388,6 +388,25 @@ class DryRunDecision {
   }
 }
 
+/// Category metadata parsed from `GET /api/me/alerts` (`feedCatalog[].categories`).
+class CatalogCategoryEntry {
+  final String id;
+  final String label;
+  final String plainLabel;
+  final String description;
+  final String helpText;
+  final AlertTierKey? defaultLevel;
+
+  const CatalogCategoryEntry({
+    required this.id,
+    required this.label,
+    this.plainLabel = '',
+    this.description = '',
+    this.helpText = '',
+    this.defaultLevel,
+  });
+}
+
 /// Plain-language catalog entry for a feed, sub-event, or threshold returned by
 /// `GET /api/me/alerts` (`feedCatalog`).
 class CatalogGuideEntry {
@@ -397,6 +416,7 @@ class CatalogGuideEntry {
   final String description;
   final String helpText;
   final Map<String, CatalogGuideEntry> events;
+  final List<CatalogCategoryEntry> categories;
 
   const CatalogGuideEntry({
     required this.id,
@@ -405,13 +425,15 @@ class CatalogGuideEntry {
     required this.description,
     required this.helpText,
     this.events = const {},
+    this.categories = const [],
   });
 
   factory CatalogGuideEntry.fromJson(Map<String, dynamic> json,
       {CatalogGuideEntry? fallback}) {
     final evMap = <String, CatalogGuideEntry>{};
-    if (json['events'] is List) {
-      for (final raw in (json['events'] as List)) {
+    void parseEventsList(dynamic rawList) {
+      if (rawList is! List) return;
+      for (final raw in rawList) {
         if (raw is Map) {
           final m = Map<String, dynamic>.from(raw);
           final key = (m['key'] ?? m['id'] ?? '').toString();
@@ -428,6 +450,32 @@ class CatalogGuideEntry {
         }
       }
     }
+
+    parseEventsList(json['events']);
+
+    final parsedCategories = <CatalogCategoryEntry>[];
+    if (json['categories'] is List) {
+      for (final raw in (json['categories'] as List)) {
+        if (raw is Map) {
+          final m = Map<String, dynamic>.from(raw);
+          final catId = (m['id'] ?? m['key'] ?? '').toString().trim();
+          if (catId.isNotEmpty) {
+            parsedCategories.add(CatalogCategoryEntry(
+              id: catId,
+              label: m['label']?.toString() ?? catId,
+              plainLabel:
+                  m['plainLabel']?.toString() ?? m['label']?.toString() ?? '',
+              description: m['description']?.toString() ?? '',
+              helpText: m['helpText']?.toString() ?? '',
+              defaultLevel:
+                  AlertTierKeyX.tryParseWire(m['defaultLevel']?.toString()),
+            ));
+          }
+          parseEventsList(m['events']);
+        }
+      }
+    }
+
     return CatalogGuideEntry(
       id: (json['id'] ?? json['key'] ?? fallback?.id ?? '').toString(),
       label: json['label']?.toString() ?? fallback?.label ?? '',
@@ -439,6 +487,9 @@ class CatalogGuideEntry {
           json['description']?.toString() ?? fallback?.description ?? '',
       helpText: json['helpText']?.toString() ?? fallback?.helpText ?? '',
       events: evMap.isNotEmpty ? evMap : (fallback?.events ?? const {}),
+      categories: parsedCategories.isNotEmpty
+          ? parsedCategories
+          : (fallback?.categories ?? const []),
     );
   }
 }

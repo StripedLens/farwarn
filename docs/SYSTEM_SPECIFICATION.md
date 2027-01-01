@@ -244,7 +244,7 @@ The platform implements **Two Primary In-App Roles** (`admin` and `user`) paired
   * Google's Firebase public JWKS (`securetoken@system.gserviceaccount.com`) is cached in memory for **1 hour** (`JWKS_CACHE_TTL_MS = 3600 * 1000`) with single-flight deduplication (`inflightJwksPromise`) so concurrent requests share one refresh fetch.
   * Imported RS256 Web Crypto `CryptoKey` instances are cached in an in-memory map capped at **32 keys** (`MAX_CRYPTO_KEY_CACHE_SIZE = 32`); whenever the JWKS refreshes, `jwksGeneration` increments and previously imported keys are evicted to guarantee clean key rotation.
 * **HTTP Security Headers & Mobile OAuth CSP ([`server/src/index.js`](../server/src/index.js)):**
-  * All static asset and API responses attach `SECURITY_HEADERS`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Referrer-Policy: strict-origin-when-cross-origin`, and a scoped `Content-Security-Policy` covering Firebase Auth, Leaflet/map tiles, RainViewer, geocoding, and ADS-B providers.
+  * All static asset and API responses attach `SECURITY_HEADERS`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Referrer-Policy: strict-origin-when-cross-origin`, and a scoped `Content-Security-Policy` covering Firebase Auth, Leaflet, map and radar sources, geocoding, and FEMA flood zones.
   * Mobile PKCE sign-in HTML routes (`/auth/mobile` and `/auth/mobile/callback`) override `Content-Security-Policy` with the stricter `MOBILE_AUTH_CSP` (`frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, limited to Firebase/Google auth origins) and emit `Cache-Control: no-store`.
 * **Conditional ETag `304 Not Modified` Caching ([`server/src/index.js`](../server/src/index.js)):**
   * Entry static UI bundles (`/`, `/index.html`, `/style.css`, `/app.js`, and `/pipeline` aliases) are served via `staticAssetResponse` with precomputed asset ETags, `Cache-Control: no-cache, must-revalidate`, and `SECURITY_HEADERS`, returning `304 Not Modified` when `If-None-Match` matches (`isEtagMatch`).
@@ -350,11 +350,11 @@ Settings are partitioned across four focused screens backed by four isolated KV 
 *Requires authenticated access via verified Firebase OAuth Bearer token (approved `user` or `admin` account) or `ADMIN_API_KEY`. Unauthenticated/public access is not permitted.*
 
 #### Section 1: Full-Screen Interactive Command Map
-* **Map Engine:** Leaflet with switchable basemaps (Dark Matter, Positron, Satellite, Terrain) and an automated Map Resilience Status Bar (`web/src/map/resilience.js`).
+* **Map Engine:** Leaflet with four basemaps (Street and Dark from OpenFreeMap, Satellite and Terrain from USGS) and an automated Map Resilience Status Bar (`web/src/map/resilience.js`).
 * **Collapsible Layer Dock, Mobile Bottom-Sheet & Filter Flyouts (`web/src/map/map.js`):**
   * **Desktop:** Collapsible panel dock and compact **split-action icon rail** (`setLayerDockMode`, persisted in `localStorage`).
   * **Mobile:** Collapsible bottom-sheet dock (`#mobile-layer-sheet`, launched via `#btn-mobile-layer-launcher` and `toggleMobileLayerSheet`) paired with a mobile map/alerts view switcher.
-  * **Dock Filter Flyouts:** Dedicated `.dock-flyout-popover` controls for master alert/event filters (`flyout-alert-filters` with direct provider jumps via `openAlertFiltersForProvider`), animated Doppler radar (`flyout-radar`), tropical tracks & spaghetti models (`flyout-tropical`), facility display & spotlight mask (`flyout-facilities`), river height gauges (`flyout-rivers`), coastal tides (`flyout-tides`), satellite thermal hotspots (`flyout-thermalHotspots`), USGS earthquakes (`flyout-earthquakes`), and historical past tornado warnings (`flyout-pastTornadoes`), alongside live ADS-B flight tracking (`web/src/radar/flights.js`).
+  * **Dock Filter Flyouts:** Dedicated `.dock-flyout-popover` controls for master alert/event filters (`flyout-alert-filters` with direct provider jumps via `openAlertFiltersForProvider`), animated Doppler radar (`flyout-radar`), tropical tracks & spaghetti models (`flyout-tropical`), facility display & spotlight mask (`flyout-facilities`), river height gauges (`flyout-rivers`), coastal tides (`flyout-tides`), satellite thermal hotspots (`flyout-thermalHotspots`), USGS earthquakes (`flyout-earthquakes`), and tornado options, legends and History (`flyout-tornado`), alongside live ADS-B flight tracking (`web/src/radar/flights.js`).
 * **Facility Pin Interactivity & Clustering (`web/src/map/facilities.js`):**
   * 🟢 **Green Pin:** Normal conditions (or amber ⚠️ *Unverified* when upstream feeds are degraded).
   * 🔴 **Pulsing Red / Orange / Yellow Pin:** Facility is inside an active hazard zone (`Extreme` / `Severe` / `Moderate`). Clicking a pin or cluster opens a detail popup displaying active warnings, expiration times, and assigned contact details.
@@ -373,6 +373,32 @@ Settings are partitioned across four focused screens backed by four isolated KV 
   * *(Web dashboard remains a clean, standard web app without PWA / service worker overhead).*
 * **Zero-Network Alert Rehydration:**
   * When a push notification arrives carrying the compact FCM data payload built by `buildFcmBaseDataPayload()` in [`server/src/dispatch/fcm.js`](../server/src/dispatch/fcm.js) (`aid`, `ev`, `src`, `sev`, `rc`, `hd`, `facs`, `facNames`, `area`, `instr`, `tw`, `tag`, `grp`, `exp`, `dtype`, `tier`), the native client immediately rehydrates affected facilities and renders the full alert details with **zero internet connection**.
+
+
+### Map data sources and credits
+
+All map data is free and allows commercial use. The website and the app show these credits in Settings.
+
+| Data | Source | Terms |
+| :--- | :--- | :--- |
+| Street and dark maps | OpenFreeMap © OpenMapTiles, data from OpenStreetMap | Free, no key or limit, credit required |
+| Satellite and terrain maps | U.S. Geological Survey | Public domain |
+| Radar, live warnings and watches, tornado outlook, surveyed paths and damage areas, past rotation, 1950–2025 tornado list | NOAA / National Weather Service | Public domain. NOAA doesn't endorse FarWarn |
+| Rotating storms | NOAA ProbSevere, through Amazon's open data program | Open use, credit requested |
+| Past warnings and watches, tornado reports | Iowa State University, Iowa Environmental Mesonet | Any lawful use |
+| Flood zones | FEMA National Flood Hazard Layer | Free. FEMA doesn't endorse FarWarn. Not for insurance decisions |
+| Flights (default) | adsb.lol | Open Database License, credit required |
+| Flights (with a key) | FlyItalyADSB | CC BY-SA 4.0, credit required |
+
+**Tornado layers.** Live: warnings and watches nationwide (every minute), rotating storms (2 minutes), reports of the last 24 hours (5 minutes) with surveyed paths of the last 7 days (30 minutes), and the outlook for today or tomorrow (30 minutes). Only rotating storms use FarWarn's server; everything else goes straight from its source to the device, and only while the map can be seen.
+
+**History** covers 12 hours, 24 hours, a week or up to 31 chosen days. Paths go back to 1950, warning outlines to 2002, and rotation to 1992 with gaps. Limits to know:
+
+- No free source has live tornado tracks. Surveyed paths appear days later.
+- Past PDS warnings are shown as regular tornado warnings. Past watches have a four-sided outline, not the exact counties.
+- Tornadoes without a surveyed path are drawn as a straight line from start to end, and say so.
+- Damage areas are off by default. Only those crossing a surveyed path and at most 1.5 times as wide are shown.
+- Rotation runs about 4 days behind.
 
 ---
 
@@ -1358,7 +1384,7 @@ The following map layers are fetched on demand for interactive Command Map brows
 | `thermalHotspots` | **NASA / Esri VIIRS 375m Thermal Hotspots** | `GET /api/map/thermal-hotspots` → Esri / NASA FIRMS VIIRS FeatureServer | On-Demand Map-Only (`mapOnly: true`, 5m cache, 24h/48h/7d) | 🟢 Production (Map Only) |
 <!-- DOC_SYNC:MAP_ONLY_LAYERS:END -->
 
-* **Live ADS-B Flight & Aircraft Tracking (`flights.js` / `GET /api/flights`, [`web/src/radar/flights.js`](../web/src/radar/flights.js)):** Shipped on-demand multi-provider zero-API-key ADS-B aircraft overlay (OpenSky Network, Flightradar24, adsb.lol, adsb.fi) supporting callsign/registration/hex/squawk/type/airline lookups and emergency squawk detection (`7500`, `7600`, `7700`).
+* **Live ADS-B Flight & Aircraft Tracking (`flights.js` / `GET /api/flights`, [`web/src/radar/flights.js`](../web/src/radar/flights.js)):** adsb.lol by default, or FlyItalyADSB with the team's own free key, never both. Supports callsign/registration/hex/squawk/type/airline lookups and emergency squawk detection (`7500`, `7600`, `7700`).
 
 ### 6.2 Future Candidate Backlog (Prioritized for Later Releases)
 *(Shipped capabilities already active in production: **Live ADS-B Flight Tracking** via `GET /api/flights`, **Tornado Warning Discrimination** via `classifyTornadoDetection`, **Severe Hail Threat Detection** via `parseHailAndWindTelemetry` & `classifyHailDamageThreat`, and the on-demand **VIIRS 375m Thermal Hotspots** map layer via `GET /api/map/thermal-hotspots`.)*
