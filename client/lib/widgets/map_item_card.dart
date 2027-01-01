@@ -65,8 +65,7 @@ class _MapItemCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(item.layer.icon,
-                      color: mapLayerColor(item.layer, palette)),
+                  Icon(item.layer.icon, color: mapItemColor(item, palette)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: FutureBuilder<MapItemDetails?>(

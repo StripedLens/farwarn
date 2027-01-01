@@ -21,7 +21,6 @@ import 'package:region_alerts_client/services/json_compute_workers.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_controller.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_models.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_sources.dart';
-import 'package:region_alerts_client/services/map_layers/radar_player.dart';
 import 'package:region_alerts_client/services/map_layers/storm_items.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:region_alerts_client/utils/geo_shapes.dart';
@@ -359,81 +358,6 @@ void main() {
     });
   });
 
-  group('the radar player', () {
-    final frames = [
-      for (var i = 0; i < 13; i++)
-        RadarFrame(fakeNow.add(Duration(minutes: 10 * i)), 'https://r/$i/')
-    ];
-    void load(RadarPlayer p, Iterable<RadarFrame> which) {
-      for (final f in which) {
-        p.countTiles(f.tiles, tiles: 4);
-      }
-    }
-
-    test('starts still, plays the last hour in order, and starts over', () {
-      fakeAsync((time) {
-        final p = RadarPlayer()..setFrames(frames);
-        expect(p.frames, frames.sublist(6));
-        expect((p.playing, p.index), (false, 6));
-        load(p, p.frames);
-        final seen = <int>[];
-        p.addListener(() => seen.add(p.index));
-        p.play();
-        time.elapse(const Duration(milliseconds: 4900));
-        expect(seen, [6, 0, 1, 2, 3, 4, 5, 6, 0]);
-        p.stop();
-        expect((p.playing, p.index), (false, 6));
-        time.elapse(const Duration(seconds: 5));
-        expect(p.index, 6);
-        expect(time.pendingTimers, isEmpty);
-        p.dispose();
-      });
-    });
-
-    test('waits for a picture to load, but not forever', () {
-      fakeAsync((time) {
-        final p = RadarPlayer()..setFrames(frames);
-        p.play();
-        time.elapse(const Duration(seconds: 3));
-        expect((p.index, p.waiting), (6, true));
-        load(p, [p.frames.first]);
-        time.elapse(const Duration(milliseconds: 300));
-        expect((p.index, p.waiting), (0, false));
-        time.elapse(const Duration(seconds: 14));
-        expect(p.index, 1);
-        p.dispose();
-      });
-    });
-
-    test('a new list keeps the picture that is shown', () {
-      fakeAsync((time) {
-        final p = RadarPlayer()..setFrames(frames.sublist(0, 12));
-        p.show(3);
-        final shown = p.shown;
-        p.setFrames(frames);
-        expect((p.shown, p.index), (shown, 2));
-        p.setFrames(const []);
-        expect(p.shown, isNull);
-        expect(p.canPlay, isFalse);
-        p.dispose();
-      });
-    });
-
-    test('tiles that come and go are counted right', () {
-      final p = RadarPlayer()..setFrames(frames);
-      final f = p.frames.first;
-      p.countTiles(f.tiles, tiles: 1, loading: 1);
-      expect(p.isReady(f), isFalse);
-      p
-        ..countTiles(f.tiles, tiles: -1, loading: -1)
-        ..countTiles(f.tiles, tiles: 1);
-      expect(p.isReady(f), isTrue);
-      p.countTiles(f.tiles, tiles: -1);
-      expect(p.isReady(f), isFalse);
-      p.dispose();
-    });
-  });
-
   group('on the map screen', () {
     late FakeSources web;
     late MapLayerController layers;
@@ -572,27 +496,26 @@ void main() {
       clock = fakeNow;
       layers.setOn(MapLayerId.radar, true);
       final store = await show(tester);
-      Iterable<TileLayer> radar() => tester
-          .widgetList<TileLayer>(find.byType(TileLayer))
-          .where((t) => t.urlTemplate!.contains('rainviewer'));
-      expect(radar(), hasLength(1));
-      expect(layers.player.index, 6);
+      expect(find.byKey(const Key('map_radar_layer')), findsOneWidget);
+      // One for where the map opens, one for where it moves to
+      expect(web.count('GetMap'), 2);
+      expect(layers.player.times.length, greaterThan(9));
+      final newest = layers.player.times.length - 1;
+      expect(layers.player.index, newest);
 
       await tester.tap(find.byKey(const Key('map_radar_play')));
-      await tester.pump();
-      expect(radar(), hasLength(7));
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 250));
       }
       expect(layers.player.playing, isTrue);
+      expect(web.count('GetMap'), 1 + layers.player.times.length);
       expect(find.byIcon(Icons.pause), findsOneWidget);
 
       // Dragging to a time stops there
       await tester.tap(find.byKey(const Key('map_radar_time')));
       await tester.pump();
       expect(layers.player.playing, isFalse);
-      expect(layers.player.index, 3);
-      expect(radar(), hasLength(1));
+      expect(layers.player.index, closeTo(newest / 2, 1));
 
       await tester.tap(find.byKey(const Key('map_radar_play')));
       await tester.pump();
@@ -601,13 +524,15 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       await tester.pump();
       expect(layers.player.playing, isFalse);
-      expect(radar(), isEmpty);
+      final asked = web.asked.length;
+      await tester.pump(const Duration(minutes: 1));
+      expect(web.asked, hasLength(asked));
       tester.binding
         ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
         ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester);
-      expect(radar(), hasLength(1), reason: 'still again');
-      expect(layers.player.index, 6);
+      expect(layers.player.playing, isFalse, reason: 'still again');
+      expect(layers.player.index, newest);
       await close(tester, store);
     });
 
