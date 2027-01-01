@@ -3,10 +3,8 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,6 +18,9 @@ abstract class MapLayerSource {
 
   /// How often it's asked again while the map is visible.
   Duration get every;
+
+  /// The soonest it may be asked again, even if the map moves. For sources with few free requests.
+  DateTime? get notBefore => null;
 
   /// Data older than this isn't shown, even if nothing newer can be had.
   Duration? get hideAfter => null;
@@ -44,18 +45,18 @@ abstract class MapLayerSource {
 /// A better title, and longer text.
 typedef MapItemDetails = ({String? title, String? text});
 
-const _number = geoNumber;
+const mapNumber = geoNumber;
 
-LatLng? _position(Object? lat, Object? lon) {
-  final y = _number(lat);
-  final x = _number(lon);
+LatLng? mapPosition(Object? lat, Object? lon) {
+  final y = mapNumber(lat);
+  final x = mapNumber(lon);
   if (y == null || x == null || y.abs() > 90 || x.abs() > 180) return null;
   return LatLng(y, x);
 }
 
 LatLng? _geoJsonPoint(Object? geometry) {
   final c = geometry is Map ? geometry['coordinates'] : null;
-  return c is List && c.length >= 2 ? _position(c[1], c[0]) : null;
+  return c is List && c.length >= 2 ? mapPosition(c[1], c[0]) : null;
 }
 
 List<dynamic> _features(String body) {
@@ -66,7 +67,7 @@ List<dynamic> _features(String body) {
 }
 
 /// An even mix from everywhere, so a crowded map doesn't show one corner only. Always the same for the same items.
-List<MapItem> _mixed(List<MapItem> items) {
+List<MapItem> mixedItems(List<MapItem> items) {
   int hash(String s) {
     var h = 0x811c9dc5;
     for (final c in s.codeUnits) {
@@ -131,7 +132,7 @@ class RiverSource extends MapLayerSource {
       final p = f is Map ? f['properties'] : null;
       if (p is! Map) continue;
       final site = p['monitoring_location_id']?.toString() ?? '';
-      final feet = _number(p['value']);
+      final feet = mapNumber(p['value']);
       final time = DateTime.tryParse('${p['time']}');
       final point = _geoJsonPoint(f['geometry']);
       if (site.isEmpty || feet == null || time == null || point == null) {
@@ -157,7 +158,7 @@ class RiverSource extends MapLayerSource {
         link: Uri.https('waterdata.usgs.gov', '/monitoring-location/$site/'),
       );
     }
-    return LayerData(_mixed(newest.values.toList()),
+    return LayerData(mixedItems(newest.values.toList()),
         truncated: features.length >= _limit);
   }
 
@@ -217,8 +218,8 @@ class BuoySource extends MapLayerSource {
       }
 
       // MM means missing
-      double? value(String name) => _number(cell(name));
-      final point = _position(cell('LAT'), cell('LON'));
+      double? value(String name) => mapNumber(cell(name));
+      final point = mapPosition(cell('LAT'), cell('LON'));
       final time = DateTime.tryParse('${cell('YYYY')}-${cell('MM')}-'
           '${cell('DD')}T${cell('hh')}:${cell('mm')}:00Z');
       if (point == null || time == null) continue;
@@ -267,7 +268,7 @@ class BuoySource extends MapLayerSource {
             'www.ndbc.noaa.gov', '/station_page.php', {'station': station}),
       ));
     }
-    return LayerData(_mixed(items));
+    return LayerData(mixedItems(items));
   }
 }
 
@@ -312,7 +313,7 @@ class TideSource extends MapLayerSource {
     return [
       for (final s in list)
         if (s is Map)
-          if (_position(s['lat'], s['lng']) case final point?)
+          if (mapPosition(s['lat'], s['lng']) case final point?)
             if ('${s['id'] ?? ''}'.isNotEmpty)
               (id: '${s['id']}', name: '${s['name'] ?? ''}', point: point),
     ];
@@ -418,7 +419,7 @@ class TideSource extends MapLayerSource {
     final rows = data['data'];
     final row = rows is List && rows.isNotEmpty ? rows.last : null;
     if (row is! Map) return null;
-    final feet = _number(row['v']);
+    final feet = mapNumber(row['v']);
     final time = DateTime.tryParse('${'${row['t']}'.replaceFirst(' ', 'T')}Z');
     if (feet == null || time == null) return null;
     return MapItem(
@@ -483,9 +484,9 @@ class HotspotSource extends MapLayerSource {
       final p = f is Map ? f['properties'] : null;
       final point = f is Map ? _geoJsonPoint(f['geometry']) : null;
       if (p is! Map || point == null) continue;
-      final power = _number(p['frp']);
+      final power = mapNumber(p['frp']);
       // The service's esritimeutc is hours off, this one isn't
-      final time = _number(p['acq_time']);
+      final time = mapNumber(p['acq_time']);
       final confidence = '${p['confidence'] ?? ''}'.toLowerCase();
       items.add(MapItem(
         id: '${p['OBJECTID'] ?? '${point.latitude},${point.longitude}'}',
@@ -509,78 +510,6 @@ class HotspotSource extends MapLayerSource {
 }
 
 // --- Past tornado warnings: National Weather Service ---
-
-class PastTornadoSource extends MapLayerSource {
-  static const Duration past = Duration(hours: 72);
-  final DateTime Function() now;
-  PastTornadoSource({this.now = DateTime.now});
-
-  @override
-  MapLayerId get id => MapLayerId.pastTornadoes;
-  @override
-  Duration get every => const Duration(minutes: 10);
-
-  @override
-  Future<LayerData> load(
-      GeoArea area, GeoArea view, LayerRequest request) async {
-    final start = now().toUtc().subtract(past).toIso8601String();
-    final body = await request.get(
-      Uri.https('api.weather.gov', '/alerts', {
-        'event': 'Tornado Warning',
-        'start': '${start.substring(0, 19)}Z',
-        'limit': '500',
-      }),
-      accept: 'application/geo+json',
-    );
-    // A large outbreak is several megabytes, which would make the map stutter
-    return body.length > 200000 ? await compute(parse, body) : parse(body);
-  }
-
-  static final RegExp _confirmed = RegExp(
-    r'TORNADO\.\.\.OBSERVED|CONFIRMED\s+TORNADO|TORNADO\s+CONFIRMED|'
-    r'SPOTTED\s+(ON\s+THE\s+GROUND|ON\s+GROUND)|SPOTTER\s+CONFIRMED|'
-    r'OBSERVED\s+BY\s+(TRAINED|LAW|SPOTTERS|PUBLIC)|TORNADO\s+EMERGENCY|'
-    r'LARGE\s+AND\s+EXTREMELY\s+DANGEROUS\s+TORNADO',
-    caseSensitive: false,
-  );
-
-  static LayerData parse(String body) {
-    final features = _features(body);
-    final items = <String, MapItem>{};
-    for (final f in features) {
-      final p = f is Map ? f['properties'] : null;
-      if (p is! Map || f['geometry'] is! Map) continue;
-      final polygons = geoAreas(f['geometry']);
-      if (polygons.isEmpty) continue;
-      final parameters = p['parameters'];
-      final tag = parameters is Map
-          ? '${parameters['tornadoDetection'] ?? ''}'.toUpperCase()
-          : '';
-      final confirmed = tag.contains('OBSERVED') ||
-          tag.contains('CONFIRMED') ||
-          _confirmed.hasMatch(
-              '${p['description']} ${p['headline']} ${p['instruction']}');
-      final id = '${p['id'] ?? f['id']}';
-      items[id] = MapItem(
-        id: id,
-        layer: MapLayerId.pastTornadoes,
-        point: polygons.first.outerRing.first,
-        title: 'Past tornado warning',
-        facts: [
-          ('Seen by', confirmed ? 'Confirmed tornado' : 'Radar only'),
-          if ('${p['areaDesc'] ?? ''}'.isNotEmpty) ('Area', '${p['areaDesc']}'),
-        ],
-        time: DateTime.tryParse('${p['effective'] ?? p['sent']}'),
-        timeLabel: 'Issued',
-        note: 'This is from the last 72 hours. Current warnings are shown as '
-            'alerts.',
-        strong: confirmed,
-        polygons: polygons,
-      );
-    }
-    return LayerData(items.values.toList(), truncated: features.length >= 500);
-  }
-}
 
 // --- All alerts in view: the National Weather Service's own map of watches and warnings, outlines included ---
 
@@ -786,204 +715,5 @@ class StormModelSource extends MapLayerSource {
       ));
     }
     return LayerData(items);
-  }
-}
-
-// --- Live flights: adsb.fi, with adsb.lol as the backup ---
-
-class FlightSource extends MapLayerSource {
-  /// The services answer for a circle, at most this wide (nautical miles from the middle).
-  static const int _maxRadius = 250;
-  static const Duration _mainPause = Duration(minutes: 5);
-
-  final DateTime Function() now;
-
-  /// adsb.fi allows one request a second.
-  final RequestLimiter _limiter;
-  DateTime? _backupUntil;
-  FlightSource({this.now = DateTime.now})
-      : _limiter = RequestLimiter(1,
-            window: const Duration(milliseconds: 1200), now: now);
-
-  bool get _onBackup => _backupUntil != null && now().isBefore(_backupUntil!);
-
-  @override
-  MapLayerId get id => MapLayerId.flights;
-
-  /// adsb.lol allows 500 requests a day, so it's asked less often.
-  @override
-  Duration get every =>
-      _onBackup ? const Duration(minutes: 1) : const Duration(seconds: 15);
-  @override
-  Duration get hideAfter => const Duration(minutes: 2);
-  @override
-  double get minZoom => 7;
-  @override
-  GeoArea areaFor(GeoArea view) => view.withMargin(0.1);
-
-  static int _radiusOf(GeoArea area) {
-    const distance = Distance();
-    final corners = [
-      LatLng(area.north, area.west),
-      LatLng(area.south, area.west),
-    ].map((c) => distance.as(LengthUnit.Meter, area.center, c));
-    return (corners.reduce(math.max) / 1852).ceil();
-  }
-
-  @override
-  Future<LayerData> load(
-      GeoArea area, GeoArea view, LayerRequest request) async {
-    final needed = _radiusOf(area);
-    final radius = math.max(1, math.min(needed, _maxRadius));
-    final lat = area.center.latitude.toStringAsFixed(2);
-    final lon = area.center.longitude.toStringAsFixed(2);
-    Future<LayerData> ask(String base) async => parse(
-        await request.get(Uri.parse('$base/lat/$lat/lon/$lon/dist/$radius'),
-            timeout: const Duration(seconds: 8)),
-        truncated: needed > _maxRadius);
-
-    if (!_onBackup) {
-      try {
-        if (!await _limiter.take(request.aborted)) {
-          throw http.RequestAbortedException();
-        }
-        return await ask('https://opendata.adsb.fi/api/v3');
-      } on http.RequestAbortedException {
-        rethrow;
-      } catch (_) {
-        _backupUntil = now().add(_mainPause);
-      }
-    }
-    return ask('https://api.adsb.lol/v2');
-  }
-
-  static LayerData parse(String body, {bool truncated = false}) {
-    final data = jsonDecode(body);
-    final list = data is Map ? data['ac'] ?? data['aircraft'] : null;
-    if (list is! List) throw const FormatException('Not a flight list');
-    final items = <String, MapItem>{};
-    for (final a in list) {
-      if (a is! Map) continue;
-      String text(String key) => '${a[key] ?? ''}'.trim();
-      final id = text('hex');
-      final point = _position(a['lat'], a['lon']);
-      final feet = _number(a['alt_baro']) ?? _number(a['alt_geom']);
-      final age = _number(a['seen_pos']) ?? 0;
-      // Parked aircraft would hide everything else around airports
-      if (id.isEmpty ||
-          point == null ||
-          age > 60 ||
-          text('alt_baro') == 'ground') {
-        continue;
-      }
-      final flight = text('flight');
-      final registration = text('r');
-      final knots = _number(a['gs']);
-      final climb = _number(a['baro_rate']);
-      final track = _number(a['track']);
-      final trouble = switch (text('squawk')) {
-        '7500' => 'Hijacking code 7500',
-        '7600' => 'Radio failure code 7600',
-        '7700' => 'Emergency code 7700',
-        _ => null,
-      };
-      final name = flight.isNotEmpty
-          ? flight
-          : registration.isNotEmpty
-              ? registration
-              : id.toUpperCase();
-      items[id] = MapItem(
-        id: id,
-        layer: MapLayerId.flights,
-        point: point,
-        title: 'Flight $name',
-        label: name,
-        facts: [
-          if (trouble != null) ('Signals', trouble),
-          if (text('desc').isNotEmpty || text('t').isNotEmpty)
-            ('Aircraft', text('desc').isNotEmpty ? text('desc') : text('t')),
-          if (feet != null) ('Altitude', '${_thousands(feet)} ft'),
-          if (climb != null && climb.abs() >= 200)
-            (
-              climb > 0 ? 'Climbing' : 'Descending',
-              '${_thousands(climb.abs())} ft a minute'
-            ),
-          if (knots != null) ('Speed', '${(knots * 1.150779).round()} mph'),
-          if (track != null) ('Heading', compass(track)),
-          if (registration.isNotEmpty) ('Registration', registration),
-        ],
-        note:
-            'Received from aircraft by volunteers. Some aircraft are missing, '
-            'and positions can be a minute old.',
-        link: Uri.https('globe.adsb.fi', '/', {'icao': id}),
-        strong: trouble != null,
-        heading: track,
-      );
-    }
-    final mixed = _mixed(items.values.toList());
-    return LayerData([
-      ...mixed.where((i) => i.strong),
-      ...mixed.where((i) => !i.strong),
-    ], truncated: truncated);
-  }
-}
-
-String _thousands(double n) => n
-    .round()
-    .toString()
-    .replaceAllMapped(RegExp(r'(?<=\d)(?=(\d{3})+$)'), (_) => ',');
-
-// --- Radar: RainViewer, with Iowa State University as the backup ---
-
-@immutable
-class RadarFrame {
-  final DateTime time;
-
-  /// Address with {z}, {x} and {y}.
-  final String tiles;
-  const RadarFrame(this.time, this.tiles);
-}
-
-class RadarSource {
-  static const Duration every = Duration(minutes: 5);
-
-  Future<List<RadarFrame>> load(LayerRequest request) async =>
-      parse(await request.get(
-          Uri.parse('https://api.rainviewer.com/public/weather-maps.json')));
-
-  /// The pictures of the last two hours, oldest first.
-  static List<RadarFrame> parse(String body) {
-    final data = jsonDecode(body);
-    final host = data is Map ? Uri.tryParse('${data['host']}') : null;
-    final radar = data is Map ? data['radar'] : null;
-    final past = radar is Map ? radar['past'] : null;
-    if (host == null ||
-        host.scheme != 'https' ||
-        !host.host.endsWith('rainviewer.com') ||
-        past is! List) {
-      throw const FormatException('Not a radar list');
-    }
-    final frames = [
-      for (final f in past)
-        if (f is Map && f['time'] is int && '${f['path']}'.startsWith('/'))
-          RadarFrame(
-            DateTime.fromMillisecondsSinceEpoch((f['time'] as int) * 1000,
-                isUtc: true),
-            '$host${f['path']}/512/{z}/{x}/{y}/2/1_1.png',
-          ),
-    ]..sort((a, b) => a.time.compareTo(b.time));
-    if (frames.isEmpty) throw const FormatException('No radar pictures');
-    return frames;
-  }
-
-  /// A still picture for the part of the US on screen. The time only makes the phone ask for a new one.
-  static String backupTiles(LatLng center, DateTime now) {
-    final name = center.latitude > 50
-        ? 'ridge::AKCOMP-N0Q-0'
-        : center.longitude < -140
-            ? 'ridge::HICOMP-N0Q-0'
-            : 'nexrad-n0q-900913';
-    final turn = now.millisecondsSinceEpoch ~/ every.inMilliseconds;
-    return 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/$name/{z}/{x}/{y}.png?t=$turn';
   }
 }

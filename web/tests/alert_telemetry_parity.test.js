@@ -377,7 +377,6 @@ test("buildMultiAlertPopupHtml includes tornado verification badge, stale badge,
     {
       facilities: [],
       alerts: [SAMPLE_VERIFIED_TORNADO],
-      pastTornadoes: [],
       disturbances: [],
       storms: []
     },
