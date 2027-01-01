@@ -35,6 +35,25 @@ Color mapLayerColor(MapLayerId id, MissionControlPalette palette) =>
       MapLayerId.flights => palette.textPrimary,
     };
 
+Color mapLayerOnColor(MapLayerId id, MissionControlPalette palette) =>
+    switch (id) {
+      MapLayerId.radar => palette.onPrimary,
+      MapLayerId.areaAlerts => palette.onUrgencyHigh,
+      MapLayerId.storms => palette.onUrgencyExtreme,
+      MapLayerId.stormModels => palette.onAccentCyan,
+      MapLayerId.outlooks => palette.onUrgencyMedium,
+      MapLayerId.tornadoAlerts => palette.onAlertRed,
+      MapLayerId.stormRotation => palette.onAlertOrange,
+      MapLayerId.tornadoReports => palette.onAlertAmber,
+      MapLayerId.tornadoOutlook => palette.onSafeGreen,
+      MapLayerId.floodZones => palette.onAccentCyan,
+      MapLayerId.hotspots => palette.onAlertOrange,
+      MapLayerId.rivers => palette.onPrimary,
+      MapLayerId.buoys => palette.onAccentCyan,
+      MapLayerId.tides => palette.onSafeGreen,
+      MapLayerId.flights => palette.surface,
+    };
+
 /// Tornado items have their own colors, such as one for each EF rating.
 Color mapItemColor(MapItem item, MissionControlPalette palette) =>
     item.mark == null ? mapLayerColor(item.layer, palette) : tornadoColor(item);
@@ -175,18 +194,21 @@ class _PointsPainter extends CustomPainter {
     final fill = Paint();
     // The most important come first in the list, so they are drawn last
     for (final (at, heading, item) in shown.reversed) {
-      final color = item.layer == MapLayerId.hotspots && item.strong
-          ? palette.alertRed
-          : mapLayerColor(item.layer, palette);
+      final strongHotspot = item.layer == MapLayerId.hotspots && item.strong;
+      final color =
+          strongHotspot ? palette.alertRed : mapLayerColor(item.layer, palette);
       if (item.layer == MapLayerId.flights) {
         _paintPlane(canvas, at, heading ?? item.heading ?? 0,
             item.strong ? palette.alertRed : color);
         continue;
       }
+      final iconColor = strongHotspot
+          ? palette.onAlertRed
+          : mapLayerOnColor(item.layer, palette);
       canvas
         ..drawCircle(at, _radius, fill..color = color)
         ..drawCircle(at, _radius, edge);
-      final icon = mapText('', 14, palette.surface, icon: item.layer.icon);
+      final icon = mapText('', 14, iconColor, icon: item.layer.icon);
       icon.paint(canvas, at - Offset(icon.width / 2, icon.height / 2));
     }
     if (!labels) return;

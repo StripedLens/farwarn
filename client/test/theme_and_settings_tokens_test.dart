@@ -16,9 +16,11 @@ import 'package:region_alerts_client/screens/map_screen.dart';
 import 'package:region_alerts_client/screens/settings_screen.dart';
 import 'package:region_alerts_client/services/auth_service.dart';
 import 'package:region_alerts_client/services/database_service.dart';
+import 'package:region_alerts_client/services/map_layers/map_layer_models.dart';
 import 'package:region_alerts_client/services/theme_controller.dart';
 import 'package:region_alerts_client/theme.dart';
 import 'package:region_alerts_client/utils/notification_formatter.dart';
+import 'package:region_alerts_client/widgets/map_points_layer.dart';
 import 'package:region_alerts_client/widgets/stitch_alert_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -245,6 +247,103 @@ void main() {
       final lerped = darkPalette.lerp(lightPalette, 1.0);
       expect(lerped.alertAmber, AppThemeLightTokens.alertAmber);
       expect(lerped.safeGreen, AppThemeLightTokens.safeGreen);
+    });
+
+    test(
+        'map marker and badge semantic on-fill tokens meet WCAG AA (>= 4.5:1) in dark and light palettes',
+        () {
+      const dark = MissionControlPalette.dark;
+      const light = MissionControlPalette.light;
+
+      // Verify explicit dark/light ink assignments
+      expect(dark.onSafeGreen, AppThemeTokens.bgDark);
+      expect(dark.onAlertAmber, AppThemeTokens.bgDark);
+      expect(dark.onAlertOrange, AppThemeTokens.bgDark);
+      expect(dark.onAccentCyan, AppThemeTokens.bgDark);
+      expect(dark.onUrgencyMedium, AppThemeTokens.bgDark);
+      expect(dark.onPrimary, AppThemeTokens.textOnAccent);
+      expect(dark.onUrgencyExtreme, AppThemeTokens.textOnAccent);
+      expect(dark.onAlertRed, AppThemeTokens.textOnAccent);
+      expect(dark.onUrgencyHigh, AppThemeTokens.textOnAccent);
+      expect(dark.onUrgencyLow, AppThemeTokens.textOnAccent);
+
+      expect(light.onSafeGreen, AppThemeLightTokens.textOnAccent);
+      expect(light.onAlertAmber, AppThemeLightTokens.textOnAccent);
+      expect(light.onAlertOrange, AppThemeLightTokens.textOnAccent);
+      expect(light.onAccentCyan, AppThemeLightTokens.textOnAccent);
+      expect(light.onUrgencyMedium, AppThemeLightTokens.textOnAccent);
+      expect(light.onPrimary, AppThemeLightTokens.textOnAccent);
+      expect(light.onUrgencyExtreme, AppThemeLightTokens.textOnAccent);
+      expect(light.onAlertRed, AppThemeLightTokens.textOnAccent);
+      expect(light.onUrgencyHigh, AppThemeLightTokens.textOnAccent);
+      expect(light.onUrgencyLow, AppThemeLightTokens.textOnAccent);
+
+      for (final (themeName, palette) in [
+        ('dark', dark),
+        ('light', light),
+      ]) {
+        final pairs = <(String, Color, Color)>[
+          // Facility cluster counts
+          ('cluster safeGreen', palette.safeGreen, palette.onSafeGreen),
+          ('cluster alertAmber', palette.alertAmber, palette.onAlertAmber),
+          ('cluster alertRed', palette.alertRed, palette.onAlertRed),
+          // Active layers count badge
+          ('layers badge primary', palette.primary, palette.onPrimary),
+          // Hurricane forecast stage dots (M, H, S, D) & cyclone center icon
+          (
+            'storm stage M / cyclone',
+            palette.urgencyExtreme,
+            palette.onUrgencyExtreme
+          ),
+          ('storm stage H', palette.urgencyHigh, palette.onUrgencyHigh),
+          ('storm stage S', palette.urgencyMedium, palette.onUrgencyMedium),
+          ('storm stage D', palette.urgencyLow, palette.onUrgencyLow),
+          // Strong hotspot circle icon
+          ('strong hotspot', palette.alertRed, palette.onAlertRed),
+          // All MapPointsLayer circle icons
+          for (final id in MapLayerId.values)
+            if (id != MapLayerId.flights)
+              (
+                'map layer ${id.name}',
+                mapLayerColor(id, palette),
+                mapLayerOnColor(id, palette),
+              ),
+        ];
+
+        for (final (label, fill, fg) in pairs) {
+          final ratio = _contrastRatio(fill, fg);
+          expect(
+            ratio,
+            greaterThanOrEqualTo(4.5),
+            reason:
+                '[$themeName] $label contrast was ${ratio.toStringAsFixed(2)}:1 (< 4.5:1)',
+          );
+        }
+
+        // Active layers count badge specifically achieves ~5.17:1 on primary
+        expect(
+          _contrastRatio(palette.primary, palette.onPrimary),
+          closeTo(5.17, 0.05),
+          reason: '[$themeName] layers count badge contrast on primary',
+        );
+      }
+
+      // copyWith & lerp coverage for on-fill tokens
+      final copied = light.copyWith(
+        onSafeGreen: dark.onSafeGreen,
+        onAlertAmber: dark.onAlertAmber,
+        onPrimary: dark.onPrimary,
+      );
+      expect(copied.onSafeGreen, dark.onSafeGreen);
+      expect(copied.onAlertAmber, dark.onAlertAmber);
+      expect(copied.onPrimary, dark.onPrimary);
+
+      final lerped = dark.lerp(light, 1.0);
+      expect(lerped.onSafeGreen, light.onSafeGreen);
+      expect(lerped.onAlertAmber, light.onAlertAmber);
+      expect(lerped.onUrgencyMedium, light.onUrgencyMedium);
+      expect(lerped.onAccentCyan, light.onAccentCyan);
+      expect(lerped.onAlertOrange, light.onAlertOrange);
     });
 
     test('ThemeController persists ThemeMode across System, Dark, and Light',

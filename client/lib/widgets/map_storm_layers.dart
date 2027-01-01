@@ -40,6 +40,14 @@ Color _stageColor(StormPosition p, MissionControlPalette palette) =>
       _ => palette.urgencyLow,
     };
 
+Color _stageOnColor(StormPosition p, MissionControlPalette palette) =>
+    switch (p.stage) {
+      'M' => palette.onUrgencyExtreme,
+      'H' => palette.onUrgencyHigh,
+      'S' => palette.onUrgencyMedium,
+      _ => palette.onUrgencyLow,
+    };
+
 class MapStormLayers extends StatefulWidget {
   final List<TropicalSystem> systems;
   final List<MapItem> models;
@@ -254,7 +262,7 @@ class _MapStormLayersState extends State<MapStormLayers> {
                 fontSize: 12,
                 height: 1,
                 fontWeight: FontWeight.w800,
-                color: palette.surface,
+                color: _stageOnColor(p, palette),
               ),
             ),
           ));
@@ -263,7 +271,7 @@ class _MapStormLayersState extends State<MapStormLayers> {
         }
       }
       dots.add(dot(s.point, 34, palette.urgencyExtreme,
-          Icon(Icons.cyclone, size: 24, color: palette.surface)));
+          Icon(Icons.cyclone, size: 24, color: palette.onUrgencyExtreme)));
     }
     for (final m in widget.models) {
       labels.add(
