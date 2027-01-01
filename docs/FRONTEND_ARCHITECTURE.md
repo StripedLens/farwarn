@@ -26,11 +26,15 @@ web/src/main.js (+ 59 ES modules)
         │
         ▼  scripts/sync-ui.mjs   (runs generate-tokens.mjs; runs build-ui.mjs; minifies
         │                         web/index.html via minifyHtml() and web/style.css via
-        │                         esbuild.transform; syncs docs/pipeline_explorer.html ->
-        │                         web/pipeline_explorer.html; inlines HTML, CSS, web/app.js,
-        │                         20 web/assets/*.js chunks into UI_JS_CHUNKS, and
-        │                         docs/pipeline_explorer.html + computes SHA-256 ETags;
-        │                         also syncs web/fonts/*.woff2 -> server/src/ui-fonts.js)
+        │                         esbuild.transform; walks static ESM imports from web/app.js
+        │                         via collectStaticModulePreloads(), skips dynamic import()
+        │                         calls, and injects <link rel="modulepreload"> tags before
+        │                         </head> in HTML_PAGE via injectModulePreloads(); syncs
+        │                         docs/pipeline_explorer.html -> web/pipeline_explorer.html;
+        │                         inlines HTML, CSS, web/app.js, 20 web/assets/*.js chunks
+        │                         into UI_JS_CHUNKS, and docs/pipeline_explorer.html +
+        │                         computes SHA-256 ETags; also syncs web/fonts/*.woff2 ->
+        │                         server/src/ui-fonts.js)
  server/src/ui.js  (9 exports: HTML_PAGE, CSS_PAGE, JS_PAGE, UI_JS_CHUNKS,
                     PIPELINE_EXPLORER_PAGE, HTML_PAGE_ETAG, CSS_PAGE_ETAG,
                     JS_PAGE_ETAG, PIPELINE_EXPLORER_PAGE_ETAG)
@@ -40,7 +44,7 @@ web/src/main.js (+ 59 ES modules)
 
 | Command | Script | What It Does |
 | :--- | :--- | :--- |
-| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) to regenerate the design-token block in [`web/style.css`](../web/style.css) and [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart) from [`shared/design-tokens.json`](../shared/design-tokens.json); runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`, `target: ["es2022"]`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 17 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/index.html` via `minifyHtml()` (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` blocks verbatim), minifies `web/style.css` via `esbuild.transform`, copies [`docs/pipeline_explorer.html`](pipeline_explorer.html) to [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), computes SHA-256 strong ETags, writes [`server/src/ui.js`](../server/src/ui.js) with 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`), and inlines `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js). |
+| `npm run build:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) | Runs [`scripts/generate-tokens.mjs`](../scripts/generate-tokens.mjs) to regenerate the design-token block in [`web/style.css`](../web/style.css) and [`client/lib/design_tokens.g.dart`](../client/lib/design_tokens.g.dart) from [`shared/design-tokens.json`](../shared/design-tokens.json); runs [`scripts/build-ui.mjs`](../scripts/build-ui.mjs) to bundle and minify (`minify: true`, `target: ["es2022"]`) `web/src/main.js` with ESM code splitting (`format: "esm"`, `splitting: true`, `chunkNames: "assets/[name]-[hash]"`) into `web/app.js` plus 17 lazy chunks in `web/assets/` with a generated-file warning banner (`banner.js`)—sourcemap generation is disabled by default unless `DEBUG_SOURCEMAPS` is set to `1`, `true`, or `yes`, and stale `web/app.js.map` / `web/assets/*.js.map` files are automatically deleted when disabled—then minifies `web/index.html` via `minifyHtml()` (preserving `<script>`, `<style>`, `<pre>`, and `<textarea>` blocks verbatim), walks static ESM imports reachable from `web/app.js` via `collectStaticModulePreloads()` (skipping dynamic `import()` calls) and injects `<link rel="modulepreload">` tags before `</head>` in `HTML_PAGE` via `injectModulePreloads()`, minifies `web/style.css` via `esbuild.transform`, copies [`docs/pipeline_explorer.html`](pipeline_explorer.html) to [`web/pipeline_explorer.html`](../web/pipeline_explorer.html), computes SHA-256 strong ETags, writes [`server/src/ui.js`](../server/src/ui.js) with 9 exports (`HTML_PAGE`, `CSS_PAGE`, `JS_PAGE`, `UI_JS_CHUNKS`, `PIPELINE_EXPLORER_PAGE`, `HTML_PAGE_ETAG`, `CSS_PAGE_ETAG`, `JS_PAGE_ETAG`, and `PIPELINE_EXPLORER_PAGE_ETAG`), and inlines `web/fonts/*.woff2` into [`server/src/ui-fonts.js`](../server/src/ui-fonts.js). |
 | `npm run check:ui` | [`scripts/sync-ui.mjs`](../scripts/sync-ui.mjs) `--check` | Non-mutating parity check verifying that `web/style.css` tokens, `client/lib/design_tokens.g.dart`, `web/app.js`, `web/assets/*.js`, `web/pipeline_explorer.html`, `server/src/ui.js`, and `server/src/ui-fonts.js` are all in sync without modifying disk files. |
 | `npm test` | [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) | Runs all 62 Node.js test suites: 24 server/doc-sync/audit-script suites in `server/tests/` and all 38 Node-native frontend test suites in [`web/tests/`](../web/tests/). |
 | `npm run verify` | [`scripts/verify.mjs`](../scripts/verify.mjs) | Non-mutating verification pipeline: Biome strict lint & format checks (`runBiomeChecks`) → non-mutating `scripts/sync-ui.mjs --check` → `audit-handlers.mjs` → `audit-dom-ids.mjs` → `audit-a11y-labels.mjs` → `audit-css.mjs` → [`audit-outbound-fetch.mjs`](../scripts/audit-outbound-fetch.mjs) → [`audit-workflow-timeouts.mjs`](../scripts/audit-workflow-timeouts.mjs) → `audit-api-docs.mjs` → `check-config.mjs --docs-only` → [`check-client-version.mjs`](../scripts/check-client-version.mjs) → repository hygiene & secret scan (`runHygieneAudit`) → GitHub ruleset template validation (`validateRulesetTemplates`) → [`scripts/run-tests.mjs`](../scripts/run-tests.mjs) (all 59 Node.js test suites) → optional local `graft/` graph rebuild on demand when `graft` CLI is installed (gitignored, not checked into git). |
@@ -159,6 +163,8 @@ All frontend source code lives under [`web/src/`](../web/src/) organized by doma
 
 ### Startup Flow (`bootstrapApp()`)
 
+Before JavaScript executes, [`web/index.html`](../web/index.html) warms the Leaflet CDN connection with `<link rel="preconnect" href="https://unpkg.com" crossorigin>` and loads the Leaflet CDN script with `defer` so HTML parsing is not blocked while Leaflet downloads in parallel with `web/app.js` and its injected `<link rel="modulepreload">` chunks.
+
 In [`web/src/main.js`](../web/src/main.js) (`bootstrapApp()`):
 
 1. `initDiagnostics()` runs immediately at module evaluation to capture early runtime errors and console diagnostics.
@@ -166,7 +172,7 @@ In [`web/src/main.js`](../web/src/main.js) (`bootstrapApp()`):
    - `initDomEventDelegation()` — attaches document-level delegated listeners (`click`, `change`, `input`, `submit`, `focusin`, `keydown`) in [`web/src/core/delegation.js`](../web/src/core/delegation.js) for all `data-*-action` UI controls.
    - `initNav()` — binds top-bar tab navigation, mobile view toggles, and modal controller initialization.
    - `initMap()` — mounts Leaflet (or renders the resilience fallback banner if Leaflet CDN failed), initializes base layers, and renders the layer dock / mobile layer sheet.
-   - `await checkAuthAndLoad()` — resolves `/api/auth/config` and `/api/me` (with localhost dev-key fallback), loads facilities/config/alerts, and starts visibility-aware polling.
+   - `await checkAuthAndLoad()` — resolves `/api/auth/config` and `/api/me` (with localhost dev-key fallback), loads facilities/config/alerts, and starts visibility-aware polling. When Firebase OAuth initialization is needed, `defaultLoadFirebaseSdk` in [`web/src/auth/auth.js`](../web/src/auth/auth.js) loads `firebase-app.js` and `firebase-auth.js` concurrently via `Promise.all`.
    - `restoreUrlTab()` — applies URL query/hash tab deep links (`?tab=...`).
 3. A `createManagedInterval(updateFooterClock, 1000, { runImmediatelyOnResume: true })` controller drives the live footer UTC/local clock and automatically pauses when the browser tab is hidden.
 

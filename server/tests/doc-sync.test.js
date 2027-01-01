@@ -6192,3 +6192,198 @@ test("Doc-Sync (Negative): stale NWS, OpenFEMA, or lifecycle wording in markdown
     `Expected ALERT_PIPELINE_REFERENCE.md Section 5 lifecycle.js error, got: ${errors.join("; ")}`
   );
 });
+
+export function validateWebDeliveryAndStartupDocs(docs) {
+  const errors = [];
+  const frontendDoc = docs["docs/FRONTEND_ARCHITECTURE.md"] || "";
+  const systemSpec = docs["docs/SYSTEM_SPECIFICATION.md"] || "";
+  const readme = docs["README.md"] || "";
+  const webReadme = docs["web/README.md"] || "";
+
+  // 1. docs/FRONTEND_ARCHITECTURE.md Section 1 build pipeline diagram and build:ui table row
+  const buildSectionMatch = frontendDoc.match(/## 1\. Build & Inline Pipeline[\s\S]*?(?=\n## 2\.)/);
+  const buildSection = buildSectionMatch ? buildSectionMatch[0] : "";
+  if (!buildSection) {
+    errors.push("docs/FRONTEND_ARCHITECTURE.md: missing Section 1 (Build & Inline Pipeline)");
+  } else {
+    const diagramMatch = buildSection.match(/```text[\s\S]*?```/);
+    const diagram = diagramMatch ? diagramMatch[0] : "";
+    if (!diagram) {
+      errors.push("docs/FRONTEND_ARCHITECTURE.md (Section 1 diagram): missing build pipeline diagram");
+    } else {
+      for (const token of [
+        "collectStaticModulePreloads",
+        "injectModulePreloads",
+        "modulepreload",
+        "import()",
+        "</head>",
+        "HTML_PAGE"
+      ]) {
+        if (!diagram.includes(token)) {
+          errors.push(`docs/FRONTEND_ARCHITECTURE.md (Section 1 diagram): missing "${token}"`);
+        }
+      }
+    }
+
+    const buildUiRowMatch = buildSection.match(/^\| `npm run build:ui` \|.*$/m);
+    const buildUiRow = buildUiRowMatch ? buildUiRowMatch[0] : "";
+    if (!buildUiRow) {
+      errors.push("docs/FRONTEND_ARCHITECTURE.md (Section 1 table): missing `npm run build:ui` row");
+    } else {
+      for (const token of [
+        "collectStaticModulePreloads",
+        "injectModulePreloads",
+        "modulepreload",
+        "import()",
+        "</head>",
+        "HTML_PAGE"
+      ]) {
+        if (!buildUiRow.includes(token)) {
+          errors.push(`docs/FRONTEND_ARCHITECTURE.md (Section 1 build:ui row): missing "${token}"`);
+        }
+      }
+    }
+  }
+
+  // 2. docs/FRONTEND_ARCHITECTURE.md Section 3 Startup Flow (Leaflet preconnect/defer + parallel Firebase SDK)
+  const startupSectionMatch = frontendDoc.match(/### Startup Flow \(`bootstrapApp\(\)`\)[\s\S]*?(?=\n### |\n## )/);
+  const startupSection = startupSectionMatch ? startupSectionMatch[0] : "";
+  if (!startupSection) {
+    errors.push("docs/FRONTEND_ARCHITECTURE.md: missing Section 3 Startup Flow (`bootstrapApp()`)");
+  } else {
+    for (const token of [
+      "preconnect",
+      "https://unpkg.com",
+      "defer",
+      "Leaflet",
+      "defaultLoadFirebaseSdk",
+      "firebase-app.js",
+      "firebase-auth.js",
+      "Promise.all"
+    ]) {
+      if (!startupSection.includes(token)) {
+        errors.push(`docs/FRONTEND_ARCHITECTURE.md (Section 3 Startup Flow): missing "${token}"`);
+      }
+    }
+  }
+
+  // 3. docs/SYSTEM_SPECIFICATION.md Conditional ETag 304 Not Modified Caching section
+  const cachingSectionMatch = systemSpec.match(
+    /\* \*\*Conditional ETag `304 Not Modified` Caching[\s\S]*?(?=\n```|\n---|\n### )/
+  );
+  const cachingSection = cachingSectionMatch ? cachingSectionMatch[0] : "";
+  if (!cachingSection) {
+    errors.push("docs/SYSTEM_SPECIFICATION.md: missing Conditional ETag 304 Not Modified Caching section");
+  } else {
+    for (const token of [
+      "staticAssetResponse",
+      "no-cache, must-revalidate",
+      "GET /assets/*.js",
+      "Cache-Control: public, max-age=31536000, immutable",
+      "/fonts/*.woff2"
+    ]) {
+      if (!cachingSection.includes(token)) {
+        errors.push(`docs/SYSTEM_SPECIFICATION.md (Conditional ETag Caching): missing "${token}"`);
+      }
+    }
+  }
+
+  // 4. README.md build workflow summary
+  const readmeBuildMatch = readme.match(/## .*Frontend Bundling, Scripts & Tooling[\s\S]*?(?=\n### )/);
+  const readmeBuild = readmeBuildMatch ? readmeBuildMatch[0] : "";
+  if (!readmeBuild) {
+    errors.push("README.md: missing Frontend Bundling, Scripts & Tooling section");
+  } else {
+    for (const token of ["scripts/sync-ui.mjs", "modulepreload"]) {
+      if (!readmeBuild.includes(token)) {
+        errors.push(`README.md (Frontend Bundling workflow): missing "${token}"`);
+      }
+    }
+  }
+
+  // 5. web/README.md build workflow summary
+  const webReadmeBuildMatch = webReadme.match(/## Edit & Build Workflow[\s\S]*?(?=\n## )/);
+  const webReadmeBuild = webReadmeBuildMatch ? webReadmeBuildMatch[0] : "";
+  if (!webReadmeBuild) {
+    errors.push("web/README.md: missing Edit & Build Workflow section");
+  } else {
+    for (const token of ["scripts/sync-ui.mjs", "modulepreload"]) {
+      if (!webReadmeBuild.includes(token)) {
+        errors.push(`web/README.md (Edit & Build Workflow): missing "${token}"`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+test("Doc-Sync: web docs document modulepreload injection, immutable /assets/*.js caching, Leaflet preconnect/defer, and parallel Firebase SDK loading", () => {
+  const docs = loadRepoDocs();
+  const errors = validateWebDeliveryAndStartupDocs(docs);
+  assert.deepEqual(errors, [], `Web delivery/startup doc drift found:\n${errors.join("\n")}`);
+});
+
+test("Doc-Sync (Negative): removing modulepreload, immutable cache, or startup loading docs fails validateWebDeliveryAndStartupDocs", () => {
+  const docs = loadRepoDocs();
+  const mutatedDocs = {
+    ...docs,
+    "docs/FRONTEND_ARCHITECTURE.md": docs["docs/FRONTEND_ARCHITECTURE.md"]
+      .replaceAll("collectStaticModulePreloads", "removedCollector")
+      .replaceAll("injectModulePreloads", "removedInjector")
+      .replaceAll("modulepreload", "removed-preload")
+      .replaceAll("preconnect", "removed-hint")
+      .replaceAll("defer", "removed-attr")
+      .replaceAll("Promise.all", "sequentialAwait"),
+    "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
+      .replaceAll("GET /assets/*.js", "GET /removed-assets")
+      .replaceAll("Cache-Control: public, max-age=31536000, immutable", "Cache-Control: no-cache"),
+    "README.md": docs["README.md"].replaceAll("modulepreload", "removed-preload"),
+    "web/README.md": docs["web/README.md"].replaceAll("modulepreload", "removed-preload")
+  };
+
+  const errors = validateWebDeliveryAndStartupDocs(mutatedDocs);
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md (Section 1 diagram)") && e.includes("modulepreload")),
+    `Expected FRONTEND_ARCHITECTURE.md Section 1 diagram modulepreload error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) =>
+        e.includes("docs/FRONTEND_ARCHITECTURE.md (Section 1 build:ui row)") &&
+        e.includes("collectStaticModulePreloads")
+    ),
+    `Expected FRONTEND_ARCHITECTURE.md build:ui row collectStaticModulePreloads error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) => e.includes("docs/FRONTEND_ARCHITECTURE.md (Section 3 Startup Flow)") && e.includes("preconnect")
+    ),
+    `Expected FRONTEND_ARCHITECTURE.md Startup Flow preconnect error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("docs/FRONTEND_ARCHITECTURE.md (Section 3 Startup Flow)") && e.includes("defer")),
+    `Expected FRONTEND_ARCHITECTURE.md Startup Flow defer error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) => e.includes("docs/FRONTEND_ARCHITECTURE.md (Section 3 Startup Flow)") && e.includes("Promise.all")
+    ),
+    `Expected FRONTEND_ARCHITECTURE.md Startup Flow Promise.all error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some(
+      (e) =>
+        e.includes("docs/SYSTEM_SPECIFICATION.md (Conditional ETag Caching)") &&
+        e.includes("Cache-Control: public, max-age=31536000, immutable")
+    ),
+    `Expected SYSTEM_SPECIFICATION.md immutable cache error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("README.md (Frontend Bundling workflow)") && e.includes("modulepreload")),
+    `Expected README.md modulepreload error, got: ${errors.join("; ")}`
+  );
+  assert.ok(
+    errors.some((e) => e.includes("web/README.md (Edit & Build Workflow)") && e.includes("modulepreload")),
+    `Expected web/README.md modulepreload error, got: ${errors.join("; ")}`
+  );
+});
