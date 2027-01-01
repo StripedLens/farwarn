@@ -2,6 +2,7 @@
 // Unit and widget tests for unified 4-Screen Settings models, Stitch 4-tab
 // mobile settings UI, and Stitch consolidated/expanded alert cards.
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -40,6 +41,8 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
+    ApiService.patchJsonOverride = null;
+    ApiService.postJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
     ApiService.renameDeviceOverride = null;
     ApiService.syncCatalogOverride = null;
@@ -54,6 +57,8 @@ void main() {
     PushService.instance.resetForTesting();
     ApiService.getJsonOverride = null;
     ApiService.putJsonOverride = null;
+    ApiService.patchJsonOverride = null;
+    ApiService.postJsonOverride = null;
     ApiService.unregisterDevicePushTokenOverride = null;
     ApiService.renameDeviceOverride = null;
     ApiService.syncCatalogOverride = null;
@@ -309,6 +314,228 @@ void main() {
           tester, find.byKey(const Key('rename_this_device')), 'My phone');
       expect(find.text('My phone'), findsOneWidget);
     });
+
+    testWidgets(
+        'collapsed header warns when this phone is refused, failed, or notReceiving, below Syncing and Please sign in again',
+        (tester) async {
+      signInWithDevices([
+        {
+          'token': 'token-this-phone',
+          'deviceName': 'samsung SM-S918U',
+          'platform': 'android',
+          'notReceiving': true,
+        },
+      ]);
+      PushService.instance.statusMessage.value = 'Registered (android)';
+
+      var isSyncing = false;
+      late StateSetter setHostState;
+      await tester.pumpWidget(MaterialApp(
+        theme: MissionControlTheme.darkTheme,
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              setHostState = setState;
+              return AccountSyncCard(
+                user: user,
+                hasKey: false,
+                expanded: false,
+                onExpandedChanged: (_) {},
+                isSigningIn: false,
+                onSignIn: () {},
+                onSignOut: () {},
+                isSyncing: isSyncing,
+                onSync: () {},
+                locationCount: 3,
+                lastSync: null,
+                syncResult: null,
+                serverSettings: const SizedBox(),
+              );
+            },
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Collapsed mobile header surfaces warning when notReceiving is true
+      final statusFinder = find.byKey(const Key('account_sync_status'));
+      Text statusWidget = tester.widget<Text>(statusFinder);
+      expect(statusWidget.data, "This phone isn't getting alerts");
+      expect(statusWidget.style?.fontWeight, FontWeight.w600);
+      expect(
+        statusWidget.style?.color,
+        MissionControlTheme.darkTheme
+            .extension<MissionControlPalette>()!
+            .onUrgencyExtremeSoft,
+      );
+
+      // Please sign in again takes priority over push warning
+      ApiService.signInRefused.value = true;
+      await tester.pumpAndSettle();
+      expect(find.text('Please sign in again'), findsOneWidget);
+      expect(find.text("This phone isn't getting alerts"), findsNothing);
+
+      // Syncing… takes priority over both
+      setHostState(() => isSyncing = true);
+      await tester.pumpAndSettle();
+      expect(find.text('Syncing…'), findsOneWidget);
+
+      // Clear syncing & signInRefused; failed push status also triggers warning
+      setHostState(() => isSyncing = false);
+      ApiService.signInRefused.value = false;
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson({'devices': []});
+      PushService.instance.statusMessage.value =
+          'Registration failed (tap Retry)';
+      await tester.pumpAndSettle();
+      expect(find.text("This phone isn't getting alerts"), findsOneWidget);
+
+      // Paused hides warning even if server still has notReceiving: true
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson({
+        'devices': [
+          {
+            'token': 'token-this-phone',
+            'deviceName': 'samsung SM-S918U',
+            'platform': 'android',
+            'notReceiving': true,
+          },
+        ],
+      });
+      PushService.instance.devicePushEnabled.value = false;
+      PushService.instance.statusMessage.value = 'Paused on this device';
+      await tester.pumpAndSettle();
+      expect(find.text("This phone isn't getting alerts"), findsNothing);
+      expect(find.text('Not synced yet'), findsOneWidget);
+
+      // Non-mobile / web hides warning even when enabled and notReceiving
+      PushService.instance.devicePushEnabled.value = true;
+      PushService.instance.isMobilePlatformOverride = () => false;
+      PushService.instance.statusMessage.value = 'Not receiving (tap Retry)';
+      await tester.pumpAndSettle();
+      expect(find.text("This phone isn't getting alerts"), findsNothing);
+      expect(find.text('Not synced yet'), findsOneWidget);
+    });
+
+    testWidgets(
+        'this device row surfaces notReceiving warning and active Retry button, and hides both when paused',
+        (tester) async {
+      signInWithDevices([
+        {
+          'token': 'token-this-phone',
+          'deviceName': 'samsung SM-S918U',
+          'platform': 'android',
+          'notReceiving': true,
+        },
+        {
+          'token': 'token-other',
+          'deviceName': 'Google Pixel 9',
+          'name': 'Truck',
+          'platform': 'android',
+          'notReceiving': true,
+        },
+      ]);
+      // Even when local status still says Registered, server notReceiving surfaces warning + Retry
+      PushService.instance.statusMessage.value = 'Registered (android)';
+      var retryCalls = 0;
+      PushService.instance.registerDeviceTokenOverride = (_, __, ___) async {
+        retryCalls++;
+        return PushRegistration.saved;
+      };
+      PushService.instance.unregisterDeviceTokenOverride = (_) async => true;
+
+      await pumpSettings(tester);
+      expect(
+          find.text('Not receiving. Tap Retry to reconnect.'), findsOneWidget);
+      expect(find.text('Not receiving. Open FarWarn on it to reconnect.'),
+          findsOneWidget);
+      final statusText =
+          tester.widget<Text>(find.byKey(const Key('this_device_push_status')));
+      expect(
+        statusText.style?.color,
+        MissionControlTheme.darkTheme
+            .extension<MissionControlPalette>()!
+            .onUrgencyExtremeSoft,
+      );
+
+      final retryBtn = find.byKey(const Key('this_device_retry_button'));
+      expect(retryBtn, findsOneWidget);
+      await tester.ensureVisible(retryBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(retryBtn);
+      await tester.pumpAndSettle();
+      expect(retryCalls, 1);
+
+      // Pausing hides warning and Retry even if server record still has notReceiving: true
+      final toggle = find.byKey(const Key('this_device_push_switch'));
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('Paused on this device'), findsOneWidget);
+      expect(find.text('Not receiving. Tap Retry to reconnect.'), findsNothing);
+      expect(find.byKey(const Key('this_device_retry_button')), findsNothing);
+    });
+
+    for (final (label, theme) in [
+      ('dark', MissionControlTheme.darkTheme),
+      ('light', MissionControlTheme.lightTheme),
+    ]) {
+      testWidgets(
+          'fits a small screen with large text and notReceiving Retry ($label)',
+          (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        signInWithDevices([
+          {
+            'token': 'token-this-phone',
+            'deviceName': longName,
+            'platform': 'android',
+            'notReceiving': true,
+          },
+          {
+            'token': 'token-other',
+            'deviceName': longName,
+            'name': longName,
+            'platform': 'android',
+            'notReceiving': true,
+          },
+        ]);
+        PushService.instance.deviceName.value = longName;
+        PushService.instance.statusMessage.value = 'Not receiving (tap Retry)';
+        await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: ListView(children: [
+              AccountSyncCard(
+                user: user,
+                hasKey: true,
+                expanded: true,
+                onExpandedChanged: (_) {},
+                isSigningIn: false,
+                onSignIn: () {},
+                onSignOut: () {},
+                isSyncing: false,
+                onSync: () {},
+                locationCount: 1234,
+                lastSync: DateTime.now(),
+                syncResult: null,
+                serverSettings: const SizedBox(),
+              ),
+            ]),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Not receiving. Tap Retry to reconnect.'),
+            findsOneWidget);
+        expect(
+            find.byKey(const Key('this_device_retry_button')), findsOneWidget);
+      });
+    }
 
     for (final (label, theme) in [
       ('dark', MissionControlTheme.darkTheme),
@@ -1180,6 +1407,1343 @@ void main() {
           expect(fontSize, greaterThanOrEqualTo(AppThemeTokens.minFontSize));
         }
       }
+    });
+  });
+
+  group('AdminDispatchersTabContent drill confirmation & dispatchResult', () {
+    Future<void> pumpAdminDispatchers(WidgetTester tester) async {
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/admin/dispatchers') {
+          return {
+            'dispatchers': {
+              'push': {'configured': true},
+              'email': {'enabled': false, 'provider': 'ses'},
+            },
+          };
+        }
+        return {};
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const Scaffold(body: AdminDispatchersTabContent()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Simulated Alert Drill'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('canceling drill confirmation dialog sends no POST request',
+        (tester) async {
+      var postCount = 0;
+      ApiService.postJsonOverride = (path, body) async {
+        postCount++;
+        return {'success': true, 'dispatchResult': []};
+      };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dispatch Emergency Drill'), findsOneWidget);
+      expect(
+        find.textContaining('your enabled notification channels'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(postCount, 0);
+    });
+
+    testWidgets(
+        'confirming drill disables Launch while in flight and blocks duplicate taps',
+        (tester) async {
+      final completer = Completer<Map<String, dynamic>>();
+      var postCount = 0;
+      ApiService.postJsonOverride = (path, body) {
+        if (path == '/api/admin/drill') {
+          postCount++;
+          return completer.future;
+        }
+        return Future.value({'success': true});
+      };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pump();
+
+      expect(postCount, 1);
+      final busyBtn = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Dispatching...'),
+      );
+      expect(busyBtn.onPressed, isNull);
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Dispatching...'));
+      await tester.pump();
+      expect(postCount, 1);
+
+      completer.complete({
+        'success': true,
+        'dispatchResult': [
+          {'channel': 'fcm', 'success': true},
+        ],
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(OutlinedButton, 'Launch'), findsOneWidget);
+      expect(find.text('Drill sent to Mobile Push.'), findsOneWidget);
+    });
+
+    testWidgets('reports partial success and failure channels together',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {'channel': 'fcm', 'success': true},
+              {'channel': 'email', 'success': false, 'error': 'SMTP rejected'},
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Drill sent to Mobile Push, but failed on Email.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reports no phone registered when FCM returns waiting',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {
+                'channel': 'fcm',
+                'success': false,
+                'waiting': true,
+                'reason': 'Waiting for a phone',
+              },
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+            'Drill not delivered: no phone registered to receive push alerts.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reports muted devices when FCM is skipped as muted',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {
+                'channel': 'fcm',
+                'success': false,
+                'skipped': true,
+                'reason': 'all_devices_muted',
+              },
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Drill skipped: all registered devices are muted.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('reports failed channel and HTTP failure clearly',
+        (tester) async {
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': true,
+            'dispatchResult': [
+              {'channel': 'email', 'success': false, 'error': 'timeout'},
+            ],
+          };
+
+      await pumpAdminDispatchers(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Drill failed on Email.'), findsOneWidget);
+
+      ScaffoldMessenger.of(
+              tester.element(find.byType(AdminDispatchersTabContent)))
+          .clearSnackBars();
+      await tester.pumpAndSettle();
+
+      ApiService.postJsonOverride = (path, body) async => {
+            'success': false,
+            'message': 'Network error contacting server.',
+          };
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Launch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Dispatch Drill'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Network error contacting server.'), findsOneWidget);
+    });
+  });
+
+  group('AdminFeedsTabContent domain_whitelist allowedDomains', () {
+    Future<void> pumpAdminFeeds(
+      WidgetTester tester, {
+      String policy = 'invite_only',
+      String allowedDomains = '',
+      Size? surfaceSize,
+      double textScale = 1.0,
+    }) async {
+      if (surfaceSize != null) {
+        tester.view.physicalSize = surfaceSize;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+      }
+      if (textScale != 1.0) {
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+      }
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/admin/feeds') {
+          return {
+            'feeds': {
+              'feeds': {
+                'nws': {'enabled': true}
+              },
+              'feedStaleThresholdMinutes': 20,
+              'auth': {
+                'policy': policy,
+                'allowedDomains': allowedDomains,
+              },
+            },
+          };
+        }
+        return {};
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const Scaffold(body: AdminFeedsTabContent()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('System Policy & Outage Threshold'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+        'selecting Domain Whitelist keeps draft state, validates non-empty, normalizes, and saves atomically',
+        (tester) async {
+      final putCalls = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        if (path == '/api/admin/feeds') {
+          putCalls.add(body);
+          return {
+            'success': true,
+            'feeds': {
+              'feeds': {
+                'nws': {'enabled': true}
+              },
+              'feedStaleThresholdMinutes': 20,
+              'auth': body['auth'],
+            },
+          };
+        }
+        return {'success': true};
+      };
+
+      await pumpAdminFeeds(
+        tester,
+        policy: 'invite_only',
+        allowedDomains: 'existing.gov',
+      );
+
+      // Select Domain Whitelist from dropdown
+      final dropdown = find.byType(DropdownButtonFormField<String>);
+      await tester.ensureVisible(dropdown);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Domain Whitelist').last);
+      await tester.pumpAndSettle();
+
+      // Must NOT save immediately
+      expect(putCalls, isEmpty);
+
+      final domainsField =
+          find.byKey(const Key('admin_feeds_allowed_domains_field'));
+      final saveButton =
+          find.byKey(const Key('admin_feeds_save_domains_button'));
+      expect(domainsField, findsOneWidget);
+      expect(saveButton, findsOneWidget);
+
+      // Pre-populated with existing domains
+      expect(tester.widget<TextField>(domainsField).controller?.text,
+          'existing.gov');
+
+      // Clearing to whitespace / lone @ must block saving
+      await tester.enterText(domainsField, ' , @ , @@ ');
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(putCalls, isEmpty);
+      expect(
+        find.text('Enter at least one valid email domain before saving.'),
+        findsOneWidget,
+      );
+
+      // Something that isn't a domain must block saving too
+      await tester.enterText(domainsField, 'example.gov, foo');
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(putCalls, isEmpty);
+      expect(find.text('Not a valid email domain: foo'), findsOneWidget);
+
+      // Valid input with spaces, capitals, leading @, and duplicates saves atomically
+      await tester.enterText(
+          domainsField, ' @Example.GOV, ops.test.org , @example.gov , ');
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(putCalls.length, 1);
+      expect(putCalls.first, {
+        'auth': {
+          'policy': 'domain_whitelist',
+          'allowedDomains': 'example.gov, ops.test.org',
+        },
+      });
+      expect(tester.widget<TextField>(domainsField).controller?.text,
+          'example.gov, ops.test.org');
+    });
+
+    testWidgets(
+        'allowedDomains input renders without overflow at 320x640 with 1.5x text scale',
+        (tester) async {
+      await pumpAdminFeeds(
+        tester,
+        policy: 'domain_whitelist',
+        allowedDomains: 'example.gov, ops.test.org',
+        surfaceSize: const Size(320, 640),
+        textScale: 1.5,
+      );
+
+      final domainsField =
+          find.byKey(const Key('admin_feeds_allowed_domains_field'));
+      final saveButton =
+          find.byKey(const Key('admin_feeds_save_domains_button'));
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(domainsField, findsOneWidget);
+      expect(saveButton, findsOneWidget);
+    });
+  });
+
+  group('Non-destructive mobile feed toggles, Mixed pill & admin feedStatus',
+      () {
+    Future<void> pumpAlertSettings(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const SettingsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+        'toggling feed off then on preserves mixed categoryDefaults and eventOverrides with exactly 1 PUT per tap',
+        (tester) async {
+      final base = MobileAlertProfile.defaults();
+      final mixedProfile = base.copyWith(
+        categoryDefaults: {
+          ...base.categoryDefaults,
+          'nws_severe': AlertTierKey.critical,
+          'nws_tropical': AlertTierKey.urgent,
+          'nws_flood': AlertTierKey.standard,
+          'nws_winter': AlertTierKey.subtle,
+          'nws_fire_wind': AlertTierKey.off,
+          'nws_marine_other': AlertTierKey.subtle,
+        },
+        eventOverrides: {
+          ...base.eventOverrides,
+          'nws:Tornado Warning': AlertTierKey.critical,
+          'nws:Wind Advisory': AlertTierKey.urgent,
+        },
+      );
+      AlertProfileService.instance.profileNotifier.value = mixedProfile;
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'nws': {'enabled': true},
+        },
+        'mobileAlertProfile': mixedProfile.toJson(),
+      };
+
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        putBodies.add(Map<String, dynamic>.from(body));
+        final patch = Map<String, dynamic>.from(body['alerts'] as Map);
+        final current = Map<String, dynamic>.from(
+            SettingsStore.instance.rawAlertsNotifier.value);
+        final mergedFeeds = <String, dynamic>{
+          if (current['feeds'] is Map)
+            ...Map<String, dynamic>.from(current['feeds'] as Map),
+          if (patch['feeds'] is Map)
+            ...Map<String, dynamic>.from(patch['feeds'] as Map),
+        };
+        return {
+          'alerts': {
+            ...current,
+            'feeds': mergedFeeds,
+            'mobileAlertProfile': mixedProfile.toJson(),
+          },
+        };
+      };
+
+      await pumpAlertSettings(tester);
+
+      final nwsSwitchFinder = find.byKey(const Key('stitch_feed_switch_nws'));
+      await tester.scrollUntilVisible(
+        nwsSwitchFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isTrue);
+
+      // Tap 1: Turn NWS off -> exactly 1 PUT with only feeds.nws.enabled: false
+      await tester.tap(nwsSwitchFinder);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 1);
+      expect(putBodies[0], {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': false},
+          },
+        },
+      });
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isFalse);
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_severe'],
+        AlertTierKey.critical,
+      );
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_flood'],
+        AlertTierKey.standard,
+      );
+      expect(
+        AlertProfileService
+            .instance.profile.eventOverrides['nws:Wind Advisory'],
+        AlertTierKey.urgent,
+      );
+
+      // Tap 2: Turn NWS back on -> exactly 1 PUT with only feeds.nws.enabled: true
+      await tester.tap(nwsSwitchFinder);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 2);
+      expect(putBodies[1], {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': true},
+          },
+        },
+      });
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isTrue);
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_severe'],
+        AlertTierKey.critical,
+      );
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_winter'],
+        AlertTierKey.subtle,
+      );
+      expect(
+        AlertProfileService.instance.profile.categoryDefaults['nws_fire_wind'],
+        AlertTierKey.off,
+      );
+      expect(
+        AlertProfileService
+            .instance.profile.categoryDefaults['nws_marine_other'],
+        AlertTierKey.subtle,
+      );
+      expect(
+        AlertProfileService
+            .instance.profile.eventOverrides['nws:Wind Advisory'],
+        AlertTierKey.urgent,
+      );
+    });
+
+    testWidgets(
+        'legacy all-Off NWS state shows switch off and restores each category catalog default in 1 atomic PUT on toggle-on',
+        (tester) async {
+      final base = MobileAlertProfile.defaults();
+      final allOffNws = base.copyWith(
+        categoryDefaults: {
+          ...base.categoryDefaults,
+          'nws_severe': AlertTierKey.off,
+          'nws_tropical': AlertTierKey.off,
+          'nws_flood': AlertTierKey.off,
+          'nws_winter': AlertTierKey.off,
+          'nws_fire_wind': AlertTierKey.off,
+          'nws_marine_other': AlertTierKey.off,
+        },
+      );
+      AlertProfileService.instance.profileNotifier.value = allOffNws;
+      // Even though feeds.nws.enabled is true, all mapped categories are off (legacy state)
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'nws': {'enabled': true},
+        },
+        'mobileAlertProfile': allOffNws.toJson(),
+      };
+
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        putBodies.add(Map<String, dynamic>.from(body));
+        final patch = Map<String, dynamic>.from(body['alerts'] as Map);
+        final catsPatch = Map<String, dynamic>.from(
+            (patch['mobileAlertProfile'] as Map)['categoryDefaults'] as Map);
+        return {
+          'alerts': {
+            'feeds': patch['feeds'],
+            'mobileAlertProfile': {
+              ...allOffNws.toJson(),
+              'categoryDefaults': {
+                ...allOffNws.toJson()['categoryDefaults'] as Map,
+                ...catsPatch,
+              },
+            },
+          },
+        };
+      };
+
+      await pumpAlertSettings(tester);
+
+      final nwsSwitchFinder = find.byKey(const Key('stitch_feed_switch_nws'));
+      await tester.scrollUntilVisible(
+        nwsSwitchFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      // Switch renders OFF due to legacy all-Off state
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isFalse);
+
+      // Turning on sends 1 atomic PUT restoring each category's own catalog default
+      await tester.tap(nwsSwitchFinder);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 1);
+      expect(putBodies[0], {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': true},
+          },
+          'mobileAlertProfile': {
+            'categoryDefaults': {
+              'nws_severe': 'urgent',
+              'nws_tropical': 'urgent',
+              'nws_flood': 'urgent',
+              'nws_winter': 'standard',
+              'nws_fire_wind': 'standard',
+              'nws_marine_other': 'subtle',
+            },
+          },
+        },
+      });
+      expect(tester.widget<Switch>(nwsSwitchFinder).value, isTrue);
+    });
+
+    testWidgets(
+        'collapsed NWS card displays Mixed when categories differ and updates all 6 categories including nws_marine_other in 1 PUT',
+        (tester) async {
+      // Seed feedCatalog with NWS categories including nws_marine_other
+      SettingsStore.instance.feedCatalogNotifier.value =
+          CatalogGuideStore.fromJson([
+        {
+          'id': 'nws',
+          'label': 'NWS Weather.gov',
+          'categories': [
+            {'id': 'nws_severe', 'label': 'Severe', 'defaultLevel': 'urgent'},
+            {
+              'id': 'nws_tropical',
+              'label': 'Tropical',
+              'defaultLevel': 'urgent'
+            },
+            {'id': 'nws_flood', 'label': 'Flood', 'defaultLevel': 'urgent'},
+            {'id': 'nws_winter', 'label': 'Winter', 'defaultLevel': 'standard'},
+            {
+              'id': 'nws_fire_wind',
+              'label': 'Fire & Wind',
+              'defaultLevel': 'standard'
+            },
+            {
+              'id': 'nws_marine_other',
+              'label': 'Marine & Other',
+              'defaultLevel': 'subtle'
+            },
+          ],
+        },
+      ]);
+
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        putBodies.add(Map<String, dynamic>.from(body));
+        final patch = Map<String, dynamic>.from(body['alerts'] as Map);
+        final catsPatch = Map<String, dynamic>.from(
+            (patch['mobileAlertProfile'] as Map)['categoryDefaults'] as Map);
+        return {
+          'alerts': {
+            'mobileAlertProfile': {
+              ...AlertProfileService.instance.profile.toJson(),
+              'categoryDefaults': {
+                ...AlertProfileService.instance.profile
+                    .toJson()['categoryDefaults'] as Map,
+                ...catsPatch,
+              },
+            },
+          },
+        };
+      };
+
+      await pumpAlertSettings(tester);
+
+      // Collapse NWS card (expanded by default) so the header pill appears
+      final nwsHeader = find.byKey(const Key('stitch_feed_header_nws'));
+      await tester.scrollUntilVisible(
+        nwsHeader,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(nwsHeader);
+      await tester.pumpAndSettle();
+
+      final nwsPill = find.byKey(const Key('stitch_feed_tier_pill_nws'));
+      expect(nwsPill, findsOneWidget);
+      // Default NWS categories are urgent/standard/subtle -> shows Mixed
+      expect(
+        find.descendant(of: nwsPill, matching: find.text('Mixed')),
+        findsOneWidget,
+      );
+
+      // Open tier picker sheet and select Urgent
+      await tester.tap(nwsPill);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Urgent').last);
+      await tester.pumpAndSettle();
+
+      expect(putBodies.length, 1);
+      expect(putBodies[0], {
+        'alerts': {
+          'mobileAlertProfile': {
+            'categoryDefaults': {
+              'nws_severe': 'urgent',
+              'nws_tropical': 'urgent',
+              'nws_flood': 'urgent',
+              'nws_winter': 'urgent',
+              'nws_fire_wind': 'urgent',
+              'nws_marine_other': 'urgent',
+            },
+          },
+        },
+      });
+      // Pill now shows Urgent instead of Mixed
+      expect(
+        find.descendant(of: nwsPill, matching: find.text('Urgent')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('choosing a level for a switched-off source also turns it on',
+        (tester) async {
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'usgs': {'enabled': false},
+        },
+      };
+      final putBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        putBodies.add(Map<String, dynamic>.from(body));
+        return {'success': true};
+      };
+      await pumpAlertSettings(tester);
+      final pill = find.byKey(const Key('stitch_feed_tier_pill_usgs'));
+      await tester.scrollUntilVisible(pill, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      if (pill.evaluate().isEmpty) fail('level pill not shown');
+
+      Future<void> choose(String level) async {
+        await tester.tap(pill);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(level).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(level).last);
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Off');
+      expect(putBodies, isEmpty);
+
+      await choose('Urgent');
+      expect(putBodies, [
+        {
+          'alerts': {
+            'feeds': {
+              'usgs': {'enabled': true},
+            },
+            'mobileAlertProfile': {
+              'categoryDefaults': {'usgs': 'urgent'},
+            },
+          },
+        },
+      ]);
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const Key('stitch_feed_switch_usgs')))
+            .value,
+        isTrue,
+      );
+    });
+
+    testWidgets(
+        'SettingsStore stores and caches feedStatus from GET /api/me/alerts and SettingsScreen disables admin-disabled feed',
+        (tester) async {
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/me/alerts') {
+          return {
+            'alerts': {
+              'feeds': {
+                'nws': {'enabled': true},
+                'usgs': {'enabled': true},
+              },
+            },
+            'feedStatus': {
+              'nws': {'enabled': true},
+              'usgs': {'enabled': false},
+            },
+          };
+        }
+        return null;
+      };
+
+      final synced = await SettingsStore.instance.syncAll();
+      expect(synced, isTrue);
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('usgs'), isTrue);
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('nws'), isFalse);
+
+      // Verify persistence in SharedPreferences across reset + ensureCacheLoaded
+      SettingsStore.instance.resetForTesting();
+      await SettingsStore.instance.ensureCacheLoaded();
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('usgs'), isTrue);
+      expect(SettingsStore.instance.isFeedDisabledByAdmin('nws'), isFalse);
+
+      await pumpAlertSettings(tester);
+
+      final usgsSwitch = find.byKey(const Key('stitch_feed_switch_usgs'));
+      await tester.scrollUntilVisible(
+        usgsSwitch,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      final switchWidget = tester.widget<Switch>(usgsSwitch);
+      expect(switchWidget.value, isFalse);
+      expect(switchWidget.onChanged, isNull);
+      expect(find.text('Disabled by admin'), findsOneWidget);
+      expect(find.byKey(const Key('stitch_feed_tier_pill_usgs')), findsNothing);
+    });
+
+    test(
+        'offline feed toggle queues sparse patch in SettingsStore and flushes when connectivity returns',
+        () async {
+      SettingsStore.instance.rawAlertsNotifier.value = {
+        'feeds': {
+          'nws': {'enabled': true},
+          'usgs': {'enabled': true},
+        },
+      };
+
+      // Simulate offline: PUT returns null
+      ApiService.putJsonOverride = (path, body) async => null;
+
+      final savedOffline = await SettingsStore.instance.saveAlertsSlice({
+        'feeds': {
+          'nws': {'enabled': false},
+        },
+      });
+      expect(savedOffline, isFalse);
+      expect(SettingsStore.instance.isFeedEnabledForUser('nws'), isFalse);
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.pendingAlertsPatchSnapshot, {
+        'feeds': {
+          'nws': {'enabled': false},
+        },
+      });
+
+      // Connectivity returns: flush sends the queued sparse patch
+      final flushedBodies = <Map<String, dynamic>>[];
+      ApiService.putJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        flushedBodies.add(Map<String, dynamic>.from(body));
+        return {
+          'alerts': {
+            'feeds': {
+              'nws': {'enabled': false},
+              'usgs': {'enabled': true},
+            },
+          },
+        };
+      };
+
+      final flushed = await SettingsStore.instance.flushPendingAlertPatches();
+      expect(flushed, isTrue);
+      expect(flushedBodies.length, 1);
+      expect(flushedBodies.first, {
+        'alerts': {
+          'feeds': {
+            'nws': {'enabled': false},
+          },
+        },
+      });
+      expect(SettingsStore.instance.hasPendingAlertPatches, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
+    });
+  });
+
+  group(
+      'Sparse PATCH sync, live header pills, offline contact queue & decoupled syncAll',
+      () {
+    testWidgets(
+        'SettingsScreen header StitchStatusPill reflects Synced, Syncing, and Pending sync alongside Personal/System',
+        (tester) async {
+      AuthService.instance.userNotifier.value = const AuthUserProfile(
+        email: 'admin@example.com',
+        name: 'Admin User',
+        role: 'admin',
+      );
+      SettingsStore.instance.syncStateNotifier.value = SettingsSyncState.synced;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const SettingsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      StitchStatusPill readPill() => tester.widget<StitchStatusPill>(
+          find.byKey(const Key('settings_header_sync_pill')));
+
+      expect(find.text('Personal'), findsOneWidget);
+      expect(readPill().label, 'Synced');
+      expect(readPill().tone, StitchPillTone.healthy);
+
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.syncing;
+      await tester.pump();
+      expect(readPill().label, 'Syncing');
+      expect(readPill().tone, StitchPillTone.primary);
+
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.pendingSync;
+      await tester.pump();
+      expect(readPill().label, 'Pending sync');
+      expect(readPill().tone, StitchPillTone.warning);
+
+      // Switch to System tab (Feeds) and verify System scope label renders alongside live pill
+      await tester.tap(find.byKey(const Key('settings_tab_feeds')));
+      await tester.pumpAndSettle();
+      SettingsStore.instance.syncStateNotifier.value =
+          SettingsSyncState.pendingSync;
+      await tester.pump();
+      expect(find.text('System'), findsOneWidget);
+      expect(readPill().label, 'Pending sync');
+      expect(readPill().tone, StitchPillTone.warning);
+    });
+
+    test(
+        'AlertProfileService.setEventOverride preserves null tombstones in SharedPreferences and flushes via PATCH',
+        () async {
+      await AlertProfileService.instance.applySyncedProfile(
+        MobileAlertProfile.defaults().copyWith(
+          eventOverrides: const {
+            'nws:Flood Advisory': AlertTierKey.off,
+            'nws:Tornado Warning': AlertTierKey.critical,
+          },
+        ),
+      );
+
+      // Offline: PATCH fails with status 0
+      ApiService.patchJsonOverride =
+          (path, body) async => (statusCode: 0, body: null);
+
+      final removedOffline = await AlertProfileService.instance
+          .setEventOverride('nws:Flood Advisory', null);
+      expect(removedOffline, isFalse);
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+
+      // Verify null tombstone persisted in SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      final persistedRaw =
+          prefs.getString(SettingsStore.prefPendingAlertsPatchKey);
+      expect(persistedRaw, isNotNull);
+      final persisted = jsonDecode(persistedRaw!) as Map<String, dynamic>;
+      final overrides =
+          (persisted['mobileAlertProfile'] as Map)['eventOverrides'] as Map;
+      expect(overrides.containsKey('nws:Flood Advisory'), isTrue);
+      expect(overrides['nws:Flood Advisory'], isNull);
+
+      // Simulate cold restart from SharedPreferences
+      SettingsStore.instance.resetForTesting();
+      await SettingsStore.instance.ensureCacheLoaded();
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      final reloadedOverrides = (SettingsStore
+              .instance.pendingAlertsPatchSnapshot['mobileAlertProfile']
+          as Map)['eventOverrides'] as Map;
+      expect(reloadedOverrides.containsKey('nws:Flood Advisory'), isTrue);
+      expect(reloadedOverrides['nws:Flood Advisory'], isNull);
+
+      // Reconnect: flush via PATCH sends explicit null tombstone
+      final sentPatches = <Map<String, dynamic>>[];
+      ApiService.patchJsonOverride = (path, body) async {
+        expect(path, '/api/me/alerts');
+        sentPatches.add(Map<String, dynamic>.from(body));
+        return (
+          statusCode: 200,
+          body: {
+            'success': true,
+            'alerts': {
+              'mobileAlertProfile': {
+                'eventOverrides': {'nws:Tornado Warning': 'critical'},
+              },
+            },
+          },
+        );
+      };
+
+      final flushed = await SettingsStore.instance.flushPendingAlertPatches();
+      expect(flushed, isTrue);
+      expect(sentPatches.length, 1);
+      final sentOverrides = ((sentPatches.first['alerts']
+          as Map)['mobileAlertProfile'] as Map)['eventOverrides'] as Map;
+      expect(sentOverrides.containsKey('nws:Flood Advisory'), isTrue);
+      expect(sentOverrides['nws:Flood Advisory'], isNull);
+      expect(SettingsStore.instance.hasPendingAlertPatches, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
+    });
+
+    test(
+        'saveContacts queues sparse contact patch offline, flushes via PATCH, and falls back to GET-merge-PUT on 405',
+        () async {
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson({
+        'email': {
+          'enabled': false,
+          'destination': 'old@example.com',
+          'levels': ['critical'],
+        },
+        'telegram': {
+          'enabled': true,
+          'destination': '-100555',
+          'levels': ['critical', 'urgent'],
+        },
+        'devices': [
+          {'token': 'dev-1', 'deviceName': 'Pixel', 'platform': 'android'}
+        ],
+      });
+
+      // Offline
+      ApiService.patchJsonOverride =
+          (path, body) async => (statusCode: 0, body: null);
+
+      final updated = SettingsStore.instance.contactsNotifier.value.withMethod(
+        'email',
+        const ContactMethodEntry(
+          enabled: true,
+          destination: 'ops@example.com',
+          levels: [AlertTierKey.critical],
+        ),
+      );
+      final savedOffline = await SettingsStore.instance.saveContacts(updated);
+      expect(savedOffline, isFalse);
+      expect(SettingsStore.instance.hasPendingContactPatches, isTrue);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.pendingContactsPatchSnapshot, {
+        'email': {
+          'enabled': true,
+          'destination': 'ops@example.com',
+        },
+      });
+
+      // Older server refuses PATCH with 405 -> GET fresh -> merge -> PUT
+      final calls = <String>[];
+      Map<String, dynamic>? putPayload;
+      ApiService.patchJsonOverride = (path, body) async {
+        calls.add('PATCH $path');
+        return (statusCode: 405, body: null);
+      };
+      ApiService.getJsonOverride = (path) async {
+        calls.add('GET $path');
+        return {
+          'contacts': {
+            'email': {
+              'enabled': false,
+              'destination': 'old@example.com',
+              'levels': ['critical'],
+            },
+            'telegram': {
+              'enabled': true,
+              'destination': '-100999-from-web',
+              'levels': ['critical', 'urgent'],
+            },
+            'devices': [
+              {'token': 'dev-1', 'deviceName': 'Pixel', 'platform': 'android'}
+            ],
+          },
+        };
+      };
+      ApiService.putJsonOverride = (path, body) async {
+        calls.add('PUT $path');
+        putPayload = Map<String, dynamic>.from(body);
+        return {
+          'success': true,
+          'contacts': {
+            ...(body['contacts'] as Map),
+            'devices': [
+              {'token': 'dev-1', 'deviceName': 'Pixel', 'platform': 'android'}
+            ],
+          },
+        };
+      };
+
+      final flushed = await SettingsStore.instance.flushPendingContactPatches();
+      expect(flushed, isTrue);
+      expect(calls, [
+        'PATCH /api/me/contacts',
+        'GET /api/me/contacts',
+        'PUT /api/me/contacts',
+      ]);
+      final putContacts = putPayload!['contacts'] as Map<String, dynamic>;
+      expect((putContacts['email'] as Map)['destination'], 'ops@example.com');
+      expect(
+          (putContacts['telegram'] as Map)['destination'], '-100999-from-web');
+      expect(putContacts.containsKey('devices'), isFalse);
+      expect(SettingsStore.instance.contactsNotifier.value.telegram.destination,
+          '-100999-from-web');
+      expect(SettingsStore.instance.hasPendingContactPatches, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.synced);
+    });
+
+    test(
+        'syncAll decouples slices so failed alert flush still refreshes contacts and admin slices while keeping pendingSync',
+        () async {
+      // Queue an alert patch that fails to flush
+      ApiService.patchJsonOverride =
+          (path, body) async => (statusCode: 0, body: null);
+      await SettingsStore.instance.saveAlertsSlice({'displayRollup': false});
+      expect(SettingsStore.instance.hasPendingAlertPatches, isTrue);
+
+      ApiService.getJsonOverride = (path) async {
+        if (path == '/api/me/contacts') {
+          return {
+            'contacts': {
+              'email': {
+                'enabled': true,
+                'destination': 'refreshed@example.com',
+                'levels': ['critical'],
+              },
+            },
+            'dispatcherAvailability': {},
+          };
+        }
+        if (path == '/api/admin/feeds') {
+          return {
+            'feeds': {'feedStaleThresholdMinutes': 35},
+          };
+        }
+        if (path == '/api/admin/dispatchers') {
+          return {
+            'dispatchers': {
+              'email': {'enabled': true, 'provider': 'ses'},
+            },
+          };
+        }
+        return null;
+      };
+
+      final ok = await SettingsStore.instance.syncAll(isAdmin: true);
+      expect(ok, isFalse);
+      expect(SettingsStore.instance.syncStateNotifier.value,
+          SettingsSyncState.pendingSync);
+      expect(SettingsStore.instance.contactsNotifier.value.email.destination,
+          'refreshed@example.com');
+      expect(
+          SettingsStore
+              .instance.adminFeedsNotifier.value['feedStaleThresholdMinutes'],
+          35);
+      expect(
+          (SettingsStore.instance.adminDispatchersNotifier.value['email']
+              as Map)['provider'],
+          'ses');
+    });
+
+    test('an edit made while another is being sent is kept and sent next',
+        () async {
+      final firstReply =
+          Completer<({int statusCode, Map<String, dynamic>? body})>();
+      final sent = <Map>[];
+      ApiService.patchJsonOverride = (path, body) {
+        sent.add(body['alerts'] as Map);
+        if (sent.length == 1) return firstReply.future;
+        return Future.value((
+          statusCode: 200,
+          body: <String, dynamic>{
+            'alerts': {'displayRollup': false, 'timeZone': 'America/Chicago'},
+          },
+        ));
+      };
+      final store = SettingsStore.instance;
+      final first = store.updateDisplayRollup(false);
+      await pumpEventQueue();
+      final second = store.updateTimeZone('America/Chicago');
+      await pumpEventQueue();
+      expect(sent.length, 1, reason: 'only one send runs at a time');
+
+      firstReply.complete((
+        statusCode: 200,
+        body: <String, dynamic>{
+          'alerts': {'displayRollup': false, 'timeZone': 'America/New_York'},
+        },
+      ));
+      expect(await first, isTrue);
+      expect(await second, isTrue);
+      expect(sent, [
+        {'displayRollup': false},
+        {'timeZone': 'America/Chicago'},
+      ]);
+      expect(store.timeZoneNotifier.value, 'America/Chicago');
+      expect(store.hasPendingPatches, isFalse);
+      expect(store.syncStateNotifier.value, SettingsSyncState.synced);
+    });
+
+    test('an edit stays queued when its own send fails after an earlier one',
+        () async {
+      final firstReply =
+          Completer<({int statusCode, Map<String, dynamic>? body})>();
+      var sends = 0;
+      ApiService.patchJsonOverride = (path, body) {
+        sends++;
+        return sends == 1
+            ? firstReply.future
+            : Future.value((statusCode: 0, body: null));
+      };
+      final store = SettingsStore.instance;
+      final first = store.updateDisplayRollup(false);
+      await pumpEventQueue();
+      final second = store.updateTimeZone('America/Chicago');
+      await pumpEventQueue();
+      firstReply.complete((
+        statusCode: 200,
+        body: <String, dynamic>{
+          'alerts': {'displayRollup': false, 'timeZone': 'America/New_York'},
+        },
+      ));
+      await first;
+      expect(await second, isFalse);
+      expect(store.pendingAlertsPatchSnapshot, {'timeZone': 'America/Chicago'});
+      expect(store.timeZoneNotifier.value, 'America/Chicago');
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+          jsonDecode(prefs.getString(SettingsStore.prefPendingAlertsPatchKey)!),
+          {'timeZone': 'America/Chicago'});
+    });
+
+    test('a slow refresh does not put back the value from before an edit',
+        () async {
+      final slow = Completer<Map<String, dynamic>?>();
+      ApiService.getJsonOverride =
+          (path) => path == '/api/me/alerts' ? slow.future : Future.value(null);
+      ApiService.patchJsonOverride = (path, body) async => (
+            statusCode: 200,
+            body: <String, dynamic>{
+              'alerts': {'timeZone': 'America/Chicago'},
+            },
+          );
+      final store = SettingsStore.instance;
+      final refresh = store.syncAll();
+      await pumpEventQueue();
+      expect(await store.updateTimeZone('America/Chicago'), isTrue);
+      slow.complete({
+        'alerts': {'timeZone': 'America/New_York'},
+      });
+      expect(await refresh, isTrue);
+      expect(store.timeZoneNotifier.value, 'America/Chicago');
+    });
+
+    test('a reply that arrives after signing out is ignored', () async {
+      final reply = Completer<({int statusCode, Map<String, dynamic>? body})>();
+      ApiService.patchJsonOverride = (path, body) => reply.future;
+      final store = SettingsStore.instance;
+      final save = store.updateTimeZone('America/Chicago');
+      await pumpEventQueue();
+      await store.clearLocalCacheAndReset();
+      reply.complete((
+        statusCode: 200,
+        body: <String, dynamic>{
+          'alerts': {'timeZone': 'America/Chicago'},
+        },
+      ));
+      expect(await save, isFalse);
+      expect(store.rawAlertsNotifier.value, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(SettingsStore.prefAlertsKey), isNull);
+    });
+
+    test('resetting to defaults removes each event level on the server',
+        () async {
+      final before = MobileAlertProfile.defaults().copyWith(
+        eventOverrides: {
+          ...MobileAlertProfile.defaults().eventOverrides,
+          'nws:Flood Advisory': AlertTierKey.off,
+        },
+      );
+      await AlertProfileService.instance.applySyncedProfile(before);
+      final store = SettingsStore.instance;
+      store.rawAlertsNotifier.value = {'mobileAlertProfile': before.toJson()};
+      final sent = <Map>[];
+      ApiService.patchJsonOverride = (path, body) async {
+        sent.add(body['alerts'] as Map);
+        return (
+          statusCode: 200,
+          body: <String, dynamic>{
+            'alerts': {
+              'mobileAlertProfile': MobileAlertProfile.defaults().toJson(),
+            },
+          },
+        );
+      };
+      expect(await AlertProfileService.instance.resetToDefaults(), isTrue);
+      expect(sent.single, {
+        'mobileAlertProfile': {
+          'eventOverrides': {'nws:Flood Advisory': null},
+        },
+      });
+
+      // Saving again with nothing changed sends nothing.
+      expect(
+          await AlertProfileService.instance
+              .updateProfile(AlertProfileService.instance.profile),
+          isTrue);
+      expect(sent.length, 1);
+    });
+
+    testWidgets(
+        'ContactMethodsScreen deduplicates destination submit and reports queued offline sync toast',
+        (tester) async {
+      SettingsStore.instance.contactsNotifier.value =
+          UserContactsSettings.fromJson(
+        {
+          'email': {
+            'enabled': true,
+            'destination': '',
+            'levels': ['critical'],
+          },
+        },
+        availJson: {
+          'email': {'enabled': true, 'configured': true},
+        },
+      );
+
+      var patchCalls = 0;
+      ApiService.patchJsonOverride = (path, body) async {
+        patchCalls++;
+        return (statusCode: 0, body: null);
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MissionControlTheme.darkTheme,
+          home: const Scaffold(body: ContactsTabContent()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final emailField = find.byType(TextField).first;
+      await tester.ensureVisible(emailField);
+      await tester.pumpAndSettle();
+      await tester.enterText(emailField, 'queued@example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(patchCalls, 1,
+          reason: 'Done action must trigger a single saveContacts call');
+      expect(find.text('Saved offline — queued to sync when reconnected.'),
+          findsOneWidget);
     });
   });
 }

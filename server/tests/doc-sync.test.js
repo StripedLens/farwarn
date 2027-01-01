@@ -523,6 +523,7 @@ function buildExpectedFeedDefaultsMap(endpoints, defaults) {
     "usgs.maxAgeMinutes": String(defaults.usgs.maxAgeMinutes),
     "usgs.configMaxRadiusMiles": String(defaults.usgs.configMaxRadiusMiles),
     "usgs.globalMinMagnitude": String(defaults.usgs.globalMinMagnitude),
+    "nhc.innerSafetyRadiusMiles": String(defaults.nhc.innerSafetyRadiusMiles),
     "nhc.proximityRadiusMiles": String(defaults.nhc.proximityRadiusMiles),
     "nhc.bufferMiles": String(defaults.nhc.bufferMiles),
     "rivers.maxBboxAreaDeg2": String(defaults.rivers.maxBboxAreaDeg2),
@@ -5411,10 +5412,10 @@ export function validateWebDocsAndScreen3Sync({ docs, settingsUnifiedSource }) {
     }
   }
 
-  // 3. Regional IEM fallback radar & Retry warning chip in docs/WEB_USER_GUIDE.md
-  for (const token of ["CONUS", "Alaska", "Hawaii", "Retry"]) {
+  // 3. NOAA radar & Retry warning chip in docs/WEB_USER_GUIDE.md
+  for (const token of ["NOAA radar", "Puerto Rico", "Guam", "Retry"]) {
     if (!guide.includes(token)) {
-      errors.push(`docs/WEB_USER_GUIDE.md: missing regional IEM fallback radar reference "${token}"`);
+      errors.push(`docs/WEB_USER_GUIDE.md: missing NOAA radar / resilience reference "${token}"`);
     }
   }
 
@@ -5522,7 +5523,7 @@ test("Doc-Sync (Negative): omitting Settings sub-pages, recovery controls, keybo
       .replaceAll("Force Poll All Feeds", "Refresh Feeds")
       .replaceAll("Move to Group", "Drag to Folder")
       .replaceAll("#modal-move-hierarchy", "#legacy-modal")
-      .replaceAll("Alaska", "Northern US"),
+      .replaceAll("Puerto Rico", "Caribbean"),
     "docs/SYSTEM_SPECIFICATION.md": docs["docs/SYSTEM_SPECIFICATION.md"]
       .replaceAll("POST /api/admin/feeds/poll", "POST /api/admin/feeds/legacy")
       .replaceAll("Test drills", "Bottom panel")
@@ -5550,8 +5551,8 @@ test("Doc-Sync (Negative): omitting Settings sub-pages, recovery controls, keybo
     `Expected missing #modal-move-hierarchy error, got: ${errors.join("; ")}`
   );
   assert.ok(
-    errors.some((e) => e.includes("Alaska")),
-    `Expected missing regional IEM fallback radar error, got: ${errors.join("; ")}`
+    errors.some((e) => e.includes("Puerto Rico")),
+    `Expected missing NOAA radar coverage error, got: ${errors.join("; ")}`
   );
   assert.ok(
     errors.some((e) => e.includes("Screen 3") && e.includes("POST /api/admin/feeds/poll")),

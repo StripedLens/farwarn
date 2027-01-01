@@ -6,6 +6,34 @@ import 'design_tokens.g.dart';
 import 'models/alert_tier.dart';
 
 @immutable
+
+/// Colors of things drawn on a map. They are the same in both themes, because they follow the map under them and mean
+/// the same everywhere, such as how strong a tornado was. Everything else uses [MissionControlPalette].
+abstract final class MapMarkColors {
+  static const Color accentCyan = AppThemeTokens.accentCyan;
+  static const Color accentPurpleVivid = AppThemeTokens.accentPurpleVivid;
+  static const Color accentRose = AppThemeTokens.accentRose;
+  static const Color alertOrange = AppThemeTokens.alertOrange;
+  static const Color alertRed = AppThemeTokens.alertRed;
+  static const Color alertYellow = AppThemeTokens.alertYellow;
+  static const Color floodHigh = AppThemeTokens.floodHigh;
+  static const Color floodModerate = AppThemeTokens.floodModerate;
+  static const Color floodway = AppThemeTokens.floodway;
+  static const Color mapBoundary = AppThemeTokens.mapBoundary;
+  static const Color mapInk = AppThemeTokens.mapInk;
+  static const Color mapLabel = AppThemeTokens.mapLabel;
+  static const Color mapLabelMinor = AppThemeTokens.mapLabelMinor;
+  static const Color textWhite = AppThemeTokens.textWhite;
+  static const Color tornadoEf0 = AppThemeTokens.tornadoEf0;
+  static const Color tornadoEf1 = AppThemeTokens.tornadoEf1;
+  static const Color tornadoEf2 = AppThemeTokens.tornadoEf2;
+  static const Color tornadoEf3 = AppThemeTokens.tornadoEf3;
+  static const Color tornadoEf4 = AppThemeTokens.tornadoEf4;
+  static const Color tornadoEf5 = AppThemeTokens.tornadoEf5;
+  static const Color tornadoEfUnknown = AppThemeTokens.tornadoEfUnknown;
+  static const Color tornadoRotation = AppThemeTokens.tornadoRotation;
+}
+
 class MissionControlPalette extends ThemeExtension<MissionControlPalette> {
   final Color canvas;
   final Color surface;

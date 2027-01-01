@@ -7,15 +7,19 @@ See [Operations & Deployment Guide — Versioning Policy](docs/OPERATIONS_AND_DE
 
 ## [Unreleased]
 
-Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs` utilities, 57 Node.js test suites (21 in `server/tests/` and 36 in `web/tests/`), and 22 Flutter test files.
+Current inventory, checked by `server/tests/doc-sync.test.js`: 25 `scripts/*.mjs` utilities, 62 Node.js test suites (24 in `server/tests/` and 38 in `web/tests/`), and 26 Flutter test files.
 
 ### Added
+- Live tornado layers on the website and in the phone app: warnings and watches for the whole country, storms with rotation, spotter reports of the last 24 hours, surveyed paths of the last 7 days, and the Storm Prediction Center's tornado outlook. They start off. Storm rotation is a computer estimate from radar, not a warning.
+- History on the map: past warnings, emergencies, watches, tornado paths with rating and width, damage areas and radar rotation, for 12 hours, 24 hours, a week or up to 31 chosen days since 1950.
+- FEMA flood zones on the map when zoomed in, with a plain explanation when tapped. Not for insurance decisions.
+- Settings > Map data (Map in the phone app): which storms to show, how far back History opens, credits, and for admins the flight source. FlyItalyADSB can replace adsb.lol with one free key for the team. The key stays on the server and is never shown again. Settings and the map show how many free requests are left.
 - Turning the phone sideways keeps the map's position and loaded layers. Before, it started over.
 - The phone app's map shows live flights when zoomed in. Tapping one shows the aircraft, altitude, speed and heading. Aircraft on the ground are left out, and positions disappear after two minutes without an update. The website keeps its flight search and filters.
 - The phone app's map shows hurricanes with the official forecast, cone, winds and past path, areas where a storm may form, and real model tracks. Turning on model tracks also turns on the official forecast.
 - The phone app's map can show every weather alert in view, not only those for your locations. Tapping one shows its full text.
 - The phone app's radar can play the last hour. It starts as a still picture and loads the rest only when played.
-- The phone app's map has six new layers: weather radar, river gauges, ocean buoys, coastal tides, satellite fire hotspots and tornado warnings of the last 72 hours. They start off, and the app remembers what you turn on. Weather warnings, heavy rain, wildfires and earthquakes can each be hidden on the map; notifications don't change.
+- The phone app's map has new layers: weather radar, river gauges, ocean buoys, coastal tides and satellite fire hotspots. They start off, and the app remembers what you turn on. Weather warnings, heavy rain, wildfires and earthquakes can each be hidden on the map; notifications don't change.
 - Those layers come straight from their public sources, not through FarWarn's server. They load only while the map can be seen: not on other tabs, under another page, or with the app in the background. The sources see the phone's internet address and the area on screen, but no account or saved locations.
 - Hurricane model tracks on the website are real now. The server reads the National Hurricane Center's public model files every 30 minutes while a named storm is active (`server/src/feeds/storm-models.js`). Each line shows its model and run time, and runs older than 12 hours are hidden.
 - The phone app's map groups locations whose pins would overlap and shows how many there are. Tapping a group zooms in, or lists the locations when they share a spot (`client/lib/utils/facility_clusters.dart`).
@@ -24,9 +28,18 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Location details in the phone app show the county, forecast zone and fire zone codes, the weather office and the radar station. The whole sheet now scrolls.
 
 ### Changed
+- Radar comes from the National Weather Service and covers only the US, Puerto Rico and Guam. It starts with the newest picture, adds older ones while playing, and never fades or blinks between them. A picture over an hour old is no longer shown.
+- Background maps are now Street and Dark from OpenFreeMap, and Satellite and Terrain from USGS. Saved choices move to the nearest one.
+- Flights come only from adsb.lol, at most every 30 seconds, unless the team adds a FlyItalyADSB key. Planes move smoothly between updates. Requests stop when the map can't be seen or nobody touches it for 10 minutes.
+- The `main` branch on GitHub can't be deleted or rewritten, and takes only changes that passed the five required checks (`.github/rulesets/protect-main.json`).
+- Snooze in the phone app works without quiet hours, on both settings pages, and shows when it ends and how long is left.
+- Hurricane alerts go to locations within 200 miles of the storm, in the forecast cone or in the wind area, and say which. The old 500-mile circle is used only when the Hurricane Center's map files are missing or out of date. A location stays on alert until two advisories in a row leave it out.
+- An air quality alert that ends and comes back within 3 hours isn't sent again unless the air got worse.
+- Space weather alerts last until the time in the bulletin instead of always 4 hours, and extensions no longer send a second alert.
+- An alert drill in the phone app asks first, and the app and website say which channels it reached.
+- The phone app can edit the email domains allowed to register.
 - The phone app's Layers button opens a half-height sheet with the map visible above it, or a panel beside the map on tablets and sideways phones.
 - River gauges use the new USGS Water Data API on the website and in the app. The old service is planned to close on February 22, 2027.
-- The website's radar uses larger tiles and stays below RainViewer's limit of 100 requests a minute.
 - The phone app uses the separate `material_ui` package, because Flutter is retiring its built-in copy. This also removed 41 ignored analyzer warnings.
 - The phone app's map library is updated (`flutter_map` 8) and keeps up to 100 MB of map pictures on the phone, which saves data.
 - Alert levels have new colors on the website, in the phone app and in notifications: Urgent is yellow-orange, Standard is blue, Subtle is grey-green and Off is grey. Critical stays red. They are separate `level*` colors in `shared/design-tokens.json`.
@@ -34,11 +47,28 @@ Current inventory, checked by `server/tests/doc-sync.test.js`: 24 `scripts/*.mjs
 - Map locations in the phone app join a group once they overlap by about a tenth, instead of when they get close.
 
 ### Removed
+- RainViewer and Iowa State radar, adsb.fi, OpenSky, Flightradar24, and the Esri and direct OpenStreetMap background maps, whose terms don't clearly allow commercial use. Radar outside the US is gone with them.
+- "Past tornado warnings" on the map. History replaces it.
 - The website's made-up hurricane model lines. They were the official forecast moved by fixed amounts and labeled GFS, ECMWF and so on. ECMWF and ICON are left out, because the Hurricane Center's public files don't include them.
 - The website no longer tries to get flights directly from adsb.fi and adsb.lol, which browsers block. They come from the server as before, without the wait.
 - The phone app's push test buttons, and the links on its Alerts page that repeated the tabs above. The website keeps its push test.
 
 ### Fixed
+- The phone app's map could hide location pins after a cold start until it was moved.
+- The website and phone app no longer overwrite each other's settings. Both now send only what changed (`PATCH` on the four settings addresses), and the server combines it with what is saved. Changes made in the phone app while offline, contact methods included, wait and are sent later. Its Settings page shows whether changes are synced, syncing or waiting.
+- Removing an event's "Off" level turns its alerts back on. Before, the event stayed off on the server.
+- When one part of the website's settings can't be saved, the parts that did save stay saved, and Save sends only the rest.
+- Tsunami warnings use the Tsunami Warning Centers' full bulletins. Before, the feed's own text rarely named an area, so locations in danger could be missed. Alerts now go to the forecast zones in the bulletin, follow later bulletins and cancellations, and notify again when a watch or advisory becomes a warning. Hawaii, Guam, American Samoa and Puerto Rico are tracked separately. When the Weather Service sends the same warning, only one notification goes out.
+- The phone app says "Registered" only when the phone can get alerts. Otherwise it says why, shows a warning on the closed account box, and tries again by itself after 1 to 15 minutes.
+- Turning a source off and on in the phone app keeps its alert levels. The switch is the same one the website uses, and the phone app also follows it for alerts it finds itself.
+- Quiet hours and snooze also apply to alerts the phone app finds itself while open. Before, only the server followed them. Alerts allowed through quiet hours keep their level, and nothing repeats when quiet hours end. An alert that becomes more serious notifies again.
+- Pausing notifications on a phone silences everything there, including critical alerts and messages already on their way.
+- Opening the phone app no longer repeats an alert that arrived while it was in the background.
+- Signing in no longer hangs after another request was cancelled.
+- Changed expiry times, instructions, storm positions and cones now reach the website and app. Before, they could stay old until another alert changed.
+- Notifications use the sound and vibration chosen for their alert level. The server and the phone app had different names for Android's notification channels.
+- Locations without a state, forecast zone or county get weather alerts for their exact position. Before, a missing state was treated as South Carolina.
+- Ended alerts are recorded as ended even when "alert ended" messages are off, so the same alert can be sent if it comes back.
 - Fire hotspots from the server had a detection time that was hours off.
 - Saving or syncing in the phone app's settings could put back an old sign-in after the app had renewed it, so syncing failed until the next renewal.
 - A phone that refuses an administrator notice is remembered like one that refuses a weather alert. It was tried again with every notice.
