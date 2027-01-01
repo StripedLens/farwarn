@@ -2,6 +2,7 @@
 // Live and past tornado data, radar pictures and flood zones: short copies of real answers, and what the map does with
 // them. The website's tests use the same examples.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
@@ -20,6 +21,7 @@ import 'package:region_alerts_client/services/map_layers/flood_source.dart';
 import 'package:region_alerts_client/services/map_layers/map_geometry.dart';
 import 'package:region_alerts_client/services/map_layers/map_history.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_controller.dart';
+import 'package:region_alerts_client/services/map_layers/map_layer_http.dart';
 import 'package:region_alerts_client/services/map_layers/map_layer_models.dart';
 import 'package:region_alerts_client/services/map_layers/map_preferences.dart';
 import 'package:region_alerts_client/services/map_layers/radar_source.dart';
@@ -658,6 +660,28 @@ void main() {
         expect(web.count('nx3tvs'), 1);
         expect(c.historyStatus(HistoryPart.rotation),
             contains('Data ends about December 26.'));
+      });
+    });
+
+    test('a request stopped while it waits for Iowa State is never sent', () {
+      fakeAsync((time) {
+        final web = FakeSources()..delay = const Duration(seconds: 1);
+        final queue = IemQueue();
+        final stop = Completer<void>();
+        final never = Completer<void>();
+        final answers = <String>[];
+        void ask(String path, Future<void> aborted) => unawaited(queue
+            .get(path, const {}, LayerRequest(web, aborted))
+            .then((_) => answers.add(path), onError: (_) {}));
+        ask('/first', never.future);
+        ask('/second', stop.future);
+        ask('/third', never.future);
+        time.flushMicrotasks();
+        stop.complete();
+        time.elapse(const Duration(seconds: 5));
+        expect(answers, ['/first', '/third']);
+        expect(web.count('/second'), 0);
+        expect(time.pendingTimers, isEmpty);
       });
     });
 

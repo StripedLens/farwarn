@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../../utils/geo_shapes.dart';
@@ -664,19 +665,27 @@ Future<List<MapItem>> loadSurveyedPaths(
 
 // --- History ---
 
-/// Iowa State sometimes doesn't answer. One request at a time, with two more tries.
+/// Iowa State sometimes doesn't answer. One request at a time, with two more tries. One stopped while waiting isn't sent.
 class IemQueue {
-  Future<void> _last = Future.value();
+  Future<void>? _last;
 
   Future<String> get(
       String path, Map<String, String> query, LayerRequest request) {
     final done = Completer<String>();
     final before = _last;
-    _last = done.future.then((_) {}, onError: (_) {});
+    late final Future<void> mine;
+    mine = done.future.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_last, mine)) _last = null;
+    });
+    _last = mine;
+    var stopped = false;
+    unawaited(request.aborted.then((_) => stopped = true));
     unawaited(() async {
-      await before;
-      var stopped = false;
-      unawaited(request.aborted.then((_) => stopped = true));
+      if (before != null) await before;
+      if (stopped) {
+        done.completeError(http.RequestAbortedException());
+        return;
+      }
       for (var attempt = 1;; attempt++) {
         try {
           done.complete(
