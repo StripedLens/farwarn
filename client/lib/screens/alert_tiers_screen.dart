@@ -372,7 +372,7 @@ class _AlertTiersScreenState extends State<AlertTiersScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ALERTS & LEVELS'),
+        title: const Text('Alerts & levels'),
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.fact_check_outlined, size: 18),

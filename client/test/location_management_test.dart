@@ -765,7 +765,7 @@ void main() {
 
       expect(deletedId, 'fac-1');
       expect(find.text('Savannah Terminal East'), findsNothing);
-      expect(find.text('No Facilities Cached'), findsOneWidget);
+      expect(find.text('No Locations Cached'), findsOneWidget);
     });
   });
 }

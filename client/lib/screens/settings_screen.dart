@@ -21,6 +21,7 @@ import '../services/update_service.dart';
 import '../theme.dart';
 import '../widgets/account_sync_card.dart';
 import '../widgets/dry_run_check_sheet.dart';
+import '../widgets/farwarn_app_bar.dart';
 import '../widgets/snooze_controls_section.dart';
 import '../widgets/stitch_alert_card.dart';
 import '../widgets/stitch_settings_components.dart';
@@ -448,10 +449,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final palette = MissionControlTheme.paletteOf(context);
         return Scaffold(
           backgroundColor: palette.canvas,
+          appBar: _buildAppBar(effectiveTab),
           body: SafeArea(
+            top: false,
             child: Column(
               children: [
-                _buildStickyHeader(effectiveTab),
                 _buildTabSwitcher(tabs, effectiveTab),
                 Expanded(
                   child: switch (effectiveTab) {
@@ -474,124 +476,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildStickyHeader(int activeTab) {
+  PreferredSizeWidget _buildAppBar(int activeTab) {
     final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: Border(
-          bottom: BorderSide(color: palette.borderHairline),
+    return FarWarnAppBar(
+      title: 'Settings',
+      titleTrailing: ValueListenableBuilder<SettingsSyncState>(
+        valueListenable: SettingsStore.instance.syncStateNotifier,
+        builder: (context, syncState, _) {
+          final (String syncLabel, StitchPillTone syncTone) =
+              switch (syncState) {
+            SettingsSyncState.synced => (
+                'Synced',
+                StitchPillTone.healthy,
+              ),
+            SettingsSyncState.syncing => (
+                'Syncing',
+                StitchPillTone.primary,
+              ),
+            SettingsSyncState.pendingSync => (
+                'Pending sync',
+                StitchPillTone.warning,
+              ),
+          };
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _sectionScopeLabelForTab(activeTab),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              StitchStatusPill(
+                key: const Key('settings_header_sync_pill'),
+                label: syncLabel,
+                tone: syncTone,
+                monospace: false,
+                showDot: true,
+              ),
+            ],
+          );
+        },
+      ),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Center(
+            child: SizedBox(
+              height: 32,
+              child: ElevatedButton(
+                key: const Key('settings_header_save_button'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: palette.primary,
+                  foregroundColor: palette.onAccent,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  minimumSize: const Size(56, 32),
+                  shape: RoundedRectangleBorder(
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusMd),
+                  ),
+                ),
+                onPressed:
+                    _isSavingHeader ? null : () => _handleHeaderSave(activeTab),
+                child: _isSavingHeader
+                    ? SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: palette.onAccent),
+                      )
+                    : const Text(
+                        'Save',
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+              ),
+            ),
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: palette.primarySoft,
-              borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-              border: Border.all(color: palette.primary),
-            ),
-            child: Icon(
-              Icons.radar,
-              size: 17,
-              color: palette.onPrimarySoft,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            'Settings',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: ValueListenableBuilder<SettingsSyncState>(
-                  valueListenable: SettingsStore.instance.syncStateNotifier,
-                  builder: (context, syncState, _) {
-                    final (String syncLabel, StitchPillTone syncTone) =
-                        switch (syncState) {
-                      SettingsSyncState.synced => (
-                          'Synced',
-                          StitchPillTone.healthy,
-                        ),
-                      SettingsSyncState.syncing => (
-                          'Syncing',
-                          StitchPillTone.primary,
-                        ),
-                      SettingsSyncState.pendingSync => (
-                          'Pending sync',
-                          StitchPillTone.warning,
-                        ),
-                    };
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _sectionScopeLabelForTab(activeTab),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        StitchStatusPill(
-                          key: const Key('settings_header_sync_pill'),
-                          label: syncLabel,
-                          tone: syncTone,
-                          monospace: false,
-                          showDot: true,
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            height: 32,
-            child: ElevatedButton(
-              key: const Key('settings_header_save_button'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: palette.primary,
-                foregroundColor: palette.onAccent,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                minimumSize: const Size(56, 32),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppThemeTokens.radiusMd),
-                ),
-              ),
-              onPressed:
-                  _isSavingHeader ? null : () => _handleHeaderSave(activeTab),
-              child: _isSavingHeader
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: palette.onAccent),
-                    )
-                  : const Text(
-                      'Save',
-                      style:
-                          TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 

@@ -846,12 +846,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Empty facilities state supports pull-to-refresh
-      expect(find.text('No Facilities Cached'), findsOneWidget);
+      expect(find.text('No Locations Cached'), findsOneWidget);
       expect(alertFetchCount, 1);
 
       returnFacilities = true;
       await tester.fling(
-          find.text('No Facilities Cached'), const Offset(0, 300), 1000);
+          find.text('No Locations Cached'), const Offset(0, 300), 1000);
       await tester.pumpAndSettle();
 
       expect(alertFetchCount, 2);
@@ -1502,7 +1502,7 @@ void main() {
       // Switch to Alerts tab
       await tester.tap(find.text('Alerts'));
       await tester.pumpAndSettle();
-      expect(find.text('ACTIVE HAZARDS (1)'), findsOneWidget);
+      expect(find.text('Alerts (1)'), findsOneWidget);
 
       // Open AlertDetailScreen
       await tester.tap(find.text('Tornado Warning'));

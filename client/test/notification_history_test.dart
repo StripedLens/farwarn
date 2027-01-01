@@ -331,7 +331,7 @@ void main() {
         await tester.tap(find.byKey(const Key('alerts_segment_history')));
         await tester.pumpAndSettle();
 
-        expect(find.text('DELIVERY HISTORY'), findsOneWidget);
+        expect(find.text('Delivery history'), findsOneWidget);
         expect(find.text('Tornado Warning'), findsOneWidget);
         expect(find.text('Push Sent'), findsOneWidget);
         expect(find.text('Email Failed'), findsOneWidget);

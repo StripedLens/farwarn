@@ -152,9 +152,21 @@ ${alert.instruction ?? 'Review local guidance and official NWS channels for upda
     final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          "📋 Situation Report copied to clipboard for Slack/Teams!",
-          style: TextStyle(color: palette.textPrimary),
+        content: Row(
+          children: [
+            Icon(
+              Icons.assignment_outlined,
+              size: 18,
+              color: palette.textPrimary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "Situation Report copied to clipboard for Slack/Teams!",
+                style: TextStyle(color: palette.textPrimary),
+              ),
+            ),
+          ],
         ),
         backgroundColor: palette.surfaceDark,
       ),

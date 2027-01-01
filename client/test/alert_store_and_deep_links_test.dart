@@ -384,13 +384,13 @@ void main() {
       // All three tabs (Map, Facilities, Alerts) are mounted in IndexedStack,
       // yet only ONE alert request was issued.
       expect(fetchCount, 1);
-      expect(find.text('ACTIVE HAZARDS (1)'), findsOneWidget);
+      expect(find.text('Alerts (1)'), findsOneWidget);
       expect(find.text('Tornado Warning'), findsOneWidget);
       expect(find.byKey(const Key('live_freshness_strip')), findsOneWidget);
       expect(find.text('Auto 60s'), findsOneWidget);
 
-      // Switching to Facilities tab shows the same shared alert without re-fetching.
-      await tester.tap(find.text('Facilities'));
+      // Switching to Locations tab shows the same shared alert without re-fetching.
+      await tester.tap(find.text('Locations'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       expect(fetchCount, 1);
@@ -562,7 +562,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('ACTIVE HAZARDS (2)'), findsOneWidget);
+      expect(find.text('Alerts (2)'), findsOneWidget);
       expect(find.text('Live sync · Updated 22s ago'), findsOneWidget);
       expect(find.text('Auto 60s'), findsOneWidget);
       expect(find.text('Tornado Warning'), findsOneWidget);
@@ -800,8 +800,8 @@ void main() {
 
       expect(find.text('Live sync · Updated 10s ago'), findsOneWidget);
 
-      // Switch to Facilities tab; advance clock and 45s -> Alerts tab stays paused
-      await tester.tap(find.text('Facilities'));
+      // Switch to Locations tab; advance clock and 45s -> Alerts tab stays paused
+      await tester.tap(find.text('Locations'));
       await tester.pump();
       currentTime = currentTime.add(const Duration(minutes: 4)); // 18:04:10
       await tester.pump(const Duration(seconds: 45));
@@ -1230,8 +1230,8 @@ void main() {
       expect(getFacilitiesCalls, 1);
       expect(fetchAlertsCalls, 1);
 
-      // Switching to Facilities and Alerts tabs reuses shared stores with zero extra calls.
-      await tester.tap(find.text('Facilities'));
+      // Switching to Locations and Alerts tabs reuses shared stores with zero extra calls.
+      await tester.tap(find.text('Locations'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Dallas Command Center'), findsOneWidget);
 
