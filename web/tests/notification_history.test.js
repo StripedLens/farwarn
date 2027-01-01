@@ -195,6 +195,11 @@ test("loadNotificationHistory renders sent, failed, suppressed, and resolved rec
     await loadNotificationHistory({ resetPage: true });
 
     const tbodyHtml = els.get("history-table-body").innerHTML;
+    assert.ok(tbodyHtml.includes('data-label="Timestamp"'));
+    assert.ok(tbodyHtml.includes('data-label="Alert Event"'));
+    assert.ok(tbodyHtml.includes('data-label="Location"'));
+    assert.ok(tbodyHtml.includes('data-label="Channels"'));
+    assert.ok(tbodyHtml.includes('data-label="Outcome"'));
     assert.ok(tbodyHtml.includes("Tornado Warning"));
     assert.ok(tbodyHtml.includes("Austin North Hub"));
     assert.ok(tbodyHtml.includes("Push Sent"));

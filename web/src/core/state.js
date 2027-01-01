@@ -3,7 +3,7 @@
 // Ponytail: Plain JS object, zero external state library overhead.
 
 export function getDefaultLayerDockMode() {
-  return typeof window !== "undefined" && window.innerWidth <= 768 ? "icon-rail" : "drawer";
+  return typeof window !== "undefined" && window.innerWidth <= 1024 ? "icon-rail" : "drawer";
 }
 
 export const state = {

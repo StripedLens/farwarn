@@ -907,9 +907,9 @@ test("design tokens: WCAG 2.2 SC 2.5.8 enforces >= 24px minimum pointer targets,
     `Expected .address-typeahead-input padding-right >= 38px, got ${addressPadMatch?.[0] || "none"}`
   );
 
-  // Mobile 36x36px override preserved
-  const mobileClear = findRule(".mobile-map-toolbar .map-top-search-clear", /max-width:\s*768px/);
-  assert.ok(mobileClear, "Missing mobile .mobile-map-toolbar .map-top-search-clear override");
+  // Tablet/mobile 36x36px override preserved (upgraded to 44px at <=640px)
+  const mobileClear = findRule(".mobile-map-toolbar .map-top-search-clear", /max-width:\s*1024px/);
+  assert.ok(mobileClear, "Missing tablet/mobile .mobile-map-toolbar .map-top-search-clear override");
   assert.match(mobileClear.body, /width:\s*36px/);
   assert.match(mobileClear.body, /height:\s*36px/);
 
@@ -918,4 +918,15 @@ test("design tokens: WCAG 2.2 SC 2.5.8 enforces >= 24px minimum pointer targets,
   assert.ok(coarseGroupBtn, "Missing @media (pointer: coarse) scaling for .group-menu-btn");
   assert.match(coarseGroupBtn.body, /min-width:\s*var\(--control-min-touch-target\)/);
   assert.match(coarseGroupBtn.body, /min-height:\s*var\(--control-min-touch-target\)/);
+
+  // Canonical responsive width breakpoints only (640px, 1024px, 1280px)
+  const canonicalWidths = new Set(["640px", "1024px", "1280px"]);
+  const widthMediaMatches = [...styleCss.matchAll(/@media\s*\([^)]*(?:min|max)-width:\s*([0-9]+px)[^)]*\)/g)];
+  assert.ok(widthMediaMatches.length > 0, "Expected responsive width @media queries in web/style.css");
+  for (const match of widthMediaMatches) {
+    assert.ok(
+      canonicalWidths.has(match[1]),
+      `Unexpected non-canonical CSS breakpoint "${match[1]}" in "${match[0]}". Use only 640px, 1024px, or 1280px.`
+    );
+  }
 });
