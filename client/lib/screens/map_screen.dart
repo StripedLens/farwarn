@@ -587,9 +587,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         : _statusBarHeight;
     final bool isCompactLandscape =
         viewportSize.width > viewportSize.height && viewportSize.height < 500;
-    final double fallbackBarHeight = isCompactLandscape ? 36.0 : 52.0;
-    final double statusBarClearance =
+    final double fallbackBarHeight = isCompactLandscape ? 44.0 : 52.0;
+    final double measuredClearance =
         measuredStatusBar > 0 ? measuredStatusBar : fallbackBarHeight;
+    final double statusBarClearance = isCompactLandscape
+        ? math.max(measuredClearance, 44.0)
+        : measuredClearance;
 
     double top = mediaPadding.top + 12.0 + statusBarClearance + 24.0;
     double bottom = mediaPadding.bottom + 56.0;
@@ -1606,114 +1609,139 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   ],
                 ),
 
-                // Top Status Bar (SafeArea + width-constrained on wide viewports + compact pill on short landscape)
+                // Top Status Bar (+ horizontal trailing controls in compact landscape)
                 Positioned(
                   top: 12,
                   left: 12,
                   right: 12 + panelInset,
                   child: SafeArea(
                     bottom: false,
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        key: const Key('map_status_bar_constraints'),
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            KeyedSubtree(
-                              key: _statusBarKey,
-                              child: _buildTopStatusBar(
-                                  isCompactLandscape: isCompactLandscape),
-                            ),
-                            if (_layers.history.on) ...[
-                              const SizedBox(height: 6),
-                              MapHistoryBanner(
-                                title: _layers.history.title,
-                                onBack: () => _layers.setHistory(false),
+                    child: Builder(
+                      builder: (context) {
+                        final statusBarColumn = ConstrainedBox(
+                          key: const Key('map_status_bar_constraints'),
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: isCompactLandscape
+                                ? CrossAxisAlignment.start
+                                : CrossAxisAlignment.center,
+                            children: [
+                              KeyedSubtree(
+                                key: _statusBarKey,
+                                child: _buildTopStatusBar(
+                                    isCompactLandscape: isCompactLandscape),
                               ),
-                            ],
-                            if (_layers.flightsPaused) ...[
-                              const SizedBox(height: 6),
-                              MapPausedNotice(onResume: _layers.touched),
-                            ],
-                            if (_basemapTileError) ...[
-                              const SizedBox(height: 6),
-                              Container(
-                                key: const Key('map_basemap_error_notice'),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color:
-                                      palette.surface.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(
-                                      AppThemeTokens.radiusLg),
-                                  border: Border.all(
-                                    color: palette.alertAmber
-                                        .withValues(alpha: 0.75),
+                              if (_layers.history.on) ...[
+                                const SizedBox(height: 6),
+                                MapHistoryBanner(
+                                  title: _layers.history.title,
+                                  onBack: () => _layers.setHistory(false),
+                                ),
+                              ],
+                              if (_layers.flightsPaused) ...[
+                                const SizedBox(height: 6),
+                                MapPausedNotice(onResume: _layers.touched),
+                              ],
+                              if (_basemapTileError) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  key: const Key('map_basemap_error_notice'),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        palette.surface.withValues(alpha: 0.94),
+                                    borderRadius: BorderRadius.circular(
+                                        AppThemeTokens.radiusLg),
+                                    border: Border.all(
+                                      color: palette.alertAmber
+                                          .withValues(alpha: 0.75),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.layers_clear,
+                                        size: 14,
+                                        color: palette.alertAmber,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Basemap tiles unavailable',
+                                          style: TextStyle(
+                                            fontSize: AppThemeTokens.fontSizeXs,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.textPrimary,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      TextButton(
+                                        key: const Key(
+                                            'map_basemap_retry_button'),
+                                        onPressed: _retryBasemapTiles,
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: palette.primary,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 2),
+                                          minimumSize: const Size(0, 28),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        child: const Text(
+                                          'Retry',
+                                          style: TextStyle(
+                                              fontSize:
+                                                  AppThemeTokens.fontSizeXs,
+                                              fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.layers_clear,
-                                      size: 14,
-                                      color: palette.alertAmber,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Text(
-                                        'Basemap tiles unavailable',
-                                        style: TextStyle(
-                                          fontSize: AppThemeTokens.fontSizeXs,
-                                          fontWeight: FontWeight.w600,
-                                          color: palette.textPrimary,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    TextButton(
-                                      key:
-                                          const Key('map_basemap_retry_button'),
-                                      onPressed: _retryBasemapTiles,
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: palette.primary,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 2),
-                                        minimumSize: const Size(0, 28),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      child: const Text(
-                                        'Retry',
-                                        style: TextStyle(
-                                            fontSize: AppThemeTokens.fontSizeXs,
-                                            fontWeight: FontWeight.w700),
-                                      ),
-                                    ),
-                                  ],
+                              ],
+                            ],
+                          ),
+                        );
+                        if (isCompactLandscape) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  child: statusBarColumn,
                                 ),
                               ),
+                              const SizedBox(width: 8),
+                              _buildTrailingControls(horizontal: true),
                             ],
-                          ],
-                        ),
-                      ),
+                          );
+                        }
+                        return Align(
+                          alignment: Alignment.topCenter,
+                          child: statusBarColumn,
+                        );
+                      },
                     ),
                   ),
                 ),
 
-                // Trailing-edge vertical control rail (Compass, Zoom +/-, Layers & Filters)
-                Positioned(
-                  right: 12 + panelInset,
-                  top: controlsTopOffset,
-                  child: SafeArea(
-                    left: false,
-                    bottom: false,
-                    child: _buildTrailingControls(),
+                // Trailing-edge vertical control rail (Portrait & desktop; compact landscape renders horizontally above)
+                if (!isCompactLandscape)
+                  Positioned(
+                    right: 12 + panelInset,
+                    top: controlsTopOffset,
+                    child: SafeArea(
+                      left: false,
+                      bottom: false,
+                      child: _buildTrailingControls(),
+                    ),
                   ),
-                ),
 
                 // Re-center floating action control when user has panned/moved away
                 if (_userMovedCamera && _facilities.isNotEmpty)
@@ -1848,128 +1876,144 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     ];
   }
 
-  Widget _buildTrailingControls() {
+  Widget _buildTrailingControls({bool horizontal = false}) {
     final palette = MissionControlTheme.paletteOf(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_isRotated) ...[
-          _buildMapControlButton(
-            key: const Key('map_compass_button'),
-            tooltip: 'Reset North-Up',
-            onPressed: _resetRotation,
-            child: Transform.rotate(
-              angle: -_mapRotation * math.pi / 180.0,
-              child: Icon(
-                Icons.explore,
-                size: 20,
-                color: palette.primary,
-              ),
+    final gap =
+        horizontal ? const SizedBox(width: 8) : const SizedBox(height: 8);
+    final zoomInButton = SizedBox(
+      width: 44,
+      height: 44,
+      child: IconButton(
+        key: const Key('map_zoom_in_button'),
+        tooltip: 'Zoom in',
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.add, size: 20, color: palette.textPrimary),
+        onPressed: () => _zoomBy(1.0),
+      ),
+    );
+    final zoomOutButton = SizedBox(
+      width: 44,
+      height: 44,
+      child: IconButton(
+        key: const Key('map_zoom_out_button'),
+        tooltip: 'Zoom out',
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.remove, size: 20, color: palette.textPrimary),
+        onPressed: () => _zoomBy(-1.0),
+      ),
+    );
+    final zoomControls = Container(
+      decoration: BoxDecoration(
+        color: palette.surface.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
+        border: Border.all(color: palette.borderStrong),
+      ),
+      child: horizontal
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                zoomOutButton,
+                Container(
+                  width: 1,
+                  height: 44,
+                  color: palette.borderStrong,
+                ),
+                zoomInButton,
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                zoomInButton,
+                Container(
+                  width: 44,
+                  height: 1,
+                  color: palette.borderStrong,
+                ),
+                zoomOutButton,
+              ],
+            ),
+    );
+    final children = <Widget>[
+      if (_isRotated) ...[
+        _buildMapControlButton(
+          key: const Key('map_compass_button'),
+          tooltip: 'Reset North-Up',
+          onPressed: _resetRotation,
+          child: Transform.rotate(
+            angle: -_mapRotation * math.pi / 180.0,
+            child: Icon(
+              Icons.explore,
+              size: 20,
+              color: palette.primary,
             ),
           ),
-          const SizedBox(height: 8),
-        ],
-        Container(
-          decoration: BoxDecoration(
-            color: palette.surface.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(AppThemeTokens.radiusXl),
-            border: Border.all(color: palette.borderStrong),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 44,
-                height: 44,
-                child: IconButton(
-                  key: const Key('map_zoom_in_button'),
-                  tooltip: 'Zoom in',
-                  padding: EdgeInsets.zero,
-                  icon: Icon(Icons.add, size: 20, color: palette.textPrimary),
-                  onPressed: () => _zoomBy(1.0),
-                ),
-              ),
-              Container(
-                width: 44,
-                height: 1,
-                color: palette.borderStrong,
-              ),
-              SizedBox(
-                width: 44,
-                height: 44,
-                child: IconButton(
-                  key: const Key('map_zoom_out_button'),
-                  tooltip: 'Zoom out',
-                  padding: EdgeInsets.zero,
-                  icon:
-                      Icon(Icons.remove, size: 20, color: palette.textPrimary),
-                  onPressed: () => _zoomBy(-1.0),
-                ),
-              ),
-            ],
-          ),
         ),
-        const SizedBox(height: 8),
-        _buildMapControlButton(
-          key: const Key('map_layers_button'),
-          tooltip: 'Layers & Filters',
-          isHighlighted: _hasActiveFilters,
-          onPressed: _toggleLayersPanel,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Icon(
-                Icons.layers,
-                size: 20,
-                color:
-                    _hasActiveFilters ? palette.primary : palette.textPrimary,
-              ),
-              if (_layers.activeCount > 0)
-                Positioned(
-                  top: -9,
-                  right: -11,
-                  child: Container(
-                    key: const Key('map_layers_count'),
-                    constraints: const BoxConstraints(minWidth: 17),
-                    height: 17,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: palette.primary,
-                      borderRadius:
-                          BorderRadius.circular(AppThemeTokens.radiusPill),
-                    ),
-                    child: Text(
-                      '${_layers.activeCount}',
-                      textScaler: TextScaler.noScaling,
-                      semanticsLabel: '${_layers.activeCount} layers on',
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1,
-                        fontWeight: FontWeight.bold,
-                        color: palette.surface,
-                      ),
-                    ),
-                  ),
-                )
-              else if (_hasActiveFilters)
-                Positioned(
-                  top: -2,
-                  right: -2,
-                  child: Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: palette.primary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        gap,
       ],
-    );
+      zoomControls,
+      gap,
+      _buildMapControlButton(
+        key: const Key('map_layers_button'),
+        tooltip: 'Layers & Filters',
+        isHighlighted: _hasActiveFilters,
+        onPressed: _toggleLayersPanel,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(
+              Icons.layers,
+              size: 20,
+              color: _hasActiveFilters ? palette.primary : palette.textPrimary,
+            ),
+            if (_layers.activeCount > 0)
+              Positioned(
+                top: -9,
+                right: -11,
+                child: Container(
+                  key: const Key('map_layers_count'),
+                  constraints: const BoxConstraints(minWidth: 17),
+                  height: 17,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: palette.primary,
+                    borderRadius:
+                        BorderRadius.circular(AppThemeTokens.radiusPill),
+                  ),
+                  child: Text(
+                    '${_layers.activeCount}',
+                    textScaler: TextScaler.noScaling,
+                    semanticsLabel: '${_layers.activeCount} layers on',
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1,
+                      fontWeight: FontWeight.bold,
+                      color: palette.surface,
+                    ),
+                  ),
+                ),
+              )
+            else if (_hasActiveFilters)
+              Positioned(
+                top: -2,
+                right: -2,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: palette.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
+    return horizontal
+        ? Row(mainAxisSize: MainAxisSize.min, children: children)
+        : Column(mainAxisSize: MainAxisSize.min, children: children);
   }
 
   Widget _buildMapControlButton({
